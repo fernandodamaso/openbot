@@ -37,6 +37,8 @@ export const messages = {
   "mobile.car.voice.reading": "กำลังอ่าน",
   "mobile.car.voice.sending": "กำลังส่ง",
   "mobile.car.voice.unavailable": "ยังไม่ได้ตั้งค่าบทสนทนาด้วยเสียงใน OpenBot",
+  "mobile.car.voice.needsUnlock": "OpenBot ยังอ่านการตั้งค่าเสียงของคุณไม่ได้ ปลดล็อกโทรศัพท์ แล้วลองอีกครั้ง",
+  "mobile.car.voice.needsUnlockShort": "ปลดล็อกโทรศัพท์ แล้วลองอีกครั้ง",
   "mobile.car.voice.needsVoiceMatch":
     "หากต้องการคุยในรถ ให้เปิด OpenBot บนโทรศัพท์ แล้วเปิด {setting} ที่ การตั้งค่า > {section} > {page}",
   "mobile.car.voice.needsVoiceMatchShort": "เปิด {setting} ใน OpenBot บนโทรศัพท์",

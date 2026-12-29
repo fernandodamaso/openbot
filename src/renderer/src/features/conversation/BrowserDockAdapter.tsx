@@ -54,6 +54,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     cancelQueuedMessageEdit,
     reorderPresentedQueue,
     browserControlForTab,
+    browserTakeoverTab,
     respondToBrowserTakeover,
     takeBrowserControl,
     releaseBrowserControl,
@@ -79,6 +80,14 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   const takeover = () => {
     const request = props.browserTakeover;
     return request && request.tabId === adapterProps.tab?.id ? request : undefined;
+  };
+  const takeoverOnOtherTab = () => {
+    const request = props.browserTakeover;
+    const tab = adapterProps.tab;
+    const takeoverTab = browserTakeoverTab();
+    if (!request || request.secret || !tab || !takeoverTab || tab.id === takeoverTab.id) return undefined;
+    const sameChat = tab.ownerAgentId === request.agentId && tab.ownerThreadId === takeoverTab.ownerThreadId;
+    return sameChat ? request : undefined;
   };
   const [answered, setAnswered] = createSignal<ReadonlySet<string>>(new Set());
   const [attempt, setAttempt] = createSignal(0);
@@ -139,6 +148,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
         return { kind: "reply", id, body, question: true, answerInChat: asked.first === undefined };
     }
     if (adapterProps.tab?.userControl) return { kind: "activity", control: "user" };
+    if (takeoverOnOtherTab()) return { kind: "activity", control: "request" };
     if (asked) return null;
     const session = control();
     if (session?.phase === "acting") {
@@ -157,7 +167,8 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     if (!tab || content?.kind !== "activity") return undefined;
     if (content.control === "request") {
       if (localSignIn.needsDesktopForTakeover()) return undefined;
-      if (takeover()?.reason === "sign-in-blocked" && localSignIn.canStart(tab)) return undefined;
+      const request = takeover() ?? takeoverOnOtherTab();
+      if (request?.reason === "sign-in-blocked" && localSignIn.canStart(browserTakeoverTab() ?? tab)) return undefined;
       return async () => void (await respondToBrowserTakeover("complete"));
     }
     if (content.control === "user") return () => releaseBrowserControl(tab.id);
@@ -460,6 +471,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             skills={installedSkills()}
             mcpServers={mcpServers()}
             value={currentDraft().text}
+            draftSaved
             focusRequest={composerFocusRequest() > shownAt ? composerFocusRequest() : undefined}
             sendShortcut={deviceSendShortcut(props.platform)}
             working={working()}

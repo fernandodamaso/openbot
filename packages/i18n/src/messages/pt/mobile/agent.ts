@@ -156,6 +156,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Nova memória",
   "mobile.agent.info.routinePaused": "Em pausa",
   "mobile.agent.info.noRoutines": "Nenhuma rotina ainda.",
+  "mobile.agent.info.webhooksForAdmins": "Só o proprietário do servidor ou um administrador vê as rotinas de webhook.",
   "mobile.agent.info.addRoutine": "Nova rotina",
   "mobile.agent.info.skillsUnsupported":
     "Este anfitrião não oferece suporte a habilidades. Atualize o OpenBot no anfitrião.",
@@ -247,13 +248,15 @@ export const messages = {
   "mobile.agent.webhook.secret": "Segredo de assinatura",
   "mobile.agent.webhook.secretHidden": "Segredo de assinatura, oculto",
   "mobile.agent.webhook.secretOnce": "Copie este segredo agora. Ele não será mostrado de novo.",
+  "mobile.agent.webhook.secretUnreadable":
+    "O OpenBot não consegue ler o segredo de assinatura desta rotina, então recusa cada requisição. Regenere o segredo e passe o novo segredo ao remetente.",
   "mobile.agent.webhook.copySecret": "Copiar segredo",
   "mobile.agent.webhook.secretUrl": "URL com segredo",
   "mobile.agent.webhook.copySecretUrl": "Copiar URL com segredo",
   "mobile.agent.webhook.secretUrlHint":
     "Dê esta URL a um remetente que não pode criar a assinatura do OpenBot, como o Tally ou o Gumroad. Ela aceita qualquer corpo JSON ou um corpo de formulário.",
   "mobile.agent.webhook.copyFailed": "Não foi possível copiar. Tente de novo.",
-  "mobile.agent.webhook.rotate": "Regenerar segredo de assinatura",
+  "mobile.agent.webhook.newSecret": "Novo segredo",
   "mobile.agent.webhook.events": "Eventos",
   "mobile.agent.webhook.filterEvents": "Filtrar eventos",
   "mobile.agent.webhook.eventsAll": "Todos os eventos",
@@ -328,6 +331,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuto",
   "mobile.agent.record.timeZone": "Fuso horário",
   "mobile.agent.record.missedPolicy": "Se o servidor estava desligado no horário agendado",
+  "mobile.agent.record.missedPolicyBusy": "Se o servidor estava desligado ou ocupado no horário agendado",
   "mobile.agent.record.missedPolicy.skip": "Pular esta execução",
   "mobile.agent.record.missedPolicy.runOnce": "Executar uma vez quando o servidor voltar",
   "mobile.agent.record.checkScript": "Script de verificação",
@@ -407,7 +411,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limite ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Renova em {time}",
   "mobile.agent.runtime.pendingWait":
-    "Este modelo começa quando o trabalho atual do agente terminar, também nas threads laterais. Até lá, as novas mensagens aguardam.",
+    "Este modelo começa quando o trabalho atual do agente terminar, também nas threads laterais. Até lá, as novas mensagens aguardam. Durante o trabalho em segundo plano, o modelo atual responde.",
   "mobile.agent.runtime.keepCurrent": "Manter o modelo atual",
   "mobile.agent.access.title": "Acesso",
   "mobile.agent.access.label": "Acesso concedido ao agente",
@@ -469,6 +473,19 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Quando um limite de uso para {name} depois de começar a trabalhar, {name} continua o mesmo trabalho no primeiro modelo disponível da ordem. Volta para {model} quando o limite termina, ou 10 minutos após um erro do provedor.",
+  "mobile.agent.backupModels.copy": "Copiar para agentes com {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Copiar para {count} agente?",
+    many: "Copiar para {count} agentes?",
+    other: "Copiar para {count} agentes?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Isto substitui os modelos de reserva destes agentes pela lista de {name}. O modelo próprio deles não muda.",
+  "mobile.agent.backupModels.copyConfirm": "Copiar lista",
+  "mobile.agent.backupModels.copyReading": "Verificando os agentes…",
+  "mobile.agent.backupModels.copyNone": "Nenhum outro agente com {model} precisa desta lista.",
+  "mobile.agent.backupModels.copyUnread": "Não foi possível verificar {names}.",
+  "mobile.agent.backupModels.copyFailed": "Não foi possível copiar para {names}: {reason}",
   "mobile.agent.busyMessage.label": "Durante o trabalho",
   "mobile.agent.busyMessage.footer":
     "O que acontece com uma mensagem sua ou de outro agente que chega enquanto o agente trabalha. Fila a guarda até o fim do turno. Orientar a entrega ao agente durante o turno. Enquanto o agente trabalha na solicitação de outro agente, sua mensagem espera na fila.",
@@ -497,6 +514,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "Enviar e-mails sem perguntar",
   "mobile.agent.emailSend.footer":
     "O agente envia e-mails das suas contas sem um cartão de confirmação. Você vê cada e-mail enviado no chat.",
+  "mobile.agent.autoContinue.label": "Continuar trabalho inacabado",
+  "mobile.agent.autoContinue.footer":
+    "Depois de uma resposta, o OpenBot verifica se o pedido foi concluído e pode iniciar o agente de novo. Quando desativado, o agente para após a resposta.",
+  "mobile.agent.compactionSize.provider": "Igual ao provedor",
   "mobile.agent.planCard.label": "Mostrar o plano antes de tarefas longas",
   "mobile.agent.planCard.footer":
     "Antes de uma tarefa longa, o agente mostra o plano. Ele começa após 10 s ou quando você toca em Iniciar.",
@@ -728,6 +749,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Abra Provedores para configurá-lo e crie o agente de novo.",
   "mobile.agent.add.providerSetupAsk": "Peça ao proprietário do servidor para configurá-lo e tente de novo.",
   "mobile.agent.add.openProviders": "Abrir Provedores",
+  "mobile.agent.add.connecting": "Conectando a {server}. O OpenBot criará o agente quando a conexão estiver ativa.",
+  "mobile.agent.add.otherProvider": "{unavailable} não está pronto neste servidor. Este agente usará {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Nenhum provedor está pronto neste servidor. Entre em um deles ou use um modelo gratuito.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Nenhum provedor está pronto neste servidor. Peça ao proprietário do servidor para configurar um.",
+  "mobile.agent.add.useFreeModel": "Usar um modelo gratuito",
+  "mobile.agent.add.useOther": "Usar {provider}",
+  "mobile.agent.add.useOtherHint": "Você pode usar {provider} para este agente agora.",
   "mobile.agent.edit.loading": "Carregando o agente…",
   "mobile.agent.edit.gone": "Este agente não está mais disponível neste anfitrião.",
   "mobile.agent.edit.failed": "Não foi possível atualizar este agente.",
@@ -766,7 +796,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Verifique se o app para computador está em execução e tente de novo.",
   "mobile.agent.home.noServers": "Sem servidores disponíveis",
   "mobile.agent.home.noServersBody":
-    "Abra o OpenBot no seu computador com esta conta e ative Publicar este servidor em Configurações do servidor → Membros. Ou entre em um servidor remoto.",
+    "Abra o OpenBot no seu computador com esta conta e ative “Tornar este servidor público” em Configurações de servidor → Membros. Ou entre em um servidor remoto.",
   "mobile.agent.home.chooseServer": "Selecione um servidor",
   "mobile.agent.home.openServers": "Ver servidores",
   "mobile.agent.home.noChatOpen": "Nenhum chat aberto",
@@ -775,7 +805,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Esperando pela conexão",
   "mobile.agent.home.waitingBody": "A lista de agentes é carregada quando este servidor se conectar.",
   "mobile.agent.home.waitingOwnerBody":
-    "Verifique se o computador de {name} está ligado e se o OpenBot está aberto nele. Se este servidor roda no app OpenBot para computador, verifique também se Publicar este servidor está ativado em Configurações do servidor → Membros.",
+    "Verifique se o computador de {name} está ligado e se o OpenBot está aberto nele. Se este servidor roda no app OpenBot para computador, verifique também se “Tornar este servidor público” está ativado em Configurações de servidor → Membros.",
   "mobile.agent.home.noAgents": "Este servidor não tem agentes",
   "mobile.agent.home.noAgentsBody": "Adicione um agente e comece a trabalhar direto do celular.",
   "mobile.agent.home.chatOptions": "Opções de chat",

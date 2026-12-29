@@ -95,6 +95,7 @@ export function teamIpcHandlers({
         ),
       ),
       list: handler(() => withLocalHostSummary(remoteServers.list(), host.getStatus())),
+      accountServerIds: handler(() => remoteServers.accountServerIds()),
       select: payloadHandler(stringPayload("serverId"), (serverId) =>
         runCauseEffect(remoteServers.select(serverId)).then((servers) =>
           withLocalHostSummary(servers, host.getStatus()),

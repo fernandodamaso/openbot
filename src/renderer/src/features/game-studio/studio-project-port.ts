@@ -1,6 +1,7 @@
 import type {
   GameEngineStatus,
   SaveGameAppResult,
+  StudioCaptureArea,
   StudioHistoryInput,
   StudioHistoryResult,
   StudioShareInput,
@@ -18,6 +19,7 @@ import type { AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
+import type { StudioAppRequest } from "./studio-app-data";
 
 export type StudioProject = Pick<AgentProfile, "id" | "name" | "provider" | "model" | "reasoningEffort" | "updatedAt">;
 export type StudioProjectModel = Required<Pick<UpdateAgentInput, "provider" | "model">> &
@@ -59,9 +61,13 @@ export interface StudioProjectPort {
   gameWindow?: GameWindowPort;
   engine?: StudioEnginePort | undefined;
   saveApp?: ((id: string) => Promise<SaveGameAppResult>) | undefined;
+  exportWeb?: ((id: string) => Promise<SaveGameAppResult>) | undefined;
+  openExport?: ((id: string) => Promise<void>) | undefined;
   build?: ((id: string) => Promise<void>) | undefined;
   limit(id: string): StudioLimit | undefined;
   share(input: StudioShareInput): Promise<StudioShareResult>;
+  app: StudioAppRequest;
+  capture?: ((area: StudioCaptureArea) => Promise<Uint8Array>) | undefined;
   history(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   read(id: string, before?: string): Promise<ConversationPage>;
   markRead(id: string, through: string): Promise<void>;

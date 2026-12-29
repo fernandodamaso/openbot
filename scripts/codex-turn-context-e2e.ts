@@ -26,6 +26,8 @@ const TEAMMATES = "<openbot_section_teammates>";
 const SAVED_LOGINS = "<openbot_saved_logins>";
 const LOGIN_RULE = "before request_takeover for a signed-out site, call openbot_browser.list_logins";
 const CHANGED_MARKER = "MARKER-CHANGED-MEMORY";
+const AGENT_CONTEXT = "<openbot_agent_context>";
+const INSTRUCTIONS_FILE = "<openbot_agent_instructions>";
 
 interface ResponsesRequest {
   instructions?: string;
@@ -53,6 +55,8 @@ interface Step {
   fullMemoryBlocks: number;
   memoryUpdateBlocks: number;
   teammateBlocks: number;
+  agentContextBlocks: number;
+  instructionsFileBlocks: number;
 }
 
 function startFakeModel() {
@@ -153,8 +157,18 @@ function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogin
     : { developerInstructions: instructions };
 }
 
+function profileParams(profile: string, file: string) {
+  return {
+    developerInstructions: "You are Tester.",
+    agentContext: profile,
+    agentContextInSession: true,
+    instructionsFile: { fileName: "AGENTS.md", text: file, truncated: false },
+    instructionsFileInSession: true,
+  };
+}
+
 type FakeModel = Awaited<ReturnType<typeof startFakeModel>>;
-type InstructionParams = ReturnType<typeof instructionParams>;
+type InstructionParams = ReturnType<typeof instructionParams> | ReturnType<typeof profileParams>;
 
 class Session {
   client: CodexAppServerClient;
@@ -233,6 +247,16 @@ class Session {
     );
   }
 
+  async compact(): Promise<void> {
+    const done = new Promise<void>((resolveTurn) => {
+      this.#turnDone = resolveTurn;
+    });
+    await runCauseEffect(
+      this.client.request("thread/compact/start", { threadId: this.#threadId }, decodeRecordResponse),
+    );
+    await Promise.race([done, deadline("the compaction", DEADLINE_MS)]);
+  }
+
   get threadId(): string {
     return this.#threadId;
   }
@@ -270,6 +294,8 @@ class Session {
       fullMemoryBlocks: count(request.userTexts, MEMORY_FULL),
       memoryUpdateBlocks: count(request.userTexts, MEMORY_UPDATE),
       teammateBlocks: count(request.userTexts, TEAMMATES),
+      agentContextBlocks: count(request.userTexts, AGENT_CONTEXT),
+      instructionsFileBlocks: count(request.userTexts, INSTRUCTIONS_FILE),
     };
     this.#last = request;
     this.steps.push(result);
@@ -303,6 +329,7 @@ const report: {
   note: string;
   before?: Step[];
   after?: Step[];
+  profile?: Step[];
   historyUserTexts?: string[];
   error?: string;
 } = {
@@ -340,6 +367,34 @@ try {
     await session.turn("turn 5, after an OpenBot restart", "One more thing.");
     report.after = session.steps;
   }
+
+  const profileHome = join(root, "profile");
+  await mkdir(profileHome, { recursive: true });
+  await writeFile(join(profileHome, "config.toml"), fakeModelConfig(model.port));
+  const profile = new Session(cli.executable, profileHome, model);
+  sessions.push(profile);
+  await profile.open();
+  await profile.start(profileParams("Title: Writer", "- Use short answers."));
+  const p1 = await profile.turn("profile 1, as started", "Hello.");
+  await profile.compact();
+  const p2 = await profile.turn("profile 2, unchanged after a compaction", "Hello again.");
+  await profile.resume(profileParams("Title: Editor", "- Use long answers."));
+  const p3 = await profile.turn("profile 3, after a change", "Who are you?");
+  const p4 = await profile.turn("profile 4, change delivered", "Thanks.");
+  await profile.compact();
+  const p5 = await profile.turn("profile 5, changed before a compaction", "Who are you now?");
+  report.profile = profile.steps;
+  const profileBlocks = (step: Step) => [step.agentContextBlocks, step.instructionsFileBlocks];
+  assert.deepEqual(profileBlocks(p1), [0, 0], "The start text was sent again in the first turn.");
+  assert.deepEqual(profileBlocks(p2), [0, 0], "A compaction sent an unchanged profile.");
+  assert.deepEqual(profileBlocks(p3), [1, 1], "A changed profile did not reach the loaded session.");
+  assert.ok(p3.estimatedCachedTokens >= Math.floor((p2.promptBytes - 2) / 4), "A profile change lost the prefix.");
+  assert.deepEqual(profileBlocks(p4), [1, 1], "The changed profile was sent twice.");
+  assert.ok(
+    p5.agentContextBlocks >= 1 && p5.instructionsFileBlocks >= 1,
+    "A compaction went back to the profile of the session start.",
+  );
+  assert.equal(new Set(profile.steps.map((step) => step.threadId)).size, 1);
 
   const before = report.before ?? [];
   const after = report.after ?? [];

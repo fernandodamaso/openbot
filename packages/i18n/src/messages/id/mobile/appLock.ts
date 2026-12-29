@@ -18,8 +18,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { other: "Setelah {count} menit" },
   "mobile.appLock.lockAfter.hours": { other: "Setelah {count} jam" },
   "mobile.appLock.lockWithPhone": "Saat ponsel terkunci",
-  "mobile.appLock.lockAfter.footer":
-    "Waktu dihitung sejak Anda meninggalkan OpenBot. OpenBot selalu terkunci saat dimulai ulang.",
   "mobile.appLock.device.turnOnPrompt": "Aktifkan {method} untuk OpenBot",
   "mobile.appLock.device.failed": "{method} gagal mengonfirmasi. Coba lagi.",
   "mobile.appLock.device.unavailable": "Atur kode sandi ponsel Anda terlebih dahulu.",

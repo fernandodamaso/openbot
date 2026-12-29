@@ -39,6 +39,10 @@ export const messages = {
     "{provider} がこのチャットで OpenBot のツールを読み込まなかったため、ここではエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。新しいチャットを始めると、もう一度読み込まれます。",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} は OpenBot のツールを受け付けないため、このエージェントはツールなしで動作します。チームメイトへの連絡、ブラウザの使用、ファイルの添付、MCP サーバーの使用はできません。",
+  "error.provider.acpToolsUnreached":
+    "{provider} が OpenBot のツールに接続しなかったため、このエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。エージェントが HTTP 経由で MCP サーバーを使えることを確認してから、新しいチャットを始めてください。",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} は WSL 内で動いているため、OpenBot のツールに届きません。このエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。WSL Settings を開き、Networking mode を Mirrored にして、コンピューターを再起動してから、新しいチャットを始めてください。",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} が MCP サーバー {name} を起動できなかったため、応答が止まりました。このサーバーは OpenBot ではなく、ご自身の {provider} の設定にあります。そこでサーバーを削除するか修復してから、新しいチャットを始めてください。",
   "error.provider.endpointsReadOnly":
@@ -247,6 +251,8 @@ export const messages = {
     "{provider} の起動が {seconds} 秒以内に完了しませんでした。コンピューターの負荷が高い可能性があります。",
   "error.provider.acpModelsTimedOut":
     "{provider} が {seconds} 秒以内にモデルを一覧表示しませんでした。コンピューターの負荷が高い可能性があります。",
+  "error.provider.acpChatUnsupported":
+    "{provider} はチャットを開始できません。このバージョンの {provider} は OpenBot でのチャットに対応していません。プロバイダーを開き、{provider} を選択して削除してください。作成者が新しいバージョンを公開したら、もう一度インストールできます。",
   "error.provider.startStopped":
     "{provider} の起動に続けて何度も失敗したため、OpenBot は再試行を停止しました。プロバイダーを更新して再試行してください。",
   "error.provider.startPaused":
@@ -297,6 +303,8 @@ export const messages = {
     "モデルのプロバイダー「{provider}」がリクエストを拒否しました。OpenCode にはこのプロバイダーのキーがあるため、ネットワークが原因の可能性があります。一部のプロバイダーは VPN、プロキシ、または一部の国からのアクセスをブロックします。VPN をオフにするか別のネットワークを使用して、もう一度お試しください。エラーが続く場合はキーが正しくない可能性があります。ターミナルで `opencode auth login` を実行し、キーをもう一度入力してください。",
   "error.provider.opencodeProviderKeyRefused":
     "モデルのプロバイダー「{provider}」が、OpenCode に保存されている API キーを拒否しました。ターミナルで `opencode auth login` を実行し、このプロバイダーの正しいキーを入力してください。その後、もう一度お試しください。",
+  "error.provider.opencodeProviderRefusedReason":
+    "モデルのプロバイダー「{provider}」がリクエストを拒否しました。プロバイダー側でプラン、残高、API キーを確認するか、別のモデルを選んでください。理由:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode がこの無料モデルを拒否しました。一部の無料モデルは、国によっては利用できません。「無料」ラベルの別のモデルを選択するか、OpenCode の設定に OpenCode Go のキーを貼り付けて OpenCode Go のモデルを選択してください。",
   "error.provider.customEndpointKeyRefused":
@@ -309,6 +317,8 @@ export const messages = {
     "エンドポイント「{provider}」には API キーが必要です。サーバー設定 → プロバイダーでキーを追加してから、もう一度お試しください。",
   "error.provider.customEndpointEffortRefused":
     "エンドポイント「{provider}」がこのモデルの推論の強さを拒否しました。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、このモデルが受け付ける強さだけを残すか、推論なしを選んでください。そのあと、もう一度お試しください。",
+  "error.provider.customEndpointThinkingLimit":
+    "このモデルの思考には、{tokens}トークンを超える出力上限が必要です。サーバー設定 → プロバイダーで「{provider}」を編集し、このモデルのコンテキスト長と、より大きい最大出力を設定してください。または、推論の強さを下げるか別のモデルを選んでください。",
   "error.provider.customEndpointEffortNeeded":
     "このモデルには、次のいずれかの推論の強さが必要です：{levels}。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、これらの強さだけを選んでください。そのあと、もう一度お試しください。",
   "error.provider.customEndpointNotFound":
@@ -363,6 +373,8 @@ export const messages = {
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":
     "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。お使いのワークスペースには OpenCode Go があります。続けるには、OpenCode Go のモデルか、別のプロバイダーのモデルを選択してください。",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 分後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
@@ -381,6 +393,8 @@ export const messages = {
     "モデルの応答が途中で切れたか、無効でした。メッセージをもう一度送信するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeOutputLimit":
     "モデルの応答が出力上限を3回超えたため、ターンを停止しました。推論の強さを下げるか別のモデルを選んでから、メッセージをもう一度送信してください。",
+  "error.provider.opencodeThinkingLimit":
+    "このモデルの思考には、{tokens}トークンを超える出力上限が必要です。推論の強さを下げるか別のモデルを選んでください。または、OpenCodeの設定でこのモデルの出力上限を大きくしてください。そのあと、もう一度お試しください。",
   "error.provider.opencodeOutputLimitEndpoint":
     "モデルの応答が出力上限を3回超えたため、ターンを停止しました。設定でカスタムプロバイダーを開き、このエンドポイントの編集をクリックして、このモデルの最大出力を大きくしてください。または、推論の強さを下げるか別のモデルを選んでください。",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -429,6 +443,8 @@ export const messages = {
     "スマート アプリ コントロールなどの Windows のセキュリティ設定により、このプロバイダーを起動できませんでした。別のプロバイダーを使ってください。",
   "error.provider.windowsBlockedStart":
     "OpenBot を実行しているコンピューターの Windows またはセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の起動を妨げた可能性があります。もう一度試してください。それでも失敗する場合は、別のプロバイダーを使ってください。",
+  "error.provider.processLimitStart":
+    "OpenBot を実行しているコンピューターまたはサーバーが今はこれ以上プロセスを開始できないため、{provider} を起動できませんでした。ほかのエージェントが終わるのを待ってから、もう一度試してください。続く場合は、OpenBot を再起動するか、そのコンピューターまたはサーバーのプロセス上限を引き上げてください。",
   "error.provider.windowsBlockedUpdate":
     "Windows またはこのコンピューターのセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の新しいバージョンのファイルをブロックしました。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.opencodeDatabaseNewer":
@@ -509,6 +525,8 @@ export const messages = {
     "Gemini がこのリクエストを拒否しましたが、原因は示されていません。OpenBot はチャット履歴を引き継いだ新しい Gemini セッションを開始しました。もう一度お試しください。エラーが続く場合は、別のモデルを選んでください。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini はこのチャットの保存済みの履歴を読み取れませんでした。OpenBot はチャット履歴を引き継いで新しい Gemini セッションを開始しました。メッセージをもう一度送信してください。",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini は応答する前に停止しました。新しい Gemini セッションでも同じでした。このエージェントを実行しているコンピューターで Gemini が起動するプログラムが原因の可能性があります。別のモデルまたはプロバイダーを選択してから、メッセージをもう一度送信してください。",
   "error.provider.acpTurnStuck":
     "{provider} は前のターンを終了しなかったため、このメッセージを受け付けませんでした。OpenBot はチャット履歴を引き継いで新しい {provider} セッションを開始しました。メッセージをもう一度送信してください。",
   "error.provider.antigravityLicenseRefused":
@@ -519,12 +537,12 @@ export const messages = {
     "Gemini はエラーのため停止しました。メッセージをもう一度送信してください。再び停止する場合は、別のモデルまたはプロバイダーを選択してください。",
   "error.provider.antigravityConnectionLost":
     "Gemini はエージェントとの接続が切れたため停止しました。続けるには、メッセージを送信してください。",
-  "error.provider.grokServiceFailure":
-    "Grok のサービスが混み合っているか、エラーが発生しています。数分後にもう一度お試しいただくか、別のモデルを選んでください。",
   "error.provider.grokConnectionFailed":
     "Grok がサービスに接続できません。インターネット接続を確認してから、メッセージをもう一度送信してください。",
   "error.provider.grokRefused":
     "Grok のモデルがこのリクエストを拒否しました。リクエストを変更するか、このエージェントに別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} は古いエンジンでこのエージェントのツールを使えません。このカスタム ACP エージェントを編集し、引数の最後に「--agent-engine=v3」を追加してから、メッセージをもう一度送信してください。Kiro CLI 2.36 以降が必要です。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Windows ホストでは、Gemini は Google のページをホスト上で開きます。ホストのコンピューターで Gemini を接続してください。",
   "error.provider.cursorArchivePath": "Cursor のアーカイブに予期しないファイルがあります。",
@@ -651,6 +669,14 @@ export const messages = {
     "保存された履歴の手順が完了していないため、Codex はこのチャットを続行できませんでした。次のメッセージは、チャット履歴を引き継いだ新しい Codex セッションに送られます。もう一度お試しください。",
   "error.provider.codexRequestRefused":
     "{provider} がこのチャットのリクエストを拒否しましたが、原因は示されていません。画像の多い長いチャットで起こることがあります。OpenBot はチャット履歴を引き継いだ新しい {provider} セッションを開始しました。もう一度お試しください。",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、新しいチャットを開始してください。",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、メインチャットか新しいサイドスレッドを使ってください。",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、チャンネル設定で新しい会話を開始してください。",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} 別の言葉でもう一度リクエストを送ってください。次のメッセージも {provider} にブロックされる場合は、エージェントに別のプロバイダーを選択してください。",
   "error.provider.codexSafetyBlocked":
     "{provider} が安全ルールによりこのメッセージをブロックしました: {reason} エージェントにはこのメッセージが見えなくなったため、次のメッセージは止まりません。別の言葉でもう一度リクエストを送ってください。",
   "error.provider.codexSafetyBlockedKept":
@@ -745,6 +771,8 @@ export const messages = {
     "Gemini は保存された API キーを拒否しました。設定でキーを置き換えるか削除してから、もう一度接続してください。",
   "error.provider.geminiKeyRateLimited":
     "保存された Gemini API キーがレート制限または割り当てに達したため、Gemini がリクエストを拒否しました。このキーは Google のプランの代わりに使われています。数分待つか別のモデルを選んでから、もう一度お試しください。Google のプランを使うには、設定でキーを削除してください。\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "保存された Gemini API キーのクレジットがなくなりました。このキーは Google のプランの代わりに使われています。AI Studio でキーにクレジットを追加するか、Google のプランを使うために設定でキーを削除してください。\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "保存された Gemini API キーには、このモデルの割り当てがありません。このキーは Google のプランの代わりに使われています。別のモデルを選ぶか、Google のプランを使うために設定でキーを削除してください。\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -771,6 +799,8 @@ export const messages = {
     "保存された API キーの {provider} アカウントに残高がありません。アカウントにクレジットを追加してから、もう一度お試しください。",
   "error.provider.keyProviderLowCredit":
     "保存された API キーの {provider} アカウントには、このモデルの応答に必要なクレジットが足りません。アカウントにクレジットを追加するか、別のモデルを選択してから、もう一度お試しください。",
+  "error.provider.modelServiceFailure":
+    "{provider} のサービスが混み合っているか、エラーが発生しています。数分後にもう一度お試しいただくか、別のモデルを選んでください。",
   "error.provider.modelServiceRefused":
     "モデルサービスがリクエストを拒否しました。別のモデルを選択するか、サービスでこのモデルへのアクセス権を確認してください。",
   "error.provider.modelServiceRefusedReason":

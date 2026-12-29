@@ -219,6 +219,7 @@ private fun AvatarStack(agents: List<WatchAgent>, modifier: Modifier = Modifier)
 @Composable
 private fun SettingsPage() {
   val store = LocalStore.current
+  val lines = rememberTextLines()
   val state = LocalWatchState.current
   val text = watchText
   WatchScreen { spec ->
@@ -232,7 +233,7 @@ private fun SettingsPage() {
         label = { Text(text(TextKey.SETTINGS_THEME), maxLines = 2, overflow = TextOverflow.Ellipsis) },
       )
     }
-    roundItem(spec) { Note(text(TextKey.SETTINGS_THEME_DETAIL), modifier = Modifier.padding(horizontal = 8.dp)) }
+    note(spec, lines, "theme-detail", text(TextKey.SETTINGS_THEME_DETAIL))
   }
 }
 

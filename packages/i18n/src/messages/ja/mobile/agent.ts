@@ -148,6 +148,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "メモリーを追加",
   "mobile.agent.info.routinePaused": "一時停止中",
   "mobile.agent.info.noRoutines": "ルーティンはまだありません。",
+  "mobile.agent.info.webhooksForAdmins": "Webhook ルーティンを表示できるのはサーバーの所有者または管理者だけです。",
   "mobile.agent.info.addRoutine": "ルーティンを追加",
   "mobile.agent.info.skillsUnsupported": "このホストはスキルに対応していません。ホストの OpenBot を更新してください。",
   "mobile.agent.info.noSkills": "スキルはまだありません。",
@@ -236,13 +237,15 @@ export const messages = {
   "mobile.agent.webhook.secret": "署名シークレット",
   "mobile.agent.webhook.secretHidden": "署名シークレット (非表示)",
   "mobile.agent.webhook.secretOnce": "このシークレットを今すぐコピーしてください。再表示されません。",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot はこのルーティンの署名シークレットを読み取れないため、すべてのリクエストを拒否しています。シークレットを再生成し、新しいシークレットを送信元に設定してください。",
   "mobile.agent.webhook.copySecret": "シークレットをコピー",
   "mobile.agent.webhook.secretUrl": "シークレット付き URL",
   "mobile.agent.webhook.copySecretUrl": "シークレット付き URL をコピー",
   "mobile.agent.webhook.secretUrlHint":
     "OpenBot の署名を作成できない送信元（Tally や Gumroad など）には、この URL を渡します。任意の JSON 本文またはフォーム形式の本文を受け付けます。",
   "mobile.agent.webhook.copyFailed": "コピーできませんでした。もう一度お試しください。",
-  "mobile.agent.webhook.rotate": "署名シークレットを再生成",
+  "mobile.agent.webhook.newSecret": "新規作成",
   "mobile.agent.webhook.events": "イベント",
   "mobile.agent.webhook.filterEvents": "イベントを絞り込む",
   "mobile.agent.webhook.eventsAll": "すべてのイベント",
@@ -314,6 +317,7 @@ export const messages = {
   "mobile.agent.record.minute": "分",
   "mobile.agent.record.timeZone": "タイムゾーン",
   "mobile.agent.record.missedPolicy": "予定時刻にサーバーがオフだった場合",
+  "mobile.agent.record.missedPolicyBusy": "予定時刻にサーバーがオフか処理中だった場合",
   "mobile.agent.record.missedPolicy.skip": "この実行をスキップ",
   "mobile.agent.record.missedPolicy.runOnce": "サーバーが戻ったときに 1 回実行",
   "mobile.agent.record.checkScript": "チェックスクリプト",
@@ -394,7 +398,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "{window}の上限",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} にリセット",
   "mobile.agent.runtime.pendingWait":
-    "このモデルは、サイドスレッドも含めてエージェントの現在の作業が終わると使われます。それまで新しいメッセージは待機します。",
+    "このモデルは、サイドスレッドも含めてエージェントの現在の作業が終わると使われます。それまで新しいメッセージは待機します。バックグラウンド作業の間は、現在のモデルが返信します。",
   "mobile.agent.runtime.keepCurrent": "現在のモデルのままにする",
   "mobile.agent.access.title": "アクセス",
   "mobile.agent.access.label": "エージェントのアクセス",
@@ -453,6 +457,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "作業の開始後に利用上限で {name} が止まると、{name} は順序の中で最初に使えるモデルで同じ作業を続けます。上限が解除されると、またはプロバイダーのエラーから 10 分後に {model} に戻ります。",
+  "mobile.agent.backupModels.copy": "{model} のエージェントにコピー",
+  "mobile.agent.backupModels.copyTitle": { other: "{count} 個のエージェントにコピーしますか？" },
+  "mobile.agent.backupModels.copyDescription":
+    "これらのエージェントのバックアップモデルを {name} のリストに置き換えます。エージェント自身のモデルは変わりません。",
+  "mobile.agent.backupModels.copyConfirm": "リストをコピー",
+  "mobile.agent.backupModels.copyReading": "エージェントを確認中…",
+  "mobile.agent.backupModels.copyNone": "{model} を使うほかのエージェントに、このリストは必要ありません。",
+  "mobile.agent.backupModels.copyUnread": "{names} を確認できませんでした。",
+  "mobile.agent.backupModels.copyFailed": "{names} にコピーできませんでした: {reason}",
   "mobile.agent.busyMessage.label": "作業中",
   "mobile.agent.busyMessage.footer":
     "エージェントの作業中に届いた、あなたや他のエージェントからのメッセージの扱いです。「キュー」ではターンが終わるまで保持します。「方向を修正」ではターン中にエージェントに渡します。エージェントが別のエージェントの依頼を処理している間は、あなたのメッセージはキューで待機します。",
@@ -481,6 +494,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "確認せずにメールを送信",
   "mobile.agent.emailSend.footer":
     "エージェントは確認カードなしでアカウントからメールを送信します。送信した各メールはチャットに表示されます。",
+  "mobile.agent.autoContinue.label": "未完了の作業を続ける",
+  "mobile.agent.autoContinue.footer":
+    "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
+  "mobile.agent.compactionSize.provider": "プロバイダーと同じ",
   "mobile.agent.planCard.label": "長いタスクの前に計画を表示",
   "mobile.agent.planCard.footer":
     "長いタスクの前に、エージェントが計画を表示します。10 秒後、または開始を押すと始まります。",
@@ -702,6 +719,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "プロバイダーを開いて設定してから、もう一度エージェントを作成してください。",
   "mobile.agent.add.providerSetupAsk": "サーバーのオーナーに設定を依頼してから、もう一度お試しください。",
   "mobile.agent.add.openProviders": "プロバイダーを開く",
+  "mobile.agent.add.connecting": "{server} に接続しています。接続が完了すると、OpenBot がエージェントを作成します。",
+  "mobile.agent.add.otherProvider":
+    "このサーバーでは {unavailable} の準備ができていません。このエージェントは {provider} を使用します。",
+  "mobile.agent.add.noProviderReady":
+    "このサーバーには準備ができたプロバイダーがありません。プロバイダーにサインインするか、無料モデルを使用してください。",
+  "mobile.agent.add.noProviderReadyAsk":
+    "このサーバーには準備ができたプロバイダーがありません。サーバーの所有者に設定を依頼してください。",
+  "mobile.agent.add.useFreeModel": "無料モデルを使用",
+  "mobile.agent.add.useOther": "{provider} を使用",
+  "mobile.agent.add.useOtherHint": "このエージェントには今すぐ {provider} を使用できます。",
   "mobile.agent.edit.loading": "エージェントを読み込んでいます…",
   "mobile.agent.edit.gone": "このエージェントは、このホストで利用できなくなりました。",
   "mobile.agent.edit.failed": "OpenBot はこのエージェントを更新できませんでした。",

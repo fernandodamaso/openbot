@@ -91,6 +91,7 @@ function servers(
   spawned: Spawned[],
   platform: NodeJS.Platform = "darwin",
   requestAuthorized: LocalServersOptions["account"]["requestAuthorized"] = () => Effect.succeed(null),
+  createServerClaim: LocalServersOptions["account"]["createServerClaim"] = () => Effect.die("Unexpected server claim"),
 ): LocalServers {
   const logger = createOpenBotLogger("local-servers", onLine);
   const options: LocalServersOptions = {
@@ -119,6 +120,7 @@ function servers(
       apiOrigin: "https://api.openbot.run",
       requestAuthorized,
       downloadAuthorized: () => Effect.succeed(new Uint8Array()),
+      createServerClaim,
     },
     command: { executable: "/Applications/OpenBot.app/Contents/MacOS/OpenBot", args: [] },
     trash: () => Promise.resolve(),
@@ -304,6 +306,72 @@ describe("servers on this computer", () => {
       expect(log).toContain("is not allowed");
       for (const secret of [MACHINE_TOKEN, "token-of-another-server", Buffer.from(file).toString("base64")])
         expect(log).not.toContain(secret);
+    },
+  );
+
+  it.each(["darwin", "win32"] as const)(
+    "makes a server claim only for the exact request, and keeps it out of the logs, on %s",
+    async (platform) => {
+      const claim = "claim-that-signs-a-computer-in";
+      const lines: string[] = [];
+      const spawned: Spawned[] = [];
+      const sent: string[] = [];
+      let claims = 0;
+      const local = servers(
+        (input) => Effect.succeed(summary(input)),
+        (line) => lines.push(line),
+        spawned,
+        platform,
+        (path) => Effect.sync(() => sent.push(path)),
+        () =>
+          Effect.sync(() => {
+            claims += 1;
+            return { claim, expiresAt: 1 };
+          }),
+      );
+      await Effect.runPromise(local.load());
+      await Effect.runPromise(local.initialize());
+      await Effect.runPromise(local.create(READY.serverName, "device"));
+      const child = spawned[0]?.child;
+      if (!child) throw new Error("No child started.");
+      const input = child.input[platform === "win32" ? "control" : "stdin"];
+      const bridge = new LocalServerMarketplace(
+        (line) => child.writeLine(line),
+        (path) => path,
+      );
+      let read = 0;
+      const answer = async (path: string, init: RequestInit) => {
+        const result = Effect.runPromise(bridge.requestAuthorized(path, init, (value) => value).pipe(Effect.result));
+        await vi.waitFor(() => {
+          const answers = input
+            .join("")
+            .split("\n")
+            .filter((line) => line.includes('"type":"marketplace"'));
+          expect(answers.length).toBeGreaterThan(read);
+          read = answers.length;
+          bridge.answer(JSON.parse(answers.at(-1) ?? ""));
+        });
+        return result;
+      };
+
+      for (const [path, init] of [
+        ["/v2/server-claims", { method: "GET" }],
+        ["/v2/server-claims", { method: "POST", body: '{"email":"other@example.com"}' }],
+        ["/v2/server-claims?email=other@example.com", { method: "POST" }],
+        ["/v2/server-claims/redeem", { method: "POST" }],
+        ["/v2/admin/server-claims", { method: "POST" }],
+      ] as const)
+        expect((await answer(path, init))._tag).toBe("Failure");
+      expect({ claims, sent }).toEqual({ claims: 0, sent: [] });
+
+      expect(await answer("/v2/server-claims", { method: "POST" })).toMatchObject({
+        _tag: "Success",
+        success: { claim, expiresAt: 1 },
+      });
+      await Effect.runPromise(local.stop());
+      expect({ claims, sent }).toEqual({ claims: 1, sent: [] });
+      expect(lines.join("\n")).toContain("is not allowed");
+      expect(lines.join("\n")).not.toContain(claim);
     },
   );
 });

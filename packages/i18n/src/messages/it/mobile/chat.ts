@@ -234,6 +234,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Scegli un file con un nome meno lungo.",
   "mobile.chat.attachment.damaged": "L’allegato è danneggiato. Selezionalo di nuovo.",
   "mobile.chat.attachment.tooLarge": "{name} supera i {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Su questo telefono i file di un messaggio possono occupare {limit} in totale. Invia gli altri in un nuovo messaggio.",
   "mobile.chat.attachment.cameraPermission":
     "Consenti l’accesso alla fotocamera in Impostazioni per scattare una foto.",
   "mobile.chat.attachment.cameraUnavailable": "Questo dispositivo non ha una fotocamera.",
@@ -470,7 +472,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Impossibile condividere le immagini",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Per condividere più immagini serve l'ultima versione dell'app.",
   "mobile.chat.fileGallery.count": { one: "{count} file", other: "{count} file" },
-  "mobile.chat.fileGallery.seeAll": { one: "Vedi {count} file", other: "Vedi tutti i {count} file" },
   "mobile.chat.fileGallery.position": "{current} di {total}",
   "mobile.chat.fileGallery.options": "Opzioni file",
   "mobile.chat.fileGallery.downloadAll": "Scarica tutto",
@@ -579,7 +580,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "In attesa del messaggio non inviato",
   "mobile.chat.outbox.retryHeld": "Riprova il messaggio non inviato",
   "mobile.chat.outbox.failed": "Non spedito",
+  "mobile.chat.outbox.expired": "Questo messaggio ha atteso più di 24 ore. Inviarlo ora?",
+  "mobile.chat.outbox.sendNow": "Invia ora",
   "mobile.chat.outbox.cancelSend": "Non inviarlo",
+  "mobile.chat.outbox.cancelTitle": "Non inviare questo messaggio?",
+  "mobile.chat.outbox.cancelBody":
+    "Il messaggio e i suoi file vengono eliminati da questo telefono. I messaggi che lo attendono possono poi essere inviati.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Il server potrebbe avere già questo messaggio. Viene rimosso solo da questo telefono. I messaggi che lo attendono possono poi essere inviati.",
   "mobile.chat.outbox.menuHint": "Mostra le opzioni di questo messaggio.",
   "mobile.chat.outbox.unconfirmed":
     "Non confermato. Controlla la chat, poi tieni premuto il messaggio per modificarlo o annullarlo.",
@@ -595,6 +603,7 @@ export const messages = {
   "mobile.chat.reply.to": "Risposta a: {text}",
   "mobile.chat.reply.attachment": "Allegato",
   "mobile.chat.reply.unavailable": "Il messaggio non è disponibile",
+  "mobile.chat.reply.showOriginal": "Mostra il messaggio originale",
   "mobile.chat.reply.stillWorking": "Ci sta ancora lavorando",
   "mobile.chat.question.inputRequired": "Serve un input. {question}",
   "mobile.chat.activity.waitingForAnswer": "In attesa di una tua risposta",
@@ -648,6 +657,12 @@ export const messages = {
     one: "{provider} non invia nulla da {count} minuto.",
     other: "{provider} non invia nulla da {count} minuti.",
   },
+  "mobile.chat.noAnswerTitle": "Ancora nessuna risposta",
+  "mobile.chat.noAnswerRetry":
+    "{provider} non invia nulla da alcuni minuti. Riprova interrompe questo turno e invia di nuovo il tuo messaggio.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} non invia nulla da alcuni minuti. Non è possibile riprovare perché l’agente potrebbe aver già svolto parte del lavoro. Attendi o interrompilo.",
+  "mobile.chat.noAnswerStop": "Interrompi",
   "mobile.chat.thinking.titleLive": "Sta pensando",
   "mobile.chat.thinking.titleDone": "Ha pensato per {duration}",
   "mobile.chat.thinking.summary": "Ha pensato per {duration} · {steps}",
@@ -697,6 +712,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Richieste terminate",
   "mobile.chat.queue.providerRestart": "In attesa del riavvio di {provider}",
   "mobile.chat.queue.signIn": "In attesa dell’accesso a {provider}",
+  "mobile.chat.queue.serverBusy": "In attesa di memoria libera sull’host",
+  "mobile.chat.queue.turnLimit": "In attesa di un thread libero sull’host",
+  "mobile.chat.queue.agentBusy": "In attesa di altro lavoro di questo agente",
+  "mobile.chat.queue.oneTurn": "In attesa dell’altro turno dell’agente",
   "mobile.chat.queue.usageLimit": "Limite di utilizzo raggiunto",
   "mobile.chat.queue.usageLimitResets": "Limite di utilizzo raggiunto · Si azzera il {time}",
   "mobile.chat.providerSignIn.title": "{provider} non ha eseguito l’accesso",
@@ -705,6 +724,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "In lavorazione",
   "mobile.chat.queue.replyState.replied": "Risposto",
   "mobile.chat.queue.replyState.failed": "Fallito",
+  "mobile.chat.queue.replyState.interrupted": "Interrotto",
   "mobile.chat.queue.repliesReadNext": "{name} legge poi le risposte.",
   "mobile.chat.queue.repliesWaitForAll": "{name} legge le risposte quando ogni collega ha finito.",
   "mobile.chat.queue.repliesHide": "Nascondi questo elenco",
@@ -817,11 +837,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Condividi una volta",
   "mobile.chat.healthRequest.save": "Salva una volta",
   "mobile.chat.healthRequest.alwaysAllow": "Consenti sempre",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Consenti sempre questa routine",
   "mobile.chat.healthRequest.decline": "Non condividere",
   "mobile.chat.healthRequest.declineSave": "Non salvare",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Questo agente legge i tuoi dati di Salute senza chiedere mentre usi l’app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Questo agente salva in Salute senza chiedere mentre usi l’app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Questa routine legge i tuoi dati di Salute senza chiedere mentre questa chat è aperta.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Questa routine salva in Salute senza chiedere mentre questa chat è aperta.",
   "mobile.chat.healthRequest.askEveryTime": "Chiedi ogni volta",
   "mobile.chat.healthRequest.reading": "Lettura di Salute…",
   "mobile.chat.healthRequest.loading": "Caricamento della richiesta di Salute…",

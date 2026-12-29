@@ -45,7 +45,7 @@ export interface SettingsPort {
     "getBuiltInDisplayGeometry" | "getPreference" | "onPreference" | "setPreference" | "setXWayland"
   >;
   notifications: Pick<OpenBotDesktopApi["notifications"], "getPreference" | "openSettings" | "setPreference" | "test">;
-  update: Pick<OpenBotDesktopApi["update"], "getPreference" | "onPreference" | "setPreference">;
+  update: Pick<OpenBotDesktopApi["update"], "getPreference" | "getStatus" | "onPreference" | "setPreference">;
 }
 
 export function settingsPort(): SettingsPort {

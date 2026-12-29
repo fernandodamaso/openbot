@@ -3,6 +3,7 @@ import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
+import { type RoutineAnswerPlace, routineAnswersNote, routineAnswersSentTo } from "../agent/routine-tools";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
 import { RoutineFlowError } from "./routine-flow-store";
 import type { RoutineFlowsShape } from "./routine-flows";
@@ -50,6 +51,7 @@ export const handleRoutineFlowTool = Effect.fn("RoutineFlowTools.handle")(functi
   senderAgentId: string,
   flows: RoutineFlowTools | null,
   agentIds: ReadonlySet<string>,
+  answerPlace: (routineId: string) => RoutineAnswerPlace | null,
 ) {
   if (!NAMES.has(tool)) return null;
   if (!flows) return yield* new ToolOperationFailed({ cause: new Error("Routine flows are unavailable.") });
@@ -66,12 +68,14 @@ export const handleRoutineFlowTool = Effect.fn("RoutineFlowTools.handle")(functi
           name: routine.name,
           agentId: routine.agentId,
           active: routine.active,
+          ...routineAnswersSentTo(answerPlace(routine.id)),
           lastRunSteps: steps.map((step) => ({
             agentId: step.agentId,
             status: step.status,
             ...(step.error ? { reason: redactText(step.error) } : {}),
           })),
         })),
+        ...routineAnswersNote(canvas.routines.map(({ routine }) => answerPlace(routine.id))),
         links: canvas.links.map((link) => ({
           linkId: link.id,
           routineId: link.routineId,

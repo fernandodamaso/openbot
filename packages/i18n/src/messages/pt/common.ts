@@ -11,6 +11,8 @@ export const messages = {
   "common.statusMessages.failed": "Falha",
   "common.statusMessages.noAnswer": "Sem resposta escrita",
   "common.statusMessages.hint": "Deixe o campo vazio para usar a mensagem padrão.",
+  "common.statusMessages.languageHint":
+    "O OpenBot usa este idioma nas mensagens automáticas deste número, como o código para uma pessoa nova.",
   "common.cancel": "Cancelar",
   "common.save": "Salvar",
   "common.close": "Fechar",

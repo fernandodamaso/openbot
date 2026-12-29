@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "Abrir o arquivo",
   "attachment.preview": "Pré-visualizar {name}",
-  "attachment.notFound": "Arquivo não localizado",
   "attachment.download": "Baixar {name}",
   "attachment.downloadProgress": "{received} de {total}",
   "attachment.stopDownload": "Parar o download de {name}, {percent}%",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "Baixar {name} de novo",
   "attachment.open": "Abrir {name}",
   "attachment.loadMedia": "Reproduzir {name}",
+  "attachment.showPicture": "Mostrar {name}",
   "attachment.previewUnavailable": "A visualização está indisponível.",
   "attachment.error.preview": "Falha ao visualizar {name}. Tente de novo.",
   "attachment.error.download": "Falha ao baixar os anexos. Tente de novo.",

@@ -1,4 +1,4 @@
-import { type ChatBackdropBubbles, chatBackdropBubbles } from "@openbot/contracts/chat-visual";
+import { type ChatBackdropBubbles, chatBackdropBubbles, isAgentBackdropScene } from "@openbot/contracts/chat-visual";
 import { blobDataUrl } from "@openbot/ui/blob-data-url";
 import { ChatBackdrop } from "@openbot/ui/features/conversation/ChatBackdrop";
 import { CustomBackdrop, type CustomBackdropSource } from "@openbot/ui/features/conversation/CustomBackdrop";
@@ -84,9 +84,10 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc"; remoteCont
       const html = await backdrop.blob.text();
       if (cancelled) return;
       const bubbles = chatBackdropBubbles(html);
+      const agentScene = isAgentBackdropScene(html);
       if (props.pages === "srcdoc") {
         shownVersion = loaded;
-        showCustom({ source: { kind: "page", html }, name: backdrop.name, bubbles });
+        showCustom({ source: { kind: "page", html, agentScene }, name: backdrop.name, bubbles });
         return;
       }
       const src = await conversationPort().agent.addPreviewPage(html);
@@ -96,7 +97,7 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc"; remoteCont
       }
       shownVersion = src === null ? null : loaded;
       if (src === null) showCustom(null);
-      else showCustom({ source: { kind: "page", src }, name: backdrop.name, bubbles }, src);
+      else showCustom({ source: { kind: "page", src, agentScene }, name: backdrop.name, bubbles }, src);
     };
     show().catch(() => {
       if (cancelled) return;

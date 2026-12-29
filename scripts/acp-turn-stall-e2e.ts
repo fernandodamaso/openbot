@@ -12,6 +12,7 @@ import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
   type AcpFlavor,
+  COPILOT_ACP_FLAVOR,
   CURSOR_ACP_FLAVOR,
   customAgentFlavor,
   DEVIN_ACP_FLAVOR,
@@ -25,6 +26,7 @@ import { RATE_LIMIT_RETRY_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { acceptsConnections } from "../src/backend/network-address";
+import { countOpenCodeFailedReplies } from "../src/backend/opencode-usage";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
 import {
   idleAgentBrowser,
@@ -112,8 +114,8 @@ interface Report {
   stream?: { deltaBeforeCompletion: boolean; reply: string };
   antigravity?: { stalled: boolean; stopStatus: string | null };
   antigravitySilent?: { status: string | null; error: string | null; elapsedMs: number };
-  antigravityBusyList?: { endedBeforeStop: boolean; lists: number; stopStatus: string | null };
-  antigravityHungList?: { mode: string; status: string | null; error: string | null; elapsedMs: number }[];
+  antigravityBusyCheck?: { endedBeforeStop: boolean; checks: number; stopStatus: string | null };
+  antigravityHungCheck?: { mode: string; status: string | null; error: string | null; elapsedMs: number }[];
   slowResume?: { status: string | null; reply: string; resumes: number };
   antigravityOpenStep?: {
     longStepStatus: string | null;
@@ -178,6 +180,7 @@ interface ActiveSessionReport {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-turn-stall-e2e-"));
+const openCodeDatabase = join(root, "opencode.db");
 process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
@@ -200,6 +203,7 @@ async function open(
     FAKE_LOG: log,
     FAKE_TOOL_MS: String(TOOL_MS),
     FAKE_CHUNK_GAP_MS: String(CHUNK_GAP_MS),
+    FAKE_OPENCODE_DB: openCodeDatabase,
     ...env,
   });
   const client = new AcpAgentClient({ executable, version: "99.0.0", source: "managed" }, requestTimeoutMs, {
@@ -212,6 +216,17 @@ async function open(
     ...(customEndpoint ? { customEndpoint } : {}),
     ...(firstUpdateMs ? { firstUpdateMs } : {}),
     ...(endpointCheckMs ? { endpointCheckMs } : {}),
+    ...(provider === "opencode"
+      ? {
+          failedReplies: (sessionId: string, callIds: readonly string[], sinceMs: number) =>
+            Effect.runSync(
+              countOpenCodeFailedReplies(sessionId, callIds, sinceMs, {
+                ...process.env,
+                OPENCODE_DB: openCodeDatabase,
+              }),
+            ),
+        }
+      : {}),
   });
   clients.push(client);
   client.start();
@@ -330,7 +345,7 @@ async function savedChatOpens(method: "resume" | "load"): Promise<SavedChatOpens
   for (const [provider, executable] of Object.entries(executables))
     await installFakeAgent(executable, "stall", {
       FAKE_LOG: provider === "cline" ? log : join(folder, "opencode.jsonl"),
-      FAKE_LIST: "noisy",
+      FAKE_CHECK: "noisy",
       FAKE_HOLD_RESTORE: hold,
       ...(method === "resume" ? { FAKE_RESUME: "1" } : {}),
     });
@@ -555,20 +570,40 @@ try {
 
   const repeating = await open("opencode", OPENCODE_ACP_FLAVOR, join(root, "same-step.jsonl"));
   report.sameStep = {};
-  for (const input of ["empty", "input"]) {
-    for (const [shape, stopped] of [
-      ["1x6", false],
-      ["7x1", true],
-      ["7x2", true],
-    ] as const) {
-      const repeatThread = await startThread(repeating, { cwd: workspace });
-      const text = `same-step:${input}:${shape}`;
-      const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
-      report.sameStep[text] = { status, reply, error };
-      assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step repeated in later replies stops.`);
-      if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
-      else assert.equal(reply, "Recovered answer", "The answer after equal failed steps of one reply is kept.");
-    }
+  for (const [step, stopped] of [
+    ["empty:1x6", false],
+    ["empty:7x1", true],
+    ["empty:7x2", true],
+    ["input:1x6", false],
+    ["input:7x1", true],
+    ["input:7x2", true],
+    ["changing:1x12", false],
+    ["changing:7x2", false],
+    ["changing:10x1", true],
+    ["changing:10x2", true],
+    ["streamed:1x12", false],
+    ["streamed:7x3", false],
+    ["streamed:10x3", true],
+    ["mixed:12x1", false],
+    ["shell:12x1", false],
+    ["reused:10x12", false],
+  ] as const) {
+    const repeatThread = await startThread(repeating, { cwd: workspace });
+    const text = `same-step:${step}`;
+    const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
+    report.sameStep[text] = { status, reply, error };
+    assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step that fails reply after reply stops.`);
+    if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
+    else assert.equal(reply, "Recovered answer", "The answer after failed steps that are no loop is kept.");
+  }
+  const reusedThread = await startThread(repeating, { cwd: workspace });
+  for (const step of [...Array.from({ length: 8 }, () => "reused:1x1"), "reused:1x12"]) {
+    const { status, error } = await runTurn(repeating, reusedThread, {
+      text: `same-step:${step}`,
+      timeoutMs: STALL_MS * 10,
+    });
+    report.sameStep[`earlier-turns:${step}`] = { status, reply: "", error };
+    assert.equal(status, "completed", "Failed steps of earlier turns with the same call IDs do not count.");
   }
 
   const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));
@@ -802,6 +837,20 @@ try {
   const hermesLimit = HERMES_ACP_FLAVOR.turnStallMs;
   assert.ok(hermesLimit && hermesLimit > 10 * 60_000, "Hermes can finish ten minutes of silent compression.");
   assert.equal(customAgentFlavor("hermes").turnStallMs, hermesLimit, "A custom Hermes agent has the same limit.");
+
+  for (const flavor of [
+    COPILOT_ACP_FLAVOR,
+    ...["copilot", "codebuddy", "omp", "kimi", "kiro-cli", "droid", "opencode", "agy"].map((command) =>
+      customAgentFlavor(command),
+    ),
+  ])
+    assert.equal(flavor.turnStallMs, 15 * 60_000, "Copilot and custom agents wait 15 minutes for a silent model.");
+  assert.equal(customAgentFlavor("devin").turnStallMs, DEVIN_ACP_FLAVOR.turnStallMs, "A custom Devin keeps its limit.");
+  assert.equal(
+    customAgentFlavor("cursor-agent").turnStallMs,
+    CURSOR_ACP_FLAVOR.turnStallMs,
+    "A custom Cursor keeps its limit.",
+  );
 
   report.longHeaderModels = [];
   for (const modelId of ["opencode-go/deepseek-v4.1-flash", "openrouter/google/gemini-4-argon/high"]) {
@@ -1070,71 +1119,71 @@ try {
   assert.equal(silentTurn.value.status, "failed", "A silent Antigravity prompt ends at its silent limit.");
   assert.ok(silentTurn.elapsedMs >= STALL_MS * 2, "The silent prompt is not ended before its silent limit.");
 
-  const busyListLog = join(root, "antigravity-busy-list.jsonl");
-  const busyList = await open(
+  const busyCheckLog = join(root, "antigravity-busy-check.jsonl");
+  const busyCheck = await open(
     "antigravity",
     ANTIGRAVITY_ACP_FLAVOR,
-    busyListLog,
-    { FAKE_LIST: "busy" },
+    busyCheckLog,
+    { FAKE_CHECK: "busy" },
     undefined,
     undefined,
     STALL_MS,
     ["acp"],
     STALL_MS,
   );
-  const busyListThread = await startThread(busyList, { cwd: workspace });
-  const busyListKept = new Promise<void>((settle) => {
-    busyList.on("diagnostic", (message: string) => {
+  const busyCheckThread = await startThread(busyCheck, { cwd: workspace });
+  const busyCheckKept = new Promise<void>((settle) => {
+    busyCheck.on("diagnostic", (message: string) => {
       if (message.includes("keeping its process")) settle();
     });
   });
-  let busyListEnded = false;
-  const busyListTurn = runTurn(busyList, busyListThread, { text: "hang", timeoutMs: STALL_MS * 20 }).finally(() => {
-    busyListEnded = true;
+  let busyCheckEnded = false;
+  const busyCheckTurn = runTurn(busyCheck, busyCheckThread, { text: "hang", timeoutMs: STALL_MS * 20 }).finally(() => {
+    busyCheckEnded = true;
   });
-  await busyListKept;
-  const busyListEndedBeforeStop = busyListEnded;
-  await runCauseEffect(busyList.request("turn/interrupt", { threadId: busyListThread }, (value) => value));
-  const busyListStop = await busyListTurn;
-  report.antigravityBusyList = {
-    endedBeforeStop: busyListEndedBeforeStop,
-    lists: (await readJsonl<LogEntry>(busyListLog)).filter((entry) => entry.event === "session/list").length,
-    stopStatus: busyListStop.status,
+  await busyCheckKept;
+  const busyCheckEndedBeforeStop = busyCheckEnded;
+  await runCauseEffect(busyCheck.request("turn/interrupt", { threadId: busyCheckThread }, (value) => value));
+  const busyCheckStop = await busyCheckTurn;
+  report.antigravityBusyCheck = {
+    endedBeforeStop: busyCheckEndedBeforeStop,
+    checks: (await readJsonl<LogEntry>(busyCheckLog)).filter((entry) => entry.event === "check").length,
+    stopStatus: busyCheckStop.status,
   };
-  assert.ok(report.antigravityBusyList.lists >= 1, "OpenBot checks the silent Antigravity session.");
-  assert.equal(busyListEndedBeforeStop, false, "A session process that still writes output is kept.");
-  assert.equal(busyListStop.status, "interrupted", "A stop still ends the turn of the busy session.");
+  assert.ok(report.antigravityBusyCheck.checks >= 1, "OpenBot checks the silent Antigravity session.");
+  assert.equal(busyCheckEndedBeforeStop, false, "A session process that still writes output is kept.");
+  assert.equal(busyCheckStop.status, "interrupted", "A stop still ends the turn of the busy session.");
 
-  report.antigravityHungList = [];
+  report.antigravityHungCheck = [];
   for (const mode of ["hang", "noisy"] as const) {
-    const hungList = await open(
+    const hungCheck = await open(
       "antigravity",
       ANTIGRAVITY_ACP_FLAVOR,
-      join(root, `antigravity-${mode}-list.jsonl`),
-      { FAKE_LIST: mode },
+      join(root, `antigravity-${mode}-check.jsonl`),
+      { FAKE_CHECK: mode },
       undefined,
       undefined,
       STALL_MS,
       ["acp"],
       STALL_MS,
     );
-    const hungListThread = await startThread(hungList, { cwd: workspace });
-    const hungListTurn = await timed(() =>
-      runTurn(hungList, hungListThread, { text: "hang", timeoutMs: STALL_MS * 20 }),
+    const hungCheckThread = await startThread(hungCheck, { cwd: workspace });
+    const hungCheckTurn = await timed(() =>
+      runTurn(hungCheck, hungCheckThread, { text: "hang", timeoutMs: STALL_MS * 20 }),
     );
-    report.antigravityHungList.push({
+    report.antigravityHungCheck.push({
       mode,
-      status: hungListTurn.value.status,
-      error: hungListTurn.value.error,
-      elapsedMs: hungListTurn.elapsedMs,
+      status: hungCheckTurn.value.status,
+      error: hungCheckTurn.value.error,
+      elapsedMs: hungCheckTurn.elapsedMs,
     });
     assert.equal(
-      hungListTurn.value.status,
+      hungCheckTurn.value.status,
       "failed",
       `A session process that does not answer and sends no ACP message is ended (${mode}).`,
     );
     assert.equal(
-      hungListTurn.value.error,
+      hungCheckTurn.value.error,
       sourceText("error.provider.acpUnresponsive", { provider: "Gemini" }),
       "The failure says that Gemini did not answer.",
     );

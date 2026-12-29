@@ -27,7 +27,8 @@ export const messages = {
     "Este host no admite la gestión de archivos. Actualiza OpenBot en el host.",
   "mobile.workspace.error.agentUnavailableOnHost": "El agente no está disponible en este host.",
   "mobile.workspace.error.agentUnavailable": "El agente no está disponible.",
-  "mobile.workspace.error.formUnavailable": "Este formulario ya no está disponible.",
+  "mobile.workspace.error.formUnavailable":
+    "Este formulario está cerrado. Si el agente aún necesita tu respuesta, envíala como mensaje.",
   "mobile.workspace.error.approvalInactive":
     "Esta solicitud ya no está esperando. Otro dispositivo la respondió o la tarea se detuvo.",
   "mobile.workspace.error.approvalOffline": "Conéctate al servidor para responder a esta solicitud.",

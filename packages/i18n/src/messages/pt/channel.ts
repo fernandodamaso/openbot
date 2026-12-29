@@ -52,6 +52,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Aguardando - {name} atingiu o limite de uso",
   "channel.conversation.waitLimitReset": "Aguardando - {name} atingiu o limite de uso até {reset}",
   "channel.conversation.askSomeoneElse": "Perguntar a outro",
+  "channel.conversation.serviceSilent":
+    "{name} aguarda {service}, que não envia nada há alguns minutos. Espere ou pare o trabalho.",
   "channel.conversation.waitWork": "Aguardando - {name} começa quando o trabalho atual terminar",
   "channel.conversation.waitStart": "Aguardando - {name} ainda não começou",
   "channel.conversation.waitRestart": "Aguardando - {name} reinicia quando as tarefas em execução terminarem",
@@ -65,6 +67,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Começa quando uma tarefa em andamento terminar",
   "channel.conversation.waitReasonFolder": "{holder} usa a pasta {folder} primeiro",
   "channel.conversation.waitReasonBrowser": "{holder} usa o navegador primeiro",
+  "channel.conversation.serviceSilentReason": "{service} não envia nada há alguns minutos",
   "channel.conversation.waitReasonWork": "Começa quando o trabalho atual terminar",
   "channel.conversation.waitReasonStart": "Ainda não começou",
   "channel.conversation.waitReasonRestart": "Reinicia quando as tarefas em execução terminarem",

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "좁게",
   "settings.chatLineSpacing.regular": "보통",
   "settings.chatLineSpacing.relaxed": "넓게",
+  "settings.chatWidth.title": "채팅 너비",
+  "settings.chatWidth.description": "넓은 창에서 메시지가 차지하는 너비예요.",
+  "settings.chatWidth.narrow": "좁게",
+  "settings.chatWidth.default": "기본",
+  "settings.chatWidth.full": "전체",
   "settings.motion.title": "모션",
   "settings.backgroundBlur.title": "배경 흐림",
   "settings.backgroundBlur.description":
@@ -126,6 +131,13 @@ export const messages = {
   "settings.showInDock.description": "끄면 OpenBot 창이 열려 있을 때만 Dock에 아이콘이 표시돼요.",
   "settings.keepAwake.title": "이 컴퓨터를 절전 모드로 전환하지 않기",
   "settings.keepAwake.description": "컴퓨터가 전원에 연결되어 있으면 루틴이 제시간에 실행돼요. 화면은 꺼질 수 있어요.",
+  "settings.keepAwakeOffer.title": "전원에 연결된 동안 이 컴퓨터를 절전 모드로 전환하지 않을까요?",
+  "settings.keepAwakeOffer.body":
+    "이 컴퓨터가 깨어 있을 때만 휴대폰과 멤버가 에이전트에 연결할 수 있어요. 화면은 꺼질 수 있어요. 배터리를 사용하거나 덮개를 닫으면 컴퓨터가 절전 모드로 전환될 수 있어요.",
+  "settings.keepAwakeOffer.accept": "절전 방지",
+  "settings.keepAwakeOffer.decline": "괜찮아요",
+  "settings.keepAwakeOffer.accepted":
+    "전원에 연결된 동안 이 컴퓨터는 절전 모드로 전환되지 않아요. 설정 > 앱 동작에서 바꿀 수 있어요.",
   "settings.keepAwakeOnBattery.title": "배터리 사용 중에도 적용",
   "settings.keepAwakeOnBattery.description":
     "배터리 전원일 때도 컴퓨터를 절전 모드로 전환하지 않아요. 배터리가 더 빨리 닳아요.",
@@ -394,13 +406,17 @@ export const messages = {
     "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요. 노치가 있는 디스플레이에서는 포인터를 노치로 옮기면 나타나요.",
   "settings.notch.displays.title": "추가 디스플레이에 표시",
   "settings.notch.displays.description": "연결된 외부 디스플레이에 Dynamic Island를 표시해요.",
+  "settings.notch.position.title": "위치",
+  "settings.notch.position.description": "아일랜드를 화면 어디로든 끌어 놓을 수 있어요.",
+  "settings.notch.position.reset": "재설정",
   "settings.notch.haptics.title": "햅틱 피드백",
   "settings.notch.haptics.description": "Force Touch 트랙패드로 Dynamic Island 조작을 확인해 줘요.",
   "settings.notch.servers.title": "서버",
   "settings.notch.servers.description": "아일랜드에 항목을 표시할 서버를 선택해요.",
   "settings.notch.servers.later": "나중에 추가하는 서버도 표시",
   "settings.notch.size.title": "크기",
-  "settings.notch.size.description": "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요.",
+  "settings.notch.size.description":
+    "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요. 너비를 가장 작게 하면 노치 안에 머물고, 열 때만 상태를 보여 줘요.",
   "settings.notch.size.reset": "기본값으로 재설정",
   "settings.notch.size.width": "너비",
   "settings.notch.size.height": "높이",
@@ -440,6 +456,8 @@ export const messages = {
     "드래그하여 다른 앱 위에 표시되는 독의 크기를 바꿉니다. 기본 창에서는 독이 인터페이스 크기를 따릅니다.",
   "settings.agentDock.autoHide.title": "사용하지 않을 때 숨기기",
   "settings.agentDock.autoHide.description": "독이 가장자리 안으로 들어갑니다. 포인터를 가장자리로 옮기면 나타납니다.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "독이 가장자리 안으로 들어갑니다. 포인터를 가장자리로 옮기면 나타납니다. 현재 ‘디스플레이’ 설정에서는 이 옵션이 꺼져 있어도 OpenBot 창이 앞에 있는 동안 독이 숨겨집니다.",
   "settings.agentDock.edgeStrip.title": "가장자리에 띠 표시",
   "settings.agentDock.edgeStrip.description":
     "독이 숨은 자리에 얇은 띠가 남습니다. 포인터를 가까이 가져가면 독이 나타납니다. 에이전트가 질문하면 띠에 색 물결이 올라갑니다.",
@@ -753,7 +771,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot을 업데이트할 수 없어요.",
   "settings.updates.autoInstall.title": "업데이트 자동 설치",
   "settings.updates.autoInstall.description":
-    "에이전트가 유휴 상태일 때 OpenBot이 다운로드한 업데이트로 다시 시작해요. 서버 멤버의 연결이 잠시 끊겨요.",
+    "컴퓨터 앞에 없고 에이전트가 유휴 상태일 때 OpenBot이 다운로드한 업데이트로 다시 시작해요. 저장되지 않은 텍스트가 있으면 기다리고, 비밀번호를 묻지 않아요. 서버 멤버의 연결이 잠시 끊겨요.",
   "settings.updates.idleRestart.title": "OpenBot 다시 시작",
   "settings.updates.idleRestart.relaunchDescription":
     "에이전트가 작업하지 않을 때 OpenBot이 다시 시작돼요. 그때까지 루틴은 계속 실행돼요.",
@@ -1037,7 +1055,8 @@ export const messages = {
   "settings.voice.languages.description":
     "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
-  "settings.voice.languages.dialogDescription": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.search": "언어 검색",
   "settings.voice.languages.chosen": "내 언어",
   "settings.voice.languages.all": "모든 언어",
@@ -1152,6 +1171,12 @@ export const messages = {
     "에이전트의 채널, 루틴 흐름, 워크플로, 공유 폴더도 복사돼요. API 키, 로그인, 커넥터, 채팅 기록은 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
   "settings.transfer.copy.notCopiedNoFiles":
     "에이전트의 채널, 루틴 흐름, 워크플로도 복사돼요. API 키, 로그인, 커넥터, 채팅 기록은 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "에이전트의 채널, 루틴 흐름, 워크플로, 공유 폴더도 복사돼요. API 키, 로그인, 커넥터는 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "에이전트의 채널, 루틴 흐름, 워크플로도 복사돼요. API 키, 로그인, 커넥터는 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.historyDescription":
+    "채팅, 사이드 스레드, 채널 메시지와 그 파일이에요. 선택하지 않은 에이전트의 채널 메시지는 복사되지 않아요. 복사 시간이 더 걸릴 수 있어요.",
   "settings.transfer.copy.submit": { other: "에이전트 {count}개 복사" },
   "settings.transfer.copy.duplicatesTitle": "중복된 에이전트를 복사할까요?",
   "settings.transfer.copy.duplicatesDescription":

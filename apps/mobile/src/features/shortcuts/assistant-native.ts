@@ -1,5 +1,7 @@
 import { type NativeModule, requireOptionalNativeModule } from "expo";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { pendingNavigation } from "@/shared/lib/pending-navigation";
+import { isAndroid } from "@/shared/lib/platform";
 
 export interface AssistantRequest {
   gesture: string;
@@ -29,6 +31,23 @@ declare class AssistantModule extends NativeModule<{
 
 const native = requireOptionalNativeModule<AssistantModule>("OpenBotAssistant");
 export const assistant = native?.supported ? native : null;
+
+type AssistantSettingsDevice = Pick<AssistantModule, "status" | "openSettings" | "preferences" | "configure">;
+
+function previewAssistant(): AssistantSettingsDevice {
+  let preferences = { panel: true, screenshot: false };
+  return {
+    status: () => "active",
+    openSettings: async () => false,
+    preferences: () => preferences,
+    configure: (panel, screenshot) => {
+      preferences = { panel, screenshot };
+    },
+  };
+}
+
+export const assistantSettings: AssistantSettingsDevice | null =
+  assistant ?? (layoutPreview && isAndroid ? previewAssistant() : null);
 export const assistantNavigation = pendingNavigation<AssistantRequest>();
 
 export function installAssistant(): void {

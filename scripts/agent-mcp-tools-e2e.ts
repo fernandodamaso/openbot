@@ -35,6 +35,11 @@ import {
   mcpServersFromGateway,
   mcpToolCallResponse,
 } from "../src/backend/agent/mcp-tools";
+import {
+  type MissingChatTools,
+  type MissingChatToolsNote,
+  namesMissingTool,
+} from "../src/backend/agent/missing-chat-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
@@ -198,12 +203,21 @@ async function closedUrl(): Promise<string> {
 }
 
 interface ToolAnswer {
+  inThisChat?: string;
   status?: string;
   error?: string;
   toolCount?: number;
   tools?: string[];
   server?: { signedIn?: boolean };
-  servers?: Array<{ name: string; headerNames?: string[]; builtIn?: boolean; forYou?: boolean }>;
+  servers?: Array<{
+    name: string;
+    headerNames?: string[];
+    builtIn?: boolean;
+    serverLink?: string;
+    forYou?: boolean;
+    signedIn?: boolean;
+    usesSavedKey?: boolean;
+  }>;
   enabled?: boolean;
   removed?: boolean;
   setupSteps?: string[];
@@ -221,6 +235,7 @@ interface Call {
   signInCards: string[];
   added: string[];
   removed: string[];
+  chatNote?: MissingChatToolsNote | null;
 }
 
 interface LateServerBehavior {
@@ -667,6 +682,7 @@ try {
     const signInCards: string[] = [];
     const added: string[] = [];
     const removed: string[] = [];
+    let chatNote: MissingChatToolsNote | null = null;
     const response = await runCauseEffect(
       handleMcpServerTool(using, {
         tool,
@@ -684,6 +700,10 @@ try {
             signInCards.push(config.id);
           }),
         inAgentTask,
+        personReads: !inAgentTask,
+        toolsChecked: (_server, note) => {
+          chatNote = note;
+        },
         inMcpTask,
         added: (config) =>
           Effect.sync(() => {
@@ -707,6 +727,7 @@ try {
       signInCards,
       added,
       removed,
+      chatNote,
     };
     calls.push(entry);
     return entry;
@@ -907,7 +928,22 @@ try {
   const listed = await call("list shows no secret", "list_mcp_servers", {});
   const crmListed = listed.result.servers?.find((entry) => entry.name === "crm");
   assert.deepEqual(crmListed?.headerNames, ["Authorization"]);
+  assert.equal(crmListed?.usesSavedKey, true, "A server with a saved key shows that it uses the key.");
+  assert.equal(crmListed?.signedIn, undefined, "A server with a saved key does not show that it is signed out.");
+  const docsListed = listed.result.servers?.find((entry) => entry.name === "docs");
+  assert.equal(docsListed?.signedIn, false, "A server with no key header and no sign-in shows that it is signed out.");
+  assert.equal(docsListed?.usesSavedKey, undefined);
   assert.equal(crmListed?.forYou, true, "A server with no selected agents goes to every agent.");
+
+  const linkUrls = ["http://127.0.0.1:28418/link/host-peer/mcp", "https://example.com/link/host-peer/mcp"];
+  for (const [index, url] of linkUrls.entries())
+    store.save({ ...(row("crm") ?? crm), id: "", name: `Link ${index}`, url, headers: [] });
+  const linksListed = await call("list tells which server is a linked OpenBot server", "list_mcp_servers", {});
+  const linkNote = (name: string) => linksListed.result.servers?.find((entry) => entry.name === name)?.serverLink;
+  assert.match(linkNote("Link 0") ?? "", /another OpenBot server/);
+  assert.equal(linkNote("Link 1"), undefined, "Another address with the same path is not a server link.");
+  assert.equal(linkNote("crm"), undefined);
+  for (const index of linkUrls.keys()) store.remove(row(`Link ${index}`)?.id ?? "");
 
   const crmId = row("crm")?.id;
   const limited = mcpServersFromGateway(gateway, undefined, undefined, (mcpServerId, agentId) =>
@@ -1153,6 +1189,76 @@ try {
   assert.equal(testedLater.result.next, undefined);
   const listedLater = await call("list after the agent has the sign-in", "list_mcp_servers", {}, true, otherAgent);
   assert.equal(listedLater.result.next, undefined);
+
+  const lacking = (missing: MissingChatTools | null) => ({
+    ...tools,
+    missingChatTools: () => Effect.succeed(missing),
+  });
+  const allOfWiki = { tools: ["search", "read_page", "create_page"], allTools: true };
+  const nextMessage = { ...allOfWiki, state: "next_message" as const };
+  const testWiki = (name: string, using: typeof tools, inAgentTask = false) =>
+    call(name, "test_mcp_server", { name: "wiki" }, true, using, inAgentTask);
+
+  const chatHasTools = await testWiki("a chat that has the tools", lacking(null));
+  assert.equal(chatHasTools.result.status, "ready");
+  assert.equal(chatHasTools.result.inThisChat, undefined);
+  assert.equal(chatHasTools.result.next, undefined);
+  assert.equal(chatHasTools.chatNote, null);
+
+  const comesNext = await testWiki("a chat that gets the tools with the next message", lacking(nextMessage));
+  assert.equal(comesNext.result.status, "ready");
+  assert.equal(comesNext.result.inThisChat, "next_message");
+  assert.match(comesNext.result.next ?? "", /does not have the tools of wiki.*come with the next message/u);
+  assert.match(comesNext.result.next ?? "", /ask them to send the request again, and end your turn/u);
+  assert.match(comesNext.result.next ?? "", /Do not save, remove or add the server again/u);
+
+  const comesAfterBackground = await testWiki("a chat with background work", {
+    ...lacking(nextMessage),
+    reloadWaitsForBackground: () => Effect.succeed(true),
+  });
+  assert.match(comesAfterBackground.result.next ?? "", /after your background work in this chat ends/u);
+  assert.doesNotMatch(comesAfterBackground.result.next ?? "", /come with the next message/u);
+
+  const stillStarts = await testWiki(
+    "a chat where the server still starts",
+    lacking({ ...allOfWiki, state: "starting" }),
+  );
+  assert.equal(stillStarts.result.inThisChat, "starting");
+  assert.match(
+    stillStarts.result.next ?? "",
+    /did not finish its start.*When you find them, use them.*This is not certain/u,
+  );
+
+  const staysMissing = await testWiki(
+    "a chat that stays without the tools",
+    lacking({ ...allOfWiki, state: "missing" }),
+  );
+  assert.equal(staysMissing.result.inThisChat, "missing");
+  assert.match(staysMissing.result.next ?? "", /will probably not bring them. OpenBot does not know the reason/u);
+  assert.doesNotMatch(staysMissing.result.next ?? "", /come with the next message|send the request again/u);
+
+  const missesOne = await testWiki(
+    "a chat that lacks one tool",
+    lacking({ state: "next_message", tools: ["create_page"], allTools: false }),
+  );
+  assert.match(missesOne.result.next ?? "", /does not have these tools of wiki: create_page\./u);
+
+  const unattended = await testWiki("a turn that nobody reads", lacking(nextMessage), true);
+  assert.match(unattended.result.next ?? "", /say in your report that wiki is not in this chat yet/u);
+  assert.doesNotMatch(unattended.result.next ?? "", /tell the user/u);
+
+  const signedInAndMissing = await testWiki("a new sign-in comes before the missing tools", {
+    ...signedInWhileWorking,
+    missingChatTools: () => Effect.succeed(nextMessage),
+  });
+  assert.match(signedInAndMissing.result.next ?? "", nextTurn);
+
+  const { chatNote } = comesNext;
+  assert.ok(chatNote);
+  for (const name of ["search", "wiki.search", "openbot_wiki.search", "mcp__openbot_wiki__search"])
+    assert.equal(namesMissingTool(chatNote, name), true, name);
+  for (const name of ["docs.search", "mcp__openbot_docs__search", "wiki.delete_page", "openbot.history_search"])
+    assert.equal(namesMissingTool(chatNote, name), false, name);
 
   const knownAppsOnly = await call(
     "a server that lets only known apps sign in keeps its public tools and shows no card",

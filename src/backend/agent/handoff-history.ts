@@ -8,9 +8,10 @@ import { HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-con
 
 const HANDOFF_CHARACTERS = 32_000;
 const OLDER_CHARACTERS = 4_000;
-const STEPS_CHARACTERS = 2_000;
+const STEPS_CHARACTERS = 3_500;
+const STEP_TURN_CHARACTERS = 1_500;
 const HEADER_CHARACTERS = 2_000;
-const RECENT_CHARACTERS = 24_000;
+const RECENT_CHARACTERS = 22_500;
 const ROUTINE_HANDOFF_CHARACTERS = 8_000;
 const ROUTINE_MESSAGE_CHARACTERS = 2_000;
 type HistoryRow = ReturnType<OpenBotDatabase["readAgentHistory"]>["messages"][number];
@@ -24,6 +25,28 @@ export function historyExcerpt(text: string, limit: number, marker = EXCERPT_MAR
   if (limit <= marker.length) return head;
   const tailStart = text.length - Math.floor((limit - marker.length) / 2);
   return `${head}${marker}${text.slice(splitsSurrogatePair(text, tailStart) ? tailStart + 1 : tailStart)}`;
+}
+
+function tailExcerpt(text: string, limit: number, marker = EXCERPT_MARKER): string {
+  if (text.length <= limit) return text;
+  if (limit <= marker.length) {
+    const end = Math.max(0, limit);
+    return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end);
+  }
+  const budget = limit - marker.length;
+  const headBudget = Math.floor(budget * 0.2);
+  const rawHeadEnd = splitsSurrogatePair(text, headBudget) ? headBudget - 1 : headBudget;
+  const headBreak = text.lastIndexOf("\n", rawHeadEnd);
+  const headEnd = headBreak > 0 ? headBreak : rawHeadEnd;
+  const remaining = budget - headEnd;
+  const rawTail = text.length - remaining;
+  const safeTail = splitsSurrogatePair(text, rawTail) ? rawTail + 1 : rawTail;
+  const nextBreak = text.indexOf("\n", safeTail);
+  const tailStart =
+    nextBreak >= 0 && nextBreak + 1 < text.length && nextBreak - safeTail < Math.floor(remaining * 0.25)
+      ? nextBreak + 1
+      : safeTail;
+  return `${text.slice(0, headEnd)}${marker}${text.slice(tailStart)}`;
 }
 
 function render(message: ConversationMessage, names: ReadonlyMap<string, string>): string {
@@ -106,10 +129,9 @@ export function renderProviderHandoff(
   for (const row of history.recent) {
     const captured = steps.get(row.message.id);
     if (!captured) continue;
-    const line = historyExcerpt(
-      redactText(`[messageId: ${row.message.id}]\n${captured}`),
-      Math.min(1000, STEPS_CHARACTERS - stepSize),
-    );
+    const available = Math.min(STEP_TURN_CHARACTERS, STEPS_CHARACTERS - stepSize - 2);
+    if (available <= 0) break;
+    const line = tailExcerpt(redactText(`[messageId: ${row.message.id}]\n${captured}`), available);
     if (stepSize + line.length + 2 > STEPS_CHARACTERS) break;
     stepLines.push(line);
     stepSize += line.length + 2;
@@ -156,7 +178,7 @@ export function renderProviderHandoff(
     "--- older excerpts ---",
     ...older.toReversed(),
     "--- captured work steps ---",
-    ...(stepLines.length ? stepLines : ["Captured work steps are unavailable."]),
+    ...(stepLines.length ? stepLines.toReversed() : ["Captured work steps are unavailable."]),
     ...(history.hasOlder ? ["More history is available through history_search/history_read."] : []),
     HANDOFF_END,
   ].join("\n\n");

@@ -1131,6 +1131,13 @@ div.storage-row {
   width: min(320px, 40vw);
 }
 
+.library-left-out {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-align: center;
+}
+
 .library-grid {
   gap: var(--openbot-space-2);
   margin: 0;

@@ -107,6 +107,10 @@ export class ModelRecovery {
     return this.#states.get(key)?.needsProof === false;
   }
 
+  needsProof(key: string): boolean {
+    return this.#states.get(key)?.needsProof === true;
+  }
+
   seen(key: string): boolean {
     return this.#known.has(key);
   }

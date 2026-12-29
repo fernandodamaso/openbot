@@ -118,7 +118,7 @@ install_packages() {
   else
     for package in "${available[@]}"; do
       if apt_install --simulate "$package" >/dev/null 2>&1; then
-        apt_install "$package"
+        apt_install "$package" || echo "The install of $package failed. OpenBot continues without it." >&2
       else
         echo "This system cannot install $package without removing other packages. OpenBot continues without it." >&2
       fi

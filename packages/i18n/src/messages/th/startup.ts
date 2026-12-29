@@ -24,6 +24,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "OpenBot เวอร์ชันล่าสุดเปิดไม่สำเร็จ",
   "startup.newerDataLoopBody":
     "OpenBot เวอร์ชันที่ใหม่กว่าได้บันทึกข้อมูลของคุณไว้ และเวอร์ชันนี้ ({version}) เปิดข้อมูลนั้นไม่ได้ OpenBot {loopVersion} หยุดทำงานก่อนเปิดเสร็จหลายครั้งติดต่อกัน จึงจะไม่ติดตั้งซ้ำอีก\n\nติดตั้งเวอร์ชันที่ใหม่กว่า {loopVersion} เมื่อมีให้ใช้ หากต้องการความช่วยเหลือ ให้เปิดคู่มือ\n\nข้อมูลในเครื่องของคุณไม่ได้ถูกรีเซ็ตหรือเขียนทับ",
+  "startup.missingDataTitle": "OpenBot ไม่พบเอเจนต์และแชตของคุณ",
+  "startup.missingDataBody":
+    "คอมพิวเตอร์นี้มีโฟลเดอร์เอเจนต์จากการใช้ OpenBot ครั้งก่อน แต่ไฟล์ข้อมูลของ OpenBot หายไป หากดำเนินการต่อ OpenBot จะเริ่มโดยไม่มีเอเจนต์และแชต โฟลเดอร์เอเจนต์จะยังอยู่\n\nหากคุณมีข้อมูลสำรอง ให้ออกจาก OpenBot แล้วกู้คืนโฟลเดอร์ข้อมูลของ OpenBot ก่อน",
+  "startup.missingDataStart": "เริ่มแบบว่าง",
   "startup.newerDataReleases": "แสดงรุ่นที่เผยแพร่",
   "startup.windowBlockedTitle": "OpenBot เปิดหน้าต่างไม่ได้",
   "startup.windowBlockedBody":
@@ -49,6 +53,10 @@ export const messages = {
   "startup.recoveryQuit": "ออก",
   "startup.recoveryDiagnosticsSaved": "บันทึกไฟล์ข้อมูลวินิจฉัยแล้ว",
   "startup.recoveryActionFailed": "OpenBot ไม่สามารถดำเนินการนี้ได้",
-  "startup.databaseCheckTitle": "กำลังตรวจสอบฐานข้อมูล",
-  "startup.databaseCheckBody": "OpenBot ตรวจสอบข้อมูลของคุณก่อนเปิด หากฐานข้อมูลมีขนาดใหญ่ อาจใช้เวลาสองสามนาที",
+  "startup.databaseTitle": "กำลังเตรียมข้อมูลของคุณ",
+  "startup.databaseBody": "OpenBot จะเปิดเองเมื่อเสร็จแล้ว",
+  "startup.databaseReading": "กำลังอ่านข้อมูลของคุณ",
+  "startup.databaseReadAmount": "{read} จาก {total}",
+  "startup.databaseUpdating": "กำลังอัปเดตข้อมูลของคุณสำหรับเวอร์ชันนี้",
+  "startup.databaseChecking": "กำลังตรวจสอบว่าข้อมูลของคุณเสียหายหรือไม่",
 } as const satisfies PartialTranslation<typeof source>;

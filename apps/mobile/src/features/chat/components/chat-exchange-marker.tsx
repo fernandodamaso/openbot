@@ -7,6 +7,7 @@ import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar"
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import type { ChatMessage, ExchangeGroup, ExchangeMarker } from "@/features/chat/model/chat-messages";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
+import { DisclosureItem } from "@/shared/components/disclosure";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import {
@@ -26,7 +27,7 @@ import {
   ExpandChevron,
   useActivityColors,
 } from "./chat-activity-line";
-import { ChatFoldItem, ChatFoldPanel, useChatFold } from "./chat-fold";
+import { ChatFoldPanel, useChatFold } from "./chat-fold";
 
 type RoutingMarker = Extract<ChatMessage, { kind: "channel-routing" }>;
 
@@ -126,14 +127,14 @@ export function ChatExchangeMarker({
       />
       <ChatFoldPanel open={open} className="ps-5">
         {participants.map(({ key, agent, name }, index) => (
-          <ChatFoldItem key={key} index={index}>
+          <DisclosureItem key={key} index={index}>
             <AgentLine
               agent={agent}
               linked={routing}
               icon={agent ? <AgentThumbnail agent={agent} /> : icon}
               name={name}
             />
-          </ChatFoldItem>
+          </DisclosureItem>
         ))}
       </ChatFoldPanel>
     </View>
@@ -164,9 +165,9 @@ export function ChatExchangeGroup({ group, agents, agentsById }: MarkerContext &
       />
       <ChatFoldPanel open={open} className="ps-5">
         {group.exchanges.map((item, index) => (
-          <ChatFoldItem key={item.id} index={index}>
+          <DisclosureItem key={item.id} index={index}>
             <ChatExchangeMarker message={item} agents={agents} agentsById={agentsById} />
-          </ChatFoldItem>
+          </DisclosureItem>
         ))}
       </ChatFoldPanel>
     </View>

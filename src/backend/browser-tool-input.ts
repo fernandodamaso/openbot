@@ -38,6 +38,7 @@ const TARGET_TOOLS = new Set([
   "hover",
   "scroll",
   "select_option",
+  "fill_date",
   "set_checked",
   "upload_files",
   "wait_for",
@@ -109,6 +110,9 @@ function repairFields(tool: string, fields: DynamicRecord): DynamicRecord {
     const { replace, clear, ...rest } = args;
     const flag = typeof replace === "boolean" ? replace : clear;
     if (typeof flag === "boolean") args = { ...rest, mode: flag ? "replace" : "append" };
+  }
+  if (tool === "set_environment" && (args.reducedMotion === "true" || args.reducedMotion === "false")) {
+    args = { ...args, reducedMotion: args.reducedMotion === "true" };
   }
   if (tool === "wait_for") {
     const { snapshot: _snapshot, state, condition, ...named } = args;

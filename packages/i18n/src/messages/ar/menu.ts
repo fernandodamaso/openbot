@@ -36,6 +36,7 @@ export const messages = {
   "menu.trayStopComputerUse": "إيقاف {name}",
   "menu.trayStopAllComputerUse": "إيقاف كل التحكم في الحاسوب",
   "menu.trayMoreComputerUse": "وكلاء آخرون",
+  "menu.resetDynamicIslandPosition": "إعادة تعيين الموضع",
   "menu.hideDynamicIsland": "إخفاء Dynamic Island",
   "menu.undo": "تراجع",
   "menu.redo": "إعادة",

@@ -10,6 +10,7 @@ export const messages = {
     "Zapora lub serwer proxy w tej sieci blokuje połączenie OpenBot z {host}. Poproś administratora sieci o zezwolenie na {host} i spróbuj ponownie.",
   "error.auth.signInFirst": "Najpierw zaloguj się do OpenBot.",
   "error.auth.signInRequired": "Wymagane jest zalogowanie.",
+  "error.auth.accountNotSaved": "OpenBot nie mógł zapisać tego konta. Spróbuj zalogować się ponownie.",
   "error.auth.chatColorUnavailable": "Usługa kont nie obsługuje jeszcze kolorów czatu. Spróbuj ponownie później.",
   "error.auth.accountChangedDuringRegister": "Zalogowane konto zmieniło się podczas rejestrowania tego serwera.",
   "error.auth.hostCredentialUnavailable": "Poświadczenie zdalnego hosta jest niedostępne. Zarejestruj hosta ponownie.",
@@ -24,6 +25,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Usługa kont zwróciła nieprawidłowy kod serwera.",
   "error.auth.invalidAccountDeletion": "Usługa kont zwróciła nieprawidłowy stan usuwania konta.",
   "error.auth.codeNotSent": "OpenBot nie mógł wysłać kodu logowania.",
+  "error.auth.computerLinkLimit": "Poproszono o tę wiadomość zbyt wiele razy. Spróbuj później.",
+  "error.auth.computerLinkUnavailable": "Ta usługa kont nie może wysyłać e-maili.",
+  "error.auth.computerLinkFailed": "OpenBot nie mógł wysłać wiadomości. Spróbuj później.",
   "error.auth.emailUndeliverable": "E-mail na ten adres został odrzucony. Sprawdź adres lub użyj innego adresu e-mail.",
   "error.auth.hostedServerSessionProtected":
     "Nie można rozłączyć sesji tego serwera. Aby usunąć serwer, otwórz Rozliczenia.",

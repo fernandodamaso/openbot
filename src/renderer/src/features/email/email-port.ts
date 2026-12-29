@@ -46,7 +46,7 @@ import type {
   EmailThread,
   EmailThreadInput,
 } from "@openbot/contracts/ipc";
-import type { EmailPdfPreview } from "@openbot/ui/features/email/email-model";
+import type { EmailPdfPreview, EmailSignInRelay } from "@openbot/ui/features/email/email-model";
 import { appPort } from "../../app-port";
 import { onServerReconnect } from "../../server-reconnect";
 import { releaseFilePreviewPage } from "../conversation/conversation-port";
@@ -74,6 +74,7 @@ export interface EmailHost {
   overview(): Promise<EmailOverview>;
   detect(input: EmailDetectInput): Promise<EmailDetectResult>;
   addAccount(input: EmailAccountInput): Promise<EmailAccountResult>;
+  signIn(address: string, onRelay: (relay: EmailSignInRelay) => void): Promise<void>;
   updateAccount(input: EmailAccountPatch): Promise<EmailAccountResult>;
   removeAccount(input: EmailAccountRef): Promise<EmailApplyResult>;
   list(input: EmailListInput): Promise<EmailListPage>;
@@ -107,6 +108,42 @@ export interface EmailHost {
   onSync(listener: (accounts: EmailSyncStatus[]) => void): () => void;
 }
 
+const SIGN_IN_POLL_MS = 1_000;
+
+async function desktopSignIn(
+  address: string,
+  serverId: string,
+  onRelay: (relay: EmailSignInRelay) => void,
+): Promise<void> {
+  const api = window.openbot.email;
+  let waiting = true;
+  let shown: string | null = null;
+  const follow = async () => {
+    while (waiting) {
+      const page = await api.signInPage({ address }, serverId).catch(() => null);
+      if (!waiting) return;
+      const key = JSON.stringify(page);
+      if (key !== shown) {
+        shown = key;
+        onRelay({
+          page,
+          open: () => api.openSignIn({ address }, serverId),
+          paste: (callback) => api.pasteSignIn({ address, callback }, serverId),
+          cancel: () => void api.cancelSignIn({ address }, serverId).catch(() => undefined),
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, SIGN_IN_POLL_MS));
+    }
+  };
+  void follow();
+  try {
+    const { error } = await api.signIn({ address }, serverId);
+    if (error !== null) throw new Error(error);
+  } finally {
+    waiting = false;
+  }
+}
+
 export function desktopEmailHost(serverId: string): EmailHost {
   const api = () => window.openbot.email;
   return {
@@ -115,6 +152,7 @@ export function desktopEmailHost(serverId: string): EmailHost {
     overview: () => api().overview(serverId),
     detect: (input) => api().detect(input, serverId),
     addAccount: (input) => api().addAccount(input, serverId),
+    signIn: (address, onRelay) => desktopSignIn(address, serverId, onRelay),
     updateAccount: (input) => api().updateAccount(input, serverId),
     removeAccount: (input) => api().removeAccount(input, serverId),
     list: (input) => api().list(input, serverId),

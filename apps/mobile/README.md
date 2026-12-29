@@ -34,6 +34,43 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
 
+These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19. They make
+a new runtime version, so they need a store build and cannot go to 1.4.19 as an update:
+
+- `patches/expo-image@58.0.19.patch` limits each picture to the largest bitmap that Android can draw,
+  also with `allowDownscaling={false}` and for placeholders.
+- `patches/expo-modules-core@58.2.1.patch` finds the `copy` function of Compose props one time for each
+  class. Reflection for each property of a widget blocked the main thread.
+- `patches/react-native-screens@4.31.0.patch` also adds the mutations listener on the JavaScript thread
+  after a resume. The main thread waited there for the layout of long text.
+- `patches/react-native-svg@15.16.0.patch` sends no layout event for each SVG shape, so `onLayout` on a
+  shape does nothing on Android. `onLayout` on `Svg` works.
+- `patches/react-native-webview@14.0.1.patch` reports `onRenderProcessGone` when there is not enough
+  memory to load an HTML string.
+- `patches/react-native-reanimated@4.7.1.patch` also has upstream
+  [#11090](https://github.com/software-mansion/react-native-reanimated/pull/11090).
+- `plugins/with-android-literal-font.js` sets the font of text views as a literal. With the font from a
+  string resource, AppCompat posts one message to the main thread for each text view.
+- `plugins/with-android-activity-guards.js` restarts the app when Android starts it without its
+  `Application` class during a backup, and ignores the touch error of a text field when Shift goes down
+  during the touch.
+
+An Expo `AsyncFunction` must take a `ByteArray` on Android, not a `Uint8Array`: it runs on another
+thread, and a read of the typed array there breaks the JavaScript heap.
+
+React Native 0.88.2 is patched in `patches/react-native@0.88.2.patch` so
+`ReactCommon/react/utils/SimpleThreadSafeCache.h` measures text without its lock. On iOS 27 a removed
+search field leaves an observer that makes a text measurement on the JavaScript thread wait for the
+main thread. With the lock held, the main thread then waited for the JavaScript thread, and the app
+stopped until the user closed it
+([react/react-native#59613](https://github.com/react/react-native/issues/59613)). The prebuilt React
+Native ignores the patch, so `ios.buildReactNativeFromSource` of `expo-build-properties` in `app.json`
+builds React Native and the precompiled Expo modules from source, and an iOS build takes longer. The
+log of `pod install` must say `[ReactNativeCore] Building from source: true`. Remove the patch and the
+setting when React Native has a release with
+[#60891](https://github.com/react/react-native/pull/60891) or
+[#59614](https://github.com/react/react-native/pull/59614).
+
 @react-native-masked-view/masked-view 0.3.2 is patched in
 `patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch` to change only its TypeScript types. They
 extend `NativeMethods`, which React Native 0.87 removed from its types, so `MaskedView` was not a
@@ -53,15 +90,24 @@ The patch also sets `prefersEdgeAttachedInCompactHeight` on iPhone form sheets t
 landscape. This keeps the browser tabs and help sheets attached to the bottom when the phone
 turns sideways. Remove this part when the native stack exposes this UIKit option.
 
+expo-widgets 58.0.32 is patched in `patches/expo-widgets@58.0.32.patch` so a Live Activity layout can
+return `narrowCompactLeading` and `narrowCompactTrailing`. iOS 27 shows them in place of the compact
+sections when the Dynamic Island is narrow (`isDynamicIslandLimitedInWidth`), such as the vertical
+island of iPhone Duo. iOS centers a compact section together with its padding there, so padding on
+one side moves the content away from the center. Only the view of a section can read this value, so
+the layout returns both versions. Remove this part when expo-widgets gives the value to the layout.
+
 If a row or pinned avatar is tapped during the native return transition, the app retains that
 tap until the list is focused and `transitionEnd` fires. It then invokes the original Link
 handler once, without a fixed delay.
 Focus is read from the route's live `isFocused()` state; nested navigators do not always emit
 an initial `focus` event, so a first tap must not depend on receiving one.
 
-Keyboard Controller 1.22.7 is the version that Expo SDK 58 pins for Expo Go. Custom development clients and
-standalone apps must be rebuilt after adding this native dependency; a JavaScript reload alone
-cannot add it to an existing binary. All channels use the fingerprint runtime policy, so these
+Expo SDK 58 pins Keyboard Controller 1.22.7 for Expo Go. The app uses 1.22.8, because 1.22.7 can connect
+an iPhone text field to another field, so that the field takes one letter and then stops. Do not go
+back to 1.22.7. `expo.install.exclude` keeps `expo install --fix` from doing that. Custom development
+clients and standalone apps must be rebuilt after adding this native dependency; a JavaScript reload
+alone cannot add it to an existing binary. All channels use the fingerprint runtime policy, so these
 updates cannot target older app-version `1.0.0` binaries without Keyboard Controller. Build and
 distribute a binary with the new fingerprint before publishing compatible OTA updates. See
 [over-the-air updates](#over-the-air-updates).
@@ -268,7 +314,8 @@ online. An agent message carries a `clientMessageId` when the host advertises `m
 and a channel message uses the same id as its `operationId`, so a repeat after a lost reply stores
 the message once. A message that the host refused shows `Not sent`, and its menu adds Retry; it holds
 the later messages of its chat, which each show `Waits for the message that was not sent`, also
-while the server is offline. A refused message writes its failure kind,
+while the server is offline. The line under a `Not sent` or `Not confirmed` message shows Edit and
+Don't send, which asks before it deletes the message from the phone. A refused message writes its failure kind,
 its file count and its size to the support log, without the error text, which can name a file. A message that the host may have stored is not repeated when
 the host cannot drop a repeat, or 12 hours after its first attempt; it shows `Not confirmed` and tells
 the user to touch and hold it, where its menu has Edit and Don't send. This
@@ -292,7 +339,7 @@ entry stops timers, and iOS system overlays do not restart them. Ordinary RTC fa
 the directory. Session revocation and membership actions still refresh it. A stored session is shown
 while startup validation runs; an invalid credential clears that login, while network failures retain it.
 
-The app lock (Settings > App lock) uses a 4-digit PIN, the phone's biometrics with the phone
+The app lock (Settings > Privacy and security > App lock) uses a 4-digit PIN, the phone's biometrics with the phone
 passcode as fallback (`expo-local-authentication`, Android strong biometrics only), or both. The
 settings are in the after-first-unlock Keychain items, so a start in the background reads them and
 starts locked. The PIN is stored as a salted PBKDF2-SHA256 hash, and the failed attempts are stored
@@ -343,7 +390,7 @@ chat on screen is not marked as read. A refresh sends no connection analytics.
 
 ## Android digital assistant
 
-In OpenBot, go to Settings > Digital assistant. Tap the picture to select an agent. Tap
+In OpenBot, go to Settings > Widgets and shortcuts > Digital assistant. Tap the picture to select an agent. Tap
 Set as default assistant and select OpenBot in Android. To change the default again, tap
 Open Android settings and select another assistant or None.
 
@@ -399,7 +446,7 @@ panel and ends the call. The report is in `.openbot-build/mobile-assistant-voice
 
 ## iOS shortcuts
 
-Go to Settings > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
+Go to Settings > Widgets and shortcuts > Shortcuts in OpenBot and select an agent. Say “Siri, talk to my agent in
 OpenBot” or open Shortcuts and select OpenBot. On an iPhone with an Action Button, go to
 Settings > Action Button > Shortcut and select Talk to Agent under OpenBot. To remove the
 shortcut from the button, select another action there. Siri stays the system assistant.
@@ -419,7 +466,7 @@ start, and iOS suspends the app soon after the intent returns.
   (`src/features/shortcuts/model/shortcut-directory.ts`): the agents, the agent of Settings >
   Shortcuts, the app lock and the card text. Sign-out deletes it. The servers with their public
   keys and the agent pictures are the ones that the app writes for the share extension.
-- Settings > Shortcuts shows the chosen agent and lists the shortcuts. A tap on the agent's picture
+- Settings > Widgets and shortcuts > Shortcuts shows the chosen agent and lists the shortcuts. A tap on the agent's picture
   opens the Agent page (`screens/shortcut-agent-picker-screen.tsx`): a search and the agents by
   server. A choice saves and goes back. When the save fails, the previous agent comes back and the
   page shows the error.
@@ -448,6 +495,14 @@ start, and iOS suspends the app soon after the intent returns.
   listens. GPT live voice is not used here: its session starts on the web view connection, which
   iOS pauses in the background. The call's server moves to the native transport, as for each call
   in the background.
+- When the phone has no reply voice that is ready, a voice shortcut and the waveform button of the
+  widget open the app. The app starts GPT live voice when it is on and available, and else opens
+  Settings > Voice. When JavaScript runs, it decides (the answer `no-voice`). When it does not run,
+  the intent reads `voiceReady` in `shortcuts.json` before it starts the Live Activity and the
+  microphone. The app writes `voiceReady` when it knows the voice settings
+  (`src/features/shortcuts/use-background-voice-ready.ts`). Without the value, the intent starts the
+  call in the background. When iOS cannot open the app, the shortcut gives an error that names
+  Settings > Voice.
 - When iOS starts the app for an intent, it gives the app a window scene, so React Native starts.
   But the main thread waits until that first `perform` returns, so React Native cannot start
   before. After `perform`, an `AudioRecordingIntent` gives the app 3 seconds to start a Live
@@ -476,6 +531,11 @@ start, and iOS suspends the app soon after the intent returns.
   background, it deactivates the session, sets it as mixable and activates it again. Each session
   change and failure goes to the device log (subsystem `run.openbot.mobile`, categories `VoiceAudio`
   and `VoiceIntent`).
+- On iPhone, the app gives the audio back to other apps, such as a music app, 1 second after its last
+  use ends (`src/features/voice/model/phone-audio.ts`). A feature that plays or records registers
+  with `registerPhoneAudioUse` and calls `returnPhoneAudioSoon` when it ends. First, the speech
+  module waits for the end of a voice sound and stops its idle reply engine (`stopIdlePlayback`),
+  because iOS wants no running audio when the session ends.
 - If the app is locked, the shortcut opens OpenBot. If no agent is selected, it opens Settings >
   Shortcuts. If the background call has no reply voice or the microphone does not start in time,
   the shortcut shows an error.
@@ -537,8 +597,12 @@ conversation settings and GPT live voice.
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).
 - Whisper large-v3 turbo uses the files of the desktop (`WHISPER_TURBO_MODEL_FILES` in
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
-  The language is automatic, and each decode allows 15 tokens per second, as on the desktop, so noise
-  does not make it repeat words. It needs 6 GB of memory or more.
+  Each decode allows 15 tokens per second, as on the desktop, so noise does not make it repeat words.
+  It needs 6 GB of memory or more.
+- Whisper large-v3 turbo and Qwen3-ASR use the Dictation language (`recognition-language.ts`,
+  `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,
+  lets the model find the language. sherpa-onnx stops the app on an unknown Whisper language code, so
+  only codes of `WHISPER_LANGUAGES` go to it. The other models on the phone take no language.
 - The grades and speeds in `voice-models.ts` are OpenBot's estimates from the published language
   lists of each model, not measurements. Change them there.
 - Preferred languages (`voice-languages-screen.tsx`) are saved in the voice settings
@@ -1321,6 +1385,11 @@ other files stay for the next store version. See
    The workflow also reads the repository variable `CLOUDFLARE_ACCOUNT_ID`.
 4. The release workflows make the `mobile-build/` tags. No tag rule may stop GitHub Actions from
    making them.
+5. `release-mobile.yml` makes the branch `mobile-release-source/<run ID>` on the release commit before
+   the builds. The workflow token cannot make a tag or a release on a commit with a version of a
+   workflow file that no branch has (403, `Resource not accessible by integration`), and `main` can
+   lose that version at any time. Delete the branch only when the run needs no rerun and its Android
+   APK is public or its version is skipped.
 
 The signing key pair comes from `expo-updates codesigning:generate`. The certificate
 `certs/certificate.pem` is public and in each binary; it is valid until November 2046. The private
@@ -1395,7 +1464,7 @@ of both platforms is required before release.
 ### Event catalog
 
 Every event has `surface=mobile`, `platform=ios|android`, `environment=production`,
-`event_schema_version=9`, `app_version` and `build_number`. Operation outcomes use `result` and,
+`event_schema_version=10`, `app_version` and `build_number`. Operation outcomes use `result` and,
 where available, `duration_ms`. Failure codes are fixed categories, never raw error text.
 
 | Event | Meaning |
@@ -1408,7 +1477,7 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `message_send` | Host receipt or failure, attachment count, reply flag, provider/model/reasoning metadata when known |
 | `agent_input_action` | Submission of a structured prompt answer or an approval decision (`accept` or `decline`); no answer contents, command or path |
 | `attachment_action` | Local file selection, upload, removal; result, count and coarse size bucket when known |
-| `agent_action` | Create, update, duplicate or delete |
+| `agent_action` | Create, update, duplicate or delete; `refusal` on a failed create |
 | `routine_action` | Create, update or delete, including enabling/disabling through update |
 | `memory_action` | Create, update or delete |
 | `search_action` | One summary when a search screen closes after using a query/filter; final result count, no query |
@@ -1420,7 +1489,8 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `account_sign_in_started` | Email sign-in code request (also a resend); `method=email`, `result` is `code_sent` or `failed`, duration |
 | `account_sign_in_completed` | Email sign-in code check; `method=email`, result, duration |
 | `hosted_server_plans_action` | Hosted server plans sheet `viewed` and `closed`, or a server in setup opened (`setup_opened`); `entry_point` is `drawer` or `onboarding` when known. The mobile sheet has no purchase |
-| `onboarding_step` | First-run `step` (`hello`, `server`, `agent`, `look`, `name`, `role`, `task`, `ready`) with `action` `viewed`, `next`, `back` or `skipped` |
+| `computer_setup_action` | From generation 10, the "Set up your computer" step: `action` is `link_shared`, `link_copied`, `link_emailed`, `checked`, `connected`, `other_account` or `resumed`; `result` is `succeeded`, `failed`, `cancelled`, `rate_limited`, `not_found` or `offline` when the action has one |
+| `onboarding_step` | First-run `step` (`hello`, `server`, `computer` from generation 10, `agent`, `look`, `name`, `role`, `task`, `ready`) with `action` `viewed`, `next`, `back` or `skipped` |
 | `onboarding_completed` | First run ended; `skipped` is true when the user skipped it |
 | `notification_settings_action` | Notifications turned on or off, preview, thread replies or Live Activities switched (`enabled`), or the phone's permission prompt answered (`permission` is `granted`, `denied` or `undetermined`) |
 | `live_activity_action` | The app started or ended a Live Activity or an Android Live Update; updates are not counted |

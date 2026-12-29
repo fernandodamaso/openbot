@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Actualiza a 0.97.0 el servidor al que te has unido para usar las nuevas funciones y correcciones del servidor.",
+      "Si duplicaste un agente de «Preguntar antes» antes de esta versión, cambia la copia a «Preguntar antes» en sus ajustes, en Acceso. Tus chats y archivos actuales no se ven afectados."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Usa más de una cuenta de OpenBot en la app de escritorio. Abre el menú del servidor abajo a la izquierda para cambiar de cuenta o añadir una.",
+          "Escribe a un servidor al que te has unido mientras está desconectado. OpenBot guarda tus mensajes y los envía en orden cuando el servidor vuelve.",
+          "Ve todas las preguntas y aprobaciones pendientes en un mismo lugar. Selecciona «Te necesita» en la barra lateral para responder desde la lista o abrir el chat.",
+          "Conecta buzones de Outlook.com, Hotmail, Live y Microsoft 365 en Correo. Introduce tu dirección, selecciona «Conectar» e inicia sesión en la página de Microsoft.",
+          "Organiza las tarjetas del Panel en pestañas y añade botones de acción a las tarjetas. Arrastra una tarjeta a una pestaña, busca en todas las pestañas o pide a un agente que añada un botón.",
+          "Crea encuestas y juegos multijugador en App Studio. Recoge las respuestas de una encuesta como hoja de cálculo, invita a amigos con un código de sala o señala cualquier parte de una app para cambiarla.",
+          "Los agentes pueden delegar tareas en otros proveedores y modelos conectados. El progreso en directo y los logotipos de los proveedores aparecen en el propio chat.",
+          "Arrastra la Dynamic Island a cualquier lugar de cada pantalla. En un MacBook con notch, arrástrala fuera para que flote o vuelve a acercarla al centro superior para encajarla.",
+          "Los agentes ahora reciben el texto de los mensajes de voz de WhatsApp usando tu modelo de voz instalado. Puedes hablar con un agente en WhatsApp en lugar de escribir."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "La app de escritorio ahora instala las actualizaciones automáticamente mientras estás ausente y conectado a la corriente. Espera hasta que no haya trabajo abierto, y puedes desactivar esto en Ajustes › Actualizaciones.",
+          "Adjunta hasta 50 archivos a un mismo mensaje. Antes, el límite era 10.",
+          "OpenBot se inicia más rápido, carga más rápido las imágenes del chat y las miniaturas de la Biblioteca, y usa menos CPU y memoria en sesiones largas.",
+          "Uso del equipo ahora te pide que actives tú mismo la depuración remota de Chrome en chrome://inspect/#remote-debugging para dejar que un agente use tu Chrome con sesión iniciada."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplicar un agente de «Preguntar antes» ahora mantiene «Preguntar antes» en la copia. Antes, la copia empezaba con «Acceso completo».",
+          "Los mensajes enviados mientras un agente trabaja ahora permanecen en el orden correcto al final del chat en lugar de aparecer encima de informes anteriores de rutinas.",
+          "Los mensajes ya no se pierden cuando un proveedor rechaza su inicio de sesión o alcanza un límite de modelo gratuito. Esperan en la cola hasta que inicies sesión o elijas otro modelo.",
+          "Las rutinas que fallan repetidamente ahora reducen su ritmo y se pausan con un aviso claro y un botón para corregir la causa.",
+          "El texto normal ya no se muestra oculto cuando una contraseña o clave API guardada tiene entre 1 y 3 caracteres."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Actualiza a 0.96.9 el servidor al que te has unido para usar las correcciones del servidor."],

@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "上次运行失败：{name}",
   "mobile.widget.locked.title": "OpenBot 已锁定",
   "mobile.widget.locked.detail": "打开 OpenBot 并解锁即可查看你的助手。",
+  "mobile.widget.appLock.title": "应用锁定已开启",
+  "mobile.widget.appLock.detail": "在 OpenBot 设置中关闭后即可使用此小组件。",
   "mobile.widget.signedOut.title": "登录 OpenBot",
   "mobile.widget.signedOut.detail": "登录后即可在此查看你的助手。",
   "mobile.widget.actions.ask": "问 {name}",
   "mobile.widget.actions.choose.title": "为快捷指令选择一个助手",
-  "mobile.widget.actions.choose.detail": "请在 OpenBot 的设置 > 快捷指令中选择。",
+  "mobile.widget.actions.choose.detail": "请在 OpenBot 的设置 > 小组件与快捷指令中选择。",
   "mobile.widget.actions.camera": "拍照",
   "mobile.widget.actions.photos": "添加照片",
   "mobile.widget.actions.dictate": "听写",
@@ -88,6 +90,8 @@ export const messages = {
     "长按主屏幕，轻点“编辑”，再轻点“添加小组件”。找到 OpenBot 并添加“{widget}”。然后长按该小组件，轻点“编辑小组件”并选择该小组件。",
   "mobile.widget.custom.settings.howAndroid":
     "长按主屏幕并点按“微件”。找到 OpenBot，把“Custom widget”拖到主屏幕，然后选择该小组件。在 Android 12 或更高版本上，如需以后更改，请长按该小组件并打开其设置。",
+  "mobile.widget.custom.settings.appLock":
+    "应用锁定已开启，因此主屏幕上的小组件不会显示内容。如需使用，请在“设置 > 隐私与安全 > 应用锁定”中关闭。",
   "mobile.widget.custom.refresh.title": "更新",
   "mobile.widget.custom.refresh.auto": "自动更新",
   "mobile.widget.custom.refresh.interval": "更新",

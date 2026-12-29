@@ -1,4 +1,11 @@
-import type { AgentApproval, AgentEvent, AgentRuntimePrompt, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import type {
+  AgentApproval,
+  AgentEvent,
+  AgentRuntimeChannelTurn,
+  AgentRuntimePrompt,
+  AgentRuntimeSilentTurn,
+  AgentRuntimeSnapshot,
+} from "@openbot/contracts/ipc";
 import {
   isSamePromptRequest,
   keepWholeApprovals,
@@ -56,9 +63,16 @@ export function withoutAttention(
 export function attentionByAgent(
   prompts: PendingAttentionPrompts,
   agents: readonly { id: string; threadId: string | null }[],
+  turnRuns: (agentId: string, turnId: string) => boolean,
 ): PendingAttentionPrompts {
   const byAgent: PendingAttentionPrompts = {};
-  for (const event of Object.values(prompts)) if (event) byAgent[attentionAgentId(event)] = event;
+  for (const event of Object.values(prompts)) {
+    if (!event) continue;
+    const agentId = attentionAgentId(event);
+    const waitsAfterItsTurn = event.type === "browser-takeover-requested" && !turnRuns(agentId, event.request.turnId);
+    if (waitsAfterItsTurn && byAgent[agentId]?.type === "prompt") continue;
+    byAgent[agentId] = event;
+  }
   for (const agent of agents) {
     const own = prompts[attentionKey(agent.id, agent.threadId)];
     if (own) byAgent[agent.id] = own;
@@ -183,4 +197,24 @@ export function reconcileAttentionApprovals(
     keepWholeApprovals(current, snapshot.pendingApprovals),
     snapshot.attentionComplete,
   );
+}
+
+export function channelTurnsByAgent(
+  turns: readonly AgentRuntimeChannelTurn[] = [],
+): Record<string, AgentRuntimeChannelTurn[]> {
+  const byAgent: Record<string, AgentRuntimeChannelTurn[]> = {};
+  for (const turn of turns) byAgent[turn.agentId] = [...(byAgent[turn.agentId] ?? []), turn];
+  return byAgent;
+}
+
+export function channelWorkFor(
+  turns: readonly AgentRuntimeChannelTurn[] | undefined,
+  channels: readonly { id: string; name: string; title: string }[],
+): { channelId: string; channelName: string } | null {
+  const channel = channels.find((candidate) => turns?.some((turn) => turn.channelId === candidate.id));
+  return channel ? { channelId: channel.id, channelName: channel.title.trim() || channel.name } : null;
+}
+
+export function silentTurnsById(turns: readonly AgentRuntimeSilentTurn[]): Record<string, AgentRuntimeSilentTurn> {
+  return Object.fromEntries(turns.map((turn) => [turn.turnId, turn]));
 }

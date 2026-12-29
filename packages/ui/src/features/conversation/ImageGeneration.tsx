@@ -7,7 +7,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { ATTACHMENT_PREVIEW_EDGE } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { Button, Download, Maximize2 } from "@openbot/ui";
-import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { createImageLoadRetry } from "./image-load-retry";
 import {
@@ -25,7 +25,14 @@ import { createSteadyImageUrl } from "./steady-image-url";
 
 const TILE_WIDTH = 420;
 const FITTED_TILE_MIN = 88;
-const COPY_MAX_STRETCH = 1.1;
+const COPY_MAX_STRETCH = 1.2;
+
+export function imageCopyIsSharp(attachment: AttachmentSummary): boolean {
+  const known = knownImageSize(attachment);
+  const tile = known ? fitTile(known) : null;
+  const edge = tile ? Math.max(tile.width, tile.height) : TILE_WIDTH;
+  return edge * (globalThis.devicePixelRatio || 1) <= ATTACHMENT_PREVIEW_EDGE * COPY_MAX_STRETCH;
+}
 
 export interface ImageGenerationProps {
   status: MediaGenerationStatus;
@@ -35,10 +42,11 @@ export interface ImageGenerationProps {
   aspectRatio: ImageGenerationAspectRatio;
   attachment?: AttachmentSummary | undefined;
   copyUrl?: string | undefined;
+  loadFull?: (() => Promise<boolean>) | undefined;
   loadOriginal?: LoadOriginalImage | undefined;
   error?: string | undefined;
   loading?: boolean | undefined;
-  onPreview?: (attachment: AttachmentSummary, origin: HTMLElement) => void;
+  onPreview?: (attachment: AttachmentSummary, origin: HTMLElement, fromCopy: boolean) => void;
   onDownload?: ((attachment: AttachmentSummary) => void) | undefined;
 }
 
@@ -46,43 +54,71 @@ export function ImageGeneration(props: ImageGenerationProps) {
   const { t, errorMessage } = useText();
   const [previewError, setPreviewError] = createSignal(false);
   const [copyFailed, setCopyFailed] = createSignal(false);
+  let live = true;
+  onCleanup(() => {
+    live = false;
+  });
   const [imageSize, setImageSize] = createSignal(
     untrack(() => {
       const attachment = props.attachment;
       if (!attachment) return null;
       return (
         rememberedMediaSize(attachment.id) ??
-        rememberedMediaSize(copySizeKey(attachment.id)) ??
-        knownImageSize(attachment)
+        knownImageSize(attachment) ??
+        rememberedMediaSize(copySizeKey(attachment.id))
       );
     }),
   );
+  const originalSize = () =>
+    (props.attachment ? knownImageSize(props.attachment) : null) ?? imagePixelSize(props.resolution);
   const fittedTile = () => {
     const size = imageSize();
     if (props.presentation !== "attachment" || props.status !== "completed" || !size) return null;
     return fitTile(size);
   };
-  const copyIsSharp = () => {
-    const known = props.attachment ? knownImageSize(props.attachment) : null;
-    const tile = known ? fitTile(known) : null;
-    const edge = tile ? Math.max(tile.width, tile.height) : TILE_WIDTH;
-    return edge * (globalThis.devicePixelRatio || 1) <= ATTACHMENT_PREVIEW_EDGE * COPY_MAX_STRETCH;
+  const copy = () => {
+    const attachment = props.attachment;
+    if (!attachment || copyFailed()) return undefined;
+    if (props.presentation !== "attachment" && originalSize() === null) return undefined;
+    return imageCopyIsSharp(attachment) ? props.copyUrl : undefined;
   };
-  const copy = () =>
-    props.presentation === "attachment" && !copyFailed() && copyIsSharp() ? props.copyUrl : undefined;
+  const failCopy = () => {
+    if (untrack(copyFailed)) return;
+    setCopyFailed(true);
+    const loadFull = untrack(() => props.loadFull);
+    if (!loadFull) {
+      if (untrack(() => props.attachment?.previewUrl) === untrack(() => props.copyUrl)) setPreviewError(true);
+      return;
+    }
+    void loadFull().then(
+      (ready) => {
+        if (live && !ready) setPreviewError(true);
+      },
+      () => {
+        if (live) setPreviewError(true);
+      },
+    );
+  };
   const imageUrl = createSteadyImageUrl(
     () => copy() ?? props.attachment?.previewUrl,
-    (address) => retry.giveUp(address),
+    (address) => {
+      if (address === untrack(copy)) failCopy();
+      else retry.giveUp(address);
+    },
   );
   const retry = createImageLoadRetry(imageUrl);
-  const retrying = () => retry.waiting() || (copyFailed() && imageUrl() === props.copyUrl);
+  const retrying = () => !previewError() && (retry.waiting() || (copyFailed() && imageUrl() === props.copyUrl));
+  const showsCopy = () => {
+    const address = copy();
+    return address !== undefined && imageUrl() === address;
+  };
   const pending = () => props.loading === true || retrying();
   let image: HTMLImageElement | undefined;
   const readRatio = (element: HTMLImageElement) => {
     const { naturalHeight, naturalWidth } = element;
     if (naturalWidth <= 0 || naturalHeight <= 0) return;
     const size = { width: naturalWidth, height: naturalHeight };
-    const fromCopy = element.src === untrack(copy);
+    const fromCopy = untrack(showsCopy) || element.src === untrack(copy);
     setImageSize(size);
     const id = untrack(() => props.attachment?.id);
     if (id) rememberMediaSize(fromCopy ? copySizeKey(id) : id, size);
@@ -126,7 +162,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
     isAttachment()
       ? t("chat.image.download", { name: props.attachment?.name ?? t("chat.image.attachedFallback") })
       : t("chat.image.downloadGenerated");
-  const knownSize = () => imageSize() ?? imagePixelSize(props.resolution);
+  const knownSize = () => (showsCopy() ? originalSize() : null) ?? imageSize() ?? imagePixelSize(props.resolution);
   const size = () => {
     const known = knownSize();
     return known ? t("chat.media.size", { width: known.width, height: known.height }) : props.resolution;
@@ -146,7 +182,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
     return mediaRatioValue(props.aspectRatio, "image");
   };
   const preview = (event: MouseEvent & { currentTarget: HTMLElement }) => {
-    if (props.attachment) props.onPreview?.(props.attachment, event.currentTarget);
+    if (props.attachment) props.onPreview?.(props.attachment, event.currentTarget, showsCopy());
   };
   const showsMeta = () => !pending() && (!hasImage() || !isAttachment());
   const windowFittedSize = () => {
@@ -216,7 +252,9 @@ export function ImageGeneration(props: ImageGenerationProps) {
                   }}
                   onLoad={(event) => readRatio(event.currentTarget)}
                   onError={(event) => {
-                    if (event.currentTarget.src === untrack(copy)) setCopyFailed(true);
+                    const currentCopy = untrack(() => props.copyUrl);
+                    if (untrack(showsCopy) || (currentCopy !== undefined && event.currentTarget.src === currentCopy))
+                      failCopy();
                     else if (!retry.failed()) setPreviewError(true);
                   }}
                 />

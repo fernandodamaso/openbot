@@ -33,7 +33,7 @@ import { rubberBandClamp } from "../model/image-viewer-geometry";
 
 const CARD_WIDTH = 196;
 export const STACK_CARD_HEIGHT = 252;
-export const STACK_SPREAD = 20;
+const STACK_SPREAD = 20;
 const LIFT = 14;
 const POSITION_INSET = 10;
 const STACK_SPRING = { damping: 30, stiffness: 260, mass: 1, overshootClamping: true } as const;

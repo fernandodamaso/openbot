@@ -12,6 +12,7 @@ export const messages = {
   "common.statusMessages.failed": "失敗",
   "common.statusMessages.noAnswer": "沒有文字回覆",
   "common.statusMessages.hint": "將欄位留空即可使用預設訊息。",
+  "common.statusMessages.languageHint": "OpenBot 從該號碼自動傳送訊息時使用此語言，例如發給新聯絡人的程式碼。",
   "common.cancel": "取消",
   "common.save": "儲存",
   "common.close": "關閉",

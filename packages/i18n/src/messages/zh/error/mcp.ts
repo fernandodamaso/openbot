@@ -5,6 +5,9 @@ export const messages = {
   "error.mcp.publicAddressUnavailable": "公共 HTTPS 地址尚未就绪。请在一分钟后重试。",
   "error.mcp.linkOwner": "无法关联这两台服务器。请检查两台服务器是否都已发布到同一个所有者账号。",
   "error.mcp.linkCheckFailed": "OpenBot 无法验证服务器账号。请稍后重试。",
+  "error.mcp.linkUnavailable": "此服务器无法与其他服务器关联。请先将它发布到你的账号。",
+  "error.mcp.linkUnpublished":
+    "{name} 无法与其他服务器关联。请在该服务器所在的电脑上打开服务器选项 > 成员管理，然后打开“发布此服务器”。",
   "error.mcp.linkCallNotSent":
     "调用未执行，因为此服务器无法连接到已关联的服务器。可以安全地重试。如果问题持续，请检查另一台服务器是否在线，以及在“Server links”中是否仍处于关联状态。",
   "error.mcp.linkCallUnconfirmed":

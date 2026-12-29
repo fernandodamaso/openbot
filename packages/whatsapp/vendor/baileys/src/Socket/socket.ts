@@ -38,6 +38,7 @@ import {
 	getCompanionPlatformId,
 	getErrorCodeFromStreamError,
 	getNextPreKeysNode,
+	isCodeLinkPending,
 	makeEventBuffer,
 	makeNoiseHandler,
 	promiseTimeout,
@@ -51,6 +52,7 @@ import {
 	encodeBinaryNode,
 	getAllBinaryNodeChildren,
 	getBinaryNodeChild,
+	getBinaryNodeChildBuffer,
 	getBinaryNodeChildren,
 	isLidUser,
 	jidDecode,
@@ -394,6 +396,8 @@ export const makeSocket = (config: SocketConfig) => {
 	let qrTimer: NodeJS.Timeout
 	// OPENBOT PATCH: draws the pairing code that is on screen again (see companion_reg_refresh).
 	let renderPairQR: (() => void) | undefined
+	// OPENBOT PATCH: the ref that WhatsApp gave for the pairing code on screen (see requestPairingCode).
+	let pairingCodeRef: Uint8Array | undefined
 	// OPENBOT PATCH: see offline_preview.
 	let offlineTimer: NodeJS.Timeout | undefined
 	let closed = false
@@ -454,7 +458,8 @@ export const makeSocket = (config: SocketConfig) => {
 		const keyEnc = noise.processHandshake(handshake, creds.noiseKey)
 
 		let node: proto.IClientPayload
-		if (!creds.me) {
+		// OPENBOT PATCH: a login with the number of a link that did not finish gets a 401.
+		if (!creds.me || isCodeLinkPending(creds)) {
 			node = generateRegistrationNode(creds, config)
 			logger.info({ node }, 'not logged in, attempting registration...')
 		} else {
@@ -776,6 +781,7 @@ export const makeSocket = (config: SocketConfig) => {
 			throw new Error('Custom pairing code must be exactly 8 chars')
 		}
 
+		pairingCodeRef = undefined
 		authState.creds.pairingCode = pairingCode
 
 		authState.creds.me = {
@@ -783,7 +789,9 @@ export const makeSocket = (config: SocketConfig) => {
 			name: '~'
 		}
 		ev.emit('creds.update', authState.creds)
-		await sendNode({
+		// OPENBOT PATCH: waits for the answer. Upstream rc14 returns the code at once, so a request that WhatsApp
+		// refuses (bad-request, rate-overlimit) shows a code that can never link.
+		const answer = await query({
 			tag: 'iq',
 			attrs: {
 				to: S_WHATSAPP_NET,
@@ -824,13 +832,26 @@ export const makeSocket = (config: SocketConfig) => {
 						{
 							tag: 'link_code_pairing_nonce',
 							attrs: {},
-							content: '0'
+							// OPENBOT PATCH: one zero byte, as WhatsApp Web sends. Upstream rc14 sends the text '0'.
+							content: Buffer.alloc(1)
 						}
 					]
 				}
 			]
 		})
-		return authState.creds.pairingCode
+		const ref = getBinaryNodeChildBuffer(
+			getBinaryNodeChild(answer, 'link_code_companion_reg'),
+			'link_code_pairing_ref'
+		)
+		if (!ref) {
+			throw new Boom('No answer to the pairing code request', { statusCode: DisconnectReason.timedOut })
+		}
+
+		if (authState.creds.pairingCode === pairingCode) {
+			pairingCodeRef = ref
+		}
+
+		return pairingCode
 	}
 
 	async function generatePairingKey() {
@@ -939,6 +960,23 @@ export const makeSocket = (config: SocketConfig) => {
 		creds.advSecretKey = advSecretKey
 		ev.emit('creds.update', { advSecretKey })
 		renderPairQR?.()
+	})
+
+	// OPENBOT PATCH: WhatsApp asks for a new pairing code, for example after a wrong code on the phone. The
+	// code on screen can no longer link. `true` means that the user has to ask for the new code.
+	ws.on('CB:notification,type:link_code_companion_reg', (node: BinaryNode) => {
+		const registration = getBinaryNodeChild(node, 'link_code_companion_reg')
+		if (registration?.attrs.stage !== 'refresh_code') {
+			return
+		}
+
+		const ref = getBinaryNodeChildBuffer(registration, 'link_code_pairing_ref')
+		if (!ref || !pairingCodeRef || Buffer.compare(ref, pairingCodeRef) !== 0) {
+			return
+		}
+
+		pairingCodeRef = undefined
+		ws.emit('openbot:pairing-code-refresh', registration.attrs.force_manual_refresh === 'true')
 	})
 
 	// device paired for the first time

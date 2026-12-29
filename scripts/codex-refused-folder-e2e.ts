@@ -38,6 +38,8 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const POLICY_REFUSES_NETWORK = "sandboxPolicy exceeds the built-in permissions. Select an allowed permission profile.";
 const POLICY_REFUSES_FULL_ACCESS = "managed requirements do not allow `:danger-full-access`";
+const POLICY_REFUSES_USER_REVIEW =
+  "invalid thread settings override: invalid value for `approvals_reviewer`: `User` is not in the allowed set [AutoReview]";
 
 const FAKE_CODEX = fakeCodexProgram({
   version: "0.179.0",
@@ -47,7 +49,11 @@ const FAKE_CODEX = fakeCodexProgram({
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
 const ownThreads = new Set();
 const lostThreads = new Set();`,
-  cases: `    case "thread/start":
+  cases: `    case "configRequirements/read": {
+      const { reviewers } = control();
+      return reviewers ? reply(message, { requirements: { allowedApprovalsReviewers: reviewers } }) : refuse(message);
+    }
+    case "thread/start":
     case "thread/resume": {
       if (message.method === "thread/resume" && lostThreads.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
@@ -57,7 +63,9 @@ const lostThreads = new Set();`,
       return;
     }
     case "turn/start": {
-      const { log: lines, ageMinutes, managed, loseOldThreads } = control();
+      const { log: lines, ageMinutes, managed, loseOldThreads, reviewers } = control();
+      if (reviewers && !reviewers.includes(params.approvalsReviewer))
+        return write({ id: message.id, error: { code: -32600, message: ${JSON.stringify(POLICY_REFUSES_USER_REVIEW)} } });
       if (loseOldThreads && !ownThreads.has(params.threadId)) {
         lostThreads.add(params.threadId);
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
@@ -131,6 +139,11 @@ interface PolicyTurn {
   starts: { threadId: string | null; messageId: string | null; access: string | null; network: boolean | null }[];
 }
 
+interface ReviewerRequest {
+  method: string;
+  reviewer: string | null;
+}
+
 interface TurnReport {
   roots: string[];
   workspaceRoots: string[];
@@ -141,10 +154,11 @@ const report: {
   cases: { name: string; turns: TurnReport[]; instructionsNameFolder: boolean; passed: boolean }[];
   windowsPaths: { name: string; refused: string[]; passed: boolean }[];
   managedPolicy: PolicyTurn[];
+  requiredReview: { reviewers: string[] | null; requests: ReviewerRequest[]; notices: number }[];
   texts: { locale: string; longest: number }[];
   passed: boolean;
   error?: string;
-} = { cases: [], windowsPaths: [], managedPolicy: [], texts: [], passed: false };
+} = { cases: [], windowsPaths: [], managedPolicy: [], requiredReview: [], texts: [], passed: false };
 
 function requests(method: string) {
   return readJsonLines<unknown>(logPath).flatMap((entry) =>
@@ -279,6 +293,15 @@ const startErrors: string[] = [];
 agents.on("event", (event) => {
   if (event.type === "error" && event.code === "delivery_start_failed") startErrors.push(event.message);
 });
+const reviewNotices: { agentId: string | null; message: string }[] = [];
+agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "codex_auto_review_required")
+    reviewNotices.push({ agentId: event.agentId ?? null, message: event.message });
+});
+const reviewSeverities: (string | null)[] = [];
+agents.on("failure", (failure) => {
+  if (failure.code === "codex_auto_review_required") reviewSeverities.push(failure.severity ?? null);
+});
 const logLines: string[] = [];
 const stopLog = teeLogLines(["codex-app-server"], (line) => logLines.push(line));
 
@@ -402,6 +425,41 @@ async function checkManagedPolicy(): Promise<void> {
   assert.equal(new Set(recovered.starts.map((start) => start.messageId)).size, 1);
 }
 
+const REVIEWED_METHODS = ["thread/start", "thread/resume", "turn/start"];
+
+function reviewerRequests(): ReviewerRequest[] {
+  return readJsonLines<unknown>(logPath).flatMap((entry) => {
+    const method = isRecord(entry) ? getString(entry, "method") : null;
+    if (!isRecord(entry) || !method || !REVIEWED_METHODS.includes(method)) return [];
+    return [{ method, reviewer: getString(entry.params, "approvalsReviewer") }];
+  });
+}
+
+async function checkRequiredReview(reviewers: string[] | null, expected: string, notices: number): Promise<void> {
+  const setReviewers = () => writeFile(controlPath, JSON.stringify({ log: [], ageMinutes: 0, reviewers }));
+  await setReviewers();
+  const firstRequest = reviewerRequests().length;
+  const agentId = await createPolicyAgent(`Review ${report.requiredReview.length + 1}`);
+  const label = reviewers ? reviewers.join(", ") : "no answer from Codex";
+  const second = await runPolicyTurn(agentId, `Second message: ${label}`);
+  await runCauseEffect(agents.restartProvider("codex"));
+  const resumed = await runPolicyTurn(agentId, `Message after a Codex restart: ${label}`);
+  assert.deepEqual([second.status, resumed.status], ["completed", "completed"], label);
+  const requestsNow = reviewerRequests().slice(firstRequest);
+  const shown = reviewNotices.filter((notice) => notice.agentId === agentId);
+  report.requiredReview.push({ reviewers, requests: requestsNow, notices: shown.length });
+  assert.deepEqual([...new Set(requestsNow.map(({ method }) => method))].sort(), [...REVIEWED_METHODS].sort(), label);
+  assert.ok(
+    requestsNow.every(({ reviewer }) => reviewer === expected),
+    `${label}: a request does not send ${expected}`,
+  );
+  assert.deepEqual(
+    shown.map(({ message }) => message),
+    Array.from({ length: notices }, () => sourceText("error.backend.codexAutoReviewRequired")),
+    `${label}: the notice`,
+  );
+}
+
 try {
   for (const locale of TRANSLATED_LOCALES) {
     const shown = [folderRefused("x".repeat(32)), FOLDERS_FAILED].map((text) => userErrorMessage(text, "", locale));
@@ -499,6 +557,10 @@ try {
     "A log line has a folder path",
   );
   await checkManagedPolicy();
+  await checkRequiredReview(null, "user", 0);
+  await checkRequiredReview(["user", "auto_review"], "user", 0);
+  await checkRequiredReview(["auto_review"], "auto_review", 1);
+  assert.deepEqual(reviewSeverities, ["warning"], "the notice counts as a failure of the turn");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

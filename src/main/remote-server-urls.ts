@@ -43,7 +43,7 @@ export function addRemotePreviewUrls<T>(value: T, serverId: string): T {
   return value;
 }
 
-function remoteAttachmentPreviewUrl(serverId: string, attachmentId: string, size?: number): string {
+export function remoteAttachmentPreviewUrl(serverId: string, attachmentId: string, size?: number): string {
   const url = `openbot-remote-attachment://${encodeURIComponent(serverId)}/${encodeURIComponent(attachmentId)}`;
   return size === undefined ? url : `${url}?size=${size}`;
 }

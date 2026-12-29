@@ -16,6 +16,8 @@ import type { SaveFailure } from "@/shared/lib/save-failure";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronRight } from "@/shared/ui/icons";
 
+export const SETTINGS_GAP = 28;
+
 export function SettingsContent({
   children,
   androidNativeHeader,

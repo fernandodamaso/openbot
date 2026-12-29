@@ -50,7 +50,7 @@ export function createQueueStore(deps: QueueStoreDeps) {
     return agentAwaitingReplies({
       messages: deps.props.messages,
       queue: deps.props.queue?.agentId === deps.props.agent?.id ? deps.props.queue : undefined,
-      agents: deps.props.agents,
+      agents: deps.props.namedAgents ?? deps.props.agents,
       self: deps.props.agent,
       waits: deps.props.agentWaits,
       teammateThreads: deps.props.teammateThreads,

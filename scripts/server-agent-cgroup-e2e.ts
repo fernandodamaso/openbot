@@ -16,6 +16,7 @@ const LAUNCHER_FUNCTIONS = [
   "service_openbot",
   "service_cgroup",
   "meminfo_bytes",
+  "memory_ceiling",
   "write_memory_limits",
   "follow_memory_limits",
   "split_service_cgroup",
@@ -23,6 +24,9 @@ const LAUNCHER_FUNCTIONS = [
 const UNIT = "openbot";
 const UNIT_MEMORY_MAX = 2 * 1024 * 1024 * 1024;
 const UNIT_START_MEMORY_MAX = 1.5 * 1024 * 1024 * 1024;
+const CONTAINER_UNIT_MEMORY_MAX = 8 * 1024 * 1024 * 1024;
+const CONTAINER_MEMORY = 2 * 1024 * 1024 * 1024;
+const CONTAINER_MEMORY_RESIZED = 4 * 1024 * 1024 * 1024;
 const DEADLINE_MS = 10_000;
 const HOG_DEADLINE_MS = 60_000;
 const HOG_LIMIT_BYTES = 3 * 1024 * 1024 * 1024;
@@ -219,6 +223,61 @@ function launcherFunctions(): string {
   }).join("\n");
 }
 
+function containerMeminfo(bytes: number): string {
+  return `MemTotal:       ${bytes / 1024} kB\nSwapTotal:             0 kB\n`;
+}
+
+function runContainerUnit(directory: string): { started: string; resized: string } | null {
+  mkdirSync(directory, { recursive: true });
+  const file = (name: string) => JSON.stringify(join(directory, name));
+  writeFileSync(join(directory, "meminfo"), containerMeminfo(CONTAINER_MEMORY));
+  writeFileSync(join(directory, "meminfo-resized"), containerMeminfo(CONTAINER_MEMORY_RESIZED));
+  const unitScript = join(directory, "unit.sh");
+  writeFileSync(
+    unitScript,
+    [
+      "#!/bin/bash",
+      "set -euo pipefail",
+      `mount --bind ${file("meminfo")} /proc/meminfo`,
+      launcherFunctions(),
+      "split_service_cgroup",
+      '[ -n "$memory_root" ] || exit 0',
+      'limit="$memory_root/agents/memory.max"',
+      `cat "$limit" >${file("started")}`,
+      'started=$(<"$limit")',
+      'follow_memory_limits "$memory_root" 0.1 &',
+      `cat ${file("meminfo-resized")} >${file("meminfo")}`,
+      'for _ in $(seq 1 50); do [ "$(<"$limit")" != "$started" ] && break; sleep 0.1; done',
+      `cat "$limit" >${file("resized")}`,
+      "kill $!",
+      "",
+    ].join("\n"),
+  );
+  const run = spawnSync(
+    "systemd-run",
+    [
+      "--user",
+      `--unit=${UNIT}`,
+      "--wait",
+      "--collect",
+      "--quiet",
+      "-p",
+      "Delegate=yes",
+      "-p",
+      `MemoryMax=${CONTAINER_UNIT_MEMORY_MAX}`,
+      "unshare",
+      "-Urm",
+      "bash",
+      unitScript,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, `the container unit failed: ${run.stderr}`);
+  const started = readOptional(join(directory, "started"));
+  const resized = readOptional(join(directory, "resized"));
+  return started === null || resized === null ? null : { started, resized };
+}
+
 function runInPrivateProcessView(args: string[]): void {
   const result = spawnSync("unshare", ["-Urpf", "--mount-proc", process.execPath, SELF, ...args], {
     cwd: ROOT,
@@ -319,7 +378,22 @@ async function main(): Promise<void> {
     assert.equal(serverProbe.agentLimits["cpu.weight"], "20");
   }
 
-  const report = { ok: true, memoryDelegated, cpuDelegated, desktop: desktopProbe, server: serverProbe };
+  const container = runContainerUnit(join(OUT, "container"));
+  if (memoryDelegated) {
+    assert.ok(container, "the container unit has no memory limits");
+    assert.equal(
+      container.started,
+      expectedMemoryLimits(CONTAINER_MEMORY, 0).max,
+      "the agents limit ignores the memory of the container",
+    );
+    assert.equal(
+      container.resized,
+      expectedMemoryLimits(CONTAINER_MEMORY_RESIZED, 0).max,
+      "the agents limit does not follow a new container size",
+    );
+  }
+
+  const report = { ok: true, memoryDelegated, cpuDelegated, desktop: desktopProbe, server: serverProbe, container };
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info(`The server agent cgroup E2E test passed. Report: ${join(OUT, "report.json")}`);
 }

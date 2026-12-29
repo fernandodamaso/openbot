@@ -566,6 +566,84 @@
   white-space: pre-wrap;
 }
 
+.dashboard-text .markdown-action {
+  margin-inline-end: var(--openbot-space-1);
+  font-size: var(--openbot-text-sm);
+}
+
+.dashboard-card-buttons {
+  display: flex;
+  flex: none;
+  gap: var(--openbot-space-1);
+  min-width: 0;
+}
+
+.dashboard-card-buttons .ui-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--openbot-text-sm);
+}
+
+.dashboard-card-button-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard-card-buttons[data-place="top"] {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+
+.dashboard-card-buttons[data-place="bottom"] {
+  padding-block-start: var(--openbot-space-1);
+  padding-inline-end: var(--openbot-space-3);
+}
+
+.dashboard-card:has(> .dashboard-card-buttons[data-place="side"]) {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) fit-content(50%);
+}
+
+.dashboard-card:has(> .dashboard-card-buttons[data-place="side"])
+  > :is(.dashboard-card-header, .dashboard-card-buttons[data-place="bottom"]) {
+  grid-column: 1 / -1;
+}
+
+.dashboard-card-buttons[data-place="side"] {
+  flex-direction: column;
+  align-self: center;
+  grid-area: 2 / 2;
+}
+
+.dashboard-card-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  width: min(340px, calc(100vw - var(--openbot-space-6)));
+  padding: var(--openbot-space-3);
+}
+
+.dashboard-card-message-agent {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.dashboard-card-message-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+}
+
+.dashboard-card-message-footer .reference-chip {
+  min-width: 0;
+}
+
+.dashboard-card-message-footer .ui-button {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .dashboard-stat {
   --dashboard-tone: var(--openbot-text-secondary);
   --dashboard-tone-soft: var(--openbot-bg-control);
@@ -1020,12 +1098,105 @@
   line-height: 18px;
 }
 
-.dashboard-tab-panel {
+.dashboard-tab-panel,
+.dashboard-tab-content {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.dashboard-tab-panel:has(> .dashboard-side) {
+  flex-direction: row;
+}
+
+.dashboard-side.library-side {
+  min-width: 0;
+  flex: 0 0 220px;
+  pointer-events: auto;
+}
+
+.search-field.sidebar-search-trigger.dashboard-search-field {
+  padding-inline-end: 12px;
+}
+
+.page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
+  display: none;
+}
+
+.dashboard-slot[data-found] > .dashboard-card {
+  border-color: var(--openbot-border-focus);
+}
+
+.dashboard-side .library-side-scroll {
+  position: relative;
+  padding-block-start: var(--openbot-space-2);
+}
+
+.dashboard-side-pill {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  pointer-events: none;
+  transition: transform var(--openbot-duration-overlay) var(--openbot-ease-out);
+}
+
+.dashboard-side-pill[data-still] {
+  transition: none;
+}
+
+.dashboard-side-pill:not([hidden]) ~ .library-section .ui-button.library-row-main[aria-current="page"] {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-side-pill {
+    transition: none;
+  }
+}
+
+.dashboard-side .library-truncate {
+  flex: 1;
+  text-align: start;
+}
+
+.dashboard-side .dashboard-switcher-live {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--openbot-text-muted);
+}
+
+.dashboard-side-title {
+  margin: 0;
+  padding-inline-start: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.dashboard-tab-menu {
+  max-width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.dashboard-views-menu {
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  .dashboard-side.library-side {
+    display: none;
+  }
+
+  .page-header.dashboard-header > .dashboard-search-button[data-beside-list] {
+    display: inline-flex;
+  }
 }
 
 .dashboard-doc {

@@ -64,6 +64,10 @@ export function notUnderstoodError(error: unknown): boolean {
   return matchingSourceKeys(normalizeMessage(error)).includes("error.voice.notUnderstood");
 }
 
+export function recordingNotUnderstoodError(error: unknown): boolean {
+  return notUnderstoodError(error) || normalizeMessage(error) === currentText().t("webClient.voice.notUnderstood");
+}
+
 export function microphoneName(stream: MediaStream | undefined): string {
   return stream?.getAudioTracks()[0]?.label.trim() ?? "";
 }

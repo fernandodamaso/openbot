@@ -336,6 +336,10 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot no puede ver {repository} en GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot no puede cambiar incidencias ni pull requests en {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub aún no envía eventos de {repository}.",
+  "mobile.workflow.github.alert.hostRemoved":
+    "Este OpenBot se quitó de tu cuenta, así que no recibe eventos de GitHub.",
+  "mobile.workflow.github.alert.reconnecting":
+    "Ahora no llegan eventos de {repository}. OpenBot intenta volver a conectarse por sí solo.",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot no recibe eventos de {repository} ahora. Los eventos nuevos no inician ejecuciones hasta que se vuelva a conectar.",
   "mobile.workflow.github.alert.noEvent":

@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "فشل آخر تشغيل: {name}",
   "mobile.widget.locked.title": "OpenBot مقفل",
   "mobile.widget.locked.detail": "افتح OpenBot وألغِ قفله لرؤية وكلائك.",
+  "mobile.widget.appLock.title": "قفل التطبيق مفعّل",
+  "mobile.widget.appLock.detail": "أوقفه في إعدادات OpenBot لاستخدام هذه الأداة.",
   "mobile.widget.signedOut.title": "سجّل الدخول إلى OpenBot",
   "mobile.widget.signedOut.detail": "سجّل الدخول لرؤية وكلائك هنا.",
   "mobile.widget.actions.ask": "اسأل {name}",
   "mobile.widget.actions.choose.title": "اختر وكيلًا للاختصارات",
-  "mobile.widget.actions.choose.detail": "اختره في إعدادات OpenBot > الاختصارات.",
+  "mobile.widget.actions.choose.detail": "اختره في إعدادات OpenBot > الأدوات والاختصارات.",
   "mobile.widget.actions.camera": "التقط صورة",
   "mobile.widget.actions.photos": "أضف صورًا",
   "mobile.widget.actions.dictate": "إملاء",
@@ -89,6 +91,8 @@ export const messages = {
     "المس الشاشة الرئيسية مطولًا، واضغط تعديل، ثم إضافة أداة. ابحث عن OpenBot وأضف «{widget}». ثم المس الأداة مطولًا، واضغط تعديل الأداة، واختر هذه الأداة.",
   "mobile.widget.custom.settings.howAndroid":
     "المس الشاشة الرئيسية مطولًا واضغط الأدوات. ابحث عن OpenBot واسحب «Custom widget» إلى الشاشة الرئيسية، ثم اختر هذه الأداة. لتغييرها لاحقًا على Android 12 أو أحدث، المس الأداة مطولًا وافتح إعداداتها.",
+  "mobile.widget.custom.settings.appLock":
+    "قفل التطبيق مفعّل، لذلك تبقى أدواتك فارغة على الشاشة الرئيسية. لاستخدامها، أوقفه في الإعدادات > الخصوصية والأمان > قفل التطبيق.",
   "mobile.widget.custom.refresh.title": "التحديثات",
   "mobile.widget.custom.refresh.auto": "التحديث تلقائيًا",
   "mobile.widget.custom.refresh.interval": "تحديث",

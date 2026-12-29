@@ -40,10 +40,3 @@ export function cardShadowColor(color: string): string {
   const mix = (channel: number, ground: number) => Math.round(channel * 0.44 + ground * 0.2);
   return `rgb(${mix(red, GROUND[0])}, ${mix(green, GROUND[1])}, ${mix(blue, GROUND[2])})`;
 }
-
-export async function loadCardImage(url: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
-}

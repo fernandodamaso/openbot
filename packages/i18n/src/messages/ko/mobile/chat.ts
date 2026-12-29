@@ -230,6 +230,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "이름이 더 짧은 파일을 선택해 주세요.",
   "mobile.chat.attachment.damaged": "첨부 파일이 손상됐어요. 다시 선택해 주세요.",
   "mobile.chat.attachment.tooLarge": "{name} 파일이 {limit}보다 커요.",
+  "mobile.chat.attachment.totalTooLarge":
+    "이 휴대폰에서는 메시지 하나의 파일 크기가 총 {limit}까지 가능해요. 나머지 파일은 새 메시지로 보내 주세요.",
   "mobile.chat.attachment.cameraPermission": "사진을 찍으려면 설정에서 카메라 접근을 허용해 주세요.",
   "mobile.chat.attachment.cameraUnavailable": "이 기기에는 카메라가 없습니다.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -459,7 +461,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "이미지를 공유할 수 없어요",
   "mobile.chat.imageGallery.shareNeedsUpdate": "여러 이미지를 공유하려면 앱을 최신 버전으로 업데이트해야 해요.",
   "mobile.chat.fileGallery.count": { other: "파일 {count}개" },
-  "mobile.chat.fileGallery.seeAll": { other: "파일 {count}개 모두 보기" },
   "mobile.chat.fileGallery.position": "{total}개 중 {current}번째",
   "mobile.chat.fileGallery.options": "파일 옵션",
   "mobile.chat.fileGallery.downloadAll": "모두 다운로드",
@@ -557,7 +558,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "보내지 못한 메시지를 기다리는 중",
   "mobile.chat.outbox.retryHeld": "보내지 못한 메시지 다시 시도",
   "mobile.chat.outbox.failed": "보내지 못함",
+  "mobile.chat.outbox.expired": "이 메시지는 24시간 넘게 대기했어요. 지금 보낼까요?",
+  "mobile.chat.outbox.sendNow": "지금 보내기",
   "mobile.chat.outbox.cancelSend": "보내지 않기",
+  "mobile.chat.outbox.cancelTitle": "이 메시지를 보내지 않을까요?",
+  "mobile.chat.outbox.cancelBody":
+    "메시지와 파일이 이 휴대폰에서 삭제돼요. 그런 다음 이 메시지를 기다리던 메시지를 보낼 수 있어요.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "서버가 이 메시지를 이미 받았을 수 있어요. 이 휴대폰에서만 삭제돼요. 그런 다음 이 메시지를 기다리던 메시지를 보낼 수 있어요.",
   "mobile.chat.outbox.menuHint": "이 메시지의 옵션을 보여 줘요.",
   "mobile.chat.outbox.unconfirmed": "확인되지 않았어요. 채팅을 확인한 다음 메시지를 길게 눌러 수정하거나 취소하세요.",
   "mobile.chat.outbox.editFailed": "편집할 메시지를 열 수 없어요.",
@@ -571,6 +579,7 @@ export const messages = {
   "mobile.chat.reply.to": "답장 대상: {text}",
   "mobile.chat.reply.attachment": "첨부 파일",
   "mobile.chat.reply.unavailable": "메시지를 사용할 수 없음",
+  "mobile.chat.reply.showOriginal": "원본 메시지 보기",
   "mobile.chat.reply.stillWorking": "아직 작업 중이에요",
   "mobile.chat.question.inputRequired": "입력이 필요해요. {question}",
   "mobile.chat.activity.waitingForAnswer": "답변을 기다리는 중",
@@ -623,6 +632,12 @@ export const messages = {
   "mobile.chat.providerSilent": {
     other: "{provider}에서 {count}분 동안 업데이트가 없어요.",
   },
+  "mobile.chat.noAnswerTitle": "아직 답변이 없어요",
+  "mobile.chat.noAnswerRetry":
+    "{provider}에서 몇 분 동안 아무것도 보내지 않았어요. 다시 시도하면 이 턴을 중지하고 메시지를 다시 보내요.",
+  "mobile.chat.noAnswerWorked":
+    "{provider}에서 몇 분 동안 아무것도 보내지 않았어요. 에이전트가 이미 일부 작업을 했을 수 있어 다시 시도할 수 없어요. 기다리거나 중지해 주세요.",
+  "mobile.chat.noAnswerStop": "중지",
   "mobile.chat.thinking.titleLive": "생각하는 중",
   "mobile.chat.thinking.titleDone": "{duration} 동안 생각함",
   "mobile.chat.thinking.summary": "{duration} 동안 생각함 · {steps}",
@@ -671,6 +686,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "요청이 끝났습니다",
   "mobile.chat.queue.providerRestart": "{provider} 재시작을 기다리는 중",
   "mobile.chat.queue.signIn": "{provider} 로그인을 기다리는 중",
+  "mobile.chat.queue.serverBusy": "호스트의 여유 메모리를 기다리는 중",
+  "mobile.chat.queue.turnLimit": "호스트의 빈 스레드를 기다리는 중",
+  "mobile.chat.queue.agentBusy": "이 에이전트의 다른 작업을 기다리는 중",
+  "mobile.chat.queue.oneTurn": "에이전트의 다른 턴을 기다리는 중",
   "mobile.chat.queue.usageLimit": "사용 한도에 도달했어요",
   "mobile.chat.queue.usageLimitResets": "사용 한도에 도달했어요 · {time} 초기화",
   "mobile.chat.providerSignIn.title": "{provider}에 로그인되어 있지 않습니다",
@@ -679,6 +698,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "작업 중",
   "mobile.chat.queue.replyState.replied": "답변함",
   "mobile.chat.queue.replyState.failed": "실패",
+  "mobile.chat.queue.replyState.interrupted": "중단됨",
   "mobile.chat.queue.repliesReadNext": "다음에 {name}이(가) 답변을 읽어요.",
   "mobile.chat.queue.repliesWaitForAll": "모든 팀원이 끝나면 {name}이(가) 답변을 읽어요.",
   "mobile.chat.queue.repliesHide": "이 목록 숨기기",
@@ -787,10 +807,15 @@ export const messages = {
   "mobile.chat.healthRequest.share": "한 번 공유",
   "mobile.chat.healthRequest.save": "한 번 저장",
   "mobile.chat.healthRequest.alwaysAllow": "항상 허용",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "이 루틴 항상 허용",
   "mobile.chat.healthRequest.decline": "공유 안 함",
   "mobile.chat.healthRequest.declineSave": "저장 안 함",
   "mobile.chat.healthRequest.alwaysAllowedRead": "앱을 사용하는 동안 이 에이전트가 묻지 않고 건강 데이터를 읽어요.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "앱을 사용하는 동안 이 에이전트가 묻지 않고 건강 앱에 저장해요.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "이 채팅이 열려 있는 동안 이 루틴이 묻지 않고 건강 데이터를 읽어요.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "이 채팅이 열려 있는 동안 이 루틴이 묻지 않고 건강 앱에 저장해요.",
   "mobile.chat.healthRequest.askEveryTime": "매번 묻기",
   "mobile.chat.healthRequest.reading": "건강 앱을 읽는 중이에요…",
   "mobile.chat.healthRequest.loading": "건강 앱 요청을 불러오는 중이에요…",

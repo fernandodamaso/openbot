@@ -21,7 +21,6 @@ export const messages = {
     other: "{count} 小时之后",
   },
   "mobile.appLock.lockWithPhone": "手机锁定时",
-  "mobile.appLock.lockAfter.footer": "从你离开 OpenBot 时开始计时。OpenBot 重新启动时总是会锁定。",
   "mobile.appLock.device.turnOnPrompt": "为 OpenBot 开启{method}",
   "mobile.appLock.device.failed": "{method}未通过确认。请重试。",
   "mobile.appLock.device.unavailable": "请先给手机设置锁屏密码。",

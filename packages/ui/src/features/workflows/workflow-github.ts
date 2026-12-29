@@ -21,6 +21,8 @@ export interface WorkflowGitHubCanvas {
   connection: () => GitHubConnection;
   openGitHub: () => void;
   opening: () => boolean;
+  connectAgain: () => (() => void) | undefined;
+  connectingAgain: () => boolean;
   openItem: (item: WorkflowGitHubItem) => void;
   runLastEvent: (nodeId: string) => void;
 }

@@ -23,12 +23,7 @@ const EFFECT_FREE_TOOLS: ReadonlySet<string> = new Set([
   "list_windows",
   "get_window_state",
   "get_desktop_state",
-  "get_screen_size",
-  "get_cursor_position",
-  "get_accessibility_tree",
   "get_browser_state",
-  "get_guide",
-  "zoom",
   "health_report",
 ]);
 const OUTCOME_UNKNOWN = "The action may have worked. Take a screenshot before you try it again.";
@@ -39,10 +34,8 @@ const REMOTE_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "set_config",
   "get_config",
   "check_for_update",
-  "install_ffmpeg",
   "start_recording",
   "stop_recording",
-  "replay_trajectory",
   "start_session",
   "end_session",
   "agent_display",

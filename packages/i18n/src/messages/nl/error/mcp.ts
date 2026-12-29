@@ -6,6 +6,10 @@ export const messages = {
   "error.mcp.linkOwner":
     "Deze servers kunnen niet worden gekoppeld. Controleer of beide onder hetzelfde eigenaarsaccount zijn gepubliceerd.",
   "error.mcp.linkCheckFailed": "OpenBot kon de serveraccounts niet controleren. Probeer het later opnieuw.",
+  "error.mcp.linkUnavailable":
+    "Deze server kan niet met andere servers worden gekoppeld. Publiceer hem eerst onder je account.",
+  "error.mcp.linkUnpublished":
+    "{name} kan niet met andere servers worden gekoppeld. Open op de computer van die server Serverinstellingen > Leden en zet Publiceer deze server aan.",
   "error.mcp.linkCallNotSent":
     "De aanroep is niet uitgevoerd, omdat deze server geen verbinding kon maken met de gekoppelde server. Je kunt het veilig opnieuw proberen. Als dit blijft gebeuren, controleer dan of de andere server online is en nog gekoppeld is bij ‘Server links’.",
   "error.mcp.linkCallUnconfirmed":

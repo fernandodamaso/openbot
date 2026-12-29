@@ -61,7 +61,8 @@ export const messages = {
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "يجيب في Telegram ويسأل الفريق",
   "status.messaging.whatsappGroupFailed": "تعذّر عليّ إكمال طلبك.",
-  "status.messaging.whatsappNoAgent": "لا يوجد وكيل يستطيع الإجابة هنا بعد. أضف WhatsApp Orchestrator في OpenBot.",
+  "status.messaging.whatsappNoAgent":
+    "لا يوجد وكيل يستطيع الإجابة هنا بعد. في OpenBot، انتقل إلى المتجر ← التطبيقات ← WhatsApp وأضف WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "أرسل 1 للموافقة أو 2 للرفض.",
   "status.messaging.whatsappStopMenu": "أرسل stop للإيقاف.",
   "status.messaging.whatsappQuotedMedia": "مرفق",

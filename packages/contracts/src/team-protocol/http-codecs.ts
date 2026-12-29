@@ -1,6 +1,7 @@
 import { TEAM_API_ROUTES } from "../team-api-routes";
 import { decodeAgentCreateOperation } from "./agent-create-operation-v1";
 import { isAgentCreateRoute } from "./current";
+import { splitAttachmentIds } from "./message-attachments-v1";
 import { withQueueResponseWelcome } from "./queue-welcome-v1";
 import { teamRoutePathname } from "./route-pathname";
 import {
@@ -75,7 +76,9 @@ export interface TeamHttpCodecOptions {
   turnStartedAt?: boolean;
   queueHold?: boolean;
   queueHoldSignIn?: boolean;
+  queueHoldWork?: boolean;
   queueWelcome?: boolean;
+  queueRequestOutcome?: boolean;
 }
 
 type DecodedRequest =
@@ -179,7 +182,8 @@ const V9_CODEC: TeamHttpCodec = {
 
 const V10_CODEC: TeamHttpCodec = {
   ...V9_CODEC,
-  encodeRequest: (method, path, value, options) => {
+  encodeRequest: (method, path, input, options) => {
+    const value = splitAttachmentIds(method, path, input);
     const fields = requestFieldsV10(method, path, value);
     const encoded = V9_CODEC.encodeRequest(method, path, value, options);
     return fields ? JSON.stringify({ ...JSON.parse(encoded), ...fields }) : encoded;

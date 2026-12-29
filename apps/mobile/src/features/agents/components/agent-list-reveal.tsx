@@ -13,6 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_FN } from "@/shared/lib/motion-values";
 
 const ROW_DURATION = 240;
 const ROW_STAGGER = 30;
@@ -20,7 +21,6 @@ const ROW_RISE = 10;
 const MAX_DELAY = 300;
 const REDUCED_DURATION = 150;
 const SETTLE_GRACE = 1000;
-const EASE_OUT = Easing.bezierFn(0.23, 1, 0.32, 1);
 
 export interface AgentListRevealState {
   elapsed: SharedValue<number>;
@@ -107,7 +107,7 @@ export function AgentListRowReveal({
     if (elapsedScope.get() !== scope) return 0;
     const delay = reducedMotion ? 0 : Math.min(initialIndex * ROW_STAGGER, MAX_DELAY);
     const duration = reducedMotion ? REDUCED_DURATION : ROW_DURATION;
-    return EASE_OUT(Math.min(1, Math.max(0, (elapsed.get() - delay) / duration)));
+    return EASE_OUT_FN(Math.min(1, Math.max(0, (elapsed.get() - delay) / duration)));
   });
   const contentStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),

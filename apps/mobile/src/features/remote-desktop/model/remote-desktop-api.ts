@@ -63,32 +63,46 @@ function decodeSession(value: unknown): RemoteDesktopViewerSession {
   };
 }
 
-function requireStatus(status: number): void {
-  if (status >= 400) throw new Error(currentText().t("mobile.server.remoteDesktop.failed"));
+class HostRefusedError extends Error {}
+
+export class HostCannotShareScreenError extends Error {}
+
+function requireSuccess({ status, body }: { status: number; body: unknown }): void {
+  if (status < 400) return;
+  const { t, sourceText } = currentText();
+  throw new HostRefusedError(
+    isDynamicRecord(body) && isString(body.error) && body.error
+      ? sourceText(body.error)
+      : t("mobile.server.remoteDesktop.failed"),
+  );
 }
 
 async function readRemoteDesktopHost(connection: RemoteDesktopConnection): Promise<RemoteDesktopHost> {
   const answer = await connection.fetchRaw("GET", TEAM_API_ROUTES.remoteScreen.capabilities);
-  requireStatus(answer.status);
+  requireSuccess(answer);
   return decodeHost(answer.body);
 }
 
 async function startRemoteDesktopSession(connection: RemoteDesktopConnection): Promise<RemoteDesktopViewerSession> {
   const answer = await connection.fetchRaw("POST", TEAM_API_ROUTES.remoteScreen.sessions, {});
-  requireStatus(answer.status);
+  requireSuccess(answer);
   return decodeSession(answer.body);
 }
 
 export async function openRemoteDesktopSession(
   connection: RemoteDesktopConnection,
-): Promise<{ host: RemoteDesktopHost; session: RemoteDesktopViewerSession | null }> {
+): Promise<{ host: RemoteDesktopHost; session: RemoteDesktopViewerSession }> {
   const starting = startRemoteDesktopSession(connection);
   const [host, session] = await Promise.allSettled([readRemoteDesktopHost(connection), starting]);
   if (host.status === "fulfilled" && host.value.ready) return { host: host.value, session: await starting };
   if (session.status === "fulfilled")
     await endRemoteDesktopSession(connection, session.value.id).catch(() => undefined);
   if (host.status === "rejected") throw host.reason;
-  return { host: host.value, session: null };
+  if (session.status === "fulfilled")
+    throw new HostCannotShareScreenError(currentText().t("mobile.server.remoteDesktop.failed"));
+  throw session.reason instanceof HostRefusedError
+    ? new HostCannotShareScreenError(session.reason.message)
+    : session.reason;
 }
 
 export async function endRemoteDesktopSession(connection: RemoteDesktopConnection, sessionId: string): Promise<void> {
@@ -100,5 +114,5 @@ export async function selectRemoteDesktopDisplay(
   displayId: string,
 ): Promise<void> {
   const answer = await connection.fetchRaw("PUT", TEAM_API_ROUTES.remoteScreen.display, { displayId });
-  requireStatus(answer.status);
+  requireSuccess(answer);
 }

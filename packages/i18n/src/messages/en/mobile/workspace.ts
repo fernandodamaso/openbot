@@ -25,7 +25,8 @@ export const messages = defineMessages("mobile.workspace", {
   "mobile.workspace.error.filesUnsupported": "This host does not support file management. Update OpenBot on the host.",
   "mobile.workspace.error.agentUnavailableOnHost": "The agent is unavailable on this host.",
   "mobile.workspace.error.agentUnavailable": "The agent is unavailable.",
-  "mobile.workspace.error.formUnavailable": "This form is no longer available.",
+  "mobile.workspace.error.formUnavailable":
+    "This form is closed. If the agent still needs your answer, send it as a message.",
   "mobile.workspace.error.approvalInactive":
     "This request is not waiting now. Another device answered it, or the task stopped.",
   "mobile.workspace.error.approvalOffline": "Connect to the server to answer this request.",

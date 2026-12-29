@@ -18,6 +18,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { Deferred, Effect, Semaphore } from "effect";
 import { PreferenceStore } from "./preference-file";
+import { isNotUnderstood } from "./voice-model-service";
 import type { VoiceServerService } from "./voice-server-service";
 import type { VoiceTranscriptionService } from "./voice-transcription-service";
 
@@ -77,7 +78,10 @@ export function transcribeMeet(
   const work = isVoiceModelId(modelId)
     ? voice.transcribe(pcm, modelId)
     : server.transcribe(encodeVoiceServerWav(pcm, VOICE_AUDIO_LIMITS.sampleRate), AUTOMATIC_VOICE_LANGUAGE, modelId);
-  const transcript = work.pipe(Effect.map((result) => result.text));
+  const transcript = work.pipe(
+    Effect.map((result) => result.text),
+    Effect.catch((error) => (isNotUnderstood(error.cause) ? Effect.succeed("") : Effect.fail(error))),
+  );
   return isLocalVoiceModelId(modelId) ? transcript : transcript.pipe(Effect.timeout(15_000));
 }
 

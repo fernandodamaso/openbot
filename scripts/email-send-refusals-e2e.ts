@@ -13,7 +13,7 @@ import {
   isEmailSendResult,
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
-import { TEAM_CURRENT_CAPABILITIES, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
+import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { EMAIL_ROUTES, EMAIL_SEND_REFUSALS_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
@@ -29,7 +29,7 @@ const FROM = "anna@northwind.test";
 const TO = "jonas@fieldnotes.test";
 
 type Refusal =
-  | { at: "MAIL FROM" | "RCPT TO" | "DATA" | "MESSAGE"; reply: string }
+  | { at: "GREETING" | "MAIL FROM" | "RCPT TO" | "DATA" | "MESSAGE"; reply: string }
   | { at: "MAIL FROM" | "MESSAGE"; drop: true }
   | null;
 
@@ -290,6 +290,16 @@ const SMTP_CASES: readonly SmtpCase[] = [
     refusal: { at: "MESSAGE", reply: "554 5.7.1 Message rejected as spam" },
     expected: "message-refused",
   },
+  {
+    name: "421 at the connection",
+    refusal: { at: "GREETING", reply: "421 4.4.5 Server busy, try again later." },
+    expected: "busy",
+  },
+  {
+    name: "554 at the connection",
+    refusal: { at: "GREETING", reply: "554 5.7.1 No service here" },
+    expected: "server",
+  },
   { name: "451 at RCPT TO", refusal: { at: "RCPT TO", reply: "451 4.7.1 Greylisted" }, expected: "busy" },
   {
     name: "452 after the message data",
@@ -340,6 +350,7 @@ function startSmtpServer(credentials: { key: Buffer; cert: Buffer }, refusal: Re
       if ("drop" in refusal) return socket.destroy();
       return socket.write(`${refusal.reply}\r\n`);
     };
+    if (refusal?.at === "GREETING") return socket.end(`${refusal.reply}\r\n`);
     socket.write("220 127.0.0.1 ESMTP\r\n");
     socket.on("error", () => undefined);
     socket.on("data", (chunk) => {
@@ -510,7 +521,7 @@ async function main(): Promise<void> {
       const outcome = result.ok ? "sent" : result.error;
       record(`SMTP ${smtpCase.name} gives ${smtpCase.expected}`, outcome === smtpCase.expected, outcome);
     }
-    const earlierClient = TEAM_CURRENT_CAPABILITIES.filter(
+    const earlierClient = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
       (capability) => capability !== EMAIL_SEND_REFUSALS_CAPABILITY,
     );
     const fallbacks: readonly [EmailErrorCode, EmailErrorCode][] = [
@@ -527,7 +538,7 @@ async function main(): Promise<void> {
       const port = portOf(api);
       for (const [code, earlier] of fallbacks) {
         hostResult = { ok: false, error: code };
-        const current = await postSend(port, TEAM_CURRENT_CAPABILITIES);
+        const current = await postSend(port, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
         const older = await postSend(port, earlierClient);
         record(`Team API send gives ${code} to a current client`, current === code, current);
         record(

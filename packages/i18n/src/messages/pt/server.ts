@@ -30,8 +30,19 @@ export const messages = {
   "server.connection.loadingHint": "Você pode selecionar outro servidor enquanto este carrega.",
   "server.connection.cachedHint":
     "O conteúdo carregado e os rascunhos são mantidos. As ações do servidor serão retomadas após a reconexão.",
+  "server.connection.waitingMessages": {
+    one: "{count} mensagem será enviada quando {name} voltar.",
+    other: "{count} mensagens serão enviadas quando {name} voltar.",
+  },
+  "server.connection.editWaiting": "Mover para rascunhos",
+  "server.connection.offlineReason":
+    "O computador provavelmente está em repouso ou desligado, ou o OpenBot está fechado nele. O OpenBot se conecta de novo automaticamente quando ele voltar.",
+  "server.connection.offlineOwnerStep":
+    "Se for um Mac ou um computador com Windows, ative “{setting}” nas configurações do OpenBot dele. Verifique também se “{publish}” está ativado.",
+  "server.connection.offlineMemberStep": "Se ele continuar offline, peça ao proprietário para ligá-lo.",
+  "server.connection.lastOnline": "Última vez online: {time}",
   "server.connection.computerOffline":
-    "{name} está offline. Verifique se o computador dele está ligado, se o OpenBot está aberto e se Publicar este servidor está ativado em Configurações do servidor > Membros.",
+    "{name} está offline. Verifique se o computador dele está ligado, se o OpenBot está aberto e se “Tornar este servidor público” está ativado em Configurações de servidor > Membros.",
   "server.connection.conversationFailed": "A conversa não pôde ser carregada. Tente de novo.",
   "server.connection.panelsFailed": "Alguns painéis do espaço de trabalho não puderam ser carregados. Tente de novo.",
   "server.connection.retry": "Repetir",
@@ -473,7 +484,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Não foi possível carregar os limites de tópicos deste servidor.",
   "server.settings.agentTaskLimit": "Tópicos em paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo.",
+    "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo. Acima de 8, um agente também pode iniciar mais tópicos sozinho.",
   "server.settings.agentTaskLimitDefault": "Padrão ({count})",
   "server.settings.agentLimit": "Agentes neste servidor",
   "server.settings.agentLimitDescription": {
@@ -858,6 +869,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "espaço livre para arquivos temporários no servidor",
   "server.update.reason.initialization": "o início do OpenBot",
   "server.update.reason.openQuestion": "uma resposta à pergunta de um agente",
+  "server.update.reason.computerInUse": "você sair do computador",
+  "server.update.reason.unsavedWork": "texto ou arquivos não salvos",
+  "server.update.reason.openWindow": "uma janela aberta do OpenBot",
+  "server.update.reason.openTerminal": "um terminal aberto",
+  "server.update.reason.voiceCall": "uma chamada de voz ou gravação",
+  "server.update.reason.battery": "o carregador",
+  "server.update.reason.routineDue": "uma rotina que começa em breve",
+  "server.update.reason.releaseCheck": "uma verificação da versão",
+  "server.update.reason.clientUse": "uma pessoa que usa este servidor",
   "server.update.reason.other": "outro trabalho",
   "server.restartNotice.waitingTitle": "{name} vai reiniciar para instalar uma atualização",
   "server.restartNotice.waitingVersionTitle": "{name} vai reiniciar para instalar o OpenBot {version}",
@@ -950,7 +970,7 @@ export const messages = {
   "server.computer.approve.computerUse": "Usar o mouse, o teclado e a tela deste computador: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Recusar",
   "server.computer.approve.allow": "Permitir",
-  "server.computer.approve.always": "Permitir este agente sempre",
+  "server.computer.approve.always": "Permitir este agente até desativar o compartilhamento",
   "server.settings.computerName": "Nome do computador",
   "server.settings.computerNameDescription":
     "Os agentes usam este nome para este computador. Todos os servidores com os quais você o compartilha veem o mesmo nome. Deixe vazio para usar o nome do sistema.",

@@ -274,6 +274,15 @@ export class SyncHub<Viewer, Client> {
     return this.#clients.get(client)?.collections.has(name) === true;
   }
 
+  hasBaseSubscriber(base: string): boolean {
+    const prefix = `${base}:`;
+    for (const state of this.#clients.values()) {
+      for (const name of state.collections.keys()) if (name === base || name.startsWith(prefix)) return true;
+      for (const name of state.logs.keys()) if (name === base || name.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
   close(client: Client): void {
     const state = this.#clients.get(client);
     if (!state) return;
@@ -323,6 +332,7 @@ export class SyncHub<Viewer, Client> {
 
   changed(name: string, keys?: Iterable<string>): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     const target = parseSyncName(name);
     if (!target || !this.#collections.has(target.base)) return;
     const current = this.#dirtyCollections.get(name);
@@ -338,6 +348,7 @@ export class SyncHub<Viewer, Client> {
 
   changedLog(name: string): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     const target = parseSyncName(name);
     if (!target || !this.#logs.has(target.base)) return;
     this.#dirtyLogs.add(name);
@@ -346,6 +357,7 @@ export class SyncHub<Viewer, Client> {
 
   changedAll(): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     for (const name of this.#collections.keys()) this.#dirtyCollections.set(name, null);
     for (const name of this.#logs.keys()) this.#dirtyLogs.add(name);
     this.#schedule();

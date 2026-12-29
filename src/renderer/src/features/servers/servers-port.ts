@@ -36,13 +36,17 @@ export interface ServersPort {
     | "stopRemoteControl"
     | "updateIdentity"
   >;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
+  notifications: Pick<
+    OpenBotDesktopApi["notifications"],
+    "onOpened" | "onWorkflowOpened" | "onAgentPictureRequested" | "answerAgentPicture"
+  >;
   remoteDesktop: Pick<
     OpenBotDesktopApi["remoteDesktop"],
     "checkSetup" | "connect" | "disconnect" | "list" | "openSetup" | "test"
   >;
   servers: Pick<
     OpenBotDesktopApi["servers"],
+    | "accountServerIds"
     | "getPresenceFor"
     | "join"
     | "list"

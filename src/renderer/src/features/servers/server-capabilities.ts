@@ -120,6 +120,8 @@ export function serverSupportsCapability(
       capability === "agent-backup-switch-percent-v1" ||
       capability === "agent-task-limit-v1" ||
       capability === "agent-plan-card-v1" ||
+      capability === "agent-auto-continue-v1" ||
+      capability === "agent-compaction-size-v1" ||
       capability === "agent-email-send-v1" ||
       capability === "agent-builtin-memory-v1" ||
       capability === "agent-defaults-v1" ||
@@ -260,6 +262,7 @@ export function serverSupportsCapability(
       capability === "workspace-directory-v1" ||
       capability === "studio-history-v1" ||
       capability === "studio-share-v1" ||
+      capability === "studio-apps-v1" ||
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||
@@ -294,6 +297,15 @@ export function serverSetsWebhookSenderSecret(server: ServerSummary | undefined)
 
 export function serverGivesWebhookSecretToAgent(server: ServerSummary | undefined): boolean {
   return serverCanAdminister(server, "webhook-agent-secret-v1");
+}
+
+export function serverHidesWebhookRoutines(server: ServerSummary | undefined): boolean {
+  return (
+    server?.kind === "remote" &&
+    Boolean(server.role) &&
+    !serverRoleCanAdminister(server) &&
+    serverSupportsCapability(server, "events-v1")
+  );
 }
 
 export function serverSetsWebhookDomain(server: ServerSummary | undefined): boolean {

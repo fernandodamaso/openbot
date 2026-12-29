@@ -69,7 +69,9 @@ export const INPUT_LIMITS = {
   promptAnswerText: 100_000,
   promptAnswersTotalText: 100_000,
   attachments: 10,
-  draftAttachments: 50,
+  messageAttachments: 50,
+  inlineMessagePictures: 10,
+  draftAttachments: 200,
   messageRecipients: 32,
   queueReorder: 100,
   attachmentName: 255,
@@ -117,3 +119,5 @@ export const AVATAR_IMAGE_LIMITS = {
   storedBytes: 512 * 1024,
   outputPixels: 512,
 } as const;
+
+export const PAGE_FILE_LIMIT = 24 * 1_024 * 1_024;

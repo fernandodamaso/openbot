@@ -1,11 +1,24 @@
 import { fileReferenceBadge, fileReferenceName, fileReferenceTone } from "@openbot/brand/file-reference";
-import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
+import {
+  type ChatChartSpec,
+  chatChartHeading,
+  chatChartSource,
+  parseComparableTableNumber,
+  parseInlineSparkline,
+} from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import type { MathToken } from "@openbot/contracts/chat-math-marked";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
-import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
+import {
+  type DashboardStatTile,
+  dashboardPageActionId,
+  dashboardPageLinkId,
+  isDashboardStatsLanguage,
+  parseDashboardStats,
+  parseStreamingDashboardStats,
+} from "@openbot/contracts/ipc";
 import {
   isWordStarEmphasis,
   markdownInlinePlainText,
@@ -41,11 +54,12 @@ import {
   StreamRevealProvider,
 } from "@/features/chat/components/streaming-tail-text";
 import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
+import { openEmailLink } from "@/features/links/model/open-email-link";
 import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { ChartView } from "@/shared/components/chart-view";
 import { useFontScale } from "@/shared/lib/font-scale";
-import { graphemes } from "@/shared/lib/graphemes";
+import { graphemeCount, graphemes } from "@/shared/lib/graphemes";
 import { haptics } from "@/shared/lib/haptics";
 import { useLoopingMotionPreference } from "@/shared/lib/motion";
 import { hasComplexScript, hasTallScript, withoutLineHeight } from "@/shared/lib/tall-script";
@@ -67,6 +81,8 @@ import {
   chatChartTable,
   chatChartTableTokens,
   closedChatChart,
+  isClosedCodeFence,
+  streamingChatChart,
 } from "../model/chat-chart-table";
 import {
   parseFinishedChatMarkdown,
@@ -77,7 +93,7 @@ import { plainMentionParts } from "../model/chat-mentions";
 import { storeCodePreview } from "../model/code-preview-store";
 import { FILE_TONE_COLORS } from "../model/file-tone-colors";
 import { isMessageFileLink, isMessageFileReference, messageLinkFilePath, webLink } from "../model/message-file-target";
-import { createReplyReveal, finishedReplyReveal, receivedTable } from "../model/reply-reveal";
+import { createReplyReveal, finishedReplyReveal, receivedTable, staticReplyReveal } from "../model/reply-reveal";
 import { tableCsv } from "../model/table-copy";
 import { useSolidChatFill } from "./chat-bubble-fill";
 import { ChatCodeBlock } from "./chat-code-block";
@@ -378,6 +394,8 @@ const CODE_PIECE_MAX_LENGTH = 12;
 
 function codePieces(text: string): string[] {
   return (text.match(/[^\s\-/._]*(?:[\s\-/._]+|$)/gu) ?? []).flatMap((piece) => {
+    if (!piece) return [];
+    if (piece.length <= CODE_PIECE_MAX_LENGTH) return [piece];
     const characters = graphemes(piece);
     if (!characters.length) return [];
     const chunks: string[] = [];
@@ -610,6 +628,7 @@ export function openMessageLink(url: string): void {
 }
 
 export function openLinkUrl(url: string): void {
+  if (openEmailLink(url)) return;
   void Linking.openURL(url).catch((error: unknown) => {
     const { t } = currentText();
     showFailureAlert(
@@ -846,16 +865,42 @@ function withAlpha(color: string, alpha: string): string {
   return /^#[0-9a-f]{6}$/iu.test(color) ? `${color}${alpha}` : color;
 }
 
-function tableWordEms(word: string): number {
-  return graphemes(word).reduce(
-    (total, letter) => total + (TABLE_WORD_CAPITAL.test(letter) ? TABLE_WORD_CAPITAL_WIDTH : TABLE_WORD_LETTER_WIDTH),
-    0,
-  );
+function tableWordEms(word: string) {
+  let total = 0;
+  for (const letter of graphemes(word)) {
+    total += TABLE_WORD_CAPITAL.test(letter) ? TABLE_WORD_CAPITAL_WIDTH : TABLE_WORD_LETTER_WIDTH;
+  }
+  return total;
 }
 
-function longestTableWordEms(cell: Tokens.TableCell | undefined): number {
-  const shown = decodeHtmlEntities(markdownInlineTokensText(cell?.tokens ?? []));
-  return Math.max(0, ...shown.split(TABLE_WORD_BREAK).map(tableWordEms));
+interface TableCellMetrics {
+  plainLineMax: number;
+  breakLineMax: number;
+  longestWordEms: number;
+}
+
+const tableCellMetricsCache = new WeakMap<Tokens.TableCell, TableCellMetrics>();
+
+function tableCellMetrics(cell: Tokens.TableCell | undefined): TableCellMetrics {
+  if (!cell) return { plainLineMax: 0, breakLineMax: 0, longestWordEms: 0 };
+  const cached = tableCellMetricsCache.get(cell);
+  if (cached) return cached;
+  const plainLineMax = graphemeCount(decodeHtmlEntities(cell.text));
+  const lines = tableCellLines(cell.text);
+  let breakLineMax = 0;
+  for (const line of lines) {
+    const length = graphemeCount(decodeHtmlEntities(line));
+    if (length > breakLineMax) breakLineMax = length;
+  }
+  const shown = decodeHtmlEntities(markdownInlineTokensText(cell.tokens));
+  let longestWordEms = 0;
+  for (const word of shown.split(TABLE_WORD_BREAK)) {
+    const ems = tableWordEms(word);
+    if (ems > longestWordEms) longestWordEms = ems;
+  }
+  const metrics = { plainLineMax, breakLineMax, longestWordEms };
+  tableCellMetricsCache.set(cell, metrics);
+  return metrics;
 }
 
 function useTableCardColor(presentation: TextPresentation): string {
@@ -867,6 +912,119 @@ function useTableCardColor(presentation: TextPresentation): string {
   if (!presentation.outside) return tone?.panel ?? withAlpha(textColor, "0f");
   return tone ? "transparent" : (solidCard ?? withAlpha(control, "99"));
 }
+
+interface TableSort {
+  column: number;
+  direction: "asc" | "desc";
+}
+
+function SparklineCell({ values, width }: { values: readonly number[]; width: number }) {
+  const goodColor = useThemeColor("success");
+  const badColor = useThemeColor("danger");
+  const accentColor = useThemeColor("accent");
+  const first = values[0] ?? 0;
+  const last = values.at(-1) ?? 0;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const color = last > first ? goodColor : last < first ? badColor : accentColor;
+  const bars = sourceEntries([...values], (point) => String(point));
+  return (
+    <View className="px-3 py-3" style={{ width, justifyContent: "center" }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2, height: 20 }}>
+        {bars.map(({ value: point, offset }) => (
+          <View
+            key={offset}
+            style={{
+              flex: 1,
+              height: Math.max(3, Math.round(((point - min) / span) * 16) + 3),
+              borderRadius: 2,
+              backgroundColor: color,
+              opacity: offset === bars.at(-1)?.offset ? 1 : 0.55,
+            }}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+interface TableCellsProps {
+  cells: Tokens.TableCell[];
+  widths: readonly number[];
+  grow: number;
+  direction: TextDirection;
+  presentation: TextPresentation;
+}
+
+const TableCells = memo(function TableCells({
+  cells,
+  header = false,
+  sort = null,
+  onSort,
+  widths,
+  grow,
+  direction,
+  presentation,
+}: TableCellsProps & { header?: boolean; sort?: TableSort | null; onSort?: (column: number) => void }) {
+  return sourceEntries(cells, (item) => item.text).map(({ value: item, offset }, column) => {
+    const width = (widths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow;
+    const spark = header ? null : parseInlineSparkline(item.text);
+    if (spark) return <SparklineCell key={offset} values={spark.values} width={width} />;
+    const cellText = {
+      ...withTallScript(presentation, item.text),
+      lineBreakTags: presentation.agentReply && tableCellLines(item.text).length > 1,
+    };
+    const sortMark = sort?.column === column ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
+    const content = (
+      <Text
+        selectable={presentation.selectable && !header}
+        style={[
+          blockTextStyle(presentation.type, cellText),
+          textContainerStyle(item.text, presentation),
+          {
+            writingDirection: textDirection(item.text, direction),
+            textAlign: cellAlignment(item.align, direction),
+          },
+          { fontWeight: header ? "500" : "400" },
+        ]}
+      >
+        {blockDirectionMark(item.text, presentation)}
+        {inline(item.tokens, cellText)}
+        {sortMark}
+      </Text>
+    );
+    if (onSort)
+      return (
+        <Pressable
+          key={offset}
+          accessibilityRole="button"
+          className="px-3 py-2"
+          style={{ width }}
+          onPress={() => onSort(column)}
+        >
+          {content}
+        </Pressable>
+      );
+    return (
+      <View key={offset} className={header ? "px-3 py-2" : "px-3 py-3"} style={{ width }}>
+        {content}
+      </View>
+    );
+  });
+});
+
+const TableRow = memo(function TableRow({
+  last,
+  lineColor,
+  ...cells
+}: TableCellsProps & { last: boolean; lineColor: string | undefined }) {
+  return (
+    <View className="flex-row" style={{ borderBottomWidth: last ? 0 : 1, borderColor: lineColor }}>
+      <TableCells {...cells} />
+    </View>
+  );
+});
 
 function MarkdownTable({
   token,
@@ -882,6 +1040,7 @@ function MarkdownTable({
     "--openbot-data-table-header-text",
     "--openbot-data-table-text",
   ]).map((value) => (value === undefined ? "" : String(value)));
+  const [sort, setSort] = useState<TableSort | null>(null);
   const { tone } = presentation;
   const card = useTableCardColor(presentation);
   const rowsBackground = tone?.deep ?? canvas;
@@ -892,14 +1051,36 @@ function MarkdownTable({
   const characterWidth = letterSize * TABLE_CHARACTER_WIDTH;
   const sizing = receivedTable(token);
   const { agentReply } = presentation;
+  const sortedRows = useMemo(() => {
+    if (!sort) return token.rows;
+    const factor = sort.direction === "asc" ? 1 : -1;
+    return [...token.rows].sort((left, right) => {
+      const leftText = markdownInlinePlainText(left[sort.column]?.text ?? "");
+      const rightText = markdownInlinePlainText(right[sort.column]?.text ?? "");
+      const leftNum = parseComparableTableNumber(leftText);
+      const rightNum = parseComparableTableNumber(rightText);
+      if (leftNum !== null && rightNum !== null) return (leftNum - rightNum) * factor;
+      return leftText.localeCompare(rightText, undefined, { numeric: true, sensitivity: "base" }) * factor;
+    });
+  }, [token.rows, sort]);
+  const toggleSort = (column: number) => {
+    setSort((current) => {
+      if (!current || current.column !== column) return { column, direction: "asc" };
+      if (current.direction === "asc") return { column, direction: "desc" };
+      return null;
+    });
+  };
   const contentWidths = useMemo(
     () =>
       sizing.header.map((_, column) => {
-        const cells = [sizing.header, ...sizing.rows].map((row) => row[column]);
-        const texts = cells.map((cell) => cell?.text ?? "");
-        const lines = agentReply ? texts.flatMap(tableCellLines) : texts;
-        const longest = Math.max(...lines.map((line) => graphemes(decodeHtmlEntities(line)).length));
-        const longestWordEms = Math.max(...cells.map(longestTableWordEms));
+        let longest = 0;
+        let longestWordEms = 0;
+        for (let rowIndex = -1; rowIndex < sizing.rows.length; rowIndex += 1) {
+          const metrics = tableCellMetrics(rowIndex < 0 ? sizing.header[column] : sizing.rows[rowIndex]?.[column]);
+          const lineMax = agentReply ? metrics.breakLineMax : metrics.plainLineMax;
+          if (lineMax > longest) longest = lineMax;
+          if (metrics.longestWordEms > longestWordEms) longestWordEms = metrics.longestWordEms;
+        }
         return Math.min(
           TABLE_COLUMN_MAX_WIDTH,
           Math.max(
@@ -911,41 +1092,14 @@ function MarkdownTable({
       }),
     [sizing, agentReply, characterWidth, letterSize],
   );
+  const widthsKey = contentWidths.join();
+  const widths = useMemo(() => widthsKey.split(",").map(Number), [widthsKey]);
   const contentTotal = contentWidths.reduce((total, width) => total + width, 0);
   const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
   const tableDirection = textDirection(token.header.map((cell) => cell.text).join(" "), presentation.direction);
   const cellPresentation = withDirection(presentation, tableDirection);
   const header = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.muted ?? headerText } };
   const body = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.foreground ?? text } };
-  const cell = (item: Tokens.TableCell, offset: number, column: number, rowPresentation: TextPresentation) => {
-    const cellText = {
-      ...withTallScript(rowPresentation, item.text),
-      lineBreakTags: agentReply && tableCellLines(item.text).length > 1,
-    };
-    return (
-      <View
-        key={offset}
-        className={rowPresentation === header ? "px-3 py-2" : "px-3 py-3"}
-        style={{ width: (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow }}
-      >
-        <Text
-          selectable={presentation.selectable}
-          style={[
-            blockTextStyle(presentation.type, cellText),
-            textContainerStyle(item.text, rowPresentation),
-            {
-              writingDirection: textDirection(item.text, tableDirection),
-              textAlign: cellAlignment(item.align, tableDirection),
-            },
-            { fontWeight: rowPresentation === header ? "500" : "400" },
-          ]}
-        >
-          {blockDirectionMark(item.text, rowPresentation)}
-          {inline(item.tokens, cellText)}
-        </Text>
-      </View>
-    );
-  };
   const tableCard = (
     <View
       onLayout={(event) => setFrameWidth(Math.floor(event.nativeEvent.layout.width))}
@@ -985,30 +1139,35 @@ function MarkdownTable({
       >
         <View style={{ direction: tableDirection }}>
           <View className="flex-row" onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
-            {sourceEntries(token.header, (item) => item.text).map(({ value: item, offset }, column) =>
-              cell(item, offset, column, header),
-            )}
+            <TableCells
+              cells={token.header}
+              header
+              sort={sort}
+              onSort={agentReply && token.rows.length > 1 ? toggleSort : undefined}
+              widths={widths}
+              grow={grow}
+              direction={tableDirection}
+              presentation={header}
+            />
           </View>
           {childGroups(
-            sourceEntries(token.rows, (row) => row.map((item) => item.text).join("|")).map((entry, rowIndex) => ({
+            sourceEntries(sortedRows, (row) => row.map((item) => item.text).join("|")).map((entry, rowIndex) => ({
               ...entry,
               rowIndex,
             })),
           ).map((group) => (
             <View key={group[0]?.offset} collapsable={false}>
               {group.map(({ value: row, offset: rowOffset, rowIndex }) => (
-                <View
+                <TableRow
                   key={rowOffset}
-                  className="flex-row"
-                  style={{
-                    borderBottomWidth: rowIndex < token.rows.length - 1 ? 1 : 0,
-                    borderColor: rowLine,
-                  }}
-                >
-                  {sourceEntries(row, (item) => item.text).map(({ value: item, offset }, column) =>
-                    cell(item, offset, column, body),
-                  )}
-                </View>
+                  last={rowIndex >= token.rows.length - 1}
+                  lineColor={rowLine}
+                  cells={row}
+                  widths={widths}
+                  grow={grow}
+                  direction={tableDirection}
+                  presentation={body}
+                />
               ))}
             </View>
           ))}
@@ -1286,6 +1445,7 @@ function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: Tex
   return (
     <Text
       selectable={presentation.selectable}
+      textBreakStrategy="simple"
       style={[
         blockTextStyle(presentation.type, presentation),
         textContainerStyle(token.raw, presentation),
@@ -1309,6 +1469,28 @@ function listBody(tokens: Token[], presentation: TextPresentation) {
     return paragraph(first, presentation, true);
   return <MarkdownBlocks tokens={tokens} inList presentation={presentation} />;
 }
+
+const MarkdownListItem = memo(function MarkdownListItem({
+  item,
+  marker,
+  listDirection,
+  presentation,
+}: {
+  item: Tokens.ListItem;
+  marker: string;
+  listDirection: TextDirection;
+  presentation: TextPresentation;
+}) {
+  const direction = textDirection(item.text, listDirection);
+  return (
+    <View className="flex-row items-start gap-2" style={{ direction }}>
+      <Text style={[CHAT_TEXT_STYLES[presentation.type], presentation.style, textDirectionStyle(direction, direction)]}>
+        {marker}
+      </Text>
+      <View className="min-w-0 shrink">{listBody(item.tokens, withDirection(presentation, direction))}</View>
+    </View>
+  );
+});
 
 const MarkdownBlock = memo(function MarkdownBlock({
   token,
@@ -1371,7 +1553,13 @@ const MarkdownBlock = memo(function MarkdownBlock({
     );
   }
   if (tokenIs(token, "code")) {
-    const chart = closedChatChart(token);
+    const live = presentation.streaming || !presentation.finished;
+    if (isDashboardStatsLanguage(token.lang)) {
+      const tiles =
+        !live || isClosedCodeFence(token) ? parseDashboardStats(token.text) : parseStreamingDashboardStats(token.text);
+      if (tiles.length > 0) return <ChatStatsStrip tiles={tiles} />;
+    }
+    const chart = closedChatChart(token) ?? (live ? streamingChatChart(token) : null);
     if (chart && presentation.outside) return <ChatChart token={token} spec={chart} presentation={presentation} />;
     if (chart) return <ChatChartTable token={token} spec={chart} presentation={presentation} inList={inList} />;
     const preview = chatPreviewKind(token.lang);
@@ -1410,23 +1598,15 @@ const MarkdownBlock = memo(function MarkdownBlock({
     const listDirection = textDirection(token.raw, presentation.direction);
     return (
       <View className="gap-1.5">
-        {sourceEntries(token.items, (item) => item.raw).map(({ value: item, offset: itemOffset }, itemIndex) => {
-          const direction = textDirection(item.text, listDirection);
-          return (
-            <View key={itemOffset} className="flex-row items-start gap-2" style={{ direction }}>
-              <Text
-                style={[
-                  CHAT_TEXT_STYLES[presentation.type],
-                  presentation.style,
-                  textDirectionStyle(direction, direction),
-                ]}
-              >
-                {item.task ? (item.checked ? "☑" : "☐") : token.ordered ? `${Number(token.start) + itemIndex}.` : "•"}
-              </Text>
-              <View className="min-w-0 shrink">{listBody(item.tokens, withDirection(presentation, direction))}</View>
-            </View>
-          );
-        })}
+        {sourceEntries(token.items, (item) => item.raw).map(({ value: item, offset }, index) => (
+          <MarkdownListItem
+            key={offset}
+            item={item}
+            marker={item.task ? (item.checked ? "☑" : "☐") : token.ordered ? `${Number(token.start) + index}.` : "•"}
+            listDirection={listDirection}
+            presentation={presentation}
+          />
+        ))}
       </View>
     );
   }
@@ -1435,6 +1615,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   return (
     <Text
       selectable={presentation.selectable}
+      textBreakStrategy="simple"
       style={[
         blockTextStyle(presentation.type, withTallScript(presentation, token.raw)),
         presentation.style,
@@ -1471,6 +1652,82 @@ interface BlockGroup {
   page: string | undefined;
   tokens: Token[];
   offset: number;
+}
+
+function ChatStatsStrip({ tiles }: { tiles: readonly DashboardStatTile[] }) {
+  const cardBg = useThemeColor("surface");
+  const borderColor = useThemeColor("border");
+  const goodColor = useThemeColor("success");
+  const badColor = useThemeColor("danger");
+  const accentColor = useThemeColor("accent");
+  const mutedColor = useThemeColor("muted");
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {sourceEntries([...tiles], (tile) => `${tile.label}:${tile.value}:${tile.note ?? ""}`).map(
+        ({ value: tile, offset }) => {
+          const toneColor = tile.tone === "good" ? goodColor : tile.tone === "bad" ? badColor : accentColor;
+          const trend = tile.trend ?? [];
+          const min = trend.length >= 2 ? Math.min(...trend) : 0;
+          const max = trend.length >= 2 ? Math.max(...trend) : 1;
+          const span = max - min || 1;
+          const bars = sourceEntries(trend, (point) => String(point));
+          return (
+            <View
+              key={offset}
+              style={{
+                flexGrow: 1,
+                flexBasis: "46%",
+                borderRadius: 14,
+                borderCurve: "continuous",
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor,
+                backgroundColor: cardBg,
+                padding: 12,
+                gap: 4,
+              }}
+            >
+              {tile.label ? (
+                <Typography.Paragraph type="body-xs" numberOfLines={1} style={{ color: mutedColor }}>
+                  {tile.label}
+                </Typography.Paragraph>
+              ) : null}
+              <Typography.Paragraph
+                type="body"
+                style={
+                  tile.tone === "bad"
+                    ? { color: badColor, fontSize: 18, fontWeight: "600" }
+                    : { fontSize: 18, fontWeight: "600" }
+                }
+              >
+                {tile.value}
+              </Typography.Paragraph>
+              {tile.note ? (
+                <Typography.Paragraph type="body-xs" style={{ color: tile.tone ? toneColor : mutedColor }}>
+                  {tile.note}
+                </Typography.Paragraph>
+              ) : null}
+              {bars.length >= 2 ? (
+                <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2, height: 22, marginTop: 4 }}>
+                  {bars.map(({ value: point, offset: barOffset }) => (
+                    <View
+                      key={barOffset}
+                      style={{
+                        flex: 1,
+                        height: Math.max(3, Math.round(((point - min) / span) * 18) + 3),
+                        borderRadius: 2,
+                        backgroundColor: toneColor,
+                        opacity: barOffset === bars.at(-1)?.offset ? 1 : 0.55,
+                      }}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          );
+        },
+      )}
+    </View>
+  );
 }
 
 function isClosedChart(token: Token): boolean {
@@ -1568,9 +1825,11 @@ export const ChatMarkdown = memo(function ChatMarkdown({
           )),
     [blocks, body, finished, inlineOnly, looseTables, agentReply, math, pageIds],
   );
+  const hasPlayback = Boolean(playback);
   const reveal = useMemo(
-    () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),
-    [tokens, finished],
+    () =>
+      !hasPlayback ? staticReplyReveal(tokens) : finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens),
+    [tokens, finished, hasPlayback],
   );
   const { tokens: visibleTokens, playing, flushed } = useReplyPlayback(reveal, playback);
   const themeForeground = useThemeColor("foreground");

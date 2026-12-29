@@ -205,10 +205,11 @@ export function ServerProviderScreen() {
 
   const busy = pending !== null;
   const runtime = row.runtime;
+  const off = row.status?.off === true;
   const runtimeAction: RuntimeAction | null =
     runtime?.phase === "downloading"
       ? "cancel"
-      : !runtime || providerRuntimeBusy(row)
+      : !runtime || providerRuntimeBusy(row) || (off && runtime.phase !== "ready")
         ? null
         : row.updatable
           ? "update"
@@ -219,7 +220,6 @@ export function ServerProviderScreen() {
               : isInstallerProvider(runtime.provider)
                 ? null
                 : "check";
-  const off = row.status?.off === true;
   const connectable = !off && (!runtime || runtime.phase === "ready");
   const connect = row.signIn;
   const alternative = connectable ? row.alternativeSignIn : null;
@@ -620,7 +620,7 @@ export function ServerProviderScreen() {
         <SettingsSection
           title={t("mobile.server.providers.sectionRuntime")}
           footer={
-            runtime?.phase === "download-error" && runtime.message
+            !off && runtime?.phase === "download-error" && runtime.message
               ? sourceText(runtime.message)
               : checked && !row.updatable
                 ? t("mobile.server.providers.upToDate", { name: row.name })

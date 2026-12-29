@@ -19,6 +19,7 @@ describe("development Auth API LAN access", () => {
       "/v1/me/chat-color",
       "/v1/me/follow-ups",
       "/v1/me/avatar",
+      "/v1/me/computer-link",
       "/v1/me/credits/transfer",
       "/v1/mobile/features?platform=ios&version=1.2.0",
       "/v1/mobile/changelog?platform=ios&after=1.4.1",
@@ -73,6 +74,7 @@ describe("development Auth API LAN access", () => {
     );
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/me/chat-color/other")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/me/follow-ups/other")).toBe(false);
+    expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/me/computer-link/other")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/mobile/other")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/mobile/changelog/other")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/avatars/user-id/other")).toBe(false);

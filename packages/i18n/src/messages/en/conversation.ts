@@ -51,9 +51,12 @@ export const messages = defineMessages("conversation", {
   "conversation.header.modelsUnavailable": "Models are available after an agent CLI connects.",
   "conversation.header.modelNextTurn": "After this turn",
   "conversation.header.modelNextTurnDetail": "{running} finishes this turn. {next} starts with the next one.",
-  "conversation.header.modelAfterThreads": "After side threads",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} starts when the side threads finish. Until then, new messages wait.",
+  "conversation.header.modelAfterWork": "After other work",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} starts when the agent's other work ends, such as a side thread or a channel task. Until then, new messages wait.",
+  "conversation.header.modelAfterBackground": "After background work",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} starts when the background work ends. Until then, {running} answers new messages.",
   "conversation.header.modelKeepRunning": "Keep {running}",
   "conversation.header.modelSwitching": "Switching…",
   "conversation.sidePanel.label": "Side panel",

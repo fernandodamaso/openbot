@@ -133,6 +133,7 @@ export function pickerScript(
   const pinned = new Map();
   const controls = new WeakMap();
   let pressedControl = null;
+  let pagePress = null;
   const control = (element, key, run) => {
     controls.set(element, { key, run });
     element.addEventListener("click", (event) => {
@@ -164,6 +165,60 @@ export function pickerScript(
   const targetOf = (event) => {
     const first = event.composedPath()[0];
     return first instanceof Element ? first : null;
+  };
+  const coversText = (layer, path, at) => {
+    const shared = path[at];
+    const inside = path.slice(0, at);
+    const root = shared.getRootNode();
+    const top = layer.getBoundingClientRect();
+    const isBelow = (parent, rect) => {
+      const left = Math.max(top.left, rect.left, 0);
+      const right = Math.min(top.right, rect.right, innerWidth);
+      const upper = Math.max(top.top, rect.top, 0);
+      const lower = Math.min(top.bottom, rect.bottom, innerHeight);
+      if (right - left <= 1 || lower - upper <= 1) return false;
+      const painted = root.elementsFromPoint((left + right) / 2, (upper + lower) / 2);
+      const layerAt = painted.findIndex((node) => layer.contains(node) || inside.includes(node));
+      return layerAt !== -1 && painted.indexOf(parent) > layerAt;
+    };
+    const range = document.createRange();
+    const texts = document.createNodeIterator(shared, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (layer.contains(node) || !node.data.trim()) continue;
+      range.selectNode(node);
+      if ([...range.getClientRects()].some((rect) => isBelow(node.parentNode, rect))) return true;
+    }
+    return false;
+  };
+  const isDialogOrCard = (element) => {
+    if (element.closest("dialog, [role=dialog], [role=alertdialog]")) return true;
+    const { width, height } = element.getBoundingClientRect();
+    const area = width * height;
+    return area > 0 && area < (innerWidth * innerHeight) / 2;
+  };
+  const isPanelWithFields = (element) =>
+    ["absolute", "fixed"].includes(getComputedStyle(element).position) &&
+    element.querySelector("input, select, textarea") !== null &&
+    element.textContent.trim() !== "";
+  const leavesLayer = (path, at) => {
+    const shared = path[at];
+    const sameForm = path.findIndex((node) => node instanceof HTMLFormElement) >= at;
+    const onPage = !sameForm && !isDialogOrCard(shared);
+    const onBody = shared === document.body || shared === document.documentElement;
+    return path.slice(0, at).some((node) => {
+      if (!(node instanceof Element)) return false;
+      const isFormOrDialog = node.matches("form, dialog, [role=dialog], [role=alertdialog]");
+      if (!isFormOrDialog && !isPanelWithFields(node)) return false;
+      return onBody || (isFormOrDialog && onPage) || coversText(node, path, at);
+    });
+  };
+  const dragTarget = (press, released) => {
+    if (!press.element.isConnected) return released;
+    const at = press.path.findIndex((node) => node instanceof Element && node.contains(released));
+    if (at === -1) return released;
+    const shared = press.path[at];
+    if (!press.targets.has(shared)) press.targets.set(shared, leavesLayer(press.path, at) ? press.element : shared);
+    return press.targets.get(shared);
   };
   const icon = (name) => {
     const span = document.createElement("span");
@@ -507,6 +562,8 @@ export function pickerScript(
 
   const swallow = (event) => {
     if (!picking) return;
+    const down = event.type === "pointerdown" || event.type === "mousedown";
+    if (down) pagePress = null;
     if (isOurs(event)) {
       if (event.type === "pointerdown") pressedControl = controlAt(event);
       if (PRESS_EVENT_TYPES.has(event.type)) event.stopImmediatePropagation();
@@ -514,23 +571,35 @@ export function pickerScript(
     }
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (down && event.button === 0 && event.isPrimary !== false) {
+      const element = targetOf(event);
+      if (!element) return;
+      pagePress = { element, path: event.composedPath(), targets: new Map() };
+      hovered = element;
+      schedule();
+    }
   };
   const onMove = (event) => {
     if (!picking || isOurs(event)) return;
-    const element = targetOf(event);
+    if (!(event.buttons & 1)) pagePress = null;
+    const released = targetOf(event);
+    const element = pagePress && released ? dragTarget(pagePress, released) : released;
     if (element === hovered) return;
     hovered = element;
     schedule();
   };
   const onClick = (event) => {
     if (!picking) return;
+    const press = pagePress;
+    pagePress = null;
     if (isOurs(event)) {
       runPressedControl(event);
       return;
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    const element = targetOf(event);
+    const clicked = targetOf(event);
+    const element = press && clicked && event.detail > 0 ? dragTarget(press, clicked) : clicked;
     if (!element || element === document.documentElement || element === document.body) return;
     const pin = pins.find((entry) => pinned.get(entry.id) === element);
     if (pin) select(element, pin);
@@ -540,6 +609,7 @@ export function pickerScript(
     if (!picking || event.key !== "Escape" || isOurs(event)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    pagePress = null;
     if (selected) closeCard();
     else {
       picking = false;
@@ -547,13 +617,17 @@ export function pickerScript(
       push({ kind: "stop" });
     }
   };
-  const onLeave = (event) => {
-    if (event.relatedTarget) return;
+  const cancelPress = () => {
+    pagePress = null;
     hovered = null;
     schedule();
   };
+  const onLeave = (event) => {
+    if (!event.relatedTarget) cancelPress();
+  };
   const listeners = [
     ["pointermove", onMove],
+    ["pointercancel", cancelPress],
     ["click", onClick],
     ["pointerdown", swallow],
     ["pointerup", swallow],
@@ -594,6 +668,7 @@ export function pickerScript(
     },
     pause: () => {
       picking = false;
+      pagePress = null;
       hovered = null;
       pressedControl = null;
       release([]);
@@ -611,6 +686,7 @@ export function pickerScript(
     },
     stop: () => {
       picking = false;
+      pagePress = null;
       for (const [type, listener] of listeners) removeEventListener(type, listener, true);
       document.removeEventListener("pointerleave", onLeave, true);
       if (frame) cancelAnimationFrame(frame);

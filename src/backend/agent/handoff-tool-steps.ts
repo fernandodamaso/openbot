@@ -2,6 +2,7 @@ import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runti
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
+import { splitsSurrogatePair } from "../model-text-limit";
 import { getArray, getRecord, getString, isRecord } from "../protocol";
 import { providerFailure, providerSync } from "../provider-client-effects";
 
@@ -9,7 +10,18 @@ export const REASONING_ID = /:(?:reasoning|thought(?::\d+)?)$/u;
 
 const STEP_LIMIT = 1_000;
 const OUTPUT_TAIL = 600;
+const TOOL_ERROR_TAIL = 240;
 const TURN_LIMIT = 4_000;
+const FAILURE_DETAIL_KEYS = [
+  "error",
+  "stderr",
+  "message",
+  "output",
+  "text",
+  "content",
+  "contentItems",
+  "result",
+] as const;
 
 function field(item: unknown, key: string): string | null {
   const value = getString(item, key);
@@ -18,6 +30,48 @@ function field(item: unknown, key: string): string | null {
 
 function clip(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+}
+
+function unwrapJsonError(part: string): string {
+  if (!part.startsWith("{")) return part;
+  try {
+    return getString(JSON.parse(part), "error")?.trim() || part;
+  } catch {
+    return part;
+  }
+}
+
+function failureDetailParts(value: unknown, depth = 0): string[] {
+  if (depth > 4) return [];
+  if (isString(value)) {
+    const trimmed = value.trim();
+    return trimmed ? [unwrapJsonError(trimmed)] : [];
+  }
+  if (Array.isArray(value)) return value.flatMap((entry) => failureDetailParts(entry, depth + 1));
+  if (!isRecord(value)) return [];
+  for (const key of FAILURE_DETAIL_KEYS) {
+    const parts = failureDetailParts(value[key], depth + 1);
+    if (parts.length > 0) return parts;
+  }
+  return [];
+}
+
+function toolErrorTail(item: DynamicRecord, status: string): string | null {
+  const errorParts = failureDetailParts(item.error);
+  if (status !== "failed" && errorParts.length === 0) return null;
+  const parts = errorParts.length > 0 ? errorParts : failureDetailParts(item);
+  if (parts.length === 0) return null;
+  const compact = redactText(parts.join("\n")).replace(/\s+/gu, " ").trim();
+  if (!compact) return null;
+  if (compact.length <= TOOL_ERROR_TAIL) return compact;
+  const rawStart = compact.length - (TOOL_ERROR_TAIL - 1);
+  const start = splitsSurrogatePair(compact, rawStart) ? rawStart + 1 : rawStart;
+  return `…${compact.slice(start)}`;
+}
+
+function formatToolStep(header: string, item: DynamicRecord, status: string): string {
+  const detail = toolErrorTail(item, status);
+  return detail ? `${header}\n${detail}` : header;
 }
 
 export function capturedNote(text: string): string {
@@ -44,16 +98,16 @@ function renderStep(item: DynamicRecord): string | null {
     }
     case "mcpToolCall": {
       const tool = field(item, "tool");
-      return tool ? `tool ${field(item, "server") ?? "mcp"}/${tool} (${status})` : null;
+      return tool ? formatToolStep(`tool ${field(item, "server") ?? "mcp"}/${tool} (${status})`, item, status) : null;
     }
     case "dynamicToolCall": {
       const tool = field(item, "tool");
       const namespace = field(item, "namespace");
-      return tool ? `tool ${namespace ? `${namespace}/` : ""}${tool} (${status})` : null;
+      return tool ? formatToolStep(`tool ${namespace ? `${namespace}/` : ""}${tool} (${status})`, item, status) : null;
     }
     case "toolCall": {
       const name = field(item, "name");
-      return name ? `tool ${clip(name, STEP_LIMIT)} (${status})` : null;
+      return name ? formatToolStep(`tool ${clip(name, STEP_LIMIT)} (${status})`, item, status) : null;
     }
     case "webSearch": {
       const query = field(item, "query");

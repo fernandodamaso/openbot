@@ -21,6 +21,11 @@ const fakeCodex = join(root, "codex");
 const CONTEXT_FULL_TEXT =
   "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.";
 
+const VLLM_FULL_TEXT =
+  '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, your request has 65636 input tokens. Please reduce the length of the input messages.","type":"BadRequestError","param":"input_tokens","code":400}}';
+const LLAMA_FULL_TEXT =
+  '{"error":{"code":400,"message":"request (65636 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error"}}';
+
 const REFUSED_COMPACTION_TEXT =
   'Error running remote compact task: unexpected status 403 Forbidden: {"detail":"Forbidden"}, url: https://chatgpt.com/backend-api/codex/responses, cf-ray: test-ray';
 const BLOCKED_COMPACTION_TEXT =
@@ -64,7 +69,7 @@ const compactionError = (safety) => safety ? { message: blockedCompaction, codex
     }
     case "turn/start": {
       const turnId = "turn-" + (++turns);
-      const { fullThreads = [], everyThreadFull = false, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, noteFirst = false, usedTokens = 0, safety = null, onlyCompleted = false } = control();
+      const { fullThreads = [], everyThreadFull = false, serverText = null, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, noteFirst = false, usedTokens = 0, safety = null, onlyCompleted = false } = control();
       const overflow = everyThreadFull || fullThreads.includes(params.threadId);
       startTurn(message, turnId);
       if (usedTokens > 0) write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: usedTokens }, last: { totalTokens: usedTokens }, modelContextWindow: 100000 } } });
@@ -93,7 +98,7 @@ const compactionError = (safety) => safety ? { message: blockedCompaction, codex
           return;
         }
         if (overflow) {
-          const error = { message: full, codexErrorInfo: "contextWindowExceeded", additionalDetails: null };
+          const error = serverText ? { message: serverText, codexErrorInfo: "other", additionalDetails: null } : { message: full, codexErrorInfo: "contextWindowExceeded", additionalDetails: null };
           write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           return;
@@ -166,6 +171,7 @@ interface SecondMessageControl {
   safety?: string;
   onlyCompleted?: boolean;
   everyThreadFull?: boolean;
+  serverText?: string;
   fullThreads?: string[];
 }
 
@@ -207,6 +213,10 @@ function secondMessageControl(control: string, firstSession: string): SecondMess
       return { refusedThreads: [firstSession], onlyCompleted: true, safety: "cyberPolicy" };
     case "request refused":
       return { requestRefused: true };
+    case "full in vLLM words":
+      return { fullThreads: [firstSession], serverText: VLLM_FULL_TEXT };
+    case "every in llama.cpp words":
+      return { everyThreadFull: true, serverText: LLAMA_FULL_TEXT };
     default:
       return { everyThreadFull: control === "every", fullThreads: [firstSession] };
   }
@@ -224,6 +234,20 @@ try {
   const cases = [
     { name: "a new session takes the message", control: "full", status: "completed", retried: true, text: full },
     { name: "the new session is full too", control: "every", status: "failed", retried: true, text: full },
+    {
+      name: "a full session that only the server's text names",
+      control: "full in vLLM words",
+      status: "completed",
+      retried: true,
+      text: full,
+    },
+    {
+      name: "a new session that only the server's text calls full",
+      control: "every in llama.cpp words",
+      status: "failed",
+      retried: true,
+      text: full,
+    },
     { name: "another size error keeps the session", control: "other", status: "failed", retried: false, text: full },
     { name: "a refused compaction", control: "refused", status: "completed", retried: true, text: refused },
     { name: "a second refusal", control: "refused every", status: "failed", retried: true, text: refused },
@@ -303,7 +327,7 @@ try {
         !JSON.stringify(result).includes("Start a new thread"),
         `${entry.name}: the Codex text reached the user`,
       );
-      assert.ok(!/403|flagged/.test(JSON.stringify(result)), `${entry.name}: the raw refusal reached the user`);
+      assert.ok(!/403|flagged|32768/.test(JSON.stringify(result)), `${entry.name}: the raw refusal reached the user`);
       if (entry.status === "failed")
         assert.equal(result.deliveryError, entry.text.failed, `${entry.name}: the failure text`);
     } else {

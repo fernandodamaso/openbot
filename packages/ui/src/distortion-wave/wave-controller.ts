@@ -18,7 +18,7 @@
 import { newFront, type Point, type Rect, rimLumps, waveFront } from "./wave-front";
 import { makeParticles, type Particle, particleAt, type Spot } from "./wave-particles";
 import { type DotBuffer, type FrameOptions, type ScreenSlot, WaveRenderer } from "./wave-renderer";
-import { backgroundOf, forgetFontFaces, snapshot } from "./wave-snapshot";
+import { backgroundOf, clearSnapshotCaches, forgetFontFaces, snapshot } from "./wave-snapshot";
 import {
   bezierEase,
   defaultStyle,
@@ -136,6 +136,7 @@ function whenIdle(callback: () => void) {
 }
 
 const hexPalettes = new Map<string, Palette>();
+let activeRenderers = 0;
 
 function isPaletteName(value: string): value is PaletteName {
   return Object.hasOwn(PALETTES, value);
@@ -836,6 +837,7 @@ export class WaveController {
     this.root.appendChild(canvas);
     this.canvas = canvas;
     this.renderer = renderer;
+    activeRenderers += 1;
     this.primed = false;
     this.slots.content.ready = false;
     this.slots.revealed.ready = false;
@@ -849,6 +851,7 @@ export class WaveController {
     const canvas = this.canvas;
     this.renderer = null;
     this.canvas = null;
+    if (renderer) activeRenderers = Math.max(0, activeRenderers - 1);
     for (const slot of TWO_SLOTS) {
       const state = this.slots[slot];
       state.ready = false;
@@ -860,6 +863,7 @@ export class WaveController {
       canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     }
     canvas?.remove();
+    if (renderer && activeRenderers === 0) clearSnapshotCaches();
     if (!this.destroyed) this.flush();
   }
 

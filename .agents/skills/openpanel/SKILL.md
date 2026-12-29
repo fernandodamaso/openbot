@@ -205,14 +205,15 @@ the two units and the script.
 
 ## Release health check
 
-`scripts/release-health.ts <version | latest>` says if a staged release can go to 100%: GO (exit code 0),
-HOLD (1) or WAIT (3). It compares the computers that updated in the first 2 hours, each followed for
-4 hours, with the same group of the last 5 releases. The signals and limits are in
+`scripts/release-health.ts <version | latest>` says if a staged release can go to the next step (10%, 20%, 50%, 100%): GO (exit code 0),
+HOLD (1) or WAIT (3). It compares the computers that updated in the first 2 hours of the step, each followed
+for 4 hours at the first step and 2 hours at a later step, with the same group of the last 5 releases. The signals and limits are in
 [docs/RELEASING.md](../../../docs/RELEASING.md#release-health-after-publishing).
-`.github/workflows/release-health.yml` runs it two times each hour in the first 24 hours of a release with
+`.github/workflows/release-health.yml` runs it two times each hour in the first 48 hours of a release with
 `--quiet`, and posts each GO or HOLD once to the same private channel as the regression report, with
-the same secrets and tunnel. Its state cache is `release-health-state-<tag>-*`, an HMAC as above, with
-`failed` on the second line while the check fails, so a long outage posts once. A run uses 2 of the 300
+the same secrets and tunnel. On GO it raises the release to 20% and 50%; a person raises it to 100%. Its state cache is `release-health-state-<tag>-*`, an HMAC as above, with
+`failed` on the second line while the check fails, so a long outage posts once, and the start time of the
+last step with a HOLD on the third line. A run uses 2 of the 300
 queries that this user has each hour. When other work uses all of them, the check fails until the next
 hour.
 

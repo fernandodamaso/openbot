@@ -97,10 +97,11 @@ export const messages = {
     "OpenBot versleutelt de kluis met de geheimenopslag van het systeem. Stel een sleutelhanger in en open deze pagina daarna opnieuw.",
   "vault.unreadableTitle": "OpenBot kan de kluis niet lezen",
   "vault.unreadableDescription":
-    "Het kluisbestand staat op deze computer, maar OpenBot kan het niet ontsleutelen. Dit kan gebeuren als de sleutelhanger van het systeem verandert. Reset de kluis om opnieuw te beginnen zonder items.",
+    "Het kluisbestand is er nog, maar OpenBot kan het niet ontsleutelen. Dit kan gebeuren als de sleutelhanger van het systeem vergrendeld of veranderd is. Ontgrendel die op de computer die deze kluis bewaart, stop OpenBot daarna en open het opnieuw. Reset de kluis alleen als dat niet helpt.",
   "vault.reset": "Kluis resetten",
   "vault.resetTitle": "De kluis resetten?",
-  "vault.resetDescription": "OpenBot verwijdert het kluisbestand en alle items erin. Je kunt dit niet ongedaan maken.",
+  "vault.resetDescription":
+    "Ontgrendel vóór het resetten de sleutelhanger van het systeem, stop OpenBot daarna en open het opnieuw. Een reset verwijdert het kluisbestand en alle items erin. Je kunt dit niet ongedaan maken.",
   "vault.request.private": "Gaat naar je Kluis. {agent} ziet het nooit.",
   "vault.request.privateUnnamed": "Gaat naar je Kluis. De agent ziet het nooit.",
   "vault.request.addLogin": "Login toevoegen",

@@ -49,8 +49,7 @@ function createChartFormat(format: AppFormat): ChartFormat {
       if (spanMs <= 2 * DAY_MS)
         return (value) => format.date(value, isMidnight(value) ? DAY_AND_MONTH : HOUR_AND_MINUTE);
       if (spanMs <= 120 * DAY_MS) return (value) => format.date(value, DAY_AND_MONTH);
-      if (spanMs <= 730 * DAY_MS)
-        return (value) => format.date(value, value.getMonth() === 0 ? MONTH_AND_YEAR : MONTH_ONLY);
+      if (spanMs <= 730 * DAY_MS) return (value) => format.date(value, monthTickOptions(value));
       return (value) => format.date(value, YEAR_ONLY);
     },
     titleFormat: (values) => {
@@ -63,6 +62,11 @@ function createChartFormat(format: AppFormat): ChartFormat {
     formatShare: (share) => format.percent(Number.isFinite(share) ? share : 0, WHOLE_PERCENT),
     formatPreciseShare: (share) => format.percent(share, PRECISE_PERCENT),
   };
+}
+
+function monthTickOptions(value: Date) {
+  if (value.getDate() !== 1) return DAY_AND_MONTH;
+  return value.getMonth() === 0 ? MONTH_AND_YEAR : MONTH_ONLY;
 }
 
 export function numericCell(cell: ChartCell): number | null {

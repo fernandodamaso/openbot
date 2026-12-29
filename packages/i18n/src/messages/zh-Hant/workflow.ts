@@ -429,6 +429,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot 在 GitHub 上看不到 {repository}。",
   "workflow.github.alert.readOnly": "OpenBot 無法更改 {repository} 中的議題和拉取請求。",
   "workflow.github.alert.eventsOff": "GitHub 尚未傳送來自 {repository} 的事件。",
+  "workflow.github.alert.hostRemoved": "本 OpenBot 已從你的帳戶中移除，因此收不到 GitHub 事件。",
+  "workflow.github.alert.reconnecting": "目前沒有收到來自 {repository} 的事件。OpenBot 會自動嘗試重新連線。",
   "workflow.github.alert.notReceiving":
     "OpenBot 目前收不到來自 {repository} 的事件。重新連線之前，新事件不會啟動執行。",
   "workflow.github.alert.noEvent": "該觸發器不是 GitHub 事件。選擇一個儲存庫，並從輸入中取得編號。",
@@ -541,6 +543,8 @@ export const messages = {
   "workflow.canvas.label": "工作流畫布：{name}",
   "workflow.canvas.untitled": "未命名工作流",
   "workflow.canvas.opening": "正在開啟工作流…",
+  "workflow.canvas.failed.title": "無法開啟此工作流",
+  "workflow.canvas.failed.open": "開啟{name}",
   "workflow.canvas.updating": "正在更新…",
   "workflow.canvas.copyOf": "{name} 副本",
   "workflow.canvas.step": "步驟",

@@ -33,6 +33,7 @@ export const messages = {
   "menu.trayStopComputerUse": "עצירת {name}",
   "menu.trayStopAllComputerUse": "עצירת כל השליטה במחשב",
   "menu.trayMoreComputerUse": "סוכנים נוספים",
+  "menu.resetDynamicIslandPosition": "איפוס המיקום",
   "menu.hideDynamicIsland": "הסתרת Dynamic Island",
   "menu.undo": "ביטול",
   "menu.redo": "ביצוע חוזר",

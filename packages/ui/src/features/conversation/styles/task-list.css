@@ -145,6 +145,23 @@
   transition: grid-template-rows var(--task-list-open) var(--task-list-ease);
 }
 
+.task-list-window {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.task-list-window[data-long] > .task-list-scroll {
+  max-height: calc(7 * (var(--openbot-leading-md) + 2 * var(--openbot-space-0-5)) + var(--openbot-space-3));
+}
+
+.task-list-scroll > .scroll-edges-edge {
+  display: none;
+}
+
+.task-list-scroll:has(> .scroll-edges-view:focus-visible) {
+  outline-offset: -2px;
+}
+
 .task-list-items {
   display: grid;
   overflow: hidden;
@@ -238,7 +255,7 @@
 .task-list-title[data-showing="task"] .task-list-title-task-text {
   display: inline-block;
   color: var(--openbot-text-primary);
-  animation: task-list-pulse 1.6s ease-in-out infinite;
+  animation: task-list-pulse 1.6s steps(4, end) infinite;
   animation-play-state: var(--task-list-play-state, running);
 }
 
@@ -249,7 +266,7 @@
   vertical-align: top;
   animation:
     task-list-title-in var(--task-list-open) var(--task-list-ease),
-    task-list-pulse 1.6s ease-in-out infinite;
+    task-list-pulse 1.6s steps(4, end) infinite;
   animation-play-state: var(--task-list-play-state, running);
 }
 
@@ -341,7 +358,7 @@
 }
 
 .task-list-mark[data-state="active"] {
-  animation: task-list-turn 0.9s linear infinite;
+  animation: task-list-turn 0.9s steps(8, end) infinite;
   animation-play-state: var(--task-list-play-state, running);
 }
 

@@ -67,7 +67,7 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Membalas di Telegram dan bertanya kepada tim",
   "status.messaging.whatsappGroupFailed": "Saya gagal menyelesaikan permintaan Anda.",
   "status.messaging.whatsappNoAgent":
-    "Belum ada agen yang dapat menjawab di sini. Tambahkan WhatsApp Orchestrator di OpenBot.",
+    "Belum ada agen yang dapat menjawab di sini. Di OpenBot, buka Marketplace > Aplikasi > WhatsApp dan tambahkan WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "Balas 1 untuk menyetujui atau 2 untuk menolak.",
   "status.messaging.whatsappStopMenu": "Balas stop untuk menghentikan.",
   "status.messaging.whatsappQuotedMedia": "Lampiran",

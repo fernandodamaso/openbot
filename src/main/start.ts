@@ -2,6 +2,8 @@ import { resolveLocale, translateFor } from "@openbot/i18n";
 import { app, dialog, shell } from "electron";
 import { DOWNLOAD_URL } from "./download-url";
 
+performance.mark("openbot:main-entry");
+
 function isDamagedInstallation(error: unknown): boolean {
   if (!app.isPackaged || !(error instanceof Error)) return false;
   if (error instanceof SyntaxError) return true;

@@ -1,4 +1,3 @@
-import { CHAT_COLOR_PRESETS, type ChatColorPresetId } from "@openbot/brand/chat-colors";
 import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -28,10 +27,6 @@ function useDemonstration(play: number, run: () => void) {
   });
 }
 
-function presetColor(id: ChatColorPresetId): string {
-  return CHAT_COLOR_PRESETS.find((preset) => preset.id === id)?.value ?? CHAT_COLOR_PRESETS[0].value;
-}
-
 function Bar({ className, strong = false }: { className: string; strong?: boolean }) {
   return (
     <View
@@ -52,6 +47,11 @@ function Face({ className, eyeStyle }: { className: string; eyeStyle?: ReturnTyp
     </View>
   );
 }
+
+const FACE_TRAIL = [
+  { offset: 10, opacity: 0.12 },
+  { offset: 5, opacity: 0.22 },
+] as const;
 
 export function MotionPicture({ full, play }: { full: boolean; play: number }) {
   const lift = useSharedValue(0);
@@ -77,21 +77,21 @@ export function MotionPicture({ full, play }: { full: boolean; play: number }) {
     useAnimatedStyle(() => ({ transform: [{ scaleX: line2.value }] })),
   ];
   return (
-    <View className="flex-1">
-      {full ? (
-        <>
-          <View className="absolute bottom-[40px] left-[7px] size-3 rounded-full border-t-[1.5px] border-l-[1.5px] border-grouped-secondary" />
-          <View
-            className="absolute bottom-[44px] left-[3px] size-5 rounded-full border-t-[1.5px] border-l-[1.5px] border-grouped-secondary"
-            style={{ opacity: 0.5 }}
-          />
-        </>
-      ) : null}
-      <Animated.View className="absolute bottom-3.5 left-3" style={faceStyle}>
-        <Face className="size-[22px]" eyeStyle={eyeStyle} />
+    <View className="flex-1 flex-row items-center gap-3 pr-4 pl-6">
+      <Animated.View style={faceStyle}>
+        {full
+          ? FACE_TRAIL.map(({ offset, opacity }) => (
+              <View
+                key={offset}
+                className="absolute top-0 size-[22px] rounded-[7px] bg-grouped-secondary"
+                style={{ opacity, transform: [{ translateX: -END_X * offset }] }}
+              />
+            ))
+          : null}
+        <Face className="size-[22px] bg-sheet" eyeStyle={eyeStyle} />
       </Animated.View>
-      <View className="absolute right-3 bottom-3.5 left-[42px] gap-[5px]">
-        {(["w-[92%]", "w-[74%]", "w-[46%]"] as const).map((width, index) => (
+      <View className="flex-1 gap-[5px]">
+        {(["w-full", "w-[80%]", "w-1/2"] as const).map((width, index) => (
           <Animated.View
             key={width}
             className={`h-1.5 rounded-full bg-grouped-border ${width}`}
@@ -105,10 +105,10 @@ export function MotionPicture({ full, play }: { full: boolean; play: number }) {
 
 function ThemeScene() {
   return (
-    <View className="absolute inset-0 bg-sheet">
-      <Bar className="absolute bottom-[34px] left-2 h-1.5 w-[58%]" />
-      <Bar strong className="absolute right-2 bottom-[23px] h-1.5 w-[44%]" />
-      <Bar className="absolute bottom-3 left-2 h-1.5 w-1/2" />
+    <View className="absolute inset-0 justify-center gap-[7px] bg-sheet px-3">
+      <Bar className="h-1.5 w-[62%]" />
+      <Bar strong className="h-1.5 w-[48%] self-end" />
+      <Bar className="h-1.5 w-[54%]" />
     </View>
   );
 }
@@ -153,55 +153,6 @@ export function ThemePicture({ mode, play }: { mode: "system" | "light" | "dark"
           <ThemeScene />
         </ScopedTheme>
       </Animated.View>
-    </View>
-  );
-}
-
-export function MessageColorPicture({
-  mode,
-  customColor,
-  play,
-}: {
-  mode: "none" | "agent" | "custom";
-  customColor: string;
-  play: number;
-}) {
-  const second = useSharedValue(0);
-  const third = useSharedValue(0);
-  useDemonstration(play, () => {
-    if (mode !== "agent") return;
-    const fade = { duration: 240, easing: IN_OUT };
-    second.value = withSequence(withTiming(1, fade), withDelay(900, withTiming(0, fade)));
-    third.value = withDelay(660, withSequence(withTiming(1, fade), withDelay(700, withTiming(0, fade))));
-  });
-  const secondStyle = useAnimatedStyle(() => ({ opacity: second.value }));
-  const thirdStyle = useAnimatedStyle(() => ({ opacity: third.value }));
-  return (
-    <View className="flex-1">
-      <View className="absolute top-[22%] right-2.5 h-[18px] w-[56%] overflow-hidden rounded-[9px] rounded-br-[3px]">
-        {mode === "none" ? (
-          <View className="absolute inset-0 bg-grouped-secondary" style={{ opacity: 0.55 }} />
-        ) : mode === "custom" ? (
-          <View className="absolute inset-0" style={{ backgroundColor: customColor }} />
-        ) : (
-          <>
-            <View className="absolute inset-0" style={{ backgroundColor: presetColor("yellow") }} />
-            <Animated.View
-              className="absolute inset-0"
-              style={[{ backgroundColor: presetColor("blue") }, secondStyle]}
-            />
-            <Animated.View
-              className="absolute inset-0"
-              style={[{ backgroundColor: presetColor("green") }, thirdStyle]}
-            />
-          </>
-        )}
-      </View>
-      <View className="absolute bottom-[34%] left-2.5 h-4 w-[52%] rounded-[9px] rounded-bl-[3px] bg-grouped-border" />
-      <View
-        className="absolute bottom-[14%] left-2.5 size-3.5 rounded-[5px] bg-grouped-secondary"
-        style={{ opacity: 0.55 }}
-      />
     </View>
   );
 }

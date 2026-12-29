@@ -44,6 +44,7 @@ run_openbot_cli agent set-model "Ada" claude-opus-5-5 --effort high
 run_openbot_cli agent new-chat "Ada"
 run_openbot_cli agent create "Ada" "Rex" --description "Reviews PRs" --task "Review open PRs"
 run_openbot_cli agent profile "Ada" --title "Lead" --description "Plans the work"
+run_openbot_cli agent avatar "Ada" --out ada.png --size 144
 run_openbot_cli agent instructions "Ada"
 run_openbot_cli agent instructions "Ada" --set notes.md
 run_openbot_cli routine list "Ada"
@@ -51,6 +52,12 @@ run_openbot_cli routine create "Ada" "Standup" --instruction "Post the plan" --s
 run_openbot_cli routine update "Ada" "$routine_id" --pause
 run_openbot_cli routine delete "Ada" "$routine_id"
 ```
+
+The `avatar` command saves the agent's rendered PNG avatar to `--out <file>`, writes raw PNG bytes
+to standard output with `--out -`, or returns `pngBase64` with `--json` and no `--out`. Use `--size`
+with an integer from 32 to 512 (default 256), `--state` (`idle`, `ready`, `queued`, `working`, or
+`needs-person`), and `--frames` from 1 to 16 (default 1) to get a horizontal sprite sheet (`size *
+frames` at most 4096 pixels wide).
 
 The `instructions` command prints `AGENTS.md`. The `--set` option replaces it with a file or reads
 from standard input if the file name is `-`. For `routine update`, use `--resume` to start a paused
@@ -136,18 +143,19 @@ OpenBot quits, OpenBot stops listening and deletes the files.
 Each request needs `Authorization: Bearer <token>`.
 
 Responses remove secrets from text. These ID fields always have their real values: `id`, `agentId`,
-`recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId` and
-`providerAccountId`.
+`recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId`,
+`providerAccountId` and `avatarVersion`.
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their status and routines:
+The agents that allow local scripts, with their status, avatar version and routines:
 
 ```json
 [
   {
     "id": "agent-1",
     "name": "Ada",
+    "avatarVersion": "a1b2c3d4e5f60718",
     "status": "working",
     "turnStartedAt": "2026-12-26T09:00:00.000Z",
     "queuedMessages": 1,
@@ -167,7 +175,33 @@ The agents that allow local scripts, with their status and routines:
 
 `turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
 while a turn starts, while the agent compacts its context, and while OpenBot checks its last answer. `queuedMessages` counts the messages
-that wait in the main chat, also a message whose plan waits for its next turn. This read does not count against the request limit, so a script can repeat it.
+that wait in the main chat, also a message whose plan waits for its next turn. `avatarVersion` changes
+when the agent's avatar changes, so a script knows when to fetch [`avatar`](#get-v1agentsagentidavatar)
+again. This read does not count against the request limit, so a script can repeat it.
+
+### `GET /v1/agents/:agentId/avatar`
+
+Returns the agent's rendered avatar as a PNG (`Content-Type: image/png`) with a transparent
+background for generated plush and flat avatars, or a center-cropped square PNG for an uploaded avatar
+image (PNG, JPEG or WebP).
+
+Query parameters (all optional):
+
+- `size`: integer from `32` to `512` (default `256`), the width and height of one frame in pixels.
+- `state`: `idle`, `ready`, `queued`, `working`, or `needs-person` (default `idle`). `ready` and
+  `queued` render the `idle` pose, so a script can pass the `status` value from `GET /v1/agents`
+  directly. `working` shows the attentive face with thinking dots; `needs-person` shows the curious
+  face with the blue notification dot.
+- `frames`: integer from `1` to `16` (default `1`). When greater than `1`, returns one horizontal
+  PNG sprite sheet of width `size * frames` and height `size` containing one seamless animation loop.
+  `size * frames` must be at most `4096`.
+
+Invalid parameter values return `400`.
+
+The response includes `ETag`, `Cache-Control: private, no-cache`, `X-Avatar-Frames`, and
+`X-Avatar-Fps` (`0` for a single frame, or the loop frame rate for a sprite sheet). Send
+`If-None-Match` with the previous `ETag` to get `304 Not Modified` when the avatar has not changed.
+This read does not count against the request limit.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 

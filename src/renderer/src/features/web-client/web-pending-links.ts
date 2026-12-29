@@ -1,4 +1,5 @@
 import { createWebAppAgentTemplatePath } from "@openbot/contracts/agent-template-links";
+import { WEB_APP_BILLING_PARAM, WEB_APP_BILLING_PAYMENT } from "@openbot/contracts/billing";
 import { createWebAppEmailUrl, type EmailLink } from "@openbot/contracts/email-links";
 import { createWebAppInvitePath } from "@openbot/contracts/invite-links";
 import { createWebAppMarketplacePath, type MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
@@ -18,10 +19,20 @@ export interface PendingWebLinks {
   mcpInstallRequest: McpInstallRequest | null;
   emailLink: EmailLink | null;
   start: WebAppStart | null;
+  paymentLink: boolean;
 }
 
 function pendingLinkAddresses(links: PendingWebLinks): string[] {
-  const { agentTemplateId, inviteUrl, pluginSlug, marketplaceListing, mcpInstallRequest, emailLink, start } = links;
+  const {
+    agentTemplateId,
+    inviteUrl,
+    pluginSlug,
+    marketplaceListing,
+    mcpInstallRequest,
+    emailLink,
+    start,
+    paymentLink,
+  } = links;
   return [
     ...(agentTemplateId ? [createWebAppAgentTemplatePath(agentTemplateId)] : []),
     ...(inviteUrl ? [createWebAppInvitePath(inviteUrl, { allowLocalDevelopmentApiUrl: import.meta.env.DEV })] : []),
@@ -30,6 +41,7 @@ function pendingLinkAddresses(links: PendingWebLinks): string[] {
     ...(mcpInstallRequest?.status === "ready" ? [createWebAppMcpInstallPath(mcpInstallRequest.server)] : []),
     ...(emailLink ? [createWebAppEmailUrl(emailLink)] : []),
     ...(start ? [createWebAppStartPath(start)] : []),
+    ...(paymentLink ? [`?${WEB_APP_BILLING_PARAM}=${WEB_APP_BILLING_PAYMENT}`] : []),
   ];
 }
 

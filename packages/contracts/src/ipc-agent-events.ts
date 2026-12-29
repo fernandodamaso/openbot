@@ -36,11 +36,12 @@ import { type HiddenAgent, isHiddenAgentsSnapshot } from "./ipc-hidden-agents";
 import { isNotificationRules, type NotificationRules } from "./ipc-notification-rules";
 import { PROMPT_SUGGESTION_MAX_LENGTH } from "./ipc-prompt-suggestions";
 import { isQueueSnapshot, type QueueSnapshot } from "./ipc-queue";
+import { ROUTINE_FAILURE_KINDS, type RoutineFailureKind } from "./ipc-routines";
 import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isTurnRetryOffer, isTurnRetryWait, type TurnRetryOffer, type TurnRetryWait } from "./ipc-turn-retry";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { type AgentTaskStepEvent, isAgentTaskStepEvent } from "./team-protocol/agent-task-steps-v1";
 import { isAgentThreadRequestsWithinLimits } from "./team-protocol/agent-thread-requests-events-v1";
 import type { AgentThreadRequests } from "./team-protocol/agent-thread-requests-v1";
@@ -98,6 +99,17 @@ export function isRoutineReportTarget(value: unknown): value is RoutineReportTar
   );
 }
 
+export const TURN_END_REASONS = [
+  "user_stop",
+  "usage_limit",
+  "moved_to_backup",
+  "ran_again",
+  "session_refused",
+  "silent_retry",
+  "sign_in",
+] as const;
+export type TurnEndReason = (typeof TURN_END_REASONS)[number];
+
 export interface AgentTurnCompletedEvent {
   type: "turn-completed";
   agentId: string;
@@ -105,6 +117,7 @@ export interface AgentTurnCompletedEvent {
   turnId: string;
   status: string;
   origin?: AgentTurnOrigin;
+  endReason?: TurnEndReason;
   quiet?: true;
   continues?: true;
   answersUser?: true;
@@ -236,6 +249,7 @@ export type AgentEvent =
       type: "browser-page-state-changed";
       tabs: { tabId: string; canGoBack: boolean; canGoForward: boolean }[];
     }
+  | { type: "browser-app-links-changed"; tabs: { tabId: string; id: string }[] }
   | { type: "browser-http-sign-in-changed"; tabs: { tabId: string; origin: string; refused: boolean }[] }
   | { type: "browser-element-notes-changed"; tabs: { tabId: string; picking: boolean; notes: BrowserElementNote[] }[] }
   | {
@@ -266,6 +280,13 @@ export type AgentEvent =
       turnId: string;
       subagentId: string;
       title: string;
+    }
+  | {
+      type: "routine-paused";
+      agentId: string;
+      routineId: string;
+      name: string;
+      reason: RoutineFailureKind;
     }
   | ModelSwitchErrorEvent;
 
@@ -491,6 +512,11 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
             request.permission === "geolocation",
         )
       );
+    case "browser-app-links-changed":
+      return (
+        Array.isArray(value.tabs) &&
+        value.tabs.every((tab) => isDynamicRecord(tab) && isString(tab.tabId) && isString(tab.id))
+      );
     case "browser-http-sign-in-changed":
       return (
         Array.isArray(value.tabs) &&
@@ -527,6 +553,13 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isIdentifier(value.subagentId) &&
         isBoundedString(value.title, CONVERSATION_SUBAGENT_TITLE_LIMIT)
       );
+    case "routine-paused":
+      return (
+        isIdentifier(value.agentId) &&
+        isIdentifier(value.routineId) &&
+        isBoundedString(value.name, CONVERSATION_SUBAGENT_TITLE_LIMIT) &&
+        isOneOf(ROUTINE_FAILURE_KINDS, value.reason)
+      );
     case "model-switch-error":
       return isModelSwitchErrorEvent(value);
     case "prompt-suggestion":
@@ -556,6 +589,8 @@ export interface ScopedAgentEvent {
   event: AgentEvent;
   bufferedLive?: boolean;
 }
+
+export const AGENT_TASKS_SYNC_NAME = "agent-tasks";
 
 export interface AgentSyncChangedEvent {
   serverId: string;

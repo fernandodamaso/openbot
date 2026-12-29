@@ -1,6 +1,6 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import {
   isVoiceServerRoutes,
-  type SpeechAudio,
   sameCustomProviderOrigin,
   VOICE_SERVER_LIMITS,
   type VoiceServerModels,
@@ -11,7 +11,6 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   decodeVoiceServerWav,
   encodeVoiceServerWav,
-  joinSpeechAudio,
   serverAddressHost,
   shortVoiceServerModel,
   transcriptWithoutPromptEcho,
@@ -26,9 +25,10 @@ import { sourceText } from "@openbot/i18n/source";
 import { fetch } from "expo/fetch";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
-import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
+import { bodyBytes, createByteFeed, type PcmStream, pcm16WavHead } from "./pcm-stream";
 import { saveVoiceSettings, useVoiceSettings } from "./voice-settings";
+import * as VoiceStorage from "./voice-storage";
 
 const PROBE_TIMEOUT_MS = 8_000;
 const TRANSCRIPTION_TIMEOUT_MS = 120_000;
@@ -80,8 +80,8 @@ function decodeServer(raw: string | null): VoiceServer | null {
 
 export async function loadVoiceServer(): Promise<void> {
   const [server, key] = await Promise.all([
-    SecureStore.getItemAsync(SERVER_KEY),
-    SecureStore.getItemAsync(API_KEY_KEY),
+    VoiceStorage.getItemOnceReadable(SERVER_KEY),
+    VoiceStorage.getItemOnceReadable(API_KEY_KEY),
   ]);
   useVoiceServer.setState({ server: decodeServer(server), hasApiKey: Boolean(key) });
 }
@@ -89,7 +89,7 @@ export async function loadVoiceServer(): Promise<void> {
 let savedKey: Promise<string | null> | null = null;
 
 function readSavedKey(): Promise<string | null> {
-  const read = savedKey ?? SecureStore.getItemAsync(API_KEY_KEY);
+  const read = savedKey ?? VoiceStorage.getItemAsync(API_KEY_KEY);
   savedKey = read;
   read.catch(() => {
     if (savedKey === read) savedKey = null;
@@ -106,10 +106,10 @@ async function keyFor(address: string, apiKey: string | null): Promise<string | 
 export async function saveVoiceServer(server: VoiceServer, apiKey: string | null): Promise<void> {
   const key = await keyFor(server.address, apiKey);
   savedKey = null;
-  if (key) await SecureStore.setItemAsync(API_KEY_KEY, key);
-  else await SecureStore.deleteItemAsync(API_KEY_KEY);
+  if (key) await VoiceStorage.setItemAsync(API_KEY_KEY, key);
+  else await VoiceStorage.deleteItemAsync(API_KEY_KEY);
   savedKey = Promise.resolve(key);
-  await SecureStore.setItemAsync(SERVER_KEY, JSON.stringify(server));
+  await VoiceStorage.setItemAsync(SERVER_KEY, JSON.stringify(server));
   useVoiceServer.setState({ server, hasApiKey: Boolean(key) });
   await stopUnusedRoutes(server);
 }
@@ -127,9 +127,9 @@ async function stopUnusedRoutes(server: VoiceServer | null): Promise<void> {
 
 export async function removeVoiceServer(): Promise<void> {
   savedKey = null;
-  await SecureStore.deleteItemAsync(API_KEY_KEY);
+  await VoiceStorage.deleteItemAsync(API_KEY_KEY);
   savedKey = Promise.resolve(null);
-  await SecureStore.deleteItemAsync(SERVER_KEY);
+  await VoiceStorage.deleteItemAsync(SERVER_KEY);
   useVoiceServer.setState({ server: null, hasApiKey: false });
   await stopUnusedRoutes(null);
 }
@@ -145,7 +145,7 @@ interface Target {
   apiKey: string | null;
 }
 
-async function exchange<T extends string | Uint8Array>(
+async function exchange<T extends string>(
   target: Target,
   path: string,
   init: { method: "GET" | "POST"; body?: FormData | string; contentType?: string },
@@ -216,7 +216,7 @@ async function exchange<T extends string | Uint8Array>(
     try {
       body = await read(response);
     } catch (error) {
-      if (signal?.aborted) throw error;
+      if (signal?.aborted || error instanceof VoiceServerError) throw error;
       throw unreachable();
     }
     if (body.length > limit) throw new VoiceServerError("address", sourceText("error.voice.server.tooLarge", { host }));
@@ -235,7 +235,6 @@ function invalidAnswer(target: Target): VoiceServerError {
 }
 
 const asText = (response: Response) => response.text();
-const asBytes = async (response: Response) => new Uint8Array(await response.arrayBuffer());
 
 function readJson<T>(target: Target, body: string, decode: (value: unknown) => T): T {
   let value: unknown;
@@ -331,44 +330,104 @@ export async function transcribeWithVoiceServer(
   }
 }
 
-export async function voiceServerSpeech(text: string, signal: AbortSignal, voice?: string): Promise<SpeechAudio> {
-  const { server, target } = await savedTarget();
-  const { speech, speechModel } = server.routes;
-  const chosen = voice ?? server.routes.voice;
-  if (!speech || !speechModel || !chosen)
-    throw new VoiceServerError("address", sourceText("error.voice.server.routeOff"));
-  const invalidAudio = () =>
-    new VoiceServerError(
-      "address",
-      sourceText("error.voice.server.invalidAudio", { host: serverAddressHost(server.address) }),
-    );
-  const parts: SpeechAudio[] = [];
-  for (const input of voiceServerSpeechInputs(speechModel, text)) {
-    const wav = await exchange(
+function invalidAudio(target: Target): VoiceServerError {
+  return new VoiceServerError(
+    "address",
+    sourceText("error.voice.server.invalidAudio", { host: serverAddressHost(target.address) }),
+  );
+}
+
+function speechInputStream(
+  target: Target,
+  speechModel: string,
+  voice: string,
+  input: string,
+  signal: AbortSignal,
+): Promise<PcmStream> {
+  const host = serverAddressHost(target.address);
+  const feed = createByteFeed();
+  return new Promise<PcmStream>((resolve, reject) => {
+    const readAudio = async (response: Response): Promise<string> => {
+      const pieces: Uint8Array[] = [];
+      let size = 0;
+      let left: number | null = null;
+      let streams = true;
+      for await (const piece of bodyBytes(response)) {
+        size += piece.byteLength;
+        if (size > SPEECH_BODY_LIMIT)
+          throw new VoiceServerError("address", sourceText("error.voice.server.tooLarge", { host }));
+        if (left !== null) {
+          feed.push(piece.subarray(0, left));
+          left = Math.max(0, left - piece.byteLength);
+          continue;
+        }
+        pieces.push(piece);
+        if (!streams) continue;
+        const wav = concatBytes(pieces);
+        const head = pcm16WavHead(wav);
+        streams = head !== null;
+        if (head === "incomplete" || head === null) continue;
+        const pcm = wav.subarray(head.start, head.start + head.length);
+        left = head.length - pcm.byteLength;
+        feed.push(pcm);
+        resolve({ sampleRate: head.sampleRate, bytes: feed.bytes });
+      }
+      if (left === null) {
+        const audio = decodeVoiceServerWav(concatBytes(pieces));
+        if (!audio) throw invalidAudio(target);
+        feed.push(audio.pcm);
+        resolve({ sampleRate: audio.sampleRate, bytes: feed.bytes });
+      }
+      return "";
+    };
+    exchange(
       target,
       "audio/speech",
       {
         method: "POST",
         contentType: "application/json",
-        body: JSON.stringify({ model: speechModel, input, voice: chosen, response_format: "wav" }),
+        body: JSON.stringify({ model: speechModel, input, voice, response_format: "wav" }),
       },
       SPEECH_TIMEOUT_MS,
       SPEECH_BODY_LIMIT,
-      asBytes,
+      readAudio,
       signal,
       (status) =>
         status === 404
           ? sourceText("error.voice.server.speechModelUnsupported", {
-              host: serverAddressHost(server.address),
+              host,
               model: shortVoiceServerModel(speechModel),
             })
           : null,
-    );
-    const part = decodeVoiceServerWav(wav);
-    if (!part) throw invalidAudio();
-    parts.push(part);
+    ).then(feed.end, (error: unknown) => {
+      feed.fail(error);
+      reject(error);
+    });
+  });
+}
+
+async function* speechBytes(
+  first: PcmStream,
+  rest: readonly string[],
+  stream: (input: string) => Promise<PcmStream>,
+  mismatch: VoiceServerError,
+): AsyncGenerator<Uint8Array> {
+  yield* first.bytes;
+  for (const input of rest) {
+    const next = await stream(input);
+    if (next.sampleRate !== first.sampleRate) throw mismatch;
+    yield* next.bytes;
   }
-  const audio = joinSpeechAudio(parts);
-  if (!audio) throw invalidAudio();
-  return audio;
+}
+
+export async function voiceServerSpeech(text: string, signal: AbortSignal, voice?: string): Promise<PcmStream> {
+  const { server, target } = await savedTarget();
+  const { speech, speechModel } = server.routes;
+  const chosen = voice ?? server.routes.voice;
+  if (!speech || !speechModel || !chosen)
+    throw new VoiceServerError("address", sourceText("error.voice.server.routeOff"));
+  const [input = text, ...rest] = voiceServerSpeechInputs(speechModel, text);
+  const stream = (part: string) => speechInputStream(target, speechModel, chosen, part, signal);
+  const first = await stream(input);
+  return { sampleRate: first.sampleRate, bytes: speechBytes(first, rest, stream, invalidAudio(target)) };
 }

@@ -28,15 +28,22 @@ export function createProviderPromptCache(
     serverId: () => source()?.serverId,
     status,
     read: async (serverId) => (await calls().getPromptCacheTtl(serverId)).ttl,
-    save: async (ttl, serverId) => (await calls().setPromptCacheTtl(ttl, serverId)).ttl,
+    save: (serverId) => {
+      const host = calls();
+      return async (ttl) => (await host.setPromptCacheTtl(ttl, serverId)).ttl;
+    },
     loadFailed: () => t("provider.settings.promptCacheLoadFailed"),
   });
   const compactionSetting = createHostSetting<boolean, boolean>({
     serverId: () => (source()?.compaction ? source()?.serverId : undefined),
     status,
     read: async (serverId) => (await calls().getCacheExpiryCompaction(serverId)).enabled,
-    save: async (enabled, serverId) => (await calls().setCacheExpiryCompaction(enabled, serverId)).enabled,
+    save: (serverId) => {
+      const host = calls();
+      return async (enabled) => (await host.setCacheExpiryCompaction(enabled, serverId)).enabled;
+    },
     loadFailed: () => t("provider.settings.cacheExpiryCompactionLoadFailed"),
+    shows: (enabled) => enabled,
   });
   const cache: ProviderPromptCache = {
     get value() {

@@ -115,6 +115,7 @@ export const messages = {
   "agent.error.adminOnly": "Менять настройки агента может только администратор сервера.",
   "agent.error.continueFailed": "Агент не смог продолжить. Повторите попытку.",
   "agent.error.copyDetails": "Копировать подробности",
+  "agent.error.mcpToolsLeftOut": "Некоторые инструменты MCP исключены",
   "agent.error.mcpNotStarted": "MCP-сервер не запущен",
   "agent.error.mcpNotStartedSeveral": "Серверы MCP не запущены",
   "agent.error.openMarketplace": "Открыть каталог",

@@ -48,6 +48,8 @@ export const messages = {
   "channel.conversation.waitLimit": "대기 중 - {name}이(가) 사용 한도에 도달했어요",
   "channel.conversation.waitLimitReset": "대기 중 - {name}이(가) {reset}까지 사용 한도에 도달했어요",
   "channel.conversation.askSomeoneElse": "다른 멤버에게 묻기",
+  "channel.conversation.serviceSilent":
+    "{name}이(가) {service}을(를) 기다리고 있어요. 몇 분 동안 아무것도 오지 않았어요. 기다리거나 작업을 중지해 주세요.",
   "channel.conversation.waitWork": "대기 중 - 지금 하는 작업이 끝나면 {name}이(가) 시작해요",
   "channel.conversation.waitStart": "대기 중 - {name}이(가) 아직 시작하지 않았어요",
   "channel.conversation.waitRestart": "대기 중 - 실행 중인 작업이 끝나면 {name}이(가) 다시 시작돼요",
@@ -61,6 +63,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "실행 중인 작업이 끝나면 시작해요",
   "channel.conversation.waitReasonFolder": "{holder}이(가) 폴더 {folder}을(를) 먼저 사용해요",
   "channel.conversation.waitReasonBrowser": "{holder}이(가) 브라우저를 먼저 사용해요",
+  "channel.conversation.serviceSilentReason": "{service}에서 몇 분 동안 아무것도 보내지 않았어요",
   "channel.conversation.waitReasonWork": "지금 하는 작업이 끝나면 시작해요",
   "channel.conversation.waitReasonStart": "아직 시작하지 않았어요",
   "channel.conversation.waitReasonRestart": "실행 중인 작업이 끝나면 다시 시작돼요",

@@ -70,6 +70,7 @@ export const messages = {
   "files.library.otherFiles": "קבצים אחרים",
   "files.library.searchIn": "חיפוש ב-{name}",
   "files.library.empty": "אין כאן קבצים",
+  "files.library.leftOut": "חלק מהקבצים לא מוצגים. הספרייה מציגה עד {limit} קבצים.",
   "files.library.recent": "אחרונים",
   "files.library.unsorted": "מחוץ לתיקייה",
   "files.library.favorites": "מועדפים",

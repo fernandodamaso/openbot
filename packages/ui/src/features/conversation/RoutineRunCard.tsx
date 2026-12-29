@@ -10,6 +10,7 @@ import {
 import { createMemo, Show } from "solid-js";
 import type { RoutineRunCardControls, RoutineRunMarkerModel } from "../../data";
 import { useText } from "../../text";
+import { markdownPlainText } from "./MarkdownMessageText";
 import { ROUTINE_RUN_STATUS_LABEL } from "./RoutineRunHistory";
 import { RunGroup, type RunGroupModel, type RunRow, type RunStatus } from "./RunGroup";
 
@@ -48,6 +49,7 @@ export function routineGroupModel(
 ): RunGroupModel {
   return {
     kind: "routines",
+    repeated: new Set(props.runs.map((run) => run.routineId)).size < props.runs.length,
     rows: props.runs.map((run): RunRow => {
       const controls = props.controls?.(run);
       const request = controls?.request && REQUEST[controls.request];
@@ -69,6 +71,7 @@ export function routineGroupModel(
           const failure = props.failure?.(run.runId);
           if (failure) return { text: sourceText(failure) };
         }
+        if (run.foldedReport) return { text: markdownPlainText(run.foldedReport.text), glyph: "text" };
         if (status === "completed" && details?.answer) return { text: details.answer, glyph: "text" };
         if (completed) return { text: completed.text, glyph: completed.glyph };
         return { text: stateLabel };

@@ -79,7 +79,14 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     text, so a store that loads a secret passes the value to `registerSecretValue`, and every later
     line masks that exact value. The provider credential store and the MCP store (for header and
     environment names that look secret) do this. The Vault uses `replaceSecretValueGroup` instead: each
-    change replaces its set of values, so a deleted item is no longer masked. The reply and thinking
+    change replaces its set of values, so a deleted item is no longer masked. The password of a Vault login
+    joins the set only when OpenBot fills it, or types it in a page and saves it, so an unused login does
+    not hide ordinary text. A restart clears this. The password of an unused login is in the set with
+    `onlyBeforePublish`: `containsSecret` and `containsPostSecret` find it, and nothing masks it. Values of fewer than 8
+    characters need `allowShort`, and values of fewer than 4 characters are never masked, because they
+    hide ordinary numbers and words. A value of 4 to 7 digits is masked only next to a label, before or
+    after it (`NUMBER_LABEL` in `packages/logging/src/index.ts`): add the word for "password" there with
+    a new language. A one-time code sets `oneTimeCode` and needs no label. The reply and thinking
     text of every agent in the chat use `redactPostText` and the values of the agent's apps, each value
     only as a whole token, so a value inside a word or a domain stays (`wholeTokenMask`,
     `ReplyMask`, `src/backend/agent/reply-mask.ts`), also while the text streams and when OpenBot imports

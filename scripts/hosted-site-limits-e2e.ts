@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { SHARED_GAME_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
@@ -53,6 +55,7 @@ const SCENARIOS = [
   "custom-limit",
   "race",
   "account-cap",
+  "shared-app-lifetime",
   "replace-retry",
   "idle-new-upload",
   "failed-new-upload",
@@ -64,7 +67,9 @@ const SCENARIOS = [
 type Scenario = (typeof SCENARIOS)[number];
 
 const listSchema = z.object({
-  sites: z.array(z.object({ id: z.string(), status: z.string(), serverId: z.string().nullable() })),
+  sites: z.array(
+    z.object({ id: z.string(), status: z.string(), serverId: z.string().nullable(), expiresAt: z.string().nullable() }),
+  ),
   limit: z.number(),
   used: z.number(),
   limitReason: z.enum(["shared", "account"]).optional(),
@@ -330,7 +335,7 @@ class Account {
     return listSchema.parse(await response.json());
   }
 
-  async start(server: Server | null, siteId: string | null = null) {
+  async start(server: Server | null, siteId: string | null = null, description = "A site that checks the limits") {
     const body = "<!doctype html><title>e2e</title>";
     const uploadKey = `e2e-${crypto.randomUUID()}`;
     const response = await fetch(`${this.api}/v1/sites/`, {
@@ -341,7 +346,7 @@ class Account {
       }),
       body: JSON.stringify({
         title: "Site limits e2e",
-        description: "A site that checks the limits",
+        description,
         framework: "vanilla",
         spaFallback: false,
         siteId,
@@ -381,8 +386,8 @@ class Account {
     return { ok: false, status: activate.status, code: error.code, message: error.message };
   }
 
-  async publish(server: Server | null): Promise<Publish> {
-    const started = await this.start(server);
+  async publish(server: Server | null, description?: string): Promise<Publish> {
+    const started = await this.start(server, null, description);
     if (!started.ok) return started;
     return this.finish(started.upload, started.body);
   }
@@ -586,6 +591,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     account.setLicense(200, "active", Date.now() + 30 * DAY);
     account.setCustomLimit(custom, 1);
     account.insertActiveSites(pool, 300);
+    await nextTurn();
     expectRefused("account-cap", "the 301st site is refused", await account.publish(pool), "limit of 300");
     await expectList("account-cap", "the list stops at the cap", account, pool, {
       limit: 300,
@@ -598,6 +604,26 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       reason: "account",
     });
     expectPublished("account-cap", "a custom server is outside the cap", await account.publish(custom));
+  },
+
+  async "shared-app-lifetime"(account) {
+    const free = account.addServer("free");
+    const paid = account.addServer("paid");
+    account.setPlan(paid, "starter");
+    const expectDays = async (step: string, server: Server | null, description: string | undefined, days: number) => {
+      const published = await account.publish(server, description);
+      if (!published.ok) throw new Error(`${step}: ${published.code} ${published.message}`);
+      const { sites } = await account.list(server);
+      const site = sites.find(({ id }) => id === published.siteId);
+      const left = (Date.parse(site?.expiresAt ?? "") - Date.now()) / DAY;
+      record("shared-app-lifetime", step, Math.abs(left - days) < 0.1, `${left.toFixed(2)} days`);
+    };
+    await expectDays("a free app link stays for 30 days", null, SHARED_GAME_DESCRIPTION, 30);
+    await expectDays("a free server keeps an app link for 30 days", free, SHARED_GAME_DESCRIPTION, 30);
+    await expectDays("a paid server keeps an app link for a year", paid, SHARED_GAME_DESCRIPTION, 365);
+    await expectDays("a paid server keeps another site for 30 days", paid, undefined, 30);
+    account.setLicense(1, "active", Date.now() + 30 * DAY);
+    await expectDays("a license keeps an app link for a year", null, SHARED_GAME_DESCRIPTION, 365);
   },
 
   async "replace-retry"(account) {
@@ -1153,6 +1179,7 @@ async function publishFromExtraServer(account: Account) {
       requestAuthorized: (path, init, timeoutMs) =>
         client.requestAuthorized(path, init, (value) => value, timeoutMs).pipe(toRemoteWorkflowError),
       downloadAuthorized: () => Effect.succeed(new Uint8Array()),
+      createServerClaim: () => Effect.die("Unexpected server claim"),
     },
     command: { executable: "openbot", args: [] },
     trash: () => Promise.resolve(),

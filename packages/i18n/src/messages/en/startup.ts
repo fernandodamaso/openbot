@@ -24,6 +24,10 @@ export const messages = defineMessages("startup", {
   "startup.newerDataLoopTitle": "The latest OpenBot did not open",
   "startup.newerDataLoopBody":
     "A newer version of OpenBot saved your data, and this version ({version}) cannot open it. OpenBot {loopVersion} stopped before it opened several times in a row, so it is not installed again.\n\nInstall a version newer than {loopVersion} when one is available. To get help, open the guide.\n\nYour local data was not reset or overwritten.",
+  "startup.missingDataTitle": "OpenBot cannot find your agents and chats",
+  "startup.missingDataBody":
+    "This computer has agent folders from an earlier use of OpenBot, but the OpenBot data file is missing. If you continue, OpenBot starts with no agents and no chats. The agent folders stay.\n\nIf you have a backup, quit OpenBot and restore the OpenBot data folder first.",
+  "startup.missingDataStart": "Start empty",
   "startup.newerDataReleases": "Show releases",
   "startup.windowBlockedTitle": "OpenBot couldn’t open its window",
   "startup.windowBlockedBody":
@@ -51,7 +55,10 @@ export const messages = defineMessages("startup", {
   "startup.recoveryQuit": "Quit",
   "startup.recoveryDiagnosticsSaved": "The diagnostics file is saved.",
   "startup.recoveryActionFailed": "OpenBot could not do this action.",
-  "startup.databaseCheckTitle": "Checking the database",
-  "startup.databaseCheckBody":
-    "OpenBot checks your data before it opens. With a large database, this can take a few minutes.",
+  "startup.databaseTitle": "Getting your data ready",
+  "startup.databaseBody": "OpenBot opens by itself when this is done.",
+  "startup.databaseReading": "Reading your data",
+  "startup.databaseReadAmount": "{read} of {total}",
+  "startup.databaseUpdating": "Updating your data for this version",
+  "startup.databaseChecking": "Checking your data for damage",
 });

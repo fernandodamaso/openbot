@@ -7,7 +7,7 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 
 const queues = new Map<string, Promise<unknown>>();
 
-function inOrder<T>(key: string, operation: () => Promise<T>): Promise<T> {
+export function inOrder<T>(key: string, operation: () => Promise<T>): Promise<T> {
   const result = (queues.get(key) ?? Promise.resolve()).then(operation, operation);
   const tail = result.then(
     () => undefined,

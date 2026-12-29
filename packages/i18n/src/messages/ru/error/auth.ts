@@ -10,6 +10,7 @@ export const messages = {
     "Брандмауэр или прокси в этой сети не дал OpenBot связаться с {host}. Попросите администратора сети разрешить {host} и повторите попытку.",
   "error.auth.signInFirst": "Для начала войдите в OpenBot.",
   "error.auth.signInRequired": "Нужно войти в аккаунт.",
+  "error.auth.accountNotSaved": "OpenBot не смог сохранить этот аккаунт. Попробуйте войти снова.",
   "error.auth.chatColorUnavailable": "Служба учётных записей пока не поддерживает цвета чата. Повторите попытку позже.",
   "error.auth.accountChangedDuringRegister":
     "Аккаунт, в который вы вошли, изменился во время регистрации этого сервера.",
@@ -25,6 +26,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Служба аккаунтов вернула некорректный код сервера.",
   "error.auth.invalidAccountDeletion": "Служба аккаунтов вернула некорректный статус удаления аккаунта.",
   "error.auth.codeNotSent": "OpenBot не смог отправить код для входа.",
+  "error.auth.computerLinkLimit": "Вы запросили это письмо слишком много раз. Повторите попытку позже.",
+  "error.auth.computerLinkUnavailable": "Этот сервис аккаунтов не может отправлять письма.",
+  "error.auth.computerLinkFailed": "OpenBot не удалось отправить письмо. Повторите попытку позже.",
   "error.auth.emailUndeliverable": "Письмо на этот адрес не доставлено. Проверьте адрес или используйте другую почту.",
   "error.auth.hostedServerSessionProtected":
     "Сеанс этого сервера нельзя отключить. Чтобы удалить сервер, откройте Платежи.",

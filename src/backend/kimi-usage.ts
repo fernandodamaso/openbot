@@ -69,6 +69,7 @@ const KimiToken = Schema.Struct({
   refresh_token: Schema.optional(Schema.NullOr(Schema.String)),
   expires_at: Schema.optional(Schema.Finite),
 });
+const decodeKimiToken = Schema.decodeUnknownOption(Schema.fromJsonString(KimiToken));
 
 const readText = (path: string) =>
   Effect.tryPromise({ try: () => readFile(path, "utf8"), catch: (cause) => new KimiUsageFailed({ cause }) }).pipe(
@@ -98,7 +99,7 @@ export const readKimiSavedSignIn = Effect.fn("Kimi.readSavedSignIn")(function* (
   const path = join(home, "credentials", `${name}.json`);
   const text = yield* readText(path);
   if (Option.isNone(text)) return Option.none<KimiSavedSignIn>();
-  const token = Schema.decodeUnknownOption(Schema.fromJsonString(KimiToken))(text.value);
+  const token = decodeKimiToken(text.value);
   if (Option.isNone(token)) return Option.none<KimiSavedSignIn>();
   return Option.some<KimiSavedSignIn>({
     managed: provider.key !== null,
@@ -158,8 +159,11 @@ const QuotaDetail = Schema.Struct({
   remaining: Schema.optional(Count),
   resetTime: Schema.optional(Schema.String),
 });
+const decodeQuotaDetail = Schema.decodeUnknownOption(QuotaDetail);
 const QuotaWindow = Schema.Struct({ duration: Count, timeUnit: Schema.String });
+const decodeQuotaWindow = Schema.decodeUnknownOption(QuotaWindow);
 const QuotaRatio = Schema.Struct({ used_ratio: Count, reset_time: Schema.optional(Schema.String) });
+const decodeQuotaRatio = Schema.decodeUnknownOption(QuotaRatio);
 
 const TIME_UNIT_MINS: Readonly<Record<string, number>> = {
   TIME_UNIT_MINUTE: 1,
@@ -179,7 +183,7 @@ function percent(used: number): number {
 type KimiWindow = AccountRateLimitWindowResult & { usedPercent: number };
 
 function detailWindow(value: unknown, windowDurationMins: number | null): KimiWindow | null {
-  const detail = Schema.decodeUnknownOption(QuotaDetail)(value);
+  const detail = decodeQuotaDetail(value);
   if (Option.isNone(detail)) return null;
   const { limit, used, remaining, resetTime } = detail.value;
   const spent = used ?? (limit !== undefined && remaining !== undefined ? limit - remaining : undefined);
@@ -188,7 +192,7 @@ function detailWindow(value: unknown, windowDurationMins: number | null): KimiWi
 }
 
 function ratioWindow(value: unknown, windowDurationMins: number): KimiWindow | null {
-  const ratio = Schema.decodeUnknownOption(QuotaRatio)(value);
+  const ratio = decodeQuotaRatio(value);
   if (Option.isNone(ratio)) return null;
   return {
     usedPercent: percent(ratio.value.used_ratio * 100),
@@ -200,7 +204,7 @@ function ratioWindow(value: unknown, windowDurationMins: number): KimiWindow | n
 function rollingWindow(value: unknown[]): AccountRateLimitWindowResult | null {
   let shortest: AccountRateLimitWindowResult | null = null;
   for (const item of value) {
-    const window = Schema.decodeUnknownOption(QuotaWindow)(getRecord(item, "window") ?? {});
+    const window = decodeQuotaWindow(getRecord(item, "window") ?? {});
     const unit = Option.isSome(window) ? TIME_UNIT_MINS[window.value.timeUnit] : undefined;
     const mins = Option.isSome(window) && unit ? window.value.duration * unit : null;
     const reading = detailWindow(getRecord(item, "detail") ?? item, mins);

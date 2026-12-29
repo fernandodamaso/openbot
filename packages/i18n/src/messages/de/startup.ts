@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "Das neueste OpenBot hat sich nicht geöffnet",
   "startup.newerDataLoopBody":
     "Eine neuere Version von OpenBot hat deine Daten gespeichert, und diese Version ({version}) kann sie nicht öffnen. OpenBot {loopVersion} wurde mehrmals hintereinander vor dem Öffnen beendet und wird daher nicht erneut installiert.\n\nInstalliere eine Version neuer als {loopVersion}, sobald eine verfügbar ist. Für Hilfe öffne die Anleitung.\n\nDeine lokalen Daten wurden nicht zurückgesetzt oder überschrieben.",
+  "startup.missingDataTitle": "OpenBot findet deine Agenten und Chats nicht",
+  "startup.missingDataBody":
+    "Auf diesem Computer gibt es Agentenordner aus einer früheren Nutzung von OpenBot, aber die Datendatei von OpenBot fehlt. Wenn du fortfährst, startet OpenBot ohne Agenten und ohne Chats. Die Agentenordner bleiben erhalten.\n\nWenn du ein Backup hast, beende OpenBot und stelle zuerst den Datenordner von OpenBot wieder her.",
+  "startup.missingDataStart": "Leer starten",
   "startup.newerDataReleases": "Versionen anzeigen",
   "startup.windowBlockedTitle": "OpenBot konnte sein Fenster nicht öffnen",
   "startup.windowBlockedBody":
@@ -52,7 +56,10 @@ export const messages = {
   "startup.recoveryQuit": "Beenden",
   "startup.recoveryDiagnosticsSaved": "Die Diagnosedatei ist gespeichert.",
   "startup.recoveryActionFailed": "OpenBot konnte diese Aktion nicht ausführen.",
-  "startup.databaseCheckTitle": "Datenbank wird geprüft",
-  "startup.databaseCheckBody":
-    "OpenBot prüft deine Daten, bevor es sich öffnet. Bei einer großen Datenbank kann das einige Minuten dauern.",
+  "startup.databaseTitle": "Deine Daten werden vorbereitet",
+  "startup.databaseBody": "OpenBot öffnet sich danach von selbst.",
+  "startup.databaseReading": "Daten werden gelesen",
+  "startup.databaseReadAmount": "{read} von {total}",
+  "startup.databaseUpdating": "Daten werden für diese Version aktualisiert",
+  "startup.databaseChecking": "Daten werden auf Schäden geprüft",
 } as const satisfies PartialTranslation<typeof source>;

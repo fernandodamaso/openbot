@@ -175,7 +175,9 @@ async function main(): Promise<void> {
       {
         onUserControl: (tabId: string) => {
           waited = true;
-          return host.awaitUserControlRelease(tabId).pipe(Effect.as({ success: true, contentItems: [] }));
+          return host
+            .awaitUserControlRelease(tabId, { threadId: "fixture-thread", turnId: "fixture-turn" })
+            .pipe(Effect.as({ success: true, contentItems: [] }));
         },
       },
     );

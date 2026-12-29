@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "Язык",
   "mobile.settings.language.row": "Язык в приложении",
   "mobile.settings.language.system": "Системный",
-  "mobile.settings.language.footer":
-    "«Как в системе» — это первый язык в настройках телефона. Текст, который ещё не переведён, показывается на английском.",
   "mobile.settings.language.restartTitle": "Перезапустить OpenBot?",
   "mobile.settings.language.restartBody":
     "Этот язык читается в другом направлении. Экраны сменят направление при следующем запуске OpenBot. Если после перезапуска экраны выглядят неправильно, закройте OpenBot в переключателе приложений и откройте его снова.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "Веб-сайт",
   "mobile.settings.about.privacy": "Политика приватности",
   "mobile.settings.home.profile": "Профиль",
-  "mobile.settings.home.preferences": "Предпочтения",
   "mobile.settings.home.about": "О приложении OpenBot",
   "mobile.settings.home.support": "Помощь",
-  "mobile.settings.home.supportHint": "Получите помощь и сохраните журнал поддержки",
-  "mobile.settings.home.account": "Аккаунт",
   "mobile.settings.billing.title": "Оплата",
   "mobile.settings.billing.planCount": {
     one: "{count} тариф",
@@ -73,10 +68,8 @@ export const messages = {
   "mobile.settings.support.discordHint": "Самый быстрый способ получить помощь",
   "mobile.settings.support.message": "Напишите нам в X",
   "mobile.settings.support.issues": "Написать о проблеме на GitHub",
-  "mobile.settings.support.helpFooter":
-    "Расскажите, что произошло и когда. Приложите файл журнала поддержки к обращению в Discord или к issue на GitHub.",
+  "mobile.settings.support.helpFooter": "Приложите файл журнала поддержки к обращению в Discord или к issue на GitHub.",
   "mobile.settings.support.log": "Журнал для поддержки",
-  "mobile.settings.support.show": "Показать журнал",
   "mobile.settings.support.save": "Сохранить журнал в файл",
   "mobile.settings.support.events": {
     one: "Событий: {count}",
@@ -111,15 +104,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "Отсоединить",
   "mobile.settings.sessions.disconnectFailed": "Не удалось отключить устройство.",
   "mobile.settings.dictation.footer":
-    "Язык, на котором вы говорите с распознаванием речи на телефоне, в голосовом диалоге и при диктовке. «Автоматически» выбирает язык клавиатуры, которой вы пользуетесь, а затем первый поддерживаемый язык из настроек телефона.",
-  "mobile.settings.dictation.serviceFooter":
-    "Язык, на котором вы говорите, в голосовом разговоре и при диктовке. В режиме «Автоматически» сервис распознавания сам определяет язык.",
+    "«Автоматически» выбирает язык клавиатуры, которой вы пользуетесь, а затем первый поддерживаемый язык из настроек телефона.",
+  "mobile.settings.dictation.serviceFooter": "В режиме «Автоматически» сервис распознавания сам определяет язык.",
+  "mobile.settings.dictation.modelFooter":
+    "В режиме «Автоматически» модель сама определяет язык. Если выбрать язык, речь на других языках тоже может быть записана на нём.",
   "mobile.settings.dictation.automatic": "Авто",
   "mobile.settings.dictation.otherEngineInUse":
     "Для распознавания речи используется {model}. Эта модель не использует язык для диктовки. Чтобы диктовать на этом языке, используйте распознавание телефона.",
   "mobile.settings.dictation.usePhoneRecognizer": "Использовать распознавание телефона",
   "mobile.settings.appearance.title": "Внешний вид",
-  "mobile.settings.appearance.footer": "«Как в системе» повторяет оформление вашего устройства.",
   "mobile.settings.appearance.saveFailed": "Оформление сохранить не удалось. Попробуйте ещё раз.",
   "mobile.settings.appearance.system": "Как в системе",
   "mobile.settings.appearance.light": "Светлое",
@@ -144,8 +137,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "Серый",
   "mobile.settings.appIcon.color.white": "Белый",
   "mobile.settings.appearance.textSize": "Размер текста",
-  "mobile.settings.appearance.textSizeFooter":
-    "Меняет размер текста в приложении, в дополнение к размеру текста в настройках телефона. Части, которые рисует система, например меню, панели вкладок и панели навигации, используют только настройку телефона.",
   "mobile.settings.appearance.messageColor": "Цвет сообщений",
   "mobile.settings.appearance.messageColorNone": "Без цвета",
   "mobile.settings.appearance.messageColorAgent": "Цвет агента",
@@ -155,21 +146,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "Насыщенность",
   "mobile.settings.appearance.messageColorLightness": "Светлота",
   "mobile.settings.appearance.messageColorFooter":
-    "С цветом агента ваши сообщения в чате с агентом окрашиваются в цвет этого агента. Со своим цветом ваши сообщения во всех чатах окрашиваются в выбранный цвет. Свой цвет — это цвет чата вашего аккаунта: его видят и другие ваши устройства, и люди на ваших серверах. Цвет текста меняется, чтобы текст оставался читаемым.",
+    "Свой цвет — это цвет чата вашего аккаунта: его видят и другие ваши устройства, и люди на ваших серверах.",
   "mobile.settings.appearance.bubbleStyle": "Стиль пузырей",
   "mobile.settings.appearance.bubbleStyleSolid": "Заливка",
   "mobile.settings.appearance.bubbleStyleTint": "Оттенок",
   "mobile.settings.appearance.seeThroughBubbles": "Прозрачные пузыри",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "Сквозь пузыри агента и пузыри без цвета виден фон. Без фона пузыри всегда непрозрачные.",
-  "mobile.settings.appearance.tab.colors": "Цвета",
-  "mobile.settings.appearance.tab.chat": "Чат",
-  "mobile.settings.appearance.preview.routines": "3 запуска рутины",
-  "mobile.settings.appearance.preview.thinking": "Думал 4 секунды",
-  "mobile.settings.appearance.preview.memory": "Сохранено 1 воспоминание",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Без фона пузыри всегда непрозрачные.",
   "mobile.settings.appearance.backdrop.title": "Фон",
-  "mobile.settings.appearance.backdrop.footer":
-    "Показывается за главным экраном и чатами на этом телефоне. Агент может установить его за вас; «Отменить» в чате вернёт прежний.",
   "mobile.settings.appearance.backdrop.none": "Нет",
   "mobile.settings.appearance.backdrop.pond": "Пруд с карпами кои",
   "mobile.settings.appearance.backdrop.jellyfish": "Медузы",
@@ -180,28 +163,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "Страница агента",
   "mobile.settings.appearance.backdrop.agentPageNote": "Установлен агентом",
   "mobile.settings.appearance.backdrop.photo": "Фото",
-  "mobile.settings.appearance.backdrop.photoChoose": "Выбрать из фото",
   "mobile.settings.appearance.backdrop.photoChange": "Нажмите ещё раз, чтобы выбрать другое фото",
   "mobile.settings.appearance.backdrop.strength": "Интенсивность фона",
   "mobile.settings.appearance.backdrop.calm": "Спокойный",
   "mobile.settings.appearance.backdrop.vivid": "Яркий",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "Спокойный фон не мешает читать длинные ответы. Больше всего его видно вверху главного экрана.",
   "mobile.settings.appearance.backdrop.previewQuestion": "Напишешь заметку о выпуске?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Вот черновик: фон, который задаёт агент, теперь виден и на телефоне.",
   "mobile.settings.appearance.chatBackground": "Фон чата",
   "mobile.settings.appearance.chatBackgroundDefault": "По умолчанию",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Каждая тема хранит свой цвет. Цвет, на котором текст трудно читать, становится темнее или светлее.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "Фон заменяет фон чата. Чтобы использовать цвет, выберите для фона «Нет».",
   "mobile.settings.appearance.collapseRoutines": "Сворачивать активность регулярных задач",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Идущие подряд события регулярных задач в чате показываются одной свёрнутой строкой. Коснитесь строки, чтобы показать их.",
   "mobile.settings.appearance.replyDetails": "Детали ответов",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "Выключите деталь, чтобы скрыть её строку в чатах. Агент продолжает размышлять, запускать субагентов и сохранять воспоминания.",
   "mobile.settings.appearance.showThinking": "Показывать размышления агента",
   "mobile.settings.appearance.showSubagents": "Показывать субагентов",
   "mobile.settings.appearance.showMemoryChanges": "Показывать сохранённые воспоминания",
@@ -209,30 +183,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Показывает как сообщения в чате заметки, которые Gemini, Grok и другие ACP-агенты пишут между шагами. Некоторые заметки содержат размышления агента.",
   "mobile.settings.appearance.fullVisuals": "Показывать визуальные превью полностью",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "Визуальный ответ, просмотр HTML или схема агента показываются в чате на всю высоту. Если выключено, высокий элемент обрезается; нажмите на него, чтобы увидеть всё.",
-  "mobile.settings.gestures.title": "Жесты",
+  "mobile.settings.gestures.title": "Жесты и отклик",
   "mobile.settings.gestures.drawerSwipe": "Свайп назад открывает боковую панель",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "Если отключить эту настройку, свайп назад на основной вкладке вернёт вас к списку агентов.",
   "mobile.settings.lowPower.title": "Режим энергосбережения",
   "mobile.settings.lowPower.on": "Вкл.",
   "mobile.settings.lowPower.automatic": "Авто",
   "mobile.settings.lowPower.off": "Выкл.",
   "mobile.settings.lowPower.auto": "Автоматическое энергосбережение",
   "mobile.settings.lowPower.startLevel": "Включать при",
-  "mobile.settings.lowPower.autoFooter":
-    "Он также включается, пока на телефоне работает экономия заряда. После низкого заряда он выключается, когда вы заряжаете телефон.",
+  "mobile.settings.lowPower.autoFooter": "Он также включается, пока на телефоне работает экономия заряда.",
   "mobile.settings.lowPower.reduceTitle": "Ограничивать в этом режиме",
-  "mobile.settings.lowPower.motionText":
-    "Лица агентов, точки работы, набор ответов и фоны останавливаются. Жесты и переходы между экранами остаются.",
   "mobile.settings.lowPower.chats": "Загрузка чатов заранее",
-  "mobile.settings.lowPower.chatsText": "Чат загружается, когда вы его открываете.",
   "mobile.settings.lowPower.files": "Большие файлы",
-  "mobile.settings.lowPower.filesText": "Файлы больше {size} ждут нажатия.",
   "mobile.settings.lowPower.refresh": "Фоновое обновление",
-  "mobile.settings.lowPower.refreshText": "Чаты обновляются, когда вы открываете приложение.",
-  "mobile.settings.lowPower.hapticsText": "Без вибрации, пока появляется ответ.",
   "mobile.settings.lowPower.unchangedFooter":
     "Уведомления, сообщения и звонки работают как обычно. Ваши агенты сохраняют полную скорость.",
   "mobile.settings.lowPower.notice.on": "Энергосбережение включено",
@@ -246,30 +209,17 @@ export const messages = {
   "mobile.settings.animations.fullMotion": "Полная анимация",
   "mobile.settings.animations.reduced": "Меньше",
   "mobile.settings.animations.motionFooter":
-    "«Меньше» уменьшает движение во всём приложении и оставляет анимации ниже выключенными. Если в настройках телефона включено «Уменьшение движения», приложение тоже уменьшает движение.",
+    "Если в настройках телефона включено «Уменьшение движения», приложение тоже уменьшает движение.",
   "mobile.settings.animations.agentFaces": "Анимированные лица агентов",
-  "mobile.settings.animations.agentFacesFooter":
-    "Лица на аватарах агентов двигаются, пока агенты работают и отдыхают. Если выключить, лица замирают, а персонажи на экранах приветствия и пустого главного экрана перестают парить.",
   "mobile.settings.animations.textReveal": "Анимировать ответы",
-  "mobile.settings.animations.textRevealFooter":
-    "Ответ печатается слово за словом, а его пузырь плавно растёт. Если выключить, текст появляется по мере поступления.",
   "mobile.settings.animations.searchTransitions": "Анимация результатов поиска",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "Результаты и сообщения поиска плавно появляются и исчезают с лёгким размытием, когда меняются. Когда движение уменьшено, они только плавно появляются и исчезают. Если выключено, они меняются сразу.",
-  "mobile.settings.feedback.footer": "Отклик на касания при действиях в приложении на этом устройстве.",
   "mobile.settings.feedback.haptics": "Тактильный отклик",
   "mobile.settings.feedback.replies": "Вибрация ответов",
-  "mobile.settings.feedback.repliesFooter":
-    "Вибрация, пока в чате появляется ответ агента. Остальная вибрация остаётся включённой.",
   "mobile.settings.feedback.retry": "Повторить сохранение настройки тактильного отклика",
   "mobile.settings.liveActivities.title": "Live Activities",
-  "mobile.settings.liveActivities.footer":
-    "Показывает работу агентов, сообщения, вопросы и запросы на одобрение на экране блокировки и в Dynamic Island, пока работает OpenBot.",
   "mobile.settings.liveActivities.toggle": "Показывать, чем заняты агенты",
   "mobile.settings.liveActivities.retry": "Ещё раз сохранить настройку Live Activities",
   "mobile.settings.liveUpdates.title": "Обновления в реальном времени",
-  "mobile.settings.liveUpdates.footer":
-    "Показывает работу агентов, сообщения, вопросы и запросы одобрения в строке состояния и на экране блокировки.",
   "mobile.settings.liveUpdates.retry": "Повторить сохранение настройки обновлений в реальном времени",
   "mobile.settings.notifications.title": "Уведомления",
   "mobile.settings.notifications.toggle": "Разрешить уведомления",
@@ -325,33 +275,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "Уведомления агентов ({sound})",
   "mobile.settings.notifications.channelSilent": "Уведомления агентов (без звука)",
   "mobile.settings.notificationRules.needsTitle": "Когда агенту нужен я",
-  "mobile.settings.notificationRules.needsFooter": "Они ждут вас. Агент остаётся заблокированным, пока вы не ответите.",
   "mobile.settings.notificationRules.updatesTitle": "Обновления",
   "mobile.settings.notificationRules.updatesFooter": "Ваш выбор действует на всех ваших устройствах.",
   "mobile.settings.notificationRules.kind.input": "Вопросы",
-  "mobile.settings.notificationRules.kind.inputHint": "Агент задаёт вопрос и ждёт.",
   "mobile.settings.notificationRules.kind.approval": "Подтверждения",
-  "mobile.settings.notificationRules.kind.approvalHint": "Агент ждёт, пока вы разрешите команду.",
   "mobile.settings.notificationRules.kind.signIn": "Запросы на вход",
-  "mobile.settings.notificationRules.kind.signInHint": "Провайдеру или сайту нужно, чтобы вы вошли.",
   "mobile.settings.notificationRules.kind.browser": "Передача браузера",
-  "mobile.settings.notificationRules.kind.browserHint": "Агент передаёт вам браузер для одного шага.",
   "mobile.settings.notificationRules.kind.reply": "Ответы на задачи",
-  "mobile.settings.notificationRules.kind.replyHint": "Агент завершает задачу и отвечает.",
   "mobile.settings.notificationRules.kind.failed": "Сбои",
-  "mobile.settings.notificationRules.kind.failedHint": "Задача останавливается из-за ошибки.",
   "mobile.settings.notificationRules.kind.workflow": "Результаты регулярных задач",
-  "mobile.settings.notificationRules.kind.workflowHint": "Регулярная задача или процесс завершается.",
   "mobile.settings.notificationRules.kind.channel": "Сообщения в каналах",
-  "mobile.settings.notificationRules.kind.channelHint": "Новое сообщение в канале, в котором вы состоите.",
   "mobile.settings.notificationRules.kind.thread": "Ответы в ветках",
-  "mobile.settings.notificationRules.kind.threadHint": "Ответ в побочной ветке, за которой вы следите.",
   "mobile.settings.notificationRules.onlyMyAgents": "Только мои агенты",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "Отключает агентов, которых роль даёт только другим участникам, вместе с их вопросами и одобрениями.",
   "mobile.settings.notificationRules.exceptionsTitle": "Исключения",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "У агента, сервера или канала могут быть свои типы, устройства и отключение звука.",
   "mobile.settings.notificationRules.add": "Добавить исключение",
   "mobile.settings.notificationRules.agents": "Агенты",
   "mobile.settings.notificationRules.channels": "Каналы",
@@ -359,9 +297,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Не удалось загрузить настройки уведомлений {server}.",
   "mobile.settings.notificationRules.devicesTitle": "Между устройствами",
   "mobile.settings.notificationRules.awayOnly": "Отправлять на телефон, только когда меня нет",
-  "mobile.settings.notificationRules.awayOnlyHint": "Пока вы работаете за компьютером, телефон молчит.",
   "mobile.settings.notificationRules.awayAfter": "Отошёл через",
-  "mobile.settings.notificationRules.awayFooter": "Время без ввода с клавиатуры или мыши на компьютере.",
   "mobile.settings.notificationRules.away.seconds30": "30 секунд",
   "mobile.settings.notificationRules.away.minutes1": "1 минута",
   "mobile.settings.notificationRules.away.minutes2": "2 минуты",
@@ -418,7 +354,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailedBody": "Проверьте подключение к серверу и попробуйте снова.",
   "mobile.settings.notificationRules.unsupported":
     "Обновите OpenBot на этом сервере, чтобы использовать эти настройки уведомлений.",
-  "mobile.settings.privacy.title": "Приватность",
+  "mobile.settings.privacy.title": "Приватность и безопасность",
   "mobile.settings.privacy.footer":
     "Данные об использовании функций и результатах подключения с этого телефона всегда попадают в аналитику OpenBot. Включено: вместе с ID аккаунта и адресом электронной почты. Выключено: только со случайным ID установки. Содержимое сообщений и файлы не отправляются.",
   "mobile.settings.privacy.analytics": "Связывать аналитику с моим аккаунтом",
@@ -427,12 +363,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "Скрытые чаты",
   "mobile.settings.conversations.largeFiles": "Скачивать большие файлы автоматически",
   "mobile.settings.conversations.largeFilesFooter":
-    "Изображения, видео и аудио больше {small} скачиваются только по нажатию. Включите, чтобы скачивать их сразу, до {large}. Это может расходовать много мобильного трафика.",
+    "Скачивает файлы от {small} до {large} без нажатия. Это может расходовать много мобильного трафика.",
   "mobile.settings.conversations.messageField": "Поле сообщения",
   "mobile.settings.conversations.compact": "Компактное",
   "mobile.settings.conversations.fullSize": "Полный размер",
-  "mobile.settings.conversations.compactFooter":
-    "«Компактное» превращает поле сообщения в небольшую полосу, пока клавиатура закрыта.",
   "mobile.settings.conversations.compactComposerReduced":
     "Движение уменьшено в разделе «Анимации» или в настройках телефона, поэтому поле сообщения остаётся полного размера.",
   "mobile.settings.conversations.media": "Фото и файлы",
@@ -442,14 +376,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "Ветки",
   "mobile.settings.conversations.swipeBrowser": "Браузер",
   "mobile.settings.conversations.swipeOff": "Выкл.",
-  "mobile.settings.conversations.swipeFooter":
-    "Свайп в сторону, обратную «Назад», в чате агента открывает это. Тот же свайп по сообщению показывает время сообщений.",
   "mobile.settings.conversations.pullInfo": "Потянуть вверх: сведения",
-  "mobile.settings.conversations.pullInfoFooter":
-    "Потяните вверх за последнее сообщение в чате, канале или ветке и отпустите, чтобы открыть сведения.",
   "mobile.settings.conversations.fullQualityPhotos": "Отправлять фото в полном качестве",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "Когда это выключено, приложение отправляет уменьшенную копию каждого фото, до 2048 пикселей по длинной стороне. Она быстрее доходит при медленном соединении. Включите, чтобы отправлять исходное фото.",
   "mobile.settings.profile.nameUnsafe": "Удалите из имени переносы строк и управляющие символы.",
   "mobile.settings.profile.nameLength": "Отображаемое имя должно содержать от 3 до 20 символов.",
   "mobile.settings.profile.saveFailed": "Изменения сохранить не удалось. Попробуйте ещё раз.",
@@ -462,7 +390,6 @@ export const messages = {
   "mobile.settings.profile.name": "Имя",
   "mobile.settings.profile.namePlaceholder": "Добавьте своё имя",
   "mobile.settings.profile.email": "Почта",
-  "mobile.settings.profile.security": "Безопасность",
   "mobile.settings.profile.accountSessions": "Сеансы учётной записи",
   "mobile.settings.profile.signOutTitle": "Выйти из аккаунта?",
   "mobile.settings.profile.signOutBody":
@@ -588,17 +515,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} с",
   "mobile.settings.voice.interruptions.title": "Прерывать голосом",
   "mobile.settings.voice.conversation": "Разговор",
-  "mobile.settings.voice.interruptions.footer":
-    "В голосовом разговоре начните говорить, пока агент отвечает, чтобы остановить ответ, и агент выслушает вас. Короткий звук не прерывает ответ. Работает в наушниках или через динамик, если телефон умеет подавлять эхо.",
   "mobile.settings.voice.languages.title": "Предпочтительные языки",
-  "mobile.settings.voice.languages.rowFooter":
-    "Модели, которые хорошо знают эти языки, показываются первыми на страницах моделей как рекомендуемые. GPT Live Voice тоже ожидает услышать эти языки.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "Модели, которые хорошо знают эти языки, показываются первыми на страницах моделей как рекомендуемые. Язык, на котором вы говорите, задаётся в пункте «Язык диктовки». GPT Live Voice тоже ожидает услышать эти языки.",
   "mobile.settings.voice.languages.search": "Поиск языков",
   "mobile.settings.voice.languages.chosen": "Ваши языки",
   "mobile.settings.voice.languages.all": "Все языки",
-  "mobile.settings.voice.languages.footer": "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot предлагает речевые модели, которые лучше всего знают эти языки. GPT Live Voice тоже ожидает услышать эти языки.",
   "mobile.settings.voice.languages.noMatches": "Нет языка, подходящего под поиск.",
   "mobile.settings.voice.languages.two": "{first} и {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -682,7 +604,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "В голосовом разговоре с агентом GPT Live Voice слушает и говорит вместо этого телефона. Он использует вход Codex (ChatGPT) компьютера, на котором работает сервер. Ваш голос идёт между этим телефоном и OpenAI, а OpenAI произносит ответы агента. Нужен сервер с его поддержкой; другие серверы используют голос этого телефона.",
+    "В голосовом разговоре с агентом GPT Live Voice слушает и говорит вместо этого телефона. Он использует вход Codex (ChatGPT) компьютера, на котором работает сервер. Ваш голос идёт между этим телефоном и OpenAI, а OpenAI произносит ответы агента.",
   "mobile.settings.voice.gptLive.automatic": "Автоматически",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI говорит этим голосом в следующем голосовом разговоре. При выборе «Автоматически» голос выбирает OpenAI. Агент со своим голосом в «Голосовом разговоре» использует этот голос.",
@@ -691,8 +613,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "Применяется к следующему голосовому разговору. При выборе «Автоматически» остаётся стандартная модель. Сервер с более старой версией OpenBot тоже использует стандартную модель.",
   "mobile.settings.voice.gptLive.serversTitle": "Серверы",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "Нажмите на сервер, которому нужен вход, чтобы подключить Codex к аккаунту ChatGPT. Вход сервера видят только владелец и администратор.",
   "mobile.settings.voice.gptLive.account": "Аккаунт для живого голоса GPT",
   "mobile.settings.voice.gptLive.status.ready": "Готово",
   "mobile.settings.voice.gptLive.status.supported": "Поддерживается",
@@ -777,6 +697,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "Не удалось остановить процесс.",
   "mobile.settings.agents.processes.stopTitle": "Остановить эту программу?",
   "mobile.settings.agents.processes.stopLabel": "Остановить процесс {pid}",
+  "mobile.settings.widgetsShortcuts.title": "Виджеты и команды",
   "mobile.settings.quickActions.title": "Меню значка приложения",
   "mobile.settings.quickActions.footer":
     "Нажмите и удерживайте значок OpenBot, чтобы увидеть эти действия. Можно включить до {count}.",
@@ -884,8 +805,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "Не удалось загрузить ссылку-приглашение.",
   "mobile.settings.invite.unavailable": "Ссылки-приглашения недоступны на этом сервере учётных записей.",
   "mobile.settings.voice.cues.title": "Звуки начала и конца",
-  "mobile.settings.voice.cues.footer":
-    "Воспроизводить короткий звук, когда голосовой разговор начинается и заканчивается, а также каждый раз, когда ваша очередь говорить.",
   "mobile.settings.voice.profile.title": "Только мой голос",
   "mobile.settings.voice.profile.on": "Вкл.",
   "mobile.settings.voice.profile.off": "Выкл.",

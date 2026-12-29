@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   containsSecret,
   containsSecretBesidesSavedValues,
@@ -544,6 +544,148 @@ describe("replaceSecretValueGroup", () => {
   it("skips a short value unless the set allows it", () => {
     replaceSecretValueGroup("test-short", [{ values: ["shrt"] }]);
     expect(redactText("shrt")).toBe("shrt");
+  });
+
+  it("keeps ordinary text when a saved value has fewer than 4 characters", () => {
+    replaceSecretValueGroup("test-tiny", [{ values: ["1", "a", "30", "128"], allowShort: true }]);
+    const text = "1. Meet at 4:30pm, pay $1,128 for a ticket, v0.96.1";
+    try {
+      expect(redactPostText(text)).toBe(text);
+      expect(redactText(text)).toBe(text);
+      expect(redactText('{"total":1,"limit":128}')).toBe('{"total":1,"limit":128}');
+    } finally {
+      replaceSecretValueGroup("test-tiny", []);
+    }
+  });
+
+  it("masks a saved value of 4 characters", () => {
+    replaceSecretValueGroup("test-pin", [{ values: ["4071"], allowShort: true }]);
+    try {
+      expect(redactPostText("the PIN is 4071.")).toBe("the PIN is [redacted].");
+      expect(redactText("the PIN is 4071.")).not.toContain("4071");
+    } finally {
+      replaceSecretValueGroup("test-pin", []);
+    }
+  });
+
+  it("masks a saved number of 8 digits in JSON and keeps the other data", () => {
+    replaceSecretValueGroup("test-json-number", [{ values: ["40718822"], allowShort: true }]);
+    const json = '{"count":40718822,"ids":[40718822,-40718822.5,7],"text":"a \\"40718822\\" b","name":"Ada"}';
+    const masked =
+      '{"count":"[redacted]","ids":["[redacted]","[redacted]",7],"text":"a \\"[redacted]\\" b","name":"Ada"}';
+    try {
+      expect(redactText(json)).toBe(masked);
+      expect(redactSecrets(`Result: ${json}`)).toBe(`Result: ${masked}`);
+      expect(redactText('{"count":40718822,"clientSecret":"hunter2hunter2"}')).toBe(
+        '{"count":"[redacted]","clientSecret":"[redacted]"}',
+      );
+      expect(redactText('{"count":40718822,"headers":{"X-Tenant":"tenant-secret"},}')).toBe("[redacted-unscanned]");
+    } finally {
+      replaceSecretValueGroup("test-json-number", []);
+    }
+  });
+
+  describe("a saved value of 4 to 7 digits", () => {
+    beforeEach(() => replaceSecretValueGroup("test-digits", [{ values: ["1299", "482913"], allowShort: true }]));
+    afterEach(() => replaceSecretValueGroup("test-digits", []));
+
+    it.each([
+      "It costs $1299 or 1,299 now.",
+      "Order 51299, invoice 482913, port 1299",
+      "The passcode was changed. It costs 1299.",
+      "A spinning 1299 rpm disk",
+      '{"total":1299,"ids":[482913,7],"date":"1299-12-28"}',
+    ])("stays in ordinary text and still fails a publish check: %s", (text) => {
+      expect(redactPostText(text)).toBe(text);
+      expect(redactText(text)).toBe(text);
+      expect(containsSecret(text)).toBe(true);
+    });
+
+    it.each([
+      "PIN: 1299",
+      "Your PIN is **1299**.",
+      "Your PIN is:\n\n```\n1299\n```",
+      "APP_PIN=1299",
+      "The password for the Mac is 482913",
+      "Use 1299 as the PIN",
+      "1299 is your passcode",
+      "| PIN | 1299 |",
+      "PINs: 1234, 1299",
+      "Twój PIN to 1299",
+      "Hasło: 482913",
+      "La contraseña es 482913",
+      "Mot de passe : 482913",
+      "Das Kennwort lautet 482913",
+      "Пароль: 482913",
+      "Ваш пин-код 1299",
+      "密码是482913",
+      "PIN码：1299",
+      "暗証番号は1299です",
+      "비밀번호는 482913",
+      "รหัสผ่าน 482913",
+      "كلمة المرور: 482913",
+      "הסיסמה: 482913",
+    ])("is masked next to a label: %s", (text) => {
+      for (const redacted of [redactPostText(text), redactText(text)]) {
+        expect(redacted).toContain("[redacted]");
+        expect(redacted).not.toMatch(/1299|482913/u);
+      }
+    });
+
+    it("does not split a longer saved value or a key that holds the number", () => {
+      replaceSecretValueGroup("test-longer", [{ values: ["Summer-1299", "blue 1299 sky"], allowShort: true }]);
+      try {
+        for (const redact of [redactPostText, redactText]) {
+          expect(redact("The passcode is Summer-1299")).toBe("The passcode is [redacted]");
+          expect(redact("The passcode is blue 1299 sky")).toBe("The passcode is [redacted]");
+          expect(redact("The api key is sk-abcd-1299-efghijkl")).toBe("The api key is [redacted]");
+        }
+        expect(redactPostText("The passcode is MySummer-1299")).toBe("The passcode is MySummer-[redacted]");
+      } finally {
+        replaceSecretValueGroup("test-longer", []);
+      }
+    });
+
+    it("is masked when the label is also a saved value", () => {
+      replaceSecretValueGroup("test-label", [{ values: ["passcode", "openbot"], allowShort: true }]);
+      try {
+        expect(redactPostText("The passcode is 1299")).toBe("The [redacted] is [redacted]");
+        expect(redactText("The passcode is 1299")).toBe("The [redacted] is [redacted]");
+      } finally {
+        replaceSecretValueGroup("test-label", []);
+      }
+    });
+
+    it("is masked under a label in structured data", () => {
+      expect(redactText('{"pin":1299,"total":1299}')).toBe('{"pin":"[redacted]","total":1299}');
+      expect(redactText('{"total":1299,"pin":1299}')).toBe('{"total":1299,"pin":"[redacted]"}');
+      expect(redactText('{"name":"APP_PIN","value":"1299"}')).toBe('{"name":"APP_PIN","value":"[redacted]"}');
+      expect(
+        toLogValue({ pin: 1299, pinCode: "482913", total: 1299, env: [{ name: "APP_PIN", value: "1299" }] }),
+      ).toEqual({
+        pin: "[redacted]",
+        pinCode: "[redacted]",
+        total: 1299,
+        env: [{ name: "APP_PIN", value: "[redacted]" }],
+      });
+    });
+
+    it("keeps an empty value and an object name under a label", () => {
+      const name = Object.create(null);
+      expect(toLogValue({ pin: "", entry: { name, value: "1299" } })).toEqual({
+        pin: "",
+        entry: { name: {}, value: "1299" },
+      });
+    });
+
+    it("does not count as another secret when a publish check names the cause", () => {
+      expect(containsSecretBesidesSavedValues("Your PIN is 1299")).toBe(false);
+    });
+  });
+
+  it("masks a one-time code without a label", () => {
+    registerSecretValue("730518", { allowShort: true, oneTimeCode: true });
+    expect(redactText("typed 730518")).toBe("typed [redacted]");
   });
 
   it("masks a saved multi-line key whole and each of its lines alone", () => {

@@ -41,6 +41,7 @@ const DRAFT = "r-e2e-draft-1";
 const HTML_DRAFT = "r-e2e-draft-html";
 const ACCESS_DRAFT = "r-e2e-draft-access";
 const LOST_ACCESS_DRAFT = "r-e2e-draft-lost-access";
+const OTHER_PROGRAM_DRAFT = "s:1234567890";
 const REFUSED_DRAFT = "r-e2e-draft-refused";
 const AUTO_DRAFT = "r-e2e-draft-auto";
 const SAME_DRAFT = "r-e2e-draft-same";
@@ -83,6 +84,7 @@ const plainDraft = (messageId: string) => ({
 const drafts = new Map<string, { messageId: string; payload: unknown; refuse?: boolean }>([
   [ACCESS_DRAFT, plainDraft("m-access")],
   [LOST_ACCESS_DRAFT, plainDraft("m-lost-access")],
+  [OTHER_PROGRAM_DRAFT, plainDraft("m-other-program")],
   [
     DRAFT,
     {
@@ -434,7 +436,7 @@ function press(requestId: number, spec: UiBlockSpec, actionId: string, responder
   );
 }
 
-async function checkAgentAccess(): Promise<{ refused: string; afterAccessEnded: string }> {
+async function checkAgentTool(): Promise<{ refused: string; afterAccessEnded: string; otherProgramDraft: string }> {
   const root = await mkdtemp(join(tmpdir(), "openbot-gmail-access-"));
   const home = join(root, "home");
   const codex = join(root, "codex");
@@ -538,7 +540,24 @@ async function checkAgentAccess(): Promise<{ refused: string; afterAccessEnded: 
     await pressSend(requestId, LOST_ACCESS_DRAFT);
     assert.equal((await waiting).success, true);
     assert.equal(sent.at(-1)?.id, LOST_ACCESS_DRAFT);
-    return { refused: refused.text, afterAccessEnded };
+
+    cards.length = 0;
+    const otherProgram = send(writer, OTHER_PROGRAM_DRAFT);
+    const card = await Promise.race([shownCard(writer), otherProgram]);
+    assert.ok("requestId" in card, "text" in card ? card.text : "");
+    await pressSend(card.requestId, OTHER_PROGRAM_DRAFT);
+    const otherProgramSent = await otherProgram;
+    assert.equal(otherProgramSent.success, true, otherProgramSent.text);
+    assert.deepEqual(sent.at(-1), { id: OTHER_PROGRAM_DRAFT, token: live.second });
+
+    const asked = requests.length;
+    for (const draftId of ["", ".", "..", "\ud800", "r".repeat(513)]) {
+      const invalid = await send(writer, draftId);
+      assert.equal(invalid.success, false, invalid.text);
+      assert.match(invalid.text, /Correct the arguments and retry/u);
+    }
+    assert.deepEqual(requests.slice(asked), [], "Gmail was asked for an invalid draft id");
+    return { refused: refused.text, afterAccessEnded, otherProgramDraft: otherProgramSent.text };
   } finally {
     await runCauseEffect(agents.stop()).catch(() => undefined);
     database.close();
@@ -881,7 +900,10 @@ try {
     assert.equal(agentAnswer(client.answers.get(card.id)).note, undefined);
   });
 
-  await step("only an agent with access to the Gmail account can show and send its draft", checkAgentAccess);
+  await step(
+    "only an agent with access to the Gmail account can show and send its draft, also one that another mail program saved",
+    checkAgentTool,
+  );
 
   await step("no token is in an agent answer, an event or a stored message", () => {
     const seen = JSON.stringify({ answers: [...client.answers.values()], events, messages: snapshot.messages });

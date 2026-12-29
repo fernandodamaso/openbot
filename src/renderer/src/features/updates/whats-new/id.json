@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.97.0 untuk menggunakan fitur dan perbaikan server baru.",
+      "Jika Anda menggandakan agen “Tanya dulu” sebelum versi ini, atur salinannya ke “Tanya dulu” di pengaturannya pada bagian Izin. Obrolan dan file Anda yang sudah ada tidak terpengaruh."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Gunakan lebih dari satu akun OpenBot di aplikasi desktop. Buka menu server di kiri bawah untuk beralih akun atau menambahkan akun.",
+          "Tulis ke server yang Anda ikuti saat sedang offline. OpenBot menyimpan pesan Anda dan mengirimkannya secara berurutan saat server kembali terhubung.",
+          "Lihat setiap pertanyaan dan persetujuan yang menunggu di satu tempat. Pilih “Perlu perhatian Anda” di bilah sisi untuk menjawab dari daftar atau membuka obrolan.",
+          "Hubungkan kotak surat Outlook.com, Hotmail, Live, dan Microsoft 365 di Email. Masukkan alamat Anda, pilih Hubungkan, lalu masuk di halaman Microsoft.",
+          "Atur kartu Dasbor ke dalam tab dan tambahkan tombol tindakan ke kartu. Seret kartu ke tab, cari di semua tab, atau minta agen menambahkan tombol.",
+          "Buat survei dan game multipemain di App Studio. Kumpulkan jawaban survei sebagai spreadsheet, undang teman dengan kode ruang, atau tunjuk bagian mana pun dari aplikasi untuk mengubahnya.",
+          "Agen dapat mendelegasikan tugas ke penyedia dan model lain yang terhubung. Progres langsung dan logo penyedia tampil tepat di dalam obrolan.",
+          "Seret Dynamic Island ke titik mana pun di setiap layar. Di MacBook dengan notch, seret keluar agar mengambang atau kembali ke dekat bagian tengah atas agar menempel.",
+          "Agen kini menerima teks dari pesan suara WhatsApp menggunakan model ucapan yang terpasang. Anda dapat berbicara dengan agen di WhatsApp alih-alih mengetik."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Aplikasi desktop kini memasang pembaruan secara otomatis saat Anda tidak menggunakannya dan perangkat terhubung ke daya. Aplikasi menunggu hingga tidak ada pekerjaan yang terbuka, dan Anda dapat menonaktifkannya di Pengaturan > Pembaruan.",
+          "Lampirkan hingga 50 file ke satu pesan. Sebelumnya, batasnya adalah 10.",
+          "OpenBot mulai lebih cepat, memuat gambar obrolan dan gambar mini Pustaka lebih cepat, serta memakai lebih sedikit CPU dan memori selama sesi yang panjang.",
+          "Kendali Komputer kini meminta Anda mengaktifkan sendiri debugging jarak jauh Chrome di chrome://inspect/#remote-debugging agar agen dapat menggunakan Chrome yang sudah masuk ke akun Anda."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Menggandakan agen “Tanya dulu” kini tetap mempertahankan “Tanya dulu” pada salinannya. Sebelumnya, salinan dimulai dengan “Akses penuh”.",
+          "Pesan yang dikirim saat agen bekerja kini tetap berada di urutan yang benar di bagian bawah obrolan, bukan tampil di atas laporan rutinitas sebelumnya.",
+          "Pesan tidak lagi hilang saat penyedia menolak proses masuk atau mencapai batas model gratis. Pesan menunggu di antrean hingga Anda masuk atau memilih model lain.",
+          "Rutinitas yang berulang kali gagal kini melambat dan dijeda dengan satu pemberitahuan yang jelas serta tombol untuk memperbaiki penyebabnya.",
+          "Teks biasa tidak lagi tampil disensor saat kata sandi atau kunci API yang tersimpan panjangnya 1 hingga 3 karakter."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.9 untuk menggunakan perbaikan server."],

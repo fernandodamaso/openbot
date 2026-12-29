@@ -1,4 +1,5 @@
 import { primaryCreditServer } from "@openbot/contracts/credits";
+import { APP_LANGUAGE_OPTIONS } from "@openbot/i18n/languages";
 import { router, useFocusEffect } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCallback } from "react";
@@ -10,12 +11,9 @@ import { useFollowUpServers } from "@/features/servers/model/use-follow-ups";
 import { CreditStar } from "@/features/settings/components/credit-star";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { useAppLanguage } from "@/features/settings/model/app-language";
 import { useBillingState } from "@/features/settings/model/billing";
 import { serverCreditHint, useCreditsState } from "@/features/settings/model/credits";
-import { assistant } from "@/features/shortcuts/assistant-native";
-import { shortcutsSupported } from "@/features/shortcuts/shortcuts-native";
-import { useSavedCustomWidgets } from "@/features/widgets/model/custom-widget-cache";
-import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useRefreshedMobileFeature } from "@/shared/lib/mobile-features";
 import { useText } from "@/shared/lib/text";
@@ -26,18 +24,13 @@ import {
   Hand,
   Info,
   Languages,
-  Layers,
   LayoutGrid,
-  Lock,
   MessageCircleQuestionMark,
   MessagesSquare,
   Mic,
   Palette,
   Shield,
   Sparkles,
-  SquareMenu,
-  Vibrate,
-  WandSparkles,
   Zap,
 } from "@/shared/ui/icons";
 
@@ -64,10 +57,11 @@ export function SettingsScreen() {
   const { refetch: refetchCredits, dataUpdatedAt: creditsUpdatedAt } = credits;
   const signedIn = session !== null;
   const lowPower = useLowPowerMode((state) => (state.active ? "on" : state.auto ? "auto" : "off"));
-  const widgetsSupported = useMobileWorkspaceSelector((workspace) =>
-    workspace.servers.some((server) => workspace.canUseCustomWidgets(server.id)),
-  );
-  const widgetsSaved = useSavedCustomWidgets((state) => Object.keys(state.servers).length > 0);
+  const language = useAppLanguage((state) => state.value);
+  const languageName =
+    language === "system"
+      ? t("mobile.settings.language.system")
+      : APP_LANGUAGE_OPTIONS.find((option) => option.id === language)?.label;
   useFocusEffect(
     useCallback(() => {
       if (signedIn && Date.now() - creditsUpdatedAt > CREDITS_FRESH_MS) void refetchCredits({ cancelRefetch: false });
@@ -91,12 +85,12 @@ export function SettingsScreen() {
         </SettingsRow>
       </SettingsSection>
       {showsBilling || session ? (
-        <SettingsSection title={t("mobile.settings.home.account")}>
+        <SettingsSection>
           {showsBilling ? (
             <SettingsRow
               leading={<RowIcon icon={CreditCard} />}
               onPress={() => router.push("/settings/billing")}
-              supportingText={
+              value={
                 planCount === undefined
                   ? undefined
                   : planCount === 0
@@ -128,12 +122,31 @@ export function SettingsScreen() {
           ) : null}
         </SettingsSection>
       ) : null}
-      <SettingsSection title={t("mobile.settings.home.preferences")}>
+      <SettingsSection>
         <SettingsRow leading={<RowIcon icon={Palette} />} onPress={() => router.push("/settings/appearance")}>
           <Typography.Paragraph>{t("mobile.settings.appearance.title")}</Typography.Paragraph>
         </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={WandSparkles} />} onPress={() => router.push("/settings/animations")}>
-          <Typography.Paragraph>{t("mobile.settings.animations.title")}</Typography.Paragraph>
+        <SettingsRow leading={<RowIcon icon={MessagesSquare} />} onPress={() => router.push("/settings/conversations")}>
+          <Typography.Paragraph>{t("mobile.settings.conversations.title")}</Typography.Paragraph>
+        </SettingsRow>
+        <SettingsRow leading={<RowIcon icon={Bell} />} onPress={() => router.push("/settings/notifications")}>
+          <Typography.Paragraph>{t("mobile.settings.notifications.title")}</Typography.Paragraph>
+        </SettingsRow>
+        <SettingsRow leading={<RowIcon icon={Mic} />} onPress={() => router.push("/settings/voice")}>
+          <Typography.Paragraph>{t("mobile.settings.voice.title")}</Typography.Paragraph>
+        </SettingsRow>
+        {followUps ? (
+          <SettingsRow leading={<RowIcon icon={Sparkles} />} onPress={() => router.push("/settings/proactivity")}>
+            <Typography.Paragraph>{t("followUps.title")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : null}
+      </SettingsSection>
+      <SettingsSection>
+        <SettingsRow leading={<RowIcon icon={Hand} />} onPress={() => router.push("/settings/gestures")}>
+          <Typography.Paragraph>{t("mobile.settings.gestures.title")}</Typography.Paragraph>
+        </SettingsRow>
+        <SettingsRow leading={<RowIcon icon={LayoutGrid} />} onPress={() => router.push("/settings/widgets-shortcuts")}>
+          <Typography.Paragraph>{t("mobile.settings.widgetsShortcuts.title")}</Typography.Paragraph>
         </SettingsRow>
         {lowPowerSupported ? (
           <SettingsRow
@@ -144,64 +157,21 @@ export function SettingsScreen() {
             <Typography.Paragraph>{t("mobile.settings.lowPower.title")}</Typography.Paragraph>
           </SettingsRow>
         ) : null}
-        <SettingsRow leading={<RowIcon icon={Hand} />} onPress={() => router.push("/settings/gestures")}>
-          <Typography.Paragraph>{t("mobile.settings.gestures.title")}</Typography.Paragraph>
-        </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={Vibrate} />} onPress={() => router.push("/settings/haptics")}>
-          <Typography.Paragraph>{t("mobile.settings.feedback.haptics")}</Typography.Paragraph>
-        </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={Languages} />} onPress={() => router.push("/settings/language")}>
+        <SettingsRow
+          leading={<RowIcon icon={Languages} />}
+          onPress={() => router.push("/settings/language")}
+          value={languageName}
+        >
           <Typography.Paragraph>{t("mobile.settings.language.title")}</Typography.Paragraph>
         </SettingsRow>
-      </SettingsSection>
-      <SettingsSection>
-        <SettingsRow leading={<RowIcon icon={MessagesSquare} />} onPress={() => router.push("/settings/conversations")}>
-          <Typography.Paragraph>{t("mobile.settings.conversations.title")}</Typography.Paragraph>
-        </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={Mic} />} onPress={() => router.push("/settings/voice")}>
-          <Typography.Paragraph>{t("mobile.settings.voice.title")}</Typography.Paragraph>
-        </SettingsRow>
-        {followUps ? (
-          <SettingsRow leading={<RowIcon icon={Sparkles} />} onPress={() => router.push("/settings/proactivity")}>
-            <Typography.Paragraph>{t("followUps.title")}</Typography.Paragraph>
-          </SettingsRow>
-        ) : null}
-        <SettingsRow leading={<RowIcon icon={Bell} />} onPress={() => router.push("/settings/notifications")}>
-          <Typography.Paragraph>{t("mobile.settings.notifications.title")}</Typography.Paragraph>
-        </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={SquareMenu} />} onPress={() => router.push("/settings/quick-actions")}>
-          <Typography.Paragraph>{t("mobile.settings.quickActions.title")}</Typography.Paragraph>
-        </SettingsRow>
-        {shortcutsSupported || assistant ? (
-          <SettingsRow
-            leading={<RowIcon icon={assistant ? Sparkles : Layers} />}
-            onPress={() => router.push("/settings/shortcuts")}
-            supportingText={shortcutsSupported ? t("mobile.settings.shortcuts.setup") : undefined}
-          >
-            <Typography.Paragraph>
-              {assistant ? t("mobile.settings.assistant.title") : t("mobile.settings.shortcuts.title")}
-            </Typography.Paragraph>
-          </SettingsRow>
-        ) : null}
-        {widgetsSupported || widgetsSaved ? (
-          <SettingsRow leading={<RowIcon icon={LayoutGrid} />} onPress={() => router.push("/settings/widgets")}>
-            <Typography.Paragraph>{t("mobile.widget.custom.settings.title")}</Typography.Paragraph>
-          </SettingsRow>
-        ) : null}
       </SettingsSection>
       <SettingsSection>
         <SettingsRow leading={<RowIcon icon={Shield} />} onPress={() => router.push("/settings/privacy")}>
           <Typography.Paragraph>{t("mobile.settings.privacy.title")}</Typography.Paragraph>
         </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={Lock} />} onPress={() => router.push("/settings/app-lock")}>
-          <Typography.Paragraph>{t("mobile.appLock.title")}</Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection>
         <SettingsRow
           leading={<RowIcon icon={MessageCircleQuestionMark} />}
           onPress={() => router.push("/settings/support")}
-          supportingText={t("mobile.settings.home.supportHint")}
         >
           <Typography.Paragraph>{t("mobile.settings.home.support")}</Typography.Paragraph>
         </SettingsRow>

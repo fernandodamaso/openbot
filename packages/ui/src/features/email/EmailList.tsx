@@ -1,4 +1,5 @@
 import type { EmailFolder } from "@openbot/contracts/ipc";
+import { EMAIL_SORTS } from "@openbot/team-client/email-tag-order";
 import {
   AppWindow,
   Archive,
@@ -35,9 +36,10 @@ import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { MenuMark } from "../../components/MenuMark";
 import { AliasDialog } from "./EmailAliases";
+import { EmailSignInNotice } from "./EmailMicrosoftSignIn";
 import { FolderMark, RowTags, SenderMark, TagMark, useEmailTime } from "./EmailParts";
 import { RenameDialog } from "./EmailRename";
-import { EMAIL_FILTER_NAMES, EMAIL_FILTERS, type EmailListItem, senderName } from "./email-model";
+import { EMAIL_FILTER_NAMES, EMAIL_FILTERS, EMAIL_SORT_NAMES, type EmailListItem, senderName } from "./email-model";
 import type { EmailViewState } from "./email-state";
 
 const PREFETCH_DELAY_MS = 150;
@@ -53,6 +55,7 @@ export function SearchField(props: { view: EmailViewState }) {
       <Search aria-hidden="true" />
       <Input
         ref={field}
+        role="searchbox"
         aria-label={t("email.search.label")}
         placeholder={t("email.search.label")}
         value={props.view.data.query}
@@ -125,9 +128,77 @@ function SenderMenu(props: { view: EmailViewState }) {
   );
 }
 
+function TagFilterMenu(props: { view: EmailViewState }) {
+  const { t } = useText();
+  return (
+    <DropdownMenu.Sub gutter={4}>
+      <DropdownMenu.SubTrigger>
+        <Tag class="size-4" aria-hidden="true" />
+        <span>{t("email.place.tag")}</span>
+        <Show when={props.view.tagFilter()}>
+          {(tag) => <span class="ui-menu-trailing email-filter-from">{tag().name}</span>}
+        </Show>
+        <ChevronRight class="email-sub-chevron size-4" aria-hidden="true" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent class="ui-action-menu email-sender-menu" aria-label={t("email.place.tag")}>
+          <DropdownMenu.RadioGroup
+            value={props.view.data.tag ?? ""}
+            onChange={(value: string) => props.view.model.setTagFilter(value === "" ? null : value)}
+          >
+            <DropdownMenu.RadioItem value="" closeOnSelect>
+              <MenuMark on={props.view.data.tag === null} />
+              <span>{t("email.filter.anyTag")}</span>
+            </DropdownMenu.RadioItem>
+            <For each={props.view.tags()}>
+              {(tag) => (
+                <DropdownMenu.RadioItem value={tag.id} textValue={tag.name} closeOnSelect>
+                  <MenuMark on={props.view.data.tag === tag.id} />
+                  <TagMark hue={tag.hue} />
+                  <span class="email-sender-label">{tag.name}</span>
+                </DropdownMenu.RadioItem>
+              )}
+            </For>
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  );
+}
+
+function SortChoices(props: { view: EmailViewState }) {
+  const { t } = useText();
+  return (
+    <>
+      <DropdownMenu.Separator />
+      <div class="ui-menu-label" aria-hidden="true">
+        {t("email.sort.label")}
+      </div>
+      <DropdownMenu.RadioGroup
+        aria-label={t("email.sort.label")}
+        value={props.view.data.sort}
+        onChange={(value: string) => {
+          const sort = EMAIL_SORTS.find((candidate) => candidate === value);
+          if (sort) props.view.model.setSort(sort);
+        }}
+      >
+        <For each={EMAIL_SORTS}>
+          {(sort) => (
+            <DropdownMenu.RadioItem value={sort} closeOnSelect={false}>
+              <MenuMark on={props.view.data.sort === sort} />
+              <span>{t(EMAIL_SORT_NAMES[sort])}</span>
+            </DropdownMenu.RadioItem>
+          )}
+        </For>
+      </DropdownMenu.RadioGroup>
+    </>
+  );
+}
+
 export function ListFilterMenu(props: { view: EmailViewState }) {
   const { t } = useText();
-  const active = () => props.view.state.filter !== "all" || props.view.state.sender !== null;
+  const active = () => props.view.isFiltered();
+  const hasTags = () => props.view.tags().length > 0;
   return (
     <DropdownMenu.Root placement="bottom-end" gutter={4}>
       <DropdownMenu.Trigger
@@ -161,6 +232,12 @@ export function ListFilterMenu(props: { view: EmailViewState }) {
           </DropdownMenu.RadioGroup>
           <DropdownMenu.Separator />
           <SenderMenu view={props.view} />
+          <Show when={props.view.canFilterTags()}>
+            <TagFilterMenu view={props.view} />
+          </Show>
+          <Show when={hasTags()}>
+            <SortChoices view={props.view} />
+          </Show>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -270,7 +347,7 @@ export function SenderStrip(props: { view: EmailViewState }) {
     return filter === "all" ? null : t(EMAIL_FILTER_NAMES[filter]);
   };
   return (
-    <Show when={folder() !== undefined || looseSender() !== null || filterName() !== null}>
+    <Show when={folder() !== undefined || looseSender() !== null || filterName() !== null || props.view.tagFilter()}>
       <div class="email-senders">
         <Show when={filterName()}>
           {(name) => (
@@ -281,6 +358,21 @@ export function SenderStrip(props: { view: EmailViewState }) {
                 size="icon-xs"
                 variant="ghost"
                 onClick={() => props.view.setFilter("all")}
+              >
+                <X aria-hidden="true" />
+              </IconButton>
+            </span>
+          )}
+        </Show>
+        <Show when={props.view.tagFilter()}>
+          {(tag) => (
+            <span class="email-sender-chip" data-filter="">
+              <span class="email-sender-chip-name">{tag().name}</span>
+              <IconButton
+                label={t("email.filter.remove", { name: tag().name })}
+                size="icon-xs"
+                variant="ghost"
+                onClick={() => props.view.model.setTagFilter(null)}
               >
                 <X aria-hidden="true" />
               </IconButton>
@@ -581,8 +673,7 @@ function UnsearchableNotice(props: { view: EmailViewState }) {
 
 function EmptyList(props: { view: EmailViewState }) {
   const { t } = useText();
-  const filtered = () =>
-    props.view.data.query !== "" || props.view.state.filter !== "all" || props.view.state.sender !== null;
+  const filtered = () => props.view.data.query !== "" || props.view.isFiltered();
   const unsearchable = () => unsearchableText(props.view);
   return (
     <div class="email-empty-list">
@@ -593,15 +684,7 @@ function EmptyList(props: { view: EmailViewState }) {
         </Show>
       </p>
       <Show when={filtered()}>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            props.view.setSearching(false);
-            props.view.setFilter("all");
-            props.view.setSender(null);
-          }}
-        >
+        <Button variant="ghost" size="sm" onClick={() => props.view.clearFilters()}>
           {t("email.list.clear")}
         </Button>
       </Show>
@@ -632,6 +715,7 @@ export function ThreadList(props: { view: EmailViewState }) {
   const view = props.view;
   return (
     <div class="email-list-scroll">
+      <EmailSignInNotice view={view} />
       <Show
         when={view.visible().length > 0}
         fallback={

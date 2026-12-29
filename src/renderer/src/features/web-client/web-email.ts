@@ -7,6 +7,7 @@ import {
   type EmailInlinePicture,
   emailInlinePictureType,
   isEmailPdf,
+  type McpSignInRelayPage,
   type TeamRealtimeEvent,
 } from "@openbot/contracts/ipc";
 import {
@@ -28,6 +29,7 @@ import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
 import { type EmailHost, fileData } from "../email/email-port";
 import { createWebFileSaver } from "./web-file-download";
+import { webMcpRelay } from "./web-mcp-relay";
 import { decodeWebFile, type WebFile } from "./web-runtime";
 
 function inlinePictureOf(file: WebFile): EmailInlinePicture {
@@ -52,12 +54,32 @@ export function webEmailHost(options: WebEmailHostOptions): EmailHost {
   const post = <T>(path: string, decode: (value: unknown) => T, body: unknown): Promise<T> =>
     options.request()("POST", path, decode, decodeTeamProtocolV2Json(body));
   const save = createWebFileSaver();
+  const signInPages = new Map<string, (page: McpSignInRelayPage | null) => void>();
+  const signInRelay = webMcpRelay((key, page) => signInPages.get(key)?.(page));
   const attachment = (input: EmailAttachmentInput) =>
     options.download()("POST", EMAIL_ROUTES.attachment, decodeWebFile, decodeTeamProtocolV2Json(input));
   return {
     ...emailHostCalls((...args) => options.request()(...args)),
     saveSignatureCard: (input) => post(EMAIL_SIGNATURE_CARD_ROUTES.saveCard, decodeRemoteEmailSignatureResult, input),
     messageLink: (input) => post(EMAIL_LINK_ROUTES.messageLink, decodeRemoteEmailMessageLinkResult, input),
+    async signIn(address, onRelay) {
+      const key = `email\n${address}`;
+      const show = (page: McpSignInRelayPage | null) =>
+        onRelay({
+          page,
+          open: () => signInRelay.open(key),
+          paste: (callback) => signInRelay.paste(key, callback),
+          cancel: () => signInRelay.cancel(key),
+        });
+      signInPages.set(key, show);
+      show(null);
+      try {
+        const { error } = await signInRelay.signInEmail(options.request(), key, address);
+        if (error) throw new Error(error);
+      } finally {
+        if (signInPages.get(key) === show) signInPages.delete(key);
+      }
+    },
     async saveAttachment(input) {
       save(await attachment(input));
       return true;

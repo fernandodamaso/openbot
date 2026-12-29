@@ -74,6 +74,7 @@ export interface CopyInstanceAgentsInput {
   fromServerId: string;
   agentIds: string[];
   includeFiles?: boolean;
+  includeHistory?: boolean;
 }
 
 export const INSTANCE_TRANSFER_COPY_STEPS = ["preparing", "downloading", "uploading", "installing"] as const;
@@ -146,11 +147,13 @@ export function parseCopyInstanceAgentsInput(value: unknown): CopyInstanceAgents
   if (!isIdentifier(input.fromServerId)) invalid("source server");
   if (!isUniqueList(input.agentIds, INPUT_LIMITS.hostAgents, isIdentifier) || input.agentIds.length === 0)
     invalid("agent selection");
-  if (input.includeFiles !== undefined && !isBoolean(input.includeFiles)) invalid("copy request");
+  for (const key of ["includeFiles", "includeHistory"] as const)
+    if (input[key] !== undefined && !isBoolean(input[key])) invalid("copy request");
   return {
     fromServerId: input.fromServerId,
     agentIds: input.agentIds,
     ...(input.includeFiles === false ? { includeFiles: false } : {}),
+    ...(input.includeHistory ? { includeHistory: true } : {}),
   };
 }
 

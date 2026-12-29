@@ -1,7 +1,18 @@
 import { AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_BRANCHES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
+import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
+import { BROWSER_APP_LINKS_ROUTES } from "@openbot/contracts/team-protocol/browser-app-links-v1";
+import { BROWSER_HTTP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
+import { BROWSER_PERMISSIONS_ROUTES } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
+import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { MEMBER_ACCOUNT_USAGE_ROUTES } from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { PUSH_NOTIFICATION_VOICE_CALL_ROUTES } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
+import { ROUTINE_FAILURE_HOLDS_ROUTES } from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
@@ -31,6 +42,19 @@ const READ_ONLY_POSTS: ReadonlySet<string> = new Set([
   CRM_ROUTES.payments,
   CRM_ROUTES.activity,
   CRM_ROUTES.settings,
+  ROUTINE_FAILURE_HOLDS_ROUTES.list,
+  AGENT_TASKS_ROUTES.list,
+  AGENT_TASKS_ROUTES.read,
+  AGENT_THREAD_BRANCHES_ROUTES.list,
+  AGENT_THREAD_READS_ROUTES.list,
+  BROWSER_APP_LINKS_ROUTES.state,
+  BROWSER_HTTP_SIGN_IN_ROUTES.state,
+  BROWSER_PERMISSIONS_ROUTES.state,
+  FOCUS_USE_ROUTES.ping,
+  MEMBER_ACCOUNT_USAGE_ROUTES.list,
+  PROVIDER_ACCOUNTS_ROUTES.list,
+  PROVIDER_ACCOUNTS_ROUTES.usage,
+  PUSH_NOTIFICATION_VOICE_CALL_ROUTES.set,
 ]);
 
 const WORKSPACE_WRITE_PREFIXES = [

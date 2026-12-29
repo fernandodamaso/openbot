@@ -37,6 +37,10 @@ export const messages = {
     "{provider}가 이 채팅에서 OpenBot 도구를 불러오지 않아, 여기서는 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 새 채팅을 시작하면 다시 불러옵니다.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider}가 OpenBot 도구를 받지 않아서 이 에이전트는 도구 없이 작동합니다. 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부하거나 MCP 서버를 사용할 수 없습니다.",
+  "error.provider.acpToolsUnreached":
+    "{provider}가 OpenBot 도구에 연결하지 않아 이 에이전트는 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 에이전트가 HTTP로 MCP 서버를 사용할 수 있는지 확인한 다음 새 채팅을 시작하세요.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider}가 WSL에서 실행되어 OpenBot 도구에 연결할 수 없으므로 이 에이전트는 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. WSL Settings를 열고 Networking mode를 Mirrored로 설정한 뒤 컴퓨터를 다시 시작하고 새 채팅을 시작하세요.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider}가 MCP 서버 {name}을(를) 시작하지 못해 응답이 중단되었습니다. 이 서버는 OpenBot이 아니라 사용자의 {provider} 설정에 있습니다. 그곳에서 서버를 제거하거나 고친 다음 새 채팅을 시작하세요.",
   "error.provider.endpointsReadOnly":
@@ -237,6 +241,8 @@ export const messages = {
     "{provider}이(가) {seconds}초 안에 시작을 마치지 못했어요. 컴퓨터가 바쁜 것 같아요.",
   "error.provider.acpModelsTimedOut":
     "{provider}이(가) {seconds}초 안에 모델 목록을 가져오지 못했어요. 컴퓨터가 바쁜 것 같아요.",
+  "error.provider.acpChatUnsupported":
+    "{provider}에서 채팅을 시작할 수 없어요. 이 버전의 {provider}은(는) OpenBot에서 채팅을 지원하지 않아요. 제공자를 열고 {provider}을(를) 선택해 제거하세요. 제작자가 새 버전을 출시하면 다시 설치할 수 있어요.",
   "error.provider.startStopped":
     "{provider}이(가) 연속으로 여러 번 시작되지 않아 OpenBot이 시도를 멈췄어요. 제공자를 새로 고쳐 다시 시도해 주세요.",
   "error.provider.startPaused":
@@ -285,6 +291,8 @@ export const messages = {
     '모델 제공자 "{provider}"이(가) 요청을 거부했어요. OpenCode에 이 제공자의 키가 있으므로 네트워크가 원인일 수 있어요. 일부 제공자는 VPN, 프록시 또는 일부 국가를 차단해요. VPN을 끄거나 다른 네트워크를 사용한 다음 다시 시도해 주세요. 오류가 계속되면 키가 올바르지 않을 수 있어요. 터미널에서 `opencode auth login`을 실행하고 키를 다시 입력하세요.',
   "error.provider.opencodeProviderKeyRefused":
     '모델 제공자 "{provider}"이(가) OpenCode에 저장된 API 키를 거부했어요. 터미널에서 `opencode auth login`을 실행하고 이 제공자의 올바른 키를 입력하세요. 그런 다음 다시 시도해 주세요.',
+  "error.provider.opencodeProviderRefusedReason":
+    '모델 제공자 "{provider}"이(가) 요청을 거부했어요. 제공자 쪽에서 요금제, 잔액, API 키를 확인하거나 다른 모델을 선택해 주세요. 이유:\n{detail}',
   "error.provider.opencodeFreeModelRefused":
     "OpenCode가 이 무료 모델을 거부했어요. 일부 무료 모델은 국가에 따라 사용할 수 없어요. 무료 라벨이 있는 다른 모델을 선택하거나, OpenCode 설정에 OpenCode Go 키를 붙여넣고 OpenCode Go 모델을 선택하세요.",
   "error.provider.customEndpointKeyRefused":
@@ -297,6 +305,8 @@ export const messages = {
     '엔드포인트 "{provider}"에는 API 키가 필요해요. 서버 설정 → 제공자에서 키를 추가한 다음 다시 시도해 주세요.',
   "error.provider.customEndpointEffortRefused":
     '엔드포인트 "{provider}"가 이 모델의 추론 강도를 거부했어요. 서버 설정 → 제공자에서 "{provider}"를 편집해 주세요. 추론 강도에서 이 모델이 받는 강도만 남기거나, 추론 안 함을 선택해 주세요. 그런 다음 다시 시도해 주세요.',
+  "error.provider.customEndpointThinkingLimit":
+    '이 모델이 생각하려면 {tokens}토큰을 넘는 출력 한도가 필요합니다. 서버 설정 → 제공자에서 "{provider}"를 편집해 이 모델의 컨텍스트 창과 더 큰 최대 출력을 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.',
   "error.provider.customEndpointEffortNeeded":
     '이 모델에는 다음 추론 강도 중 하나가 필요해요: {levels}. 서버 설정 → 제공자에서 "{provider}"를 편집해 주세요. 추론 강도에서 이 강도만 선택해 주세요. 그런 다음 다시 시도해 주세요.',
   "error.provider.customEndpointNotFound":
@@ -350,6 +360,8 @@ export const messages = {
     "모델 제공자의 요금제는 분당 {limit}개 토큰만 받아요. 이 메시지에는 에이전트의 지침과 도구도 들어 있어서 {requested}개 토큰이 필요해요. 기다리거나 메시지를 줄여도 해결되지 않아요. 다른 모델을 선택하거나 제공자 계정에서 더 큰 요금제를 선택하세요.",
   "error.provider.opencodeFreeLimit":
     "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 워크스페이스에 OpenCode Go가 있어요. 계속하려면 OpenCode Go 모델이나 다른 제공자의 모델을 선택하세요.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용하며, 이 한도는 계정과 연결되어 있지 않아요. 약 {count}분 후에 초기화돼요. 지금 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
@@ -368,6 +380,8 @@ export const messages = {
     "모델의 응답이 중간에 끊겼거나 올바르지 않았어요. 메시지를 다시 보내거나 다른 모델을 선택하세요.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeThinkingLimit":
+    "이 모델이 생각하려면 {tokens}토큰을 넘는 출력 한도가 필요합니다. 더 낮은 강도나 다른 모델을 선택하거나, OpenCode 설정에서 이 모델의 출력 한도를 더 크게 설정하세요. 그런 다음 다시 시도하세요.",
   "error.provider.opencodeOutputLimitEndpoint":
     "모델의 응답이 출력 한도를 세 번 넘어서 턴이 중지되었습니다. 설정에서 사용자 지정 제공자를 열고 이 엔드포인트의 편집을 클릭한 다음 이 모델의 최대 출력을 더 크게 설정하세요. 또는 더 낮은 강도나 다른 모델을 선택하세요.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -416,6 +430,8 @@ export const messages = {
     "스마트 앱 컨트롤 같은 Windows 보안 설정 때문에 이 공급자를 시작할 수 없습니다. 다른 공급자를 사용하세요.",
   "error.provider.windowsBlockedStart":
     "OpenBot을 실행하는 컴퓨터의 Windows 또는 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 시작을 막았을 수 있습니다. 다시 시도하세요. 또 실패하면 다른 공급자를 사용하세요.",
+  "error.provider.processLimitStart":
+    "OpenBot을 실행하는 컴퓨터나 서버가 지금은 프로세스를 더 시작할 수 없어서 {provider}을(를) 시작하지 못했어요. 다른 에이전트가 끝날 때까지 기다린 다음 다시 시도하세요. 계속되면 OpenBot을 다시 시작하거나 해당 컴퓨터나 서버의 프로세스 한도를 늘리세요.",
   "error.provider.windowsBlockedUpdate":
     "Windows 또는 이 컴퓨터의 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 새 버전의 파일을 차단했습니다. OpenBot은 현재 버전을 계속 사용합니다.",
   "error.provider.opencodeDatabaseNewer":
@@ -493,6 +509,8 @@ export const messages = {
     "Gemini가 원인을 알리지 않고 이 요청을 거부했어요. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델을 선택하세요.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini가 이 채팅의 저장된 기록을 읽지 못했습니다. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했습니다. 메시지를 다시 보내세요.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini가 답하기 전에 중지됐어요. 새 Gemini 세션에서도 같았어요. 이 에이전트를 실행하는 컴퓨터에서 Gemini가 시작하는 프로그램이 원인일 수 있어요. 다른 모델이나 제공자를 선택한 다음 메시지를 다시 보내 주세요.",
   "error.provider.acpTurnStuck":
     "{provider}이(가) 이전 턴을 끝내지 않아 이 메시지를 받지 않았습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요.",
   "error.provider.antigravityLicenseRefused":
@@ -503,12 +521,12 @@ export const messages = {
     "Gemini가 오류로 중지됐어요. 메시지를 다시 보내 주세요. 다시 중지되면 다른 모델이나 제공자를 선택해 주세요.",
   "error.provider.antigravityConnectionLost":
     "Gemini가 에이전트와의 연결이 끊겨 중지됐어요. 계속하려면 메시지를 보내 주세요.",
-  "error.provider.grokServiceFailure":
-    "Grok 서비스가 혼잡하거나 오류가 있어요. 몇 분 후 다시 시도하거나 다른 모델을 선택해 주세요.",
   "error.provider.grokConnectionFailed":
     "Grok이 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 메시지를 다시 보내 주세요.",
   "error.provider.grokRefused":
     "Grok 모델이 이 요청을 거부했어요. 요청을 바꾸거나 이 에이전트에 다른 모델을 선택한 다음 다시 시도해 주세요.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider}이(가) 이전 엔진에서는 이 에이전트의 도구를 쓸 수 없어요. 이 사용자 지정 ACP 에이전트를 편집해 인수 끝에 "--agent-engine=v3"을(를) 추가한 다음 메시지를 다시 보내 주세요. Kiro CLI 2.36 이상이 필요해요.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Windows 호스트에서는 Gemini가 Google 페이지를 호스트에서 직접 엽니다. 호스트 컴퓨터에서 Gemini를 연결하세요.",
   "error.provider.cursorArchivePath": "Cursor 아카이브에 예상하지 못한 파일이 있어요.",
@@ -631,6 +649,14 @@ export const messages = {
     "저장된 기록의 한 단계가 완료되지 않아서 Codex가 이 채팅을 계속할 수 없었어요. 다음 메시지는 채팅 기록과 함께 새 Codex 세션으로 전달돼요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":
     "{provider}이(가) 원인을 알리지 않고 이 채팅의 요청을 거부했습니다. 이미지가 많은 긴 채팅에서 발생할 수 있습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 메인 채팅이나 새 사이드 스레드를 사용하세요.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.codexSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":
@@ -725,6 +751,8 @@ export const messages = {
     "Gemini가 저장된 API 키를 거부했어요. 설정에서 키를 교체하거나 제거한 후 다시 연결하세요.",
   "error.provider.geminiKeyRateLimited":
     "저장된 Gemini API 키가 속도 제한 또는 할당량에 도달해서 Gemini가 요청을 거부했어요. 이 키는 Google 요금제 대신 사용돼요. 몇 분 기다리거나 다른 모델을 선택한 후 다시 시도해 주세요. Google 요금제를 사용하려면 설정에서 키를 제거하세요.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "저장된 Gemini API 키에 남은 크레딧이 없어요. 이 키는 Google 요금제 대신 사용돼요. AI Studio에서 키에 크레딧을 추가하거나, Google 요금제를 사용하려면 설정에서 키를 제거하세요.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "저장된 Gemini API 키에는 이 모델의 할당량이 없어요. 이 키는 Google 요금제 대신 사용돼요. 다른 모델을 선택하거나, Google 요금제를 사용하려면 설정에서 키를 제거하세요.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -751,6 +779,8 @@ export const messages = {
     "저장된 API 키의 {provider} 계정에 잔액이 없어요. 계정에 크레딧을 추가한 후 다시 시도하세요.",
   "error.provider.keyProviderLowCredit":
     "저장된 API 키의 {provider} 계정에 이 모델의 응답에 필요한 크레딧이 부족해요. 계정에 크레딧을 추가하거나 다른 모델을 선택한 후 다시 시도하세요.",
+  "error.provider.modelServiceFailure":
+    "{provider} 서비스가 혼잡하거나 오류가 있어요. 몇 분 후 다시 시도하거나 다른 모델을 선택해 주세요.",
   "error.provider.modelServiceRefused":
     "모델 서비스가 요청을 거부했어요. 다른 모델을 선택하거나 서비스에서 이 모델에 대한 접근 권한을 확인하세요.",
   "error.provider.modelServiceRefusedReason":

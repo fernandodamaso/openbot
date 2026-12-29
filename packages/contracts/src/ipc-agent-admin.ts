@@ -18,6 +18,7 @@ import {
   isPlanStartAfterMs,
 } from "./ipc-agents";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isClaudeCompactWindowTokens } from "./ipc-claude-compact-window";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 import { AGENT_DEFAULTS_MAX_AGENTS } from "./team-protocol/agent-defaults-v1";
@@ -241,6 +242,47 @@ export function parseUpdateAgentPlanCardInput(value: unknown): UpdateAgentPlanCa
   if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.quickAcknowledgement))
     throw new Error("Invalid plan card setting.");
   return { agentId: value.agentId, quickAcknowledgement: value.quickAcknowledgement };
+}
+
+export interface AgentAutoContinueSettings {
+  autoContinue: boolean;
+}
+
+export interface UpdateAgentAutoContinueInput {
+  agentId: string;
+  autoContinue: boolean;
+}
+
+export function decodeAgentAutoContinueSettings(value: unknown): AgentAutoContinueSettings {
+  if (!isDynamicRecord(value) || !isBoolean(value.autoContinue)) throw new Error("Invalid auto continue setting.");
+  return { autoContinue: value.autoContinue };
+}
+
+export function parseUpdateAgentAutoContinueInput(value: unknown): UpdateAgentAutoContinueInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.autoContinue))
+    throw new Error("Invalid auto continue setting.");
+  return { agentId: value.agentId, autoContinue: value.autoContinue };
+}
+
+export interface AgentCompactionSizeSettings {
+  compactChatsAt: number | null;
+}
+
+export interface UpdateAgentCompactionSizeInput {
+  agentId: string;
+  compactChatsAt: number | null;
+}
+
+export function decodeAgentCompactionSizeSettings(value: unknown): AgentCompactionSizeSettings {
+  if (!isDynamicRecord(value) || !isClaudeCompactWindowTokens(value.compactChatsAt))
+    throw new Error("Invalid agent compaction size.");
+  return { compactChatsAt: value.compactChatsAt };
+}
+
+export function parseUpdateAgentCompactionSizeInput(value: unknown): UpdateAgentCompactionSizeInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isClaudeCompactWindowTokens(value.compactChatsAt))
+    throw new Error("Invalid agent compaction size.");
+  return { agentId: value.agentId, compactChatsAt: value.compactChatsAt };
 }
 
 export interface AgentEmailSendSettings {

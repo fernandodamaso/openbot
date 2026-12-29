@@ -111,6 +111,7 @@ export const messages = {
   "files.library.otherFiles": "ملفات أخرى",
   "files.library.searchIn": "البحث في {name}",
   "files.library.empty": "لا توجد ملفات هنا",
+  "files.library.leftOut": "بعض الملفات لا تظهر هنا. تعرض المكتبة حتى {limit} ملف.",
   "files.library.recent": "الأحدث",
   "files.library.unsorted": "خارج المجلدات",
   "files.library.favorites": "المفضلة",

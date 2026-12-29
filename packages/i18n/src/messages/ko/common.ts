@@ -11,6 +11,8 @@ export const messages = {
   "common.statusMessages.failed": "실패",
   "common.statusMessages.noAnswer": "텍스트 답변 없음",
   "common.statusMessages.hint": "기본 메시지를 사용하려면 입력란을 비워 두세요.",
+  "common.statusMessages.languageHint":
+    "OpenBot은 이 번호에서 자동으로 보내는 메시지(예: 새로운 사람에게 보내는 코드)에 이 언어를 사용해요.",
   "common.cancel": "취소",
   "common.save": "저장",
   "common.close": "닫기",

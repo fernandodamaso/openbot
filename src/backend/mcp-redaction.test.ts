@@ -2,13 +2,29 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { redactText, registerSecretValue } from "@openbot/logging";
+import { redactText, registerSecretValue, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
-import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import {
+  mcpModelTextValues,
+  mcpSecretValues,
+  modelTextMask,
+  redactMcpModelText,
+  redactMcpRecord,
+  redactMcpValues,
+} from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
+
+describe("redactMcpValues", () => {
+  it("masks both an embedded app value and a provider key in a failure message", () => {
+    const message = "Model unavailable at https://staging-tenant42.example with sk-ant-0123456789abcdef";
+    expect(redactMcpValues(message, ["tenant42"])).toBe(
+      "Model unavailable at https://staging-•••.example with [redacted]",
+    );
+  });
+});
 
 describe("redactMcpModelText", () => {
   it("masks a known key format and a value of the agent's apps", () => {
@@ -82,6 +98,44 @@ describe("redactMcpRecord", () => {
 
   it("masks a number that holds a known value", () => {
     expect(redactMcpRecord({ pin: 48291375, count: 3 }, ["48291375"])).toEqual({ pin: "•••", count: 3 });
+  });
+
+  it("masks negative numbers, floats, regex metacharacters, overlapping secrets, __proto__, and mutated arrays", () => {
+    const values = ["-123", "1.23", "tok+a.b*c?", "ab12", "ab12cd34"];
+    const withProto = JSON.parse('{"__proto__":"tok+a.b*c?","safe":"ok"}');
+    expect(
+      redactMcpRecord(
+        {
+          neg: -123,
+          smallNeg: -99,
+          smallPos: 999,
+          float: 1.23,
+          meta: "key=tok+a.b*c? end",
+          overlap: "ab12cd34 and ab12",
+        },
+        values,
+      ),
+    ).toEqual({
+      neg: "•••",
+      smallNeg: -99,
+      smallPos: 999,
+      float: "•••",
+      meta: "key=••• end",
+      overlap: "•••cd34 and •••",
+    });
+    const protoResult = redactMcpRecord(withProto, values);
+    expect(typeof protoResult === "object" && protoResult !== null && Object.hasOwn(protoResult, "__proto__")).toBe(
+      true,
+    );
+    expect(
+      typeof protoResult === "object" && protoResult !== null
+        ? Object.getOwnPropertyDescriptor(protoResult, "__proto__")?.value
+        : undefined,
+    ).toBe("•••");
+    values.push("later-secret-99");
+    expect(redactMcpRecord({ text: "later-secret-99 and tok+a.b*c?" }, values)).toEqual({
+      text: "••• and •••",
+    });
   });
 
   it("redacts a secret key before a known value changes its name", () => {
@@ -223,11 +277,13 @@ describe("mcpSecretValues", () => {
         setThreadId: () => {},
         linkChildSession: () => {},
         reached: () => false,
+        reachedNone: () => true,
         dropped: () => false,
         unlistedSince: () => false,
         listedWithin: () => false,
         calledSince: () => false,
         renew: () => [],
+        renewAll: () => [],
         trace: () => ({
           port: null,
           connections: 0,
@@ -335,5 +391,28 @@ describe("mcpModelTextValues", () => {
     expect(handoff.modelTextValues()).toEqual([]);
     handoff.recordSecret(value);
     expect(handoff.modelTextValues()).toEqual([value]);
+  });
+});
+
+describe("an app value that holds a saved number", () => {
+  const appValues = ["Summer-1299", "blue 1299 sky"];
+
+  beforeAll(() => replaceSecretValueGroup("mcp-number-test", [{ values: ["1299"], allowShort: true }]));
+  afterAll(() => replaceSecretValueGroup("mcp-number-test", []));
+
+  it.each(appValues)("is masked whole next to a label in the chat: %s", (value) => {
+    const text = `The passcode is ${value}`;
+    expect(redactMcpModelText(text, appValues)).toBe("The passcode is •••");
+    expect(modelTextMask(appValues).mask(text)).toBe("The passcode is •••");
+  });
+
+  it("is masked whole next to a label in a log or an export", () => {
+    const text = "The passcode is Summer-1299 now";
+    expect(redactText(text)).toBe("The passcode is [redacted] now");
+    expect(redactMcpRecord({ text }, appValues)).toEqual({ text: "The passcode is [redacted] now" });
+  });
+
+  it("keeps the address of a link whose path has the number next to a label", () => {
+    expect(redactText("https://example.com/pin/1299 opens")).toBe("https://example.com[redacted] opens");
   });
 });

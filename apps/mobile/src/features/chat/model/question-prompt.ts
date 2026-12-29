@@ -76,3 +76,9 @@ export function promptOptionText(
 ): string {
   return question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? sourceText(text) : text;
 }
+
+export function typedAnswer(question: AgentPromptQuestion, text: string, sourceText: (text: string) => string): string {
+  if (question.id !== MCP_ELICITATION_DECISION_QUESTION_ID) return text;
+  const typed = text.trim().toLowerCase();
+  return question.options?.find(({ label }) => sourceText(label).toLowerCase() === typed)?.label ?? text;
+}

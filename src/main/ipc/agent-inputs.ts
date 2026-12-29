@@ -1,5 +1,4 @@
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
@@ -35,6 +34,7 @@ import {
   isAgentAccess,
   isAgentBackupModelChoice,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isAgentModel,
   isAgentModelChoice,
   isAgentProvider,
@@ -624,7 +624,7 @@ export function parseSendMessage(value: unknown): SendMessageInput {
   const attachmentDraftIds = value.attachmentDraftIds ?? [];
   if (
     !Array.isArray(attachmentDraftIds) ||
-    attachmentDraftIds.length > INPUT_LIMITS.attachments ||
+    attachmentDraftIds.length > INPUT_LIMITS.messageAttachments ||
     !attachmentDraftIds.every((item) => isString(item) && item.length <= INPUT_LIMITS.identifier)
   ) {
     throw new Error("Invalid attachment drafts.");
@@ -906,6 +906,15 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isBoolean(value.memory)) throw new Error("Invalid memory value.");
     result.memory = value.memory;
   }
+  if (value.autoContinue !== undefined) {
+    if (!isBoolean(value.autoContinue)) throw new Error("Invalid auto continue value.");
+    result.autoContinue = value.autoContinue;
+  }
+  if (value.compactChatsAt !== undefined) {
+    if (value.compactChatsAt !== null && !isAgentCompactionSize(value.compactChatsAt))
+      throw new Error("Invalid agent compaction size.");
+    result.compactChatsAt = value.compactChatsAt;
+  }
   if (value.quickAcknowledgement !== undefined) {
     if (value.quickAcknowledgement !== null && !isBoolean(value.quickAcknowledgement))
       throw new Error("Invalid quick acknowledgement value.");
@@ -1001,8 +1010,8 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
   if (!isObject(value) || !Array.isArray(value.paths) || !Array.isArray(value.data)) {
     throw new Error("Invalid attachment import.");
   }
-  if (value.paths.length + value.data.length > INPUT_LIMITS.attachments) {
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  if (value.paths.length + value.data.length > INPUT_LIMITS.messageAttachments) {
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments }));
   }
   if (!value.paths.every((path) => isString(path) && path.length > 0 && path.length <= INPUT_LIMITS.path)) {
     throw new Error("Invalid attachment path.");
@@ -1034,8 +1043,8 @@ function decodeAttachmentItems(items: unknown[]): ImportAttachmentsInput["data"]
 
 export function parseAttachmentData(value: unknown): ImportAttachmentsInput["data"] {
   if (!Array.isArray(value)) throw new Error("Invalid attachment data.");
-  if (value.length > INPUT_LIMITS.attachments)
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  if (value.length > INPUT_LIMITS.messageAttachments)
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments }));
   return decodeAttachmentItems(value);
 }
 
@@ -1051,7 +1060,7 @@ export function parseDownloadAttachments(value: unknown): DownloadAttachmentsInp
     !isObject(value) ||
     !Array.isArray(value.attachments) ||
     value.attachments.length < 3 ||
-    value.attachments.length > INPUT_LIMITS.attachments
+    value.attachments.length > INPUT_LIMITS.messageAttachments
   ) {
     throw new Error("Invalid attachment list.");
   }
@@ -1268,8 +1277,8 @@ export function parseReorderQueue(value: unknown): ReorderQueueInput {
 
 const identifierLimits = {
   "agent IDs": AGENT_ACTIVE_QUEUES_LIMIT,
-  "attachment ids": INPUT_LIMITS.messageRecipients,
-  "attachment drafts": INPUT_LIMITS.messageRecipients,
+  "attachment ids": INPUT_LIMITS.messageAttachments,
+  "attachment drafts": INPUT_LIMITS.messageAttachments,
   "delivery ids": INPUT_LIMITS.queueReorder,
 };
 

@@ -1,10 +1,11 @@
-import { ConfirmDialog } from "@openbot/ui";
+import { ConfirmDialog, IconButton, X } from "@openbot/ui";
 import { type ComponentProps, createSignal, Show } from "solid-js";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { type AgentDockChatVoice, AgentDockComposer } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { StudioFileButton, type StudioFileControls, StudioFileRow } from "./StudioFiles";
+import { StudioPointed } from "./StudioRequest";
 
 export type StudioModelPicker = ComponentProps<typeof ProviderModelPicker>;
 
@@ -23,6 +24,8 @@ export function StudioComposer(props: {
   dropping: boolean;
   voice?: AgentDockChatVoice | undefined;
   modelPicker: StudioModelPicker | undefined;
+  pointed?: string | undefined;
+  onForgetPointed?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
   onDraftChange: (value: string) => void;
   onSend: () => void;
@@ -56,8 +59,26 @@ export function StudioComposer(props: {
         focusRequest={props.focusRequest}
         sendShortcut={props.sendShortcut}
         sending={props.sending || props.files.uploads.length > 0}
-        hasFiles={props.files.attached.length > 0}
-        files={<StudioFileRow files={props.files} sending={props.sending} />}
+        hasFiles={props.files.attached.length > 0 && !props.pointed}
+        files={
+          <>
+            <Show when={props.pointed}>
+              {(place) => (
+                <StudioPointed place={place()}>
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    label={t("common.remove")}
+                    onClick={() => props.onForgetPointed?.()}
+                  >
+                    <X aria-hidden="true" />
+                  </IconButton>
+                </StudioPointed>
+              )}
+            </Show>
+            <StudioFileRow files={props.files} sending={props.sending} />
+          </>
+        }
         disabled={props.disabled}
         onPasteFiles={async (files) => {
           props.files.onAdd(files);

@@ -9,6 +9,7 @@ export const messages = {
     "Un cortafuegos o proxy de esta red impidió que OpenBot accediera a {host}. Pide al administrador de la red que permita {host} e inténtalo de nuevo.",
   "error.auth.signInFirst": "Primero inicia sesión en OpenBot.",
   "error.auth.signInRequired": "Es necesario iniciar sesión.",
+  "error.auth.accountNotSaved": "OpenBot no pudo guardar esta cuenta. Intenta iniciar sesión de nuevo.",
   "error.auth.chatColorUnavailable":
     "El servicio de cuentas todavía no admite colores de chat. Inténtalo de nuevo más tarde.",
   "error.auth.accountChangedDuringRegister":
@@ -26,6 +27,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "El servicio de cuentas devolvió un código de servidor no válido.",
   "error.auth.invalidAccountDeletion": "El servicio de cuentas devolvió un estado de eliminación de cuenta no válido.",
   "error.auth.codeNotSent": "OpenBot no pudo enviar el código de inicio de sesión.",
+  "error.auth.computerLinkLimit": "Has pedido este correo demasiadas veces. Inténtalo más tarde.",
+  "error.auth.computerLinkUnavailable": "Este servicio de cuentas no puede enviar correos.",
+  "error.auth.computerLinkFailed": "OpenBot no pudo enviar el correo. Inténtalo más tarde.",
   "error.auth.emailUndeliverable": "El correo a esta dirección fue rechazado. Revisa la dirección o usa otro correo.",
   "error.auth.hostedServerSessionProtected":
     "No se puede desconectar la sesión de este servidor. Para eliminar el servidor, abre Facturación.",

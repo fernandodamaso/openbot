@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import type { ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { AgentStore } from "../src/backend/agent-store";
+import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
@@ -13,7 +14,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/conversation-cache-m
 const SEEDED_MESSAGES = 150;
 const IDLE_LATER_MS = 24 * 60 * 60 * 1000;
 
-type CaseName = "provider-read" | "idle-eviction" | "other-thread";
+type CaseName = "provider-read" | "idle-eviction" | "other-thread" | "execution-idle-eviction";
 
 interface CaseReport {
   name: CaseName;
@@ -58,6 +59,56 @@ async function runCase(name: CaseName, result: CaseReport): Promise<void> {
     const agent = await runCauseEffect(
       store.createAgent({ name: "Writer", description: "Answers", avatarSeed: "cache-miss", avatarHue: null }),
     );
+    if (name === "execution-idle-eviction") {
+      const threads = new AgentThreadStore(database);
+      const execThreadId = threads.create({
+        agentId: agent.id,
+        title: "Side thread",
+        titleSource: "auto",
+        origin: "user",
+      }).threadId;
+      conversation.registerExecutionThread(agent.id, execThreadId);
+      const seededExec: ConversationSnapshot = {
+        agentId: agent.id,
+        threadId: execThreadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: Array.from({ length: SEEDED_MESSAGES }, (_, index) => answer(index)),
+      };
+      conversation.emitConversation(seededExec, "e2e.seeded", {});
+      assert.ok(conversation.loadedExecutionSnapshot(execThreadId), "execution snapshot is loaded before eviction");
+      conversation.evictIdleSnapshots(Date.now() + IDLE_LATER_MS);
+      assert.equal(conversation.loadedExecutionSnapshot(execThreadId), undefined, "idle execution snapshot is evicted");
+      assert.equal(conversation.isExecutionThread(execThreadId), true, "execution thread stays registered");
+      const reloaded = conversation.ensureSnapshot(agent.id, execThreadId);
+      assert.ok(reloaded.messages.length > 0, "execution snapshot re-hydrates from SQLite");
+      const edited = reloaded.messages.at(-1);
+      assert.ok(edited);
+      edited.text = `Edited after ${name}`;
+      const added = { ...answer(SEEDED_MESSAGES), text: `Added after ${name}` };
+      reloaded.messages.push(added);
+      result.heldMessages = reloaded.messages.length;
+      const first = writes.length;
+      conversation.emitConversation(reloaded);
+      result.writtenMessageIds = writes.slice(first).flat();
+      const stored = database.connection
+        .prepare("SELECT message_id, message_json FROM projection_thread_messages WHERE thread_id = ?")
+        .all(execThreadId)
+        .map((row) => ({ id: String(row.message_id), message: JSON.parse(String(row.message_json)) }));
+      const storedText = (id: string): string | null => stored.find((row) => row.id === id)?.message.text ?? null;
+      result.storedEditedText = storedText(edited.id);
+      result.storedAddedText = storedText(added.id);
+      assert.deepEqual(
+        [...result.writtenMessageIds].sort(),
+        [edited.id, added.id].sort(),
+        "only the edited and the added message are written",
+      );
+      assert.equal(result.storedEditedText, edited.text, "the edit is stored");
+      assert.equal(result.storedAddedText, added.text, "the added message is stored");
+      assert.equal(stored.length, SEEDED_MESSAGES + 1, "no stored message is lost");
+      result.passed = true;
+      return;
+    }
     const threadId = store.ensureThreadIdNow(agent.id);
     const seeded: ConversationSnapshot = {
       agentId: agent.id,
@@ -107,7 +158,7 @@ async function runCase(name: CaseName, result: CaseReport): Promise<void> {
   }
 }
 
-for (const name of ["provider-read", "idle-eviction", "other-thread"] as const) {
+for (const name of ["provider-read", "idle-eviction", "other-thread", "execution-idle-eviction"] as const) {
   const result: CaseReport = {
     name,
     heldMessages: 0,

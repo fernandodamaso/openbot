@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot ne peut pas lire le Vault",
+  "vault.unreadableDescription":
+    "Le fichier du Vault est toujours là, mais OpenBot ne peut pas le déchiffrer. Cela peut arriver quand le trousseau du système est verrouillé ou a changé. Sur l’ordinateur qui conserve ce Vault, déverrouillez le trousseau, puis quittez OpenBot et rouvrez-le. Réinitialisez le Vault seulement si cela ne suffit pas.",
+  "vault.reset": "Réinitialiser",
+  "vault.resetTitle": "Réinitialiser le Vault ?",
+  "vault.resetDescription":
+    "Avant de réinitialiser, déverrouillez le trousseau du système, puis quittez OpenBot et rouvrez-le. La réinitialisation supprime le fichier du Vault et tous ses éléments. Cette action est irréversible.",
   "vault.cardLimit.payment": "Limite par paiement (USD)",
   "vault.cardLimit.day": "Limite par jour (USD)",
   "vault.cardLimit.overDay": "C’est plus que la limite quotidienne.",

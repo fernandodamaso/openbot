@@ -67,7 +67,7 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Responde en Telegram y consulta al equipo",
   "status.messaging.whatsappGroupFailed": "No pude completar tu solicitud.",
   "status.messaging.whatsappNoAgent":
-    "Aún no hay ningún agente que pueda responder aquí. Añade el Orquestador de WhatsApp en OpenBot.",
+    "Aún no hay ningún agente que pueda responder aquí. En OpenBot, abre Marketplace > Apps > WhatsApp y añade el Orquestador de WhatsApp.",
   "status.messaging.whatsappApprovalMenu": "Responde 1 para aprobar o 2 para rechazar.",
   "status.messaging.whatsappStopMenu": "Responde «stop» para detener.",
   "status.messaging.whatsappQuotedMedia": "Archivo adjunto",

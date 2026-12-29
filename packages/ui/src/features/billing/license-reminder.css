@@ -116,6 +116,10 @@
   }
 }
 
+:root[data-openbot-ambient-motion-paused] .license-reminder-art :is(.license-hand, .license-heart) {
+  animation-play-state: paused;
+}
+
 @keyframes license-hand-float {
   from,
   to {
@@ -154,6 +158,11 @@
   text-align: center;
   text-wrap: balance;
   color: var(--openbot-text-secondary);
+}
+
+.license-reminder .license-reminder-price {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-semibold);
 }
 
 .license-reminder ul {

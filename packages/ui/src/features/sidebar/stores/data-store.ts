@@ -12,6 +12,7 @@ import type { AgentProfile } from "../../../data";
 import { currentText } from "../../../text";
 import { teamMemberName } from "../../team/TeamPersonAvatar";
 import { sidebarSectionResolver, sidebarUnreadGroupIds, sortByLayoutOrder } from "../sidebar-agent-order";
+import { sidebarChannelBadge } from "../sidebar-agent-states";
 import {
   SIDEBAR_NO_LIST_FILTER,
   type SidebarChatFacts,
@@ -134,7 +135,7 @@ export function createSidebarDataStore(deps: {
             kind: "channel",
             folder: sectionOf(channel.id),
             unread: chatIsUnread(channel.id),
-            working: false,
+            working: sidebarChannelBadge(channel, props.channelWaits?.[channel.id])?.kind === "working",
           }),
         ),
       ];

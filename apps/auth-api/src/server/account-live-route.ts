@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { isAccessToken } from "./access-tokens";
 import { ACCOUNT_LIVE_ACCOUNT_HEADER, type AccountLiveBindings, accountLiveNamespace } from "./account-live";
 import type { AccountLive, AccountLiveAccount } from "./account-live-object";
-import { browserSessionToken } from "./browser-api";
+import { browserSessionToken } from "./browser-session-cookie";
 import { sha256 } from "./crypto";
 import { runApiResponse } from "./effect-runtime";
 import { CheckingLiveCredential } from "./live-credential";

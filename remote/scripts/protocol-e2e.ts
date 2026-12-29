@@ -59,6 +59,8 @@ class FakeSocket {
     this.frames.push(message);
   }
 
+  ping(): void {}
+
   bufferedBytes(): number {
     return 0;
   }

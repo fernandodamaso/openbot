@@ -50,6 +50,7 @@ serveFakeAcpAgent({
   "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
   "session/prompt": (request, peer) => {
     logEntry({ event: "prompt", pid: process.pid, text: promptText(request).slice(-300) });
+    if (flag("hang")) return;
     peer.say(request.params.sessionId, "Done.");
     peer.reply(request, { stopReason: "end_turn" });
   },

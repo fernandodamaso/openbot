@@ -10,7 +10,14 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import {
+  type AppServerNotification,
+  type AppServerRequest,
+  getRecord,
+  getString,
+  type RequestId,
+  type ResponseDecoder,
+} from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
 import { completeLines } from "./complete-lines";
@@ -24,6 +31,8 @@ const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const BACKGROUND = "START-BACKGROUND-WORK";
 const LIMIT = "HIT-THE-LIMIT";
+const HOLD = "HOLD-THE-TURN";
+const NEXT_MODEL = "claude-next-model";
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -65,13 +74,15 @@ const exit = (reason) => {
 process.on("SIGTERM", () => exit("SIGTERM"));
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const answer = (text) => {
+  log({ event: "answer", model, text });
   write({ type: "assistant", message: { id: "msg_" + process.pid + "_" + randomUUID(), type: "message", role: "assistant",
-    model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text }], stop_reason: null,
+    model, content: [{ type: "text", text }], stop_reason: null,
     usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] });
 };
+let model = option("--model");
 let background = false;
 let finished = false;
 setInterval(() => {
@@ -94,6 +105,10 @@ process.stdin.on("data", (chunk) => {
     newline = buffer.indexOf("\\n");
     if (!line) continue;
     const message = JSON.parse(line);
+    if (message.type === "control_request" && message.request.subtype === "set_model") {
+      model = message.request.model;
+      log({ event: "model", model });
+    }
     if (message.type === "control_request")
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
     else if (message.type === "user" && line.includes(${JSON.stringify(BACKGROUND)}) && !background) {
@@ -110,6 +125,13 @@ process.stdin.on("data", (chunk) => {
       write({ type: "result", subtype: "success", is_error: true, result: limit, session_id: sessionId, uuid: randomUUID(),
         duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
         permission_denials: [] });
+    } else if (message.type === "user" && line.includes(${JSON.stringify(HOLD)})) {
+      log({ event: "held" });
+      const held = setInterval(() => {
+        if (!fs.existsSync(${JSON.stringify(root)} + "/continue-" + process.pid)) return;
+        clearInterval(held);
+        answer("Held turn done.");
+      }, 25);
     } else if (message.type === "user") answer("Done.");
   }
 });
@@ -122,6 +144,8 @@ interface ClientEvents {
   exit: [error: Error];
   diagnostic: [message: string, origin?: DiagnosticOrigin];
 }
+
+let changeDuringStart: (() => Promise<unknown>) | null = null;
 
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
@@ -169,6 +193,10 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     return this.#real.holdsBackgroundWork(threadId);
   }
 
+  changeModelForNextTurn(externalThreadId: string, model: string, effort: string) {
+    return this.#real.changeModelForNextTurn(externalThreadId, model, effort);
+  }
+
   releaseThread(externalThreadId: string) {
     return this.#real.releaseThread(externalThreadId);
   }
@@ -187,7 +215,20 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           decoder({ rateLimits: { limitId: "claude", primary: null, secondary: null }, rateLimitsByLimitId: null }),
         );
       case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
+        return providerSync(() =>
+          decoder({
+            data: [
+              { model: CLAUDE_MODEL, displayName: "Claude" },
+              { model: NEXT_MODEL, displayName: "Next" },
+            ],
+          }),
+        );
+      case "turn/start": {
+        const change = changeDuringStart;
+        changeDuringStart = null;
+        const start = this.#real.request(method, params, decoder, timeoutMs);
+        return change ? Effect.promise(change).pipe(Effect.andThen(start)) : start;
+      }
       default:
         return this.#real.request(method, params, decoder, timeoutMs);
     }
@@ -230,7 +271,9 @@ const browser: AgentBrowserHost = {
 
 interface ProcessEntry {
   pid: number;
-  event: "start" | "exit" | "background-started" | "background-ended";
+  event: "start" | "exit" | "background-started" | "background-ended" | "answer" | "held" | "model";
+  model?: string;
+  text?: string;
   sessionId?: string;
   configDir?: string | null;
 }
@@ -291,6 +334,7 @@ const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const claudeClients: ClaudeStandIn[] = [];
+const turnsStarted: { threadId: string; turnId: string }[] = [];
 const agents = new AgentService({
   store,
   mailbox,
@@ -301,6 +345,11 @@ const agents = new AgentService({
   clientFactory: (_provider, cli, _confinement, accountEnvironment) => {
     const client = new ClaudeStandIn(cli, accountEnvironment);
     claudeClients.push(client);
+    client.on("notification", ({ method, params }) => {
+      const threadId = getString(params, "threadId");
+      const turnId = getString(getRecord(params, "turn"), "id");
+      if (method === "turn/started" && threadId && turnId) turnsStarted.push({ threadId, turnId });
+    });
     return client;
   },
 });
@@ -361,6 +410,27 @@ async function startBackgroundWork(agentId: string) {
     ),
   );
   return { session, started };
+}
+
+async function finishBackgroundWork(agentId: string, pid: number) {
+  writeFileSync(join(root, `finish-${pid}`), "");
+  await waitForAsync("the background result to reach the chat", async () => {
+    const conversation = await runCauseEffect(agents.readConversation(agentId));
+    return (
+      conversation.activeTurnId === null && JSON.stringify(conversation.messages).includes("Background work done.")
+    );
+  });
+}
+
+const answerModel = (pid: number, text: string) =>
+  entries().findLast((entry) => entry.pid === pid && entry.event === "answer" && entry.text === text)?.model;
+
+function savedModels(agentId: string, threadId: string) {
+  const session = store.database.listProviderSessions(threadId).find((candidate) => candidate.state === "active");
+  assert.ok(session, "The chat has no active provider session.");
+  const turnId = turnsStarted.findLast((turn) => turn.threadId === session.externalSessionId)?.turnId;
+  assert.ok(turnId, "The chat has no turn.");
+  return { session: session.model, turn: store.database.usage.turnModel(agentId, session.id, turnId) };
 }
 
 async function capturedTranscriptSteps(): Promise<string> {
@@ -487,6 +557,54 @@ try {
       "The main chat kept the session of the limited account.",
     );
   });
+
+  const idleChange = await create("Chooser");
+  const idleWork = await startBackgroundWork(idleChange);
+  await waitFor("the agent to be idle", () => idle(idleChange));
+  await runCauseEffect(agents.updateAgent({ agentId: idleChange, model: NEXT_MODEL }));
+  await finishBackgroundWork(idleChange, idleWork.started.pid);
+  step("the turn after background work uses a model that the user chose in between", idleChange, () => {
+    assert.equal(answerModel(idleWork.started.pid, "Background work done."), NEXT_MODEL);
+    assert.deepEqual(savedModels(idleChange, idleWork.session.threadId), { session: NEXT_MODEL, turn: NEXT_MODEL });
+  });
+
+  const busyChange = await create("Switcher");
+  const busyWork = await startBackgroundWork(busyChange);
+  const { pid } = busyWork.started;
+  const held = send(busyChange, `${HOLD} while the helper runs.`);
+  await waitFor("the turn to run", () => entries().some((entry) => entry.pid === pid && entry.event === "held"));
+  await runCauseEffect(agents.updateAgent({ agentId: busyChange, model: NEXT_MODEL }));
+  step("a running turn keeps its model label after a model change", busyChange, () =>
+    assert.deepEqual(savedModels(busyChange, busyWork.session.threadId), { session: CLAUDE_MODEL, turn: CLAUDE_MODEL }),
+  );
+  writeFileSync(join(root, `continue-${pid}`), "");
+  await held;
+  await waitFor("Claude to get the new model", () =>
+    entries().some((entry) => entry.pid === pid && entry.event === "model" && entry.model === NEXT_MODEL),
+  );
+  await finishBackgroundWork(busyChange, pid);
+  step("a model change during a turn starts with the next turn", busyChange, () => {
+    assert.equal(answerModel(pid, "Held turn done."), CLAUDE_MODEL);
+    assert.equal(answerModel(pid, "Background work done."), NEXT_MODEL);
+    assert.deepEqual(savedModels(busyChange, busyWork.session.threadId), { session: NEXT_MODEL, turn: NEXT_MODEL });
+  });
+
+  const startChange = await create("Starter");
+  const startWork = await startBackgroundWork(startChange);
+  await waitFor("the agent to be idle", () => idle(startChange));
+  const starterModel = () =>
+    entries().findLast((entry) => entry.pid === startWork.started.pid && entry.event === "model")?.model;
+  changeDuringStart = async () => {
+    await runCauseEffect(agents.updateAgent({ agentId: startChange, model: NEXT_MODEL }));
+    await waitFor("Claude to get the new model", () => starterModel() === NEXT_MODEL);
+  };
+  await send(startChange, "A message that starts while the model changes.");
+  assert.equal(answerModel(startWork.started.pid, "Done."), CLAUDE_MODEL, "The message started with the old model.");
+  await waitFor("Claude to get the new model again", () => starterModel() === NEXT_MODEL);
+  await finishBackgroundWork(startChange, startWork.started.pid);
+  step("a model change while a message starts is not lost", startChange, () =>
+    assert.equal(answerModel(startWork.started.pid, "Background work done."), NEXT_MODEL),
+  );
 
   const savedSteps = await capturedTranscriptSteps();
   step("saved steps show how each step ended", limited, () => {

@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Laatste uitvoering mislukt: {name}",
   "mobile.widget.locked.title": "OpenBot is vergrendeld",
   "mobile.widget.locked.detail": "Open OpenBot en ontgrendel het om je agents te zien.",
+  "mobile.widget.appLock.title": "App-vergrendeling staat aan",
+  "mobile.widget.appLock.detail": "Zet deze uit in de OpenBot-instellingen om deze widget te gebruiken.",
   "mobile.widget.signedOut.title": "Log in bij OpenBot",
   "mobile.widget.signedOut.detail": "Log in om je agents hier te zien.",
   "mobile.widget.actions.ask": "Vraag {name}",
   "mobile.widget.actions.choose.title": "Kies een agent voor opdrachten",
-  "mobile.widget.actions.choose.detail": "Kies hem in OpenBot bij Instellingen > Opdrachten.",
+  "mobile.widget.actions.choose.detail": "Kies hem in OpenBot bij Instellingen > Widgets en opdrachten.",
   "mobile.widget.actions.camera": "Maak een foto",
   "mobile.widget.actions.photos": "Voeg foto's toe",
   "mobile.widget.actions.dictate": "Dicteer",
@@ -95,6 +97,8 @@ export const messages = {
     "Houd het beginscherm ingedrukt, tik op Wijzig en daarna op Voeg widget toe. Zoek OpenBot en voeg ‘{widget}’ toe. Houd daarna de widget ingedrukt, tik op Wijzig widget en kies deze widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Houd het startscherm ingedrukt en tik op Widgets. Zoek OpenBot, sleep Custom widget naar het startscherm en kies deze widget. Wil je dit later wijzigen op Android 12 of nieuwer, houd dan de widget ingedrukt en open de instellingen ervan.",
+  "mobile.widget.custom.settings.appLock":
+    "App-vergrendeling staat aan, dus je widgets blijven leeg op het beginscherm. Zet deze uit bij Instellingen > Privacy en beveiliging > App-vergrendeling om ze te gebruiken.",
   "mobile.widget.custom.refresh.title": "Updates",
   "mobile.widget.custom.refresh.auto": "Automatisch bijwerken",
   "mobile.widget.custom.refresh.interval": "Bijwerken",

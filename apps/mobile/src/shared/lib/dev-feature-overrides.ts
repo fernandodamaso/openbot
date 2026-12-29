@@ -6,6 +6,7 @@ const DEV_FEATURE_OVERRIDES: Readonly<Record<MobileFeature, boolean | null>> = {
   browser: null,
   billing: null,
   webViewTeamTransport: null,
+  computerLinkEmail: null,
 };
 
 export function devFeatureOverride(feature: MobileFeature): boolean | null {

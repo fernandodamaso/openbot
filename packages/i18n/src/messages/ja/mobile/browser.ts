@@ -64,6 +64,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "ページからコピーできませんでした。",
   "mobile.browser.notice.copyTooLarge": "選択範囲が長すぎてコピーできません。",
   "mobile.browser.notice.clipboardEmpty": "クリップボードが空です。",
+  "mobile.browser.appLink.title": "アプリは開かれませんでした",
+  "mobile.browser.appLink.description":
+    "このページはアプリを開こうとしましたが、OpenBot のブラウザではアプリを開けません。ページにブラウザで続ける方法があれば、それを使ってください。ない場合は、そのアプリがあるデバイスで最初からやり直してください。",
   "mobile.browser.notice.pasteFailed": "クリップボードを読み取れませんでした。",
   "mobile.browser.notice.handBackFailed": "ブラウザーを戻せませんでした。もう一度お試しください。",
   "mobile.browser.notice.navigateFailed": "ページが応答しませんでした。もう一度お試しください。",
@@ -110,6 +113,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "位置情報のリクエストに応答できませんでした。",
   "mobile.browser.httpSignIn.title": "{site} にサインイン",
   "mobile.browser.httpSignIn.description": "このサイトは独自のユーザー名とパスワードを求めています。",
+  "mobile.browser.httpSignIn.notSecure":
+    "このサイトは安全でない接続で独自のユーザー名とパスワードを求めています。自分のネットワーク上の機器にだけサインインしてください。",
   "mobile.browser.httpSignIn.refused": "サイトはこのユーザー名またはパスワードを受け付けませんでした。",
   "mobile.browser.httpSignIn.username": "ユーザー名",
   "mobile.browser.httpSignIn.password": "パスワード",

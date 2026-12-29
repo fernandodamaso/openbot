@@ -60,6 +60,17 @@ export const Failed: Story = {
   },
 };
 
+export const NotInstalledAgain: Story = {
+  args: {
+    status: {
+      ...BELOW_MINIMUM,
+      phase: "ready",
+      progress: 100,
+      message: sourceText("error.update.notInstalledAgain"),
+    },
+  },
+};
+
 export const Unsupported: Story = {
   args: { status: { ...BELOW_MINIMUM, phase: "unsupported", availableVersion: null, progress: null } },
 };

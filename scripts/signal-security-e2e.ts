@@ -3,6 +3,7 @@ import { createHmac, generateKeyPairSync, randomBytes, randomUUID, sign as signB
 import { createSocket, type Socket } from "node:dgram";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { connect as connectNet } from "node:net";
 import { resolve } from "node:path";
 import { text as readBody } from "node:stream/consumers";
 import {
@@ -90,10 +91,12 @@ import {
   ticketSigner,
   waitForSignalReady,
 } from "./signal-e2e-support";
+import { maskedTextFrame } from "./websocket-frames";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/signal-security-e2e");
 const WAIT_MS = 10_000;
+const SILENT_HOST_WAIT_MS = 20_000;
 
 const logger = createOpenBotLogger("signal-security-e2e");
 
@@ -598,6 +601,36 @@ async function watchBody(
 
 const allFrames: string[] = [];
 const connect = (url: string) => connectSignalPeer(url, WAIT_MS, (frame) => allFrames.push(frame));
+
+async function connectSilentHost(port: number, token: string) {
+  const socket = connectNet(port, "127.0.0.1");
+  const received: Buffer[] = [];
+  const until = async (text: string) => {
+    const deadline = Date.now() + WAIT_MS;
+    while (!Buffer.concat(received).includes(text)) {
+      if (Date.now() > deadline) throw new Error(`The silent host did not get ${text}.`);
+      await new Promise((wake) => setTimeout(wake, 25));
+    }
+  };
+  socket.on("data", (chunk) => received.push(chunk));
+  socket.on("error", () => undefined);
+  socket.write(
+    [
+      "GET /v1/signal HTTP/1.1",
+      "Host: 127.0.0.1",
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      `Sec-WebSocket-Key: ${randomBytes(16).toString("base64")}`,
+      "Sec-WebSocket-Version: 13",
+      "",
+      "",
+    ].join("\r\n"),
+  );
+  await until("101 Switching Protocols");
+  socket.write(maskedTextFrame(JSON.stringify({ type: "hello", version: 1, peer: "host", token, multiplex: true })));
+  await until('"type":"ready"');
+  return { socket };
+}
 
 function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
   return rejectAfter(promise, label, WAIT_MS);
@@ -1589,6 +1622,54 @@ try {
   await check("A valid host ticket with a Telegram route is admitted", async () => {
     expect(JSON.parse(ready).capabilities?.includes("telegram") === true, `ready: ${ready.slice(0, 200)}`);
     return "ready names the telegram capability";
+  });
+
+  await check("A client learns that a silent host is offline, and a live host keeps its socket", async () => {
+    const silentHostId = randomUUID();
+    const liveHostId = randomUUID();
+    const silent = await connectSilentHost(signalPort, await remoteTicket({ hostId: silentHostId }));
+    const live = await connect(signalUrl);
+    live.socket.send(
+      JSON.stringify({
+        type: "hello",
+        version: 1,
+        peer: "host",
+        token: await remoteTicket({ hostId: liveHostId }),
+        multiplex: true,
+      }),
+    );
+    await live.next((frame) => frame.includes('"type":"ready"'), "live host ready");
+    const join = async (hostId: string) => {
+      const client = await connect(signalUrl);
+      const token = await remoteTicket({ hostId, role: "member", membershipId: randomUUID() });
+      client.socket.send(JSON.stringify({ type: "hello", version: 1, peer: "client", token }));
+      return client;
+    };
+    const [first, member] = await Promise.all([join(silentHostId), join(liveHostId)]);
+    await first.next((frame) => frame.includes('"type":"ready"'), "ready for the silent host");
+    await member.next((frame) => frame.includes('"type":"ready"'), "ready for the live host");
+    const startedAt = Date.now();
+    const code = await Promise.race([
+      first.closed,
+      new Promise<null>((give) => setTimeout(() => give(null), SILENT_HOST_WAIT_MS)),
+    ]);
+    const waited = Date.now() - startedAt;
+    expect(code === 1013, `The client of the silent host closed with ${code} after ${waited} ms.`);
+    expect(
+      first.frames.some((frame) => frame.includes('"code":"host_unavailable"')),
+      `frames: ${first.frames.join(" ").slice(0, 300)}`,
+    );
+    const next = await join(silentHostId);
+    await next.next((frame) => frame.includes('"code":"host_unavailable"'), "host_unavailable for the next client");
+    await new Promise((wake) => setTimeout(wake, 1_000));
+    expect(
+      live.socket.readyState === WebSocket.OPEN && member.socket.readyState === WebSocket.OPEN,
+      "Signal closed the live host or its client.",
+    );
+    silent.socket.destroy();
+    live.socket.close();
+    member.socket.close();
+    return `host_unavailable after ${waited} ms; the next client got it at once; the live host stayed connected`;
   });
 
   await check("A Telegram update with a wrong or empty secret header gets 401 and reaches no host", async () => {
@@ -3178,19 +3259,17 @@ try {
     return `closed with ${code}`;
   });
 
-  const refresh = async (): Promise<string> => {
+  const refresh = async (): Promise<{ username: string; resumeToken: string }> => {
     const before = ingress.frames.length;
     ingress.socket.send(JSON.stringify({ type: "turn-refresh", version: 1, connectionId: null }));
-    const answer = JSON.parse(
-      await ingress.next(
-        (frame) => ingress.frames.indexOf(frame) >= before && frame.includes('"type":"ready"'),
-        "ready after turn-refresh",
-      ),
-    );
+    const readyFrame = () => ingress.frames.slice(before).find((frame) => frame.includes('"type":"ready"'));
+    await ingress.next(() => readyFrame() !== undefined, "ready after turn-refresh");
+    const answer = JSON.parse(readyFrame() ?? "");
     const usernames: unknown[] = (answer.iceServers ?? []).map((server: { username?: unknown }) => server.username);
     const username = usernames.find((value) => typeof value === "string");
     expect(typeof username === "string", `ready: ${JSON.stringify(answer).slice(0, 200)}`);
-    return username;
+    expect(typeof answer.resumeToken === "string", "The ready frame has no resume token.");
+    return { username, resumeToken: answer.resumeToken };
   };
   const firstRefresh = await refresh();
 
@@ -3208,11 +3287,18 @@ try {
     return `closed with ${code} and an authentication_required error`;
   });
 
-  await check("A second turn-refresh soon after the first gets the same TURN credentials", async () => {
-    const second = await refresh();
-    expect(second !== "" && firstRefresh === second, "Signal made new TURN credentials for each turn-refresh.");
-    return "both answers have the same TURN username";
-  });
+  await check(
+    "A second turn-refresh soon after the first gets the same TURN credentials and resume token",
+    async () => {
+      const second = await refresh();
+      expect(
+        second.username !== "" && firstRefresh.username === second.username,
+        "Signal made new TURN credentials for each turn-refresh.",
+      );
+      expect(firstRefresh.resumeToken === second.resumeToken, "Signal made a new resume token for each turn-refresh.");
+      return "both answers have the same TURN username and the same resume token";
+    },
+  );
 
   await check(
     "After the clock skew margin, only tickets and route tickets issued before the Signal start are checked",

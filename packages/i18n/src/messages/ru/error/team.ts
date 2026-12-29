@@ -102,6 +102,8 @@ export const messages = {
   "error.team.routineRunPlaceUnsupported": "Это подключение не может изменить, где выполняется регулярная задача.",
   "error.team.routinePauseReasonsUnsupported":
     "Это подключение не может показать, почему регулярная задача приостановлена.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Это подключение не может показать, какие регулярные задачи OpenBot замедлил или приостановил.",
   "error.team.activeQueuesUnsupported": "Это подключение не может показать очереди всех агентов.",
   "error.team.routinesOnceUnsupported": "Это подключение не может сохранить однократные регулярные задачи.",
   "error.team.routineRunCommandUnsupported": "Это подключение не может выдать команду запуска регулярной задачи.",

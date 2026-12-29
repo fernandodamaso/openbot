@@ -1,23 +1,39 @@
-import type { AgentModelId, AgentProviderId } from "@openbot/contracts/ipc";
 import { Button, ErrorReference, IconButton, X } from "@openbot/ui";
 import { SwapLabel } from "@openbot/ui/components/SwapLabel";
+import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { listenForEscape } from "./onboarding-escape";
-import { createSetupProviders, SetupProviderPicker, type SetupProviderProps } from "./SetupProviderPicker";
+import {
+  createSetupProviders,
+  SetupProviderPicker,
+  type SetupProviderProps,
+  savedCustomModel,
+} from "./SetupProviderPicker";
+import type { ServerProviderChoice } from "./save-server-default";
 import { createSetupNext } from "./setup-next";
 
 interface ServerOnboardingProps {
   serverName: string;
   setup: SetupProviderProps;
-  onContinue: (provider: AgentProviderId, model: AgentModelId | null) => void;
+  saved?: CreationPreference | null | undefined;
+  onContinue: (choice: ServerProviderChoice) => void;
   onClose?: (() => void) | undefined;
 }
 
 export function ServerOnboarding(props: ServerOnboardingProps) {
   const { t } = useText();
   const [screenElement, setScreenElement] = createSignal<HTMLElement | undefined>();
-  const providers = createSetupProviders(untrack(() => props.setup));
+  const readySavedEndpoint = () => {
+    const provider = props.saved?.preferredProvider ?? null;
+    const ready = props.setup.agentStatus.providers?.some((row) => row.id === provider && row.state === "available");
+    return ready ? savedCustomModel(provider, props.saved?.preferredModel ?? null, props.setup.customProviders) : null;
+  };
+  const providers = createSetupProviders(
+    untrack(() => props.setup),
+    { provider: null, customModel: readySavedEndpoint },
+    { savedProvider: () => props.saved?.preferredProvider },
+  );
   const next = createSetupNext(providers);
   const reasonId = createUniqueId();
 
@@ -44,7 +60,11 @@ export function ServerOnboarding(props: ServerOnboardingProps) {
       next.connectSelected();
       return;
     }
-    props.onContinue(provider, providers.customSelected() ? providers.customModel() : null);
+    props.onContinue({
+      provider,
+      model: providers.customSelected() ? providers.customModel() : null,
+      chosenByUser: providers.providerSelectedByUser(),
+    });
   }
 
   return (

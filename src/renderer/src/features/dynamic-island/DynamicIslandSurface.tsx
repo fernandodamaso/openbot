@@ -1,10 +1,16 @@
 import type {
   AppVariant,
   DynamicIslandAction,
+  DynamicIslandDragPhase,
+  DynamicIslandLayout,
   DynamicIslandPreference,
   DynamicIslandPresentation,
 } from "@openbot/contracts/ipc";
-import { DEFAULT_DYNAMIC_ISLAND_PREFERENCE, IDLE_DYNAMIC_ISLAND_PRESENTATION } from "@openbot/contracts/ipc";
+import {
+  DEFAULT_DYNAMIC_ISLAND_LAYOUT,
+  DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
+  IDLE_DYNAMIC_ISLAND_PRESENTATION,
+} from "@openbot/contracts/ipc";
 import { presentationPriority } from "@openbot/team-client/dynamic-island-presentation";
 import type { DynamicIslandNotchSize, DynamicIslandStateChangeReason, DynamicIslandViewState } from "@openbot/ui";
 import { OpenBotDynamicIsland } from "@openbot/ui/features/dynamic-island/OpenBotDynamicIsland";
@@ -35,7 +41,7 @@ function boxAround(boxes: readonly ShapeBox[]): ShapeBox {
 export function DynamicIslandSurface() {
   const { t, errorMessage } = useText();
   const query = new URLSearchParams(window.location.search);
-  const displayMode = query.get("display") === "island" ? "island" : "notch";
+  const baseDisplayMode = query.get("display") === "island" ? "island" : "notch";
   const builtInDisplay = query.get("built-in") === "true";
   const variant = readAppVariant(query.get("variant"));
   const queryNotchWidth = query.get("notch-width");
@@ -47,6 +53,7 @@ export function DynamicIslandSurface() {
           height: readPositivePixelValue(query.get("notch-height"), DEFAULT_NOTCH_HEIGHT),
         };
   const [notchSize, setNotchSize] = createSignal<DynamicIslandNotchSize | undefined>(initialNotchSize);
+  const [layout, setLayout] = createSignal<DynamicIslandLayout>(DEFAULT_DYNAMIC_ISLAND_LAYOUT);
   const [presentation, setPresentation] = createSignal(IDLE_DYNAMIC_ISLAND_PRESENTATION);
   const [preference, setPreference] = createSignal<DynamicIslandPreference>(DEFAULT_DYNAMIC_ISLAND_PREFERENCE);
   const [viewState, setViewState] = createSignal<DynamicIslandViewState>("compact");
@@ -55,6 +62,7 @@ export function DynamicIslandSurface() {
   let pointerInside = false;
   let focusInside = false;
   let keyboardInside = false;
+  let dragging = false;
   let queuedPresentation: DynamicIslandPresentation | undefined;
   let anchor: HTMLFieldSetElement | undefined;
   let sentShape: string | undefined;
@@ -63,6 +71,11 @@ export function DynamicIslandSurface() {
   let shapeStopped = false;
   const shapeObserver = SHAPED_WINDOW ? new MutationObserver(() => followShape()) : undefined;
   const visible = () => presentation().mode !== "idle" || preference().idleVisible;
+  const displayMode = () => (layout().detached ? "island" : baseDisplayMode);
+  const activeNotchSize = () => (displayMode() === "notch" ? notchSize() : undefined);
+  const idleInsideNotch = () => displayMode() === "notch";
+  const expandDirection = () => layout().expandDirection;
+  const surfaceLabel = () => (activeNotchSize() ? t("island.surface.label") : t("island.surface.labelIsland"));
 
   function sendShape(parts: readonly ShapeBox[]): void {
     const shape = windowShape(parts);
@@ -113,7 +126,12 @@ export function DynamicIslandSurface() {
     shapeObserver.observe(element, { attributes: true, childList: true, subtree: true });
     queueMicrotask(followShape);
   }
-  createEffect(visible, () => queueMicrotask(followShape));
+  createEffect(visible, () => {
+    queueMicrotask(followShape);
+  });
+  createEffect(layout, () => {
+    queueMicrotask(followShape);
+  });
 
   function applyPresentation(next: DynamicIslandPresentation): void {
     if (
@@ -167,8 +185,24 @@ export function DynamicIslandSurface() {
   }
 
   function syncInteractive(): Promise<void> {
-    const interactive = pointerInside || focusInside;
+    const interactive = pointerInside || focusInside || dragging;
     return dynamicIslandPort().dynamicIsland.setInteractive({ interactive, keyboard: interactive && keyboardInside });
+  }
+
+  function handleDrag(phase: DynamicIslandDragPhase): void {
+    if (phase === "start") {
+      dragging = true;
+      void syncInteractive();
+    }
+    void dynamicIslandPort()
+      .dynamicIsland.drag(phase)
+      .catch(() => undefined);
+    if (phase === "end") {
+      dragging = false;
+      pointerInside = anchor?.matches(":hover") ?? false;
+      if (viewState() === "compact" && !pointerInside && !focusInside) applyQueuedPresentation();
+      void syncInteractive();
+    }
   }
 
   function beginPointerInteraction(): void {
@@ -208,6 +242,7 @@ export function DynamicIslandSurface() {
   }
 
   function leaveInteraction(event: MouseEvent & { currentTarget: HTMLFieldSetElement }): void {
+    if (dragging) return;
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
     endPointerInteraction();
   }
@@ -267,13 +302,19 @@ export function DynamicIslandSurface() {
       .dynamicIsland.getPreference()
       .then(applyPreference)
       .catch(() => undefined);
+    void dynamicIslandPort()
+      .dynamicIsland.getLayout()
+      .then(setLayout)
+      .catch(() => undefined);
     const stopPreference = dynamicIslandPort().dynamicIsland.onPreference(applyPreference);
     const stopPresentation = dynamicIslandPort().dynamicIsland.onPresentation(applyPresentation);
     const stopGeometry = dynamicIslandPort().dynamicIsland.onGeometry((next) => setNotchSize(next ?? undefined));
+    const stopLayout = dynamicIslandPort().dynamicIsland.onLayout(setLayout);
     const close = () => {
       pointerInside = false;
       focusInside = false;
       keyboardInside = false;
+      dragging = false;
       setViewState("compact");
       clearActionError();
       applyQueuedPresentation();
@@ -285,6 +326,7 @@ export function DynamicIslandSurface() {
       stopPreference();
       stopPresentation();
       stopGeometry();
+      stopLayout();
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", followShape);
       shapeStopped = true;
@@ -294,9 +336,12 @@ export function DynamicIslandSurface() {
   return (
     <main
       class="dynamic-island-surface"
-      aria-label={notchSize() ? t("island.surface.label") : t("island.surface.labelIsland")}
+      data-expand-direction={expandDirection()}
+      style={{ "--dynamic-island-align-x": String(layout().alignX) }}
+      aria-label={surfaceLabel()}
     >
       <Show when={visible()}>
+        <span class="dynamic-island-surface-spacer-leading" aria-hidden="true" />
         <fieldset
           ref={observeShape}
           class="dynamic-island-surface-anchor"
@@ -312,21 +357,24 @@ export function DynamicIslandSurface() {
           <OpenBotDynamicIsland
             presentation={presentation()}
             state={viewState()}
-            displayMode={displayMode}
+            displayMode={displayMode()}
+            expandDirection={expandDirection()}
             builtInDisplay={builtInDisplay}
             variant={variant}
-            notchSize={displayMode === "notch" ? notchSize() : undefined}
+            notchSize={activeNotchSize()}
             widthPercent={preference().widthPercent}
             heightPercent={preference().heightPercent}
             extendedHoverArea
-            idleInsideNotch
+            idleInsideNotch={idleInsideNotch()}
             inlineReply
             onStateChange={changeViewState}
             onAction={perform}
+            onDrag={handleDrag}
             actionError={actionError()}
             onHaptic={performHaptic}
           />
         </fieldset>
+        <span class="dynamic-island-surface-spacer-trailing" aria-hidden="true" />
       </Show>
     </main>
   );

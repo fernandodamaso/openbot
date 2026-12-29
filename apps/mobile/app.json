@@ -65,6 +65,8 @@
       "./plugins/with-android-main-handler-first",
       "./plugins/with-android-feature-flags",
       "./plugins/with-android-customview",
+      "./plugins/with-android-literal-font",
+      "./plugins/with-android-activity-guards",
       "./plugins/with-android-optional-features",
       "./plugins/with-android-window-display-metrics",
       "./plugins/with-android-large-screen-rotation",
@@ -154,6 +156,9 @@
       [
         "expo-build-properties",
         {
+          "ios": {
+            "buildReactNativeFromSource": true
+          },
           "android": {
             "usesCleartextTraffic": true,
             "enableMinifyInReleaseBuilds": true,

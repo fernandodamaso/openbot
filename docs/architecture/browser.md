@@ -104,6 +104,14 @@ and hashes the archive; OpenBot never extracts it. Remote support is additive th
 MP4 attachments use the MP3 and MOV contract with `video/mp4`. Remote support is additive through
 the `mp4-attachments` capability, because a host with only `media-attachments` refuses MP4.
 
+A video of a joined server loads only when the user presses Play. Before that, the desktop app and the
+web client show a poster: `GET /v1/attachments/:id/preview?poster=1` gives a JPEG of the first frame,
+with a long side of at most 768 px. The host makes it on the first request (`src/main/video-poster.ts`)
+in a hidden, sandboxed window that can load only that file, one video at a time, and keeps it with the
+picture copies in `attachment-previews/`. The route needs `attachment-preview-v1`. It has no
+capability name of its own, because the protocol 10 host list is full: an older host answers 415 for a
+video, as it does for a video that the host cannot decode, and the client then shows no poster.
+
 SVG attachments are stored as `image/svg+xml` with `kind: "file"` and `previewKind: "image"`. The
 type comes from the file extension. Providers take only raster image blocks, so delivery sends the
 path as a mention and the agent reads the SVG text. The attachment schemes serve SVG with a `sandbox`
@@ -132,12 +140,23 @@ set `otherChatWorking` while a turn in another chat uses the tab, including the 
 calls. This hint also covers the last 2 minutes of recent use. It does not lock the tab.
 A channel or messaging thread uses only its own tabs. Other chats cannot see those tabs.
 Any chat also uses the tabs that a person tags with @ in it (`sharedThreadIds`).
+When an agent has tabs that the chat cannot use, `list_tabs` and `status` add `otherChatTabs` and a note.
+In the main chat and side threads, the note tells the agent to ask for the @ tag. The @ list of a channel
+has no browser tabs and a messaging app has no @ list, so there the note tells the agent to open the
+address that the user gave, or to offer to open the page again or to continue in its own chat.
 `request_takeover`, `submit_secret` and `list_logins` use the same check (`toolCanUseTab`).
 
-When a person takes control of a tab, calls to that tab wait for release. The same applies to
-`open`, `list_tabs` and `status` for the owner, a chat that shares the tab, a turn that used the tab,
-or a tab without a thread. Other chats can still open and list their own tabs. The host omits the
-held tab and its download notes from their results.
+When a person takes control of a tab, calls to that tab wait for release, for at most 10 minutes
+(`USER_CONTROL_WAIT_MS`). The same applies to `open`, `list_tabs` and `status` for the owner, a chat
+that shares the tab, a turn that used the tab, or a tab without a thread. Other chats can still open
+and list their own tabs. The host omits the held tab and its download notes from their results.
+
+The limit counts from the first wait of the turn, also when the provider ends a call earlier and the
+agent calls again. At the limit the call returns `user-control-held`. The agent tells the user what it
+needs and ends its turn. The person keeps the tab. In that turn, later calls to the tab return the same
+result at once, and `open`, `list_tabs` and `status` no longer wait. A later turn waits again. The limit
+also covers `submit_secret`. Without it, a forgotten "Take over" kept a turn on "working" for hours
+(#30394).
 
 An element reference includes its revision, frame target and node ID. If the agent sends only
 the first number, the tool explains how to copy the full reference. It sends no input to the page.
@@ -166,6 +185,20 @@ text is already in the field. The check also reads each frame element that holds
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
 `.openbot-build/browser-typing-focus.json`.
+
+Targeted typing in a rich-text field sends each character as a key, also a character that is not on a
+US keyboard, such as Korean or Japanese. A Google editor reads keys, and can lose a word that goes in as
+one insert with no key events: a selected Google Sheets cell lost the first word, and the tool reported
+success (#43143). This text still goes in as one insert, or as one paste when it has a line break:
+
+- Text with a bracket or a quote, because a code editor completes it.
+- Text over 500 characters, because each key takes about 3 ms. The limit is 128 characters for text that
+  a US keyboard can type.
+- Runs of Thai, Hindi, Arabic and other scripts with combining marks. TinyMCE mixes up a composition at
+  the end of its content, so targeted typing does not use one.
+
+Inputs and text areas get keys only for the characters of a US keyboard, up to 128 characters.
+`bun run test:browser --scenario=typing-at-focus` covers it.
 
 Typing with no target sends keys to the focus, and a line break is an Enter key press. That lets one
 call fill the rows of a canvas grid. When the focus is a text field that the user can see, text with a
@@ -284,8 +317,12 @@ has no such list and sends the request to the system at once, so Windows opened 
 window over the user's apps with no click (Electron pull request 56372). On Windows, the tab preload keeps
 this request pending until the page stops it. It does not refuse it, because a site can ask again after
 each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
-macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
-except those that a security key can answer.
+macOS and Linux, Electron has no passkey window, so a request that reaches it shows nothing until it is
+answered or ends at the 30-second limit below. There, the preload refuses the other sign-in requests at once with
+`NotAllowedError`, and the site can show its other sign-in methods. A request goes to Electron only when
+a security key alone can answer it: each listed credential names only `usb`, `nfc`, `ble` or `smart-card`,
+or the hints name `security-key` and not `client-device` or `hybrid`. A USB security key thus does not work
+for a request that also allows this device or a phone, or that names no transports.
 
 A page can also ask to create a passkey in the background after a sign-in
 (`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes
@@ -294,6 +331,12 @@ Electron sends it to the system as a normal request and can wait for 3 minutes o
 the tab preload refuses this request at once with `NotAllowedError`, so the sign-in can go on. All other
 requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
 a virtual passkey device; CI does not run it.
+
+On macOS and Linux, a passkey request that goes to Electron ends after 30 seconds with `NotAllowedError`
+when nothing answers it, also a request to create a passkey. A page cannot know if a security key is
+connected, so the preload gives the person time to use it and does not refuse the request at once.
+Without this limit, Electron raises a short time limit of the page to 3 minutes and shows no window. The
+limit does not apply to autofill requests, or on Windows, where Windows Hello shows its own window.
 
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
@@ -318,7 +361,17 @@ Sourcepoint) are not handled. `bun run test:browser --scenario=cookie-banner` co
 Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the DOM of the main frame
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,
 Imperva, Akamai, AWS WAF) and, only on a short page, captcha frames and phrases such as "verify you
-are human". A long page that only mentions a captcha does not count. Akamai markers also count only
+are human". A long page that only mentions a captcha does not count. A picture CAPTCHA that the site makes
+itself has no vendor marker. It counts when a visible text field, or its label, is at most 100 px from a
+picture, and the name or label of the field, or the picture itself, says that it is a CAPTCHA. A field for
+a username, email or phone number does not count when only the picture says it, because a slider or a click
+puzzle has no answer field. The page must also
+have a password field or be short, so a comment form below an article does not count. Its `next` tells the
+agent to type the characters before it submits the form. While the field has text, the snapshot has no
+`challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. Only an
+answer in the CAPTCHA field, or typed text that sends the form, is a try: a typed username is not. After a
+takeover, this check does not read as a site block. It does not stop the wait for a busy page, and the
+snapshot looks for a check again after that wait. Akamai markers also count only
 when they are visible on a short page, because Akamai can leave them, hidden, on the normal page after its
 check passed, and an empty view of a web app (such as a mail search with no results) is short too. A check that passes by itself
 (`non-interactive`) makes the tab read wait: it reads the page again every second for up to 15
@@ -654,8 +707,11 @@ entire call, including the final snapshot, and cannot exceed 30 seconds.
 
 The tool accepts native `textarea` elements and `input` elements of type `text`, `search`, `tel`,
 `url` or `email` in the main frame. It rejects the request before typing if any reference is
-missing or repeated. It also rejects hidden, disabled, read-only and `contenteditable` elements,
-nested frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+missing or repeated. It also rejects hidden, disabled and `contenteditable` elements, nested
+frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+Some sign-in pages keep a field read-only until it gets focus. So the tool checks for read-only
+only after it focuses the field. A field that stays read-only gets no text and stops the request
+with `invalid_target`. The result is `partial` when earlier fields already have their text.
 HTML attributes cannot identify all secrets or predict the effects of typing. Use secure input
 or browser takeover for authentication, payments and decisions that need a person.
 
@@ -667,7 +723,7 @@ The engine uses one CDP lease and one place in the tab queue for the complete op
    A change in the navigation generation or document node detects a reload at the same URL.
    Stop if the target changed. Never search for a substitute.
 3. Use CDP to emulate focus on the page. After the focus handlers run, check the target again
-   before sending trusted input. Read the native value to confirm each edit. The tool does not
+   before sending trusted input. Refuse a field that is still read-only. Read the native value to confirm each edit. The tool does not
    request OS focus, click, press Enter, submit, navigate or run caller scripts.
 4. Let the page settle once. Take one bounded semantic snapshot. Check the host policy again
    before returning it. Release the handles and the lease when the work ends.
@@ -1150,7 +1206,8 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Event | Dialog |
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
-| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. A `confirm` there stays native, and the submit goes to a takeover. |
+| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. |
+| `confirm` during that `submit_secret`, or an `alert` in the 5 s after a person's input | Native box for 5 s, so a person at the host can answer and the sign-in goes on. With no answer, OpenBot presses Cancel for a `confirm` and OK for an `alert` with the same CDP answer as `handle_dialog`. For this, the engine keeps its debugger and `Page` events on during the submit. An open box holds the submit click, and the tab queue waits behind it, so the tab would stay locked. If the page does not change after Cancel, the submit goes to a takeover with a fixed reason, without the text of the page, and the page stays usable. |
 | Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
@@ -1306,6 +1363,14 @@ response. The secret travels through a dedicated typed IPC endpoint or the optio
 `browser-secret-handoff` Team API capability, never a prompt answer or provider tool argument.
 Frozen protocol projections continue to show ordinary takeover to older clients. Current codecs
 carry validated metadata beside those projections. There is no database schema change.
+The host sets the optional `letters` field on an `otp` request: the card then takes letters and digits
+and keeps the typed case. Without the field, and for `authenticator`, the card takes digits only.
+
+When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
+the reason why the entry stopped, and also says that the user finished the step and if the tab moved to
+another page. The host compares the tab address, without its query, from the start of the takeover and
+from "I'm done", before it loads a protected page again (`takeoverMoved`). So a reload does not count as
+a move. The address does not go to the agent, and a move does not prove that the site accepted the step.
 
 A password can also go to the Vault of the server that runs the agent. The local app sends
 `saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the
@@ -1334,7 +1399,10 @@ The browser host owns the protection state and serializes entry behind existing 
 resolves fields before consent and checks the document and origin again before entry. After it enters a
 password, the field must hold the exact value, or the same number of one mask character (`*`, `•` or
 `●`), because some pages keep the real value in another field. A value of
-another length fails. The host
+another length fails. With `submission=click`, the host waits for the page to turn the button on: up to
+7 seconds after a password, because a robot check can keep the button off for some seconds after each
+change of a field, and 2 seconds after a code, because a page can send a code by itself, refuse it and
+turn the button on again. The host
 ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
 "secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation
@@ -1350,7 +1418,8 @@ next step, and blocks evaluation and recording in the opener group until a main-
 which also clears history. While it keeps a password, text, css and role-name targets, text or
 address waits, screenshots and snapshot images are refused, and network and load diagnostics stop.
 One image stays available: `screenshot` without a `ref` shows only the box of a CAPTCHA
-(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The host
+(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The box can also be a picture that is
+recognized only by the CAPTCHA field next to it (`browser-picture-captcha.ts`). The host
 finds the box, not the agent. It refuses the image when a password field, a frame that is not from a
 CAPTCHA vendor, or an element or text that holds the password touches the box, and it checks again
 after the capture. It cannot see a password that the page draws on a canvas, in a picture or in a closed
@@ -1363,7 +1432,8 @@ as the page, it ignores the part after `#`, which a browser does not send to a s
 in through a hidden frame this way. It reads the full address when agent code ran on the site of the
 frame, and it checks each redirect, because a redirect keeps the part after `#`. The saved-login fill
 uses the same rule. Otherwise it loads the current
-URL with GET to replace the document without replaying a form POST. Failure retains protection and falls back to takeover. A new document releases it and
+URL with GET to replace the document without replaying a form POST. For an address with a `#` part, Chromium only
+moves inside the page, so OpenBot opens `about:blank` first; that blank step does not release the protection. Failure retains protection and falls back to takeover. A new document releases it and
 clears navigation history; manual takeover
 completion alone cannot release it. Secrets are not retried. Authentication inside unsupported frames,
 unclear OAuth account selection, a CAPTCHA that the agent could not solve,

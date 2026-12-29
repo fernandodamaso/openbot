@@ -1,11 +1,19 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
-import { Effect } from "effect";
+import { promisify } from "node:util";
+import { Effect, Result } from "effect";
 import { app } from "electron";
-import { forgetWindowsLookups, resolvePiCli, windowsWhere } from "../src/backend/cli";
+import {
+  forgetWindowsLookups,
+  resolveHermesCli,
+  resolvePiCli,
+  savedHermesHomeEnvironment,
+  windowsSystemTool,
+  windowsWhere,
+} from "../src/backend/cli";
 import type { ProcessLaunch } from "../src/backend/process-launch";
 import { setWindowsProcessTreeLauncher, stopWindowsProcessTree } from "../src/backend/windows-process-tree";
 import { forkProcessLauncherHost, ProcessLauncher } from "../src/main/process-launcher";
@@ -137,6 +145,48 @@ async function resolverCase(launch: ProcessLaunch) {
   return { whereLaunches: toolLaunches(records, "where.exe") };
 }
 
+async function savedHermesHomeCase(folderName: string) {
+  const root = await mkdtemp(join(tmpdir(), "openbot-hermes-"));
+  const home = join(root, folderName);
+  const hermes = join(root, "hermes.cmd");
+  const registry = (...args: string[]) => promisify(execFile)(windowsSystemTool("reg.exe"), args);
+  const value = ["HKCU\\Environment", "/v", "HERMES_HOME"];
+  const start = async () => {
+    forgetWindowsLookups();
+    const started = await Effect.runPromise(Effect.result(resolveHermesCli({ systemCandidates: [hermes] })));
+    return Result.isSuccess(started);
+  };
+  process.env.OPENBOT_HERMES_E2E_ROOT = root;
+  try {
+    await mkdir(home);
+    await writeFile(join(home, "installed.txt"), "");
+    await writeFile(
+      hermes,
+      '@echo off\r\nif not defined HERMES_HOME exit /b 1\r\nif not exist "%HERMES_HOME%\\installed.txt" exit /b 1\r\necho 99.0.0\r\n',
+    );
+    const startedBeforeSave = await start();
+    await registry("add", ...value, "/t", "REG_EXPAND_SZ", "/d", `%OPENBOT_HERMES_E2E_ROOT%\\${folderName}`, "/f");
+    const startedAfterSave = await start();
+    const saved = savedHermesHomeEnvironment().HERMES_HOME ?? null;
+    await registry("delete", ...value, "/f");
+    const startedAfterDelete = await start();
+    return { expected: home, saved, startedBeforeSave, startedAfterSave, startedAfterDelete };
+  } finally {
+    await registry("delete", ...value, "/f").catch(() => undefined);
+    delete process.env.OPENBOT_HERMES_E2E_ROOT;
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function savedHermesHomeCases() {
+  if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" || process.env.HERMES_HOME) return null;
+  return {
+    ascii: await savedHermesHomeCase("hermes home"),
+    accented: await savedHermesHomeCase("Jos\u00e9 \u0141ukasz"),
+    chinese: await savedHermesHomeCase("\u7528\u6237"),
+  };
+}
+
 async function withProbe<A>(work: (folder: string | null) => Promise<A>): Promise<A> {
   if (process.platform !== "win32") return work(null);
   const folder = await mkdtemp(join(tmpdir(), "openbot where probe "));
@@ -170,6 +220,7 @@ async function run() {
   });
   for (const source of SOURCES) taskkill[source] = await taskkillCase(launches[source] ?? null);
   const resolver = await resolverCase(launcher.launch);
+  const savedHermesHome = await savedHermesHomeCases();
 
   launcher.dispose();
   failingLauncher.dispose();
@@ -186,6 +237,7 @@ async function run() {
         where,
         taskkill,
         resolver,
+        savedHermesHome,
       },
       null,
       2,

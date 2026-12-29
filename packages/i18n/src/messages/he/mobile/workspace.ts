@@ -26,7 +26,8 @@ export const messages = {
   "mobile.workspace.error.filesUnsupported": "המארח הזה לא תומך בניהול קבצים. יש לעדכן את OpenBot במארח.",
   "mobile.workspace.error.agentUnavailableOnHost": "הסוכן אינו זמין במארח הזה.",
   "mobile.workspace.error.agentUnavailable": "הסוכן אינו זמין.",
-  "mobile.workspace.error.formUnavailable": "הטופס הזה כבר לא זמין.",
+  "mobile.workspace.error.formUnavailable":
+    "הטופס הזה סגור. אם הסוכן עדיין צריך את התשובה שלך, אפשר לשלוח אותה כהודעה.",
   "mobile.workspace.error.approvalInactive": "הבקשה הזו כבר לא ממתינה. מכשיר אחר ענה עליה, או שהמשימה נעצרה.",
   "mobile.workspace.error.approvalOffline": "יש להתחבר לשרת כדי לענות על הבקשה.",
   "mobile.workspace.alert.preferencesTitle": "לא ניתן לשמור את העדפות הצ'אט",

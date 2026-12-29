@@ -1,7 +1,7 @@
 import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
 import { WEBHOOK_EVENTS_PATH } from "@openbot/contracts/signal-protocol/webhook-route";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
 import { HostEventsFailure, WebhookRouteConflict } from "./host-events-api";
 import type { HostWebhookRelay } from "./host-events-service";
@@ -31,6 +31,8 @@ export class WebhookRelay implements HostWebhookRelay {
   #publicOrigin: { hostId: string; url: string } | null = null;
   #removed = false;
   #credentialReplaced = false;
+  #refused = false;
+  readonly #registration = Semaphore.makeUnsafe(1);
 
   constructor(options: WebhookRelayOptions) {
     this.#options = options;
@@ -44,28 +46,63 @@ export class WebhookRelay implements HostWebhookRelay {
     return this.#removed && !this.connected();
   }
 
+  refused(): boolean {
+    return this.#refused && !this.connected();
+  }
+
   ensureHost(): Effect.Effect<void> {
-    return this.#ensureHost(false);
+    return this.#registration.withPermit(Effect.asVoid(this.#ensureHost(false)));
+  }
+
+  repairHost(refused: boolean): Effect.Effect<boolean> {
+    return this.#registration.withPermit(
+      Effect.suspend(() => {
+        if (refused) this.#refused = this.#credentialReplaced;
+        if (this.#removed || (refused && this.#refused)) return Effect.succeed(false);
+        return this.#ensureHost(refused).pipe(
+          Effect.tap((registered) =>
+            Effect.sync(() => {
+              if (refused) this.#credentialReplaced = registered;
+            }),
+          ),
+        );
+      }),
+    );
+  }
+
+  hostConnected(): void {
+    this.#removed = false;
+    this.#refused = false;
+  }
+
+  credentialChanged(): void {
+    if (!this.#removed) return;
+    this.#forgetRefusal();
+    this.#options.ingress.reconnect();
+  }
+
+  #forgetRefusal(): void {
+    this.hostConnected();
+    this.#credentialReplaced = false;
   }
 
   connectAgain(): Effect.Effect<void, { readonly cause: unknown }> {
     return this.#options.connectAgain().pipe(
       Effect.tap(() =>
         Effect.sync(() => {
-          this.#credentialReplaced = false;
-          this.refresh();
+          this.#forgetRefusal();
+          this.#options.ingress.reconnect();
         }),
       ),
     );
   }
 
-  #ensureHost(replaceCredential: boolean): Effect.Effect<void> {
-    return this.#options.ensureHost(replaceCredential).pipe(
-      Effect.flatMap((registration) =>
-        Effect.sync(() => {
-          if (registration !== "unchanged") this.#removed = registration === "removed";
-        }),
-      ),
+  #ensureHost(replaceCredential: boolean): Effect.Effect<boolean> {
+    return Effect.suspend(() => this.#options.ensureHost(replaceCredential)).pipe(
+      Effect.map((registration) => {
+        if (registration !== "unchanged") this.#removed = registration === "removed";
+        return registration === "registered";
+      }),
     );
   }
 
@@ -78,8 +115,7 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   setAccountActive(active: boolean): void {
-    this.#removed = false;
-    this.#credentialReplaced = false;
+    this.#forgetRefusal();
     if (this.#release) this.#options.ingress.reconnect();
     if (!active) this.setEnabled(false);
   }
@@ -114,18 +150,14 @@ export class WebhookRelay implements HostWebhookRelay {
     const register = this.#options.account.registerWebhookRoute(hostId, routeId);
     yield* register.pipe(
       Effect.catch((failure) => {
-        if (!hasAuthCode(failure, "host_unauthorized") || this.#removed || this.#credentialReplaced)
-          return Effect.fail(failure);
-        return Effect.sync(() => {
-          this.#credentialReplaced = true;
-        }).pipe(Effect.andThen(this.#ensureHost(true)), Effect.andThen(register));
+        if (!hasAuthCode(failure, "host_unauthorized") || this.#removed) return Effect.fail(failure);
+        return this.repairHost(true).pipe(Effect.andThen(register));
       }),
       Effect.mapError((failure) =>
         hasAuthCode(failure, "webhook_route_conflict") ? new WebhookRouteConflict() : failure,
       ),
     );
-    this.#removed = false;
-    this.#credentialReplaced = false;
+    this.#forgetRefusal();
     return hostId;
   });
 

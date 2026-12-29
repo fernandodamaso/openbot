@@ -92,7 +92,7 @@ function windowView(
   return { all, plain, visible, candidates: workableWindows(visible, ownPid) };
 }
 
-const MOVE_ONLY_TOOLS = new Set(["move_cursor", "scroll"]);
+const MOVE_ONLY_TOOLS = new Set(["hover", "scroll"]);
 
 export function pointerOnDesktop(pointer: ObservedPointer, windows: unknown): ComputerUseCursorPoint | null {
   return pointerIn(pointer, readWindows(windows));

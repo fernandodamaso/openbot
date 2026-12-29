@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "צפוף",
   "settings.chatLineSpacing.regular": "רגיל",
   "settings.chatLineSpacing.relaxed": "מרווח",
+  "settings.chatWidth.title": "רוחב הצ'אט",
+  "settings.chatWidth.description": "כמה מקום ההודעות תופסות בחלון רחב.",
+  "settings.chatWidth.narrow": "צר",
+  "settings.chatWidth.default": "ברירת מחדל",
+  "settings.chatWidth.full": "מלא",
   "settings.motion.title": "תנועה",
   "settings.backgroundBlur.title": "טשטוש רקע",
   "settings.backgroundBlur.description": "טשטוש מאחורי תפריטים ותיבות דו-שיח. כבוי בהתחלה במחשב בלי GPU.",
@@ -125,6 +130,13 @@ export const messages = {
   "settings.showInDock.description": "כשהאפשרות כבויה, סמל ה-Dock מוצג רק כשחלון של OpenBot פתוח.",
   "settings.keepAwake.title": "השארת המחשב הזה ער",
   "settings.keepAwake.description": "שגרות רצות בזמן כשהמחשב מחובר לחשמל. התצוגה עדיין יכולה להיכבות.",
+  "settings.keepAwakeOffer.title": "להשאיר את המחשב הזה ער כשהוא מחובר לחשמל?",
+  "settings.keepAwakeOffer.body":
+    "הטלפון שלך והחברים יכולים להגיע לסוכנים שלך רק כשהמחשב הזה ער. המסך עדיין יכול להיכבות. על סוללה או כשהמכסה סגור, המחשב עדיין יכול לעבור למצב שינה.",
+  "settings.keepAwakeOffer.accept": "להשאיר ער",
+  "settings.keepAwakeOffer.decline": "לא, תודה",
+  "settings.keepAwakeOffer.accepted":
+    "המחשב הזה נשאר ער כשהוא מחובר לחשמל. אפשר לשנות זאת בהגדרות > התנהגות האפליקציה.",
   "settings.keepAwakeOnBattery.title": "גם על סוללה",
   "settings.keepAwakeOnBattery.description": "השארת המחשב ער גם בעבודה על סוללה. הסוללה מתרוקנת מהר יותר.",
   "settings.restoreWorkspace.title": "שחזור סביבת העבודה האחרונה בהפעלה",
@@ -421,13 +433,17 @@ export const messages = {
     "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל. בתצוגה עם חריץ, הזזת המצביע אל החריץ מציגה אותם.",
   "settings.notch.displays.title": "הצגה בתצוגות נוספות",
   "settings.notch.displays.description": "הצגת Dynamic Island בתצוגות חיצוניות מחוברות.",
+  "settings.notch.position.title": "מיקום",
+  "settings.notch.position.description": "אפשר לגרור את האי לכל מקום על המסך.",
+  "settings.notch.position.reset": "איפוס",
   "settings.notch.haptics.title": "משוב haptic",
   "settings.notch.haptics.description": "שימוש במשטח המגע Force Touch לאישור אינטראקציות עם Dynamic Island.",
   "settings.notch.servers.title": "שרתים",
   "settings.notch.servers.description": "בחירת השרתים שמציגים פריטים באי.",
   "settings.notch.servers.later": "הצגת שרתים שיתווספו בהמשך",
   "settings.notch.size.title": "גודל",
-  "settings.notch.size.description": "בתצוגה עם חריץ, האי אינו קטן מהחריץ.",
+  "settings.notch.size.description":
+    "בתצוגה עם חריץ, האי אינו קטן מהחריץ. ברוחב הקטן ביותר, האי נשאר בתוך החריץ ומציג סטטוס רק כשפותחים אותו.",
   "settings.notch.size.reset": "איפוס לברירת המחדל",
   "settings.notch.size.width": "רוחב",
   "settings.notch.size.height": "גובה",
@@ -465,6 +481,8 @@ export const messages = {
     "גררו כדי לשנות את גודל המעגן מעל אפליקציות אחרות. בחלון הראשי, המעגן עוקב אחר גודל הממשק.",
   "settings.agentDock.autoHide.title": "הסתרה כשלא בשימוש",
   "settings.agentDock.autoHide.description": "המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    'המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו. עם הבחירה הנוכחית ב"תצוגה", המעגן מוסתר כשחלון OpenBot מלפנים, גם כשהאפשרות הזו כבויה.',
   "settings.agentDock.edgeStrip.title": "הצגת פס בקצה",
   "settings.agentDock.edgeStrip.description":
     "פס דק נשאר במקום שבו המעגן נעלם. קירוב המצביע אליו מציג את המעגן. גל צבע עולה בפס כשסוכן שואל אותך משהו.",
@@ -783,7 +801,7 @@ export const messages = {
   "settings.updates.actionFailed": "לא ניתן לעדכן את OpenBot.",
   "settings.updates.autoInstall.title": "התקנת עדכונים אוטומטית",
   "settings.updates.autoInstall.description":
-    "OpenBot מופעל מחדש לתוך עדכון שהורד כשהסוכנים אינם פעילים. חברים בשרתים שלך מנותקים לזמן קצר.",
+    "OpenBot מופעל מחדש לתוך עדכון שהורד כשאינך ליד המחשב והסוכנים אינם פעילים. הוא ממתין כל עוד יש טקסט שלא נשמר, ואף פעם לא מבקש סיסמה. חברים בשרתים שלך מנותקים לזמן קצר.",
   "settings.updates.idleRestart.title": "הפעלה מחדש של OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "OpenBot מופעל מחדש כשאף סוכן לא עובד. שגרות ממשיכות לרוץ עד אז.",
   "settings.updates.idleRestart.updateDescription":
@@ -1095,7 +1113,8 @@ export const messages = {
   "settings.voice.languages.description":
     "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
-  "settings.voice.languages.dialogDescription": "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.search": "חיפוש שפות",
   "settings.voice.languages.chosen": "השפות שלך",
   "settings.voice.languages.all": "כל השפות",
@@ -1208,6 +1227,12 @@ export const messages = {
     "גם הערוצים שלהם, זרימות השגרה, תהליכי העבודה ותיקיית Shared מועתקים. מפתחות API, התחברויות, מחברים והיסטוריית צ׳אט לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
   "settings.transfer.copy.notCopiedNoFiles":
     "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות, מחברים והיסטוריית צ׳אט לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "גם הערוצים שלהם, זרימות השגרה, תהליכי העבודה ותיקיית Shared מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
+  "settings.transfer.copy.historyDescription":
+    "הצ'אטים, השרשורים הצדדיים והודעות הערוצים, עם הקבצים שלהם. הודעות ערוצים של סוכנים שלא נבחרו לא מועתקות. ההעתקה עשויה להימשך זמן רב יותר.",
   "settings.transfer.copy.submit": { one: "העתקת סוכן אחד", two: "העתקת שני סוכנים", other: "העתקת {count} סוכנים" },
   "settings.transfer.copy.duplicatesTitle": "להעתיק סוכנים כפולים?",
   "settings.transfer.copy.duplicatesDescription":

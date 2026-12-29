@@ -133,10 +133,17 @@ export function ConversationHeader() {
     const accountId = sameProvider ? (agent.providerAccountId ?? null) : agent.providerAccountId;
     return () => void selectAndConfirmModel(agent.model, provider, accountId, agent.reasoningEffort);
   };
+  const backgroundWorkHoldsModel = () =>
+    props.agent?.provider === "claude" &&
+    props.agent.pendingRuntime != null &&
+    [null, ...(props.threads?.tasks ?? []).map((task) => task.id)].some(
+      (taskId) => props.backgroundWorkSince?.(taskId) !== undefined,
+    );
   const pendingModel = () => {
     const agent = props.agent;
-    if (!agent || !(working() || runningThreads() > 0)) return undefined;
-    const running: BadgeRuntime = (working() ? runningTurnRuntime() : null) ?? agent;
+    const waitsForBackground = backgroundWorkHoldsModel();
+    if (!agent || !(working() || runningThreads() > 0 || agent.pendingRuntime)) return undefined;
+    const running: BadgeRuntime = (working() && !waitsForBackground ? runningTurnRuntime() : null) ?? agent;
     const next: BadgeRuntime = agent.pendingRuntime ?? {
       provider: settingsProvider(),
       model: settingsModel(),
@@ -151,8 +158,10 @@ export function ConversationHeader() {
     )
       return undefined;
     const labels = { running: runtimeLabel(running, next), next: runtimeLabel(next, running) };
-    if (working() || !agent.pendingRuntime) return labels;
-    return { ...labels, waitsForThreads: true, onKeepRunning: keepRunningRuntime() };
+    if (!agent.pendingRuntime || (working() && !waitsForBackground)) return labels;
+    const onlyBackground = waitsForBackground && (working() || runningThreads() === 0);
+    const waitsFor = onlyBackground ? ("backgroundWork" as const) : ("otherWork" as const);
+    return { ...labels, waitsFor, onKeepRunning: keepRunningRuntime() };
   };
   const threadModel = () => props.threads?.model;
   const threadPicker = createThreadModelPicker({

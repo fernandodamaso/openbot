@@ -180,6 +180,7 @@ export function PricingPage(props: {
               licenseTrialEnd={props.offer.licenseTrialEnd}
               initialServer={FIRST_SERVER}
               initialLicense={FIRST_LICENSE}
+              defaultInterval={props.offer.defaultInterval}
               heading={heading}
               action={action}
               contact={contact}

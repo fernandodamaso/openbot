@@ -75,6 +75,7 @@ export interface BillingSalesCheckout {
   returnUrl: string;
   createdAt: number;
   entryPoint?: HostedServerEntryPoint;
+  defaultInterval?: BillingInterval;
 }
 
 export interface BillingSalesLicenseCheckout {
@@ -86,6 +87,7 @@ export interface BillingSalesLicenseCheckout {
   amount: number;
   createdAt: number;
   order?: boolean;
+  defaultInterval?: BillingInterval;
 }
 
 interface BillingSalesSyncedSubscription {
@@ -174,6 +176,7 @@ interface FactAttributes {
   users?: number;
   entryPoint?: HostedServerEntryPoint;
   interval?: BillingInterval;
+  defaultInterval?: BillingInterval;
   currency?: BillingCurrency;
   amount?: number;
   paymentKind?: "first_purchase" | "renewal" | "adjustment";
@@ -274,6 +277,7 @@ export class BillingSales {
       currency: input.currency,
       amount: input.amount,
       ...(isOneOf(HOSTED_SERVER_ENTRY_POINTS, input.entryPoint) ? { entryPoint: input.entryPoint } : {}),
+      ...(isOneOf(BILLING_INTERVALS, input.defaultInterval) ? { defaultInterval: input.defaultInterval } : {}),
     } satisfies FactAttributes);
     const sourceKey = `checkout:${input.sessionId}:started`;
     const expiresAt = createdAt + CHECKOUT_LIFETIME_MS;
@@ -342,6 +346,7 @@ export class BillingSales {
       interval: input.interval,
       currency: input.currency,
       amount: input.amount,
+      ...(isOneOf(BILLING_INTERVALS, input.defaultInterval) ? { defaultInterval: input.defaultInterval } : {}),
     } satisfies FactAttributes);
     yield* d1(() =>
       this.#database
@@ -986,6 +991,7 @@ export class BillingSales {
               action: "checkout_started",
               checkout_status: "started",
               ...(attributes.entryPoint ? { entry_point: attributes.entryPoint } : {}),
+              ...(attributes.defaultInterval ? { default_interval: attributes.defaultInterval } : {}),
             }
           : row.fact_type === "checkout_expired"
             ? { ...actionProperties, action: "checkout_expired", checkout_status: "expired" }
@@ -1439,6 +1445,7 @@ function parseAttributes(value: string): FactAttributes | null {
     if (isAnalyticsLicenseUsers(record.users)) output.users = record.users;
     if (isOneOf(HOSTED_SERVER_ENTRY_POINTS, record.entryPoint)) output.entryPoint = record.entryPoint;
     if (isOneOf(BILLING_INTERVALS, record.interval)) output.interval = record.interval;
+    if (isOneOf(BILLING_INTERVALS, record.defaultInterval)) output.defaultInterval = record.defaultInterval;
     if (isOneOf(BILLING_CURRENCIES, record.currency)) output.currency = record.currency;
     if (record.amount === undefined || isBillingAmount(record.amount)) {
       if (record.amount !== undefined) output.amount = record.amount;

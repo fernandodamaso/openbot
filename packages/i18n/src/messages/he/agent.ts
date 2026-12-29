@@ -114,6 +114,7 @@ export const messages = {
   "agent.error.adminOnly": "רק מנהל של השרת יכול לשנות את הגדרות הסוכן.",
   "agent.error.continueFailed": "הסוכן לא הצליח להמשיך. יש לנסות שוב.",
   "agent.error.copyDetails": "העתקת הפרטים",
+  "agent.error.mcpToolsLeftOut": "חלק מכלי ה-MCP הושמטו",
   "agent.error.mcpNotStarted": "שרת MCP לא הופעל",
   "agent.error.mcpNotStartedSeveral": "שרתי MCP לא הופעלו",
   "agent.error.openMarketplace": "פתיחת החנות",

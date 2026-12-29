@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/ musi być prawdziwym katalogiem.",
   "error.site.astroDistOutside": "Astro dist/ musi pozostać w katalogu projektu.",
   "error.site.directoryOutsideRoot": "Katalogi witryny muszą pozostać w katalogu źródłowym.",
-  "error.site.siteTooLarge": "Witryna przekracza limit 10 MB.",
+  "error.site.siteTooLarge": "Witryna przekracza limit 25 MB.",
   "error.site.missingIndex": "Katalog główny witryny musi zawierać index.html.",
   "error.site.symlink": "Dowiązania symboliczne nie są dozwolone: {name}",
   "error.site.unsupportedEntry": "Nieobsługiwany element witryny: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "Dane uwierzytelniające, klucze prywatne i kod serwerowy nie są dozwolone: {path}",
   "error.site.fileType": "Ten typ pliku nie jest dozwolony: {path}",
   "error.site.fileOutsideRoot": "Pliki witryny muszą pozostać w katalogu źródłowym: {path}",
-  "error.site.fileTooLarge": "Plik przekracza limit 10 MB: {path}",
+  "error.site.fileTooLarge": "Plik przekracza limit 25 MB: {path}",
   "error.site.uploadReleased":
     "OpenBot zwolnił miejsce na stronę. Przy kolejnej publikacji przesyłanie rozpocznie się od nowa. {reason}",
   "error.site.uploadUnconfirmed":

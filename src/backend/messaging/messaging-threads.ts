@@ -20,6 +20,7 @@ import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-ap
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
+import type { ExternalChatEntry } from "../agent/history-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
@@ -313,6 +314,7 @@ export interface MessagingThreadsHooks {
 
 const logger = createOpenBotLogger("messaging-threads");
 const AGENT_QUEUE_LIMIT = 20;
+const WHATSAPP_GROUP_QUEUE_LIMIT = AGENT_QUEUE_LIMIT - 1;
 const AUTHOR_QUEUE_LIMIT = 2;
 const EMPTY_MESSAGE_TEXT = "(The message has no text.)";
 const CONTEXT_TIMEOUT_MS = 5_000;
@@ -388,6 +390,14 @@ export function stoppedConnectionText(platform: MessagingPlatform, reason: Messa
     return `This Telegram group became a supergroup and got a new id, so this link does not run. The bot is still in the group. Tell the user to link the group again in ${apps} > Link a chat.`;
   return `This Telegram chat link does not run: the bot was removed from the chat, or the group became a supergroup and got a new id. Tell the user to check that the bot is in the chat, then link the chat again in ${apps} > Link a chat.`;
 }
+const SLACK_DIRECT_UNREADABLE =
+  "messaging_history cannot read this Slack direct message from here. Tell the user that the chat exists and that you can answer about it only in that Slack chat.";
+const SLACK_GROUP_DIRECT_TITLE = "#mpdm-";
+
+function isSlackDirectMessage(link: MessagingLink): boolean {
+  return link.isDirect || link.title.startsWith(SLACK_GROUP_DIRECT_TITLE);
+}
+
 export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   slack: "Slack",
   discord: "Discord",
@@ -408,6 +418,9 @@ type MessagingHistorySource = (
   filter: HistoryFilter,
 ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>;
 
+const LOST_REQUEST_NOTE =
+  "OpenBot note: this is a new session, and the earlier session of this external chat is lost. The current message below is about this request from the chat:";
+
 export class MessagingThreads {
   readonly store: MessagingStore;
   readonly memories: MessagingMemoryStore;
@@ -423,6 +436,7 @@ export class MessagingThreads {
   readonly #finishedTurns = new Set<string>();
   readonly #progress = new Map<string, { id: string; texts: Set<string> }>();
   readonly #guided = new Map<string, { sessionId: string; memories: string }>();
+  readonly #lostHistory = new Set<string>();
   readonly #prepared = new Map<
     string,
     { linkId: string; memories: string; delta?: { sessionId: string; text: string } }
@@ -564,6 +578,30 @@ export class MessagingThreads {
     }
     return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
   });
+
+  externalChatPlatforms(agentId: string): string[] {
+    return [...new Set(this.store.linkedPlatforms(agentId).map((platform) => PLATFORM_NAMES[platform]))];
+  }
+
+  externalChats(agentId: string): ExternalChatEntry[] {
+    const connections = new Map(this.store.connections().map((record) => [record.connectionId, record]));
+    return this.store.newestLinkOfEachPlace(agentId).flatMap((link) => {
+      const record = connections.get(link.connectionId);
+      if (!record) return [];
+      const reason = this.#outbound?.stopped(record.connectionId);
+      return [
+        {
+          platform: PLATFORM_NAMES[record.platform],
+          name: link.title,
+          connection: link.connectionId,
+          place: link.platformChannelId,
+          lastActivityAt: link.updatedAt,
+          ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
+          ...(record.platform === "slack" && isSlackDirectMessage(link) ? { unreadable: SLACK_DIRECT_UNREADABLE } : {}),
+        },
+      ];
+    });
+  }
 
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (
     this: MessagingThreads,
@@ -904,16 +942,26 @@ export class MessagingThreads {
     link: MessagingLink,
     input: MessagingReceiveInput,
   ): Effect.fn.Return<MessagingReceiveResult, MessagingThreadFailed> {
-    const pending = yield* threadsStep(() =>
-      this.store
-        .links(agentId)
-        .flatMap((candidate) => this.#mailbox.unresolvedMessagingDeliveries(candidate.linkId))
-        .filter((context) => context.delivery.sender.kind === "user"),
-    );
-    const byAuthor = pending.filter(
-      (context) => this.#mailbox.messagingOrigin(context.delivery.id)?.authorId === input.origin.authorId,
-    );
-    if (pending.length >= AGENT_QUEUE_LIMIT || byAuthor.length >= AUTHOR_QUEUE_LIMIT) {
+    const { full, byAuthor } = yield* threadsStep(() => {
+      const linkedWhatsApp = this.store.connection(link.connectionId)?.platform === "whatsapp";
+      const byAuthor: DeliveryContext[] = [];
+      let pending = 0;
+      let nonDirect = 0;
+      for (const candidate of this.store.links(agentId)) {
+        for (const context of this.#mailbox.unresolvedMessagingDeliveries(candidate.linkId)) {
+          if (context.delivery.sender.kind !== "user") continue;
+          pending++;
+          if (!candidate.isDirect) nonDirect++;
+          if (linkedWhatsApp && candidate.isDirect !== link.isDirect) continue;
+          if (this.#mailbox.messagingOrigin(context.delivery.id)?.authorId === input.origin.authorId)
+            byAuthor.push(context);
+        }
+      }
+      const full =
+        pending >= AGENT_QUEUE_LIMIT || (linkedWhatsApp && !link.isDirect && nonDirect >= WHATSAPP_GROUP_QUEUE_LIMIT);
+      return { full, byAuthor };
+    });
+    if (full || byAuthor.length >= AUTHOR_QUEUE_LIMIT) {
       const merged = yield* this.#mergeIntoWaiting(agentId, link, input, byAuthor);
       if (merged) return merged;
       yield* threadsStep(() =>
@@ -997,6 +1045,12 @@ export class MessagingThreads {
     return this.#mailbox.messagingOrigin(deliveryId) !== null;
   }
 
+  outsideAgentChat(deliveryId: string): boolean {
+    if (!this.ownsDelivery(deliveryId)) return false;
+    const threadId = this.threadForDelivery(deliveryId);
+    return threadId === null || !this.#hooks.ownChat(threadId);
+  }
+
   chatReader(deliveryId: string): ExternalChatReader | null {
     const origin = this.#mailbox.messagingOrigin(deliveryId);
     if (!origin) return null;
@@ -1017,12 +1071,15 @@ export class MessagingThreads {
   readonly prepare = Effect.fn("MessagingThreads.prepare")(function* (
     this: MessagingThreads,
     context: DeliveryContext,
-  ): Effect.fn.Return<{ threadId: string; text: string } | null, MessagingThreadFailed> {
+  ): Effect.fn.Return<{ threadId: string; text: string; preface?: string } | null, MessagingThreadFailed> {
     const origin = this.#mailbox.messagingOrigin(context.delivery.id);
     if (!origin) return null;
     const link = this.store.link(origin.linkId);
     if (!link) return null;
-    if (context.delivery.sender.kind === "agent") return { threadId: link.threadId, text: context.delivery.text };
+    const { text, sender } = context.delivery;
+    const fromAgent = sender.kind === "agent";
+    const request = fromAgent && this.#lostHistory.has(link.linkId) ? this.#mailbox.messagingRequestText(origin) : null;
+    if (fromAgent && request === null) return { threadId: link.threadId, text };
     const connection = this.store.connection(link.connectionId);
     const prompt = yield* this.#promptContext(link, origin);
     if (prompt.cursor) this.store.touch(link.linkId, prompt.cursor);
@@ -1040,7 +1097,7 @@ export class MessagingThreads {
       authorId: origin.authorId,
       mentioned: origin.mentioned === true,
       everyMessage: !link.isDirect && this.#everyMessage?.(link) === true,
-      text: context.delivery.text,
+      text: request ?? text,
       context: prompt.messages,
       replyTo: origin.replyTo ?? null,
       memories,
@@ -1058,7 +1115,10 @@ export class MessagingThreads {
         ? { delta: { sessionId, text: messagingPromptText({ ...input, guidanceRead: true }) } }
         : {}),
     });
-    return { threadId: link.threadId, text: messagingPromptText({ ...input, guidanceRead: false }) };
+    const promptText = messagingPromptText({ ...input, guidanceRead: false });
+    return request === null
+      ? { threadId: link.threadId, text: promptText }
+      : { threadId: link.threadId, text, preface: `${LOST_REQUEST_NOTE}\n${promptText}` };
   });
 
   delta(deliveryId: string): { sessionId: string; text: string } | undefined {
@@ -1072,7 +1132,9 @@ export class MessagingThreads {
   accepted(deliveryId: string, sessionId: string): void {
     const prepared = this.#prepared.get(deliveryId);
     this.#prepared.delete(deliveryId);
-    if (prepared) this.#guided.set(prepared.linkId, { sessionId, memories: prepared.memories });
+    if (!prepared) return;
+    this.#guided.set(prepared.linkId, { sessionId, memories: prepared.memories });
+    this.#lostHistory.delete(prepared.linkId);
   }
 
   contextCompacted(sessionId: string): void {
@@ -1205,6 +1267,13 @@ export class MessagingThreads {
   inMessagingLane(agentId: string, threadId: string): boolean {
     const link = this.store.linkForThread(threadId);
     return link !== null && !this.#hooks.ownChat(threadId) && this.#mailbox.inMessagingLane(agentId, link.linkId);
+  }
+
+  sendHistoryAgain(threadId: string): void {
+    const link = this.store.linkForThread(threadId);
+    if (!link) return;
+    this.store.forgetHistoryCursor(link.linkId);
+    this.#lostHistory.add(link.linkId);
   }
 
   #reportProgress(snapshot: ConversationSnapshot): void {

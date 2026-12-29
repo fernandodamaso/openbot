@@ -2,6 +2,7 @@ import {
   applyDashboardChange,
   type DashboardAction,
   type DashboardCard,
+  type DashboardCardTab,
   DashboardRefusal,
   type DashboardSnapshot,
   withRefreshedDashboardCard,
@@ -13,6 +14,7 @@ import { actionToast } from "../../action-toast";
 import { type DashboardPort, dashboardPort } from "./dashboard-port";
 
 const NO_CARDS: readonly DashboardCard[] = [];
+const NO_TABS: readonly DashboardCardTab[] = [];
 
 function keptCards(previous: DashboardSnapshot | null, next: DashboardSnapshot): DashboardSnapshot {
   if (!previous) return next;
@@ -155,6 +157,8 @@ export function createDashboardStore(serverId: () => string, calls: () => Dashbo
   return {
     ready,
     cards: () => snapshot()?.cards ?? NO_CARDS,
+    hasTabs: () => snapshot()?.tabs !== undefined,
+    tabs: () => snapshot()?.tabs ?? NO_TABS,
     change,
     refresh,
   };

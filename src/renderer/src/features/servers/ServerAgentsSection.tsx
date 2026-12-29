@@ -127,7 +127,7 @@ export function createServerAgentsSection(
   visible: () => boolean,
 ): ServerAgentsSection {
   const { t } = useText();
-  const { props, local, actionsAvailable, busy, run } = host;
+  const { props, local, actionsAvailable, busy, run, saveSetting } = host;
   const calls = (): HostAgentDefaultsCalls => props.agentDefaults?.calls ?? window.openbot.agent;
   const [state, setState] = createStore<AgentsState>({
     overview: null,
@@ -508,7 +508,7 @@ export function createServerAgentsSection(
                   {...options()}
                   serverId={props.server.id}
                   disabled={Boolean(busy())}
-                  run={run}
+                  run={saveSetting}
                 />
               </ItemGroup>
             </SettingsSection>

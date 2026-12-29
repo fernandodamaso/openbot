@@ -44,6 +44,7 @@ export interface ChatAttachment extends RemoteFileUpload {
 }
 
 export const LARGE_TEXT_LENGTH = 4_000;
+const INLINE_ATTACHMENT_BYTES = 10 * MOBILE_ATTACHMENT_BYTES;
 
 export interface ScanCrop {
   source: string;
@@ -105,12 +106,13 @@ export function useChatAttachments(
   initialItems: ChatAttachment[] = [],
   persist?: (items: ChatAttachment[]) => Promise<void>,
   support?: () => AttachmentSupport,
+  limit: () => number = () => INPUT_LIMITS.attachments,
 ) {
   const text = useText();
   const { t, errorMessage } = text;
   const tooLarge = (name: string, bytes: number) =>
     new Error(t("mobile.chat.attachment.tooLarge", { name, limit: fileLimitText(text, bytes) }));
-  const limitMessage = () => t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments });
+  const limitMessage = () => t("mobile.chat.attachment.limit", { limit: limit() });
   const [menuAnchor, setMenuAnchor] = useState<ChatAttachmentAnchor | null>(null);
   const [cameraRequest, setCameraRequest] = useState(0);
   const [items, setItems] = useState<ChatAttachment[]>(initialItems);
@@ -185,8 +187,13 @@ export function useChatAttachments(
     });
   }
   async function add(input: RemoteFileUpload & { uri?: string }) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     const item = prepare(input);
+    const inlineBytes = [...itemsRef.current, item].reduce((sum, held) => sum + (held.file ? 0 : held.size), 0);
+    if (inlineBytes > INLINE_ATTACHMENT_BYTES)
+      throw new Error(
+        t("mobile.chat.attachment.totalTooLarge", { limit: fileLimitText(text, INLINE_ATTACHMENT_BYTES) }),
+      );
     const saved = persistItems([...itemsRef.current, item]);
     trackSelected(item.size);
     await saved;
@@ -208,11 +215,11 @@ export function useChatAttachments(
     return { name: safeName, mimeType, base64, uri };
   }
   async function addFile(uri: string, name: string) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     return await add(await readFile(uri, name));
   }
   async function addPhotoFile(uri: string, name: string) {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     const photo = await smallerPhoto(uri, name);
     return await addFile(photo.uri, photo.name);
   }
@@ -270,7 +277,7 @@ export function useChatAttachments(
   }
   async function requestCamera(): Promise<boolean> {
     try {
-      if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+      if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
       if (isIOS && !Device.isDevice) throw new Error(t("mobile.chat.attachment.cameraUnavailable"));
       if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         mobileAnalytics.track("attachment_action", {
@@ -331,13 +338,13 @@ export function useChatAttachments(
     scanCrops.current.set(item.id, { source: scan.source, outline });
   }
   async function choosePhotos() {
-    if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+    if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
     const result = await pickFromLibrary({
       mediaTypes: libraryMediaTypes(),
       allowsMultipleSelection: true,
       quality: 1,
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      selectionLimit: INPUT_LIMITS.attachments - itemsRef.current.length,
+      selectionLimit: limit() - itemsRef.current.length,
     });
     if (result.canceled)
       mobileAnalytics.track("attachment_action", { action: "select", result: "cancelled", attachment_count: 0 });
@@ -391,7 +398,7 @@ export function useChatAttachments(
       }
       for (const file of files) {
         try {
-          if (itemsRef.current.length >= INPUT_LIMITS.attachments) throw new Error(limitMessage());
+          if (itemsRef.current.length >= limit()) throw new Error(limitMessage());
           const photo = await smallerPhoto(file.uri, file.name);
           const read = await readFile(photo.uri, photo.name)
             .then(async ({ uri, ...rest }) => {
@@ -448,6 +455,7 @@ export function useChatAttachments(
     replace: (id: string) => report(() => replaceItem(id)),
     pasteText,
     addShared,
+    limit,
     remove: (id: string) => {
       scanCrops.current.delete(id);
       void report(() => persistItems(itemsRef.current.filter((item) => item.id !== id)));
@@ -481,6 +489,7 @@ export function useChatAttachments(
     remove: (id: string) => latestActions.current.remove(id),
     clear: () => latestActions.current.clear(),
     restore: (files: readonly ChatAttachment[]) => latestActions.current.restore(files),
+    limit: () => latestActions.current.limit(),
   }));
   return useMemo(
     () => ({ items, preparing, menuAnchor, menuOpen: menuAnchor !== null, cameraRequest, ...stableActions }),

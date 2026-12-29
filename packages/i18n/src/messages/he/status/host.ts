@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/host";
 
 export const messages = {
+  "status.host.sessionRecovery":
+    "אין אפשרות לקרוא את ההפעלה השמורה ב־OpenBot. ייתכן שצרור המפתחות המקורי נעול או חסר. יש לשחזר את הגישה אליו ולהפעיל מחדש את השרת לפני כניסה חוזרת או איפוס הכספת.",
   "status.host.registered": "ה-OpenBot הזה נרשם לגישת WebRTC.",
   "status.host.keyRotated": "מפתח השרת השתנה. המכשירים המותאמים נשארים מותאמים.",
   "status.host.identityUpdated": "זהות השרת עודכנה.",
@@ -14,6 +16,13 @@ export const messages = {
   "status.host.readyEmailOpen": "מעבר ל-OpenBot",
   "status.host.readyEmailHelp": "צריך עזרה? אפשר להשיב להודעה הזו.",
   "status.host.readyEmailFooter": "הודעה זו נשלחה אליך כי הזמנת שרת בהתאמה אישית.",
+  "status.host.computerLinkEmailSubject": "הגדרת OpenBot במחשב שלך",
+  "status.host.computerLinkEmailIntro": "יש לפתוח את המייל הזה במחשב. הטלפון שלך ממתין לו.",
+  "status.host.computerLinkEmailStepInstall": "יש להוריד ולהתקין את OpenBot.",
+  "status.host.computerLinkEmailStepSignIn": "יש להתחבר עם כתובת האימייל הזו.",
+  "status.host.computerLinkEmailStepPhone": "יש לחזור לטלפון. הוא מתחבר מעצמו.",
+  "status.host.computerLinkEmailDownload": "הורדת OpenBot",
+  "status.host.computerLinkEmailFooter": "קיבלת את המייל הזה כי ביקשת אותו באפליקציית OpenBot בטלפון שלך.",
   "status.host.signalLost": "מכשירים אחרים לא יכולים להגיע ל-OpenBot הזה כרגע. הוא מתחבר שוב.",
   "status.host.stopping": "הופך את ה-OpenBot הזה לפרטי…",
   "status.host.private": "ה-OpenBot הזה פרטי.",

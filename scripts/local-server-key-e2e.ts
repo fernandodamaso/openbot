@@ -183,6 +183,7 @@ async function child(userData: string) {
       members: { answer: () => false },
       marketplace: { answer: () => false, setSignedIn: () => {} },
       setTelemetryOff: () => Effect.void,
+      recheckComputerUse: () => undefined,
       publisher: {
         publish: () => Effect.sync(() => writeFileSync(publishedMark, "")),
         unpublish: () => Effect.sync(() => rmSync(publishedMark, { force: true })),
@@ -248,6 +249,7 @@ async function check() {
       apiOrigin: "https://example.invalid",
       requestAuthorized: unused,
       downloadAuthorized: unused,
+      createServerClaim: unused,
       handOver: (handover) =>
         Effect.gen(function* () {
           if (mode === "refuse") return "refused" as const;

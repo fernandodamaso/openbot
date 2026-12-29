@@ -3,8 +3,22 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
+import {
+  type AccountUsage,
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  type AgentSummary,
+  usageReadingEvent,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
+import { registerSecretValue } from "@openbot/logging";
+import {
+  joinSharedLoginRows,
+  planLimitRows,
+  sharedLoginAccountId,
+  type UsageReadingAge,
+} from "@openbot/team-client/plan-limits";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -25,6 +39,7 @@ type ProfileToolArgs = z.input<typeof updateProfileToolSchema> &
   z.input<typeof listModelsToolSchema> &
   Pick<z.input<typeof updateAgentsToolSchema>, "agentIds">;
 
+const PROFILE_SECRET = "Zq9vault77x";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-profile-accounts-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
@@ -34,18 +49,26 @@ const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeGrok = join(root, "bin", "grok");
 const fakePi = join(root, "bin", "pi");
+const fakeHermes = join(root, "bin", "hermes");
+const hermesLog = join(root, "hermes.jsonl");
+const hermesBroken = join(root, "hermes-is-broken");
+const hermesHangs = join(root, "hermes-hangs");
+const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
+const turnAccountLog = join(root, "turn-accounts.jsonl");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 process.env.OPENBOT_GROK_PATH = fakeGrok;
 process.env.OPENBOT_PI_PATH = fakePi;
+process.env.OPENBOT_HERMES_PATH = fakeHermes;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { discoverTools } = await import("../src/backend/agent/tool-catalog");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -69,12 +92,37 @@ const OWN_LIMITS = {
 };
 const TEAM_LIMITS = { ...OWN_LIMITS, primary: { ...OWN_LIMITS.primary, usedPercent: 91 } };
 const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${index + 1}`);
+const EFFORT_MODEL = "gpt-6-extra-9";
+const PENDING_EFFORT_MODEL = "gpt-6-extra-8";
+const ACCOUNT_EFFORT = "xhigh";
+const ACCOUNT_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: ["medium", ACCOUNT_EFFORT].map((reasoningEffort) => ({ reasoningEffort })),
+};
+const PENDING_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
+  reasoningEffortConfigurable: false,
+  reasoningEffortsPending: true,
+};
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
-  ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
+  ...EXTRA_MODELS.map((model, index) => ({
+    model,
+    displayName: `GPT-6 Extra ${index + 1}`,
+    ...(model === PENDING_EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+  })),
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
-const ACCOUNT_CATALOG = [...CATALOG, { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" }];
+const OWN_SIGN_IN_MODEL = "gpt-6-extra-10";
+const ACCOUNT_CATALOG = [
+  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL).map((entry) => ({
+    ...entry,
+    ...(entry.model === EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+    ...(entry.model === PENDING_EFFORT_MODEL ? PENDING_EFFORTS : {}),
+  })),
+  { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
+];
 const ENDPOINT = {
   id: "gateway",
   name: "Gateway",
@@ -103,6 +151,7 @@ const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}
     case "turn/start": {
       const text = inputText(message);
       const turnId = startTurn(message, "turn-" + process.pid + "-" + ++turns);
+      fs.appendFileSync(${JSON.stringify(turnAccountLog)}, JSON.stringify({ text, second }) + "\\n");
       if (text.includes(${JSON.stringify(HOLD_MARK)})) {
         const held = setInterval(() => {
           if (!require("node:fs").existsSync(${JSON.stringify(releaseFile)})) return;
@@ -151,10 +200,13 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
+  id?: string;
   model?: string;
   name?: string;
+  description?: string;
   providerAccountId?: string;
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
@@ -191,11 +243,21 @@ const report: {
 } = { calls: [], checks: [], passed: false };
 
 const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
+const firstTaskAccounts = (task: string) =>
+  readJsonLines<{ text: string; second: boolean }>(turnAccountLog)
+    .filter((turn) => turn.text.includes(task) && !turn.text.includes(CALL_MARK))
+    .map((turn) => (turn.second ? "second" : "default"));
 
 const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await installFakeAgent(fakeGrok, "grok-settings-hang", {});
+await installFakeAgent(fakeHermes, "paused-hermes", {
+  FAKE_LOG: hermesLog,
+  FAKE_BROKEN: hermesBroken,
+  FAKE_HANGS: hermesHangs,
+  FAKE_SLOW_VERSION: hermesSlowVersion,
+});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -318,6 +380,11 @@ try {
     listed.text,
   );
   pass(
+    "list_models says that an account row leaves out the provider's own models",
+    Boolean(codexModels(listed)?.accountsNote) && !listed.text.includes('"modelsNotRead":true'),
+    listed.text,
+  );
+  pass(
     "list_models has no account email or folder",
     !listed.text.includes("@") &&
       !listed.text.includes("redacted") &&
@@ -389,6 +456,11 @@ try {
     cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
     JSON.stringify(cardsBefore),
   );
+  pass(
+    "a card says that it leaves accounts out only when the person who asked can read more accounts",
+    cardsBefore[0]?.reading.accountsLeftOut === true && cardsBefore[1]?.reading.accountsLeftOut === undefined,
+    JSON.stringify(cardsBefore),
+  );
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
@@ -426,6 +498,7 @@ try {
     "a card in a chat that no member can see has every account, and the agent does not list them again",
     privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
       true &&
+      privateCard?.reading.accountsLeftOut === undefined &&
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
@@ -448,6 +521,68 @@ try {
       sharedUsage.body.accounts[1]?.sharesQuotaWith === "default" &&
       !sharedUsage.text.includes("@"),
     sharedUsage.text,
+  );
+  const usageRowsOf = (reading: AccountUsage, age: UsageReadingAge = { kind: "live", nowMs: Date.now() }) =>
+    joinSharedLoginRows(planLimitRows(reading), age, (provider) =>
+      sharedLoginAccountId(agents.getStatus().providers?.find((status) => status.id === provider)?.accounts),
+    ).filter((row) => row.provider === "codex");
+  const sharedReading = (await usageCards()).at(-1)?.reading ?? { limits: [] };
+  const sharedRows = usageRowsOf(sharedReading);
+  pass(
+    "the usage views show one row for one login in two accounts, with the lowest reading",
+    sharedRows.length === 1 &&
+      sharedRows[0]?.accountId === null &&
+      sharedRows[0].joinedAccountId === second.id &&
+      sharedRows[0].remainingPercent === 9,
+    JSON.stringify(sharedRows),
+  );
+  const otherReset = {
+    limits: sharedReading.limits.map((limit) =>
+      limit.accountId === second.id && limit.secondary
+        ? { ...limit, secondary: { ...limit.secondary, resetsAt: RESETS_AT + 3 * 86_400 } }
+        : limit,
+    ),
+  };
+  pass(
+    "two rows stay when their reset times show two different allowances",
+    usageRowsOf(otherReset).length === 2,
+    JSON.stringify(usageRowsOf(otherReset)),
+  );
+  const unread = {
+    limits: sharedReading.limits.map((limit) =>
+      limit.id === "codex" && limit.accountId === undefined
+        ? { ...limit, primary: null, secondary: null, readFailed: true as const }
+        : limit,
+    ),
+  };
+  pass(
+    "one row shows the reading of the added account when the first account has none",
+    usageRowsOf(unread).length === 1 && usageRowsOf(unread)[0]?.remainingPercent === 9,
+    JSON.stringify(usageRowsOf(unread)),
+  );
+  const readingAfterReset = (usedPercent: number) => ({
+    limits: sharedReading.limits.map((limit) =>
+      limit.id === "codex" && limit.accountId === undefined && limit.primary
+        ? { ...limit, primary: { ...limit.primary, usedPercent, resetsAt: RESETS_AT + 18_000 } }
+        : limit,
+    ),
+  });
+  const minuteAfterReset: UsageReadingAge = { kind: "live", nowMs: (RESETS_AT + 60) * 1_000 };
+  pass(
+    "after a reset one row shows the new reading, not the old one of the other account",
+    [0, 3].every((usedPercent) => {
+      const rows = usageRowsOf(readingAfterReset(usedPercent), minuteAfterReset);
+      return rows.length === 1 && rows[0]?.windows[0]?.remainingPercent === 100 - usedPercent;
+    }),
+    JSON.stringify(usageRowsOf(readingAfterReset(3), minuteAfterReset)),
+  );
+  pass(
+    "a saved card joins equal readings, and keeps two rows for readings that do not match",
+    usageRowsOf(sharedReading, { kind: "saved" }).length === 1 &&
+      [unread, otherReset, readingAfterReset(0)].every(
+        (reading) => usageRowsOf(reading, { kind: "saved" }).length === 2,
+      ),
+    JSON.stringify(usageRowsOf(unread, { kind: "saved" })),
   );
   const sharedMemberUsage = await callTool(
     "read usage of one login for a member",
@@ -472,6 +607,12 @@ try {
       separateUsage.body?.accounts?.length === 2 &&
       !separateUsage.text.includes("sharesQuotaWith"),
     separateUsage.text,
+  );
+  const separateRows = usageRowsOf((await usageCards()).at(-1)?.reading ?? { limits: [] });
+  pass(
+    "the usage views show two rows again after the first account has a different login",
+    separateRows.length === 2 && separateRows.every((row) => row.joinedAccountId === undefined),
+    JSON.stringify(separateRows),
   );
 
   const turnedOffReason =
@@ -558,6 +699,134 @@ try {
     piBackup.text,
   );
 
+  const hermesStarts = () => readJsonLines<{ event: string }>(hermesLog).length;
+  const hermesRow = () => agents.getStatus().providers?.find((row) => row.id === "hermes");
+  const paused = sourceText("error.provider.startPaused", { provider: "Hermes" });
+  const pauseHermes = async () => {
+    await writeFile(hermesBroken, "");
+    await runCauseEffect(agents.setProviderOn("hermes", true));
+    await waitFor("the first Hermes start to fail", () => hermesRow()?.state === "error");
+    for (let check = 0; check < 2; check += 1) await runCauseEffect(agents.refreshProviders({ automatic: true }));
+    assert.equal(hermesRow()?.message, paused);
+  };
+  const listHermes = (name: string) => callTool(name, coordinator.id, "list_models", { provider: "hermes" });
+  const alerts: string[] = [];
+  const noteAlert = (event: AgentEvent) => {
+    if (event.type === "error") alerts.push(event.code);
+  };
+  await pauseHermes();
+  await rm(hermesBroken);
+  const recovered = await listHermes("list Hermes after it works again");
+  pass(
+    "list_models starts a provider that OpenBot paused after failed starts, and waits for its models",
+    recovered.body?.providers?.[0]?.models?.[0]?.id === "custom:scripted" && hermesRow()?.state === "available",
+    recovered.text,
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await pauseHermes();
+  const startsBefore = hermesStarts();
+  agents.on("event", noteAlert);
+  const stillBroken = await listHermes("list Hermes while it does not start");
+  const askedAgain = await listHermes("list Hermes again at once");
+  agents.off("event", noteAlert);
+  pass(
+    "list_models tries a paused provider that stays broken one time, with no alert and no new try at once",
+    hermesStarts() === startsBefore + 1 &&
+      alerts.length === 0 &&
+      [stillBroken, askedAgain].every(({ body }) => body?.unavailableProviders?.[0]?.state === "error") &&
+      hermesRow()?.message === paused,
+    JSON.stringify({ starts: hermesStarts() - startsBefore, alerts, answer: askedAgain.text }),
+  );
+  const askWhileHermesHangs = async (name: string) => {
+    await pauseHermes();
+    await rm(hermesBroken);
+    await writeFile(hermesHangs, "");
+    const starts = hermesStarts();
+    const answer = listHermes(name);
+    await waitFor("the hanging Hermes start", () => hermesStarts() > starts);
+    await rm(hermesHangs);
+    return { answer };
+  };
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  const turnedOffWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is turned off");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await turnedOffWhileAsked.answer;
+  pass("The user can turn a provider off while an agent's start of it hangs", hermesRow()?.off === true);
+  await pauseHermes();
+  await writeFile(hermesSlowVersion, "");
+  const startsBeforeVersion = hermesStarts();
+  const slowVersion = listHermes("list Hermes while its version is slow and it is turned off");
+  await waitFor("the slow version read", () => hermesRow()?.state === "checking");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await slowVersion;
+  await rm(hermesSlowVersion);
+  pass(
+    "The user can turn a provider off while an agent's start of it reads the version",
+    hermesRow()?.off === true && hermesStarts() === startsBeforeVersion,
+    JSON.stringify({ row: hermesRow(), starts: hermesStarts() - startsBeforeVersion }),
+  );
+  const refreshedWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is refreshed");
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  const refreshedRow = hermesRow();
+  await refreshedWhileAsked.answer;
+  pass(
+    "A refresh by the user finds a repaired provider while an agent's start of it hangs",
+    refreshedRow?.state === "available",
+    JSON.stringify(refreshedRow),
+  );
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+
+  for (const query of ["change model", "change my model", "switch model", "use another model", "switch provider"]) {
+    const { tools } = discoverTools(
+      {
+        threadId: "search",
+        turnId: "search",
+        callId: "search",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query },
+      },
+      "claude",
+    );
+    pass(
+      `A tool search for "${query}" leads to update_profile`,
+      tools.some(({ name, description }) => `${name} ${description}`.includes("update_profile")),
+      JSON.stringify(tools),
+    );
+  }
+
+  for (const [setting, changesItself] of [
+    ["change agent model", true],
+    ["dark mode", false],
+  ] as const) {
+    const found = await callTool(`search the settings for ${setting}`, coordinator.id, "show_setting", { setting });
+    pass(
+      `A settings search for "${setting}" ${changesItself ? "says" : "does not say"} that the agent can change its model`,
+      found.success && found.text.includes("update_profile") === changesItself,
+      found.text,
+    );
+  }
+
+  const mover = await create("Mover");
+  await waitFor("the mover's first turn to end", () => idle(mover.id));
+  const { threadId: moverThread, workspacePath: moverWorkspace } = storedAgent(mover.id);
+  const movedItself = await callTool("change the own provider in the chat", mover.id, "update_profile", {
+    agentId: mover.id,
+    provider: "grok",
+    model: GROK_MODEL,
+  });
+  pass("An agent can change its own provider and model from its chat", movedItself.success, movedItself.text);
+  await waitFor("the mover to use Grok", () => {
+    const agent = storedAgent(mover.id);
+    return agent.provider === "grok" && agent.model === GROK_MODEL && !agent.pendingRuntime;
+  });
+  const movedAgent = storedAgent(mover.id);
+  pass(
+    "An agent that changed its own provider keeps its chat and workspace",
+    movedAgent.threadId === moverThread && movedAgent.workspacePath === moverWorkspace,
+    JSON.stringify({ threadId: movedAgent.threadId, workspacePath: movedAgent.workspacePath }),
+  );
+
   const updated = await callTool("set account and backups", coordinator.id, "update_profile", {
     agentId: worker.id,
     providerAccountId: second.id,
@@ -635,6 +904,45 @@ try {
       read.body.usageLimitReturn === null,
     read.text,
   );
+
+  registerSecretValue(PROFILE_SECRET);
+  const words = "- tokens.md: color, type, spacing\nMail nora@example.com";
+  const described = await callTool("set description", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: `${words}\n${PROFILE_SECRET}`,
+  });
+  const readWords = await callTool("read description", coordinator.id, "read_agent", { agentId: worker.id });
+  pass(
+    "read_agent keeps the words of a description and masks a saved secret",
+    described.success && readWords.body?.description === `${words}\n[redacted]` && readWords.body.id === worker.id,
+    readWords.text,
+  );
+  const maskSaved = await callTool("save the mask", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    description: `${readWords.body?.description} More.`,
+  });
+  pass(
+    "update_profile refuses a mask that would replace the secret, and changes nothing",
+    !maskSaved.success &&
+      maskSaved.text.includes("would save [redacted] over it") &&
+      storedAgent(worker.id).description === `${words}\n${PROFILE_SECRET}` &&
+      storedAgent(worker.id).name === "Worker",
+    maskSaved.text,
+  );
+  const wordsSaved = await callTool("save the words", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: words,
+  });
+  pass(
+    "update_profile saves the words that read_agent returned",
+    wordsSaved.success && storedAgent(worker.id).description === words,
+    wordsSaved.text,
+  );
+  await callTool("restore description", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    description: "Worker",
+  });
 
   const unknownAccount = await callTool("unknown account", coordinator.id, "update_profile", {
     agentId: worker.id,
@@ -1010,7 +1318,86 @@ try {
       modelTeammate.agent.providerAccountId === second.id,
     `${modelTeammate.call.text}\n${JSON.stringify(modelTeammate.agent ?? null)}`,
   );
-  for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent]) {
+  const chosenAccounts = [
+    { name: "Second account", runtime: { model: OTHER_MODEL, providerAccountId: second.id }, account: "second" },
+    { name: "Provider and account", runtime: { provider: "codex", providerAccountId: second.id }, account: "second" },
+    { name: "Only account", runtime: { providerAccountId: second.id }, account: "second" },
+    { name: "Own sign-in", runtime: { model: MODEL, providerAccountId: "default" }, account: "default" },
+    { name: "No account", runtime: { model: OTHER_MODEL }, account: "default" },
+  ] as const;
+  const accountTeammates: AgentSummary[] = [];
+  for (const { name, runtime, account } of chosenAccounts) {
+    const task = `First task of ${name}.`;
+    const { call, agent } = await createdBy(name, { ...runtime, initialMessage: task });
+    if (agent) accountTeammates.push(agent);
+    const ranOn = agent ? await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]) : null;
+    const model = "model" in runtime ? runtime.model : ACCOUNT_MODEL;
+    pass(
+      `create_agent runs the first task on the ${account} account: ${name}`,
+      call.success &&
+        agent?.model === model &&
+        agent.providerAccountId === (account === "second" ? second.id : undefined) &&
+        agent.pinnedAccountId === undefined &&
+        ranOn === account,
+      `${call.text}\n${ranOn}`,
+    );
+  }
+  const effortTeammate = await createdBy("Account effort", {
+    model: EFFORT_MODEL,
+    reasoningEffort: ACCOUNT_EFFORT,
+    providerAccountId: second.id,
+  });
+  if (effortTeammate.agent) accountTeammates.push(effortTeammate.agent);
+  pass(
+    "create_agent keeps an effort that only the named account has for the model",
+    effortTeammate.call.success &&
+      effortTeammate.agent?.model === EFFORT_MODEL &&
+      effortTeammate.agent.reasoningEffort === ACCOUNT_EFFORT &&
+      effortTeammate.agent.providerAccountId === second.id,
+    `${effortTeammate.call.text}\n${JSON.stringify(effortTeammate.agent ?? null)}`,
+  );
+  const pendingEffortAgent = await runCauseEffect(
+    agents.createAgent({
+      name: "Pending account effort",
+      description: "Pending account effort",
+      avatarSeed: "pending-account-effort",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "codex",
+      model: PENDING_EFFORT_MODEL,
+      reasoningEffort: ACCOUNT_EFFORT,
+      providerAccountId: second.id,
+    }),
+  );
+  accountTeammates.push(pendingEffortAgent);
+  pass(
+    "A new agent keeps the chosen effort while the account's own efforts are not read",
+    pendingEffortAgent.reasoningEffort === ACCOUNT_EFFORT && pendingEffortAgent.providerAccountId === second.id,
+    JSON.stringify(pendingEffortAgent),
+  );
+  const agentsBeforeRefusals = store.list().length;
+  const unknownCreateAccount = await createdBy("Unknown account", { providerAccountId: "a0123456789abcdef" });
+  const otherProviderAccount = await createdBy("Other provider", { provider: "grok", providerAccountId: second.id });
+  const accountWithoutModel = await createdBy("Account without model", {
+    model: ACCOUNT_MODEL,
+    providerAccountId: "default",
+  });
+  const modelOfOwnSignIn = await createdBy("Model of the own sign-in", {
+    model: OWN_SIGN_IN_MODEL,
+    providerAccountId: second.id,
+  });
+  pass(
+    "create_agent refuses an account that the provider does not have, or a model that the account does not have, and makes no agent",
+    refused(unknownCreateAccount.call, sourceText("error.provider.accountNotFound", { provider: "ChatGPT" })) &&
+      refused(otherProviderAccount.call, sourceText("error.provider.accountNotFound", { provider: "Grok" })) &&
+      refused(accountWithoutModel.call, "Available models") &&
+      refused(modelOfOwnSignIn.call, "Available models") &&
+      store.list().length === agentsBeforeRefusals,
+    [unknownCreateAccount, otherProviderAccount, accountWithoutModel, modelOfOwnSignIn]
+      .map(({ call }) => call.text)
+      .join("\n"),
+  );
+  for (const teammate of [inheritedTeammate.agent, namedTeammate.agent, modelTeammate.agent, ...accountTeammates]) {
     if (!teammate) continue;
     await waitFor(`${teammate.name}'s first turn to end`, () => idle(teammate.id));
     await runCauseEffect(agents.deleteAgent(teammate.id));
@@ -1074,6 +1461,30 @@ try {
     pooledAgain.success && afterNull.providerAccountId === undefined && afterNull.pinnedAccountId === undefined,
     pooledAgain.text,
   );
+  for (const [account, providerAccountId] of [
+    ["second", second.id],
+    ["default", "default"],
+  ] as const) {
+    const name = `Pooled on ${account}`;
+    const task = `First task of ${name}.`;
+    const call = await callTool(name, coordinator.id, "create_agent", {
+      name,
+      description: name,
+      initialMessage: task,
+      model: OTHER_MODEL,
+      providerAccountId,
+    });
+    const ranOn = await waitFor(`${name}'s first turn`, () => firstTaskAccounts(task)[0]);
+    const agent = store.list().find((candidate) => candidate.name === name);
+    pass(
+      `With Pool accounts on, create_agent keeps the named ${account} account for the first task`,
+      call.success && agent?.pinnedAccountId === providerAccountId && ranOn === account,
+      `${call.text}\n${ranOn}`,
+    );
+    if (!agent) continue;
+    await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
+    await runCauseEffect(agents.deleteAgent(agent.id));
+  }
   const choiceOf = (agentId: string) => {
     const agent = storedAgent(agentId);
     return { model: agent.model, account: agent.providerAccountId ?? null, pin: agent.pinnedAccountId ?? null };

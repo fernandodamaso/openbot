@@ -69,7 +69,7 @@ const FailureProperties = Schema.Struct({
   failure_code: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.Literals(AGENT_PROVIDERS)),
   model: Schema.optional(Schema.String),
-  origin: Schema.optional(Schema.Literals(["user", "routine", "agent", "unknown"])),
+  origin: Schema.optional(Schema.Literals(["user", "greeting", "routine", "agent", "unknown"])),
 });
 export type FailureProperties = typeof FailureProperties.Type;
 export const Report = Schema.Struct({
@@ -87,19 +87,22 @@ export type Report = typeof Report.Type;
 export type ReportContext = Pick<Report, "surface" | "app_version" | "platform" | "event_schema_version">;
 
 export const ANALYTICS_GENERATIONS = {
-  desktop_host: 33,
-  desktop: 18,
-  web: 6,
-  mobile: 9,
+  desktop_host: 34,
+  desktop: 19,
+  web: 7,
+  mobile: 10,
 } as const satisfies Record<Report["surface"], number>;
 
 const FAILURE_CODES = new Set([
   "unknown",
   "agent_event_failed",
   "context_compaction_failed",
+  "delivery_reconcile_failed",
   "delivery_start_failed",
   "delivery_turn_association_failed",
+  "host_memory_low",
   "interrupt_failed",
+  "mcp_server_not_started",
   "memory_commit_failed",
   "provider_history_backfill_pending",
   "provider_metadata_refresh_failed",
@@ -107,6 +110,8 @@ const FAILURE_CODES = new Set([
   "routine_delivery_recovery_failed",
   "routine_scheduler_failed",
   "server_request_failed",
+  "turn_completion_failed",
+  "usage_collection_failed",
   "operation_failed",
   ...AGENT_PROVIDERS.flatMap((provider) =>
     ["diagnostic", "exited", "start_failed"].map((kind) => `${provider}_${kind}`),
@@ -225,6 +230,8 @@ export function classifyFailure(error: unknown): CauseCode {
     )
   )
     return "authentication";
+  if (/\bError 402, Message: |\bprepayment credits are depleted\b/iu.test(message)) return "billing";
+  if (/\b(?:QUOTA_EXHAUSTED|quota (?:pool )?exhausted)\b/iu.test(message)) return "usage_limit";
   if (
     /\b(?:rate[ _-]?limit(?:ed|ing|_error|_exceeded)?|too many requests|RESOURCE_EXHAUSTED|resource has been exhausted)\b/iu.test(
       message,
@@ -238,7 +245,7 @@ export function classifyFailure(error: unknown): CauseCode {
   )
     return "billing";
   if (
-    /\b(?:usage limit|hit your (?:weekly |session |\d+-hour )?limit|(?:hit|reached) your (?:weekly|session|\d+-hour) (?!(?:spend|rate|context|tokens?|requests?)\b)[\w-]+ limit|hit your (?:[\w']+ ){0,2}spend limit|quota (?:exceeded|reached|exhausted)|(?:daily|weekly|monthly) usage quota has been exhausted|free[ _-]usage[ _-]exhausted|key limit exceeded|credits? balance (?:is )?too low)\b/iu.test(
+    /\b(?:usage limit|hit your (?:weekly |session |\d+-hour )?limit|(?:hit|reached) your (?:weekly|session|\d+-hour) (?!(?:spend|rate|context|tokens?|requests?)\b)[\w-]+ limit|hit your (?:[\w']+ ){0,2}spend limit|quota (?:exceeded|reached)|(?:daily|weekly|monthly) usage quota has been exhausted|free[ _-]usage[ _-]exhausted|key limit exceeded|credits? balance (?:is )?too low)\b/iu.test(
       message,
     )
   )

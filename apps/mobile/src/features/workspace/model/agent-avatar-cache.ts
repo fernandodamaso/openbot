@@ -3,18 +3,18 @@ import { Directory, File, Paths } from "expo-file-system";
 import { AppState } from "react-native";
 
 const capacity = 20 * 1024 ** 2;
-const recountAt = capacity - 2 * 1024 ** 2;
 const suffixes = AVATAR_MIME_TYPES.map((mime) => ({ mime, suffix: `.${avatarFileExtension(mime)}` }));
-const index = new Map<string, { url: string; uri: string | null }>();
-let bytesOnDisk: number | undefined;
+const index = new Map<string, { url: string; uri: string | null; checked: number }>();
+let ledger: { files: Map<string, { file: File; size: number }>; bytes: number } | null = null;
+let timesInBackground = 0;
 
 function invalidatePictures() {
   index.clear();
-  bytesOnDisk = undefined;
+  ledger = null;
 }
 
 AppState.addEventListener("change", (status) => {
-  if (status === "active") invalidatePictures();
+  if (status === "background") timesInBackground += 1;
 });
 
 function safeName(raw: string) {
@@ -25,35 +25,42 @@ function pictureDirectory(...parts: string[]) {
   return new Directory(Paths.cache, "agent-avatars-v1", ...parts.map(safeName));
 }
 
-function accountForWrite(size: number) {
-  if (bytesOnDisk !== undefined && bytesOnDisk + size <= recountAt) {
-    bytesOnDisk += size;
-    return;
-  }
+function readLedger() {
   const pending = [pictureDirectory()];
   const items: { file: File; size: number; time: number }[] = [];
-  let used = 0;
   while (pending.length) {
     const folder = pending.pop();
     if (!folder) break;
     for (const child of folder.list()) {
       if (child instanceof Directory) pending.push(child);
-      else {
-        const bytes = child.size;
-        items.push({ file: child, size: bytes, time: child.modificationTime ?? 0 });
-        used += bytes;
-      }
+      else items.push({ file: child, size: child.size, time: child.modificationTime ?? 0 });
     }
   }
-  if (used > capacity) {
-    index.clear();
-    for (const item of items.sort((a, b) => a.time - b.time)) {
-      item.file.delete();
-      used -= item.size;
-      if (used <= capacity) break;
+  items.sort((a, b) => a.time - b.time);
+  return {
+    files: new Map(items.map(({ file, size }) => [file.uri, { file, size }])),
+    bytes: items.reduce((total, item) => total + item.size, 0),
+  };
+}
+
+function accountForWrite(written: File, replaced: readonly string[]) {
+  if (ledger) {
+    for (const uri of [...replaced, written.uri]) {
+      ledger.bytes -= ledger.files.get(uri)?.size ?? 0;
+      ledger.files.delete(uri);
     }
+    const { size } = written;
+    ledger.files.set(written.uri, { file: written, size });
+    ledger.bytes += size;
+  } else ledger = readLedger();
+  if (ledger.bytes <= capacity) return;
+  index.clear();
+  for (const [uri, { file, size }] of ledger.files) {
+    if (file.exists) file.delete();
+    ledger.files.delete(uri);
+    ledger.bytes -= size;
+    if (ledger.bytes <= capacity) break;
   }
-  bytesOnDisk = used;
 }
 
 function readVersion(url: string) {
@@ -64,8 +71,12 @@ function readVersion(url: string) {
 function readCached(parts: string[], url: string) {
   const key = JSON.stringify(parts);
   const cached = index.get(key);
-  if (cached?.url === url) return cached.uri;
+  if (cached?.url === url && cached.checked === timesInBackground) return cached.uri;
   try {
+    if (cached?.url === url && cached.uri && new File(cached.uri).exists) {
+      cached.checked = timesInBackground;
+      return cached.uri;
+    }
     const version = readVersion(url);
     if (!version) return null;
     const directory = pictureDirectory(...parts);
@@ -76,7 +87,7 @@ function readCached(parts: string[], url: string) {
       uri = candidate.uri;
       break;
     }
-    index.set(key, { url, uri });
+    index.set(key, { url, uri, checked: timesInBackground });
     return uri;
   } catch {
     return null;
@@ -97,11 +108,14 @@ function persist(parts: string[], url: string, data: string) {
     const staging = new File(directory, `${destination.name}.tmp`);
     staging.writeSync(content, { encoding: "base64" });
     staging.moveSync(destination, { overwrite: true });
+    const replaced: string[] = [];
     for (const old of directory.list()) {
-      if (old instanceof File && old.name !== destination.name) old.delete();
+      if (!(old instanceof File) || old.name === destination.name) continue;
+      replaced.push(old.uri);
+      old.delete();
     }
-    accountForWrite(destination.size);
-    index.set(JSON.stringify(parts), { url, uri: destination.uri });
+    accountForWrite(destination, replaced);
+    index.set(JSON.stringify(parts), { url, uri: destination.uri, checked: timesInBackground });
     return destination.uri;
   } catch {
     invalidatePictures();

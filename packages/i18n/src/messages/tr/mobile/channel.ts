@@ -38,7 +38,7 @@ export const messages = {
   "mobile.channel.task.task": "Görev",
   "mobile.channel.task.failed": "Başarısız",
   "mobile.channel.task.paused": "Duraklatıldı",
-  "mobile.channel.task.resume": "Sürdür",
+  "mobile.channel.task.resume": "Devam et",
   "mobile.channel.task.reassign": "Yeniden ata",
   "mobile.channel.task.cancel": "Görevi iptal et",
   "mobile.channel.task.assignmentLoop":
@@ -69,6 +69,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Bekliyor - tarayıcıyı önce {holder}, sonra {name} kullanacak",
   "mobile.channel.chat.waitLimit": "Bekliyor - {name} kullanım sınırına ulaştı",
   "mobile.channel.chat.waitLimitReset": "Bekliyor - {name}, {reset} saatine kadar kullanım sınırında",
+  "mobile.channel.chat.serviceSilent":
+    "{name}, birkaç dakikadır bir şey göndermeyen {service} için bekliyor. Bekleyin veya işi durdurun.",
   "mobile.channel.chat.waitWork": "Bekliyor - {name}, mevcut işi bitince başlayacak",
   "mobile.channel.chat.waitStart": "Bekliyor - {name} henüz başlamadı",
   "mobile.channel.chat.waitRestart": "Bekliyor - {name}, çalışan görevler bitince yeniden başlatılır",
@@ -82,6 +84,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Devam eden bir görev bitince başlayacak",
   "mobile.channel.chat.waitReasonFolder": "Önce {holder}, {folder} klasörünü kullanıyor",
   "mobile.channel.chat.waitReasonBrowser": "Önce {holder} tarayıcıyı kullanıyor",
+  "mobile.channel.chat.serviceSilentReason": "{service} birkaç dakikadır bir şey göndermedi",
   "mobile.channel.chat.waitReasonWork": "Mevcut işi bitince başlayacak",
   "mobile.channel.chat.waitReasonStart": "Henüz başlamadı",
   "mobile.channel.chat.waitReasonRestart": "Çalışan görevler bitince yeniden başlatılır",

@@ -54,9 +54,13 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "La habilidad propia {slug} de este agente es una revisión anterior de esta habilidad. Sustituye sus archivos por esta revisión y vuelve a añadir la habilidad.",
   "error.skill.managedSlug": "OpenBot da a cada agente su propia habilidad {slug}. Ponle otro nombre a esta habilidad.",
+  "error.skill.managedReadOnly":
+    "La habilidad integrada {slug} es de solo lectura. Para añadir reglas personales, abre Instrucciones en los ajustes del agente.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md supera los 64 KB. Acórtalo antes de publicar.",
   "error.skill.localNoRevisions": "La habilidad local no tiene revisiones publicadas.",
   "error.skill.localNotFound": "Esta habilidad local no existe. Comprueba su ID en la lista de habilidades locales.",
+  "error.skill.localIdNear":
+    "Ninguna habilidad local tiene el ID {id}. La habilidad {name} tiene el ID {nearId}, casi igual. Si te refieres a esa habilidad, vuelve a intentarlo con su ID.",
   "error.skill.localRevisionNotFound":
     "Esta habilidad local no tiene la revisión {revision}. Su última revisión es {latest}.",
   "error.skill.localRevisionDamaged":

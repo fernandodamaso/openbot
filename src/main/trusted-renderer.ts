@@ -1,3 +1,7 @@
+export function rendererOrigin(developmentUrl = process.env.ELECTRON_RENDERER_URL): string {
+  return developmentUrl ? new URL(developmentUrl).origin : "openbot-app://app";
+}
+
 export function isTrustedRendererUrl(
   frameUrl: string | null | undefined,
   developmentUrl = process.env.ELECTRON_RENDERER_URL,

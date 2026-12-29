@@ -109,6 +109,7 @@ export const messages = {
   "agent.error.adminOnly": "เฉพาะผู้ดูแลเซิร์ฟเวอร์เท่านั้นที่เปลี่ยนการตั้งค่าเอเจนต์ได้",
   "agent.error.continueFailed": "เอเจนต์ไม่สามารถทำงานต่อ ลองอีกครั้ง",
   "agent.error.copyDetails": "คัดลอกรายละเอียด",
+  "agent.error.mcpToolsLeftOut": "ตัดเครื่องมือ MCP บางรายการออก",
   "agent.error.mcpNotStarted": "เซิร์ฟเวอร์ MCP ไม่ได้เริ่มทำงาน",
   "agent.error.mcpNotStartedSeveral": "เซิร์ฟเวอร์ MCP หลายตัวไม่ได้เริ่มทำงาน",
   "agent.error.openMarketplace": "เปิดมาร์เก็ตเพลส",

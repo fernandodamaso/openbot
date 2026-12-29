@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "ファイルを開く",
   "attachment.preview": "{name} をプレビュー",
-  "attachment.notFound": "ファイルが見つかりません",
   "attachment.download": "{name} をダウンロード",
   "attachment.downloadProgress": "{received} / {total}",
   "attachment.stopDownload": "{name} のダウンロードを停止、{percent}%",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "{name} のダウンロードを再試行",
   "attachment.open": "{name} を開く",
   "attachment.loadMedia": "{name} を再生",
+  "attachment.showPicture": "{name} を表示",
   "attachment.previewUnavailable": "プレビューを利用できません。",
   "attachment.error.preview": "{name} をプレビューできませんでした。もう一度お試しください。",
   "attachment.error.download": "添付ファイルをダウンロードできませんでした。もう一度お試しください。",

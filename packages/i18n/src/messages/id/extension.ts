@@ -62,6 +62,10 @@ export const messages = {
   "extension.chat.loadFailed": "Gagal memuat obrolan ini.",
   "extension.chat.sendFailed": "Pesan tidak terkirim.",
   "extension.chat.queued": "Dalam antrean",
+  "extension.browserStep.title": "{name} menunggu Anda",
+  "extension.browserStep.body": "Buka obrolan ini di openbot.run dan selesaikan langkah browser di sana.",
+  "extension.browserStep.desktopBody":
+    "Situs ini tidak menerima proses masuk dari server. Buka obrolan ini di aplikasi desktop OpenBot di komputer Anda dan masuk di sana.",
   "extension.chat.sendNowFailed": "Pesan tidak dapat dikirim sekarang. Agen akan menerimanya setelah selesai.",
   "extension.chat.dictation.start": "Diktekan pesan",
   "extension.chat.dictation.stop": "Hentikan dikte",

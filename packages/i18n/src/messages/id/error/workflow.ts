@@ -23,6 +23,8 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot gagal mengirim langkah ini ke agennya.",
   "error.workflow.agentStepEnded": "Pesan agen untuk langkah ini dihapus sebelum agen menjawab.",
   "error.workflow.agentStepStopped": "Agen berhenti sebelum menjawab langkah ini. Jalankan langkah ini lagi.",
+  "error.workflow.questionClosed":
+    "Pertanyaan langkah ini ditutup sebelum ada yang menjawab. Jalankan langkah ini lagi.",
   "error.workflow.conditionUnclear": "Model tidak menjawab ya atau tidak.",
   "error.workflow.answerInvalid":
     "Jawaban tidak memuat kolom yang diminta langkah ini: {fields}. Jalankan langkah ini lagi.",

@@ -182,7 +182,7 @@ const withOllamaInputs = Effect.fn("ModelServerProbe.ollamaInputs")(function* (
   );
   if (found === null) return models;
   return models.map((model) => {
-    const capabilities = found.get(model.id);
+    const capabilities = found.get(model.id)?.capabilities;
     return model.inputs === undefined && capabilities ? { ...model, inputs: ollamaInputs(capabilities) } : model;
   });
 });

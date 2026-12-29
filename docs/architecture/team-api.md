@@ -147,7 +147,10 @@ of the 10 restarts are left. A failed attempt is retried after 0.5, 1.2, 2.7 and
 up to 20 % more, then the recovery waits 15 s before the next 5 attempts (`REMOTE_RETRY_DELAYS_MS`,
 `REMOTE_RETRY_COOLDOWN_MS`). Each next wait is two times longer, up to 5 minutes
 (`REMOTE_RETRY_COOLDOWN_MAX_MS`). A connection, a refresh, a return to the app and a network change
-start the waits again at 15 s. When Signal answers `host_unavailable`, the host is off: the quick
+start the waits again at 15 s. When Signal answers `host_unavailable` while the signed-in link is open,
+the shared client peer (`remote-peer.ts`) keeps the link, checks it with the compatibility read and tries Signal again
+(#42915): the host can be off Signal for a moment and still answer. A link with no answer closes.
+Without an open link, `host_unavailable` means that the host is off: the quick
 retries stop, and each attempt waits 15 s, then two times longer, up to 5 minutes. A return to the
 app keeps this wait, but tries again no later than 15 s after the last attempt; a refresh and a
 network change try at once. When the web or phone client reconnects to a known host, it can open
@@ -190,6 +193,11 @@ pending callers immediately; peer generations reject late callbacks from a super
 The persisted hosting preference is restored on startup in both the normal desktop and the
 development host. Starting the development HTTP API alone does not publish WebRTC; Mobile Connect
 needs the published host. The separate development test-client role never auto-publishes.
+A computer that never published itself does it once without a click when the signed-in account has a
+phone and no other server (`src/main/waiting-phone-host.ts`): the phone waits in its setup for this
+computer. OpenBot checks at start, after sign-in and when a window gets the focus, with a longer
+pause after each check (1, 5, 15, 60, then 120 minutes). A system notice tells the
+user and says how to stop it. A computer that the user unpublished stays unpublished, and an account that already has a server gets no second one.
 Mobile Connect tickets and QR codes bind the started host ID and SHA-256 public-key fingerprint.
 Mobile verifies that binding at redemption and against the directory, pins the key, and selects
 that host rather than the first account-owned desktop. Legacy unbound QR codes require regeneration.
@@ -264,7 +272,26 @@ Reply references travel with each page. A page with no overlap replaces the cach
 reconnect cannot leave an invisible gap. Older-page responses do not advance the live revision.
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
-the complete history remains in the host database. Connection recovery prioritizes observed chats.
+the complete history remains in the host database. Connection recovery prioritizes observed chats: the
+open chat is read before the agent list and the other data of the server.
+
+The store keeps two revisions for a chat: the one that a complete page confirmed, and the one of the live
+text. It refuses a page only when it is older than the last complete page, and applies the live text that is
+newer than the page again on top of it. Revisions come from one sequence of the host and have gaps, so a missing
+revision does not show a lost message. After a reconnect, only the page revision counts until a new page arrives.
+A read of the newest page ends with its first page; later changes start at most one read each 250 ms.
+
+A chat with many unread messages opens in a window around the first unread message (`detached`). The newest page
+stays ready behind it, so the arrow to the newest message shows it with no request. When the reader comes
+within two screens of the end, `loadNewer` reads the next messages with the released `around` anchor on the last
+message, until the window joins the newest page. Until the window arrives, the screen shows the saved rows only
+when they contain the last read message; other rows would be replaced and the chat would jump. The preload of
+an unread chat also reads this window.
+
+A page read from the sync log waits at most 1.5 seconds for the `sync-barrier` answer after a write, then it uses
+HTTP. A POST that only reads must be in `READ_ONLY_POSTS` (`sync/write-scopes.ts`), or each use makes the next
+chat read wait.
+
 After recovery, the phone also reads the newest page of saved chats that changed
 (`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
 on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
@@ -524,13 +551,39 @@ names that it does not serve. The full set is `(baseline - absent) + capabilitie
 lists are the `OpenBot-Capabilities` and `OpenBot-Absent-Capabilities` headers; over WebRTC they are
 the `capabilities` and `absent` keys of `http.request`, and the marker `capability-baseline-v1` says
 that a request has the two lists. `capabilities` also keeps `long-capability-lists-v1`, so a host of
-protocol 9 reads a protocol 10 request as protocol 9. A host ignores an unknown name in `absent`
-and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
+protocol 9 reads a protocol 10 request as protocol 9. `capabilities` can have at most 256 names, and
+a released peer refuses a longer list with `protocol_error`, so parts of one feature that ship
+together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
+the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
+one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
+(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`, `mcp-link-check-v1`, `skill-long-lists-v1`,
+`context-estimate-v1`, `email-send-refusals-v1`, `agent-task-continued-answer-v1`,
+`channel-page-tasks-v1`, `agent-thread-naming-v1`),
+and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`,
+`studio-apps-v1`, `email-order-v1`, `agent-compaction-size-v1`,
+`whatsapp-notice-language-v1`, `browser-sign-in-site-v1`,
+`attachment-ranges-v1`, `file-ranges-v1`). Only the web client sends
+`sync-only-reload-v1`; each client sends the other client-only names.
+Put a released name in one of these sets only when no release in the support window reads it on the
+other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
 a host of protocols 1-9. The mobile share extension stays on 9. The
 `agent-event-scope` message has no length limit and always sends the full list.
+
+A message can have 50 files (`INPUT_LIMITS.messageAttachments`), but the released codecs refuse a
+message, and with it the full chat page, when `attachments` has more than 10. So `attachments` stays at
+10 for each peer. A peer with `message-attachments-v1` gets the other files in `moreAttachments` and
+joins the two lists when it decodes (`mergeMoreAttachments`). A peer without it, and the watch, gets the
+first 10 files and a note at the end of the message text, with the number and the first five names of
+the others. The note is not
+in the queue, because a person can edit that text. When an older client saves a queued message, the host
+keeps the files that the client did not get. A client sends the draft IDs after the first 10 in
+`moreAttachmentDraftIds`, and refuses more than 10 files for a host without the capability
+(`hasTooManyAttachmentIds`). The host does the split in one place for HTTP, events and the sync logs:
+`messageAttachmentsForPeer`. A model gets at most 10 pictures of a message directly
+(`INPUT_LIMITS.inlineMessagePictures`); the prompt lists the paths of all files.
 
 All WebRTC frames of protocols 1 to 10 use one framing (`webrtc-framing.ts`; the names keep the
 `V2` spelling, and `v2.ts` only re-exports it). The bodyless request frame of protocols 4 to 10 (a
@@ -1063,6 +1116,11 @@ The optional `agent-task-continued-answer-v1` capability (protocol 10 only) adds
 task: the ID of the main chat message with its newest answer, while the task works in a turn that it started
 itself. The client shows on that message that the task still works. The host leaves the field out for a client
 without the capability, and a client that gets no field shows no mark.
+
+A failed task can also have `errorLink`, the `https` link of its error, such as Google's page to verify the
+account of a Gemini agent. It uses the released `agent-error-link-v1` capability of the `error` event, and a
+released client ignores the field. The host keeps the link in memory only: it goes away when the task starts a
+turn and after a restart.
 
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,

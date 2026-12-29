@@ -8,6 +8,7 @@ import { serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useSettings } from "../settings/settings-context";
 import { useUsage } from "../usage/usage-context";
 import { useWindowPage } from "../window/window-page-context";
+import { chatPromptFits } from "./chat-prompt-fits";
 import { QuestionPromptBubble } from "./conversation-cards";
 import { useConversationViewScope } from "./conversation-scope";
 
@@ -47,16 +48,7 @@ export function FirstChatPrompt(props: { target: FirstChat }) {
   const greeted = () =>
     greetingLate() || (view.props.queue?.agentId === props.target.agentId && !view.props.queue.welcome);
   const visible = () =>
-    greeted() &&
-    (!reviewOnly() || (!view.props.activeTurnId && choices().length > 0)) &&
-    !view.composerHasContent() &&
-    !view.currentDraft().replyToMessageId &&
-    !view.editingDeliveryId() &&
-    !view.submitting() &&
-    !view.pendingSendWaits() &&
-    !view.attachmentBusy() &&
-    view.voicePhase() === "idle" &&
-    !view.voiceConversationOpen();
+    greeted() && (!reviewOnly() || (!view.props.activeTurnId && choices().length > 0)) && chatPromptFits(view);
 
   function taskChoices(answers: Pick<FirstRunAnswers, "goals" | "task"> | undefined): FirstChatChoice[] {
     const task = answers?.task;

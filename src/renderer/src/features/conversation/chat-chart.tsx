@@ -26,17 +26,37 @@ function LazySparkline(props: SparklineViewProps): JSX.Element {
         animate={false}
         dot={props.variant !== "bar"}
         crosshair={crosshair()}
+        syncId={props.syncId}
+        onHoverChange={props.onHoverChange}
       />
     </Loading>
   );
 }
 
 function LazyChatChart(props: ChatChartViewProps): JSX.Element {
-  const arriving = untrack(() => props.takeArrival?.() === true);
+  const arriving = untrack(() => props.streaming !== true && props.takeArrival?.() === true);
   return (
     <Loading>
-      <Show when={arriving} fallback={<ChatChart spec={props.spec} title={props.title} fit={props.fit} />}>
-        <ArrivingChatChart spec={props.spec} title={props.title} fit={props.fit} />
+      <Show
+        when={arriving && props.streaming !== true}
+        fallback={
+          <ChatChart
+            spec={props.spec}
+            title={props.title}
+            fit={props.fit}
+            syncId={props.syncId}
+            streaming={props.streaming}
+            onSelectPoint={props.onSelectPoint}
+          />
+        }
+      >
+        <ArrivingChatChart
+          spec={props.spec}
+          title={props.title}
+          fit={props.fit}
+          syncId={props.syncId}
+          onSelectPoint={props.onSelectPoint}
+        />
       </Show>
     </Loading>
   );

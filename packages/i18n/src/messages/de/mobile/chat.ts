@@ -235,6 +235,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Wähle eine Datei mit einem kürzeren Namen.",
   "mobile.chat.attachment.damaged": "Der Anhang ist beschädigt. Wähle ihn erneut aus.",
   "mobile.chat.attachment.tooLarge": "{name} ist größer als {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Die Dateien einer Nachricht dürfen auf diesem Telefon zusammen {limit} groß sein. Sende die anderen Dateien in einer neuen Nachricht.",
   "mobile.chat.attachment.cameraPermission": "Erlaube den Kamerazugriff in den Einstellungen, um ein Foto aufzunehmen.",
   "mobile.chat.attachment.cameraUnavailable": "Dieses Gerät hat keine Kamera.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -476,7 +478,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Bilder konnten nicht geteilt werden",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Zum Teilen mehrerer Bilder wird die neueste Version der App benötigt.",
   "mobile.chat.fileGallery.count": { one: "{count} Datei", other: "{count} Dateien" },
-  "mobile.chat.fileGallery.seeAll": { one: "Alle {count} Datei ansehen", other: "Alle {count} Dateien ansehen" },
   "mobile.chat.fileGallery.position": "{current} von {total}",
   "mobile.chat.fileGallery.options": "Dateioptionen",
   "mobile.chat.fileGallery.downloadAll": "Alle laden",
@@ -580,7 +581,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
   "mobile.chat.outbox.retryHeld": "Nicht gesendete Nachricht erneut senden",
   "mobile.chat.outbox.failed": "Nicht gesendet",
+  "mobile.chat.outbox.expired": "Diese Nachricht hat mehr als 24 Stunden gewartet. Jetzt senden?",
+  "mobile.chat.outbox.sendNow": "Jetzt senden",
   "mobile.chat.outbox.cancelSend": "Nicht senden",
+  "mobile.chat.outbox.cancelTitle": "Diese Nachricht nicht senden?",
+  "mobile.chat.outbox.cancelBody":
+    "Die Nachricht und ihre Dateien werden von diesem Telefon gelöscht. Nachrichten, die auf sie warten, können dann gesendet werden.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Der Server hat diese Nachricht vielleicht schon. Sie wird nur von diesem Telefon entfernt. Nachrichten, die auf sie warten, können dann gesendet werden.",
   "mobile.chat.outbox.menuHint": "Zeigt die Optionen für diese Nachricht.",
   "mobile.chat.outbox.unconfirmed":
     "Nicht bestätigt. Prüfe den Chat und halte die Nachricht gedrückt, um sie zu bearbeiten oder zu verwerfen.",
@@ -596,6 +604,7 @@ export const messages = {
   "mobile.chat.reply.to": "Antwort auf: {text}",
   "mobile.chat.reply.attachment": "Anhang",
   "mobile.chat.reply.unavailable": "Nachricht nicht verfügbar",
+  "mobile.chat.reply.showOriginal": "Originalnachricht anzeigen",
   "mobile.chat.reply.stillWorking": "Arbeitet noch daran",
   "mobile.chat.question.inputRequired": "Eingabe erforderlich. {question}",
   "mobile.chat.activity.waitingForAnswer": "Wartet auf deine Antwort",
@@ -650,6 +659,12 @@ export const messages = {
     one: "{provider} hat seit {count} Minute nichts gesendet.",
     other: "{provider} hat seit {count} Minuten nichts gesendet.",
   },
+  "mobile.chat.noAnswerTitle": "Noch keine Antwort",
+  "mobile.chat.noAnswerRetry":
+    "{provider} hat seit einigen Minuten nichts gesendet. „Erneut versuchen“ stoppt diesen Durchlauf und sendet deine Nachricht noch einmal.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} hat seit einigen Minuten nichts gesendet. Ein neuer Versuch ist nicht möglich, weil der Agent vielleicht schon etwas erledigt hat. Warte oder stoppe ihn.",
+  "mobile.chat.noAnswerStop": "Stoppen",
   "mobile.chat.thinking.titleLive": "Denkt nach",
   "mobile.chat.thinking.titleDone": "{duration} nachgedacht",
   "mobile.chat.thinking.summary": "{duration} nachgedacht · {steps}",
@@ -700,6 +715,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Anfragen beendet",
   "mobile.chat.queue.providerRestart": "Wartet auf den Neustart von {provider}",
   "mobile.chat.queue.signIn": "Wartet auf die Anmeldung bei {provider}",
+  "mobile.chat.queue.serverBusy": "Wartet auf freien Speicher auf dem Host",
+  "mobile.chat.queue.turnLimit": "Wartet auf einen freien Thread auf dem Host",
+  "mobile.chat.queue.agentBusy": "Wartet auf andere Arbeit dieses Agenten",
+  "mobile.chat.queue.oneTurn": "Wartet auf den anderen Turn des Agenten",
   "mobile.chat.queue.usageLimit": "Nutzungslimit erreicht",
   "mobile.chat.queue.usageLimitResets": "Nutzungslimit erreicht · Wird am {time} zurückgesetzt",
   "mobile.chat.providerSignIn.title": "{provider} ist nicht angemeldet",
@@ -708,6 +727,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "In Arbeit",
   "mobile.chat.queue.replyState.replied": "Beantwortet",
   "mobile.chat.queue.replyState.failed": "Fehlgeschlagen",
+  "mobile.chat.queue.replyState.interrupted": "Unterbrochen",
   "mobile.chat.queue.repliesReadNext": "{name} liest als Nächstes die Antworten.",
   "mobile.chat.queue.repliesWaitForAll": "{name} liest die Antworten, wenn alle Teammitglieder fertig sind.",
   "mobile.chat.queue.repliesHide": "Diese Liste ausblenden",
@@ -828,12 +848,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Einmal teilen",
   "mobile.chat.healthRequest.save": "Einmal speichern",
   "mobile.chat.healthRequest.alwaysAllow": "Immer erlauben",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Diese Routine immer erlauben",
   "mobile.chat.healthRequest.decline": "Nicht teilen",
   "mobile.chat.healthRequest.declineSave": "Nicht speichern",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Dieser Agent liest deine Daten aus Apple Health ohne Nachfrage, während du die App nutzt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Dieser Agent speichert ohne Nachfrage in Apple Health, während du die App nutzt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Diese Routine liest deine Daten aus Apple Health ohne Nachfrage, während dieser Chat geöffnet ist.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Diese Routine speichert ohne Nachfrage in Apple Health, während dieser Chat geöffnet ist.",
   "mobile.chat.healthRequest.askEveryTime": "Jedes Mal fragen",
   "mobile.chat.healthRequest.reading": "Apple Health wird gelesen …",
   "mobile.chat.healthRequest.loading": "Apple-Health-Anfrage wird geladen …",

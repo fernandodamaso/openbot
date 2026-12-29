@@ -53,13 +53,16 @@ const history = fields({
   deliveries: list(delivery, DELIVERIES),
   runs: list(fields({ runId: identifier, item }), RUNS),
 });
-const catalog = fields({
-  connected: boolean,
-  repositories: list(
-    fields({ fullName: repository, private: boolean, canWrite: boolean, events: boolean }, { receiving: boolean }),
-    REPOSITORIES,
-  ),
-});
+const catalog = fields(
+  {
+    connected: boolean,
+    repositories: list(
+      fields({ fullName: repository, private: boolean, canWrite: boolean, events: boolean }, { receiving: boolean }),
+      REPOSITORIES,
+    ),
+  },
+  { hostRemoved: boolean, hostRefused: boolean, reconnecting: boolean },
+);
 const color: AdminDecoder = (value) => {
   if (typeof value !== "string" || !/^[0-9a-fA-F]{6}$/u.test(value)) throw new Error("Invalid GitHub label colour.");
   return value;

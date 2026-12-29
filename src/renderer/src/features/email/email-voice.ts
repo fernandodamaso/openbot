@@ -24,6 +24,7 @@ import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
 import { announceLostRecording, voiceStopText } from "../conversation/voice-status";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 
 const VOICE_TARGET_AGENT_ID = "email";
 const STOP_NOTICE_TOAST_ID = "email-dictation-stopped";
@@ -101,6 +102,7 @@ export function createEmailVoice(
   const [elapsedSeconds, setElapsedSeconds] = createSignal(0);
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
+  reportUnsavedVoice(() => phase() !== "idle");
   const [target, setTarget] = createSignal<EmailVoiceTarget | undefined>(undefined, { equals: false });
   const [enhancing, setEnhancing] = createSignal(false);
   const [preference, setPreference] = createSignal(readCleanupPreference());

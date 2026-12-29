@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modeller, bir ajan CLI'ı bağlandıktan sonra kullanılabilir.",
   "conversation.header.modelNextTurn": "Bu turdan sonra",
   "conversation.header.modelNextTurnDetail": "{running} bu turu bitirir. {next} bir sonrakiyle başlar.",
-  "conversation.header.modelAfterThreads": "Yan konulardan sonra",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next}, yan konular bitince başlar. O zamana kadar yeni mesajlar bekler.",
+  "conversation.header.modelAfterWork": "Diğer işten sonra",
+  "conversation.header.modelAfterWorkDetail":
+    "{next}, ajanın yan konu veya kanal görevi gibi diğer işi bitince başlar. O zamana kadar yeni mesajlar bekler.",
+  "conversation.header.modelAfterBackground": "Arka plan işinden sonra",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next}, arka plan işi bitince başlar. O zamana kadar yeni mesajları {running} yanıtlar.",
   "conversation.header.modelKeepRunning": "{running} kalsın",
   "conversation.header.modelSwitching": "Değiştiriliyor…",
   "conversation.sidePanel.label": "Yan panel",

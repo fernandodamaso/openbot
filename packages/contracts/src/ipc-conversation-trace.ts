@@ -14,6 +14,7 @@ export interface ConversationTraceStep {
   recipientAgentIds?: string[] | undefined;
   startedAt: string;
   endedAt: string | null;
+  durationMs?: number | undefined;
   failed?: true | undefined;
   error?: string | undefined;
 }
@@ -22,6 +23,7 @@ export interface ConversationTurnTrace {
   startedAt: string;
   endedAt: string | null;
   steps: ConversationTraceStep[];
+  modelRequests?: number | undefined;
   tokens?: number | undefined;
   cachedInput?: number | undefined;
   costUsd?: number | null | undefined;
@@ -39,6 +41,7 @@ export function isConversationTurnTrace(value: unknown): value is ConversationTu
     Array.isArray(value.steps) &&
     value.steps.length <= CONVERSATION_TRACE_STEP_LIMIT &&
     value.steps.every(isConversationTraceStep) &&
+    (value.modelRequests === undefined || isCount(value.modelRequests)) &&
     (value.tokens === undefined || isCount(value.tokens)) &&
     (value.cachedInput === undefined || isCount(value.cachedInput)) &&
     (value.costUsd === undefined || value.costUsd === null || isCost(value.costUsd))
@@ -53,6 +56,7 @@ function isConversationTraceStep(value: unknown): value is ConversationTraceStep
     [value.text, value.toolName, value.command, value.error].every(
       (field) => field === undefined || isBoundedString(field, CONVERSATION_TRACE_TEXT_LIMIT),
     ) &&
+    (value.durationMs === undefined || isCount(value.durationMs)) &&
     (value.recipientAgentIds === undefined ||
       (Array.isArray(value.recipientAgentIds) &&
         value.recipientAgentIds.length <= INPUT_LIMITS.messageRecipients &&

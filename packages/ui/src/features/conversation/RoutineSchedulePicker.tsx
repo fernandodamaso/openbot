@@ -30,6 +30,7 @@ export interface RoutineSchedulePickerProps {
   onEditEnd?: () => void;
   disabled?: boolean;
   density?: "panel" | "card";
+  ownSave?: "done" | "pending";
   today?: Date | undefined;
   kinds?: RoutineDraftKindOption[] | undefined;
   timeZone?: string | undefined;
@@ -161,6 +162,7 @@ export function RoutineSchedulePicker(props: RoutineSchedulePickerProps) {
       }}
       class="routine-schedule-picker"
       data-density={props.density ?? "panel"}
+      data-own-save={props.ownSave}
     >
       <fieldset class="routine-trigger-row" aria-label={t("routine.picker.schedule")}>
         <span class="routine-trigger-icon" aria-hidden="true">

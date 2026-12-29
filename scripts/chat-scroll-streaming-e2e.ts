@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium, type Page } from "playwright-core";
+import type { AgentEvent, ConversationMessage, ConversationPage, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import { translateFor } from "@openbot/i18n";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { argument } from "./script-arguments";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-scroll-streaming-e2e");
@@ -32,6 +34,12 @@ const LIVE_CALL_STORIES = [
   "conversation-conversation--gpt-live-voice-call",
   "conversation-conversation--gemini-live-voice-call",
 ];
+const DESKTOP_LIVE_STORY = "app--server-rail-view";
+const WEB_LIVE_STORY = "web-workspace--long-conversation";
+const LIVE_WAIT_MS = 5_000;
+const LIVE_OPEN_WAIT_MS = 30_000;
+const LIVE_CHECK_MS = 25_000;
+const english = translateFor("en");
 const GROWTH = 400;
 const TOLERANCE = 2;
 const storybook = argument("storybook");
@@ -52,6 +60,13 @@ interface HoldResult {
   anchorMoved: number;
 }
 
+interface FocusedRowResult {
+  index: number;
+  keptWhileFollowing: boolean;
+  keptAfterWindowBlur: boolean;
+  removedAfterFocusMoves: boolean;
+}
+
 interface StoryResult {
   follows?: Position;
   followsAfterSidewaysSwipe?: Position;
@@ -68,6 +83,7 @@ interface StoryResult {
   followsAfterFocusReturn?: Position;
   focusAbove?: HoldResult;
   liveCall?: LiveCallStep[];
+  focusedRow?: FocusedRowResult;
   error?: string;
 }
 
@@ -77,12 +93,63 @@ interface LiveCallStep {
   scrollTopMoved: number;
 }
 
+interface LiveRead {
+  agentId: string;
+  kind: "latest" | "older" | "around";
+  limit: number | null;
+  fromHost: boolean;
+}
+
+interface LiveSource {
+  agentId: string;
+  older: ConversationPage | null;
+  latest: ConversationPage | null;
+  host: ConversationPage | null;
+  around: ConversationPage | null;
+  fails: boolean;
+  newest: number;
+  olderLags: boolean;
+  reads: LiveRead[];
+  emit: (event: AgentEvent) => void;
+}
+
+interface LiveBench {
+  agentIds: { open: string; other: string };
+  agentNames: { open: string; other: string };
+  answer:
+    | ((read: {
+        agentId: string;
+        before?: string;
+        around?: string;
+        fromHost: boolean;
+      }) => Promise<ConversationPage> | null)
+    | null;
+  emit: (event: AgentEvent) => void;
+  idle: () => Promise<void>;
+}
+
+declare global {
+  var liveSource: LiveSource;
+  var liveBench: LiveBench;
+  interface Window {
+    openbot: OpenBotDesktopApi;
+  }
+}
+
+interface LiveCheck {
+  name: string;
+  passed: boolean;
+  detail?: unknown;
+  error?: string;
+}
+
 interface Report {
   stories: Record<string, StoryResult>;
+  liveText: Record<string, LiveCheck[]>;
   passed: boolean;
 }
 
-const report: Report = { stories: {}, passed: false };
+const report: Report = { stories: {}, liveText: {}, passed: false };
 
 function position(page: Page, story: StoryCase, anchorIndex?: string): Promise<Position> {
   return page.evaluate(
@@ -486,6 +553,501 @@ async function checkRailJump(page: Page, story: StoryCase, result: StoryResult):
   assertHolds(story.id, "a jump with the scroll rail", result.railJump);
 }
 
+function liveMessage(
+  id: string,
+  text: string,
+  extra: Partial<Omit<ConversationMessage, "id" | "text">> = {},
+): ConversationMessage {
+  return {
+    id,
+    author: "assistant",
+    source: "assistant",
+    turnId: `turn-${id}`,
+    text,
+    createdAt: "2026-10-01T09:00:00.000Z",
+    status: "completed",
+    ...extra,
+  };
+}
+
+interface LivePageInput {
+  revision: number;
+  messages: ConversationMessage[];
+  references?: ConversationMessage[];
+  streaming?: boolean;
+}
+
+class LiveChat {
+  readonly #page: Page;
+  readonly #agentId: string;
+  readonly #threadId: string;
+  readonly surface: "desktop" | "web";
+
+  constructor(page: Page, agentId: string, surface: "desktop" | "web") {
+    this.#page = page;
+    this.#agentId = agentId;
+    this.#threadId = `thread-${agentId}`;
+    this.surface = surface;
+  }
+
+  pageOf({ revision, messages, references = [], streaming = false }: LivePageInput): ConversationPage {
+    return {
+      agentId: this.#agentId,
+      threadId: this.#threadId,
+      activeTurnId: streaming ? "turn-live" : null,
+      revision,
+      messages,
+      references: Object.fromEntries(references.map((message) => [message.id, message])),
+      pageInfo: { hasOlder: true, olderCursor: "older" },
+    };
+  }
+
+  firstPage(): ConversationPage {
+    return { ...this.pageOf({ revision: 1_000, messages: [] }), pageInfo: { hasOlder: false, olderCursor: null } };
+  }
+
+  set(
+    answers: Partial<Pick<LiveSource, "older" | "latest" | "host" | "around" | "fails" | "newest" | "olderLags">>,
+  ): Promise<void> {
+    return this.#page.evaluate((next) => {
+      Object.assign(globalThis.liveSource, next);
+    }, answers);
+  }
+
+  reads(): Promise<LiveRead[]> {
+    return this.#page.evaluate(() => globalThis.liveSource.reads.splice(0));
+  }
+
+  async frames(): Promise<void> {
+    await this.#page.evaluate(async () => {
+      for (let frame = 0; frame < 4; frame += 1)
+        await new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done)));
+    });
+  }
+
+  async delta(revision: number, delta: string, messageId = "live"): Promise<void> {
+    await this.#page.evaluate((event) => globalThis.liveSource.emit(event), {
+      type: "conversation-delta" as const,
+      agentId: this.#agentId,
+      threadId: this.#threadId,
+      turnId: "turn-live",
+      messageId,
+      delta,
+      createdAt: "2026-10-01T10:00:00.000Z",
+      revision,
+    });
+    await this.frames();
+  }
+
+  async show(input: LivePageInput): Promise<void> {
+    const page = this.pageOf(input);
+    await this.set({ latest: page, newest: input.revision });
+    const event: AgentEvent =
+      this.surface === "desktop"
+        ? { type: "conversation-page", page }
+        : { type: "conversation-invalidated", agentId: this.#agentId, revision: input.revision };
+    await this.#page.evaluate((sent) => globalThis.liveSource.emit(sent), event);
+    await this.frames();
+  }
+
+  row(id: string): Locator {
+    return this.#page.locator(`[data-chat-search-message="${id}"]`);
+  }
+
+  async shows(id: string, text: string, label: string): Promise<void> {
+    await this.row(id)
+      .filter({ hasText: text })
+      .waitFor({ timeout: LIVE_WAIT_MS })
+      .catch(async () => {
+        const found = (await this.row(id).count()) > 0 ? await this.row(id).first().textContent() : null;
+        throw new Error(`${label}: expected "${text}" in ${id}, found ${JSON.stringify(found)}.`);
+      });
+    const shown = (await this.row(id).first().textContent()) ?? "";
+    assert.equal(shown.split(text).length, 2, `${label}: the text is doubled: ${shown}`);
+  }
+
+  async hides(id: string, label: string): Promise<void> {
+    assert.equal(await this.row(id).count(), 0, `${label}: ${id} is shown.`);
+  }
+
+  async clickOriginal(): Promise<void> {
+    await this.#page.getByRole("button", { name: english("chat.reply.showOriginal") }).click();
+  }
+
+  async openOriginal(): Promise<void> {
+    await this.clickOriginal();
+    await this.row("old").waitFor({ timeout: LIVE_WAIT_MS });
+    const stay = this.#page.getByRole("button", { name: english("chat.reply.stay") });
+    if (await stay.isVisible()) await stay.click();
+  }
+
+  async toast(text: string): Promise<void> {
+    await this.#page.getByText(text, { exact: true }).first().waitFor({ timeout: LIVE_WAIT_MS });
+  }
+
+  chatText(text: string): Promise<number> {
+    return this.#page.locator(SCROLL).getByText(text, { exact: true }).count();
+  }
+
+  async readsUntil(found: (read: LiveRead) => boolean): Promise<LiveRead[]> {
+    const reads: LiveRead[] = [];
+    const deadline = Date.now() + LIVE_WAIT_MS;
+    while (!reads.some(found) && Date.now() < deadline) {
+      await this.frames();
+      reads.push(...(await this.reads()));
+    }
+    return reads;
+  }
+
+  async #select(which: "open" | "other"): Promise<void> {
+    const name = await this.#page.evaluate((key) => globalThis.liveBench.agentNames[key], which);
+    await this.#page
+      .getByRole("button", { name: new RegExp(`^${name},`) })
+      .first()
+      .click();
+    await this.#page.evaluate(() => globalThis.liveBench.idle());
+    await this.frames();
+  }
+
+  selectOther(): Promise<void> {
+    return this.#select("other");
+  }
+
+  selectOpen(): Promise<void> {
+    return this.#select("open");
+  }
+
+  async markOpenUnread(): Promise<void> {
+    const name = await this.#page.evaluate(() => globalThis.liveBench.agentNames.open);
+    await this.#page
+      .getByRole("button", { name: new RegExp(`^${name},`) })
+      .first()
+      .click({ button: "right" });
+    await this.#page.getByRole("menuitem", { name: english("sidebar.agentMenu.more") }).click();
+    await this.#page
+      .getByRole("menuitem", { name: english("sidebar.agentMenu.markUnread") })
+      .click({ timeout: LIVE_WAIT_MS });
+    await this.#page.evaluate(() => globalThis.liveBench.idle());
+  }
+
+  async scrollToLatest(): Promise<void> {
+    await this.#page
+      .getByRole("button", { name: english("chat.newMessages.scrollToLatest") })
+      .click({ timeout: LIVE_WAIT_MS });
+    await this.frames();
+  }
+}
+
+const OLD = liveMessage("old", "Old message from May.");
+const ASK = liveMessage("ask", "Please check the release.", { author: "user", source: "user" });
+const ANSWER = liveMessage("answer", "The release is ready.", { replyToMessageId: OLD.id });
+const MISSED = liveMessage("missed", "The message that did not arrive.");
+const streamed = (text: string) => liveMessage("live", text, { turnId: "turn-live", status: "streaming" });
+
+async function openDesktopLiveChat(page: Page): Promise<LiveChat> {
+  await page.addInitScript(() => {
+    let api: OpenBotDesktopApi | undefined;
+    const emitters = new Set<(event: AgentEvent) => void>();
+    const source: LiveSource = {
+      agentId: "chief",
+      older: null,
+      latest: null,
+      host: null,
+      around: null,
+      fails: false,
+      newest: 0,
+      olderLags: false,
+      reads: [],
+      emit: (event) => {
+        for (const emit of [...emitters]) emit(event);
+      },
+    };
+    globalThis.liveSource = source;
+    const prepare = (next: OpenBotDesktopApi) => {
+      const { readConversationPage, onEvent, onScopedEvent } = next.agent;
+      next.agent.readConversationPage = async (input, serverId) => {
+        const anchor = input.anchor?.type ?? "latest";
+        const kind = anchor === "before" ? "older" : anchor;
+        source.reads.push({ agentId: input.agentId, kind, limit: input.limit ?? null, fromHost: false });
+        const answer = source[kind];
+        if (input.agentId !== source.agentId || !answer) return readConversationPage(input, serverId);
+        if (source.fails) throw new Error("The host did not answer.");
+        source.newest = Math.max(source.newest, answer.revision);
+        return structuredClone(kind === "older" && !source.olderLags ? { ...answer, revision: source.newest } : answer);
+      };
+      next.agent.onEvent = (listener) => {
+        emitters.add(listener);
+        const stop = onEvent(listener);
+        return () => {
+          emitters.delete(listener);
+          stop();
+        };
+      };
+      next.agent.onScopedEvent = (listener) => {
+        const emit = (event: AgentEvent) => listener({ serverId: "team", event });
+        emitters.add(emit);
+        const stop = onScopedEvent(listener);
+        return () => {
+          emitters.delete(emit);
+          stop();
+        };
+      };
+    };
+    Object.defineProperty(window, "openbot", {
+      configurable: true,
+      get: () => api,
+      set(next: OpenBotDesktopApi | undefined) {
+        if (next && next !== api) prepare(next);
+        api = next;
+      },
+    });
+  });
+  await page.goto(`${storybook}/iframe.html?id=${DESKTOP_LIVE_STORY}&viewMode=story`, { timeout: LIVE_OPEN_WAIT_MS });
+  const chat = new LiveChat(page, "chief", "desktop");
+  await page
+    .getByRole("button", { name: /^OpenBot team/ })
+    .first()
+    .waitFor({ timeout: LIVE_OPEN_WAIT_MS });
+  await chat.set({
+    older: chat.firstPage(),
+    latest: chat.pageOf({ revision: 1_000, messages: [ASK, ANSWER], references: [OLD] }),
+  });
+  await chat.reads();
+  await page
+    .getByRole("button", { name: /^OpenBot team/ })
+    .first()
+    .click();
+  await chat.shows(ANSWER.id, ANSWER.text, "The chat opens");
+  return chat;
+}
+
+async function openWebLiveChat(page: Page): Promise<LiveChat> {
+  await page.goto(`${storybook}/iframe.html?id=${WEB_LIVE_STORY}&viewMode=story`, { timeout: LIVE_OPEN_WAIT_MS });
+  await page.waitForFunction("(globalThis.liveBench = globalThis.openbotWebBench) !== undefined", undefined, {
+    timeout: LIVE_OPEN_WAIT_MS,
+  });
+  await page.getByText("Question 158:").first().waitFor({ timeout: LIVE_OPEN_WAIT_MS });
+  const agentId = await page.evaluate(async () => {
+    const bench = globalThis.liveBench;
+    await bench.idle();
+    const source: LiveSource = {
+      agentId: bench.agentIds.open,
+      older: null,
+      latest: null,
+      host: null,
+      around: null,
+      fails: false,
+      newest: 0,
+      olderLags: false,
+      reads: [],
+      emit: bench.emit,
+    };
+    globalThis.liveSource = source;
+    bench.answer = ({ agentId, before, around, fromHost }) => {
+      if (agentId !== source.agentId) return null;
+      const kind = around ? "around" : before ? "older" : "latest";
+      source.reads.push({ agentId, kind, limit: null, fromHost });
+      if (source.fails) return Promise.reject(new Error("The host did not answer."));
+      const answer = kind === "latest" && fromHost ? (source.host ?? source.latest) : source[kind];
+      if (!answer) return null;
+      source.newest = Math.max(source.newest, answer.revision);
+      const revision = kind === "older" && !source.olderLags ? source.newest : answer.revision;
+      return Promise.resolve(structuredClone({ ...answer, revision }));
+    };
+    return source.agentId;
+  });
+  const chat = new LiveChat(page, agentId, "web");
+  await chat.set({ older: chat.firstPage() });
+  await chat.show({ revision: 1_000, messages: [ASK, ANSWER], references: [OLD] });
+  await chat.shows(ANSWER.id, ANSWER.text, "The chat opens");
+  return chat;
+}
+
+async function checkLiveText(surface: "desktop" | "web", browser: Browser, checks: LiveCheck[]): Promise<void> {
+  const check = async (name: string, run: (chat: LiveChat) => Promise<unknown>) => {
+    const entry: LiveCheck = { name, passed: false };
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    checks.push(entry);
+    const context = await browser.newContext({ viewport: { width: 1200, height: 860 } });
+    context.setDefaultTimeout(LIVE_WAIT_MS);
+    const chatPage = await context.newPage();
+    try {
+      const open = surface === "desktop" ? openDesktopLiveChat : openWebLiveChat;
+      entry.detail = await Promise.race([
+        open(chatPage).then(run),
+        new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => reject(new Error(`No result in ${LIVE_CHECK_MS} ms.`)), LIVE_CHECK_MS);
+        }),
+      ]);
+      entry.passed = true;
+    } catch (cause) {
+      entry.error = cause instanceof Error ? cause.message : String(cause);
+      await chatPage.screenshot({ path: resolve(OUT, `live-${surface}-${checks.length}.png`) }).catch(() => undefined);
+    } finally {
+      clearTimeout(deadline);
+      await context.close();
+    }
+  };
+  const base = 1_000;
+
+  await check("a page behind the live text adds a missed message and keeps the live text once", async (chat) => {
+    await chat.delta(base + 10, "Reading ");
+    await chat.delta(base + 20, "the notes. ");
+    await chat.shows("live", "Reading the notes.", "The live text");
+    await chat.show({ revision: base + 15, messages: [ASK, ANSWER, MISSED, streamed("Reading ")], streaming: true });
+    await chat.shows(MISSED.id, MISSED.text, "The missed message");
+    await chat.shows("live", "Reading the notes.", "The text after the page");
+    await chat.delta(base + 12, "Reading ");
+    await chat.delta(base + 30, "Done now. ");
+    await chat.shows("live", "Reading the notes. Done now.", "The text after a late delta");
+    await chat.show({ revision: base + 11, messages: [ASK, ANSWER, streamed("Reading ")], streaming: true });
+    await chat.shows(MISSED.id, MISSED.text, "The missed message after an older page");
+  });
+
+  await check("older history loads while newer pages arrive", async (chat) => {
+    const history = { ...chat.firstPage(), messages: [OLD] };
+    await chat.set({ older: history, olderLags: true });
+    await chat.delta(base + 10, "Reading the notes. ");
+    await chat.show({ revision: base + 15, messages: [MISSED, streamed("Reading the notes. ")], streaming: true });
+    await chat.shows(OLD.id, OLD.text, "The older history");
+    await chat.shows("live", "Reading the notes.", "The live text");
+  });
+
+  await check("old messages show no new reply, and the latest page replaces them", async (chat) => {
+    await chat.set({ around: chat.pageOf({ revision: base + 40, messages: [OLD] }) });
+    await chat.openOriginal();
+    await chat.delta(base + 50, "A new ");
+    await chat.delta(base + 60, "reply. ");
+    await chat.hides("live", "While old messages are shown");
+    await chat.set({
+      latest: chat.pageOf({ revision: base + 35, messages: [ASK, ANSWER, MISSED], references: [OLD] }),
+    });
+    await chat.scrollToLatest();
+    await chat.shows(MISSED.id, MISSED.text, "The latest page");
+    await chat.shows("live", "A new reply.", "The live text on the latest page");
+    await chat.hides(OLD.id, "The latest page");
+  });
+
+  await check("a failed read of the latest page shows an error", async (chat) => {
+    await chat.set({ around: chat.pageOf({ revision: base + 40, messages: [OLD] }) });
+    await chat.openOriginal();
+    await chat.set({ fails: true });
+    await chat.scrollToLatest();
+    const text = surface === "desktop" ? english("app.errorStatus.messageLoad") : "The host did not answer.";
+    await chat.toast(text);
+  });
+
+  if (surface === "desktop") {
+    await check("a quoted message that does not load leaves no error in the chat", async (chat) => {
+      await chat.set({ around: chat.pageOf({ revision: base + 40, messages: [OLD] }), fails: true });
+      await chat.clickOriginal();
+      const text = english("app.errorStatus.messageLoad");
+      await chat.toast(text);
+      assert.equal(await chat.chatText(text), 0, "The error is in the chat.");
+      await chat.set({ fails: false });
+      await chat.openOriginal();
+      assert.equal(await chat.chatText(text), 0, "The error is in the chat after the message loads.");
+    });
+    await check("the open chat asks for a synced page, and idle chats ask for a small page", async (chat) => {
+      const reads = await chat.readsUntil((read) => read.agentId !== "chief");
+      const open = reads.filter((read) => read.agentId === "chief" && read.kind === "latest");
+      const idle = reads.filter((read) => read.agentId !== "chief" && read.kind === "latest");
+      assert.ok(
+        open.some((read) => (read.limit ?? 0) >= 50),
+        `The open chat asked for ${JSON.stringify(open)}.`,
+      );
+      assert.ok(
+        idle.every((read) => (read.limit ?? 0) < 50),
+        `An idle chat asked for ${JSON.stringify(idle)}.`,
+      );
+      return { open, idle: idle.length };
+    });
+    return;
+  }
+
+  await check(
+    "a synced page without the text that arrived while another chat was open is read again once",
+    async (chat) => {
+      await chat.selectOther();
+      await chat.delta(base + 10, "Written while away. ");
+      await chat.set({
+        latest: chat.pageOf({ revision: base + 5, messages: [ASK, ANSWER] }),
+        host: chat.pageOf({
+          revision: base + 12,
+          messages: [ASK, ANSWER, streamed("Written while away. ")],
+          streaming: true,
+        }),
+      });
+      await chat.reads();
+      await chat.selectOpen();
+      await chat.shows("live", "Written while away.", "The text of the closed chat");
+      const reads = (await chat.reads()).filter((read) => read.kind === "latest");
+      assert.deepEqual(
+        reads.map((read) => read.fromHost),
+        [false, true],
+      );
+      return reads;
+    },
+  );
+
+  await check("a page that is too old ends the loading state", async (chat) => {
+    await chat.selectOther();
+    await chat.set({ latest: chat.pageOf({ revision: base - 5, messages: [ASK] }) });
+    await chat.selectOpen();
+    await chat.shows(ANSWER.id, ANSWER.text, "The newer page");
+    await chat.reads();
+    await chat.markOpenUnread();
+    const reads = (await chat.reads()).filter((read) => read.kind === "latest");
+    assert.deepEqual(reads, [], "The chat is still loading, so the action read the page again.");
+  });
+}
+
+function readRow(page: Page, index: number) {
+  return page.evaluate((selector) => {
+    const row = document.querySelector(selector);
+    return { drawn: row !== null, focused: row?.contains(document.activeElement) ?? false };
+  }, `${SCROLL} [data-index="${index}"]`);
+}
+
+async function checkFocusedRow(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
+  await openStory(page, story);
+  const index = await page.evaluate((scrollSelector) => {
+    const scroll = document.querySelector<HTMLElement>(scrollSelector);
+    if (!scroll) throw new Error("The conversation is missing.");
+    const { top, bottom } = scroll.getBoundingClientRect();
+    const target = [...scroll.querySelectorAll<HTMLElement>("[data-index] button")].find((button) => {
+      const box = button.getBoundingClientRect();
+      return box.height > 0 && box.top > top && box.bottom < bottom;
+    });
+    if (!target) throw new Error("The test needs a button in a visible message.");
+    target.focus({ preventScroll: true });
+    return Number(target.closest<HTMLElement>("[data-index]")?.dataset.index);
+  }, SCROLL);
+  await page.waitForFunction(
+    ({ scrollSelector, next }) => !document.querySelector(`${scrollSelector} [data-index="${next}"]`),
+    { scrollSelector: SCROLL, next: index + 1 },
+  );
+  const following = await readRow(page, index);
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    window.dispatchEvent(new FocusEvent("blur"));
+  });
+  await waitForGrowth(page, story);
+  const returned = await readRow(page, index);
+  await page.locator(AGENT_COMPOSER).focus();
+  await waitForGrowth(page, story);
+  const moved = await readRow(page, index);
+  result.focusedRow = {
+    index,
+    keptWhileFollowing: following.focused,
+    keptAfterWindowBlur: returned.focused,
+    removedAfterFocusMoves: !moved.drawn,
+  };
+  assert.ok(following.focused, `${story.id}: new content removed the message that has the focus.`);
+  assert.ok(returned.focused, `${story.id}: the focus was lost after the window lost its focus.`);
+  assert.ok(!moved.drawn, `${story.id}: the message stays on the page after the focus moved away.`);
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
@@ -503,6 +1065,7 @@ try {
     try {
       await checkStory(page, story, result);
       await checkRailJump(smoothPage, story, result);
+      if (story.id.endsWith("reading-long-history")) await checkFocusedRow(page, story, result);
     } catch (cause) {
       result.error = cause instanceof Error ? cause.message : String(cause);
     }
@@ -516,8 +1079,30 @@ try {
       result.error = cause instanceof Error ? cause.message : String(cause);
     }
   }
-  assert.ok(Object.keys(report.stories).length > 0, "No story matched the filter.");
-  const failures = Object.values(report.stories).flatMap((result) => (result.error ? [result.error] : []));
+  await Promise.all(
+    (["desktop", "web"] as const).map(async (surface) => {
+      const name = `live-text-${surface}`;
+      if (filters && !filters.some((filter) => name.includes(filter))) return;
+      const checks: LiveCheck[] = [];
+      report.liveText[name] = checks;
+      const liveBrowser = await chromium.launch({ channel: "chrome" });
+      try {
+        await checkLiveText(surface, liveBrowser, checks);
+      } finally {
+        await liveBrowser.close();
+      }
+    }),
+  );
+  assert.ok(
+    Object.keys(report.stories).length + Object.keys(report.liveText).length > 0,
+    "No story matched the filter.",
+  );
+  const failures = [
+    ...Object.values(report.stories).flatMap((result) => (result.error ? [result.error] : [])),
+    ...Object.values(report.liveText)
+      .flat()
+      .flatMap((check) => (check.passed ? [] : [`${check.name}: ${check.error}`])),
+  ];
   report.passed = failures.length === 0;
   assert.equal(failures.length, 0, failures.join("\n"));
 } finally {

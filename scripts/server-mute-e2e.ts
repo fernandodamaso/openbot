@@ -215,6 +215,7 @@ try {
       getFormat: () => createFormat("en"),
       desktopNotificationsEnabled: () => true,
       notificationPreviewEnabled: () => false,
+      agentPicture: () => null,
       ownAgentNotificationLevels: () => new Map(),
       ownNotificationRules: () => null,
     }).forwardAgentEvent(LOCAL_SERVER_ID, {

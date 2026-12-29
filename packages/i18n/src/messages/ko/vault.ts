@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot이 Vault를 읽을 수 없어요",
+  "vault.unreadableDescription":
+    "Vault 파일은 그대로 있지만 OpenBot이 복호화할 수 없어요. 시스템 키링이 잠겨 있거나 변경되면 이런 일이 생길 수 있어요. 이 Vault를 보관하는 컴퓨터에서 키링의 잠금을 해제한 다음 OpenBot을 종료하고 다시 여세요. 그래도 해결되지 않을 때만 Vault를 초기화하세요.",
+  "vault.reset": "Vault 초기화",
+  "vault.resetTitle": "Vault를 초기화할까요?",
+  "vault.resetDescription":
+    "초기화하기 전에 시스템 키링의 잠금을 해제한 다음 OpenBot을 종료하고 다시 여세요. 초기화하면 Vault 파일과 그 안의 모든 항목이 삭제돼요. 이 작업은 되돌릴 수 없어요.",
   "vault.cardLimit.payment": "결제당 한도(USD)",
   "vault.cardLimit.day": "하루 한도(USD)",
   "vault.cardLimit.overDay": "일일 한도보다 커요.",

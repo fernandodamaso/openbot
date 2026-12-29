@@ -17,7 +17,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { one: "אחרי דקה", two: "אחרי שתי דקות", other: "אחרי {count} דקות" },
   "mobile.appLock.lockAfter.hours": { one: "אחרי שעה", two: "אחרי שעתיים", other: "אחרי {count} שעות" },
   "mobile.appLock.lockWithPhone": "כשהטלפון ננעל",
-  "mobile.appLock.lockAfter.footer": "הזמן מתחיל כשיוצאים מ-OpenBot. OpenBot תמיד ננעל כשהוא מופעל מחדש.",
   "mobile.appLock.device.turnOnPrompt": "הפעלת {method} עבור OpenBot",
   "mobile.appLock.device.failed": "{method} לא אושר. יש לנסות שוב.",
   "mobile.appLock.device.unavailable": "יש להגדיר קודם קוד גישה בטלפון.",

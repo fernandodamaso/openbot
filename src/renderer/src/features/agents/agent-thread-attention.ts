@@ -256,3 +256,12 @@ export function agentTakeoverTabIds(
       .map((request) => [request.agentId, request.tabId]),
   );
 }
+
+export function turnRunsIn(
+  tasks: AgentTasks,
+  activeTurns: Readonly<Record<string, string | null>>,
+): (agentId: string, turnId: string) => boolean {
+  return (agentId, turnId) =>
+    activeTurns[agentId] === turnId ||
+    (tasks.snapshot(agentId)?.tasks.some((task) => task.activeTurnId === turnId) ?? false);
+}

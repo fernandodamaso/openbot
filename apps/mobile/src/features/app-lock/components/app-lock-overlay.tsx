@@ -186,10 +186,15 @@ function LockScreen({ leaving, onHeaderLayout }: { leaving: boolean; onHeaderLay
   }, [signOut, t]);
 
   const confirmSignOut = () =>
-    Alert.alert(t("mobile.appLock.lock.signOutTitle"), t("mobile.appLock.lock.signOutBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("mobile.appLock.lock.signOut"), style: "destructive", onPress: () => void signOutNow() },
-    ]);
+    Alert.alert(
+      t("mobile.appLock.lock.signOutTitle"),
+      t("mobile.appLock.lock.signOutBody"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("mobile.appLock.lock.signOut"), style: "destructive", onPress: () => void signOutNow() },
+      ],
+      { cancelable: true },
+    );
 
   const promptDevice = useCallback(async () => {
     setMessage(null);

@@ -1,6 +1,7 @@
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { computeSidebarAgentStates } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { createMemo, Show } from "solid-js";
@@ -23,6 +24,7 @@ import { useUsage } from "../usage/usage-context";
 import { createGameWindowPort, desktopEngine, desktopStudioConversation } from "./desktop-studio-port";
 import { GameStudioScreen } from "./GameStudioScreen";
 import { localGameStudio } from "./game-studio-port";
+import { latestStudioWeb } from "./latest-studio-web";
 import { type StudioProjectPort, type StudioSpeedPort, studioLimit } from "./studio-project-port";
 
 function activeOnly(turns: Record<string, string | null>) {
@@ -93,6 +95,20 @@ export function GameStudioPage(props: { serverId: string }) {
     get saveApp() {
       return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().saveApp({ agentId }) : undefined;
     },
+    get exportWeb() {
+      const server = activeServer();
+      if (server?.kind === "local") return (agentId: string) => localGameStudio().exportWeb({ agentId });
+      return server && serverSupportsCapability(server, STUDIO_HISTORY_CAPABILITY)
+        ? (agentId: string) => exportRemoteWeb(agentId)
+        : undefined;
+    },
+    get openExport() {
+      const server = activeServer();
+      if (server?.kind === "local") return (agentId: string) => localGameStudio().openExport({ agentId });
+      return server && serverSupportsCapability(server, STUDIO_HISTORY_CAPABILITY)
+        ? (agentId: string) => localGameStudio().openExport({ agentId })
+        : undefined;
+    },
     get build() {
       return activeServer()?.kind === "local" ? (agentId: string) => localGameStudio().build({ agentId }) : undefined;
     },
@@ -100,6 +116,8 @@ export function GameStudioPage(props: { serverId: string }) {
       studioLimit(turns.usageLimits(), id, () => limitAsk(agents.studioProjects().find((agent) => agent.id === id))),
     history: (input) => localGameStudio().history(input, props.serverId),
     share: (input) => localGameStudio().share(input, props.serverId),
+    app: (input) => localGameStudio().app(input, props.serverId),
+    capture: (area) => localGameStudio().capture(area),
     changeModel: (id, choice) => agents.updateAgent(id, choice),
     get speed() {
       return speed();
@@ -119,6 +137,16 @@ export function GameStudioPage(props: { serverId: string }) {
     suggestion: (agentId) => promptSuggestions[composerDraftKey({ agentId, serverId: props.serverId })],
     media,
   };
+  async function exportRemoteWeb(agentId: string) {
+    const result = await latestStudioWeb(agentId, port.history);
+    if (result.kind === "failed") return { kind: "failed" as const, problem: "broken" as const };
+    if (result.kind === "empty") return result;
+    return localGameStudio().exportRemoteWeb({
+      agentId,
+      title: agents.studioProjects().find((item) => item.id === agentId)?.name ?? "app",
+      html: result.html,
+    });
+  }
   const ready = () => {
     const server = activeServer();
     return (

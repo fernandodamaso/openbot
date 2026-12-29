@@ -1,10 +1,12 @@
 import {
+  type BillingPaymentDue,
   type BillingPlanChangePreview,
   type BillingPlanChangeRequest,
   type BillingPlanMoveRequest,
   type BillingPortalRequest,
   type BillingState,
   type BillingStorageRequest,
+  parseBillingPaymentDue,
   parseBillingPlanChangePreview,
   parseBillingSessionUrl,
   parseBillingState,
@@ -32,6 +34,10 @@ export class BillingDesktopService {
 
   getState(): Effect.Effect<BillingState, AccountServiceFailure> {
     return readBillingState().pipe(Effect.provide(this.#platform));
+  }
+
+  getPaymentDue(): Effect.Effect<BillingPaymentDue, AccountServiceFailure> {
+    return readBillingPaymentDue().pipe(Effect.provide(this.#platform));
   }
 
   openPortal(request: BillingPortalRequest): Effect.Effect<void, AccountServiceFailure> {
@@ -66,6 +72,11 @@ export class BillingDesktopService {
 const readBillingState = Effect.fn("BillingDesktop.getState")(function* () {
   const platform = yield* AccountServicePlatform;
   return yield* platform.request("/v1/me/billing/", { method: "GET" }, decodeBillingState);
+});
+
+const readBillingPaymentDue = Effect.fn("BillingDesktop.getPaymentDue")(function* () {
+  const platform = yield* AccountServicePlatform;
+  return yield* platform.request("/v1/me/billing/payment-due", { method: "GET" }, decodeBillingPaymentDue);
 });
 
 const openBillingPortal = Effect.fn("BillingDesktop.openPortal")(function* (request: BillingPortalRequest) {
@@ -115,5 +126,6 @@ const saveBillingDetails = Effect.fn("BillingDesktop.setDetails")(function* (req
 
 const decodeBillingDetails = decodeWith(parseBillingDetails, "error.billing.invalidResponse");
 const decodeBillingState = decodeWith(parseBillingState, "error.billing.invalidResponse");
+const decodeBillingPaymentDue = decodeWith(parseBillingPaymentDue, "error.billing.invalidResponse");
 const decodePlanChangePreview = decodeWith(parseBillingPlanChangePreview, "error.billing.invalidResponse");
 const decodeSessionUrl = decodeWith(parseBillingSessionUrl, "error.billing.notStripePage");

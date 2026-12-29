@@ -1,7 +1,9 @@
 import type { ConversationSubagent, ConversationSubagentStep } from "@openbot/contracts/ipc";
+import type { AgentMessage as RendererAgentMessage } from "@openbot/ui/data";
 import { SubagentGroup, SubagentPanel } from "@openbot/ui/features/conversation/Subagents";
 import { createSignal, onSettled, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { StoryConversation } from "./conversation-story-support";
 
 const STARTED = Date.now();
 
@@ -54,11 +56,18 @@ function subagent(
   all: ConversationSubagentStep[],
   shown: number,
   status: ConversationSubagent["status"],
-  options: { agentType?: string; startedSecondsAgo: number; endedSecondsAgo?: number; error?: string },
+  options: {
+    agentType?: string;
+    provider?: ConversationSubagent["provider"];
+    startedSecondsAgo: number;
+    endedSecondsAgo?: number;
+    error?: string;
+  },
 ): ConversationSubagent {
   return {
     id,
     title,
+    ...(options.provider ? { provider: options.provider } : {}),
     agentType: options.agentType ?? "general-purpose",
     prompt: `${title}. Give the file and line of each finding. Do not change files.`,
     status,
@@ -70,40 +79,42 @@ function subagent(
 }
 
 const RUNNING: ConversationSubagent[] = [
-  subagent("pricing", "Check the pricing page against the plan limits", PRICING, 3, "running", {
+  subagent("pricing", "Check pricing copy", PRICING, 3, "running", {
     agentType: "Explore",
+    provider: "claude",
     startedSecondsAgo: 48,
   }),
-  subagent(
-    "competitors",
-    "Collect the team plan prices of comparable agent apps, with the source of each price",
-    COMPETITORS,
-    2,
-    "running",
-    { startedSecondsAgo: 46 },
-  ),
-  subagent("notes", "Draft the release notes for 0.42", NOTES, NOTES.length, "completed", {
+  subagent("competitors", "Compare competitor plans", COMPETITORS, 2, "running", {
+    provider: "antigravity",
+    startedSecondsAgo: 46,
+  }),
+  subagent("notes", "Verify release notes", NOTES, NOTES.length, "completed", {
+    provider: "codex",
     startedSecondsAgo: 130,
     endedSecondsAgo: 31,
   }),
 ];
 
 const FINISHED: ConversationSubagent[] = [
-  subagent("pricing", "Check the pricing page against the plan limits", PRICING, PRICING.length, "completed", {
+  subagent("pricing", "Check pricing copy", PRICING, PRICING.length, "completed", {
     agentType: "Explore",
+    provider: "claude",
     startedSecondsAgo: 160,
     endedSecondsAgo: 70,
   }),
-  subagent("notes", "Draft the release notes for 0.42", NOTES, NOTES.length, "completed", {
+  subagent("notes", "Verify release notes", NOTES, NOTES.length, "completed", {
+    provider: "codex",
     startedSecondsAgo: 130,
     endedSecondsAgo: 31,
   }),
-  subagent("staging", "Check the staging deploy logs", STAGING, STAGING.length, "failed", {
+  subagent("staging", "Check staging logs", STAGING, STAGING.length, "failed", {
+    provider: "acp",
     startedSecondsAgo: 120,
     endedSecondsAgo: 90,
     error: "The token has no access to openbot-staging (403).",
   }),
-  subagent("competitors", "Collect the team plan prices of comparable agent apps", COMPETITORS, 2, "stopped", {
+  subagent("competitors", "Compare competitor plans", COMPETITORS, 2, "stopped", {
+    provider: "antigravity",
     startedSecondsAgo: 110,
     endedSecondsAgo: 60,
   }),
@@ -153,6 +164,66 @@ export const PanelFailed: Story = {
   ),
 };
 
+const SCROLLED_MESSAGES: RendererAgentMessage[] = [
+  {
+    id: "dock-user-1",
+    author: "you",
+    body: "Review the release before I tag it. Check code, docs, and launch claims.",
+    time: "18:40",
+    kind: "text",
+  },
+  {
+    id: "dock-agent-1",
+    author: "agent",
+    body: "Starting three workers in parallel to check pricing copy, competitor plans, and release notes.",
+    time: "18:40",
+    kind: "text",
+  },
+  {
+    id: "dock-subagents",
+    author: "agent",
+    body: "",
+    time: "18:40",
+    kind: "subagents",
+    subagents: RUNNING,
+  },
+  ...Array.from(
+    { length: 24 },
+    (_, index): RendererAgentMessage => ({
+      id: `dock-follow-${index + 1}`,
+      author: index % 2 === 0 ? "you" : "agent",
+      body:
+        index % 2 === 0
+          ? `Follow-up check ${index + 1}: keep the worker card updated while we review the checklist.`
+          : `Confirmed item ${index + 1}. The release checklist stays open while the background workers finish their checks.`,
+      time: `18:${String(35 + index).padStart(2, "0")}`,
+      kind: "text",
+    }),
+  ),
+];
+
+export const SingleSubagentRunning: Story = {
+  args: { subagents: RUNNING.slice(0, 1) },
+};
+
+export const SingleSubagentFinished: Story = {
+  args: { subagents: FINISHED.slice(0, 1) },
+};
+
+export const ScrolledDock: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => <StoryConversation messages={SCROLLED_MESSAGES} />,
+};
+
+const SCROLLED_SINGLE_MESSAGES: RendererAgentMessage[] = SCROLLED_MESSAGES.map((message) =>
+  message.id === "dock-subagents" ? { ...message, subagents: RUNNING.slice(0, 1) } : message,
+);
+
+export const ScrolledSingleDock: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => <StoryConversation messages={SCROLLED_SINGLE_MESSAGES} />,
+};
+
 export const Live: Story = {
   render: () => {
     const [tick, setTick] = createSignal(0);
@@ -168,19 +239,19 @@ export const Live: Story = {
       return [
         subagent(
           "pricing",
-          "Check the pricing page against the plan limits",
+          "Check pricing copy",
           PRICING,
           Math.min(step + 1, PRICING.length),
           pricingDone ? "completed" : "running",
-          { agentType: "Explore", startedSecondsAgo: 20 },
+          { agentType: "Explore", provider: "claude", startedSecondsAgo: 20 },
         ),
         subagent(
           "competitors",
-          "Collect the team plan prices of comparable agent apps",
+          "Compare competitor plans",
           COMPETITORS,
           Math.min(step, COMPETITORS.length),
           competitorsDone ? "completed" : "running",
-          { startedSecondsAgo: 18 },
+          { provider: "antigravity", startedSecondsAgo: 18 },
         ),
       ];
     };

@@ -61,8 +61,10 @@ export function channelTaskActivities(
   messages: readonly ChannelMessage[],
   leadAgentId: string | null,
   startingTaskIds: readonly string[] = [],
+  ownTurns: readonly { agentId: string; turnId: string }[] = [],
 ): MobileAgentActivity[] {
-  const workers = new Set<string>();
+  const ownTurnIds = new Map(ownTurns.map((turn) => [turn.agentId, turn.turnId]));
+  const workers = new Set(ownTurnIds.keys());
   for (const task of tasks) {
     if ((task.state === "running" || startingTaskIds.includes(task.id)) && task.ownerAgentId)
       workers.add(task.ownerAgentId);
@@ -84,13 +86,15 @@ export function channelTaskActivities(
   }
   return [...workers].map((agentId) => {
     const latest = latestByAgent.get(agentId);
+    const ownTurnId = ownTurnIds.get(agentId);
     const activeMessage =
       latest &&
-      (latest.message.status === "streaming" ||
+      (latest.message.turnId === ownTurnId ||
+        latest.message.status === "streaming" ||
         tasks.some((task) => task.id === latest.taskId && task.state === "running"));
     return {
       agentId,
-      turnId: activeMessage ? (latest.message.turnId ?? null) : null,
+      turnId: ownTurnId ?? (activeMessage ? (latest.message.turnId ?? null) : null),
       phase:
         activeMessage && latest.message.status === "streaming" && latest.message.itemType !== "commentary"
           ? "responding"

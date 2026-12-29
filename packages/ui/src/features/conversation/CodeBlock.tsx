@@ -258,6 +258,8 @@ export function CodeBlock(props: {
     }
   };
 
+  const caretLineIndex = createMemo(() => (streaming() ? lines().length - 1 : -1));
+
   const code = (
     <ScrollEdges axis="x" class="message-code-frame" viewClass="message-code-scroll" dir="ltr">
       <pre class="message-code-pre">
@@ -279,7 +281,7 @@ export function CodeBlock(props: {
               <span class="message-code-line">
                 <span class="message-code-line-source">
                   <For each={line}>{(token) => <span data-code-token={token.type}>{token.text}</span>}</For>
-                  <Show when={streaming() && lineIndex() === lines().length - 1}>
+                  <Show when={caretLineIndex() === lineIndex()}>
                     <span class="message-code-caret" aria-hidden="true" />
                   </Show>
                 </span>
@@ -407,11 +409,20 @@ function plainCodeLines(code: string): CodeLine[] {
   return code.split("\n").map((line) => [{ text: line }]);
 }
 
+const codeLineTexts = new WeakMap<CodeLine, string>();
+
 function codeLineText(line: CodeLine | undefined): string | undefined {
-  return line?.map((token) => token.text).join("");
+  if (!line) return undefined;
+  let text = codeLineTexts.get(line);
+  if (text === undefined) {
+    text = line.length === 1 ? (line[0]?.text ?? "") : line.map((token) => token.text).join("");
+    codeLineTexts.set(line, text);
+  }
+  return text;
 }
 
 function sameCodeLine(left: CodeLine, right: CodeLine): boolean {
+  if (left === right) return true;
   return (
     left.length === right.length &&
     left.every((token, index) => token.text === right[index]?.text && token.type === right[index]?.type)

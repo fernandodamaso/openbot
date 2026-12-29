@@ -4,13 +4,13 @@ import { View } from "react-native";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 
 import {
-  EASE_OUT_CSS,
   type OnboardingMotion,
   popEntering,
   swapEntering,
   swapExiting,
 } from "@/features/onboarding/components/onboarding-motion";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { SPLASH_EASE_OUT } from "@/shared/lib/splash-motion";
 
 export const TYPING_MS = 700;

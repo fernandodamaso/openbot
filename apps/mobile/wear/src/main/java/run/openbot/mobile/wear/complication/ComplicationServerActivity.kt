@@ -29,7 +29,7 @@ import run.openbot.mobile.wear.ui.SectionHeader
 import run.openbot.mobile.wear.ui.WatchIcon
 import run.openbot.mobile.wear.ui.WatchScreen
 import run.openbot.mobile.wear.ui.WatchTones
-import run.openbot.mobile.wear.ui.tonalColors
+import run.openbot.mobile.wear.ui.softColors
 
 class ComplicationServerActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +87,7 @@ private fun TransformingLazyColumnItemScope.ServerRow(
   Button(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
-    colors = tonalColors(),
+    colors = softColors(),
     transformation = SurfaceTransformation(spec),
     secondaryLabel = detail?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     label = {

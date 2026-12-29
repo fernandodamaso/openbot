@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { connect, createServer as createNetServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { SIGNAL_NO_READY_CLOSE_CODE } from "@openbot/contracts/signal-protocol/messages";
 import { REMOTE_TICKET_AUDIENCE, REMOTE_TICKET_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/ticket";
 import { app, BrowserWindow } from "electron";
 import { exportJWK, type JWK, SignJWT } from "jose";
@@ -31,6 +32,8 @@ const TEARDOWN_AFTER_REVOKE_MS = 20_000;
 const OPEN_CHANNEL_CHECK_MS = 2_000;
 const SIGNAL_START_CLOCK_SKEW_MS = 60_000;
 const TICKET_LIFETIME_SECONDS = 300;
+const SIGNAL_QUIET_LIMIT_MS = 60_000;
+const SIGNAL_REPLY_LIMIT_MS = 30_000;
 
 const checks: SignalCheck[] = [];
 const signalOutput: string[] = [];
@@ -69,6 +72,8 @@ function startControlPlane(port: number): Promise<Server> {
 
 class SignalProxy {
   readonly #pairs = new Set<Socket>();
+  readonly #downstreams = new Map<Socket, Socket>();
+  readonly #silenced = new Set<Socket>();
   readonly #server;
   #blocked = false;
 
@@ -81,11 +86,14 @@ class SignalProxy {
       const upstream = connect({ host: "127.0.0.1", port: signalPort() });
       this.#pairs.add(downstream);
       this.#pairs.add(upstream);
+      this.#downstreams.set(upstream, downstream);
       const end = () => {
-        downstream.destroy();
         upstream.destroy();
-        this.#pairs.delete(downstream);
         this.#pairs.delete(upstream);
+        this.#downstreams.delete(upstream);
+        if (this.#silenced.has(downstream)) return;
+        downstream.destroy();
+        this.#pairs.delete(downstream);
       };
       let head = Buffer.alloc(0);
       const forwardHead = (chunk: Buffer) => {
@@ -121,6 +129,13 @@ class SignalProxy {
 
   unblock(): void {
     this.#blocked = false;
+  }
+
+  dropWithoutClose(): void {
+    for (const [upstream, downstream] of [...this.#downstreams]) {
+      this.#silenced.add(downstream);
+      upstream.destroy();
+    }
   }
 
   close(): void {
@@ -412,6 +427,40 @@ async function unusedTicketAfterRestart(): Promise<void> {
   );
 }
 
+async function hostSocketDiesWithoutClose(): Promise<void> {
+  const hello = async () =>
+    page(
+      helloSchema,
+      "hello",
+      memberCUrl,
+      await ticket({ sessionId: `session-silent-${randomUUID()}`, userId: MEMBER_C, role: "owner" }),
+      10_000,
+    );
+  const from = await page(z.number(), "mark");
+  hostProxy.dropWithoutClose();
+  const refused = await hello();
+  await page(z.number(), "advanceClockBy", SIGNAL_QUIET_LIMIT_MS);
+  await page(z.number(), "advanceClockBy", SIGNAL_REPLY_LIMIT_MS);
+  const closed = await page(
+    z.unknown(),
+    "waitHostEvent",
+    from,
+    { type: "signal-closed", peerId: HOST_ID, code: SIGNAL_NO_READY_CLOSE_CODE },
+    5_000,
+  ).then(
+    () => true,
+    () => false,
+  );
+  if (closed)
+    await page(z.unknown(), "waitHostEvent", from, { type: "signal-ready", peerId: HOST_ID }, HOST_RECONNECT_MS);
+  const accepted = await hello();
+  record(
+    "The host replaces a Signal socket that died without a close event before the Signal idle limit",
+    refused.code === "host_unavailable" && closed && accepted.type === "ready",
+    `client before: ${JSON.stringify(refused)}; host closed the socket ${(SIGNAL_QUIET_LIMIT_MS + SIGNAL_REPLY_LIMIT_MS) / 1_000} s after the last frame: ${closed}; client after: ${JSON.stringify(accepted)}`,
+  );
+}
+
 const helloSchema = z.object({ type: z.string(), code: z.string().optional(), closeCode: z.number().optional() });
 
 void main();
@@ -445,6 +494,7 @@ async function main(): Promise<void> {
       revokeWhileHostOffline,
       revokeThenSignalRestart,
       unusedTicketAfterRestart,
+      hostSocketDiesWithoutClose,
     ]) {
       try {
         await scenario();

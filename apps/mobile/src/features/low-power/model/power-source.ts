@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 import { AppState } from "react-native";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { DEFAULT_LOW_POWER_SETTINGS, readPower, restoreLowPowerSettings, useLowPowerMode } from "./low-power-mode";
 import { loadLowPowerSettings } from "./low-power-storage";
 
@@ -8,7 +9,7 @@ const battery: typeof import("expo-battery") | null = requireOptionalNativeModul
   ? require("expo-battery")
   : null;
 
-export const lowPowerSupported = battery !== null;
+export const lowPowerSupported = battery !== null || layoutPreview;
 
 let newestRead = 0;
 
@@ -46,7 +47,7 @@ export async function lowPowerSkipsRefresh(): Promise<boolean> {
 let started = false;
 
 export async function startLowPowerMode(): Promise<void> {
-  if (!battery || started) return;
+  if (!lowPowerSupported || started) return;
   started = true;
   try {
     loadLowPowerSettings();
@@ -58,6 +59,7 @@ export async function startLowPowerMode(): Promise<void> {
     if (state.active !== previous.active)
       supportLog.add("info", "app", `Low power mode ${state.active ? "on" : "off"}, battery ${state.power?.percent}%`);
   });
+  if (!battery) return;
   const changed = () => void refreshPowerSafely();
   battery.addBatteryLevelListener(changed);
   battery.addBatteryStateListener(changed);

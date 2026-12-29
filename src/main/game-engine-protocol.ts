@@ -7,9 +7,50 @@ const logger = createOpenBotLogger("game-engine");
 export const GAME_ENGINE_SCHEME = "openbot-game-engine";
 export const GAME_ENGINE_ORIGIN = `${GAME_ENGINE_SCHEME}://engine`;
 
-export const GAME_ENGINE_BOOT = `
+const ENGINE_SAVE = "syncfs:(mount,populate,callback)=>{";
+const KEPT_SAVE = `${ENGINE_SAVE}if(globalThis.openbotGameSaves)return globalThis.openbotGameSaves(FS,mount,populate,callback);`;
+
+const GAME_ENGINE_BOOT = `
 ;(() => {
   const page = document.documentElement;
+  const prefix = "openbot-file:";
+  const passing = new Set([".", "..", "shader_cache", "logs"]);
+  const keepSaves = (files, mount, populate, done) => {
+    try {
+      const root = mount.mountpoint;
+      const old = new Set(Object.keys(localStorage).filter((key) => key.startsWith(prefix + root + "/")));
+      if (populate) {
+        for (const key of old) {
+          const path = key.slice(prefix.length);
+          files.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+          files.writeFile(path, Uint8Array.from(atob(localStorage.getItem(key)), (character) => character.charCodeAt(0)));
+        }
+        return done(null);
+      }
+      const walk = (folder) => {
+        for (const name of files.readdir(folder)) {
+          if (passing.has(name)) continue;
+          const path = folder + "/" + name;
+          if (files.isDir(files.stat(path).mode)) {
+            walk(path);
+            continue;
+          }
+          const key = prefix + path;
+          let text = "";
+          for (const byte of files.readFile(path)) text += String.fromCharCode(byte);
+          text = btoa(text);
+          old.delete(key);
+          if (localStorage.getItem(key) !== text) localStorage.setItem(key, text);
+        }
+      };
+      walk(root);
+      for (const key of old) localStorage.removeItem(key);
+      done(null);
+    } catch (error) {
+      done(error);
+    }
+  };
+  if (self.origin === "null") globalThis.openbotGameSaves = keepSaves;
   const base = new URL("index", document.currentScript.src).href;
   const start = async () => {
     if (!document.createElement("canvas").getContext("webgl2"))
@@ -30,6 +71,10 @@ export const GAME_ENGINE_BOOT = `
 })();
 `;
 
+export function gameEngineScript(engine: Uint8Array): Buffer {
+  return Buffer.from(Buffer.from(engine).toString("utf8").replace(ENGINE_SAVE, KEPT_SAVE) + GAME_ENGINE_BOOT);
+}
+
 export async function gameEngineResponse(
   engine: GameEngine,
   variant: "web" | "webTest",
@@ -41,7 +86,7 @@ export async function gameEngineResponse(
   return Effect.runPromise(
     engine.webFile(variant, served.name).pipe(
       Effect.map((bytes) => {
-        const body = file === "boot.js" ? Buffer.concat([bytes, Buffer.from(GAME_ENGINE_BOOT)]) : bytes;
+        const body = file === "boot.js" ? gameEngineScript(bytes) : bytes;
         return new Response(new Uint8Array(body), {
           headers: {
             "Access-Control-Allow-Origin": "*",

@@ -5,7 +5,7 @@ import { signInView } from "./sign-in-transition";
 
 const EMAIL_MARKER = "\u0000";
 
-export function SignInCopy(props: { state: CentralAuthState }) {
+export function SignInCopy(props: { state: CentralAuthState; recoveryMessage?: string | undefined }) {
   const { t, sourceText } = useText();
   const title = () => {
     switch (signInView(props.state)) {
@@ -30,7 +30,11 @@ export function SignInCopy(props: { state: CentralAuthState }) {
     if (state.status === "error" && signInView(state) === "unavailable") return sourceText(state.issue.message);
     if (state.status === "signed_out" && state.reason === "keyring_changed")
       return t("account.login.keyringChangedDescription");
-    return t("account.login.emailStepDescription");
+    return props.recoveryMessage ?? t("account.login.emailStepDescription");
+  };
+  const recoveryNote = () => {
+    const view = signInView(props.state);
+    return view === "code" || view === "unavailable" ? props.recoveryMessage : undefined;
   };
   const sentTo = () => {
     const state = props.state;
@@ -54,6 +58,13 @@ export function SignInCopy(props: { state: CentralAuthState }) {
           )}
         </Show>
       </p>
+      <Show when={recoveryNote()}>
+        {(message) => (
+          <p class="sign-in-description" role="status">
+            {message()}
+          </p>
+        )}
+      </Show>
     </>
   );
 }

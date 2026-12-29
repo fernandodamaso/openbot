@@ -44,6 +44,12 @@ export function ComposerAttachmentRow(props: {
   const { t, format } = useText();
   const [lightbox, setLightbox] = createSignal<ImageLightboxOpening | null>(null);
   let row: HTMLDivElement | undefined;
+  createEffect(
+    () => (props.uploads ?? []).filter((upload) => upload.error !== null).length,
+    (failed, previous = 0) => {
+      if (row && failed > previous) row.scrollTop = row.scrollHeight;
+    },
+  );
   const thumbnail = (attachment: DraftAttachment) =>
     row?.querySelector<HTMLElement>(`[data-attachment-id="${CSS.escape(attachment.id)}"]`) ?? undefined;
   const openImage = (attachment: DraftAttachment, origin: HTMLElement) => {

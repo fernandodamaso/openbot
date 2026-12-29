@@ -10,7 +10,7 @@ import { isReadOnlyChat, type WhatsAppSenderRules } from "./whatsapp-senders";
 import { WhatsAppSession, type WhatsAppSocketFactory, type WhatsAppVersionMemory } from "./whatsapp-session";
 
 export interface WhatsAppPolicy {
-  locale(): TranslatedLocale;
+  locale(workspaceId: string): TranslatedLocale;
   rules(workspaceId: string): WhatsAppSenderRules;
   pairing(workspaceId: string, senderId: string, name: string): { code: string; created: boolean } | null;
   history(workspaceId: string): WhatsAppHistory | null;

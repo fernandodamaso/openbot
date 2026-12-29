@@ -90,6 +90,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
         canSend={!messages.working() && !!messages.page()}
         screenAction={{ kind: fullScreen() ? "exitFullScreen" : "fullScreen", run: toggleFullScreen }}
         onPlaying={studio.playing}
+        onData={(input) => localGameStudio().app(input, serverId)}
         onAsk={(request) => void messages.send(request)}
         onBuild={serverId === LOCAL_SERVER_ID ? build : undefined}
       />

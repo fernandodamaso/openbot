@@ -24,6 +24,15 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { parseLocalCreateRoutine, parseLocalUpdateRoutine } from "../src/main/ipc/agent-inputs";
+import {
+  FIRST_MORNING_DAYS,
+  FIRST_MORNING_WEEKS,
+  type FirstMorningPlan,
+  firstMorningPlan,
+  lastMorning,
+  weeklyMorningPlan,
+} from "../src/renderer/src/features/first-morning/first-morning-plan";
+import { saveWeeklyMorning } from "../src/renderer/src/features/first-morning/first-morning-weekly";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { startTestScheduler } from "./routine-scheduler-fixture";
 import { routineTestThreads } from "./routine-test-threads";
@@ -231,6 +240,50 @@ async function cancelQueued(): Promise<void> {
 async function pass(now: Date): Promise<void> {
   setSystemTime(now);
   await runCauseEffect(current().scheduler.processDue(now));
+}
+
+async function finishRuns(id: string): Promise<void> {
+  const { agentId, mailbox, scheduler } = current();
+  for (const run of runsOf(id)) {
+    if (run.status !== "queued" || !run.deliveryId) continue;
+    await runCauseEffect(mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(mailbox.markRunning(run.deliveryId, `turn-${run.id}`));
+    await runCauseEffect(mailbox.markTerminal(run.deliveryId, "completed", null));
+    const delivery = mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(delivery);
+    assert.equal(scheduler.reconcileDeliveries(agentId, [delivery]), true, "A finished run reports a routine change.");
+  }
+}
+
+function acceptMorning(name: string, plan: FirstMorningPlan, missedPolicy: RoutineMissedPolicy = "run-once"): Routine {
+  const { agentId, scheduler } = current();
+  return scheduler.create(
+    parseLocalCreateRoutine({
+      agentId,
+      name,
+      instruction: "Repeat the task from our chat.",
+      active: true,
+      timezone: plan.timezone,
+      schedule: plan.schedule,
+      missedPolicy,
+      runIn: "chat",
+      endsAt: plan.endsAt,
+    }),
+    { recordConversationEvent: false },
+  );
+}
+
+const finished = (id: string) => runsOf(id).filter((run) => run.status === "succeeded").length;
+
+async function restartAt(closed: Date, opened: Date): Promise<void> {
+  setSystemTime(closed);
+  current().close();
+  fixture = undefined;
+  setSystemTime(opened);
+  fixture = await openFixture(root);
+  current().scheduler.skipMissed(opened);
+  await runCauseEffect(current().scheduler.resumePendingRuns());
+  await pass(opened);
 }
 
 try {
@@ -581,6 +634,158 @@ try {
     assert.equal(deliveries(watch.id), 0, "The restart starts no catch-up model turn after the end time.");
     assert.equal(routine(watch.id).ended?.reason, "cutoff");
     return { missed: missed.map((run) => ({ from: run.scheduledFor, ...run.missed })), ended: routine(watch.id).ended };
+  });
+
+  await step("A first task repeats at 09:00 local time for 5 mornings over a clock change, then stops", async () => {
+    const accepted = new Date("2031-03-06T20:00:00.000Z");
+    setSystemTime(accepted);
+    const plan = firstMorningPlan(accepted, "America/New_York");
+    const morning = acceptMorning("New York morning", plan);
+    assert.equal(morning.trigger.nextRunAt, plan.firstRunAt, "The shown first time is the scheduled time.");
+    const expected = ["07T14", "08T14", "09T13", "10T13", "11T13"].map((time) => `2031-03-${time}:00:00.000Z`);
+    assert.equal(expected.length, FIRST_MORNING_DAYS);
+    assert.equal(
+      lastMorning(plan.schedule, plan.timezone, accepted, plan.endsAt)?.toISOString(),
+      expected.at(-1),
+      "The shown last time is the last run.",
+    );
+    for (const [index, time] of expected.entries()) {
+      assert.equal(routine(morning.id).trigger.nextRunAt, time);
+      await pass(new Date(Date.parse(time) - 60_000));
+      assert.equal(finished(morning.id), index);
+      await pass(new Date(time));
+      await finishRuns(morning.id);
+      assert.equal(finished(morning.id), index + 1);
+    }
+    const notices = current().endNotices().length;
+    await pass(new Date(plan.endsAt));
+    await pass(new Date("2031-03-14T13:00:00.000Z"));
+    assert.equal(runsOf(morning.id).length, FIRST_MORNING_DAYS);
+    assert.equal(routine(morning.id).ended?.reason, "cutoff");
+    assert.equal(current().endNotices().length, notices + 1);
+    return { runs: expected, ended: routine(morning.id).ended };
+  });
+
+  await step("A morning missed while the computer sleeps runs once when it wakes", async () => {
+    const accepted = new Date("2031-04-01T15:00:00.000Z");
+    setSystemTime(accepted);
+    const plan = firstMorningPlan(accepted, "Europe/Warsaw");
+    assert.equal(plan.firstRunAt, "2031-04-02T07:00:00.000Z");
+    const morning = acceptMorning("Warsaw morning", plan);
+    await pass(new Date("2031-04-02T09:40:00.000Z"));
+    await finishRuns(morning.id);
+    assert.equal(finished(morning.id), 1);
+    assert.equal(routine(morning.id).trigger.nextRunAt, "2031-04-03T07:00:00.000Z");
+    await pass(new Date("2031-04-05T06:00:00.000Z"));
+    await finishRuns(morning.id);
+    assert.equal(finished(morning.id), 2, "Two missed mornings give one run.");
+    assert.equal(routine(morning.id).trigger.nextRunAt, "2031-04-05T07:00:00.000Z");
+    return { runs: finished(morning.id), next: routine(morning.id).trigger.nextRunAt };
+  });
+
+  await step("A morning missed while OpenBot is closed runs once at the next start", async () => {
+    const accepted = new Date("2031-05-01T15:00:00.000Z");
+    setSystemTime(accepted);
+    const plan = firstMorningPlan(accepted, "Europe/Warsaw");
+    const kept = acceptMorning("Closed morning", plan);
+    const skipped = acceptMorning("Closed morning with no catch-up", plan, "skip");
+    await restartAt(new Date("2031-05-01T21:00:00.000Z"), new Date("2031-05-02T10:00:00.000Z"));
+    await finishRuns(kept.id);
+    assert.equal(finished(kept.id), 1);
+    assert.equal(finished(skipped.id), 0, "Without the run-once policy the user gets no result.");
+    assert.equal(routine(kept.id).trigger.nextRunAt, "2031-05-03T07:00:00.000Z");
+    await pass(new Date("2031-05-02T10:05:00.000Z"));
+    assert.equal(finished(kept.id), 1);
+    return { runOnce: finished(kept.id), skip: finished(skipped.id) };
+  });
+
+  await step("Undo before the first morning starts no run", async () => {
+    const accepted = new Date("2031-06-01T15:00:00.000Z");
+    setSystemTime(accepted);
+    const { agentId, scheduler } = current();
+    const plan = firstMorningPlan(accepted, "Europe/Warsaw");
+    const morning = acceptMorning("Undone morning", plan);
+    await runCauseEffect(scheduler.delete({ agentId, routineId: morning.id }));
+    await pass(new Date(plan.firstRunAt));
+    assert.equal(
+      scheduler.list(agentId).some((row) => row.id === morning.id),
+      false,
+    );
+    assert.equal(deliveries(morning.id), 0);
+    return { deliveries: deliveries(morning.id) };
+  });
+
+  await step("The first time follows the user's time zone and early hours", async () => {
+    const first = (now: string, timezone: string) => firstMorningPlan(new Date(now), timezone).firstRunAt;
+    const times = {
+      tokyoEvening: first("2031-06-02T10:00:00.000Z", "Asia/Tokyo"),
+      losAngelesEvening: first("2031-06-03T03:00:00.000Z", "America/Los_Angeles"),
+      warsawNight: first("2031-06-02T23:30:00.000Z", "Europe/Warsaw"),
+      warsawEarly: first("2031-06-03T04:30:00.000Z", "Europe/Warsaw"),
+    };
+    assert.deepEqual(times, {
+      tokyoEvening: "2031-06-03T00:00:00.000Z",
+      losAngelesEvening: "2031-06-03T16:00:00.000Z",
+      warsawNight: "2031-06-03T07:00:00.000Z",
+      warsawEarly: "2031-06-04T04:00:00.000Z",
+    });
+    return times;
+  });
+
+  await step("Once a week keeps the day of the next morning and stops after 4 runs", async () => {
+    const accepted = new Date("2031-07-02T15:00:00.000Z");
+    setSystemTime(accepted);
+    const plan = firstMorningPlan(accepted, "Europe/Warsaw");
+    const morning = acceptMorning("Weekly morning", plan);
+    const weekly = weeklyMorningPlan(plan.schedule, plan.timezone, accepted);
+    assert.equal(weekly.firstRunAt, plan.firstRunAt);
+    personUpdate({ routineId: morning.id, schedule: weekly.schedule, endsAt: weekly.endsAt });
+    for (let day = 0; day < 40; day += 1) {
+      await pass(new Date(Date.parse(plan.firstRunAt) + day * 86_400_000));
+      await finishRuns(morning.id);
+    }
+    assert.equal(finished(morning.id), FIRST_MORNING_WEEKS);
+    assert.equal(routine(morning.id).ended?.reason, "cutoff");
+    return { runs: runsOf(morning.id).map((run) => run.scheduledFor) };
+  });
+
+  await step("On a joined server an ended or a running morning changes to once a week", async () => {
+    const accepted = new Date("2031-09-01T15:00:00.000Z");
+    const plan = firstMorningPlan(accepted, "Europe/Warsaw");
+    const afterEnd = new Date(Date.parse(plan.endsAt) + 3_600_000);
+    const change = async (name: string, now: Date) => {
+      setSystemTime(accepted);
+      const morning = acceptMorning(name, plan);
+      if (now === afterEnd) await pass(afterEnd);
+      setSystemTime(now);
+      const before = routine(morning.id);
+      const writes: string[] = [];
+      const saved = await saveWeeklyMorning(
+        {
+          saveActive: async (weekly) => {
+            writes.push("save");
+            return personUpdate({ routineId: morning.id, active: true, ...weekly });
+          },
+          setEndTime: async (routineId, endsAt) => {
+            writes.push("end");
+            personUpdate({ routineId, endsAt });
+          },
+        },
+        before,
+        before.trigger.schedule,
+        now,
+        () => writes.push("noted"),
+      );
+      const { active, endsAt, trigger } = routine(morning.id);
+      assert.equal(endsAt, saved.endsAt);
+      personUpdate({ routineId: morning.id, active: false });
+      return { wasActive: before.active, active, kind: trigger.schedule.kind, writes };
+    };
+    const running = await change("Running morning", accepted);
+    const ended = await change("Ended morning", afterEnd);
+    assert.deepEqual(running, { wasActive: true, active: true, kind: "weekly", writes: ["save", "noted", "end"] });
+    assert.deepEqual(ended, { wasActive: false, active: true, kind: "weekly", writes: ["end", "save"] });
+    return { running, ended };
   });
 
   report.passed = true;

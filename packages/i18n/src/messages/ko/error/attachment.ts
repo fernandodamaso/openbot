@@ -14,6 +14,7 @@ export const messages = {
   "error.attachment.downloadsUnavailable":
     "OpenBot이 다운로드 폴더를 찾거나 만들 수 없어요. 폴더를 확인한 다음 다시 시도하세요.",
   "error.attachment.tooMany": "파일은 최대 {limit}개까지 선택할 수 있어요.",
+  "error.attachment.hiddenFiles": "이 메시지의 다른 파일({total}): {names}. 보려면 OpenBot을 업데이트해 주세요.",
   "error.attachment.mediaUnsupported":
     "이 서버는 MP3 또는 MOV 첨부 파일을 지원하지 않아요. 호스트에서 OpenBot을 업데이트한 후 다시 시도해 주세요.",
   "error.attachment.emlUnsupported":

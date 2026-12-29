@@ -1,5 +1,6 @@
 import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
 import { X_AGENT_LISTING_ID } from "@openbot/contracts/browser-extension-x";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AddedAgent,
   ClientAgentSummary,
@@ -1872,6 +1873,17 @@ export function createMarketplaceController(
     return saved === true;
   }
 
+  function accountSaveName(app: MarketplacePluginApp, row: McpServerConfig, name: string): string | null {
+    const namedBy = (candidate: string) =>
+      servers().find((server) => server.id !== row.id && server.name === candidate);
+    const holder = namedBy(name);
+    if (!holder) return name;
+    if (heldApps(app).some((server) => server.id === holder.id)) return null;
+    const withApp = `${name} ${app.name}`;
+    if (withApp.length > INPUT_LIMITS.mcpServerName || namedBy(withApp)) return null;
+    return withApp;
+  }
+
   async function renamePluginAccount(
     plugin: MarketplacePluginDetail,
     app: MarketplacePluginApp,
@@ -1885,9 +1897,14 @@ export function createMarketplaceController(
     if (next === row.name) return true;
     const key = `app:${plugin.slug}`;
     if (busy[key]) return false;
+    const savedName = accountSaveName(app, row, next);
+    if (!savedName) {
+      setError(t("marketplace.app.account.nameTaken", { name: next }));
+      return false;
+    }
     mark(key, true);
     const saved = await run(() =>
-      writeServers(serverId, () => calls().mcp.saveMcpServer({ config: { ...row, name: next } }, serverId)),
+      writeServers(serverId, () => calls().mcp.saveMcpServer({ config: { ...row, name: savedName } }, serverId)),
     );
     mark(key, false);
     return Boolean(saved);

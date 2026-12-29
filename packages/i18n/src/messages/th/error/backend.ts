@@ -177,6 +177,8 @@ export const messages = {
   "error.backend.routineRunGone": "การรันงานประจำนี้ไม่มีอยู่แล้ว",
   "error.backend.routineProviderFailures":
     "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด กำหนดเวลายังทำงานอยู่ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
+  "error.backend.routineProviderFailuresSlowed":
+    "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด OpenBot จะรันน้อยลงจนกว่าจะมีการรันที่สำเร็จ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
   "error.backend.routineRunFailedNoReason": "การรันหยุดพร้อมข้อผิดพลาด แต่ไม่มีเหตุผลแจ้งมา เปิดการรันเพื่อดูว่าเอเจนต์ทำอะไรไปบ้าง",
   "error.backend.routineRunNotStarted": "OpenBot เปิดโฟลเดอร์ของเอเจนต์ไม่ได้ จึงไม่ได้เริ่มการรันนี้",
   "error.backend.turnNotStarted": "ผู้ให้บริการไม่ได้เริ่มรอบนี้",
@@ -284,6 +286,9 @@ export const messages = {
   "error.backend.routineFlowLinkLimit": "งานประจำหนึ่งมีการเชื่อมต่อได้ไม่เกิน {limit} รายการ",
   "error.backend.agentWaitLimit": "เอเจนต์นี้มีการรอที่เปิดอยู่แล้ว {count} รายการ ปิดการรอด้วย openbot.close_wait ก่อนเปิดรายการใหม่",
   "error.backend.agentWaitGone": "การรอนี้ไม่ได้เปิดอยู่ เอเจนต์ปิดไปแล้ว หรือมีคนยกเลิก",
+  "error.backend.agentWaitOtherAgent":
+    "การรอนี้เปิดอยู่ แต่เป็นของเอเจนต์อื่น หากต้องการปิด ให้เรียก openbot.close_wait อีกครั้งพร้อม agentId {agentId}",
+  "error.backend.agentWaitUnknown": "ไม่มีการรอที่เปิดอยู่ที่มี id นี้ การรอปิดไปแล้ว หรือ id ไม่ถูกต้อง ผลลัพธ์แสดงการรอที่เปิดอยู่",
   "error.backend.agentWaitNoRequest": "การรอต้องมีข้อความเพื่อทำต่อ รอบนี้ไม่มีข้อความ",
   "error.backend.agentWaitOwnChatOnly": "เปิดการรอในแชทของคุณเองหรือในเธรดย่อย ช่องหรือบทสนทนาในแอปส่งข้อความรอไม่ได้",
   "error.backend.agentWaitNoteRequired": "ใส่โน้ตสั้น ๆ ที่บอกว่ารอเพื่ออะไร",
@@ -320,6 +325,11 @@ export const messages = {
     "เซิร์ฟเวอร์ลงชื่อเข้าใช้ไม่ยอมรับ OpenBot ตอนทำการลงชื่อเข้าใช้ให้เสร็จ ลงชื่อเข้าใช้อีกครั้ง: OpenBot จะลงทะเบียนกับเซิร์ฟเวอร์ใหม่",
   "error.backend.googleSignInNeedsAccount": "ลงชื่อเข้าใช้บัญชี OpenBot ก่อน OpenBot ต้องใช้บัญชีนี้เพื่อลงชื่อเข้าใช้ Google ให้เสร็จ",
   "error.backend.googleSignInUnavailable": "OpenBot ลงชื่อเข้าใช้ Google ไม่สำเร็จ ลองอีกครั้งภายหลัง",
+  "error.backend.googleSignInHostRemoved":
+    "OpenBot นี้ถูกนำออกจากบัญชีของคุณแล้ว จึงลงชื่อเข้าใช้ Google ไม่ได้ เชื่อมต่ออีกครั้งเพื่อดำเนินการต่อ",
+  "error.backend.googleSignInOtherAccount": "OpenBot นี้เป็นของบัญชี OpenBot อื่น ลงชื่อเข้าใช้ด้วยบัญชีนั้นเพื่อเชื่อมต่อแอป Google",
+  "error.backend.googleSignInServerDeleted":
+    "เซิร์ฟเวอร์ในเครื่องบนคอมพิวเตอร์นี้ถูกลบแล้ว จึงลงชื่อเข้าใช้ Google ไม่ได้ กู้คืนเซิร์ฟเวอร์เพื่อดำเนินการต่อ",
   "error.backend.googleMcpDailyLimit": "{service} ใช้ถึงขีดจำกัดของ OpenBot สำหรับบัญชี Google นี้แล้ววันนี้ ใช้ได้อีกครั้งพรุ่งนี้",
   "error.backend.googleMcpLimited": "Google จำกัดการใช้ {service} ชั่วคราว ลองอีกครั้งภายหลัง",
   "error.backend.googleAppsLimitReached":
@@ -389,6 +399,8 @@ export const messages = {
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้เพราะไม่ยอมรับชื่อเครื่องมือ {tool} ผู้ให้บริการรายอื่นยังคงใช้ {name} ได้",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเครื่องมือ {tool} มีรูปแบบอินพุตที่ {provider} ไม่รองรับ เอเจนต์ {provider} ทำงานโดยไม่มี {name} เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ได้",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} ไม่รองรับเครื่องมือเหล่านี้ของเซิร์ฟเวอร์ MCP {name}: {tools} เครื่องมืออื่นของ {name} ยังใช้ได้ เอเจนต์ที่ใช้ผู้ให้บริการอื่นใช้เครื่องมือได้ทั้งหมด",
   "error.backend.mcpServerToolCheckPending":
     "เอเจนต์ของ {provider} ไม่ใช้เซิร์ฟเวอร์ MCP {name} ในแชทนี้ เพราะ {name} ไม่ได้ส่งรายการเครื่องมือมาทันเวลา แชทถัดไปใช้ {name} ได้เมื่อ OpenBot ตรวจเครื่องมือของมันแล้ว",
   "error.backend.mcpServerStartAbandoned":
@@ -414,6 +426,8 @@ export const messages = {
     "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะเซิร์ฟเวอร์ไม่พร้อมใช้งานในขณะนี้ รอสักครู่ แล้วเริ่มแชทใหม่เพื่อลองอีกครั้ง",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} ไม่สามารถเข้าถึงเซิร์ฟเวอร์ MCP {name} ได้ เปิด {name} ใน มาร์เก็ตเพลส, แอป แล้วตรวจสอบว่าที่อยู่ถูกต้องและเซิร์ฟเวอร์กำลังทำงาน จากนั้นเริ่มแชทใหม่เพื่อลองอีกครั้ง",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} เข้าถึงเซิร์ฟเวอร์ MCP {name} ได้ แต่ไม่ได้รับรายการเครื่องมือที่ใช้งานได้ ตรวจสอบว่าแอปที่รันเซิร์ฟเวอร์เปิดอยู่ พร้อมใช้งาน และเป็นเวอร์ชันล่าสุด รอหนึ่งนาที แล้วส่งข้อความใหม่",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะ OpenBot หาโปรแกรมของเซิร์ฟเวอร์ไม่พบ เริ่มแชทใหม่เพื่อลองอีกครั้ง หากยังเริ่มไม่ได้ ให้เปิด {name} ใน มาร์เก็ตเพลส, แอป เลือก “แก้ไข” แล้วตรวจสอบคำสั่ง",
   "error.backend.mcpServerNameConflictForProvider":
@@ -434,6 +448,8 @@ export const messages = {
     "{name} บน ChatGPT ขอให้คุณลงชื่อเข้าใช้อีกครั้ง เชื่อมต่อ {name} บน ChatGPT ใหม่ แล้วถามเอเจนต์อีกครั้ง",
   "error.backend.mcpAppAutoReview":
     "แอป ChatGPT นี้ไม่ทำงานเมื่อเอเจนต์มีสิทธิ์ “ถามก่อน” หรือ “เข้าถึงเต็มรูปแบบ” แอปต้องใช้การตรวจสอบการอนุมัติอัตโนมัติของ Codex ซึ่ง OpenBot ยังไม่รองรับ ลองตั้ง “การเข้าถึง” เป็น “เฉพาะเวิร์กสเปซ” ในการตั้งค่าเอเจนต์ แล้วถามเอเจนต์อีกครั้ง",
+  "error.backend.codexAutoReviewRequired":
+    "นโยบาย Codex ขององค์กรคุณกำหนดให้ใช้การตรวจสอบอัตโนมัติ Codex จะอนุมัติหรือปฏิเสธการกระทำของเอเจนต์นี้ OpenBot จึงไม่ถามคุณก่อน",
   "error.backend.mcpServerSignInPage":
     "เซิร์ฟเวอร์ MCP {name} ขอให้คุณลงชื่อเข้าใช้บนหน้าเว็บ OpenBot ไม่เปิดหน้านี้ให้เซิร์ฟเวอร์ จึงปฏิเสธคำขอ เปิด {name} ใน มาร์เก็ตเพลส, แอป แล้วลงชื่อเข้าใช้ จากนั้นถามเอเจนต์อีกครั้ง",
   "error.backend.mcpServerRequestDeclined": "เซิร์ฟเวอร์ MCP {name} ขอสิ่งที่ OpenBot แสดงไม่ได้ OpenBot จึงปฏิเสธคำขอ",
@@ -450,6 +466,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "เซิร์ฟเวอร์ MCP ต้องการสิทธิ์เข้าถึงสำหรับคำขอนี้มากกว่าที่การลงชื่อเข้าใช้ Google ของ OpenBot ให้ได้ การลงชื่อเข้าใช้ยังคงอยู่สำหรับเครื่องมืออื่น และการลงชื่อเข้าใช้ใหม่ให้สิทธิ์นี้ไม่ได้ ผู้ใช้ทำการดำเนินการนี้ในแอปเองได้ เช่น บนหน้าเว็บของแอป หรือบันทึกแอปลงชื่อเข้าใช้ของตัวเองสำหรับเซิร์ฟเวอร์นี้ใน OpenBot",
   "error.backend.mcpServerUnreachable": "OpenBot ไม่สามารถเข้าถึงเซิร์ฟเวอร์ได้ ตรวจสอบ URL และเครือข่ายของคุณ",
+  "error.backend.mcpServerUnreachableAt":
+    "คอมพิวเตอร์ที่เรียกใช้ OpenBot เชื่อมต่อกับ {host} ไม่ได้ ตรวจสอบว่าไฟร์วอลล์ VPN พร็อกซี หรือตัวกรอง DNS บนคอมพิวเตอร์เครื่องนั้นไม่ได้บล็อกที่อยู่นี้",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot ไม่เชื่อถือใบรับรองความปลอดภัยของเซิร์ฟเวอร์นี้ ตรวจสอบว่าคอมพิวเตอร์ที่รัน OpenBot เชื่อถือใบรับรองนี้ หากคุณตั้งให้เชื่อถือหลังจาก OpenBot เริ่มทำงาน ให้ปิด OpenBot บนคอมพิวเตอร์เครื่องนั้นแล้วเปิดใหม่",
   "error.backend.mcpLocalServerOff":
@@ -460,6 +478,8 @@ export const messages = {
     "เซิร์ฟเวอร์นี้ต้องการการตรวจสอบเบราว์เซอร์ที่ตั้งค่าคุกกี้ OpenBot เก็บคุกกี้นี้ไว้ไม่ได้ จึงเชื่อมต่อไม่ได้ ขอให้เจ้าของเซิร์ฟเวอร์ปิดการตรวจสอบนี้สำหรับที่อยู่นี้ หรือใช้ที่อยู่อื่น",
   "error.backend.mcpServerIncompatible":
     "มีบางอย่างตอบที่ที่อยู่นี้ แต่ไม่ได้ตอบเป็นเซิร์ฟเวอร์ MCP ผ่าน Streamable HTTP ตรวจสอบ URL และอัปเดตแอปที่รันเซิร์ฟเวอร์",
+  "error.backend.mcpServerNoToolList":
+    "เซิร์ฟเวอร์ตอบกลับ แต่ไม่ได้ให้รายการเครื่องมือที่ OpenBot ใช้ได้ ตรวจสอบว่าแอปที่รันเซิร์ฟเวอร์เปิดอยู่ พร้อมใช้งาน และเป็นเวอร์ชันล่าสุด แล้วทดสอบอีกครั้ง",
   "error.backend.mcpServerKeyNotAccepted": "เซิร์ฟเวอร์ไม่ยอมรับคีย์ API ตรวจสอบคีย์ แล้วลองอีกครั้ง",
   "error.backend.mcpRemoteBridge":
     "{reason} คำสั่งนี้รันบริดจ์ mcp-remote ให้เลือก Streamable HTTP ด้วย URL {url} แทน แล้ว OpenBot จะลงชื่อเข้าใช้ให้คุณ",
@@ -492,6 +512,9 @@ export const messages = {
   "error.backend.dashboardChart": "แผนภูมิบนการ์ดไม่ถูกต้อง",
   "error.backend.dashboardContent": "ชื่อหรือเนื้อหาของการ์ดว่างเปล่าหรือยาวเกินไป",
   "error.backend.dashboardRefresh": "การอัปเดตอัตโนมัติต้องมีคำสั่งและช่วงเวลาตั้งแต่ 10 วินาทีถึง 1 วัน",
+  "error.backend.dashboardTabLimit": "แดชบอร์ดมีแท็บได้สูงสุด {limit} แท็บเท่านั้น",
+  "error.backend.dashboardTabGone": "ไม่มีแท็บนี้หรือแท็บถูกลบไปแล้ว",
+  "error.backend.dashboardTabAccess": "แท็บนี้มีการ์ดของเอเจนต์ที่คุณใช้ไม่ได้ ขอให้ผู้ดูแลระบบเปลี่ยนแท็บนี้",
   "error.backend.dashboardPageLimit": "แดชบอร์ดมีหน้าได้เพียง {limit} หน้า",
   "error.backend.dashboardPageGone": "ไม่มีหน้านี้ หรือถูกนำออกไปแล้ว",
   "error.backend.dashboardPagePublishUnavailable": "ลงชื่อเข้าใช้ OpenBot เพื่อเผยแพร่หน้า",
@@ -581,8 +604,12 @@ export const messages = {
   "error.backend.browserPageKeptOpen": "หน้านี้ยังเปิดอยู่เพราะมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก บันทึก หรือปิดแท็บเพื่อทิ้งการเปลี่ยนแปลง",
   "error.backend.browserLowMemory":
     "เซิร์ฟเวอร์นี้มีหน่วยความจำเหลือน้อย เบราว์เซอร์จึงเปิดแท็บเพิ่มไม่ได้ ปิดแท็บ หรือรอให้เอเจนต์อื่นทำงานเสร็จ",
+  "error.backend.browserLowMemoryComputer":
+    "คอมพิวเตอร์นี้มีหน่วยความจำเหลือน้อย เบราว์เซอร์จึงเปิดแท็บเพิ่มไม่ได้ ปิดแท็บ หรือรอให้เอเจนต์อื่นทำงานเสร็จ",
   "error.backend.browserNoMemory":
     "เซิร์ฟเวอร์นี้หน่วยความจำใกล้หมด เบราว์เซอร์จึงเปิดแท็บไม่ได้ในขณะนี้ รอให้เอเจนต์อื่นทำงานเสร็จ แล้วลองอีกครั้ง",
+  "error.backend.browserNoMemoryComputer":
+    "คอมพิวเตอร์นี้หน่วยความจำใกล้หมด เบราว์เซอร์จึงเปิดแท็บไม่ได้ในขณะนี้ รอให้เอเจนต์อื่นทำงานเสร็จ แล้วลองอีกครั้ง",
   "error.backend.browserProcessLimit":
     "เบราว์เซอร์เรียกใช้หน้านี้ไม่ได้ อาจเป็นเพราะเซิร์ฟเวอร์นี้ถึงขีดจำกัดของโปรเซสและเธรด {limit} รายการแล้ว ขอให้เจ้าของเซิร์ฟเวอร์เพิ่มขีดจำกัดนี้ เช่น ขีดจำกัดโปรเซสของคอนเทนเนอร์ แล้วรีสตาร์ท OpenBot {detail}",
   "error.backend.browserOpenFailed": "ไม่สามารถเปิด {url} ได้: {reason}",
@@ -598,6 +625,7 @@ export const messages = {
   "error.backend.authDigitsRange": "รหัสยืนยันตัวตนต้องมี 4–12 หลัก",
   "error.backend.authExpired": "คำขอยืนยันตัวตนหมดอายุแล้ว",
   "error.backend.authDigitsRequired": "ป้อนตัวเลขให้ครบตามจำนวนที่ขอ",
+  "error.backend.authCodeRequired": "ป้อนรหัสให้ครบ",
   "error.backend.browserViewProtected": "มุมมองเบราว์เซอร์ได้รับการป้องกันระหว่างการยืนยันตัวตน",
   "error.backend.browserPreviewPageChanged": "หน้าเบราว์เซอร์เปลี่ยนไประหว่างการแสดงตัวอย่าง ลองอีกครั้ง",
   "error.backend.browserInputProtected": "การป้อนข้อมูลในเบราว์เซอร์ได้รับการป้องกันระหว่างการยืนยันตัวตน",
@@ -654,6 +682,7 @@ export const messages = {
   "error.backend.taskUnfinishedLimit": "เอเจนต์นี้มีงานที่ยังไม่เสร็จ {count} งานแล้ว เริ่มงานอื่นเมื่องานใดงานหนึ่งสิ้นสุด",
   "error.backend.taskOpenLimitReached": "เอเจนต์นี้มีงานที่เปิดอยู่ {count} งาน ปิดงานหนึ่ง แล้วเริ่มหรือเปิดงานอื่น",
   "error.backend.taskRemoteUnsupported": "งานใช้ได้เฉพาะกับเอเจนต์บนคอมพิวเตอร์เครื่องนี้",
+  "error.backend.taskFollowUpFailed": "การดำเนินการกับข้อความติดตามใน “{title}” เวลา {time} UTC ล้มเหลว {reason}",
   "error.backend.taskMessageFailed": "OpenBot ไม่สามารถส่งข้อความถึงงานได้ ลองอีกครั้งภายหลัง",
   "error.backend.taskStartFailed": "OpenBot ไม่สามารถเริ่มงานได้ ทำงานในรอบนี้แทน",
   "error.backend.uiBlockActionRunning": "OpenBot ยังทำสิ่งนี้อยู่ รอจนกว่าจะเสร็จ",

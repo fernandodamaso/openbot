@@ -13,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "Tentang",
   "mobile.app.route.support": "Dukungan",
   "mobile.app.route.supportLog": "Log dukungan",
-  "mobile.app.route.hiddenChats": "Obrolan tersembunyi",
   "mobile.app.route.share": "Bagikan",
   "mobile.app.route.deletedChannels": "Saluran yang dihapus",
   "mobile.app.route.cropPhoto": "Geser dan atur ukuran",
@@ -93,4 +92,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Terima kasih. Kami membaca setiap pesan.",
   "mobile.app.rate.openFailed": "Gagal membuka halaman.",
   "mobile.app.notification.unreadable": "Anda mendapat notifikasi baru. Buka OpenBot untuk melihatnya.",
+  "mobile.app.screenError.title": "Layar ini tidak dapat dibuka",
 } as const satisfies PartialTranslation<typeof source>;

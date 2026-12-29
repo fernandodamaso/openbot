@@ -51,6 +51,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Wartet – {name} hat sein Nutzungslimit erreicht",
   "channel.conversation.waitLimitReset": "Wartet – {name} hat sein Nutzungslimit bis {reset} erreicht",
   "channel.conversation.askSomeoneElse": "Jemand anderen fragen",
+  "channel.conversation.serviceSilent":
+    "{name} wartet auf {service}. Von dort kam seit einigen Minuten nichts. Warte oder stoppe die Arbeit.",
   "channel.conversation.waitWork": "Wartet – {name} beginnt, wenn die aktuelle Arbeit endet",
   "channel.conversation.waitStart": "Wartet – {name} hat noch nicht begonnen",
   "channel.conversation.waitRestart": "Wartet – {name} startet neu, sobald die laufenden Aufgaben beendet sind",
@@ -64,6 +66,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Beginnt, wenn eine laufende Aufgabe endet",
   "channel.conversation.waitReasonFolder": "{holder} verwendet zuerst den Ordner {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} verwendet zuerst den Browser",
+  "channel.conversation.serviceSilentReason": "{service} hat seit einigen Minuten nichts gesendet",
   "channel.conversation.waitReasonWork": "Beginnt, wenn die aktuelle Arbeit endet",
   "channel.conversation.waitReasonStart": "Hat noch nicht begonnen",
   "channel.conversation.waitReasonRestart": "Startet neu, sobald die laufenden Aufgaben beendet sind",

@@ -16,12 +16,14 @@ import { IsOpenBotOpenSource } from "./is-openbot-open-source";
 import { OpenBot101 } from "./openbot-101";
 import { OpenBotHostedServers } from "./openbot-hosted-servers";
 import { OpenBotMarketplace } from "./openbot-marketplace";
+import { ServerLinksGuide } from "./server-links";
 import { UpgradeOpenBotHostedServer } from "./upgrade-openbot-hosted-server";
 import { WhatAreAIAgents } from "./what-are-ai-agents";
 import { WhatsAppAIAgent } from "./whatsapp-ai-agent";
 import { WtfIsOpenBot } from "./wtf-is-openbot";
 
 export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
+  "server-links": ServerLinksGuide,
   "ai-agents-for-content-creation": AIAgentsForContentCreation,
   "ai-agent-tutorial": AIAgentTutorial,
   "whatsapp-ai-agent": WhatsAppAIAgent,

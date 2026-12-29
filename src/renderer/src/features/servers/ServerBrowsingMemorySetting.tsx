@@ -3,6 +3,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, Switch } fr
 import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
 import { defineServerSettingStore, type RunServerSettingAction } from "./server-setting-store";
+import { createSwitchChoice } from "./switch-choice";
 
 export type HostBrowsingMemoryCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getBrowsingMemory" | "setBrowsingMemory">;
 
@@ -27,11 +28,12 @@ export function ServerBrowsingMemorySetting(
     loadFailed: () => t("server.settings.browsingMemoryLoadFailed"),
     run: (key, action) => props.run(key, action),
   });
+  const choice = createSwitchChoice(() => props.serverId);
 
   function change(enabled: boolean): void {
-    const current = settings();
-    if (!current || enabled === current.enabled) return;
-    save("browsingMemory", (serverId) => calls().setBrowsingMemory(enabled, serverId));
+    if (!settings()) return;
+    const host = calls();
+    choice.choose(enabled, () => save("browsingMemory", (serverId) => host.setBrowsingMemory(enabled, serverId)));
   }
 
   return (
@@ -44,7 +46,7 @@ export function ServerBrowsingMemorySetting(
         {(current) => (
           <ItemActions>
             <Switch
-              checked={current().enabled}
+              checked={choice.shown(current().enabled)}
               disabled={props.disabled}
               onChange={change}
               aria-labelledby="server-settings-browsing-memory-label"

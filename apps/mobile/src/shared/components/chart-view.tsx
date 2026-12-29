@@ -56,6 +56,8 @@ export function ChartView({
   const { locale } = useText();
   const { theme } = useUniwind();
   const webView = useRef<WebView<object>>(null);
+  const restarted = useRef(false);
+  const [restarts, setRestarts] = useState(0);
   const [ready, setReady] = useState(false);
   const [phase, setPhase] = useState<ChartPhase>("loading");
   const [contentHeight, setContentHeight] = useState<number | null>(null);
@@ -99,6 +101,7 @@ export function ChartView({
         importantForAccessibility={failed ? "no-hide-descendants" : "auto"}
       >
         <WebView
+          key={restarts}
           ref={webView}
           source={{ html: CHART_VIEW_DOCUMENT, baseUrl: PAGE_ADDRESS }}
           originWhitelist={["*"]}
@@ -121,8 +124,10 @@ export function ChartView({
             const measured = HEIGHT_MESSAGE.exec(message)?.[1];
             if (measured) setContentHeight(Number(measured));
             else if (message === "ready") setReady(true);
-            else if (message === "shown") setPhase("shown");
-            else if (message === "pinned") clearChartTooltips(chartId);
+            else if (message === "shown") {
+              restarted.current = false;
+              setPhase("shown");
+            } else if (message === "pinned") clearChartTooltips(chartId);
             else if (message === "unavailable") setPhase("unavailable");
           }}
           onContentProcessDidTerminate={() => {
@@ -132,8 +137,10 @@ export function ChartView({
           }}
           onRenderProcessGone={() => {
             setReady(false);
+            if (restarted.current) return setPhase("unavailable");
+            restarted.current = true;
             setPhase("loading");
-            webView.current?.reload();
+            setRestarts((count) => count + 1);
           }}
           onShouldStartLoadWithRequest={(request) =>
             request.url === PAGE_ADDRESS || request.url.startsWith(`${PAGE_ADDRESS}#`)

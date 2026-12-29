@@ -2,7 +2,6 @@ import { Typography } from "heroui-native";
 import { useEffect, useId } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
-  Easing,
   interpolate,
   interpolateColor,
   ReduceMotion,
@@ -12,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Polygon, Rect, Stop } from "react-native-svg";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useCreditSwitchColors } from "./credit-switch-colors";
 import type { SettingsSwitchProps } from "./settings-controls.types";
 
@@ -24,7 +24,6 @@ const THUMB_PRESSED_SCALE = 1.12;
 const STAR_POINTS = "12,4.56 13.63,10.37 19.44,12 13.63,13.63 12,19.44 10.37,13.63 4.56,12 10.37,10.37";
 const STAR_TURN = 180;
 const DISABLED_OPACITY = 0.45;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const MOVE = { duration: 280, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const REDUCED_MOVE = { duration: 120, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const PRESS = { duration: 120, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };

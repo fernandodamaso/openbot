@@ -93,6 +93,54 @@ export function normalizeOneTimeCode(value: string): string | null {
     : null;
 }
 
+export function letterCodeCharacters(text: string): string {
+  return text.replace(/[^0-9A-Za-z]/gu, "");
+}
+
+export function pastedLetterCode(text: string, length: number): string {
+  const characters = letterCodeCharacters(text);
+  if (characters.length <= length) return characters;
+  const words = [...text.matchAll(/[0-9A-Za-z]+/gu)].map((match) => ({ at: match.index, text: match[0] }));
+  const found = words.flatMap((_, index) => codeAt(text, words, index, length) ?? []);
+  const isWhole = (code: string) => words.some((word) => word.text === code);
+  const whole = found.filter(isWhole);
+  const clear = whole.find((code) => !/^[A-Za-z]+[0-9]+$/u.test(code));
+  if (clear) return isWhole(found[0] ?? "") ? clear : "";
+  if (whole.length > 0 && whole.length < found.length) return "";
+  if (found[0]) return found[0];
+  const digits = characters.replace(/[^0-9]/gu, "");
+  if (digits.length === length || digits === characters) return digits.slice(0, length);
+  const capitals = words.filter((word) => word.text.length === length && /^[A-Z]+$/u.test(word.text));
+  return capitals.length === 1 ? (capitals[0]?.text ?? "") : "";
+}
+
+const CODE_SPACE = /^[^\S\n]{1,2}$/u;
+const CODE_DASH = /^[-\u2010-\u2015.·•_]$/u;
+
+function codeAt(text: string, words: { at: number; text: string }[], index: number, length: number): string | null {
+  const size = words[index]?.text.length ?? 0;
+  const count = length / size;
+  const parts = words.slice(index, index + count);
+  if (parts.length !== count || parts.some((part) => part.text.length !== size)) return null;
+  const code = parts.map((part) => part.text).join("");
+  if (!/[0-9]/u.test(code)) return null;
+  const gapAfter = (word: number) =>
+    text.slice((words[word]?.at ?? 0) + (words[word]?.text.length ?? 0), words[word + 1]?.at);
+  const neighbors = [
+    { word: words[index - 1]?.text ?? "", gap: gapAfter(index - 1), before: true },
+    { word: words[index + count]?.text ?? "", gap: gapAfter(index + count - 1), before: false },
+  ].filter(({ word }) => /[0-9]/u.test(word));
+  if (count === 1) return /[A-Za-z]/u.test(code) || !neighbors.some(({ gap }) => CODE_DASH.test(gap)) ? code : null;
+  const gaps = parts.slice(1).map((_, part) => gapAfter(index + part));
+  const spaced = gaps.every((gap) => CODE_SPACE.test(gap)) && parts.every((part) => /[0-9]/u.test(part.text));
+  const dashed = size > 2 && gaps.every((gap) => CODE_DASH.test(gap));
+  const continues = neighbors.some(
+    ({ word, gap, before }) =>
+      (word.length >= size || (before && word.length === 1)) && (CODE_SPACE.test(gap) || CODE_DASH.test(gap)),
+  );
+  return (spaced || dashed) && !continues ? code : null;
+}
+
 export function isUuidV4(value: string): boolean {
   return UUID_V4_PATTERN.test(value);
 }

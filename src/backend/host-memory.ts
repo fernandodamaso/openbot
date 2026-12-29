@@ -8,7 +8,7 @@ export interface HostMemory {
   level(): HostMemoryLevel;
   recentShortage(): boolean;
   turnLimit(): number | null;
-  reserveTurn(): () => void;
+  reserveTurn(turnEnded: () => boolean): () => void;
   subscribe(listener: () => void): () => void;
   readonly host: HostMemoryKind;
 }

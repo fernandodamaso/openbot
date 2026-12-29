@@ -117,7 +117,14 @@ export function LicenseReminderFlow(props: LicenseActions & { state: LicenseStat
   const [buying, setBuying] = createSignal(false);
   const analytics = desktopAnalytics.scope();
   const track = (event: DesktopAnalyticsProperties<"license_action">) =>
-    trackLicenseEvent({ ...event, entry_point: "reminder" }, analytics);
+    trackLicenseEvent(
+      {
+        ...(props.state.defaultInterval ? { default_interval: props.state.defaultInterval } : {}),
+        ...event,
+        entry_point: "reminder",
+      },
+      analytics,
+    );
   onSettled(() => {
     track({ action: "reminder_shown" });
   });
@@ -135,6 +142,7 @@ export function LicenseReminderFlow(props: LicenseActions & { state: LicenseStat
       when={buying()}
       fallback={
         <LicenseReminderDialog
+          state={props.state}
           onDismiss={(method) => {
             track({ action: "reminder_dismissed", dismiss_method: method });
             props.onClose();
@@ -151,7 +159,7 @@ export function LicenseReminderFlow(props: LicenseActions & { state: LicenseStat
           analytics.track("sales_contact_clicked", { entry_point: "license_reminder" });
           props.onContactUs();
         }}
-        onCheckoutClick={() => track({ action: "checkout_clicked" })}
+        onCheckoutClick={(interval) => track({ action: "checkout_clicked", interval })}
         onClose={(reason) => {
           if (reason === "dismissed") track({ action: "buy_dismissed" });
           props.onClose();

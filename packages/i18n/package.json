@@ -9,6 +9,7 @@
     "./feedback-card": "./src/feedback-card.ts",
     "./format": "./src/format.ts",
     "./languages": "./src/languages.ts",
+    "./live-app": "./src/live-app.ts",
     "./locale": "./src/locale.ts",
     "./message": "./src/message.ts",
     "./mobile": "./src/mobile.ts",

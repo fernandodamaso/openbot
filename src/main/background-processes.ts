@@ -4,8 +4,9 @@ import { sep } from "node:path";
 import type { BackgroundProcess } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
+import type { EndedProgram, LeftProgramAtQuit } from "../backend/agent/restart-stops";
 import { causeHelpers } from "../backend/effect-boundary";
-import { AGENT_PROCESS_VARIABLE } from "./server-memory";
+import { AGENT_PROCESS_VARIABLE, programRuns } from "./server-memory";
 
 class BackgroundProcessFailure extends Schema.TaggedError<BackgroundProcessFailure>()("BackgroundProcessFailure", {
   cause: Schema.Defect(),
@@ -183,6 +184,20 @@ export const agentOfFolder = Effect.fn("BackgroundProcesses.agentOfFolder")(func
   agents: readonly BackgroundProcessAgent[],
 ) {
   return ownerOf(folder, yield* resolvedWorkspaces(agents));
+});
+
+export const endedAgentPrograms = Effect.fn("BackgroundProcesses.endedAgentPrograms")(function* (
+  programs: readonly LeftProgramAtQuit[],
+  agents: readonly BackgroundProcessAgent[],
+) {
+  const workspaces = yield* resolvedWorkspaces(agents);
+  const ended = yield* Effect.filter(programs, ({ pid, start }) =>
+    Effect.map(programRuns(pid, start), (running) => !running),
+  );
+  return ended.flatMap(({ name, folder, ports }): EndedProgram[] => {
+    const agentId = ownerOf(folder, workspaces);
+    return agentId === null ? [] : [{ agentId, name, ports }];
+  });
 });
 
 export const listBackgroundProcesses = Effect.fn("BackgroundProcesses.list")(function* (

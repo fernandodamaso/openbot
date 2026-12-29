@@ -5,6 +5,9 @@ export const messages = {
   "error.mcp.publicAddressUnavailable": "공개 HTTPS 주소가 준비되지 않았습니다. 1분 후에 다시 시도하세요.",
   "error.mcp.linkOwner": "서버를 연결할 수 없습니다. 두 서버가 같은 소유자 계정에 게시되었는지 확인하세요.",
   "error.mcp.linkCheckFailed": "OpenBot에서 서버 계정을 확인할 수 없습니다. 나중에 다시 시도하세요.",
+  "error.mcp.linkUnavailable": "이 서버는 다른 서버와 연결할 수 없습니다. 먼저 계정에 게시하세요.",
+  "error.mcp.linkUnpublished":
+    "{name} 서버는 다른 서버와 연결할 수 없습니다. 해당 서버의 컴퓨터에서 서버 설정 > 멤버를 열고 이 서버 게시를 켜세요.",
   "error.mcp.linkCallNotSent":
     "이 서버가 연결된 서버에 접속할 수 없어 호출이 실행되지 않았습니다. 다시 시도해도 안전합니다. 문제가 계속되면 상대 서버가 온라인이고 ‘Server links’에서 여전히 연결되어 있는지 확인하세요.",
   "error.mcp.linkCallUnconfirmed":

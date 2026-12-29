@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "اللغة",
   "mobile.settings.language.row": "لغة التطبيق",
   "mobile.settings.language.system": "الافتراضي للنظام",
-  "mobile.settings.language.footer":
-    "يتبع الافتراضي للنظام اللغة الأولى في إعدادات هاتفك. يظهر النص غير المترجم بعد باللغة الإنجليزية.",
   "mobile.settings.language.restartTitle": "إعادة تشغيل OpenBot؟",
   "mobile.settings.language.restartBody":
     "تُقرأ هذه اللغة في الاتجاه الآخر. تغيّر الشاشات اتجاهها عند تشغيل OpenBot مرة أخرى. إذا بقيت الشاشات غير صحيحة بعد إعادة التشغيل، فأغلق OpenBot من مبدّل التطبيقات وافتحه مرة أخرى.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "الموقع الإلكتروني",
   "mobile.settings.about.privacy": "سياسة الخصوصية",
   "mobile.settings.home.profile": "الملف الشخصي",
-  "mobile.settings.home.preferences": "التفضيلات",
   "mobile.settings.home.about": "حول OpenBot",
   "mobile.settings.home.support": "الدعم",
-  "mobile.settings.home.supportHint": "احصل على المساعدة واحفظ سجل الدعم",
-  "mobile.settings.home.account": "الحساب",
   "mobile.settings.billing.title": "الفوترة",
   "mobile.settings.billing.planCount": {
     zero: "لا خطط",
@@ -79,10 +74,8 @@ export const messages = {
   "mobile.settings.support.discordHint": "أسرع طريقة للحصول على المساعدة",
   "mobile.settings.support.message": "راسلنا على X",
   "mobile.settings.support.issues": "الإبلاغ عن مشكلة على GitHub",
-  "mobile.settings.support.helpFooter":
-    "أخبرنا بما حدث ومتى. أرفق ملف سجل الدعم بتذكرتك على Discord أو بمشكلتك على GitHub.",
+  "mobile.settings.support.helpFooter": "أرفق ملف سجل الدعم بتذكرتك على Discord أو بمشكلتك على GitHub.",
   "mobile.settings.support.log": "سجل الدعم",
-  "mobile.settings.support.show": "عرض السجل",
   "mobile.settings.support.save": "حفظ ملف السجل",
   "mobile.settings.support.events": {
     zero: "لا أحداث",
@@ -119,15 +112,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "قطع الاتصال",
   "mobile.settings.sessions.disconnectFailed": "تعذّر فصل الجهاز.",
   "mobile.settings.dictation.footer":
-    "اللغة التي تتحدث بها إلى أداة التعرّف في الهاتف، في المحادثة الصوتية وعند الإملاء. يستخدم الخيار التلقائي لغة لوحة المفاتيح التي تكتب بها، ثم أول لغة مدعومة في إعدادات هاتفك.",
-  "mobile.settings.dictation.serviceFooter":
-    "اللغة التي تتحدث بها، في المحادثة الصوتية وعند الإملاء. مع الخيار التلقائي تكتشف خدمة الكلام اللغة بنفسها.",
+    "يستخدم الخيار التلقائي لغة لوحة المفاتيح التي تكتب بها، ثم أول لغة مدعومة في إعدادات هاتفك.",
+  "mobile.settings.dictation.serviceFooter": "مع الخيار التلقائي تكتشف خدمة الكلام اللغة بنفسها.",
+  "mobile.settings.dictation.modelFooter":
+    "مع الخيار التلقائي يكتشف النموذج اللغة بنفسه. إذا اخترت لغة، فقد يُكتب بها أيضًا الكلام بلغات أخرى.",
   "mobile.settings.dictation.automatic": "تلقائي",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} قيد الاستخدام للتعرّف على الكلام. وهو لا يستخدم لغة الإملاء. للإملاء بهذه اللغة، استخدم أداة التعرّف في الهاتف.",
   "mobile.settings.dictation.usePhoneRecognizer": "استخدام أداة التعرّف في الهاتف",
   "mobile.settings.appearance.title": "المظهر",
-  "mobile.settings.appearance.footer": "يتبع خيار النظام مظهر جهازك.",
   "mobile.settings.appearance.saveFailed": "تعذّر حفظ المظهر. أعد المحاولة.",
   "mobile.settings.appearance.system": "النظام",
   "mobile.settings.appearance.light": "فاتح",
@@ -151,8 +144,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "رمادي",
   "mobile.settings.appIcon.color.white": "أبيض",
   "mobile.settings.appearance.textSize": "حجم النص",
-  "mobile.settings.appearance.textSizeFooter":
-    "يغيّر حجم النص في التطبيق، فوق حجم النص في إعدادات هاتفك. الأجزاء التي يرسمها النظام، مثل القوائم وأشرطة التبويب وأشرطة التنقل، تستخدم إعداد الهاتف فقط.",
   "mobile.settings.appearance.messageColor": "لون الرسائل",
   "mobile.settings.appearance.messageColorNone": "بلا لون",
   "mobile.settings.appearance.messageColorAgent": "لون الوكيل",
@@ -162,21 +153,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "التشبع",
   "mobile.settings.appearance.messageColorLightness": "الإضاءة",
   "mobile.settings.appearance.messageColorFooter":
-    "مع لون الوكيل، تستخدم رسائلك في دردشة وكيل لون ذلك الوكيل. مع اللون المخصص، تستخدم رسائلك في كل الدردشات اللون الذي تختاره. اللون المخصص هو لون الدردشة في حسابك: تراه أجهزتك الأخرى والأشخاص على خوادمك أيضًا. يتغير لون النص ليبقى سهل القراءة.",
+    "اللون المخصص هو لون الدردشة في حسابك: تراه أجهزتك الأخرى والأشخاص على خوادمك أيضًا.",
   "mobile.settings.appearance.bubbleStyle": "نمط الفقاعات",
   "mobile.settings.appearance.bubbleStyleSolid": "مصمت",
   "mobile.settings.appearance.bubbleStyleTint": "خفيف",
   "mobile.settings.appearance.seeThroughBubbles": "فقاعات شفافة",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "تُظهر فقاعات الوكيل والفقاعات غير الملوّنة الخلفية من خلالها. بدون خلفية، تبقى الفقاعات مصمتة دائمًا.",
-  "mobile.settings.appearance.tab.colors": "الألوان",
-  "mobile.settings.appearance.tab.chat": "الدردشة",
-  "mobile.settings.appearance.preview.routines": "3 تشغيلات روتينية",
-  "mobile.settings.appearance.preview.thinking": "فكّر لمدة 4 ثوانٍ",
-  "mobile.settings.appearance.preview.memory": "حُفظت ذكرى واحدة",
+  "mobile.settings.appearance.seeThroughBubblesNote": "بدون خلفية، تبقى الفقاعات مصمتة دائمًا.",
   "mobile.settings.appearance.backdrop.title": "الخلفية",
-  "mobile.settings.appearance.backdrop.footer":
-    "تظهر خلف الشاشة الرئيسية ودردشاتك على هذا الهاتف. يمكن لوكيل تعيينها لك، ويعيد «تراجع» في الدردشة الخلفية السابقة.",
   "mobile.settings.appearance.backdrop.none": "بلا",
   "mobile.settings.appearance.backdrop.pond": "بركة الكوي",
   "mobile.settings.appearance.backdrop.jellyfish": "قناديل البحر",
@@ -187,28 +170,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "صفحة الوكيل",
   "mobile.settings.appearance.backdrop.agentPageNote": "عيّنها وكيل",
   "mobile.settings.appearance.backdrop.photo": "صورة",
-  "mobile.settings.appearance.backdrop.photoChoose": "اختر من صورك",
   "mobile.settings.appearance.backdrop.photoChange": "اضغط مرة أخرى لاختيار صورة أخرى",
   "mobile.settings.appearance.backdrop.strength": "شدة الخلفية",
   "mobile.settings.appearance.backdrop.calm": "هادئة",
   "mobile.settings.appearance.backdrop.vivid": "زاهية",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "تُبقي الخلفية الهادئة الردود الطويلة سهلة القراءة. يظهر معظمها في أعلى الشاشة الرئيسية.",
   "mobile.settings.appearance.backdrop.previewQuestion": "هل يمكنك كتابة ملاحظة الإصدار؟",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "إليك مسودة: الخلفية التي يعيّنها الوكيل تظهر الآن على هاتفك أيضًا.",
   "mobile.settings.appearance.chatBackground": "خلفية الدردشة",
   "mobile.settings.appearance.chatBackgroundDefault": "الافتراضي",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "يحتفظ كل مظهر بلونه الخاص. يصبح اللون الذي يصعّب قراءة النص أغمق أو أفتح.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "تحل الخلفية محل خلفية الدردشة. لاستخدام لون، اختر «بلا» للخلفية.",
   "mobile.settings.appearance.collapseRoutines": "طي نشاط المهام الدورية",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "تظهر أحداث المهام الدورية المتتالية في الدردشة كصف واحد مطوي. اضغط على الصف لإظهارها.",
   "mobile.settings.appearance.replyDetails": "تفاصيل الردود",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "أوقف تفصيلًا لإخفاء صفه في الدردشات. يستمر الوكيل في التفكير وتشغيل الوكلاء الفرعيين وحفظ الذكريات.",
   "mobile.settings.appearance.showThinking": "إظهار تفكير الوكيل",
   "mobile.settings.appearance.showSubagents": "إظهار الوكلاء الفرعيين",
   "mobile.settings.appearance.showMemoryChanges": "إظهار الذكريات المحفوظة",
@@ -216,30 +190,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "يعرض الملاحظات التي يكتبها Gemini وGrok ووكلاء ACP الآخرون بين الخطوات كرسائل في الدردشة. قد تحتوي بعض الملاحظات على تفكير الوكيل.",
   "mobile.settings.appearance.fullVisuals": "إظهار المعاينات المرئية كاملة",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "يظهر العرض المرئي أو معاينة HTML أو المخطط من الوكيل في الدردشة بارتفاعه الكامل. عند إيقاف هذا الخيار، يُقص العنصر الطويل، ويمكنك النقر عليه لرؤيته كاملًا.",
-  "mobile.settings.gestures.title": "الإيماءات",
+  "mobile.settings.gestures.title": "الإيماءات والاهتزاز",
   "mobile.settings.gestures.drawerSwipe": "السحب للرجوع يفتح الشريط الجانبي",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "عند إيقاف هذا الخيار، يعيدك السحب للرجوع من علامة تبويب رئيسية إلى «الوكلاء».",
   "mobile.settings.lowPower.title": "وضع الطاقة المنخفضة",
   "mobile.settings.lowPower.on": "مفعّل",
   "mobile.settings.lowPower.automatic": "تلقائي",
   "mobile.settings.lowPower.off": "متوقف",
   "mobile.settings.lowPower.auto": "وضع الطاقة المنخفضة التلقائي",
   "mobile.settings.lowPower.startLevel": "التفعيل عند",
-  "mobile.settings.lowPower.autoFooter":
-    "يعمل أيضًا أثناء تفعيل توفير البطارية في هاتفك. بعد انخفاض البطارية، يتوقف عند شحن الهاتف.",
+  "mobile.settings.lowPower.autoFooter": "يعمل أيضًا أثناء تفعيل توفير البطارية في هاتفك.",
   "mobile.settings.lowPower.reduceTitle": "التقليل في وضع الطاقة المنخفضة",
-  "mobile.settings.lowPower.motionText":
-    "تتوقف وجوه الوكلاء ونقاط العمل وكتابة الردود والخلفيات. يبقى السحب والانتقال بين الشاشات.",
   "mobile.settings.lowPower.chats": "تحميل المحادثات مسبقًا",
-  "mobile.settings.lowPower.chatsText": "تُحمَّل المحادثة عند فتحها.",
   "mobile.settings.lowPower.files": "الملفات الكبيرة",
-  "mobile.settings.lowPower.filesText": "الملفات الأكبر من {size} تنتظر نقرة منك.",
   "mobile.settings.lowPower.refresh": "التحديث في الخلفية",
-  "mobile.settings.lowPower.refreshText": "تُحدَّث المحادثات عند فتح التطبيق.",
-  "mobile.settings.lowPower.hapticsText": "لا اهتزاز أثناء ظهور الرد.",
   "mobile.settings.lowPower.unchangedFooter":
     "تعمل الإشعارات والرسائل والمكالمات كالمعتاد. يحتفظ وكلاؤك بسرعتهم الكاملة.",
   "mobile.settings.lowPower.notice.on": "وضع الطاقة المنخفضة مفعّل",
@@ -252,29 +215,17 @@ export const messages = {
   "mobile.settings.animations.title": "الحركات",
   "mobile.settings.animations.fullMotion": "حركة كاملة",
   "mobile.settings.animations.reduced": "مخفّضة",
-  "mobile.settings.animations.motionFooter":
-    "يقلّل خيار «مخفّضة» الحركة في التطبيق كله ويُبقي الرسوم المتحركة أدناه متوقفة. عند تشغيل «تقليل الحركة» في إعدادات هاتفك، يقلّل التطبيق الحركة أيضًا.",
+  "mobile.settings.animations.motionFooter": "عند تشغيل «تقليل الحركة» في إعدادات هاتفك، يقلّل التطبيق الحركة أيضًا.",
   "mobile.settings.animations.agentFaces": "وجوه الوكلاء المتحركة",
-  "mobile.settings.animations.agentFacesFooter":
-    "تحرّك الصور الرمزية للوكلاء وجوهها أثناء عمل الوكلاء وراحتهم. عند إيقاف هذا، تبقى الوجوه ثابتة، وتتوقف الشخصيات في شاشة الترحيب والشاشة الرئيسية الفارغة عن الطفو.",
   "mobile.settings.animations.textReveal": "تحريك الردود",
-  "mobile.settings.animations.textRevealFooter":
-    "يُكتب الرد كلمةً كلمة، وتكبر فقاعته بسلاسة. عند إيقاف هذا، يظهر النص كما يصل.",
   "mobile.settings.animations.searchTransitions": "تحريك نتائج البحث",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "تظهر نتائج البحث ورسائله وتختفي تدريجيًا مع تمويه قصير عند تغيّرها. عند تقليل الحركة، تتلاشى فقط. عند إيقاف هذا، تتغير فورًا.",
-  "mobile.settings.feedback.footer": "الاستجابة اللمسية للإجراءات في التطبيق على هذا الجهاز.",
   "mobile.settings.feedback.haptics": "الاهتزاز اللمسي",
   "mobile.settings.feedback.replies": "اهتزاز الردود",
-  "mobile.settings.feedback.repliesFooter": "نقرات أثناء ظهور رد الوكيل في المحادثة. يبقى الاهتزاز الآخر مفعّلًا.",
   "mobile.settings.feedback.retry": "إعادة محاولة حفظ إعداد الاهتزاز اللمسي",
   "mobile.settings.liveActivities.title": "الأنشطة المباشرة",
-  "mobile.settings.liveActivities.footer":
-    "تعرض عمل الوكلاء والرسائل والأسئلة والموافقات على شاشة القفل وفي Dynamic Island أثناء عمل OpenBot.",
   "mobile.settings.liveActivities.toggle": "عرض نشاط الوكلاء",
   "mobile.settings.liveActivities.retry": "إعادة محاولة حفظ إعداد الأنشطة المباشرة",
   "mobile.settings.liveUpdates.title": "التحديثات المباشرة",
-  "mobile.settings.liveUpdates.footer": "تعرض عمل الوكلاء والرسائل والأسئلة والموافقات في شريط الحالة وعلى شاشة القفل.",
   "mobile.settings.liveUpdates.retry": "إعادة محاولة حفظ إعداد التحديثات المباشرة",
   "mobile.settings.notifications.title": "الإشعارات",
   "mobile.settings.notifications.toggle": "السماح بالإشعارات",
@@ -329,33 +280,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "إشعارات الوكلاء ({sound})",
   "mobile.settings.notifications.channelSilent": "إشعارات الوكلاء (بلا صوت)",
   "mobile.settings.notificationRules.needsTitle": "عندما يحتاجني وكيل",
-  "mobile.settings.notificationRules.needsFooter": "هذه تنتظرك. يبقى الوكيل متوقفًا حتى تجيب.",
   "mobile.settings.notificationRules.updatesTitle": "التحديثات",
   "mobile.settings.notificationRules.updatesFooter": "تنطبق اختياراتك على كل أجهزتك.",
   "mobile.settings.notificationRules.kind.input": "الأسئلة",
-  "mobile.settings.notificationRules.kind.inputHint": "يسألك وكيل شيئًا وينتظر.",
   "mobile.settings.notificationRules.kind.approval": "الموافقات",
-  "mobile.settings.notificationRules.kind.approvalHint": "ينتظر وكيل أن تسمح بأمر.",
   "mobile.settings.notificationRules.kind.signIn": "طلبات تسجيل الدخول",
-  "mobile.settings.notificationRules.kind.signInHint": "يحتاج مزوّد أو موقع إلى أن تسجّل الدخول.",
   "mobile.settings.notificationRules.kind.browser": "تسليم المتصفح",
-  "mobile.settings.notificationRules.kind.browserHint": "يعطيك وكيل المتصفح لخطوة.",
   "mobile.settings.notificationRules.kind.reply": "ردود المهام",
-  "mobile.settings.notificationRules.kind.replyHint": "ينهي وكيل مهمة ويرد.",
   "mobile.settings.notificationRules.kind.failed": "الإخفاقات",
-  "mobile.settings.notificationRules.kind.failedHint": "تتوقف مهمة بسبب خطأ.",
   "mobile.settings.notificationRules.kind.workflow": "نتائج المهام الروتينية",
-  "mobile.settings.notificationRules.kind.workflowHint": "تنتهي مهمة روتينية أو سير عمل.",
   "mobile.settings.notificationRules.kind.channel": "رسائل القنوات",
-  "mobile.settings.notificationRules.kind.channelHint": "رسالة جديدة في قناة انضممت إليها.",
   "mobile.settings.notificationRules.kind.thread": "ردود السلاسل",
-  "mobile.settings.notificationRules.kind.threadHint": "رد في سلسلة جانبية تتابعها.",
   "mobile.settings.notificationRules.onlyMyAgents": "وكلائي فقط",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "كتم الوكلاء الذين يمنحهم دور لأعضاء آخرين فقط. يكتم هذا أيضًا أسئلتهم وطلبات الموافقة.",
   "mobile.settings.notificationRules.exceptionsTitle": "الاستثناءات",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "يمكن أن يكون لوكيل أو خادم أو قناة أنواعه وأجهزته وكتمه الخاص.",
   "mobile.settings.notificationRules.add": "إضافة استثناء",
   "mobile.settings.notificationRules.agents": "الوكلاء",
   "mobile.settings.notificationRules.channels": "القنوات",
@@ -363,9 +302,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "تعذّر تحميل إعدادات الإشعارات في {server}.",
   "mobile.settings.notificationRules.devicesTitle": "بين الأجهزة",
   "mobile.settings.notificationRules.awayOnly": "أرسل إلى هاتفي فقط عندما أكون بعيدًا",
-  "mobile.settings.notificationRules.awayOnlyHint": "أثناء استخدامك للكمبيوتر، يبقى هاتفك صامتًا.",
   "mobile.settings.notificationRules.awayAfter": "بعيد بعد",
-  "mobile.settings.notificationRules.awayFooter": "الوقت دون أي إدخال من لوحة المفاتيح أو الماوس على الكمبيوتر.",
   "mobile.settings.notificationRules.away.seconds30": "30 ثانية",
   "mobile.settings.notificationRules.away.minutes1": "دقيقة واحدة",
   "mobile.settings.notificationRules.away.minutes2": "دقيقتان",
@@ -416,7 +353,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailed": "تعذّر حفظ إعدادات الإشعارات",
   "mobile.settings.notificationRules.saveFailedBody": "تحقق من الاتصال بالخادم وحاول مرة أخرى.",
   "mobile.settings.notificationRules.unsupported": "حدّث OpenBot على هذا الخادم لاستخدام إعدادات الإشعارات هذه.",
-  "mobile.settings.privacy.title": "الخصوصية",
+  "mobile.settings.privacy.title": "الخصوصية والأمان",
   "mobile.settings.privacy.footer":
     "يُرسل استخدام الميزات ونتائج الاتصال من هذا الهاتف دائمًا إلى تحليلات OpenBot. عند التشغيل: مع معرّف حسابك وبريدك الإلكتروني. عند الإيقاف: مع معرّف تثبيت عشوائي فقط. لا تُرسل محتويات الرسائل والملفات.",
   "mobile.settings.privacy.analytics": "ربط التحليلات بحسابي",
@@ -425,11 +362,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "الدردشات المخفية",
   "mobile.settings.conversations.largeFiles": "تنزيل الملفات الكبيرة تلقائيًا",
   "mobile.settings.conversations.largeFilesFooter":
-    "الصور والفيديوهات والملفات الصوتية الأكبر من {small} لا تُنزَّل إلا عند الضغط عليها. فعّل هذا الخيار لتنزيلها مباشرةً حتى {large}. قد يستهلك هذا الكثير من بيانات الجوال.",
+    "ينزّل الملفات من {small} إلى {large} من دون ضغط. قد يستهلك هذا الكثير من بيانات الجوال.",
   "mobile.settings.conversations.messageField": "حقل الرسالة",
   "mobile.settings.conversations.compact": "مضغوط",
   "mobile.settings.conversations.fullSize": "الحجم الكامل",
-  "mobile.settings.conversations.compactFooter": "يجعل «مضغوط» حقل الرسالة شريطًا صغيرًا عندما تكون لوحة المفاتيح مغلقة.",
   "mobile.settings.conversations.compactComposerReduced":
     "الحركة مخفّضة في الرسوم المتحركة أو في إعدادات هاتفك، لذا يبقى حقل الرسالة بحجمه الكامل.",
   "mobile.settings.conversations.media": "الصور والملفات",
@@ -439,14 +375,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "السلاسل",
   "mobile.settings.conversations.swipeBrowser": "المتصفح",
   "mobile.settings.conversations.swipeOff": "إيقاف",
-  "mobile.settings.conversations.swipeFooter":
-    "السحب عكس اتجاه الرجوع في محادثة وكيل يفتح هذا. السحب نفسه على رسالة يعرض أوقات الرسائل.",
   "mobile.settings.conversations.pullInfo": "السحب لأعلى للمعلومات",
-  "mobile.settings.conversations.pullInfoFooter":
-    "اسحب لأعلى بعد آخر رسالة في محادثة أو قناة أو سلسلة ثم أفلت لفتح معلوماتها.",
   "mobile.settings.conversations.fullQualityPhotos": "إرسال الصور بالجودة الكاملة",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "عند إيقاف هذا الخيار، يرسل التطبيق نسخة أصغر من كل صورة، حتى 2048 بكسل في الضلع الأطول. تصل أسرع على اتصال بطيء. فعّل هذا الخيار لإرسال الصورة الأصلية.",
   "mobile.settings.profile.nameUnsafe": "أزل فواصل الأسطر وأحرف التحكم من اسمك.",
   "mobile.settings.profile.nameLength": "استخدم من 3 إلى 20 حرفًا لاسم العرض.",
   "mobile.settings.profile.saveFailed": "تعذّر حفظ التغييرات. أعد المحاولة.",
@@ -459,7 +389,6 @@ export const messages = {
   "mobile.settings.profile.name": "الاسم",
   "mobile.settings.profile.namePlaceholder": "أضف اسمك",
   "mobile.settings.profile.email": "البريد الإلكتروني",
-  "mobile.settings.profile.security": "الأمان",
   "mobile.settings.profile.accountSessions": "جلسات الحساب",
   "mobile.settings.profile.signOutTitle": "هل تريد تسجيل الخروج؟",
   "mobile.settings.profile.signOutBody": "أعد الاتصال بمسح رمز جديد من OpenBot على سطح المكتب.",
@@ -588,17 +517,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} ث",
   "mobile.settings.voice.interruptions.title": "المقاطعة بالكلام",
   "mobile.settings.voice.conversation": "المحادثة",
-  "mobile.settings.voice.interruptions.footer":
-    "في المحادثة الصوتية، تكلّم أثناء رد الوكيل لإيقاف الرد، فيستمع إليك الوكيل. إذا أصدرت صوتًا قصيرًا فقط، يستمر الرد. يعمل ذلك مع سماعات الرأس، أو مع مكبر الصوت عندما يستطيع الهاتف إلغاء الصدى.",
   "mobile.settings.voice.languages.title": "اللغات المفضلة",
-  "mobile.settings.voice.languages.rowFooter":
-    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا في صفحات النماذج، كمقترحة. ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا في صفحات النماذج، كمقترحة. لتحديد اللغة التي تتحدث بها، استخدم «لغة الإملاء». ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
   "mobile.settings.voice.languages.search": "ابحث عن لغات",
   "mobile.settings.voice.languages.chosen": "لغاتك",
   "mobile.settings.voice.languages.all": "كل اللغات",
-  "mobile.settings.voice.languages.footer": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
+  "mobile.settings.voice.languages.footer":
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
   "mobile.settings.voice.languages.noMatches": "لا توجد لغة تطابق البحث.",
   "mobile.settings.voice.languages.two": "{first} و{second}",
   "mobile.settings.voice.languages.more": "{first}، {second} +{count}",
@@ -676,7 +600,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "في محادثة صوتية مع وكيل، يستمع GPT Live Voice ويتحدث بدلًا من هذا الهاتف. يستخدم تسجيل دخول Codex (ChatGPT) على الكمبيوتر الذي يشغّل الخادم. ينتقل صوتك بين هذا الهاتف وOpenAI، وتنطق OpenAI ردود الوكيل. يحتاج إلى خادم يدعمه؛ الخوادم الأخرى تستخدم صوت هذا الهاتف.",
+    "في محادثة صوتية مع وكيل، يستمع GPT Live Voice ويتحدث بدلًا من هذا الهاتف. يستخدم تسجيل دخول Codex (ChatGPT) على الكمبيوتر الذي يشغّل الخادم. ينتقل صوتك بين هذا الهاتف وOpenAI، وتنطق OpenAI ردود الوكيل.",
   "mobile.settings.voice.gptLive.automatic": "تلقائي",
   "mobile.settings.voice.gptLive.choiceFooter":
     "تتحدث OpenAI بهذا الصوت في محادثتك الصوتية التالية. مع «تلقائي» تختار OpenAI الصوت. الوكيل الذي له صوت خاص في «المحادثة الصوتية» يستخدم ذلك الصوت.",
@@ -685,8 +609,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "يُطبَّق على محادثتك الصوتية التالية. يُبقي «تلقائي» على النموذج القياسي. ويستخدم الخادم الذي يعمل بإصدار أقدم من OpenBot النموذج القياسي أيضًا.",
   "mobile.settings.voice.gptLive.serversTitle": "الخوادم",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "اضغط على خادم يحتاج إلى تسجيل الدخول لربط Codex بحساب ChatGPT. لا يرى تسجيل دخول الخادم إلا المالك أو المسؤول.",
   "mobile.settings.voice.gptLive.account": "حساب الصوت المباشر في GPT",
   "mobile.settings.voice.gptLive.status.ready": "جاهز",
   "mobile.settings.voice.gptLive.status.supported": "مدعوم",
@@ -770,6 +692,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "تعذّر إيقاف العملية.",
   "mobile.settings.agents.processes.stopTitle": "هل تريد إيقاف هذا البرنامج؟",
   "mobile.settings.agents.processes.stopLabel": "إيقاف العملية {pid}",
+  "mobile.settings.widgetsShortcuts.title": "الأدوات والاختصارات",
   "mobile.settings.quickActions.title": "قائمة أيقونة التطبيق",
   "mobile.settings.quickActions.footer": "المس أيقونة OpenBot مطولًا لرؤية هذه الإجراءات. يمكنك تشغيل {count} كحد أقصى.",
   "mobile.settings.quickActions.latestChat": "آخر محادثة",
@@ -873,8 +796,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "تعذّر تحميل رابط دعوتك.",
   "mobile.settings.invite.unavailable": "روابط الدعوة غير متاحة على خادم الحسابات هذا.",
   "mobile.settings.voice.cues.title": "أصوات البدء والانتهاء",
-  "mobile.settings.voice.cues.footer":
-    "شغّل صوتًا قصيرًا عند بدء المحادثة الصوتية وعند انتهائها، وفي كل مرة يحين فيها دورك للتحدث.",
   "mobile.settings.voice.profile.title": "صوتي فقط",
   "mobile.settings.voice.profile.on": "تشغيل",
   "mobile.settings.voice.profile.off": "إيقاف",

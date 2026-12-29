@@ -36,7 +36,7 @@ export function createProviderEnvironment(
       serverId: () => source()?.serverId,
       status,
       read: (serverId) => calls().getProviderEnvironment(provider, serverId),
-      save: (variables, serverId) => calls().setProviderEnvironment({ provider, variables }, serverId),
+      save: (serverId) => (variables) => calls().setProviderEnvironment({ provider, variables }, serverId),
       loadFailed: () => t("provider.settings.environmentLoadFailed", { name: agentProviderName(provider) }),
     });
     return {

@@ -1,12 +1,13 @@
 import type { EmailDraftInput, EmailMessageRef } from "@openbot/contracts/ipc";
-import { emailDraftsFolder } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, emailDraftsFolder, isFormattedEmailHtml } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { StoredEmailAccount } from "./email-account-store";
 import { emailError } from "./email-errors";
 import type { FolderList } from "./email-folders";
 import type { ImapSession } from "./email-imap";
 import { composeMessage, noTemplatePictures, type ReplyHeaders, replyHeaders } from "./email-send";
-import { messageIds, parseHeaderBlock } from "./email-text";
+import { bodyParts, partHtml } from "./email-structure";
+import { mailHtml, messageIds, parseHeaderBlock } from "./email-text";
 
 const DRAFTS_FALLBACK = "Drafts";
 const DRAFT_FLAGS = ["\\Draft", "\\Seen"];
@@ -52,6 +53,37 @@ export const removeDraft = Effect.fn("EmailDrafts.remove")(function* (session: I
   );
 });
 
+const holdsFormatting = Effect.fn("EmailDrafts.holdsFormatting")(function* (
+  session: ImapSession,
+  ref: EmailMessageRef,
+) {
+  return yield* session.withMailbox(ref.folderPath, () =>
+    Effect.gen(function* () {
+      const uid = String(ref.uid);
+      const found = yield* session.call((client) =>
+        client.fetchOne(uid, { uid: true, bodyStructure: true }, { uid: true }),
+      );
+      if (!found) return false;
+      const parts = bodyParts(found.bodyStructure).html.filter((part) => part.html);
+      if (parts.length === 0) return false;
+      if (parts.some((part) => part.size > EMAIL_LIMITS.html)) return true;
+      const body = yield* session.call((client) =>
+        client.fetchOne(uid, { uid: true, bodyParts: parts.map((part) => part.key) }, { uid: true }),
+      );
+      if (!body) return false;
+      return parts.some((part) => {
+        const html = partHtml(body, part);
+        return html === null || isFormattedEmailHtml(mailHtml(html) ?? "");
+      });
+    }),
+  );
+});
+
+const removeReplaced = Effect.fn("EmailDrafts.removeReplaced")(function* (session: ImapSession, ref: EmailMessageRef) {
+  if (yield* holdsFormatting(session, ref)) return;
+  yield* removeDraft(session, ref);
+});
+
 const headersFor = Effect.fn("EmailDrafts.headersFor")(function* (session: ImapSession, input: EmailDraftInput) {
   const fromDraft = input.replaces ? draftReplyHeaders(session, input.replaces) : Effect.succeed(null);
   if (!input.replyTo) return yield* fromDraft;
@@ -78,6 +110,6 @@ export const writeDraft = Effect.fn("EmailDrafts.write")(function* (
     }),
   );
   if (uid === null) return yield* emailError("server");
-  if (replaced && replaced.uid !== uid) yield* removeDraft(session, replaced).pipe(Effect.ignore);
+  if (replaced && replaced.uid !== uid) yield* removeReplaced(session, replaced).pipe(Effect.ignore);
   return { folderPath: path, uid } satisfies EmailMessageRef;
 });

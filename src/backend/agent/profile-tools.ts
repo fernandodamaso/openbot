@@ -11,8 +11,10 @@ import {
   AVATAR_SEED_PATTERN,
   type AvatarHue,
   agentComputerUseEnabled,
+  isAgentProvider,
   isAvatarHue,
   isProviderAccountId,
+  isReasoningEffort,
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -44,18 +46,17 @@ const AVATAR_HUE_CHOICES = `${AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAME
 const profileFields = {
   name: z.string().trim().min(1).max(INPUT_LIMITS.agentName),
   title: z.string().max(INPUT_LIMITS.agentTitle),
-  description: z
-    .string()
-    .max(INPUT_LIMITS.agentDescription)
-    .describe(`A short summary of the agent's work, at most ${INPUT_LIMITS.agentDescription} characters.`),
+  description: z.string().max(INPUT_LIMITS.agentDescription),
   avatarSeed: z.string().regex(AVATAR_SEED_PATTERN, "Invalid avatar seed."),
   avatarHue: z
     .number()
     .int()
     .refine(isAvatarHue, `Invalid avatar hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
     .nullable()
-    .describe(`Color, only ${AVATAR_HUE_CHOICES}. Else use the nearest.`),
+    .describe(`${AVATAR_HUES.join("/")} or null.`),
 };
+
+const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
 
 export const createAgentToolSchema = z
   .object({
@@ -64,70 +65,56 @@ export const createAgentToolSchema = z
     avatarSeed: profileFields.avatarSeed.optional(),
     avatarHue: profileFields.avatarHue.optional(),
     initialMessage: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
-    provider: z
-      .enum(AGENT_PROVIDERS)
-      .describe("Omit provider and model for your provider, model and account. See list_models.")
+    provider: z.enum(AGENT_PROVIDERS).describe("From list_models; omit for yours.").optional(),
+    model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("From list_models.").optional(),
+    reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("From list_models.").optional(),
+    providerAccountId: providerAccountId
+      .describe("Account id from list_models; omit for yours with your model, else provider sign-in/pool.")
       .optional(),
-    model: z
-      .string()
-      .trim()
-      .min(1)
-      .max(INPUT_LIMITS.modelName)
-      .describe("Model id from list_models. Omit it with a provider to use that provider's default model.")
-      .optional(),
-    reasoningEffort: z
-      .enum(AGENT_REASONING_EFFORTS)
-      .describe(
-        "Effort from list_models. Omit for your effort if the new agent gets your model, else the model default.",
-      )
-      .optional(),
-    folders: agentFoldersArgument
-      .describe(
-        "Absolute paths of folders on the computer that runs OpenBot that the new agent can change. The owner approves them on a card.",
-      )
-      .optional(),
+    folders: agentFoldersArgument.describe("Extra writable host folder paths (owner approves).").optional(),
   })
   .strict();
 
 export const listModelsToolSchema = z
   .object({
-    provider: z.enum(AGENT_PROVIDERS).describe("Show only the models of this provider.").optional(),
-    query: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      .describe("Words that a model id or name contains. Searches all models.")
-      .optional(),
+    provider: z.enum(AGENT_PROVIDERS).optional(),
+    query: z.string().trim().min(1).max(200).describe("Filter all models by id/name.").optional(),
   })
   .strict();
 
-const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
+const backupModelFields = {
+  provider: z.string().refine(isAgentProvider, "Use a provider from list_models."),
+  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName),
+  providerAccountId: providerAccountId.optional(),
+  reasoningEffort: z.string().refine(isReasoningEffort, "Use an effort from list_models."),
+};
+const backupModelsFields = {
+  automatic: z.boolean(),
+  switchAtPercentLeft: z.number().int().min(0).max(AGENT_BACKUP_SWITCH_PERCENT_MAX),
+};
 
 const backupModelToolSchema = z
   .object({
-    provider: z.enum(AGENT_PROVIDERS),
-    model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model id from list_models."),
-    providerAccountId: providerAccountId.optional(),
-    reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("Omit for the agent's effort.").optional(),
+    ...backupModelFields,
+    reasoningEffort: backupModelFields.reasoningEffort.optional(),
   })
   .strict();
 
 const backupModelsToolSchema = z
   .object({
-    automatic: z
-      .boolean()
-      .describe(
-        "true: on a usage limit or early provider error, move to the first ready model. false: ask in the chat.",
-      ),
+    automatic: backupModelsFields.automatic.describe("true: auto-switch on limit/error; false: ask."),
     order: z.array(backupModelToolSchema).max(AGENT_BACKUP_MODEL_LIMIT),
-    switchAtPercentLeft: z
-      .number()
-      .int()
-      .min(0)
-      .max(AGENT_BACKUP_SWITCH_PERCENT_MAX)
-      .describe("0: at limit. Omit to keep.")
-      .optional(),
+    switchAtPercentLeft: backupModelsFields.switchAtPercentLeft.describe("0=at limit.").optional(),
+  })
+  .strict();
+
+const agentsBackupModelsToolSchema = z
+  .object({
+    automatic: backupModelsFields.automatic,
+    order: z
+      .array(z.object({ ...backupModelFields, reasoningEffort: backupModelFields.reasoningEffort.optional() }).strict())
+      .max(AGENT_BACKUP_MODEL_LIMIT),
+    switchAtPercentLeft: backupModelsFields.switchAtPercentLeft.optional(),
   })
   .strict();
 
@@ -144,39 +131,20 @@ export const updateProfileToolSchema = z
       .trim()
       .min(1)
       .max(INPUT_LIMITS.path)
-      .describe(
-        "Local PNG, JPEG, or WebP image up to 512 KB, absolute or relative to your workspace. It replaces the generated face; never use it for a color. Not with avatarSeed.",
-      )
+      .describe("Local PNG/JPEG/WebP <=512 KB; not with avatarSeed.")
       .optional(),
-    provider: z
-      .enum(AGENT_PROVIDERS)
-      .describe("New provider for the agent. Pass a model with it, or omit the model to use the provider's default.")
-      .optional(),
-    model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("New model id from list_models.").optional(),
-    reasoningEffort: z
-      .enum(AGENT_REASONING_EFFORTS)
-      .describe("New effort from list_models. Omit to keep it if the model supports it, else the model default.")
-      .optional(),
+    provider: z.enum(AGENT_PROVIDERS).describe("From list_models.").optional(),
+    model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("From list_models.").optional(),
+    reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("From list_models.").optional(),
     providerAccountId: providerAccountId
       .nullable()
-      .describe(
-        "Account id from list_models ('default' is the provider's own sign-in), or null for it (also after a provider change). A runtime change during work waits as pendingRuntime for the next turn. With pooled accounts, a named account stays until a limit; null gives it to the pool.",
-      )
+      .describe("Account id from list_models ('default' or null for provider sign-in/pool).")
       .optional(),
-    providerAccountEmail: z.string().trim().describe("Or the email from the user.").optional(),
-    backupModels: backupModelsToolSchema
-      .nullable()
-      .describe("Replaces them. null removes them: the agent asks in the chat.")
-      .optional(),
-    access: z
-      .enum(AGENT_ACCESS_MODES)
-      .describe("workspace limits the agent to writing in its workspace. Only the user can set full.")
-      .optional(),
-    computerUse: z
-      .boolean()
-      .describe("false turns Computer Use off for the agent. Only the user can turn it on.")
-      .optional(),
-    notifications: z.boolean().describe("Whether the user gets notifications for the agent.").optional(),
+    providerAccountEmail: z.string().trim().optional(),
+    backupModels: backupModelsToolSchema.nullable().describe("Replaces list; null removes.").optional(),
+    access: z.enum(AGENT_ACCESS_MODES).describe("workspace restricts writes; only user can set full.").optional(),
+    computerUse: z.boolean().describe("false disables; only user can enable.").optional(),
+    notifications: z.boolean().optional(),
   })
   .strict();
 
@@ -191,12 +159,13 @@ export const updateAgentsToolSchema = z
       .min(1)
       .max(UPDATE_AGENTS_LIMIT)
       .refine((ids) => new Set(ids).size === ids.length, "Pass each agent id once.")
-      .describe("Stable ids from list_agents of the agents to change."),
+      .describe("Ids from list_agents."),
     provider: updateProfileFields.provider,
     model: updateProfileFields.model,
     reasoningEffort: updateProfileFields.reasoningEffort,
-    access: updateProfileFields.access,
-    computerUse: updateProfileFields.computerUse,
+    backupModels: agentsBackupModelsToolSchema.nullable().optional(),
+    access: z.enum(AGENT_ACCESS_MODES).optional(),
+    computerUse: z.boolean().optional(),
     notifications: updateProfileFields.notifications,
   })
   .strict();
@@ -208,7 +177,7 @@ export const readAgentToolSchema = z
       .trim()
       .min(1)
       .max(INPUT_LIMITS.identifier)
-      .describe("Stable id from list_agents. Omit it to read your own agent.")
+      .describe("From list_agents; omit for self.")
       .optional(),
   })
   .strict();
@@ -293,7 +262,8 @@ export function profileAgentToolErrorMessage(tool: string, error: unknown): stri
   return profileToolErrorMessage(error, (path) => {
     const toolFields = path.length === 0 ? PROFILE_TOOL_FIELDS.get(tool) : undefined;
     if (toolFields) return `${UNSUPPORTED_PROFILE_FIELDS} ${tool} takes only: ${toolFields.join(", ")}.`;
-    if (tool !== "update_profile" || path[0] !== "backupModels") return UNSUPPORTED_PROFILE_FIELDS;
+    if ((tool !== "update_profile" && tool !== "update_agents") || path[0] !== "backupModels")
+      return UNSUPPORTED_PROFILE_FIELDS;
     const entryFields = `Each backupModels.order entry takes only: ${BACKUP_MODEL_FIELDS}.`;
     if (path.length === 1)
       return `${UNSUPPORTED_PROFILE_FIELDS} backupModels takes only: ${BACKUP_MODELS_FIELDS}. ${entryFields}`;

@@ -3,11 +3,11 @@ import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import {
   isSecretName,
   type LogValue,
-  longestSpacedSecretLength,
   longestSpacedValue,
   redactPostText,
   redactText,
   registerSecretValue,
+  secretHoldBackLength,
   toSecretSafeValue,
   wholeTokenMask,
 } from "@openbot/logging";
@@ -20,26 +20,46 @@ export function redactMcpSecrets(text: string, config: McpServerConfig): string 
 }
 
 export function redactMcpValues(text: string, values: Iterable<string>, rules = redactText): string {
-  return rules(maskValues(text, values));
+  return rules(maskWithCompiled(text, compileMask(values)));
 }
 
 export function redactMcpRecord(record: unknown, values: Iterable<string>): LogValue {
-  const known = [...values];
+  const compiled = compileMask(values);
+  const safe = toSecretSafeValue(record);
+  if (!compiled.pattern) return safe;
   const mask = (value: LogValue): LogValue => {
-    if (typeof value === "string") return maskValues(value, known);
+    if (typeof value === "string") return maskWithCompiled(value, compiled);
     if (typeof value === "number") {
-      const masked = maskValues(String(value), known);
-      return masked === String(value) ? value : masked;
+      if (Number.isInteger(value) && value > -100 && value < 1000) return value;
+      const text = String(value);
+      const masked = maskWithCompiled(text, compiled);
+      return masked === text ? value : masked;
     }
     if (Array.isArray(value)) return value.map(mask);
     if (value === null || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [maskValues(key, known), mask(entry)]));
+    const result: { [key: string]: LogValue } = {};
+    for (const [key, entry] of Object.entries(value)) {
+      const maskedKey = maskWithCompiled(key, compiled);
+      const maskedEntry = mask(entry);
+      if (maskedKey === "__proto__") {
+        Object.defineProperty(result, maskedKey, {
+          value: maskedEntry,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      } else {
+        result[maskedKey] = maskedEntry;
+      }
+    }
+    return result;
   };
-  return mask(toSecretSafeValue(record));
+  return mask(safe);
 }
 
 export function redactMcpModelText(text: string, values: Iterable<string>): string {
-  return wholeValueMask(values)(redactPostText(text));
+  const masked = [...values].filter(isMaskedValue);
+  return wholeTokenMask(masked, MASK)(redactPostText(text, masked));
 }
 
 export interface ModelTextMask {
@@ -48,32 +68,66 @@ export interface ModelTextMask {
 }
 
 export function modelTextMask(values: readonly string[]): ModelTextMask {
-  const maskWholeValues = wholeValueMask(values);
+  const masked = values.filter(isMaskedValue);
+  const maskWholeValues = wholeTokenMask(masked, MASK);
   const longestValue = longestSpacedValue(values);
   return {
-    mask: (text) => maskWholeValues(redactPostText(text)),
+    mask: (text) => maskWholeValues(redactPostText(text, masked)),
     get holdBack() {
-      return Math.max(longestSpacedSecretLength(), longestValue);
+      return Math.max(secretHoldBackLength(), longestValue);
     },
   };
 }
 
+interface CompiledMask {
+  readonly length: number;
+  readonly values: readonly string[];
+  readonly pattern: RegExp | null;
+}
+
+const MIN_MASKED_VALUE_LENGTH = 4;
 const CONFIG_LITERALS = new Set(["true", "false", "null", "none"]);
+const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\]/gu;
+const EMPTY_MASK_VALUES: readonly string[] = [];
+const compiledMasks = new WeakMap<readonly string[], CompiledMask>();
 
 function isMaskedValue(value: string): boolean {
-  return value.length >= 4 && !CONFIG_LITERALS.has(value.toLowerCase());
+  return value.length >= MIN_MASKED_VALUE_LENGTH && !CONFIG_LITERALS.has(value.toLowerCase());
 }
 
-function wholeValueMask(values: Iterable<string>): (text: string) => string {
-  return wholeTokenMask([...values].filter(isMaskedValue), MASK);
-}
-
-function maskValues(text: string, values: Iterable<string>): string {
-  let result = text;
-  for (const value of values) {
-    if (!isMaskedValue(value)) continue;
-    result = result.split(value).join(MASK);
+function compileMask(values: Iterable<string>): CompiledMask {
+  if (Array.isArray(values)) {
+    const cached = compiledMasks.get(values);
+    if (cached !== undefined && cached.length === values.length) return cached;
+    const compiled = buildMask(values, values.length);
+    compiledMasks.set(values, compiled);
+    return compiled;
   }
+  return buildMask(values, 0);
+}
+
+function buildMask(values: Iterable<string>, length: number): CompiledMask {
+  const filtered: string[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    if (!isMaskedValue(value) || seen.has(value)) continue;
+    seen.add(value);
+    filtered.push(value);
+  }
+  if (filtered.length === 0) return { length, values: EMPTY_MASK_VALUES, pattern: null };
+  const longestFirst = [...filtered].sort((left, right) => right.length - left.length);
+  return {
+    length,
+    values: filtered,
+    pattern: new RegExp(longestFirst.map((value) => value.replace(REGEXP_SPECIAL, "\\$&")).join("|")),
+  };
+}
+
+function maskWithCompiled(text: string, compiled: CompiledMask): string {
+  const pattern = compiled.pattern;
+  if (!pattern || text.length < MIN_MASKED_VALUE_LENGTH || !pattern.test(text)) return text;
+  let result = text;
+  for (const value of compiled.values) result = result.split(value).join(MASK);
   return result;
 }
 

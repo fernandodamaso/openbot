@@ -57,6 +57,16 @@ export const messages = {
     one: "{name}: se omite {count} habilidad porque el nombre de su carpeta es una ruta completa del equipo.",
     other: "{name}: se omiten {count} habilidades porque los nombres de sus carpetas son rutas completas del equipo.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agente no tiene habilidades ni rutinas en la exportación ({names}). Si tenía alguna, haz una exportación nueva e importa ese archivo en su lugar. Cada importación añade una copia nueva de un agente.",
+    other:
+      "{count} agentes no tienen habilidades ni rutinas en la exportación ({names}). Si tenían alguna, haz una exportación nueva e importa ese archivo en su lugar. Cada importación añade una copia nueva de un agente.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "Se omite {count} habilidad porque no figura en la lista de la exportación (agentes: {names}). Para obtenerla, haz una exportación nueva e importa ese archivo en su lugar.",
+    other:
+      "Se omiten {count} habilidades porque no figuran en la lista de la exportación (agentes: {names}). Para obtenerlas, haz una exportación nueva e importa ese archivo en su lugar.",
+  },
   "error.import.onlyFullPaths":
     "Todos los nombres de archivo de la exportación son rutas completas del equipo, así que no se puede importar nada. Vuelve a hacer la exportación con el agente de exportación de OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "Los hilos de {name} no se transfieren; solo su chat principal.",
@@ -74,6 +84,7 @@ export const messages = {
     "{name}: el servidor ya tiene la habilidad «{skill}», por lo que el agente usa esa habilidad. Pide a un administrador que la actualice.",
   "error.import.skillRenamed":
     "{name}: el nombre de la habilidad «{skill}» se parece demasiado al de otra habilidad, por lo que se guarda como «{renamed}».",
+  "error.import.hermesSkillSkipped": "{name}: se omite la habilidad «{skill}». {reason}",
   "error.import.transferRemoteTooLarge":
     "Un archivo de transferencia para un servidor al que te uniste debe ocupar menos de 100 MB. Desactiva los archivos del espacio de trabajo o exporta menos agentes.",
   "error.import.transferNotFile": "Este archivo no es un archivo de transferencia de OpenBot.",
@@ -86,6 +97,10 @@ export const messages = {
     "Un archivo de transferencia debe ocupar menos de 64 GB y tener menos de 500.000 archivos. Desactiva los archivos del espacio de trabajo o exporta menos agentes.",
   "error.import.transferHostUpdate":
     "Este servidor acepta archivos de transferencia de menos de 2 GB y 50.000 archivos. Actualiza el servidor para enviar un archivo más grande.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Uno de estos servidores no puede copiar el historial de chats. Actualiza OpenBot en él o desactiva «Historial de chats».",
+  "error.import.transferMessagesHostUpdate":
+    "Este servidor usa una versión anterior de OpenBot que no puede importar los mensajes de chats y canales. Para conservarlos, actualiza el servidor antes de importar este archivo.",
   "error.import.transferAgentInvalid": "El agente {number} del archivo no es válido, así que se omite.",
   "error.import.transferSettingsInvalid": "Los ajustes de la app del archivo no son válidos, así que no se importan.",
   "error.import.transferModelMissing":

@@ -29,12 +29,22 @@ export const OPENBOT_LEGAL_SOCIAL_IMAGE: PageSocialImage = {
   alt: "Plain terms. No surprises. OpenBot agents beside a paper map",
 };
 
+const OPENBOT_NOT_FOUND_SOCIAL_IMAGE: PageSocialImage = {
+  path: "/social/404.png",
+  alt: "Lost in space. Let’s head home. An OpenBot agent reading a paper map",
+};
+
+export function openBotNotFoundSocialMeta(siteUrl: string) {
+  const image = pageSocialImageMeta(OPENBOT_NOT_FOUND_SOCIAL_IMAGE, siteUrl);
+  return [...image.openGraph, { name: "twitter:card", content: "summary_large_image" }, ...image.twitter];
+}
+
 export function pageSocialImageMeta(image: PageSocialImage, siteUrl: string) {
   const url = new URL(image.path, siteUrl).toString();
   return {
     openGraph: [
       { property: "og:image", content: url },
-      { property: "og:image:type", content: image.type ?? "image/jpeg" },
+      { property: "og:image:type", content: image.type ?? (image.path.endsWith(".png") ? "image/png" : "image/jpeg") },
       { property: "og:image:width", content: String(image.width ?? 1600) },
       { property: "og:image:height", content: String(image.height ?? 900) },
       { property: "og:image:alt", content: image.alt },
@@ -169,8 +179,8 @@ export function openBotRootHead(interLatinFont: string) {
   };
 }
 
-const OPENBOT_HOME_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/home.jpg",
+export const OPENBOT_HOME_SOCIAL_IMAGE: PageSocialImage = {
+  path: "/social/home.png",
   alt: "Models come and go. Your team stays. OpenBot agents on a paper planet",
 };
 

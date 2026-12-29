@@ -37,6 +37,9 @@ export const messages = {
   "mobile.car.voice.reading": "Okuyor",
   "mobile.car.voice.sending": "Gönderiliyor",
   "mobile.car.voice.unavailable": "Sesli konuşmalar OpenBot'ta ayarlanmamış.",
+  "mobile.car.voice.needsUnlock":
+    "OpenBot ses ayarlarını henüz okuyamıyor. Telefonunun kilidini aç, sonra tekrar dene.",
+  "mobile.car.voice.needsUnlockShort": "Telefonunun kilidini aç, sonra tekrar dene",
   "mobile.car.voice.needsVoiceMatch":
     "Arabada konuşmak için telefonunda OpenBot'u açıp Ayarlar > {section} > {page} bölümünden {setting} özelliğini aç.",
   "mobile.car.voice.needsVoiceMatchShort": "Telefonundaki OpenBot'ta {setting} özelliğini aç",

@@ -1,4 +1,5 @@
 import { isRecord } from "../protocol";
+import { MINIMAX_MARKER } from "../text-tool-call";
 
 const TOOL = "(?:mcp__openbot__|openbot[._])?routine_no_update";
 const TOOL_NAME = new RegExp(`^${TOOL}$`, "u");
@@ -13,6 +14,8 @@ const CALL_TAG =
   /<\/?(?:tool_calls?|function_calls?|function|invoke|parameter|arg_key|arg_value|execute)(?:=([\w.-]+)|\s+name="([\w.-]+)")?\s*>/gu;
 const EXECUTE_INPUT = /^execute\s+(?:code\s+)?/u;
 const COMPACTED_CALL = /^\[Assistant tool call\]:[ \t]*/u;
+const MINIMAX_CODE_TAGS = [`${MINIMAX_MARKER}<code>`, `${MINIMAX_MARKER}</code>`];
+const MINIMAX_MARKER_STARTS = Array.from(MINIMAX_MARKER, (_, index) => MINIMAX_MARKER.slice(0, index + 1)).reverse();
 const MAX_LENGTH = 400;
 const MAX_LAYERS = 3;
 
@@ -38,13 +41,22 @@ function joined(...parts: readonly (readonly string[])[]): string[] {
   return parts.reduce<string[]>((starts, part) => starts.flatMap((start) => part.map((next) => start + next)), [""]);
 }
 
+function withoutMinimaxMarkers(text: string): string {
+  return [...MINIMAX_CODE_TAGS, MINIMAX_MARKER].reduce((rest, part) => rest.replaceAll(part, ""), text);
+}
+
+function withoutCutMinimaxMarker(text: string): string {
+  const cut = MINIMAX_MARKER_STARTS.find((start) => text.endsWith(start));
+  return cut ? text.slice(0, -cut.length) : text;
+}
+
 export function isNoUpdateCallText(text: string): boolean {
-  const answer = text.trim();
+  const answer = withoutMinimaxMarkers(text).trim();
   return answer.length <= MAX_LENGTH && isCall(answer.replace(COMPACTED_CALL, ""), MAX_LAYERS);
 }
 
 export function mayBecomeNoUpdateCallText(text: string): boolean {
-  const answer = text.trim();
+  const answer = withoutCutMinimaxMarker(withoutMinimaxMarkers(text)).trim();
   if (answer.length > MAX_LENGTH) return false;
   const written = withoutTags(answer.replace(FENCE_START, "")).replace(CUT_TAG, "").replace(SPACING, "");
   return CALL_STARTS.some(

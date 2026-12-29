@@ -168,6 +168,7 @@ export interface WorkerBindings {
   SES_EVENTS_TOPIC_ARN?: string;
   VIES_REQUESTER_VAT_ID?: string;
   LICENSE_TRIAL_END?: string;
+  CHECKOUT_DEFAULT_INTERVAL?: string;
   BILLING_COUNTRY_REQUIRED?: string;
   HOSTED_SERVERS_ENABLED?: string;
   HOSTED_SERVERS_ALLOWED_USER_IDS?: string;
@@ -311,6 +312,10 @@ export interface TeamInviteEmailDelivery {
     inviteUrl: string;
     role: "admin" | "member";
   }): Effect.Effect<void, EmailDeliveryError | SmtpFailure>;
+}
+
+export interface ComputerLinkEmailDelivery {
+  send(email: string): Effect.Effect<void, EmailDeliveryError | SmtpFailure>;
 }
 
 export interface WelcomeEmailDelivery {

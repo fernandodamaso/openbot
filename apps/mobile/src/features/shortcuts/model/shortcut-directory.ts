@@ -11,6 +11,7 @@ export interface ShortcutDirectory {
   agents: ShortcutDirectoryAgent[];
   text: Record<string, string>;
   accent: string;
+  voiceReady?: boolean;
 }
 
 export interface ShortcutDirectoryAgent {
@@ -33,7 +34,7 @@ function decodeAgent(value: unknown): ShortcutDirectoryAgent | null {
 export function readShortcutDirectory(
   apiUrl: string,
   userId: string,
-): Pick<ShortcutDirectory, "agent" | "agents"> | null {
+): Pick<ShortcutDirectory, "agent" | "agents" | "voiceReady"> | null {
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (!file?.exists) return null;
@@ -43,6 +44,7 @@ export function readShortcutDirectory(
     return {
       agent: decodeAgent(value.agent),
       agents: value.agents.flatMap((agent: unknown) => decodeAgent(agent) ?? []),
+      ...(typeof value.voiceReady === "boolean" ? { voiceReady: value.voiceReady } : {}),
     };
   } catch {
     return null;

@@ -3,6 +3,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "OpenBot 無法讀取保險庫。請在「伺服器設定 > 保險庫」中檢視處理方法。",
   "error.vault.unavailable": "這台電腦沒有金鑰儲存，因此保險庫無法儲存條目。",
   "error.vault.unreadable": "無法讀取保險庫檔案。請重置保險庫後再使用。",
   "error.vault.tooLarge": "保險庫已滿。請刪除一些條目後重試。",

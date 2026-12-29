@@ -64,8 +64,10 @@ export const messages = {
   "mobile.watch.android.approval.onPhone": "Baca permintaan ini di ponsel dan jawab di sana.",
   "mobile.watch.android.question.onPhone": "Jawab pertanyaan ini di ponsel.",
   "mobile.watch.android.question.private": "Jawaban ini bersifat pribadi. Ketik di ponsel.",
+  "mobile.watch.android.question.next": "Berikutnya",
   "mobile.watch.android.takeover.onPhone": "Agen membutuhkan bantuan Anda di browsernya. Buka di ponsel.",
   "mobile.watch.android.done.onPhone": "Lihat ponsel Anda",
+  "mobile.watch.android.signIn": "Buka OpenBot di ponsel dan masuk. Dekatkan ponsel dengan jam tangan.",
   "mobile.watch.android.offline.title": "Ponsel tidak terjangkau",
   "mobile.watch.android.offline.detail": "Dekatkan ponsel dan aktifkan Bluetooth atau Wi-Fi.",
   "mobile.watch.android.offline.unlock":

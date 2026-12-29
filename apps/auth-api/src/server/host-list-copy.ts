@@ -160,16 +160,18 @@ async function askHostListCopy(
   namespace: DurableObjectNamespace<AccountLive>,
   user: AuthUser,
   client: HostListClientBookmarks,
+  hostD1SettledAt: number | undefined,
 ): Promise<HostListCopyReply> {
-  return await namespace.get(namespace.idFromName(user.id)).hostList(user, client.main, client.host);
+  return await namespace.get(namespace.idFromName(user.id)).hostList(user, client.main, client.host, hostD1SettledAt);
 }
 
 export const copiedHostList = Effect.fn("HostListCopy.list")(function* (
   namespace: DurableObjectNamespace<AccountLive>,
   user: AuthUser,
   client: HostListClientBookmarks,
+  hostD1SettledAt?: number,
 ): Effect.fn.Return<CopiedHostList | null, RemoteControlPlaneError | HostListCopyFailed> {
-  const reply = yield* Effect.tryPromise(() => askHostListCopy(namespace, user, client)).pipe(
+  const reply = yield* Effect.tryPromise(() => askHostListCopy(namespace, user, client, hostD1SettledAt)).pipe(
     Effect.catch(() => Effect.succeed(null)),
   );
   if (reply === null) return null;

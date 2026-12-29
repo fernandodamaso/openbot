@@ -1,3 +1,4 @@
+import { SHARED_GAME_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
@@ -75,6 +76,21 @@ export type HostedSiteBucket =
   | { kind: "unlinked"; limit: number }
   | { kind: "server"; serverId: string; limit: number; custom: boolean }
   | { kind: "shared"; serverId: string; limit: number; entitledServers: string };
+
+export const siteLifetime = Effect.fn("HostedSites.siteLifetime")(function* (
+  billing: D1Database,
+  bucket: HostedSiteBucket,
+  userId: string,
+  description: string,
+  now: number,
+) {
+  if (description !== SHARED_GAME_DESCRIPTION) return HOSTED_SITE_LIMITS.siteLifetimeMs;
+  const license =
+    bucket.kind === "server" ? null : yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
+  return bucket.kind === "server" || license?.entitled
+    ? HOSTED_SITE_LIMITS.paidAppLifetimeMs
+    : HOSTED_SITE_LIMITS.siteLifetimeMs;
+});
 
 export function bucketServerId(bucket: HostedSiteBucket): string | null {
   return bucket.kind === "unlinked" ? null : bucket.serverId;

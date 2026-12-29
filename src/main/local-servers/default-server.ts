@@ -148,6 +148,7 @@ export class DefaultServer {
       LEFT_AGENT_FOLDERS,
       "agent-profile-creations",
       "app-studio-history",
+      "app-studio-data",
       "agent-api-keys",
       "provider-handoffs",
       "provider-toolsets",

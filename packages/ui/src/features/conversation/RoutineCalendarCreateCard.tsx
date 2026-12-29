@@ -308,6 +308,7 @@ export function RoutineCalendarCreateCard(props: {
           </Show>
           <Show when={props.create.fields.missedPolicy}>
             <RoutineMissedPolicyField
+              skipsLateRuns={draft.schedule.kind !== "once"}
               value={draft.missedPolicy}
               onChange={(missedPolicy) =>
                 setDraft((value) => {

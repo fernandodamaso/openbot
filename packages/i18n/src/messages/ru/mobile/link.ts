@@ -24,6 +24,10 @@ export const messages = {
     "OpenBot сейчас не может открыть это письмо на этом телефоне. Его можно открыть в браузере.",
   "mobile.link.email.browser": "Открыть в браузере",
   "mobile.link.email.openFailed": "Не удалось открыть письмо в браузере.",
+  "mobile.link.chat.signInTitle": "Войдите, чтобы открыть этот чат",
+  "mobile.link.chat.signInDescription": "Отсканируйте QR-код в OpenBot на компьютере. После этого чат откроется.",
+  "mobile.link.chat.noServer": "Вы не участник сервера OpenBot этого чата.",
+  "mobile.link.chat.localOnly": "Эта ссылка работает только на компьютере, где её скопировали.",
   "mobile.link.unavailable.title": "Ссылка не работает",
   "mobile.link.unavailable.description":
     "Эта ссылка недействительна, больше недоступна или не поддерживается на телефоне.",

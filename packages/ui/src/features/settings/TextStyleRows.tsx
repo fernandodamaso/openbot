@@ -63,6 +63,14 @@ export function TextStyleRows(props: TextStyleRowsProps): JSX.Element {
         onChange={(chatLineSpacing) => props.onChange({ chatLineSpacing })}
         mount={props.mount}
       />
+      <TextStyleRow
+        setting="chatWidth"
+        options={TEXT_STYLE_OPTIONS.chatWidth}
+        labels={TEXT_STYLE_LABEL.chatWidth}
+        value={props.value.chatWidth}
+        onChange={(chatWidth) => props.onChange({ chatWidth })}
+        mount={props.mount}
+      />
     </>
   );
 }

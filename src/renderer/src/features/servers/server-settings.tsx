@@ -11,12 +11,14 @@ import type {
   UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
 import { accountRestartsServer } from "@openbot/ui/features/servers/ServerActionItems";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
+import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { FALLBACK_SERVER_NAME } from "./hosted-server-name";
 import type { ServerSettingsSection } from "./ServerSettingsModal";
 import {
@@ -308,6 +310,7 @@ const ServerSettings = createSimpleContext({
           role: input.role,
           email_bound: Boolean(input.email),
         });
+        if (runsOnThisComputer(server)) requestKeepAwakeOffer();
         await refreshServerSettings(server.id);
         return invite;
       } catch (error) {

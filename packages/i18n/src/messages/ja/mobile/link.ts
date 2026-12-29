@@ -23,6 +23,11 @@ export const messages = {
     "現在、OpenBot はこのスマートフォンでこのメールを開けません。代わりにブラウザーで開くことができます。",
   "mobile.link.email.browser": "ブラウザーで開く",
   "mobile.link.email.openFailed": "ブラウザーでメールを開けませんでした。",
+  "mobile.link.chat.signInTitle": "サインインしてこのチャットを開く",
+  "mobile.link.chat.signInDescription":
+    "コンピューターの OpenBot に表示される QR コードをスキャンしてください。その後、チャットが開きます。",
+  "mobile.link.chat.noServer": "このチャットの OpenBot サーバーのメンバーではありません。",
+  "mobile.link.chat.localOnly": "このリンクは、コピーしたコンピューターでのみ使えます。",
   "mobile.link.unavailable.title": "リンクを使用できません",
   "mobile.link.unavailable.description": "このリンクは無効か、利用できなくなったか、モバイルでサポートされていません。",
   "mobile.link.unavailable.home": "ホームへ",

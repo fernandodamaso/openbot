@@ -1,5 +1,6 @@
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -66,12 +67,16 @@ interface CaseResult {
   temporaryFolder?: string;
   message?: string;
   earlierCopyOpened?: boolean;
+  fileLostDuringUpdate?: boolean;
+  lostFileInstalled?: boolean;
 }
 
 const cases: {
   fullTemporaryDrive?: CaseResult;
   silentUpdateWithFullTemporaryDrive?: CaseResult;
+  silentUpdateWithRunningHelper?: CaseResult;
   temporaryFolderOnOtherDrive?: CaseResult;
+  updateWithLostFile?: CaseResult;
   normalUpdate?: CaseResult;
   earlierUninstallerStops?: CaseResult;
   earlierUninstallerDeletesWorkspaces?: CaseResult;
@@ -343,6 +348,39 @@ async function normalUpdate(visible = false): Promise<void> {
   check(result.missingWorkspaceFiles.length === 0, `The ${kind} update changed the workspaces.`);
 }
 
+async function updateWithLostFile(): Promise<void> {
+  await removeEverything();
+  check((await runInstaller(earlierInstaller, "/S")) === 0, "The earlier installer failed.");
+  const file = join(defaultFolder, "LICENSE.electron.txt");
+  check(existsSync(file), "The earlier installer did not install the file that the update loses.");
+  let earlierRemoved = false;
+  let lost = false;
+  const watcher = setInterval(() => {
+    if (!existsSync(file)) earlierRemoved = true;
+    else if (earlierRemoved && !lost) lost = removeCopiedFile(file);
+  }, 20);
+  let exitCode: number;
+  try {
+    exitCode = await runInstaller(newInstaller, "--updated /S");
+  } finally {
+    clearInterval(watcher);
+  }
+  const result = { exitCode, fileLostDuringUpdate: lost, lostFileInstalled: existsSync(file) };
+  cases.updateWithLostFile = result;
+  check(lost, "The test did not remove the file during the update.");
+  check(exitCode === 0, `The update with a lost file exited with ${exitCode}.`);
+  check(result.lostFileInstalled, "The update did not install the lost file again.");
+}
+
+function removeCopiedFile(file: string): boolean {
+  try {
+    rmSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function fullTemporaryDrive(silent = false): Promise<void> {
   await removeEverything();
   check((await runInstaller(earlierInstaller, "/S")) === 0, "The earlier installer failed.");
@@ -367,14 +405,66 @@ async function fullTemporaryDrive(silent = false): Promise<void> {
     };
     cases[silent ? "silentUpdateWithFullTemporaryDrive" : "fullTemporaryDrive"] = result;
     check(exitCode === 2, `The update with a full temporary drive exited with ${exitCode}, not 2.`);
-    const megabytes = Number(/drive T: to update OpenBot\. Free at least (\d+) MB/u.exec(message)?.[1]);
-    check(megabytes > fullDriveMegabytes, `The message does not name the drive and the space: ${message}`);
+    if (silent) {
+      check(message === "", `The silent update waited for a click: ${message}`);
+    } else {
+      const megabytes = Number(/drive T: to update OpenBot\. Free at least (\d+) MB/u.exec(message)?.[1]);
+      check(megabytes > fullDriveMegabytes, `The message does not name the drive and the space: ${message}`);
+    }
     check(result.registration.displayName === earlier.displayName, "The stopped update changed the registration.");
     check(result.appFilesInDefaultFolder.length === earlierFiles.length, "The stopped update removed app files.");
     check(result.earlierCopyOpened, "The stopped update did not open the earlier copy.");
   } finally {
     await detachFullDrive();
   }
+}
+
+async function silentUpdateWithRunningHelper(): Promise<void> {
+  await removeEverything();
+  check((await runInstaller(earlierInstaller, "/S")) === 0, "The earlier installer failed.");
+  const earlier = registration();
+  const stopHelper = await keepHelperRunning(join(defaultFolder, "resources", "openbot-test-helper.exe"));
+  let message = "";
+  let exitCode: number;
+  try {
+    exitCode = await runInstaller(newInstaller, "--updated /S --force-run");
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+    exitCode = -1;
+  } finally {
+    await stopHelper();
+  }
+  const result = {
+    exitCode,
+    message,
+    earlierCopyOpened: waitForAndStopApp(join(defaultFolder, "OpenBot.exe")),
+    registration: registration(),
+    appFilesInDefaultFolder: presentAppFiles(defaultFolder),
+  };
+  cases.silentUpdateWithRunningHelper = result;
+  check(exitCode === 2, `The update with a running helper exited with ${exitCode}, not 2. ${message}`);
+  check(result.registration.displayName === earlier.displayName, "The stopped update changed the registration.");
+  check(result.earlierCopyOpened, "The stopped update did not open the earlier copy.");
+}
+
+async function keepHelperRunning(executable: string): Promise<() => Promise<void>> {
+  await copyFile(process.execPath, executable);
+  let stopped = false;
+  let helper: ChildProcess | null = null;
+  const start = () => {
+    if (stopped) return;
+    helper = spawn(executable, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    helper.once("error", () => setTimeout(start, 50));
+    helper.once("exit", start);
+  };
+  start();
+  return async () => {
+    stopped = true;
+    if (!helper || helper.exitCode !== null || helper.signalCode !== null) return;
+    const ended = once(helper, "exit");
+    helper.kill();
+    await ended;
+  };
 }
 
 async function temporaryFolderOnOtherDrive(): Promise<void> {
@@ -516,8 +606,10 @@ async function updateRepairsAFolderWithoutBackslash(visible = false): Promise<vo
 let failure: unknown = null;
 try {
   for (const step of [
+    updateWithLostFile,
     () => fullTemporaryDrive(true),
     () => fullTemporaryDrive(),
+    silentUpdateWithRunningHelper,
     temporaryFolderOnOtherDrive,
     () => normalUpdate(),
     earlierUninstallerStops,

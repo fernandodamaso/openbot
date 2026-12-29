@@ -10,6 +10,8 @@ export const messages = defineMessages("common", {
   "common.statusMessages.failed": "Failed",
   "common.statusMessages.noAnswer": "No written answer",
   "common.statusMessages.hint": "Leave a field empty to use the default message.",
+  "common.statusMessages.languageHint":
+    "OpenBot uses this language for its automatic messages from this number, such as the code for a new person.",
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.close": "Close",

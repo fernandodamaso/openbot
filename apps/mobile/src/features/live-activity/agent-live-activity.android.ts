@@ -104,6 +104,9 @@ export const agentLiveActivity: AgentLiveActivityLoader = () => {
     hasAvatar: async (fileName) => (await savedAvatars.listed()).has(fileName),
     renderBloub: async (seed, hue, mood, color) =>
       `data:image/png;base64,${await renderPlushPicture({ seed, hue, color, mood, pixels: LIVE_ACTIVITY_AVATAR_PIXELS, saturation: 1 })}`,
+    removeSavedState() {
+      module.endAgent();
+    },
     removeAvatars(keep) {
       void savedAvatars.listed().then((known) => {
         for (const name of [...known]) {

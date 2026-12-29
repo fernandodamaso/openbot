@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
   "conversation.header.modelNextTurn": "このターンの後",
   "conversation.header.modelNextTurnDetail": "このターンは {running} で完了します。次のターンから {next} を使います。",
-  "conversation.header.modelAfterThreads": "サイドスレッドの後",
-  "conversation.header.modelAfterThreadsDetail":
-    "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterWork": "ほかの作業の後",
+  "conversation.header.modelAfterWorkDetail":
+    "サイドスレッドやチャンネルのタスクなど、エージェントのほかの作業が終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterBackground": "バックグラウンド作業の後",
+  "conversation.header.modelAfterBackgroundDetail":
+    "バックグラウンド作業が終わると {next} を使います。それまでは {running} が新しいメッセージに返信します。",
   "conversation.header.modelKeepRunning": "{running} のままにする",
   "conversation.header.modelSwitching": "切り替え中…",
   "conversation.sidePanel.label": "サイドパネル",

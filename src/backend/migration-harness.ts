@@ -140,6 +140,18 @@ const ROW_VALUES: Record<string, { readonly count: number; readonly values: (row
     count: 2,
     values: (row) => (row === 0 ? { activity_type: "conversation.mailbox-reconciled", last_event_sequence: 1 } : {}),
   },
+  projection_thread_messages: {
+    count: 3,
+    values: (row) =>
+      row === 2
+        ? {
+            thread_id: "thread_id-0",
+            turn_id: "turn-joined",
+            author: "user",
+            message_json: JSON.stringify({ id: "message_id-2", text: "Joined", steered: true }),
+          }
+        : {},
+  },
   projection_provider_sessions: { count: 2, values: (row) => (row === 0 ? { state: "active" } : {}) },
   projection_mcp_servers: { count: 2, values: (row) => (row === 0 ? { name: "Computer_Use" } : {}) },
   browser_proxies: {
@@ -614,6 +626,20 @@ const ROW_CHANGES: Record<number, RowChange> = {
     });
     const { idempotency: _removed, ...rest } = parsed;
     mailboxRow.metadata_json = JSON.stringify(rest);
+  },
+  92: (tables) => {
+    const messages = tables.get("projection_thread_messages");
+    const joined = messages?.rows.find((row) => row.turn_id === "turn-joined");
+    if (!joined || !messages?.columns.includes("group_id")) return;
+    Object.assign(joined, {
+      group_start: joined.created_at,
+      group_first: joined.ordinal,
+      group_id: "turn:turn-joined#1",
+      turn_rank: 4,
+    });
+    const changes = tables.get("sync_message_changes")?.rows;
+    const change = changes?.find((row) => row.owner_id === joined.thread_id && row.message_id === joined.message_id);
+    if (change) change.sequence = Math.max(...(changes ?? []).map((row) => Number(row.sequence))) + 1;
   },
 };
 

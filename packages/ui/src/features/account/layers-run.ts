@@ -41,10 +41,21 @@ export interface LayersSeat {
   leave: () => void;
 }
 
-const shared: { run: LayersRun | undefined; lastLeft: number } = {
+const shared: {
+  run: LayersRun | undefined;
+  lastLeft: number;
+  clearTimer: ReturnType<typeof setTimeout> | undefined;
+} = {
   run: undefined,
   lastLeft: Number.NEGATIVE_INFINITY,
+  clearTimer: undefined,
 };
+
+function cancelPendingClear(): void {
+  if (shared.clearTimer === undefined) return;
+  clearTimeout(shared.clearTimer);
+  shared.clearTimer = undefined;
+}
 
 function readClock(clock: LayersClock, now: number): number {
   const passed = Math.max(0, now - (clock.readAt ?? now));
@@ -56,24 +67,26 @@ function readClock(clock: LayersClock, now: number): number {
 }
 
 export function takeLayersSeat(appWindow: AppWindowView | undefined): LayersSeat {
+  cancelPendingClear();
   const now = performance.now();
   const last = shared.run;
   const recent = last && (last.screens.size > 0 || now - shared.lastLeft <= HANDOFF_MS);
-  const run: LayersRun =
-    last && recent && !last.leaving
-      ? last
-      : {
-          drawing: appWindow?.drawing ?? GENERIC_WINDOW,
-          remembered: Boolean(appWindow?.drawing),
-          look: appWindow?.nextLook() ?? "blueprint",
-          pictures: new Map(),
-          clock: { time: 0, readAt: undefined, held: 0 },
-          startedAt: now,
-          waiting: new Set(),
-          screens: new Set(),
-          leaving: false,
-          restedAt: undefined,
-        };
+  const reused = last && recent && !last.leaving;
+  if (last && !reused && last.screens.size === 0) last.pictures.clear();
+  const run: LayersRun = reused
+    ? last
+    : {
+        drawing: appWindow?.drawing ?? GENERIC_WINDOW,
+        remembered: Boolean(appWindow?.drawing),
+        look: appWindow?.nextLook() ?? "blueprint",
+        pictures: new Map(),
+        clock: { time: 0, readAt: undefined, held: 0 },
+        startedAt: now,
+        waiting: new Set(),
+        screens: new Set(),
+        leaving: false,
+        restedAt: undefined,
+      };
   shared.run = run;
   const token = {};
   run.screens.add(token);
@@ -103,6 +116,19 @@ export function takeLayersSeat(appWindow: AppWindowView | undefined): LayersSeat
       run.screens.delete(token);
       run.waiting.delete(token);
       shared.lastLeft = performance.now();
+      if (run.screens.size > 0) return;
+      if (shared.run !== run) {
+        run.pictures.clear();
+        return;
+      }
+      cancelPendingClear();
+      shared.clearTimer = setTimeout(() => {
+        shared.clearTimer = undefined;
+        if (shared.run === run && run.screens.size === 0) {
+          run.pictures.clear();
+          shared.run = undefined;
+        }
+      }, HANDOFF_MS);
     },
   };
 }

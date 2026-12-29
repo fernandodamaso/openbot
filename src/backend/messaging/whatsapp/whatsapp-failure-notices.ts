@@ -82,7 +82,7 @@ export function whatsAppFailureNotice(
   const { connectionId, workspaceId } = record;
   const { platformChannelId } = target;
   if (failure.destination === "quiet") return null;
-  const locale = whatsapp.failureLocale(connectionId);
+  const locale = whatsapp.connectionLocale(connectionId);
   const busy = failure.reason === sourceText("status.messaging.busy");
   const notice =
     texts?.[busy ? "busy" : "failed"] ||

@@ -64,6 +64,7 @@ export const messages = defineMessages("files", {
   "files.library.otherFiles": "Other files",
   "files.library.searchIn": "Search in {name}",
   "files.library.empty": "No files here",
+  "files.library.leftOut": "Some files are not shown. The Library shows up to {limit} files.",
   "files.library.recent": "Recent",
   "files.library.unsorted": "Not in a folder",
   "files.library.favorites": "Favorites",

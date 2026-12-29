@@ -1,5 +1,6 @@
 import { Marked, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { attachmentReferenceAt } from "./attachment-references";
+import { parseInlineSparkline } from "./chat-chart";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferenceAt, expandChatTagReferences } from "./chat-tag-references";
 
@@ -43,7 +44,21 @@ const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const silent = new Set(["space", "hr", "def", "checkbox"]);
 
 function plainTextOf({ tokens }: Tokens.TableCell): string {
-  return inlineText(tokens);
+  const text = inlineText(tokens);
+  return parseInlineSparkline(text) ? "" : text;
+}
+
+function statsPreviewText(source: string): string {
+  return source
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const [value = "", label = ""] = line.split("|").map((part) => part.trim());
+      return [label, value].filter(Boolean).join(" ");
+    })
+    .filter((part) => part.length > 0)
+    .join(" · ");
 }
 
 function previewBlocks(children: Token[]): string {
@@ -54,12 +69,19 @@ function plainText(node: Token, separator = " "): string {
   if (silent.has(node.type)) return "";
   if (node.type === "br") return separator;
   if (node.type === "html") return node.raw.replace(/<[^>]*>/gu, " ");
+  if (node.type === "code") {
+    const lang =
+      "lang" in node && typeof node.lang === "string" ? node.lang.trim().split(/\s+/u)[0]?.toLowerCase() : "";
+    const text = "text" in node && typeof node.text === "string" ? node.text : node.raw;
+    if (lang === "stats") return statsPreviewText(text);
+    return text;
+  }
   if (isList(node)) return previewBlocks(node.items);
   if (node.type === "blockquote" || node.type === "list_item") return previewBlocks(node.tokens ?? []);
   if (node.type === "table") {
     const cells = node.header.map(plainTextOf);
     for (const row of node.rows) cells.push(...row.map(plainTextOf));
-    return cells.join(" ");
+    return cells.filter(Boolean).join(" ");
   }
   if ("tokens" in node && Array.isArray(node.tokens)) return inlineText(node.tokens, separator);
   if ("text" in node && typeof node.text === "string") return node.text;

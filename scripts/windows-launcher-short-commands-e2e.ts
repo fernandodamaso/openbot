@@ -84,6 +84,14 @@ interface TaskkillCase {
   expectedArgs: string[];
 }
 
+interface SavedHermesHomeCase {
+  expected: string;
+  saved: string | null;
+  startedBeforeSave: boolean;
+  startedAfterSave: boolean;
+  startedAfterDelete: boolean;
+}
+
 type Source = "launcher" | "fallback" | "execFile";
 
 interface Report {
@@ -92,6 +100,7 @@ interface Report {
   where: Record<Source, WhereCase>;
   taskkill: Record<Source, TaskkillCase>;
   resolver: { whereLaunches: number } | null;
+  savedHermesHome: Record<string, SavedHermesHomeCase> | null;
 }
 
 rmSync(OUTPUT, { recursive: true, force: true });
@@ -136,6 +145,15 @@ for (const source of ["launcher", "fallback", "execFile"] as const) {
 checks.push(["execFile taskkill starts nothing through a launcher", taskkill.execFile.taskkillLaunches === 0]);
 if (report.resolver)
   checks.push(["the CLI resolver runs where.exe through the launcher", report.resolver.whereLaunches >= 1]);
+
+for (const [name, home] of Object.entries(report.savedHermesHome ?? {})) {
+  checks.push(
+    [`the saved HERMES_HOME (${name}) is read without damage`, home.saved === home.expected],
+    [`Hermes starts after HERMES_HOME (${name}) is saved`, home.startedAfterSave],
+    [`Hermes does not start before HERMES_HOME (${name}) is saved`, !home.startedBeforeSave],
+    [`Hermes does not start after HERMES_HOME (${name}) is deleted`, !home.startedAfterDelete],
+  );
+}
 
 for (const [name, passed] of checks) logger.info(`${passed ? "pass" : "FAIL"}  ${name}`);
 logger.info(`Report: ${REPORT}`);

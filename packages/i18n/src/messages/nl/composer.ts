@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Geen internetverbinding",
   "composer.providerWait.offline": "{provider} kan pas antwoorden als deze computer weer online is.",
   "composer.providerWait.silent": "{provider} heeft al {duration} geen update gestuurd.",
+  "composer.providerWait.noAnswerTitle": "Nog geen antwoord",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen stopt deze beurt en stuurt je bericht nog een keer.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen kan niet, omdat de agent misschien al iets heeft gedaan. Wacht, of stop de agent.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fout sluiten",
   "composer.signIn.title": "Inloggen vereist",
   "composer.signIn.body": "Log in bij {provider} om berichten te sturen.",
@@ -82,6 +88,8 @@ export const messages = {
   "composer.voice.starting": "Spraakopname starten",
   "composer.voice.requesting": "Toegang tot microfoon vragen",
   "composer.voice.transcribing": "Gesproken prompt uitschrijven",
+  "composer.voice.transcribingPlaceholder": "Opname uitschrijven…",
+  "composer.voice.textAfterStop": "De tekst verschijnt hier als je de opname stopt.",
   "composer.voice.start": "Prompt inspreken",
   "composer.voice.blocked":
     "Toegang tot de microfoon is geblokkeerd. Geef OpenBot toegang tot de microfoon in de systeeminstellingen.",
@@ -100,6 +108,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} opnieuw toevoegen",
   "composer.placeholder.hostSetup": "Rond de configuratie van de aanbieder op je host af om te beginnen",
   "composer.placeholder.connectHost": "Maak verbinding met je host om te beginnen",
+  "composer.placeholder.sendLater": "Schrijf een bericht. Het wordt verstuurd als {server} terug is",
   "composer.placeholder.hostSleeping": "Deze server slaapt. Druk op een toets of klik om hem te wekken",
   "composer.placeholder.hostWaking": "Server wekken…",
   "composer.placeholder.cliSetup": "Rond de configuratie van de agent-CLI af om te beginnen",

@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, routineConversationEvent } from "@openbot/contracts/ipc";
-import type { EventActivity, EventRoutine } from "@openbot/contracts/ipc-events";
+import { decodeEventRoutines, type EventActivity, type EventRoutine } from "@openbot/contracts/ipc-events";
 import {
   STANDARD_WEBHOOKS_FORMAT,
   URL_TOKEN_WEBHOOK_FORMAT,
@@ -48,6 +48,7 @@ const { agentWebhookRoutineWriter, HostEventsService, hostAgentWebhookKeys } = a
 );
 const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { insertWebhookReceipt } = await import("../src/backend/webhook-route-store");
+const { RoutineResultStore } = await import("../src/backend/routine-results/routine-result-store");
 const { VaultService } = await import("../src/main/vault-service");
 const { VaultStore } = await import("../src/main/vault-store");
 
@@ -72,7 +73,15 @@ const FAKE_CODEX = fakeCodexProgram({
 });
 
 interface WebhookToolArgs {
-  __tool?: "create_webhook_routine" | "update_webhook_routine" | "list_routines" | "delete_routine" | "test_routine";
+  __tool?:
+    | "create_webhook_routine"
+    | "update_webhook_routine"
+    | "create_routine"
+    | "update_routine"
+    | "list_routines"
+    | "delete_routine"
+    | "test_routine";
+  schedule?: { kind: "daily"; time: string };
   agentId?: string;
   routineId?: string;
   name?: string;
@@ -89,10 +98,14 @@ interface WebhookToolBody {
     eventType: string | null;
     filters: unknown[];
     instruction?: string;
+    answersSentTo?: string | null;
     lastRun?: { status: string; at: string } | null;
     lastEvent?: { at: string; eventType: string; status: string; reason: string | null } | null;
   }[];
-  routines?: { id: string; instruction?: string; instructionLength?: number }[];
+  routines?: { id: string; instruction?: string; instructionLength?: number; answersSentTo?: string | null }[];
+  id?: string;
+  answersSentTo?: string | null;
+  answersSentToNote?: string;
   omittedInstructions?: string;
   routineId?: string;
   url?: string | null;
@@ -119,10 +132,16 @@ const report: {
   standard?: {
     refusals: { shortSecret: string | null; scheduleRoutine: string | null };
     statuses: Record<string, number>;
+    encodedKeyStatuses: Record<string, number>;
     activity: EventActivity[];
   };
   agentMail?: {
     statuses: Record<string, number>;
+    activity: EventActivity[];
+  };
+  unreadableSecret?: {
+    statuses: Record<string, number>;
+    flagged: { host: boolean; teamApi: boolean; afterRegenerate: boolean };
     activity: EventActivity[];
   };
   sender?: {
@@ -195,12 +214,17 @@ const agents = new AgentService({
   channelRemotePerson: (personId) => personId === ADMIN.id || personId === MEMBER.id,
   personCanAdminister: (personId) => personId !== MEMBER.id,
 });
+let keychainKey = "sealed";
 const events = new HostEventsService({
   routines: agents.routineRecords,
   agentKeys: hostAgentWebhookKeys(apiKeys, (agentId) => store.list().find((agent) => agent.id === agentId)?.name),
   cipher: {
-    encrypt: (value) => Buffer.from(`sealed:${Buffer.from(value).toString("base64")}`),
-    decrypt: (value) => Buffer.from(value.toString().slice("sealed:".length), "base64").toString(),
+    encrypt: (value) => Buffer.from(`${keychainKey}:${Buffer.from(value).toString("base64")}`),
+    decrypt: (value) => {
+      const text = value.toString();
+      if (!text.startsWith(`${keychainKey}:`)) throw new Error("The keychain key changed.");
+      return Buffer.from(text.slice(keychainKey.length + 1), "base64").toString();
+    },
   },
   relay: {
     connected: () => relayUp,
@@ -304,6 +328,37 @@ try {
     record !== undefined && routineConversationEvent(record)?.action === "created" && Boolean(record.turnId),
   );
   pass("No secret is in the chat", !JSON.stringify(conversation.messages).includes("whsec_"));
+
+  const threadCalls = toolLogs().length;
+  const sideThread = await runCauseEffect(
+    agents.startTask({
+      agentId: agent.id,
+      text: `${CALL_MARK} <<ARGS${JSON.stringify({ name: "Side thread builds", instruction: "Report the build." })}ARGS>>`,
+    }),
+  );
+  const fromThread = await waitFor("the side thread tool result", () => toolLogs()[threadCalls]);
+  const fromThreadText = fromThread.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  const fromThreadBody: WebhookToolBody | null = fromThreadText ? JSON.parse(fromThreadText) : null;
+  report.calls.push({
+    name: "side thread create",
+    turnId: fromThread.turnId,
+    success: fromThread.result?.success ?? null,
+    body: fromThreadBody,
+  });
+  await waitForIdle(agents, agent.id);
+  const thread = agents.readTask(agent.id, sideThread.id);
+  const threadRecord = thread.messages.find(
+    (message) => routineConversationEvent(message)?.routineId === fromThreadBody?.routineId,
+  );
+  const mainChat = await runCauseEffect(agents.readConversation(agent.id));
+  pass(
+    "A side thread records the creation with its turn, for the card in that thread",
+    fromThreadBody?.secret?.includes("card in this chat") === true &&
+      threadRecord !== undefined &&
+      Boolean(threadRecord.turnId) &&
+      !mainChat.messages.some((message) => routineConversationEvent(message)?.routineId === fromThreadBody.routineId),
+    fromThreadText,
+  );
 
   const duplicate = await callTool("duplicate name", agent.id, {
     name: "failed builds",
@@ -500,6 +555,49 @@ try {
   pass("The card's secret is standard base64", /^whsec_[A-Za-z0-9+/]{43}=$/.test(secret));
   pass("A Standard Webhooks sender signs with the card's secret", cardStandard.status === 202);
   pass("An older base64url secret signs after the sender converts it", legacyStandard.status === 202);
+
+  const flaggedIn = (routines: readonly EventRoutine[]) =>
+    routines.some(
+      (item) =>
+        item.id === result.routineId && item.trigger.kind === "webhook" && item.trigger.secretUnreadable === true,
+    );
+  const listedNow = () => Effect.runPromise(events.listRoutines({ owner }));
+  const teamApiList = EVENTS_CODECS.get(EVENTS_ROUTES.listRoutines);
+  assert.ok(teamApiList, "The Team API has no codec for the routine list.");
+  const activityBefore = (await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }))).length;
+  keychainKey = "new-mac";
+  const unreadableStatuses: Record<string, number> = {};
+  unreadableStatuses.lostKey = (await deliver(secret)).status;
+  const hostList = await listedNow();
+  const teamApiRoutines = decodeEventRoutines(teamApiList.response(200, JSON.parse(JSON.stringify(hostList))));
+  const routinesChangedBefore = agentEvents.filter((event) => event.type === "routines-changed").length;
+  const replaced = await Effect.runPromise(events.rotateSecret({ owner, id: result.routineId }));
+  const routinesChangedAfter = agentEvents.filter((event) => event.type === "routines-changed").length;
+  const afterRegenerate = await listedNow();
+  unreadableStatuses.regenerated = (await deliver(replaced.secret)).status;
+  const unreadableActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
+  keychainKey = "sealed";
+  await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret }));
+  report.unreadableSecret = {
+    statuses: unreadableStatuses,
+    flagged: {
+      host: flaggedIn(hostList),
+      teamApi: flaggedIn(teamApiRoutines),
+      afterRegenerate: flaggedIn(afterRegenerate),
+    },
+    activity: unreadableActivity,
+  };
+  pass("A secret that the host cannot read still gets 503", unreadableStatuses.lostKey === 503);
+  pass("The routine list marks the secret that the host cannot read", flaggedIn(hostList));
+  pass("The mark reaches a Team API client", flaggedIn(teamApiRoutines));
+  pass(
+    "A secret that the host can read has no mark",
+    !(await listedNow()).some((item) => item.trigger.kind === "webhook" && item.trigger.secretUnreadable),
+  );
+  pass("Regenerating the secret tells clients to reload the routines", routinesChangedAfter > routinesChangedBefore);
+  pass("Regenerating the secret removes the mark", !flaggedIn(afterRegenerate));
+  pass("The regenerated secret starts the routine", unreadableStatuses.regenerated === 202);
+  pass("No activity is recorded for the refused request", unreadableActivity.length === activityBefore + 1);
 
   const listedByTool = await callTool("list", agent.id, { __tool: "list_routines" });
   pass(
@@ -700,13 +798,33 @@ try {
   );
   const whsec = await deliverStandard(encoded, standardBody("GMAIL_NEW_GMAIL_MESSAGE"));
   statuses.whsecKey = whsec.status;
+  const paddedKey = Buffer.alloc(32, 255);
+  const keyBase64 = paddedKey.toString("base64");
+  const keyBase64Url = paddedKey.toString("base64url");
+  const encodedKeyStatuses: Record<string, number> = {};
+  for (const [form, text] of Object.entries({
+    base64: keyBase64,
+    base64WithoutPadding: keyBase64.replace("=", ""),
+    base64Url: keyBase64Url,
+    base64UrlWithPadding: `${keyBase64Url}=`,
+    excessPadding: `${keyBase64}=`,
+    mixedAlphabets: keyBase64.replace("/", "_"),
+  })) {
+    await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret: `whsec_${text}` }));
+    encodedKeyStatuses[form] = (await deliverStandard(paddedKey, standardBody("GMAIL_NEW_GMAIL_MESSAGE"), [])).status;
+  }
   const malformed = "whsec_!!!!!!!!!!!!!!!!AA==";
   await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret: malformed }));
   statuses.malformedKey = (
     await deliverStandard(Buffer.from(malformed.slice(6), "base64"), standardBody("GMAIL_NEW_GMAIL_MESSAGE"))
   ).status;
   const standardActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
-  report.standard = { refusals: { shortSecret, scheduleRoutine }, statuses, activity: standardActivity };
+  report.standard = {
+    refusals: { shortSecret, scheduleRoutine },
+    statuses,
+    encodedKeyStatuses,
+    activity: standardActivity,
+  };
   const whsecReceipt = receiptFor(standardActivity, whsec.deliveryId);
   const slugReceipt = receiptFor(standardActivity, otherSlug.deliveryId);
   const rawReceipt = receiptFor(standardActivity, raw.deliveryId);
@@ -723,6 +841,21 @@ try {
   pass(
     "A whsec_ sender's secret signs with its base64 key",
     statuses.whsecKey === 202 && whsecReceipt?.status === "started",
+  );
+  pass(
+    "A whsec_ sender's secret works in base64 and base64url, with and without padding",
+    [
+      encodedKeyStatuses.base64,
+      encodedKeyStatuses.base64WithoutPadding,
+      encodedKeyStatuses.base64Url,
+      encodedKeyStatuses.base64UrlWithPadding,
+    ].every((status) => status === 202),
+    JSON.stringify(encodedKeyStatuses),
+  );
+  pass(
+    "A whsec_ value with excess padding or mixed alphabets is refused",
+    encodedKeyStatuses.excessPadding === 401 && encodedKeyStatuses.mixedAlphabets === 401,
+    JSON.stringify(encodedKeyStatuses),
   );
   pass("A whsec_ value that is not exact base64 is not a short key", statuses.malformedKey === 401);
   pass(
@@ -1067,6 +1200,109 @@ try {
     pendingKeyGiven,
     pendingKeyAfterSchedule,
   };
+
+  const createNews = (name: string) =>
+    callTool(name, agent.id, {
+      __tool: "create_routine",
+      name,
+      instruction: "Write the news summary.",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+  const noApp = await createNews("News with no chat app");
+  pass(
+    "With no chat app, a routine result does not name a place for the answers (#43630)",
+    noApp.body?.id !== undefined && !noApp.text.includes("answersSentTo"),
+    noApp.text,
+  );
+  const { connectionId } = agents.messaging.store.ensureConnection("whatsapp", "48600100200", "Ana");
+  agents.messaging.store.updateConnection(connectionId, { enabled: true });
+  const stays = await createNews("News that stays");
+  const newsId = stays.body?.id ?? "";
+  const listedStays = await callTool("list the news", agent.id, { __tool: "list_routines", routineId: newsId });
+  pass(
+    "With no chat selected, the agent hears that the answers stay in OpenBot (#43630)",
+    [stays.body, listedStays.body].every((body) => body?.answersSentToNote?.includes("Send answers to") === true) &&
+      stays.body?.answersSentTo === null &&
+      listedStays.body?.routines?.[0]?.answersSentTo === null,
+    `${stays.text}\n${listedStays.text}`,
+  );
+  new RoutineResultStore(database).setDestination(newsId, {
+    connectionId,
+    platform: "whatsapp",
+    connectionName: "Ana",
+    placeId: "48600100200@s.whatsapp.net",
+    placeName: "Message yourself",
+  });
+  const sent = await callTool("rename the news", agent.id, {
+    __tool: "update_routine",
+    routineId: newsId,
+    name: "News on WhatsApp",
+  });
+  pass(
+    "With a chat selected, the agent hears its app and name and no note (#43630)",
+    sent.body?.answersSentTo === "WhatsApp: Ana · Message yourself" && sent.body.answersSentToNote === undefined,
+    sent.text,
+  );
+  agents.messaging.store.updateConnection(connectionId, { enabled: false });
+  const off = await callTool("list the news with the app off", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "With the chat app off, the agent hears that the answers do not arrive (#43630)",
+    off.body?.routines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself (off)" &&
+      off.body.answersSentToNote?.includes("do not arrive there") === true,
+    off.text,
+  );
+  agents.messaging.store.updateConnection(connectionId, { enabled: true, lastErrorCode: "invalid_token" });
+  const ended = await callTool("list the news with the access ended", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "With the access of the chat app ended, the agent hears that the answers do not arrive (#43630)",
+    ended.body?.routines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself (off)" &&
+      ended.body.answersSentToNote?.includes("do not arrive there") === true,
+    ended.text,
+  );
+  const webhookPlace = () =>
+    callTool("list the webhook routine", owner2.id, { __tool: "list_routines", routineId: otherId });
+  const hookStays = await webhookPlace();
+  new RoutineResultStore(database).setDestination(otherId, {
+    connectionId,
+    platform: "whatsapp",
+    connectionName: "Ana",
+    placeId: "48600100200@s.whatsapp.net",
+    placeName: "Message yourself",
+  });
+  agents.messaging.store.updateConnection(connectionId, { enabled: true, lastErrorCode: null });
+  const hookSent = await webhookPlace();
+  pass(
+    "list_routines gives the place of a webhook routine (#43630)",
+    hookStays.body?.webhookRoutines?.[0]?.answersSentTo === null &&
+      hookStays.body.answersSentToNote?.includes("Send answers to") === true &&
+      hookSent.body?.webhookRoutines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself" &&
+      hookSent.body.answersSentToNote === undefined,
+    `${hookStays.text}\n${hookSent.text}`,
+  );
+  const agentChat = agents.messaging.store.ensureConnection("whatsapp-agent", "wa-e2e", agent.name);
+  agents.messaging.store.updateConnection(agentChat.connectionId, { enabled: true });
+  new RoutineResultStore(database).setDestination(newsId, {
+    connectionId: agentChat.connectionId,
+    platform: "whatsapp-agent",
+    connectionName: agent.name,
+    placeId: "user:48600100200",
+    placeName: agent.name,
+  });
+  const sameName = await callTool("list the news of the WhatsApp agent", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "A WhatsApp chat with the name of the agent still reads as WhatsApp (#43630)",
+    sameName.body?.routines?.[0]?.answersSentTo === `WhatsApp: ${agent.name} · ${agent.name}`,
+    sameName.text,
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

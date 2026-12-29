@@ -17,6 +17,10 @@ export const MOBILE_FEATURE_CONFIG: MobileFeatureConfig = {
     ios: { upTo: "0" },
     android: { upTo: "0" },
   },
+  computerLinkEmail: {
+    ios: { upTo: "999999" },
+    android: { upTo: "999999" },
+  },
 };
 
 export const MOBILE_LATEST_VERSIONS: MobileLatestVersions = {

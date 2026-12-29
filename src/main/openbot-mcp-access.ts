@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer } from "node:net";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { McpLinkIssue, McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
@@ -20,7 +20,7 @@ import { writeFileAtomically } from "../backend/atomic-json-file";
 import { mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "../backend/mcp-effects";
 import { CLOUD_SERVER_OWNER, McpPublicAddress } from "./mcp-public-address";
 import { OpenBotMcpRemote, redeemOpenBotMcpInvite } from "./openbot-mcp-remote";
-import type { OpenBotMcpOptions } from "./openbot-mcp-tools";
+import type { McpLinkCheck, OpenBotMcpOptions } from "./openbot-mcp-tools";
 
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -165,7 +165,7 @@ export class McpAccess {
     );
   }
 
-  readonly #linkChecks = new Map<string, { own: string; at: number; issue: McpLinkIssue | null }>();
+  readonly #linkChecks = new Map<string, { own: string; at: number; issue: McpLinkCheck }>();
 
   readonly checkSavedLinks = Effect.fn("McpAccess.checkSavedLinks")(function* (
     this: McpAccess,
@@ -181,8 +181,8 @@ export class McpAccess {
         links,
         ({ hostId: peer }) => {
           const cached = this.#linkChecks.get(peer);
-          if (cached?.own === hostId && cached.issue !== "unverified" && now - cached.at < LINK_CHECK_TTL_MS)
-            return Effect.void;
+          const settled = cached?.issue === null || cached?.issue === "ineligible";
+          if (cached?.own === hostId && settled && now - cached.at < LINK_CHECK_TTL_MS) return Effect.void;
           return check(hostId, peer).pipe(
             Effect.map((issue) => this.#linkChecks.set(peer, { own: hostId, at: Date.now(), issue })),
           );
@@ -195,7 +195,10 @@ export class McpAccess {
       const cached = this.#linkChecks.get(peer);
       const reason =
         cached?.own === hostId && (!refresh || now - cached.at < LINK_CHECK_TTL_MS) ? cached.issue : "unverified";
-      if (reason) state.linkIssues.push({ hostId: peer, reason });
+      if (reason === "registration-refused") {
+        state.registrationRefused = true;
+        state.linkIssues.push({ hostId: peer, reason: "unverified" });
+      } else if (reason) state.linkIssues.push({ hostId: peer, reason });
     }
     return state;
   }).bind(this);
@@ -231,6 +234,7 @@ export class McpAccess {
     const issue = yield* this.options.checkLink(own, input.peerHostId);
     if (outgoing) this.#linkChecks.set(input.peerHostId, { own, at: Date.now(), issue });
     if (issue === "ineligible") return yield* Effect.fail(new Error(sourceText("error.mcp.linkOwner")));
+    if (issue === "registration-refused") return yield* Effect.fail(new Error(sourceText("error.mcp.linkUnavailable")));
     if (issue || this.options.hostId?.() !== own)
       return yield* Effect.fail(new Error(sourceText("error.mcp.linkCheckFailed")));
     yield* this.#prepare();

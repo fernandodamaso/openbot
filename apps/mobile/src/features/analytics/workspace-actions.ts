@@ -1,3 +1,4 @@
+import { newAgentRefusal } from "../agents/model/new-agent-refusal";
 import type { MobileWorkspaceActions, MobileWorkspaceState } from "../workspace/model/workspace-types";
 import { attachmentSizeBucket } from "./events";
 import { mobileAnalytics } from "./mobile-analytics";
@@ -16,7 +17,13 @@ export function trackWorkspaceActions(
   };
   return {
     ...workspace,
-    createAgent: (input) => run("agent_action", { action: "create" }, () => workspace.createAgent(input)),
+    createAgent: (input) =>
+      run(
+        "agent_action",
+        { action: "create", provider: input.provider, model: input.model },
+        () => workspace.createAgent(input),
+        (error) => ({ refusal: newAgentRefusal(error) }),
+      ),
     updateAgent: (input, serverId) =>
       run("agent_action", { action: "update", ...agentProperties(input.agentId) }, () =>
         workspace.updateAgent(input, serverId),

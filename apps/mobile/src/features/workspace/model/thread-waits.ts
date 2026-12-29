@@ -1,4 +1,9 @@
-import type { AgentEvent, AgentPromptQuestion, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  type AgentPromptQuestion,
+  openRequestId,
+  type TeamRealtimeEvent,
+} from "@openbot/contracts/ipc";
 import { type MobileAgentWaitReason, WAIT_RANK } from "./agent-activity";
 
 export interface MobileThreadWait {
@@ -97,7 +102,7 @@ export function reduceThreadWaits(
     case "turn-completed":
       return without(
         current,
-        (wait) => wait.reason !== "question" && wait.agentId === event.agentId && wait.turnId === event.turnId,
+        (wait) => wait.reason === "approval" && wait.agentId === event.agentId && wait.turnId === event.turnId,
       );
     case "agent-tasks-changed": {
       const { agentId, tasks } = event.snapshot;
@@ -106,7 +111,7 @@ export function reduceThreadWaits(
         if (wait.agentId !== agentId) return [wait];
         const state = states.get(wait.threadId);
         if (state === undefined) return wait.task ? [] : [wait];
-        if (state !== "running" && (wait.reason !== "question" || state === "closed")) return [];
+        if (state !== "running" && (wait.reason === "approval" || state === "closed")) return [];
         return [wait.task ? wait : { ...wait, task: true }];
       });
       return next.length === current.length && next.every((wait, index) => wait === current[index]) ? current : next;
@@ -118,6 +123,23 @@ export function reduceThreadWaits(
     default:
       return current;
   }
+}
+
+export function withoutQuestion(
+  current: readonly MobileThreadWait[],
+  requestId: string | number,
+): readonly MobileThreadWait[] {
+  return without(current, (wait) => wait.reason === "question" && String(wait.requestId) === String(requestId));
+}
+
+export function questionPromptMessageId(turnId: string, requestId: string | number): string {
+  return `question-prompt:${turnId}:${String(requestId)}`;
+}
+
+export function questionWaitOf(waits: readonly MobileThreadWait[], queueItemId: string): MobileThreadWait | undefined {
+  return waits.find(
+    (wait) => wait.reason === "question" && openRequestId("question", wait.agentId, wait.requestId) === queueItemId,
+  );
 }
 
 export function hostAwaitsQuestion(

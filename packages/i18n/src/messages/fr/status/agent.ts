@@ -40,7 +40,34 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
+  "status.agent.routineSkippedTooLate":
+    "Non exécutée : le créneau suivant est arrivé avant que cette exécution puisse démarrer",
   "status.agent.routineSkippedNotRunning": "Non exécutée : OpenBot n’était pas en cours d’exécution",
+  "status.agent.routineSkippedFailures":
+    "Non exécutée : les dernières exécutions ont échoué, OpenBot exécute donc cette routine moins souvent",
+  "status.agent.routinePausedNotice":
+    "OpenBot a mis en pause la routine « {name} » car ses exécutions échouaient sans cesse.",
+  "status.agent.routinePausedAlert": "OpenBot a mis une routine en pause car ses exécutions échouaient sans cesse.",
+  "status.agent.routinePausedHold": "OpenBot a mis cette routine en pause car ses exécutions échouaient sans cesse.",
+  "status.agent.routineSlowedHold":
+    "OpenBot exécute cette routine moins souvent car ses dernières exécutions ont échoué.",
+  "status.agent.routineSlowedNext": "Prochaine exécution : {time}.",
+  "status.agent.routineCauseSignIn": "Vous devez vous reconnecter au fournisseur d’IA.",
+  "status.agent.routineCauseBilling": "Le compte du fournisseur d’IA n’a plus de crédits ou n’a pas de forfait actif.",
+  "status.agent.routineCauseModel": "Le modèle d’IA n’est pas disponible.",
+  "status.agent.routineCauseTemporary":
+    "Le fournisseur d’IA n’a pas répondu, ou sa limite d’utilisation a été atteinte.",
+  "status.agent.routineCauseReported": "L’agent a signalé qu’il n’a pas pu terminer la tâche.",
+  "status.agent.routineCauseOther": "L’historique des exécutions montre la dernière erreur.",
+  "status.agent.routineFixSignIn": "Connectez-vous, et OpenBot relancera la routine.",
+  "status.agent.routineFixModel":
+    "Choisissez un autre fournisseur ou un autre modèle, et OpenBot relancera la routine.",
+  "status.agent.routineFixOpen": "Ouvrez la routine, corrigez le problème, puis réactivez-la.",
+  "status.agent.routineFixResume": "Réactivez la routine quand le fournisseur fonctionne.",
+  "status.agent.routineActionSignIn": "Se connecter",
+  "status.agent.routineActionModel": "Changer de modèle",
+  "status.agent.routineActionOpen": "Ouvrir la routine",
+  "status.agent.routineActionResume": "Réactiver",
   "status.agent.modelSwitchedForError": "Erreur du fournisseur. Passage à {model}.",
   "status.agent.modelSwitchedForErrorReason": "Passage à {model} après une erreur du fournisseur : {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "La réponse du modèle a dépassé sa limite de sortie trois fois.",
@@ -59,9 +86,13 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini a refusé la clé d’API enregistrée.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google doit vérifier votre compte avant que Gemini puisse répondre.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google n’autorise pas Gemini depuis l’emplacement réseau de l’ordinateur qui exécute cet agent.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} a terminé le tour sans réponse. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} n’a plus de crédits. Passage à {model}. Pour l’utiliser à nouveau, ajoutez des crédits, puis sélectionnez-le.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Votre clé d’API Gemini enregistrée n’a plus de crédits. Passage à {model}. La clé est utilisée à la place de votre abonnement Google. Ajoutez des crédits à la clé, ou supprimez la clé dans les Réglages pour utiliser votre abonnement Google. Puis sélectionnez de nouveau {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google a désactivé ce compte Google pour Gemini. Passage à {model}. Pour demander à Google de réactiver le compte : {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -191,6 +222,8 @@ export const messages = {
   "status.agent.browserReviewing": "Analyse de la page web…",
   "status.agent.sharedComputerWaiting":
     "En attente de {computer}. Si une demande s’y affiche, autorisez l’action là-bas.",
+  "status.agent.nextStepWaiting": "En attente avant l’étape suivante…",
+  "status.agent.thinkingAgain": "Réflexion en cours…",
   "status.agent.memoriesSearching": "Recherche dans ses souvenirs…",
   "status.agent.chatsSearching": "Recherche dans ses anciennes discussions…",
   "status.agent.memoriesSearched": {
@@ -244,6 +277,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} a répondu à cette question.",
   "status.agent.uiBlockClosedByMessage": "Fermé par un nouveau message",
   "status.agent.emailClosedByMessage": "L'e-mail n'a pas été envoyé. Fermé par un nouveau message.",
+  "status.agent.emailNotSent": "OpenBot n'a pas envoyé cet e-mail. {reason}",
   "status.agent.vaultPasswordNotSaved": "Mot de passe non enregistré dans le Vault : {name}",
   "status.agent.apiKeyScope.label": "Enregistrer pour",
   "status.agent.apiKeyScope.vault": "Tous les agents (Vault)",
@@ -258,6 +292,9 @@ export const messages = {
   "status.agent.health.submit": "Envoyer",
   "status.agent.health.shared": "Données de santé partagées",
   "status.agent.health.saved": "Enregistré dans Santé",
+  "status.agent.health.lateDenied": "Non autorisé dans Santé : {entries}",
+  "status.agent.health.lateFailed": "Non enregistré dans Santé : {entries}",
+  "status.agent.health.lateTyped": "J’ai saisi une réponse dans la carte. Demandez-la-moi dans cette discussion.",
   "status.agent.nextStepContinues": "L’agent s’est arrêté avant l’étape suivante. Il continue ({current} sur {limit}).",
   "status.agent.planContinues": "Le plan a des étapes en cours. L’agent continue ({current} sur {limit}).",
   "status.agent.planStopped":

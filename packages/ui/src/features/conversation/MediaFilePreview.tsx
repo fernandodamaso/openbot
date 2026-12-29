@@ -10,6 +10,7 @@ const DEFAULT_VIDEO_RATIO = "16 / 9";
 export function MediaFilePreview(props: {
   kind: "audio" | "video" | null;
   src: string | undefined;
+  poster?: string | undefined;
   name: string;
   class?: string;
   preload?: "none" | "metadata";
@@ -21,8 +22,10 @@ export function MediaFilePreview(props: {
   onError?: (() => void) | undefined;
   menu?: VideoStageMenu | undefined;
   onDownload?: (() => void) | undefined;
+  onOpenFile?: (() => void) | undefined;
 }) {
   const [size, setSize] = createSignal<MediaSize | null>(untrack(() => rememberedMediaSize(props.attachmentId)));
+  const [noPictureSrc, setNoPictureSrc] = createSignal<string>();
   const { t } = useText();
   const menu = (): VideoStageMenu | undefined => {
     const base = props.menu;
@@ -59,6 +62,7 @@ export function MediaFilePreview(props: {
         <VideoStage class={props.class} ratio={ratio()} menu={menu()}>
           <VideoPlayer
             src={props.src}
+            poster={props.poster}
             label={props.name}
             autoplay={props.autoplay}
             preload={props.preload}
@@ -67,9 +71,14 @@ export function MediaFilePreview(props: {
             onPlay={props.onPlay}
             onError={props.onError}
             onDownload={props.onDownload}
+            noPicture={props.src !== undefined && noPictureSrc() === props.src}
+            onOpenFile={props.onOpenFile}
             onMetadata={(video) => {
               const next = { width: video.videoWidth, height: video.videoHeight };
-              if (next.width <= 0 || next.height <= 0) return;
+              if (next.width <= 0 || next.height <= 0) {
+                setNoPictureSrc(props.src);
+                return;
+              }
               setSize(next);
               if (props.attachmentId) rememberMediaSize(props.attachmentId, next);
             }}

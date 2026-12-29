@@ -29,6 +29,7 @@ export const messages = {
   "menu.trayStopComputerUse": "หยุด {name}",
   "menu.trayStopAllComputerUse": "หยุดการควบคุมคอมพิวเตอร์ทั้งหมด",
   "menu.trayMoreComputerUse": "เอเจนต์อื่น",
+  "menu.resetDynamicIslandPosition": "รีเซ็ตตำแหน่ง",
   "menu.hideDynamicIsland": "ซ่อน Dynamic Island",
   "menu.undo": "เลิกทำ",
   "menu.redo": "ทำซ้ำ",

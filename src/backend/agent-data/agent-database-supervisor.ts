@@ -15,6 +15,7 @@ export interface AgentDatabaseSupervisorOptions {
   writeDeadlineMs?: number;
   hostStartDeadlineMs?: number;
   hostStartRetryDelayMs?: number;
+  idleShutdownMs?: number;
   onHostStartFailed?: (failure: AgentDatabaseHostStartFailure) => void;
   onStatementSettled?: (durationMs: number, request: string) => void;
 }
@@ -49,6 +50,8 @@ const NOT_STARTED_MESSAGE = "The database process did not start. Nothing was run
 const UNAVAILABLE_MESSAGE =
   "The database process could not start, so shared tables are not available now. Nothing was run. Do not retry now: keep these records in a file in your workspace, and try shared tables again later.";
 
+const DEFAULT_IDLE_SHUTDOWN_MS = 5 * 60_000;
+
 export class AgentDatabaseSupervisor {
   readonly #spawnHost: () => AgentDatabaseHostProcess;
   readonly #statementDeadlineMs: number;
@@ -56,6 +59,7 @@ export class AgentDatabaseSupervisor {
   readonly #hostStartDeadlineMs: number;
   readonly #onStatementSettled: ((durationMs: number, request: string) => void) | undefined;
   readonly #hostStartRetryDelayMs: number;
+  readonly #idleShutdownMs: number;
   readonly #onHostStartFailed: ((failure: AgentDatabaseHostStartFailure) => void) | undefined;
   readonly #queue: PendingRequest[] = [];
 
@@ -64,6 +68,7 @@ export class AgentDatabaseSupervisor {
   #inFlight: PendingRequest | null = null;
   #sentAt = 0;
   #deadline: NodeJS.Timeout | null = null;
+  #idleTimer: NodeJS.Timeout | null = null;
   #generation = 0;
   #nextId = 1;
   #disposed = false;
@@ -78,6 +83,7 @@ export class AgentDatabaseSupervisor {
     this.#hostStartDeadlineMs = options.hostStartDeadlineMs ?? AGENT_DATABASE_LIMITS.hostStartDeadlineMs;
     this.#onStatementSettled = options.onStatementSettled;
     this.#hostStartRetryDelayMs = options.hostStartRetryDelayMs ?? AGENT_DATABASE_LIMITS.hostStartRetryDelayMs;
+    this.#idleShutdownMs = options.idleShutdownMs ?? DEFAULT_IDLE_SHUTDOWN_MS;
     this.#onHostStartFailed = options.onHostStartFailed;
   }
 
@@ -94,11 +100,13 @@ export class AgentDatabaseSupervisor {
         settle: (outcome) => resume(Effect.succeed(outcome)),
         queuedAt: Date.now(),
       };
+      this.#clearIdleTimer();
       this.#queue.push(entry);
       this.#pump();
       return Effect.sync(() => {
         const index = this.#queue.indexOf(entry);
         if (index !== -1) this.#queue.splice(index, 1);
+        this.#scheduleIdleShutdown();
       });
     });
   }
@@ -110,6 +118,7 @@ export class AgentDatabaseSupervisor {
 
   dispose(): void {
     this.#disposed = true;
+    this.#clearIdleTimer();
     this.#clearDeadline();
     const pending = this.#inFlight;
     this.#inFlight = null;
@@ -137,6 +146,7 @@ export class AgentDatabaseSupervisor {
       return;
     }
 
+    this.#clearIdleTimer();
     this.#inFlight = next;
     const generation = this.#generation;
     const isWrite = next.request.kind === "statement" && next.request.mode === "write";
@@ -152,6 +162,7 @@ export class AgentDatabaseSupervisor {
 
   #ensureHost(): AgentDatabaseHostProcess {
     if (this.#host) return this.#host;
+    this.#clearIdleTimer();
     const host = this.#spawnHost();
     const generation = this.#generation;
     host.onMessage((message) => this.#message(message, generation));
@@ -167,8 +178,9 @@ export class AgentDatabaseSupervisor {
   }
 
   #message(message: AgentDatabaseHostMessage, generation: number): void {
-    if ("kind" in message) this.#ready(generation);
-    else this.#receive(message, generation);
+    if ("kind" in message) {
+      if (message.kind === "ready") this.#ready(generation);
+    } else this.#receive(message, generation);
   }
 
   #ready(generation: number): void {
@@ -178,6 +190,7 @@ export class AgentDatabaseSupervisor {
     this.#startFailures = 0;
     this.#retryNotBefore = 0;
     this.#pump();
+    this.#scheduleIdleShutdown();
   }
 
   #exited(generation: number, code: number | null): void {
@@ -194,6 +207,7 @@ export class AgentDatabaseSupervisor {
     pending.settle(response);
     this.#reportSettled(pending.request);
     this.#pump();
+    this.#scheduleIdleShutdown();
   }
 
   #discardHost(generation: number, message: string): void {
@@ -233,11 +247,37 @@ export class AgentDatabaseSupervisor {
   }
 
   #endHost(): void {
+    this.#clearIdleTimer();
     this.#clearDeadline();
     this.#generation += 1;
     this.#host?.kill();
     this.#host = null;
     this.#hostReady = false;
+  }
+
+  #scheduleIdleShutdown(): void {
+    this.#clearIdleTimer();
+    if (this.#disposed || !this.#host || !this.#hostReady || this.#inFlight !== null || this.#queue.length > 0) return;
+    if (this.#idleShutdownMs <= 0) return;
+    const generation = this.#generation;
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = null;
+      if (
+        generation !== this.#generation ||
+        this.#disposed ||
+        !this.#host ||
+        this.#inFlight !== null ||
+        this.#queue.length > 0
+      )
+        return;
+      this.#endHost();
+    }, this.#idleShutdownMs);
+    this.#idleTimer.unref();
+  }
+
+  #clearIdleTimer(): void {
+    if (this.#idleTimer) clearTimeout(this.#idleTimer);
+    this.#idleTimer = null;
   }
 
   #reportSettled(request: AgentDatabaseRequest): void {

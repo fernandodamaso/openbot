@@ -5,6 +5,7 @@ import { type Cause, Effect } from "effect";
 import type { ImapFlow, ImapFlowOptions, MailboxObject } from "imapflow";
 import type { StoredEmailAccount } from "./email-account-store";
 import { emailError, imapReplyLogger, type MailFailureContext, mailFailure, requestRefused } from "./email-errors";
+import type { MailTokens } from "./email-microsoft";
 import type { EmailError } from "./email-operations";
 import { isLoopbackHost, isMicrosoftHost, presetById, presetForHost } from "./email-presets";
 import type { EmailThrottle } from "./email-throttle";
@@ -12,11 +13,11 @@ import type { EmailThrottle } from "./email-throttle";
 export const CONNECT_TIMEOUT_MS = 20_000;
 export const OPERATION_TIMEOUT_MS = 60_000;
 const LOGOUT_TIMEOUT_MS = 5_000;
+const GMAIL_EXTENSION = "X-GM-EXT-1";
 
-export interface MailAccess {
-  account: StoredEmailAccount;
-  password: string;
-}
+export type MailAccess =
+  | { account: StoredEmailAccount; password: string }
+  | { account: StoredEmailAccount; tokens: MailTokens };
 
 export function failureContext(account: StoredEmailAccount, throttle?: EmailThrottle): MailFailureContext {
   const preset = presetById(account.providerId) ?? presetForHost(account.imap.host);
@@ -35,14 +36,19 @@ export function tlsOptions(server: EmailServer): ConnectionOptions {
   };
 }
 
-function imapOptions(access: MailAccess, watcher: boolean, context: MailFailureContext): ImapFlowOptions {
-  const { imap } = access.account;
+function imapOptions(
+  account: StoredEmailAccount,
+  auth: Pick<NonNullable<ImapFlowOptions["auth"]>, "pass" | "accessToken">,
+  watcher: boolean,
+  context: MailFailureContext,
+): ImapFlowOptions {
+  const { imap } = account;
   return {
     host: imap.host,
     port: imap.port,
     secure: imap.security === "tls",
     ...(imap.security === "starttls" ? { doSTARTTLS: true } : {}),
-    auth: { user: access.account.username, pass: access.password },
+    auth: { user: account.username, ...auth },
     logger: imapReplyLogger(context),
     emitLogs: false,
     tls: tlsOptions(imap),
@@ -59,12 +65,13 @@ export const connectImap = Effect.fn("EmailImap.connect")(function* (
   throttle?: EmailThrottle,
 ) {
   const context = failureContext(access.account, throttle);
+  const auth = "tokens" in access ? { accessToken: yield* access.tokens.mail } : { pass: access.password };
   const { ImapFlow } = yield* Effect.tryPromise({
     try: () => import("imapflow"),
     catch: (cause) => mailFailure(cause, context),
   });
   const client = yield* Effect.try({
-    try: () => new ImapFlow(imapOptions(access, watcher, context)),
+    try: () => new ImapFlow(imapOptions(access.account, auth, watcher, context)),
     catch: (cause) => mailFailure(cause, context),
   });
   client.on("error", () => undefined);
@@ -112,6 +119,10 @@ export function imapSession(client: ImapFlow, context: MailFailureContext): Imap
       );
     },
   };
+}
+
+export function isGmail(client: ImapFlow): boolean {
+  return client.capabilities.has(GMAIL_EXTENSION);
 }
 
 const CLIENTS_PER_ACCOUNT = 3;

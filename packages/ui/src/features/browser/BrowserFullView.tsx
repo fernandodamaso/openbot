@@ -32,8 +32,12 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
   const { t, sourceText } = useText();
   if (!props.pane) onCleanup(holdFlag(document.body, "browser-full-view"));
   const narrow = createNarrow();
-  const [dismissedPopupFailures, setDismissedPopupFailures] = createSignal<ReadonlySet<string>>(new Set());
+  const [dismissedNotices, setDismissedNotices] = createSignal<ReadonlySet<string>>(new Set());
   const popupFailure = () => props.activeTab?.popupFailure;
+  const appLinkId = () => {
+    const id = props.activeTab?.appLink?.id;
+    return id && !dismissedNotices().has(id) ? id : undefined;
+  };
   const [httpSignInAnswering, setHttpSignInAnswering] = createSignal<string | undefined>(undefined);
   const [httpSignInUsername, setHttpSignInUsername] = createSignal({ key: "", value: "" });
   const httpSignInKey = () => {
@@ -105,6 +109,9 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
       return () => cancelAnimationFrame(frame);
     },
   );
+
+  const pageStopped = () => props.activeTab?.pageStopped === true && !props.pageShownElsewhere;
+  createEffect(pageStopped, (stopped) => (stopped ? cover() : undefined));
 
   createEffect(
     () => viewOpen() && settled() && covers().size === 0 && !overlapped() && !props.pageShownElsewhere,
@@ -276,7 +283,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     const answer = async (value: { username: string; password: string } | null) => {
                       if (value) setHttpSignInAnswering(key);
                       try {
-                        await props.onHttpSignIn?.(tabId, value);
+                        await props.onHttpSignIn?.(tabId, value ? { ...value, origin } : null);
                       } finally {
                         if (value) setHttpSignInAnswering((current) => (current === key ? undefined : current));
                       }
@@ -284,6 +291,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     return (
                       <BrowserHttpSignInPopover
                         site={httpSignInSite(origin)}
+                        insecure={origin.startsWith("http:")}
                         refused={props.activeTab?.httpSignIn?.refused === true}
                         username={httpSignInUsername().key === key ? httpSignInUsername().value : ""}
                         onUsernameChange={(value) => setHttpSignInUsername({ key, value })}
@@ -296,7 +304,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
               }
             />
           </BrowserPageCover>
-          <Show when={popupFailure() && !dismissedPopupFailures().has(popupFailure()?.id ?? "")}>
+          <Show when={popupFailure() && !dismissedNotices().has(popupFailure()?.id ?? "")}>
             <Alert tone="warning" role="alert" class="browser-full-alert">
               <AlertContent>
                 <AlertTitle>{t("browser.popupBlocked.title")}</AlertTitle>
@@ -309,12 +317,31 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 data-cuelume-tap="close"
                 onClick={() => {
                   const failure = popupFailure();
-                  if (failure) setDismissedPopupFailures((current) => new Set([...current, failure.id]));
+                  if (failure) setDismissedNotices((current) => new Set([...current, failure.id]));
                 }}
               >
                 <CloseIcon />
               </Button>
             </Alert>
+          </Show>
+          <Show when={appLinkId()} keyed>
+            {(id) => (
+              <Alert tone="warning" role="alert" class="browser-full-alert">
+                <AlertContent>
+                  <AlertTitle>{t("browser.appLink.title")}</AlertTitle>
+                  <AlertDescription>{t("browser.appLink.description")}</AlertDescription>
+                </AlertContent>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("common.close")}
+                  data-cuelume-tap="close"
+                  onClick={() => setDismissedNotices((current) => new Set([...current, id]))}
+                >
+                  <CloseIcon />
+                </Button>
+              </Alert>
+            )}
           </Show>
           <Show when={props.teach}>
             {(teach) => (
@@ -361,6 +388,17 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     capturePreview={props.pageShownElsewhere?.capturePreview}
                     onOpen={(tabId) => props.pageShownElsewhere?.onShowHere(tabId)}
                   />
+                </div>
+              )}
+            </Show>
+            <Show when={pageStopped() && props.activeTab}>
+              {(tab) => (
+                <div class="browser-empty-state browser-page-stopped" role="alert">
+                  <strong>{t("browser.pageStopped.title")}</strong>
+                  <span>{t("browser.pageStopped.description")}</span>
+                  <Button size="sm" onClick={() => props.onReload(tab().id)}>
+                    {t("browser.reload")}
+                  </Button>
                 </div>
               )}
             </Show>

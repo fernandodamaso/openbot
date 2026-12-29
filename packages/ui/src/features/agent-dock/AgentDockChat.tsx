@@ -658,6 +658,7 @@ export function AgentDockChat(props: {
                       <div class="agent-dock-card">
                         <QuestionPromptBubble
                           questions={current().questions}
+                          ignoresEarlyClicks
                           onSubmit={(answers) => answerPrompt(current(), answers)}
                           onOpenLink={(url) => props.onOpenLink?.(url)}
                         />

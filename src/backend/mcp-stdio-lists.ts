@@ -137,6 +137,25 @@ export function answerBody(answer: ServerAnswer): LearnedAnswer {
   return isJSONRPCErrorResponse(answer) ? { error: answer.error } : { result: answer.result };
 }
 
+export function nextPageOf(answer: LearnedAnswer): string | undefined {
+  const cursor = "result" in answer ? answer.result.nextCursor : undefined;
+  return typeof cursor === "string" ? cursor : undefined;
+}
+
+export function withNextPage(list: LearnedAnswer, page: LearnedAnswer): LearnedAnswer {
+  if (!("result" in list) || !("result" in page)) return page;
+  const { nextCursor: _read, ...before } = list.result;
+  const added = Object.entries(page.result).map(([name, value]) => {
+    const items = before[name];
+    return [name, Array.isArray(items) && Array.isArray(value) ? [...items, ...value] : value];
+  });
+  return { result: { ...before, ...Object.fromEntries(added) } };
+}
+
+export function announceListChanges(answer: JSONRPCResultResponse): JSONRPCResultResponse {
+  return { ...answer, result: withListChanges(answer.result) };
+}
+
 export function sameAnswer(left: LearnedAnswer, right: LearnedAnswer): boolean {
   return isDeepStrictEqual(left, right);
 }

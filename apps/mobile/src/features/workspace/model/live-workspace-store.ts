@@ -1,6 +1,11 @@
-import type { BrowserTakeoverRequest, TurnRetryOffer } from "@openbot/contracts/ipc";
+import type {
+  AgentRuntimeChannelTurn,
+  AgentRuntimeSilentTurn,
+  BrowserTakeoverRequest,
+  TurnRetryOffer,
+} from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import type { MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
+import type { MobileAppLinks, MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
 import type { MobileAgentActivities } from "./agent-activity";
 import type { MobileContextStates } from "./context-states";
 import type { PendingApproval } from "./pending-approvals";
@@ -17,16 +22,20 @@ interface AgentErrorEntry {
 export interface LiveWorkspaceState {
   activityByServer: Record<string, MobileAgentActivities>;
   workingAgentIdsByServer: Record<string, readonly string[]>;
+  silentTurnsByServer: Record<string, readonly AgentRuntimeSilentTurn[] | undefined>;
+  channelTurnsByServer: Record<string, readonly AgentRuntimeChannelTurn[]>;
   contextByServer: Record<string, MobileContextStates>;
   threadWaitsByServer: Record<string, readonly MobileThreadWait[]>;
   turnLinesByServer: Record<string, TurnStepLines>;
   unreadAgentIds: string[];
   unreadCounts: Record<string, number>;
   firstUnreadMessageIds: Record<string, string | null>;
+  lastReadMessageIds: Record<string, string | null | undefined>;
   browserRequests: Record<string, BrowserTakeoverRequest[]>;
   browserTabs: Record<string, MobileBrowserTabs>;
   browserPermissions: Record<string, readonly BrowserPermissionRequestState[]>;
   browserHttpSignIns: Record<string, MobileHttpSignIns>;
+  browserAppLinks: Record<string, MobileAppLinks>;
   approvalRequests: Record<string, readonly PendingApproval[]>;
   agentErrors: Record<string, Record<string, AgentErrorEntry>>;
   promptSuggestionsByServer: Record<string, MobilePromptSuggestions>;
@@ -141,16 +150,20 @@ export class LiveWorkspaceStore {
   #state: LiveWorkspaceState = {
     activityByServer: {},
     workingAgentIdsByServer: {},
+    silentTurnsByServer: {},
+    channelTurnsByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},
     turnLinesByServer: {},
     unreadAgentIds: [],
     unreadCounts: {},
     firstUnreadMessageIds: {},
+    lastReadMessageIds: {},
     browserRequests: {},
     browserTabs: {},
     browserPermissions: {},
     browserHttpSignIns: {},
+    browserAppLinks: {},
     approvalRequests: {},
     agentErrors: {},
     promptSuggestionsByServer: {},

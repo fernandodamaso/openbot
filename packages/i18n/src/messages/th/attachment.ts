@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "เปิดไฟล์",
   "attachment.preview": "แสดงตัวอย่าง {name}",
-  "attachment.notFound": "ไม่พบไฟล์",
   "attachment.download": "ดาวน์โหลด {name}",
   "attachment.downloadProgress": "{received} จาก {total}",
   "attachment.stopDownload": "หยุดดาวน์โหลด {name}, {percent}%",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "ลองดาวน์โหลด {name} อีกครั้ง",
   "attachment.open": "เปิด {name}",
   "attachment.loadMedia": "เล่น {name}",
+  "attachment.showPicture": "แสดง {name}",
   "attachment.previewUnavailable": "ไม่สามารถแสดงตัวอย่างได้",
   "attachment.error.preview": "ไม่สามารถแสดงตัวอย่าง {name} ได้ ลองอีกครั้ง",
   "attachment.error.download": "ไม่สามารถดาวน์โหลดไฟล์แนบได้ ลองอีกครั้ง",

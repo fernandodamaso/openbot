@@ -1,7 +1,7 @@
 import type { AgentMessage } from "@openbot/ui/data";
 import { preferredMessageScrollBehavior } from "@openbot/ui/features/conversation/MessageNavigation";
 import type { VirtualItem } from "@tanstack/virtual-core";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, flush } from "solid-js";
 import type { ConversationProps } from "../conversation-types";
 
 const ROW_WAIT_FRAMES = 30;
@@ -15,6 +15,7 @@ export interface ReplyJumpStoreDeps {
   scrollElement: () => HTMLDivElement | undefined;
   timelineIndexById: () => ReadonlyMap<VirtualItem["key"], number>;
   scrollToIndex: (index: number) => void;
+  openFoldedReport: (messageId: string) => void;
   setStickToLatest: (value: boolean) => void;
 }
 
@@ -101,6 +102,11 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     });
   }
 
+  function openFoldedReport(id: string): void {
+    deps.openFoldedReport(id);
+    flush();
+  }
+
   const isOpen = (agentId: string | undefined) => deps.props.agent?.id === agentId;
 
   async function reveal(
@@ -109,6 +115,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     agentId: string | undefined,
   ): Promise<HTMLElement | undefined> {
     deps.setStickToLatest(false);
+    openFoldedReport(id);
     let row = await findRow(id);
     if (!isOpen(agentId)) return undefined;
     if (!row && deps.props.onOpenSearchMessage) {
@@ -116,6 +123,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
       try {
         await deps.props.onOpenSearchMessage(id);
         await nextFrame();
+        openFoldedReport(id);
         row = await findRow(id);
       } finally {
         setLoadingReplyId(null);

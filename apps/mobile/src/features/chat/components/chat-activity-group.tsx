@@ -6,6 +6,7 @@ import {
   activityExchanges,
   activityRuns,
 } from "@/features/chat/model/chat-messages";
+import { DisclosureItem } from "@/shared/components/disclosure";
 import { useText } from "@/shared/lib/text";
 import { CircleX, Layers } from "@/shared/ui/icons";
 import { ACTIVITY_ICON_SIZE, ChatActivityLine, ExpandChevron, useActivityColors } from "./chat-activity-line";
@@ -16,7 +17,7 @@ import {
   exchangeParticipants,
   type MarkerContext,
 } from "./chat-exchange-marker";
-import { ChatFoldItem, ChatFoldPanel, useChatFold } from "./chat-fold";
+import { ChatFoldPanel, useChatFold } from "./chat-fold";
 import { RoutineGroupsContext, RoutineMarkerRow, RoutineRunGroupRow } from "./chat-routine-marker";
 
 export function ChatActivityGroup({ group, agents, agentsById }: MarkerContext & { group: ActivityGroup }) {
@@ -66,9 +67,9 @@ export function ChatActivityGroup({ group, agents, agentsById }: MarkerContext &
       />
       <ChatFoldPanel open={open} className="ps-5">
         {group.items.map((item, index) => (
-          <ChatFoldItem key={item.id} index={index}>
+          <DisclosureItem key={item.id} index={index}>
             <ActivityItemRow item={item} agents={agents} agentsById={agentsById} />
-          </ChatFoldItem>
+          </DisclosureItem>
         ))}
       </ChatFoldPanel>
     </View>

@@ -431,6 +431,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot, GitHub'da {repository} deposunu göremiyor.",
   "workflow.github.alert.readOnly": "OpenBot, {repository} deposundaki sorunları ve çekme isteklerini değiştiremez.",
   "workflow.github.alert.eventsOff": "GitHub henüz {repository} deposundan olay göndermiyor.",
+  "workflow.github.alert.hostRemoved": "Bu OpenBot hesabınızdan kaldırıldı, bu yüzden GitHub olaylarını almıyor.",
+  "workflow.github.alert.reconnecting": "{repository} deposundan olay gelmiyor. OpenBot yeniden bağlanmayı deniyor.",
   "workflow.github.alert.notReceiving":
     "OpenBot şu anda {repository} deposundan olay almıyor. Yeniden bağlanana kadar yeni olaylar çalıştırma başlatmaz.",
   "workflow.github.alert.noEvent": "Tetikleyici bir GitHub olayı değil. Bir depo seçin ve numarayı girdiden alın.",
@@ -544,6 +546,8 @@ export const messages = {
   "workflow.canvas.label": "İş akışı tuvali: {name}",
   "workflow.canvas.untitled": "Adsız iş akışı",
   "workflow.canvas.opening": "İş akışı açılıyor…",
+  "workflow.canvas.failed.title": "Bu iş akışı açılamadı",
+  "workflow.canvas.failed.open": "{name} öğesini aç",
   "workflow.canvas.updating": "Güncelleniyor…",
   "workflow.canvas.copyOf": "{name} kopyası",
   "workflow.canvas.step": "Adım",

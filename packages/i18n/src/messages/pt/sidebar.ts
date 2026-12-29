@@ -141,6 +141,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Precisam de você",
   "sidebar.waiting.label": { one: "Precisa de você, {count} conversa", other: "Precisam de você, {count} conversas" },
+  "sidebar.openRequests.title": "Pedidos em aberto",
+  "sidebar.openRequests.label": {
+    one: "Precisa de você, {count} pedido em aberto",
+    other: "Precisa de você, {count} pedidos em aberto",
+  },
   "sidebar.unread.title": "Não lidas",
   "sidebar.unread.label": { one: "Não lidas, {count} conversa", other: "Não lidas, {count} conversas" },
   "sidebar.unread.actions": "Ações de Não lidas",

@@ -8,6 +8,7 @@ import {
   ROUTINE_RUN_PLACES,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
+  type RoutineResultDestination,
   type RoutineRunPlace,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
@@ -92,6 +93,34 @@ export function routineSavedByTool<Saved extends { trigger: { schedule: RoutineS
     ...(args.limitPolicy === "skip" ? { limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE } : {}),
     ...(args.endsAt ? { endsAtNote: ONE_TIME_END_TIME_NOTE } : {}),
   };
+}
+
+const ANSWERS_STAY_NOTE =
+  "answersSentTo null: the answers of the routine stay in OpenBot. OpenBot does not send them to WhatsApp or another chat app, also when the request came from there. Do not say that they arrive there. When you create the routine, or the user expects its answers in a chat app, tell the user where they stay, and that the user can select a chat in the Send answers to field of the routine settings in OpenBot; use the name of the field in the user's language. You cannot set it. Only when the instruction itself posts with openbot.messaging_post, the post arrives without that field: then do not tell the user to select a chat, or each result arrives two times.";
+
+const ANSWERS_PLACE_OFF_NOTE =
+  "answersSentTo with (off): the connection of that chat is off or no longer works, so the answers do not arrive there. They stay in OpenBot until the user turns the connection on, connects it again, or selects another chat in Send answers to. Tell the user.";
+
+export type RoutineAnswerPlace =
+  | (Pick<RoutineResultDestination, "connectionName" | "placeName"> & { app: string; off: boolean })
+  | "openbot";
+
+interface RoutineAnswers {
+  answersSentTo?: string | null;
+}
+
+export function routineAnswersSentTo(place: RoutineAnswerPlace | null): RoutineAnswers {
+  if (!place) return {};
+  if (place === "openbot") return { answersSentTo: null };
+  return { answersSentTo: `${place.app}: ${place.connectionName} · ${place.placeName}${place.off ? " (off)" : ""}` };
+}
+
+export function routineAnswersNote(places: readonly (RoutineAnswerPlace | null)[]): { answersSentToNote?: string } {
+  const notes = [
+    ...(places.includes("openbot") ? [ANSWERS_STAY_NOTE] : []),
+    ...(places.some((place) => place !== null && place !== "openbot" && place.off) ? [ANSWERS_PLACE_OFF_NOTE] : []),
+  ];
+  return notes.length > 0 ? { answersSentToNote: notes.join(" ") } : {};
 }
 
 export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPlace } {

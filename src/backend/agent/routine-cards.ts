@@ -22,10 +22,11 @@ import type { AgentStore } from "../agent-store";
 import { AgentThreadStore, agentThreadCreationKey, HIDDEN_ROUTINE_THREAD } from "../agent-threads/agent-thread-store";
 import { readCommandResults } from "../database/database-core";
 import type { MailboxStore } from "../mailbox-store";
-import type {
-  ConversationRuntime,
-  ConversationTransaction,
-  ConversationTransactionResult,
+import {
+  type ConversationRuntime,
+  type ConversationTransaction,
+  type ConversationTransactionResult,
+  withDatabaseTransaction,
 } from "./conversation-runtime";
 import { isNoUpdateAnswer } from "./routine-quiet-runs";
 
@@ -33,6 +34,11 @@ export interface RoutineCardRoute {
   sideThreadId: string | null;
   taskId: string;
   returnAnswer: boolean;
+}
+
+export interface RoutineReportThreads {
+  reportThreadHasRoom(agentId: string, taskId: string): boolean;
+  openReportThread(agentId: string, taskId: string): boolean;
 }
 
 export interface RoutineProviderFailure {
@@ -46,6 +52,10 @@ function threadOpenKey(threadId: string, readerId: string): string {
 
 function cardKey(runId: string): string {
   return `routine:card:${runId}`;
+}
+
+function movedCardKey(runId: string): string {
+  return `routine:card-moved:${runId}`;
 }
 
 function waitThreadKey(runId: string): string {
@@ -88,30 +98,47 @@ function cardRoute(stored: unknown): RoutineCardRoute | null {
   };
 }
 
+function currentRoute(stored: unknown, moved: unknown): RoutineCardRoute | null {
+  const route = cardRoute(stored);
+  return route && moved === true ? { ...route, sideThreadId: null } : route;
+}
+
 export class RoutineCards {
   readonly #store: AgentStore;
   readonly #threads: AgentThreadStore;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
   readonly #routines: AgentRoutineStore;
+  readonly #reportThreads: RoutineReportThreads;
 
   constructor(
     store: AgentStore,
     mailbox: MailboxStore,
     conversation: ConversationRuntime,
     routines: AgentRoutineStore,
+    reportThreads: RoutineReportThreads,
   ) {
     this.#store = store;
     this.#threads = new AgentThreadStore(store.database);
     this.#mailbox = mailbox;
     this.#conversation = conversation;
     this.#routines = routines;
+    this.#reportThreads = reportThreads;
+  }
+
+  #sourceTask(agentId: string, threadId: unknown) {
+    if (!isString(threadId)) return null;
+    const task = this.#threads.taskForThread(threadId);
+    return task?.agentId === agentId && !task.workflowId && !task.routineId ? task : null;
   }
 
   #source(agentId: string, threadId: unknown): string | null {
-    if (!isString(threadId)) return null;
-    const task = this.#threads.taskForThread(threadId);
-    return task?.agentId === agentId && !task.workflowId && !task.routineId ? task.threadId : null;
+    return this.#sourceTask(agentId, threadId)?.threadId ?? null;
+  }
+
+  #openSource(agentId: string, threadId: string | null): string | null {
+    const task = this.#sourceTask(agentId, threadId);
+    return task && this.#reportThreads.openReportThread(agentId, task.taskId) ? task.threadId : null;
   }
 
   threadsToRecover() {
@@ -136,13 +163,13 @@ export class RoutineCards {
     if (!routines.length) return tasks;
     const open = routines.find((task) => task.state !== "closed");
     const runs = open ? this.#routines.openRuns(open.agentId) : [];
-    const keys = runs.map((run) => cardKey(run.id));
+    const keys = runs.flatMap((run) => [cardKey(run.id), movedCardKey(run.id)]);
     for (const { threadId } of routines) keys.push(agentThreadCreationKey(threadId), threadOpenKey(threadId, readerId));
     const results = readCommandResults(this.#store.database.connection, keys);
     const active = new Map<string, ActiveRoutineCard[]>();
     for (const run of runs) {
       if (run.status !== "running" && run.status !== "queued" && run.status !== "needs-attention") continue;
-      const route = cardRoute(results.get(cardKey(run.id)));
+      const route = currentRoute(results.get(cardKey(run.id)), results.get(movedCardKey(run.id)));
       if (!route) continue;
       const cards = active.get(route.taskId) ?? [];
       cards.push({
@@ -266,7 +293,43 @@ export class RoutineCards {
   }
 
   route(run: RoutineRun): RoutineCardRoute | null {
-    return cardRoute(this.#store.database.commandResult(cardKey(run.id)));
+    const { database } = this.#store;
+    return currentRoute(database.commandResult(cardKey(run.id)), database.commandResult(movedCardKey(run.id)));
+  }
+
+  contextThread(run: RoutineRun): string | null | undefined {
+    const route = cardRoute(this.#store.database.commandResult(cardKey(run.id)));
+    return route?.sideThreadId ? this.#source(run.agentId, route.sideThreadId) : undefined;
+  }
+
+  reportThread(agentId: string, route: RoutineCardRoute): string | null {
+    const task = this.#sourceTask(agentId, route.sideThreadId);
+    return task && this.#reportThreads.reportThreadHasRoom(agentId, task.taskId) ? task.threadId : null;
+  }
+
+  openRoute({ id }: RoutineRun): RoutineCardRoute | null {
+    const run = this.#routines.run(id);
+    const route = run && this.route(run);
+    if (!run || !route?.sideThreadId || run.status === "cancelled") return route;
+    if (this.#openSource(run.agentId, route.sideThreadId)) return route;
+    const source = this.#source(run.agentId, route.sideThreadId);
+    return withDatabaseTransaction(this.#store.database, () => {
+      this.#store.database.dispatch(
+        movedCardKey(run.id),
+        [
+          {
+            aggregateType: "routine-run",
+            aggregateId: run.routineId,
+            eventType: "routine.card-moved",
+            payload: { runId: run.id },
+          },
+        ],
+        () => true,
+      );
+      if (source && run.status !== "succeeded") this.#record(run, source, run.status, run.error, undefined, "removed");
+      this.#record(run, null, run.status, run.error);
+      return { ...route, sideThreadId: null };
+    });
   }
 
   #quiet(run: RoutineRun): boolean {
@@ -289,9 +352,6 @@ export class RoutineCards {
     failure?: RoutineProviderFailure,
   ): RoutineRun {
     if (this.hasSource(run.agentId, route)) return this.#record(run, route.sideThreadId, status, error, failure);
-    const worker = failure?.notice && this.#threads.task(route.taskId);
-    if (worker?.agentId === run.agentId && worker.routineId === run.routineId)
-      return this.#record(run, worker.threadId, status, error, failure, "notice-only");
     return this.#routines.updateRunStatus(run.id, status, error, failure?.count);
   }
 
@@ -302,6 +362,7 @@ export class RoutineCards {
     requestedThreadId?: string | null,
   ): RoutineRun {
     const destination = this.#destination(run, requestedThreadId);
+    if (status === "failed") return this.#record(run, this.#openSource(run.agentId, destination), status, error);
     if (destination && !this.#source(run.agentId, destination))
       return this.#routines.updateRunStatus(run.id, status, error);
     return this.#record(run, destination, status, error);
@@ -313,17 +374,17 @@ export class RoutineCards {
     status: RoutineRun["status"],
     error: string | null,
     failure?: RoutineProviderFailure,
-    mode: "card" | "notice-only" | "wait-thread" = "card",
+    mode: "card" | "removed" | "wait-thread" = "card",
   ): RoutineRun {
     const id = mode === "wait-thread" ? waitThreadMessageId(run.id) : routineCardMessageId(run.id);
     const promptShowsQueue = mode === "wait-thread" && status === "queued";
-    const hide = promptShowsQueue || (status === "succeeded" && this.#quiet(run));
+    const hide = mode === "removed" || promptShowsQueue || (status === "succeeded" && this.#quiet(run));
     const record = ({ threadId, snapshot }: ConversationTransaction) => {
       const updated =
         run.status === status && run.error === error
           ? run
           : this.#routines.updateRunStatus(run.id, status, error, failure?.count);
-      const changedMessages = hide || mode === "notice-only" ? [] : [cardMessage(run, status, id)];
+      const changedMessages = hide ? [] : [cardMessage(run, status, id)];
       if (failure?.notice) changedMessages.push(failure.notice);
       snapshot.messages = snapshot.messages.filter((entry) => entry.id !== id && entry.id !== failure?.notice?.id);
       snapshot.messages.push(...changedMessages);
@@ -434,12 +495,7 @@ export class RoutineCards {
         }
       }
       const current = this.#routines.run(run.id);
-      if (
-        !current ||
-        current.status === "cancelled" ||
-        !this.hasSource(agentId, route) ||
-        this.route(current)?.sideThreadId !== route.sideThreadId
-      ) {
+      if (!current || current.status === "cancelled" || this.openRoute(current)?.sideThreadId !== route.sideThreadId) {
         yield* discard();
         return null;
       }

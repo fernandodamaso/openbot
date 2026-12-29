@@ -1,3 +1,125 @@
+diff --git a/android/src/main/java/expo/modules/image/CustomDownsampleStrategy.kt b/android/src/main/java/expo/modules/image/CustomDownsampleStrategy.kt
+index 0332b1c5c6b19376bddcb38d336fc459d5cb1e8a..d9d1d1951217a82d119d75a540442a6935920f55 100644
+--- a/android/src/main/java/expo/modules/image/CustomDownsampleStrategy.kt
++++ b/android/src/main/java/expo/modules/image/CustomDownsampleStrategy.kt
+@@ -48,6 +48,7 @@ class PlaceholderDownsampleStrategy(
+   private val target: ImageViewWrapperTarget
+ ) : CustomDownsampleStrategy() {
+   private var wasTriggered = false
++  private val safeStrategy = SafeDownsampleStrategy(DecodeFormat.ARGB_8888)
+ 
+   override fun getScaleFactor(sourceWidth: Int, sourceHeight: Int, requestedWidth: Int, requestedHeight: Int): Float {
+     if (!wasTriggered) {
+@@ -55,11 +56,15 @@ class PlaceholderDownsampleStrategy(
+       target.placeholderHeight = sourceHeight
+       wasTriggered = true
+     }
+-    return 1f
++    return safeStrategy.getScaleFactor(sourceWidth, sourceHeight, requestedWidth, requestedHeight)
+   }
+ 
+   override fun getSampleSizeRounding(sourceWidth: Int, sourceHeight: Int, requestedWidth: Int, requestedHeight: Int): SampleSizeRounding {
+-    return SampleSizeRounding.QUALITY
++    return if (safeStrategy.getScaleFactor(sourceWidth, sourceHeight, requestedWidth, requestedHeight) < 1f) {
++      SampleSizeRounding.MEMORY
++    } else {
++      SampleSizeRounding.QUALITY
++    }
+   }
+ }
+ 
+@@ -158,6 +163,29 @@ class ContentFitDownsampleStrategy(
+   }
+ }
+ 
++internal val maxBitmapSize by lazy {
++  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
++    return@lazy 100 * 1024 * 1024
++  }
++
++  return@lazy try {
++    val defaultSize = 100 * 1024 * 1024 // 100 MB - from `RecordingCanvas` src
++
++    // We're trying to get the value of `ro.hwui.max_texture_allocation_size` property
++    // which is used by `RecordingCanvas` to determine the maximum bitmap size.
++    @Suppress("PrivateApi")
++    val getIntMethod = Class
++      .forName("android.os.SystemProperties")
++      .getMethod("getInt", String::class.java, Int::class.java)
++    getIntMethod.isAccessible = true
++    (getIntMethod.invoke(null, "ro.hwui.max_texture_allocation_size", defaultSize) as Int)
++      .coerceAtLeast(defaultSize)
++  } catch (e: Throwable) {
++    // If something goes wrong we just return -1 and don't downsample the image.
++    -1
++  }
++}
++
+ /**
+  * Android has hardware bitmap size limit that can be drown on the canvas.
+  * To prevents crashes, we need to downsample the image to fit into the maximum bitmap size.
+@@ -208,29 +236,6 @@ class SafeDownsampleStrategy(
+     return SampleSizeRounding.MEMORY
+   }
+ 
+-  private val maxBitmapSize by lazy {
+-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+-      return@lazy -1
+-    }
+-
+-    return@lazy try {
+-      val defaultSize = 100 * 1024 * 1024 // 100 MB - from `RecordingCanvas` src
+-
+-      // We're trying to get the value of `ro.hwui.max_texture_allocation_size` property
+-      // which is used by `RecordingCanvas` to determine the maximum bitmap size.
+-      @Suppress("PrivateApi")
+-      val getIntMethod = Class
+-        .forName("android.os.SystemProperties")
+-        .getMethod("getInt", String::class.java, Int::class.java)
+-      getIntMethod.isAccessible = true
+-      (getIntMethod.invoke(null, "ro.hwui.max_texture_allocation_size", defaultSize) as Int)
+-        .coerceAtLeast(defaultSize)
+-    } catch (e: Throwable) {
+-      // If something goes wrong we just return -1 and don't downsample the image.
+-      -1
+-    }
+-  }
+-
+   override fun equals(other: Any?): Boolean {
+     if (this === other) {
+       return true
+diff --git a/android/src/main/java/expo/modules/image/ExpoImageView.kt b/android/src/main/java/expo/modules/image/ExpoImageView.kt
+index 423e3b72923a3c0e1b3efb9145a757942a312378..350d9690da285cf11f88f1fcfa7fe001fb757bf2 100644
+--- a/android/src/main/java/expo/modules/image/ExpoImageView.kt
++++ b/android/src/main/java/expo/modules/image/ExpoImageView.kt
+@@ -187,6 +187,11 @@ class ExpoImageView(
+         }
+       }
+     }
++    val bitmapSize = (drawable as? BitmapDrawable)?.bitmap?.byteCount ?: 0
++    if (maxBitmapSize in 1..<bitmapSize) {
++      Log.e("ExpoImage", "The bitmap is too large to draw: $bitmapSize bytes")
++      return
++    }
+     super.draw(canvas)
+   }
+ }
+diff --git a/android/src/main/java/expo/modules/image/ExpoImageViewWrapper.kt b/android/src/main/java/expo/modules/image/ExpoImageViewWrapper.kt
+index e0689c97e05316b83fdf2f1b1b190dd07f899daa..34896fcd0f780904471b5366b61a591edfd80a54 100644
+--- a/android/src/main/java/expo/modules/image/ExpoImageViewWrapper.kt
++++ b/android/src/main/java/expo/modules/image/ExpoImageViewWrapper.kt
+@@ -534,9 +534,8 @@ class ExpoImageViewWrapper(context: Context, appContext: AppContext) : ExpoView(
+   }
+ 
+   private fun createDownsampleStrategy(target: ImageViewWrapperTarget): DownsampleStrategy {
+-    return if (!allowDownscaling) {
+-      DownsampleStrategy.NONE
+-    } else if (
++    return if (
++      allowDownscaling &&
+       contentFit != ContentFit.Fill &&
+       contentFit != ContentFit.None
+     ) {
 diff --git a/android/src/main/java/expo/modules/image/svg/SVGDrawableTranscoder.kt b/android/src/main/java/expo/modules/image/svg/SVGDrawableTranscoder.kt
 index 40c7fcecaca3c8d68b2fc9e48be913404680ed7d..f3f8d95683c3771b454ad355d03d929755e87177 100644
 --- a/android/src/main/java/expo/modules/image/svg/SVGDrawableTranscoder.kt

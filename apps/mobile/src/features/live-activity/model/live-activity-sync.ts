@@ -33,6 +33,7 @@ export class LiveActivitySync<Props> {
   #activity: LiveActivityInstance<Props> | null = null;
   #stopWatch: (() => void) | null = null;
   #shown: string | null;
+  #disposed = false;
   #queue: Promise<void> = Promise.resolve();
 
   constructor(starter: LiveActivityStarter<Props>, events: LiveActivitySyncEvents<Props>) {
@@ -71,6 +72,12 @@ export class LiveActivitySync<Props> {
     }
     this.#setActivity(null);
     this.#queue = this.#queue.then(() => activity.end()).catch(() => undefined);
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    this.#stopWatch?.();
+    this.#stopWatch = null;
   }
 
   async #apply(props: Props | null, staleDate: Date | undefined): Promise<void> {
@@ -116,6 +123,7 @@ export class LiveActivitySync<Props> {
       this.#events.shown(null, null);
       return;
     }
+    if (this.#disposed) return;
     this.#stopWatch = activity.watchPushToken((token) => this.#events.pushToken(token, activity.startedAt));
   }
 }

@@ -1,7 +1,13 @@
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { Effect } from "effect";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
-import type { HostTruthMembershipAnswer } from "../src/server/host-truth-object";
+import type {
+  HostTruthHost,
+  HostTruthMembership,
+  HostTruthMembershipAnswer,
+  HostTruthSnapshot,
+} from "../src/server/host-truth-object";
+import { type ListedMemberRow, membershipTruth } from "../src/server/membership-truth";
 import { RemoteControlPlane, type RemoteFailure } from "../src/server/remote-control-plane";
 import { flushTruthCounts } from "../src/server/truth-counters";
 import type { AuthUser } from "../src/server/types";
@@ -13,12 +19,27 @@ export interface ProbeObjectState {
   membershipReads: number;
 }
 
+const OLD_MEMBERSHIP_TABLE = `CREATE TABLE truth_membership (membership_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+  role TEXT NOT NULL, status TEXT NOT NULL, bookmark TEXT NOT NULL) WITHOUT ROWID`;
+
 export class MembershipHostState extends MeasuredHostState {
   #membershipReads = 0;
 
   override readTruthMembership(userId: string): HostTruthMembershipAnswer {
     this.#membershipReads += 1;
     return super.readTruthMembership(userId);
+  }
+
+  override readTruthMemberRows(userId: string): HostTruthMembershipAnswer {
+    this.#membershipReads += 1;
+    return super.readTruthMemberRows(userId);
+  }
+
+  probeSync(snapshot: HostTruthSnapshot, oldTable: boolean): number {
+    if (oldTable) this.ctx.storage.sql.exec(OLD_MEMBERSHIP_TABLE);
+    const before = this.rowsWritten();
+    this.syncTruth(snapshot);
+    return this.rowsWritten() - before;
   }
 
   probeState(): ProbeObjectState {
@@ -29,8 +50,18 @@ export class MembershipHostState extends MeasuredHostState {
   }
 }
 
+export class OldMembershipHostState extends MembershipHostState {
+  override readTruthMemberRows(): never {
+    throw new TypeError("The RPC receiver does not implement the method.");
+  }
+}
+
 export class DownMembershipHostState extends MembershipHostState {
   override readTruthMembership(): never {
+    throw new Error("host state unavailable");
+  }
+
+  override readTruthMemberRows(): never {
     throw new Error("host state unavailable");
   }
 
@@ -47,6 +78,7 @@ interface ProbeEnv {
   DB: D1Database;
   HOST_STATE: DurableObjectNamespace<MembershipHostState>;
   DOWN_HOST_STATE: DurableObjectNamespace<DownMembershipHostState>;
+  OLD_HOST_STATE: DurableObjectNamespace<OldMembershipHostState>;
   REMOTE_TICKET_PRIVATE_JWK: string;
   REMOTE_TICKET_PUBLIC_JWKS: string;
   REMOTE_TICKET_KEY_ID: string;
@@ -54,7 +86,8 @@ interface ProbeEnv {
 
 export interface ProbeOptions {
   mode: "off" | "compare" | "read";
-  object: "object" | "down";
+  object: "object" | "down" | "old";
+  cuts?: "member-rows" | "member-rows-compare";
   clockOffsetMs?: number;
 }
 
@@ -72,6 +105,9 @@ type ProbeOperation =
   | { op: "revoke-d1"; membershipId: string; revokedAt: number }
   | { op: "add-d1"; hostId: string; userId: string; updatedAt: number }
   | { op: "object"; hostId: string }
+  | { op: "sync"; hostId: string; dates: boolean; oldTable?: boolean }
+  | { op: "listed"; hostId: string; members: number }
+  | { op: "compare-rows"; hostId: string; userId: string; primary: "rows" | "failed" }
   | { op: "flush-counts" };
 
 function user(id: string): AuthUser {
@@ -84,13 +120,48 @@ async function done<A>(operation: Effect.Effect<A, RemoteFailure | object>) {
 }
 
 function namespace(env: ProbeEnv, options: ProbeOptions): DurableObjectNamespace<MembershipHostState> {
+  if (options.object === "old") return env.OLD_HOST_STATE;
   return options.object === "down" ? env.DOWN_HOST_STATE : env.HOST_STATE;
 }
 
-async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeEnv, now: number) {
+async function snapshotOf(env: ProbeEnv, hostId: string, dates: boolean): Promise<HostTruthSnapshot> {
+  const session = env.DB.withSession("first-primary");
+  const host = await session
+    .prepare(
+      "SELECT owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home FROM remote_hosts WHERE host_id = ?",
+    )
+    .bind(hostId)
+    .first<HostTruthHost>();
+  const { results } = await session
+    .prepare(
+      `SELECT membership_id, user_id, role, status${dates ? ", created_at" : ""} FROM remote_memberships WHERE host_id = ?`,
+    )
+    .bind(hostId)
+    .all<HostTruthMembership>();
+  return { bookmark: session.getBookmark() ?? "", host, memberships: results, sessions: [] };
+}
+
+const manyMembers = (hostId: string, count: number): HostTruthMembership[] =>
+  Array.from({ length: count }, (_, index) => ({
+    membership_id: `${hostId}:${index}`,
+    user_id: `user-${index}`,
+    role: index === 0 ? "owner" : "member",
+    status: "active",
+    created_at: index + 1,
+  }));
+
+async function run(
+  plane: RemoteControlPlane,
+  request: ProbeRequest,
+  env: ProbeEnv,
+  now: number,
+  schedule: (effect: Effect.Effect<void, RemoteFailure>) => void,
+) {
   switch (request.op) {
-    case "list-members":
-      return done(plane.listMembers(request.userId, request.hostId));
+    case "list-members": {
+      const result = await controlPlaneOutcome(plane.listMembers(request.userId, request.hostId));
+      return result.ok ? { ok: true, members: result.value } : result;
+    }
     case "list-invites":
       return done(plane.listInvites(request.userId, request.hostId));
     case "assert-owner":
@@ -138,6 +209,37 @@ async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeE
         ok: true,
         object: await env.HOST_STATE.get(env.HOST_STATE.idFromName(request.hostId)).probeState(),
       };
+    case "sync": {
+      const snapshot = await snapshotOf(env, request.hostId, request.dates);
+      const stub = env.HOST_STATE.get(env.HOST_STATE.idFromName(request.hostId));
+      return { ok: true, rowsWritten: await stub.probeSync(snapshot, request.oldTable ?? false) };
+    }
+    case "listed": {
+      const snapshot = await snapshotOf(env, "h-read", true);
+      const stub = env.HOST_STATE.get(env.HOST_STATE.idFromName(request.hostId));
+      const memberships = manyMembers(request.hostId, request.members);
+      const rowsWritten = await stub.probeSync({ ...snapshot, memberships }, false);
+      const answer = await stub.readTruthMemberRows("user-0");
+      return { ok: true, rowsWritten, listed: answer.state === "valid" ? (answer.members?.length ?? null) : null };
+    }
+    case "compare-rows": {
+      const truth = membershipTruth(
+        { DB: env.DB, HOST_STATE: env.HOST_STATE, MEMBERSHIP_TRUTH_MODE: "read" },
+        { schedule, repair: () => Effect.void },
+      );
+      const { results } = await env.DB.prepare(
+        "SELECT membership_id, user_id, role, status, created_at, updated_at FROM remote_memberships WHERE host_id = ?",
+      )
+        .bind(request.hostId)
+        .all<ListedMemberRow>();
+      truth?.compareRows(
+        request.hostId,
+        request.userId,
+        { copied: results, listed: [], primary: Effect.succeed(request.primary === "rows" ? results : null) },
+        now,
+      );
+      return { ok: truth !== null };
+    }
     case "flush-counts": {
       await Effect.runPromise(flushTruthCounts({}, env.DB, now));
       const rows = await env.DB.prepare(
@@ -171,6 +273,7 @@ export default {
         TICKET_TRUTH_MODE: "off",
         SESSION_TRUTH_MODE: "off",
         MEMBERSHIP_TRUTH_MODE: body.options.mode,
+        TRUTH_ADD_BACK_CUTS: body.options.cuts ?? "off",
       },
       {
         now,
@@ -182,7 +285,9 @@ export default {
         hostCredentials: new HostCredentialCache(),
       },
     );
-    const result = await run(plane, body.request, env, now());
+    const result = await run(plane, body.request, env, now(), (effect) => {
+      scheduled.push(effect);
+    });
     const foreground = calls.splice(0);
     const copiedFor = body.request.copiedFor;
     const copied = copiedFor
@@ -191,6 +296,6 @@ export default {
     for (let effect = scheduled.shift(); effect; effect = scheduled.shift()) {
       await Effect.runPromise(Effect.exit(effect));
     }
-    return Response.json({ ...result, copied, d1: foreground });
+    return Response.json({ ...result, copied, d1: foreground, background: calls });
   },
 };

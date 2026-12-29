@@ -13,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "정보",
   "mobile.app.route.support": "지원",
   "mobile.app.route.supportLog": "지원 로그",
-  "mobile.app.route.hiddenChats": "숨긴 채팅",
   "mobile.app.route.share": "공유",
   "mobile.app.route.deletedChannels": "삭제된 채널",
   "mobile.app.route.cropPhoto": "이동 및 확대/축소",
@@ -93,4 +92,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "고마워요. 모든 메시지를 읽고 있어요.",
   "mobile.app.rate.openFailed": "페이지를 열 수 없습니다.",
   "mobile.app.notification.unreadable": "새 알림이 있어요. OpenBot을 열어 확인하세요.",
+  "mobile.app.screenError.title": "이 화면을 열 수 없습니다",
 } as const satisfies PartialTranslation<typeof source>;

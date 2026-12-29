@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "مضغوط",
   "settings.chatLineSpacing.regular": "عادي",
   "settings.chatLineSpacing.relaxed": "مريح",
+  "settings.chatWidth.title": "عرض الدردشة",
+  "settings.chatWidth.description": "المساحة التي تشغلها الرسائل في نافذة عريضة.",
+  "settings.chatWidth.narrow": "ضيق",
+  "settings.chatWidth.default": "الافتراضي",
+  "settings.chatWidth.full": "كامل",
   "settings.motion.title": "الحركة",
   "settings.backgroundBlur.title": "تمويه الخلفية",
   "settings.backgroundBlur.description": "تمويه خلف القوائم ومربعات الحوار. يبدأ متوقفًا على جهاز بلا GPU.",
@@ -125,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "إبقاء هذا الحاسوب في وضع التشغيل",
   "settings.keepAwake.description":
     "تعمل المهام الدورية في موعدها ما دام الحاسوب متصلًا بالكهرباء. يمكن أن تنطفئ الشاشة مع ذلك.",
+  "settings.keepAwakeOffer.title": "هل تريد إبقاء هذا الحاسوب في وضع التشغيل أثناء توصيله بالكهرباء؟",
+  "settings.keepAwakeOffer.body":
+    "لا يمكن لهاتفك وللأعضاء الوصول إلى وكلائك إلا عندما يكون هذا الحاسوب في وضع التشغيل. ما زال بإمكان الشاشة أن تنطفئ. وعند استخدام البطارية أو إغلاق الغطاء، قد يدخل الحاسوب في وضع السكون.",
+  "settings.keepAwakeOffer.accept": "إبقاؤه مشغّلًا",
+  "settings.keepAwakeOffer.decline": "لا، شكرًا",
+  "settings.keepAwakeOffer.accepted":
+    "يبقى هذا الحاسوب في وضع التشغيل أثناء توصيله بالكهرباء. يمكنك تغيير ذلك في الإعدادات > سلوك التطبيق.",
   "settings.keepAwakeOnBattery.title": "على البطارية أيضًا",
   "settings.keepAwakeOnBattery.description": "إبقاء الحاسوب في وضع التشغيل على البطارية أيضًا. تنفد البطارية أسرع.",
   "settings.restoreWorkspace.title": "استعادة آخر مساحة عمل عند التشغيل",
@@ -453,13 +465,17 @@ export const messages = {
     "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة. على شاشة ذات نتوء، حرّك المؤشر إلى النتوء لرؤيتهما.",
   "settings.notch.displays.title": "العرض على شاشات إضافية",
   "settings.notch.displays.description": "عرض Dynamic Island على الشاشات الخارجية المتصلة.",
+  "settings.notch.position.title": "الموضع",
+  "settings.notch.position.description": "اسحب الجزيرة إلى أي مكان على الشاشة.",
+  "settings.notch.position.reset": "إعادة تعيين",
   "settings.notch.haptics.title": "الاستجابة اللمسية",
   "settings.notch.haptics.description": "استخدام لوحة التتبع Force Touch لتأكيد التفاعلات مع Dynamic Island.",
   "settings.notch.servers.title": "الخوادم",
   "settings.notch.servers.description": "اختر الخوادم التي تعرض عناصر في الجزيرة.",
   "settings.notch.servers.later": "عرض الخوادم التي تضيفها لاحقًا",
   "settings.notch.size.title": "الحجم",
-  "settings.notch.size.description": "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا.",
+  "settings.notch.size.description":
+    "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا. عند أصغر عرض، تبقى داخل النتوء ولا تعرض الحالة إلا عند فتحها.",
   "settings.notch.size.reset": "إعادة التعيين إلى الافتراضي",
   "settings.notch.size.width": "العرض",
   "settings.notch.size.height": "الارتفاع",
@@ -498,6 +514,8 @@ export const messages = {
     "اسحب لتغيير حجم الشريط فوق التطبيقات الأخرى. في النافذة الرئيسية، يتبع الشريط حجم الواجهة.",
   "settings.agentDock.autoHide.title": "إخفاء عند عدم الاستخدام",
   "settings.agentDock.autoHide.description": "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره. مع خيار «الشاشة» الحالي، يختفي الشريط عندما تكون نافذة OpenBot في المقدمة، حتى لو كان هذا الخيار متوقفًا.",
   "settings.agentDock.edgeStrip.title": "إظهار شريط رفيع عند الحافة",
   "settings.agentDock.edgeStrip.description":
     "يبقى شريط رفيع حيث يختفي الشريط. قرّب المؤشر منه لإظهار الشريط. تمر موجة ألوان على الشريط عندما يسألك وكيل عن شيء.",
@@ -847,7 +865,7 @@ export const messages = {
   "settings.updates.actionFailed": "تعذّر تحديث OpenBot.",
   "settings.updates.autoInstall.title": "تثبيت التحديثات تلقائيًا",
   "settings.updates.autoInstall.description":
-    "يعيد OpenBot التشغيل إلى تحديث منزَّل عندما يكون الوكلاء في وضع الخمول. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
+    "يعيد OpenBot التشغيل إلى تحديث منزَّل عندما تكون بعيدًا عن الكمبيوتر ويكون الوكلاء في وضع الخمول. ينتظر ما دام هناك نص غير محفوظ، ولا يطلب كلمة مرور أبدًا. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
   "settings.updates.idleRestart.title": "إعادة تشغيل OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "يعيد OpenBot التشغيل عندما لا يعمل أي وكيل. تستمر المهام الدورية في العمل حتى ذلك الحين.",
@@ -1175,7 +1193,8 @@ export const messages = {
   "settings.voice.languages.description":
     "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
-  "settings.voice.languages.dialogDescription": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
+  "settings.voice.languages.dialogDescription":
+    "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.search": "ابحث عن لغات",
   "settings.voice.languages.chosen": "لغاتك",
   "settings.voice.languages.all": "كل اللغات",
@@ -1309,6 +1328,12 @@ export const messages = {
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
   "settings.transfer.copy.notCopiedNoFiles":
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.historyDescription":
+    "الدردشات والسلاسل الجانبية ورسائل القنوات، مع ملفاتها. لا تُنسخ رسائل القنوات من الوكلاء غير المحددين. قد يستغرق النسخ وقتًا أطول.",
   "settings.transfer.copy.submit": {
     zero: "لا وكلاء للنسخ",
     one: "نسخ وكيل واحد",

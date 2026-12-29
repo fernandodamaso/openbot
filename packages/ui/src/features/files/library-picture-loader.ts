@@ -1,5 +1,5 @@
 import { onCleanup } from "solid-js";
-import type { AttachmentMediaSource } from "../conversation/AttachmentCards";
+import { type AttachmentMediaSource, thumbnailLimitFor } from "../conversation/AttachmentCards";
 import type { StoredFileRow } from "./files-view";
 
 const PICTURES = "[data-file-id], [data-picture-id]";
@@ -27,7 +27,7 @@ export function createLibraryPictureLoader(options: {
       file.previewUrl ||
       file.previewKind !== "image" ||
       file.status !== "available" ||
-      file.size > source.thumbnailLimit ||
+      file.size > thumbnailLimitFor(source, file) ||
       refused.has(file.id) ||
       pending.has(file.id)
     )

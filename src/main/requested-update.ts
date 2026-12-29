@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import type {
+  AutomaticUpdateRefusal,
   HostUpdateEarlyAccess,
   HostUpdateSettingsChange,
   HostUpdateStatus,
@@ -39,10 +40,11 @@ interface RequestedUpdateUpdater {
   getStatus(): UpdateStatus;
   checkForUpdates(): Effect.Effect<UpdateStatus, UpdateOperationFailure>;
   downloadUpdate(): Effect.Effect<UpdateStatus, UpdateOperationFailure>;
-  installUpdate(): Effect.Effect<void, UpdateOperationFailure>;
+  installUpdate(options?: { silent?: boolean }): Effect.Effect<void, UpdateOperationFailure>;
   assertUnattendedInstall(): Effect.Effect<void, UpdateOperationFailure>;
   stageUpdate: UpdateService["stageUpdate"];
   setScheduledRestart(restart: ScheduledUpdateRestart | null): void;
+  setAutomaticRefusal(refusal: AutomaticUpdateRefusal | null): void;
   getAutoDownload(): boolean;
   setAutoDownload(enabled: boolean): Effect.Effect<void>;
   getEarlyAccess(): boolean;
@@ -50,6 +52,20 @@ interface RequestedUpdateUpdater {
   followsStagedRollout(): boolean;
   on(event: "status", listener: (status: UpdateStatus) => void): unknown;
   off(event: "status", listener: (status: UpdateStatus) => void): unknown;
+}
+
+export interface UnattendedInstallRefusal {
+  readonly reason: AutomaticUpdateRefusal;
+  readonly retry: boolean;
+}
+
+export interface UnattendedInstallPolicy {
+  waitingFor(): readonly string[];
+  findRefusal(required: boolean): Effect.Effect<UnattendedInstallRefusal | null>;
+  refusedVersion(): string | null;
+  refuseVersion(version: string): void;
+  recordInstall(version: string): boolean;
+  recordInstallFailure(): void;
 }
 
 export interface RequestedUpdateOptions {
@@ -65,6 +81,9 @@ export interface RequestedUpdateOptions {
   automaticSpreadMs?: number;
   random?: () => number;
   clientInUse?: (() => boolean) | undefined;
+  alwaysAutomatic?: boolean;
+  unattended?: UnattendedInstallPolicy | undefined;
+  refusalRetryMs?: number;
   maximumIdleWait?: RequestedUpdateMaximumIdleWait | undefined;
 }
 
@@ -86,6 +105,8 @@ interface Schedule {
 
 const DEFAULT_POLL_MS = 5_000;
 const DEFAULT_GRACE_MS = 1_000;
+const DEFAULT_REFUSAL_RETRY_MS = 15 * 60 * 1000;
+const RELEASE_CHECK_REASON = "release-check";
 const AUTOMATIC_RESTART_SPREAD_MS = 30 * 60 * 1000;
 
 export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreference] }> {
@@ -102,6 +123,9 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #allowed: boolean;
   #autoInstall: boolean;
   readonly #clientInUse: (() => boolean) | null;
+  readonly #alwaysAutomatic: boolean;
+  readonly #unattended: UnattendedInstallPolicy | null;
+  readonly #refusalRetryMs: number;
   readonly #maximumIdleWait: RequestedUpdateMaximumIdleWait | null;
   #required = false;
   #declinedVersion: string | null = null;
@@ -128,6 +152,10 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#allowed = options.preference.allowRemoteUpdates;
     this.#autoInstall = options.preference.autoInstall;
     this.#clientInUse = options.clientInUse ?? null;
+    this.#alwaysAutomatic = options.alwaysAutomatic ?? false;
+    this.#unattended = options.unattended ?? null;
+    this.#declinedVersion = this.#unattended?.refusedVersion() ?? null;
+    this.#refusalRetryMs = options.refusalRetryMs ?? DEFAULT_REFUSAL_RETRY_MS;
     this.#maximumIdleWait = options.maximumIdleWait ?? null;
     this.#notInstalledVersion = options.notInstalledVersion ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
@@ -198,7 +226,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     change: HostUpdateSettingsChange,
   ) {
     yield* remoteDecode(() => this.#assertAllowed());
-    this.emit("preference", yield* this.setPreference(change));
+    yield* this.setPreference(change);
     return this.snapshot();
   }).bind(this);
 
@@ -211,7 +239,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     earlyAccess: boolean,
   ) {
     yield* remoteDecode(() => this.#assertAllowed());
-    this.emit("preference", yield* this.setPreference({ earlyAccess }));
+    yield* this.setPreference({ earlyAccess });
     return this.earlyAccess();
   }).bind(this);
 
@@ -226,6 +254,11 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     yield* this.#updater.setEarlyAccess(preference.earlyAccess);
     this.#allowed = preference.allowRemoteUpdates;
     this.#autoInstall = preference.autoInstall;
+    this.emit("preference", preference);
+    if (!this.#installsByItself()) {
+      this.#clearSpread();
+      this.#setRefusal(null);
+    }
     if (this.#schedule && !this.#restarting()) {
       const automatic = this.#schedule.memberId === null;
       if (automatic ? !this.#installsByItself() : !this.#allowed) this.#clear();
@@ -243,6 +276,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #applyRequired = Effect.fn("RequestedUpdate.applyRequired")(function* (this: RequestedUpdate) {
     const status = this.#updater.getStatus();
     if (!this.#required) {
+      if (!this.#installsByItself()) this.#clearSpread();
       if (this.#schedule?.memberId === null && !this.#installsByItself() && !this.#restarting()) this.#clear();
       return;
     }
@@ -255,9 +289,12 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   cancel(): HostUpdateStatus {
     const status = this.#updater.getStatus();
     if (this.#restarting()) throw new RequestedUpdateRefusal("restarting");
-    if (this.#schedule) {
-      this.#log(`The update restart that ${describe(this.#schedule)} asked for was cancelled.`);
+    if (this.#schedule || this.#spreadTimer) {
+      const cancelled = this.#schedule ? describe(this.#schedule) : "the automatic install";
+      this.#log(`The update restart that ${cancelled} asked for was cancelled.`);
       this.#declinedVersion = status.availableVersion;
+      if (status.availableVersion) this.#unattended?.refuseVersion(status.availableVersion);
+      this.#clearSpread();
       this.#clear();
     }
     return this.snapshot();
@@ -336,6 +373,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #attemptEffect = Effect.fn("RequestedUpdate.attempt")(function* (this: RequestedUpdate) {
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready" || this.#readyIgnoring(schedule) === null) return;
+    const policy = schedule.memberId === null ? this.#unattended : null;
+    if (policy && !(yield* this.#passesPolicy(schedule, policy))) return;
     const unattended = yield* Effect.result(this.#updater.assertUnattendedInstall());
     if (this.#schedule !== schedule || this.#installing) return;
     if (Result.isFailure(unattended)) {
@@ -359,6 +398,14 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     }
     const waitingFor = this.#readyIgnoring(schedule);
     if (waitingFor === null) return;
+    const version = this.#updater.getStatus().availableVersion;
+    if (policy && version) {
+      this.#declinedVersion = version;
+      if (!policy.recordInstall(version)) {
+        this.#installFailed(schedule, new Error("The automatic update record could not be saved."));
+        return;
+      }
+    }
     if (schedule.waitingSince !== null) {
       const ignored = waitingFor.length > 0 ? ` It ignored: ${waitingFor.join(", ")}.` : "";
       this.#log(
@@ -372,14 +419,47 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;
-    yield* this.#updater.installUpdate().pipe(
-      Effect.catch((failure) => Effect.sync(() => this.#installFailed(schedule, failure.cause))),
+    yield* this.#updater.installUpdate(policy ? { silent: true } : {}).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          policy?.recordInstallFailure();
+          this.#installFailed(schedule, failure.cause);
+        }),
+      ),
       Effect.ensuring(
         Effect.sync(() => {
           this.#installing = false;
         }),
       ),
     );
+  });
+
+  readonly #passesPolicy = Effect.fn("RequestedUpdate.passesPolicy")(function* (
+    this: RequestedUpdate,
+    schedule: Schedule,
+    policy: UnattendedInstallPolicy,
+  ) {
+    const version = this.#updater.getStatus().availableVersion;
+    const refusal = yield* policy.findRefusal(this.#required);
+    if (this.#schedule !== schedule || this.#installing) return false;
+    this.#setRefusal(refusal?.reason ?? null);
+    const status = this.#updater.getStatus();
+    if (status.phase !== "ready") return false;
+    if (status.availableVersion !== version) {
+      this.#scheduleAttempt(this.#graceMs);
+      return false;
+    }
+    if (!refusal) return true;
+    this.#log(`The automatic install of ${version} is refused: ${refusal.reason}.`);
+    if (!refusal.retry) {
+      this.#declinedVersion = version;
+      this.#clear();
+      return false;
+    }
+    schedule.waitingFor = [RELEASE_CHECK_REASON];
+    this.#publish();
+    this.#scheduleAttempt(this.#refusalRetryMs);
+    return false;
   });
 
   #readyIgnoring(schedule: Schedule): string[] | null {
@@ -404,10 +484,10 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   }
 
   #waitingFor(schedule: Schedule): string[] {
-    const { safeToRestart, reasons } = this.#describeReadiness();
-    const clientUse = schedule.memberId === null && this.#clientInUse?.() === true;
-    if (safeToRestart && !clientUse) return [];
-    return [...new Set(clientUse ? [...reasons, "client-use"] : reasons)];
+    const { reasons } = this.#describeReadiness();
+    if (schedule.memberId !== null) return [...new Set(reasons)];
+    const clientUse = this.#clientInUse?.() === true ? ["client-use"] : [];
+    return [...new Set([...reasons, ...clientUse, ...(this.#unattended?.waitingFor() ?? [])])];
   }
 
   #blockers(schedule: Schedule, waitingFor: string[]): string[] {
@@ -424,7 +504,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   }
 
   #installsAutomatically(): boolean {
-    return this.#autoInstall || this.#clientInUse !== null;
+    return this.#autoInstall || this.#alwaysAutomatic;
   }
 
   #installsByItself(): boolean {
@@ -451,6 +531,20 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#spreadTimer = null;
   }
 
+  #clearSpread(): void {
+    this.#clearSpreadTimer();
+    this.#spreadVersion = null;
+  }
+
+  #setRefusal(refusal: AutomaticUpdateRefusal | null): void {
+    this.#publishing = true;
+    try {
+      this.#updater.setAutomaticRefusal(refusal);
+    } finally {
+      this.#publishing = false;
+    }
+  }
+
   #announceState(state: HostRestartState): void {
     const version = state === "none" ? null : this.#updater.getStatus().availableVersion;
     if (state === this.#announced.state && version === this.#announced.version) return;
@@ -460,7 +554,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   #publish(): void {
     const schedule = this.#schedule;
-    this.#announceState(schedule ? "waiting" : "none");
+    const quiet = schedule?.memberId === null && this.#unattended !== null;
+    this.#announceState(schedule && !quiet ? "waiting" : "none");
     this.#publishing = true;
     try {
       this.#updater.setScheduledRestart(

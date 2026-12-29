@@ -52,8 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "โมเดลจะพร้อมใช้หลังจาก CLI ของเอเจนต์เชื่อมต่อแล้ว",
   "conversation.header.modelNextTurn": "หลังจากรอบนี้",
   "conversation.header.modelNextTurnDetail": "{running} จะทำรอบนี้ให้เสร็จ แล้ว {next} จะเริ่มในรอบถัดไป",
-  "conversation.header.modelAfterThreads": "หลังจากเธรดย่อย",
-  "conversation.header.modelAfterThreadsDetail": "{next} จะเริ่มเมื่อเธรดย่อยเสร็จ จนกว่าจะถึงตอนนั้น ข้อความใหม่จะรอ",
+  "conversation.header.modelAfterWork": "หลังจากงานอื่น",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} จะเริ่มเมื่องานอื่นของเอเจนต์เสร็จ เช่น เธรดย่อยหรืองานในช่อง จนกว่าจะถึงตอนนั้น ข้อความใหม่จะรอ",
+  "conversation.header.modelAfterBackground": "หลังงานเบื้องหลัง",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} จะเริ่มเมื่องานเบื้องหลังเสร็จ จนกว่าจะถึงตอนนั้น {running} จะตอบข้อความใหม่",
   "conversation.header.modelKeepRunning": "ใช้ {running} ต่อ",
   "conversation.header.modelSwitching": "กำลังสลับ…",
   "conversation.sidePanel.label": "แผงด้านข้าง",

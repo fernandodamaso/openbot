@@ -13,13 +13,12 @@ import { Effect } from "effect";
 import type { MailboxObject } from "imapflow";
 import { emailError, requestRefused } from "./email-errors";
 import { type FolderList, folderWithRole, parentOf } from "./email-folders";
-import type { ImapSession } from "./email-imap";
+import { type ImapSession, isGmail } from "./email-imap";
 import type { EmailError } from "./email-operations";
 import type { EmailPreferences } from "./email-preferences";
 
 const IDENTIFIER_LIMIT = 128;
 const ARCHIVE_NAME = "Archive";
-const GMAIL_EXTENSION = "X-GM-EXT-1";
 
 export interface MessageChangeResult {
   id: string | null;
@@ -52,10 +51,6 @@ function requireSelectable(list: FolderList, path: string): Effect.Effect<EmailF
 
 function pathId(path: string): string | null {
   return path.length <= IDENTIFIER_LIMIT ? path : null;
-}
-
-function isGmailSession(session: ImapSession): boolean {
-  return session.client.capabilities.has(GMAIL_EXTENSION);
 }
 
 function changeFlags(session: ImapSession, run: (client: ImapSession["client"]) => Promise<boolean>) {
@@ -197,7 +192,7 @@ function namedFolder(list: FolderList, name: string): EmailFolder | undefined {
 }
 
 export const archiveFolder = Effect.fn("EmailApply.archiveFolder")(function* (session: ImapSession, list: FolderList) {
-  const role = folderWithRole(list, "archive") ?? (isGmailSession(session) ? folderWithRole(list, "all") : undefined);
+  const role = folderWithRole(list, "archive") ?? (isGmail(session.client) ? folderWithRole(list, "all") : undefined);
   if (role) return { path: role.path, created: false };
   const named = namedFolder(list, ARCHIVE_NAME);
   if (named) return { path: named.path, created: false };

@@ -28,8 +28,11 @@ const runId = argument("run-id");
 
 const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const resultSchema = z.object({ status: z.literal("user-control-ended"), note: z.string(), next: z.string() });
+const heldSchema = z.object({ status: z.literal("user-control-held"), note: z.string(), next: z.string() });
 const tabListSchema = z.object({
   tabs: z.array(z.object({ id: z.string(), chat: z.string(), otherChatWorking: z.literal(true).optional() })),
+  otherChatTabs: z.number().optional(),
+  note: z.string().optional(),
 });
 const fixtureChats = new Map([
   ["fixture-thread", { agentId: "fixture-agent", sideThread: null }],
@@ -73,6 +76,8 @@ const server = createServer((request, response) => {
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
+let limitedBrowser: BrowserHost | undefined;
+let limitedWindow: BrowserWindow | undefined;
 let sequence = 0;
 
 void launchFixture(fixtureRoot, main);
@@ -110,12 +115,13 @@ async function main(): Promise<void> {
     const routed = (
       call: DynamicToolCallParams,
       signal: AbortSignal,
+      target = host,
     ): Promise<Exit.Exit<DynamicToolResult, unknown>> => {
       const userControl = (tabId: string) =>
-        host.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
+        target.awaitUserControlRelease(tabId, call).pipe(Effect.map(browserUserControlResult));
       const operation = Effect.suspend(() => {
-        const heldTabId = host.userControlTabFor(call);
-        return heldTabId ? userControl(heldTabId) : host.handleDynamicTool(call, { onUserControl: userControl });
+        const heldTabId = target.userControlTabFor(call);
+        return heldTabId ? userControl(heldTabId) : target.handleDynamicTool(call, { onUserControl: userControl });
       });
       const cancelled = Effect.callback<never>((resume) => {
         const abort = () => resume(Effect.interrupt);
@@ -228,11 +234,12 @@ async function main(): Promise<void> {
         threadId,
         turnId: `${threadId}-turn`,
       });
-      const tabList = (result: DynamicToolResult) => {
+      const listing = (result: DynamicToolResult) => {
         const text = result.contentItems.find((item) => item.type === "inputText");
         assert(text?.type === "inputText", "Missing tab list text.");
-        return tabListSchema.parse(JSON.parse(text.text)).tabs;
+        return tabListSchema.parse(JSON.parse(text.text));
       };
+      const tabList = (result: DynamicToolResult) => listing(result).tabs;
       const sideTabs = tabList(success(await routed(inThread("fixture-side", "list_tabs", {}), never)));
       assert.equal(sideTabs.find((tab) => tab.id === mainTab.id)?.chat, "main chat");
       assert(!sideTabs.some((tab) => tab.id === channelTab.id), "A side thread listed a channel tab.");
@@ -319,12 +326,26 @@ async function main(): Promise<void> {
       const channelTabs = tabList(success(await routed(inThread("fixture-channel", "list_tabs", {}), never)));
       assert(!channelTabs.some((tab) => tab.id === mainTab.id), "A channel listed a tab of the main chat.");
       assert.equal(channelTabs.find((tab) => tab.id === channelTab.id)?.chat, "this chat");
+      for (const tool of ["list_tabs", "status"]) {
+        const adviceIn = async (threadId: string) => {
+          const result = success(await routed(inThread(threadId, tool, {}), never));
+          const { otherChatTabs, note } = listing(result);
+          assert(otherChatTabs, `${tool} did not count the tabs of the other chats.`);
+          return note ?? "";
+        };
+        assert.match(await adviceIn("fixture-thread"), /type @/u, `${tool} did not name the @ list in the main chat.`);
+        assert.match(await adviceIn("fixture-side"), /type @/u, `${tool} did not name the @ list in a side thread.`);
+        const channelAdvice = await adviceIn("fixture-channel");
+        assert.doesNotMatch(channelAdvice, /type @|"Browser tabs"/u, `${tool} named a missing @ list in a channel.`);
+        assert.match(channelAdvice, /open the page again/u, `${tool} gave a channel no way to go on.`);
+      }
       recordCases(
         "side-thread-lists-main-chat-tab",
         "side-thread-uses-main-chat-tab",
         "side-thread-skips-channel-tab",
         "owner-sees-other-chat-working",
         "channel-skips-main-chat-tab",
+        "other-chat-tabs-advice-fits-the-chat",
       );
     }
 
@@ -992,6 +1013,76 @@ async function main(): Promise<void> {
       await runCauseEffect(host.setVisible({ ...shown, visible: false }));
     }
 
+    {
+      limitedWindow = hiddenFixtureWindow();
+      limitedBrowser = new BrowserHost(
+        limitedWindow,
+        join(fixtureRoot, "limited-downloads"),
+        join(fixtureRoot, "limited-tabs.json"),
+        { userControlWaitMs: 1_000 },
+      );
+      const limited = limitedBrowser;
+      const tab = await runCauseEffect(limited.open(`${origin}/page-${++sequence}`, "fixture-thread", "fixture-agent"));
+      const resultText = (exit: Exit.Exit<DynamicToolResult, unknown>) => {
+        const text = success(exit).contentItems.find((item) => item.type === "inputText");
+        assert(text?.type === "inputText", "Missing result text.");
+        return JSON.parse(text.text);
+      };
+      const held = () => limited.listTabs().find((item) => item.id === tab.id)?.userControl === true;
+      const read = () => params("snapshot", { tabId: tab.id, image: "never" });
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const first = routed(read(), never, limited);
+      const firstState = settled(first);
+      await turn();
+      assert.equal(firstState.done, false, "A call on a held tab did not wait.");
+      heldSchema.parse(resultText(await first));
+      assert(held(), "The end of the wait released the tab.");
+      recordCases("held-call-ends-at-limit", "limit-keeps-take-over");
+
+      assert.equal(limited.userControlTabFor(read()), tab.id);
+      assert.equal(await runCauseEffect(limited.awaitUserControlRelease(tab.id, read())), false);
+      heldSchema.parse(resultText(await routed(read(), never, limited)));
+      for (const tool of ["list_tabs", "status"]) {
+        const listedTabs = tabListSchema.parse(resultText(await routed(params(tool, {}), never, limited))).tabs;
+        assert(!listedTabs.some((item) => item.id === tab.id), `${tool} listed the held tab.`);
+      }
+      const url = `${origin}/page-${++sequence}`;
+      assert.equal(success(await routed(params("open", { url }), never, limited)).success, true);
+      assert(held());
+      recordCases("held-call-after-limit-does-not-wait", "same-turn-uses-other-tabs-after-limit");
+
+      const later = routed({ ...read(), turnId: "later-turn" }, never, limited);
+      const laterState = settled(later);
+      await turn();
+      assert.equal(laterState.done, false, "A later turn did not wait for the person.");
+      limited.releaseUserControl(tab.id);
+      userControlEnded(success(await later));
+      recordCases("later-turn-continues-after-release");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const again = routed(read(), never, limited);
+      const againState = settled(again);
+      await turn();
+      assert.equal(againState.done, false, "A new hold did not wait again.");
+      limited.releaseUserControl(tab.id);
+      userControlEnded(success(await again));
+      recordCases("new-hold-waits-again");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const provider = new AbortController();
+      const cutOff = routed(read(), provider.signal, limited);
+      await turn();
+      provider.abort();
+      assert(Exit.isFailure(await cutOff), "The provider did not end its call.");
+      assert.equal(limited.userControlTabFor(params("status", {})), tab.id, "A call that was cut off ended the wait.");
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      assert.equal(limited.userControlTabFor(params("status", {})), null, "A retry started a new wait.");
+      heldSchema.parse(resultText(await routed(read(), never, limited)));
+      assert(held());
+      limited.releaseUserControl(tab.id);
+      recordCases("retry-after-cut-off-keeps-the-limit");
+    }
+
     const report = passedReport({
       scope:
         "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport.",
@@ -1001,6 +1092,7 @@ async function main(): Promise<void> {
     await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
+    await destroyFixture(limitedBrowser, limitedWindow);
     await destroyFixture(browser, window);
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

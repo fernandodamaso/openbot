@@ -24,12 +24,14 @@ interface ServerCopyState {
   result: InstanceTransferResult | null;
   error: string | null;
   includeFiles: boolean;
+  includeHistory: boolean;
 }
 
 interface RunningCopy {
   fromId: string;
   toId: string;
   includeFiles: boolean;
+  includeHistory: boolean;
   result: Promise<InstanceTransferResult>;
   progress: CopyAgentsProgress | null;
 }
@@ -54,6 +56,7 @@ export function createServerCopyStore(
     result: null,
     error: null,
     includeFiles: running?.includeFiles ?? true,
+    includeHistory: running?.includeHistory ?? false,
   });
   let current: RunningCopy | null = running ?? null;
   let disposed = false;
@@ -130,6 +133,7 @@ export function createServerCopyStore(
     draft.progress = null;
     draft.result = null;
     draft.error = null;
+    if (!bothCarryHistory(draft)) draft.includeHistory = false;
   }
 
   function followCopy(copying: RunningCopy): void {
@@ -167,9 +171,21 @@ export function createServerCopyStore(
     });
   }
 
+  function setIncludeHistory(includeHistory: boolean): void {
+    setState((draft) => {
+      draft.includeHistory = includeHistory;
+    });
+  }
+
+  const carriesHistory = (id: string | null) => servers().find((server) => server.id === id)?.chatHistory === true;
+  const bothCarryHistory = ({ fromId, toId }: Pick<ServerCopyState, "fromId" | "toId">) =>
+    carriesHistory(fromId) && carriesHistory(toId);
+  const historyAvailable = () => state.includeHistory || bothCarryHistory(state);
+
   function copy(agentIds: string[]): void {
     const toId = state.toId;
     const includeFiles = state.includeFiles;
+    const includeHistory = state.includeHistory;
     if (!toId || agentIds.length === 0) return;
     setState((draft) => {
       draft.phase = "copying";
@@ -180,7 +196,8 @@ export function createServerCopyStore(
       fromId: state.fromId,
       toId,
       includeFiles,
-      result: calls.copy({ fromServerId: state.fromId, agentIds, includeFiles }, toId),
+      includeHistory,
+      result: calls.copy({ fromServerId: state.fromId, agentIds, includeFiles, includeHistory }, toId),
       progress: null,
     };
     current = copying;
@@ -201,7 +218,7 @@ export function createServerCopyStore(
     followCopy(copying);
   }
 
-  return { state, setFrom, setTo, setIncludeFiles, copy };
+  return { state, historyAvailable, setFrom, setTo, setIncludeFiles, setIncludeHistory, copy };
 }
 
 function copyProgress(

@@ -116,7 +116,45 @@ export const messages = {
   "app.gameStudio.rename": "{name} umbenennen",
   "app.gameStudio.gameName": "Name der App",
   "app.gameStudio.deleteWarning":
-    "Das löscht die App, den Chat und alle Versionen. Du kannst das nicht rückgängig machen.",
+    "Das löscht die App, den Chat, die gespeicherten Daten und alle Versionen. Du kannst das nicht rückgängig machen.",
+  "app.gameStudio.eraseData": "Gespeicherte Daten löschen",
+  "app.gameStudio.eraseTitle": "Gespeicherte Daten von {name} löschen?",
+  "app.gameStudio.eraseWarning":
+    "Die App beginnt wieder von vorn. Alles, was du darin gespeichert hast, wird gelöscht. Du kannst das nicht rückgängig machen.",
+  "app.gameStudio.eraseConfirm": "Löschen",
+  "app.gameStudio.dataFull": "Diese App hat keinen Platz mehr. Neue Änderungen darin werden nicht gespeichert.",
+  "app.gameStudio.dataFailed":
+    "Deine Daten in dieser App konnten nicht gespeichert werden. Prüfe deine Verbindung und versuche es erneut.",
+  "app.gameStudio.playBroken": "In deiner App ist etwas kaputtgegangen.",
+  "app.gameStudio.playBrokenPrompt":
+    "Beim Benutzen meiner App ist etwas kaputtgegangen. Bitte repariere es. Der Fehler war:\n{error}",
+  "app.gameStudio.improving": "Du kannst sie schon ausprobieren. Sie wird noch besser.",
+  "app.gameStudio.point": "Auf etwas zeigen, um es zu ändern",
+  "app.gameStudio.pointHint": "Klicke auf den Teil, den du ändern möchtest.",
+  "app.gameStudio.pointed": "Dieser Teil der App",
+  "app.gameStudio.pointPrompt": "Ich meine diesen Teil der App: {place}",
+  "app.gameStudio.tryTogether": "Zu zweit ausprobieren",
+  "app.gameStudio.secondPerson": "Zweite Person",
+  "app.gameStudio.answers": "Antworten",
+  "app.gameStudio.answersCount": { one: "{count} Antwort", other: "{count} Antworten" },
+  "app.gameStudio.answersTitle": "Antworten aus {name}",
+  "app.gameStudio.answersForm": "Formular",
+  "app.gameStudio.answersSummary": "Übersicht",
+  "app.gameStudio.answersAll": "Alle Antworten",
+  "app.gameStudio.answersAverage": "Durchschnitt: {number}",
+  "app.gameStudio.answersRange": "Von {lowest} bis {highest}",
+  "app.gameStudio.answersTime": "Zeit",
+  "app.gameStudio.answersTest": "Test",
+  "app.gameStudio.answersMore": "Mehr anzeigen",
+  "app.gameStudio.answersEmpty": "Es gibt noch keine Antworten.",
+  "app.gameStudio.answersStale":
+    "Die neuesten Antworten konnten nicht geladen werden. Prüfe deine Internetverbindung und versuche es erneut.",
+  "app.gameStudio.answersFailed": "Die Antworten konnten nicht geladen werden.",
+  "app.gameStudio.answersFile": "{name} Antworten.csv",
+  "app.gameStudio.answersDelete": "Alle löschen",
+  "app.gameStudio.answersDeleteTitle": "Alle Antworten von {name} löschen?",
+  "app.gameStudio.answersDeleteWarning":
+    "Das löscht jede Antwort, die Leute gesendet haben. Du kannst das nicht rückgängig machen.",
   "app.gameStudio.change": "Was möchtest du ändern?",
   "app.gameStudio.addMore": "Noch mehr Ideen…",
   "app.gameStudio.stopWork": "Arbeit stoppen",
@@ -162,12 +200,29 @@ export const messages = {
   "app.gameStudio.shareMake": "Link erstellen",
   "app.gameStudio.shareMaking": "Dein Link wird erstellt…",
   "app.gameStudio.shareLink": "Link zur App",
+  "app.gameStudio.shareCode": "QR-Code des App-Links",
+  "app.gameStudio.shareCodeHint": "Scanne ihn mit einem Handy, um deine App dort zu öffnen.",
+  "app.gameStudio.remix": "Andere dürfen eine eigene Version machen",
+  "app.gameStudio.remixHint":
+    "Sie fügen deinen Link in App Studio ein und bekommen eine Kopie zum Ändern. Deine App bleibt gleich.",
+  "app.gameStudio.copyHint":
+    "Hat dir jemand einen App-Link geschickt? Füge ihn hier ein und mach deine eigene Version.",
+  "app.gameStudio.copyReady": "Du bekommst deine eigene Kopie dieser App. Die App deines Freundes bleibt gleich.",
+  "app.gameStudio.copyClosed":
+    "Diese App kann nicht kopiert werden. Bitte deinen Freund, sie noch einmal zu teilen und „Andere dürfen eine eigene Version machen“ einzuschalten.",
+  "app.gameStudio.copyEngine":
+    "Dieses Spiel kannst du nur auf deinem eigenen Computer kopieren. Öffne dort App Studio und füge den Link noch einmal ein.",
+  "app.gameStudio.copyFailed":
+    "Diese App konnte nicht kopiert werden. Prüfe deine Internetverbindung und versuche es erneut.",
   "app.gameStudio.shareUntil": "Der Link funktioniert bis {date}.",
   "app.gameStudio.shareOld": "Deine Freunde sehen noch eine ältere Version deiner App.",
   "app.gameStudio.shareEnding":
     "Der Link funktioniert ab {date} nicht mehr. Aktualisiere ihn, um ihn länger zu behalten.",
   "app.gameStudio.shareUpdate": "Aktualisieren",
   "app.gameStudio.shareStop": "Nicht mehr teilen",
+  "app.gameStudio.shareStopTitle": "{name} nicht mehr teilen?",
+  "app.gameStudio.shareStopHint":
+    "Der Link funktioniert dann für niemanden mehr. Was deine Freunde in der App gespeichert haben, wird gelöscht. Erhaltene Antworten bleiben in deinem Projekt.",
   "app.gameStudio.shareEmpty": "Erstelle zuerst eine App. Dann kannst du sie teilen.",
   "app.gameStudio.shareLarge":
     "Deine App ist zu groß zum Teilen. Bitte um kleinere Bilder und Töne und versuche es dann erneut.",
@@ -193,6 +248,8 @@ export const messages = {
   "app.gameStudio.changeBroken":
     "Die neueste Änderung funktioniert noch nicht. Du kannst weiter die Version davor benutzen.",
   "app.gameStudio.changeBrokenPrompt": "Die neueste Änderung an meiner App funktioniert nicht. Bitte repariere sie.",
+  "app.gameStudio.saveAppCopied":
+    "Dieses Spiel ist eine Kopie des Spiels einer anderen Person. Deshalb kann es nicht auf deinem Computer gespeichert werden. Du kannst es weiterhin hier spielen und teilen.",
   "app.gameStudio.saveAppBroken":
     "Deine App konnte nicht gespeichert werden, weil sie noch nicht funktioniert. Repariere sie zuerst.",
   "app.gameStudio.limit": "Deine KI braucht eine Pause. Deine App geht weiter, wenn sie wieder bereit ist.",

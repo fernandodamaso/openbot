@@ -80,6 +80,9 @@ export interface AgentThreadInput {
 }
 
 const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads";
+const UNFINISHED_WITH_MESSAGE_SINCE = `(outcome IN ('failed', 'interrupted') AND EXISTS (
+             SELECT 1 FROM projection_thread_messages AS message
+             WHERE message.thread_id = projection_agent_threads.thread_id AND message.created_at >= ?))`;
 
 export function newAgentThreadId(): string {
   return `openbot-thread-${randomUUID()}`;
@@ -110,9 +113,10 @@ export class AgentThreadStore {
 
   threadForRoutine(agentId: string, routineId: string): AgentThreadRecord | null {
     const row = databaseRow(
-      this.#database.connection
-        .prepare(`${SELECT_THREAD} WHERE agent_id = ? AND routine_id = ?`)
-        .get(agentId, routineId),
+      cachedStatement(this.#database.connection, `${SELECT_THREAD} WHERE agent_id = ? AND routine_id = ?`).get(
+        agentId,
+        routineId,
+      ),
     );
     return row ? decodeThread(row) : null;
   }
@@ -123,22 +127,24 @@ export class AgentThreadStore {
 
   openRoutineThreads(): AgentThreadRecord[] {
     return databaseRows(
-      this.#database.connection.prepare(`${SELECT_THREAD} WHERE archived_at IS NULL AND routine_id IS NOT NULL`).all(),
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE archived_at IS NULL AND routine_id IS NOT NULL`,
+      ).all(),
     ).map(decodeThread);
   }
 
   routineThreadsOpenedBy(readerId: string): string[] {
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          `SELECT thread_id FROM projection_agent_threads AS t
+      cachedStatement(
+        this.#database.connection,
+        `SELECT thread_id FROM projection_agent_threads AS t
            WHERE routine_id IS NOT NULL AND EXISTS (
              SELECT 1 FROM orchestration_events
              WHERE aggregate_type = 'agent-thread' AND aggregate_id = t.thread_id
                AND event_type = 'agent-thread.opened' AND json_extract(payload_json, '$.readerId') = ?
            )`,
-        )
-        .all(readerId),
+      ).all(readerId),
     ).map((row) => requiredStringColumn(row, "thread_id"));
   }
 
@@ -154,40 +160,41 @@ export class AgentThreadStore {
 
   threadForWorkflow(agentId: string, workflowId: string): AgentThreadRecord | null {
     const row = databaseRow(
-      this.#database.connection
-        .prepare(`${SELECT_THREAD} WHERE agent_id = ? AND workflow_id = ?`)
-        .get(agentId, workflowId),
+      cachedStatement(this.#database.connection, `${SELECT_THREAD} WHERE agent_id = ? AND workflow_id = ?`).get(
+        agentId,
+        workflowId,
+      ),
     );
     return row ? decodeThread(row) : null;
   }
 
   taskForThread(threadId: string): AgentThreadRecord | null {
-    const row = databaseRow(this.#database.connection.prepare(`${SELECT_THREAD} WHERE thread_id = ?`).get(threadId));
+    const row = databaseRow(
+      cachedStatement(this.#database.connection, `${SELECT_THREAD} WHERE thread_id = ?`).get(threadId),
+    );
     return row ? decodeThread(row) : null;
   }
 
   list(agentId: string): AgentThreadRecord[] {
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          `${SELECT_THREAD} WHERE agent_id = ?
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE agent_id = ?
            ORDER BY archived_at IS NOT NULL, updated_at DESC, thread_id
            LIMIT MAX(?, (SELECT COUNT(*) FROM projection_agent_threads WHERE agent_id = ? AND archived_at IS NULL))`,
-        )
-        .all(agentId, INPUT_LIMITS.agentTasks, agentId),
+      ).all(agentId, INPUT_LIMITS.agentTasks, agentId),
     ).map(decodeThread);
   }
 
   archivedPage(agentId: string, last: ThreadListPosition | null, limit: number): AgentThreadRecord[] {
     const lastUpdatedAt = last?.updatedAt ?? null;
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          `${SELECT_THREAD} WHERE agent_id = ? AND archived_at IS NOT NULL
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE agent_id = ? AND archived_at IS NOT NULL
            AND (? IS NULL OR updated_at < ? OR (updated_at = ? AND thread_id > ?))
            ORDER BY updated_at DESC, thread_id LIMIT ?`,
-        )
-        .all(agentId, lastUpdatedAt, lastUpdatedAt, lastUpdatedAt, last?.threadId ?? null, limit),
+      ).all(agentId, lastUpdatedAt, lastUpdatedAt, lastUpdatedAt, last?.threadId ?? null, limit),
     ).map(decodeThread);
   }
 
@@ -199,30 +206,28 @@ export class AgentThreadStore {
   ): AgentThreadRecord[] {
     const lastUpdatedAt = last?.updatedAt ?? null;
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          `${SELECT_THREAD} WHERE agent_id = ? AND (? IS NULL OR updated_at >= ?)
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE agent_id = ? AND (? IS NULL OR updated_at >= ? OR ${UNFINISHED_WITH_MESSAGE_SINCE})
            AND (? IS NULL OR updated_at < ? OR (updated_at = ? AND thread_id > ?))
            ORDER BY updated_at DESC, thread_id LIMIT ?`,
-        )
-        .all(agentId, after, after, lastUpdatedAt, lastUpdatedAt, lastUpdatedAt, last?.threadId ?? null, limit),
+      ).all(agentId, after, after, after, lastUpdatedAt, lastUpdatedAt, lastUpdatedAt, last?.threadId ?? null, limit),
     ).map(decodeThread);
   }
 
   executionThreads(): Array<{ id: string; threadId: string }> {
     return databaseRows(
-      this.#database.connection.prepare("SELECT agent_id, thread_id FROM projection_agent_threads").all(),
+      cachedStatement(this.#database.connection, "SELECT agent_id, thread_id FROM projection_agent_threads").all(),
     ).map((row) => ({ id: requiredStringColumn(row, "agent_id"), threadId: requiredStringColumn(row, "thread_id") }));
   }
 
   openExecutionThreads(): Array<{ id: string; threadId: string }> {
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          `SELECT agent_id, thread_id FROM projection_agent_threads
+      cachedStatement(
+        this.#database.connection,
+        `SELECT agent_id, thread_id FROM projection_agent_threads
            WHERE archived_at IS NULL ORDER BY updated_at DESC, thread_id`,
-        )
-        .all(),
+      ).all(),
     ).map((row) => ({ id: requiredStringColumn(row, "agent_id"), threadId: requiredStringColumn(row, "thread_id") }));
   }
 
@@ -241,42 +246,43 @@ export class AgentThreadStore {
     if (threadIds.length === 0) return new Set();
     return new Set(
       databaseRows(
-        this.#database.connection
-          .prepare(
-            `SELECT thread.thread_id FROM projection_threads AS thread
-             WHERE thread.thread_id IN (${threadIds.map(() => "?").join(", ")})
+        cachedStatement(
+          this.#database.connection,
+          `SELECT thread.thread_id FROM projection_threads AS thread
+             WHERE thread.thread_id IN (SELECT value FROM json_each(?))
                AND EXISTS (
                  SELECT 1 FROM projection_thread_messages AS message
                  WHERE message.thread_id = thread.thread_id AND message.author = 'user'
                    AND (message.item_type IS NULL
                      OR message.item_type NOT IN ('routine', '${AGENT_WELCOME_ITEM_TYPE}', '${CHANNEL_RESUME_ITEM_TYPE}')))`,
-          )
-          .all(...threadIds),
+        ).all(JSON.stringify(threadIds)),
       ).map((row) => requiredStringColumn(row, "thread_id")),
     );
   }
 
   taskIdsForAgent(agentId: string): string[] {
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          "SELECT COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads WHERE agent_id = ?",
-        )
-        .all(agentId),
+      cachedStatement(
+        this.#database.connection,
+        "SELECT COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads WHERE agent_id = ?",
+      ).all(agentId),
     ).map((row) => requiredStringColumn(row, "task_id"));
   }
 
   threadIdsForAgent(agentId: string): string[] {
     return databaseRows(
-      this.#database.connection
-        .prepare("SELECT thread_id FROM projection_agent_threads WHERE agent_id = ?")
-        .all(agentId),
+      cachedStatement(
+        this.#database.connection,
+        "SELECT thread_id FROM projection_agent_threads WHERE agent_id = ?",
+      ).all(agentId),
     ).map((row) => requiredStringColumn(row, "thread_id"));
   }
 
   titles(agentId: string): string[] {
     return databaseRows(
-      this.#database.connection.prepare("SELECT title FROM projection_agent_threads WHERE agent_id = ?").all(agentId),
+      cachedStatement(this.#database.connection, "SELECT title FROM projection_agent_threads WHERE agent_id = ?").all(
+        agentId,
+      ),
     ).map((row) => requiredStringColumn(row, "title"));
   }
 
@@ -291,26 +297,24 @@ export class AgentThreadStore {
     const messageId = this.#database.storedMessageId(threadId, shownMessageId);
     const db = this.#database.connection;
     const chosen = databaseRow(
-      db
-        .prepare(
-          `SELECT 1 FROM projection_thread_messages
+      cachedStatement(
+        db,
+        `SELECT 1 FROM projection_thread_messages
            WHERE thread_id = ? AND message_id = ? AND author = 'assistant' AND status != 'streaming'
              AND group_start IS NOT NULL`,
-        )
-        .get(threadId, messageId),
+      ).get(threadId, messageId),
     );
     if (!chosen) return null;
     const rows = databaseRows(
-      db
-        .prepare(
-          `SELECT message.message_json FROM projection_thread_messages AS message
+      cachedStatement(
+        db,
+        `SELECT message.message_json FROM projection_thread_messages AS message
            JOIN projection_thread_messages AS chosen ON chosen.thread_id = message.thread_id AND chosen.message_id = ?
            WHERE message.thread_id = ?
              AND (message.group_start, message.group_first, message.group_id)
                <= (chosen.group_start, chosen.group_first, chosen.group_id)
            ORDER BY message.ordinal, message.message_id`,
-        )
-        .all(messageId, threadId),
+      ).all(messageId, threadId),
     );
     return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
@@ -351,7 +355,7 @@ export class AgentThreadStore {
         const now = new Date().toISOString();
         const threadSequence = sequences[0] ?? 0;
         const conversationSequence = sequences[1] ?? threadSequence;
-        db.prepare("INSERT INTO projection_threads VALUES (?, ?, ?, NULL, ?, ?, ?)").run(
+        cachedStatement(db, "INSERT INTO projection_threads VALUES (?, ?, ?, NULL, ?, ?, ?)").run(
           input.threadId,
           input.agentId,
           input.title,
@@ -359,17 +363,23 @@ export class AgentThreadStore {
           now,
           conversationSequence,
         );
-        const insertMessage = db.prepare(`
+        const insertMessage = cachedStatement(
+          db,
+          `
           INSERT INTO projection_thread_messages (
             thread_id, message_id, turn_id, author, status, item_type, created_at,
             ordinal, message_json, last_event_sequence
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-        const insertAttachment = db.prepare(`
+        `,
+        );
+        const insertAttachment = cachedStatement(
+          db,
+          `
           INSERT INTO projection_attachments
             (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
           VALUES (?, 'thread-message', ?, ?, '', ?, ?, ?)
-        `);
+        `,
+        );
         input.messages.forEach((message, ordinal) => {
           insertMessage.run(
             input.threadId,
@@ -396,14 +406,14 @@ export class AgentThreadStore {
         });
         refreshThreadOrder(db, input.threadId);
         const last = databaseRow(
-          db
-            .prepare(
-              `SELECT message_id FROM projection_thread_messages WHERE thread_id = ? ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
-            )
-            .get(input.threadId),
+          cachedStatement(
+            db,
+            `SELECT message_id FROM projection_thread_messages WHERE thread_id = ? ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+          ).get(input.threadId),
         );
         if (!last) throw new Error("A branch needs at least one message.");
-        db.prepare(
+        cachedStatement(
+          db,
           `INSERT INTO projection_agent_threads
              (thread_id, agent_id, legacy_task_id, origin, title, title_source, outcome, error, created_at,
               updated_at, archived_at, last_event_sequence, branch_source_thread_id, branch_source_message_id,
@@ -443,7 +453,7 @@ export class AgentThreadStore {
       (db, sequences) => {
         const now = new Date().toISOString();
         const sequence = sequences[0] ?? 0;
-        db.prepare("INSERT INTO projection_threads VALUES (?, ?, ?, NULL, ?, ?, ?)").run(
+        cachedStatement(db, "INSERT INTO projection_threads VALUES (?, ?, ?, NULL, ?, ?, ?)").run(
           threadId,
           input.agentId,
           input.title,
@@ -451,7 +461,8 @@ export class AgentThreadStore {
           now,
           sequence,
         );
-        db.prepare(
+        cachedStatement(
+          db,
           `INSERT INTO projection_agent_threads
              (thread_id, agent_id, legacy_task_id, origin, title, title_source, outcome, error, created_at,
               updated_at, archived_at, last_event_sequence, routine_id, workflow_id)
@@ -506,7 +517,8 @@ export class AgentThreadStore {
       `agent-thread-${command}:${threadId}:${randomUUID()}`,
       [{ aggregateType: "agent-thread", aggregateId: threadId, eventType: "agent-thread.renamed", payload: {} }],
       (db, sequences) => {
-        db.prepare(
+        cachedStatement(
+          db,
           `UPDATE projection_agent_threads SET ${assignments}, last_event_sequence = ? WHERE ${condition}`,
         ).run(title, sequences[0] ?? 0, threadId);
         return null;
@@ -515,21 +527,46 @@ export class AgentThreadStore {
   }
 
   setOutcome(taskId: string, outcome: AgentTaskOutcome): void {
-    this.#database.connection
-      .prepare(`UPDATE projection_agent_threads SET outcome = ?, updated_at = ? WHERE ${BY_TASK_ID}`)
-      .run(outcome, new Date().toISOString(), taskId, taskId);
+    if (outcome !== "completed") {
+      cachedStatement(
+        this.#database.connection,
+        `UPDATE projection_agent_threads SET outcome = ? WHERE ${BY_TASK_ID}`,
+      ).run(outcome, taskId, taskId);
+      return;
+    }
+    cachedStatement(
+      this.#database.connection,
+      `UPDATE projection_agent_threads SET outcome = ?, updated_at = ? WHERE ${BY_TASK_ID}`,
+    ).run(outcome, new Date().toISOString(), taskId, taskId);
+  }
+
+  setRecoveredOutcome(threadId: string, turnId: string, outcome: AgentTaskOutcome, startedAt: string | null): boolean {
+    const result = this.#database.connection
+      .prepare(
+        `UPDATE projection_agent_threads SET outcome = ? WHERE thread_id = ?
+         AND (? = (SELECT turn_id FROM projection_turns WHERE thread_id = ?
+                   ORDER BY started_at DESC, rowid DESC LIMIT 1)
+              OR (? IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM projection_turns WHERE thread_id = ? AND (turn_id = ? OR started_at >= ?)
+              )))`,
+      )
+      .run(outcome, threadId, turnId, threadId, startedAt, threadId, turnId, startedAt);
+    return result.changes > 0;
   }
 
   setError(taskId: string, error: string | null): void {
-    this.#database.connection
-      .prepare(`UPDATE projection_agent_threads SET error = ? WHERE ${BY_TASK_ID}`)
-      .run(error, taskId, taskId);
+    cachedStatement(this.#database.connection, `UPDATE projection_agent_threads SET error = ? WHERE ${BY_TASK_ID}`).run(
+      error,
+      taskId,
+      taskId,
+    );
   }
 
   touch(taskId: string): void {
-    this.#database.connection
-      .prepare(`UPDATE projection_agent_threads SET updated_at = ? WHERE ${BY_TASK_ID}`)
-      .run(new Date().toISOString(), taskId, taskId);
+    cachedStatement(
+      this.#database.connection,
+      `UPDATE projection_agent_threads SET updated_at = ? WHERE ${BY_TASK_ID}`,
+    ).run(new Date().toISOString(), taskId, taskId);
   }
 
   deferArchive(threadId: string): void {
@@ -549,13 +586,12 @@ export class AgentThreadStore {
 
   pendingArchives(): AgentThreadRecord[] {
     return databaseRows(
-      this.#database.connection
-        .prepare(
-          `${SELECT_THREAD} WHERE archived_at IS NULL AND thread_id IN (
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE archived_at IS NULL AND thread_id IN (
              SELECT aggregate_id FROM orchestration_events WHERE aggregate_type = 'agent-thread-archive'
            )`,
-        )
-        .all(),
+      ).all(),
     ).map(decodeThread);
   }
 
@@ -569,17 +605,17 @@ export class AgentThreadStore {
 
   close(taskId: string): void {
     const now = new Date().toISOString();
-    this.#database.connection
-      .prepare(
-        `UPDATE projection_agent_threads SET archived_at = ?, updated_at = ? WHERE ${BY_TASK_ID} AND archived_at IS NULL`,
-      )
-      .run(now, now, taskId, taskId);
+    cachedStatement(
+      this.#database.connection,
+      `UPDATE projection_agent_threads SET archived_at = ?, updated_at = ? WHERE ${BY_TASK_ID} AND archived_at IS NULL`,
+    ).run(now, now, taskId, taskId);
   }
 
   reopen(taskId: string): void {
-    this.#database.connection
-      .prepare(`UPDATE projection_agent_threads SET archived_at = NULL, updated_at = ? WHERE ${BY_TASK_ID}`)
-      .run(new Date().toISOString(), taskId, taskId);
+    cachedStatement(
+      this.#database.connection,
+      `UPDATE projection_agent_threads SET archived_at = NULL, updated_at = ? WHERE ${BY_TASK_ID}`,
+    ).run(new Date().toISOString(), taskId, taskId);
   }
 
   delete(taskId: string): void {
@@ -604,7 +640,7 @@ export class AgentThreadStore {
 
   deleteForAgent(agentId: string): void {
     const threads = databaseRows(
-      this.#database.connection.prepare(`${SELECT_THREAD} WHERE agent_id = ?`).all(agentId),
+      cachedStatement(this.#database.connection, `${SELECT_THREAD} WHERE agent_id = ?`).all(agentId),
     ).map(decodeThread);
     if (threads.length === 0) return;
     this.#database.dispatch(
@@ -671,7 +707,7 @@ function deleteThreadRows(db: Connection, threads: readonly AgentThreadRecord[])
   for (const { threadId } of threads) {
     deleteAggregateHistory(db, "thread", [threadId]);
     deleteThreadAttachments(db, threadId);
-    db.prepare("DELETE FROM projection_threads WHERE thread_id = ?").run(threadId);
+    cachedStatement(db, "DELETE FROM projection_threads WHERE thread_id = ?").run(threadId);
   }
 }
 

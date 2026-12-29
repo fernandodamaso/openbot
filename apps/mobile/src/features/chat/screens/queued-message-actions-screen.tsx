@@ -35,8 +35,8 @@ export function QueuedMessageActionsScreen() {
   const held = queue?.edit?.delivery ?? null;
   const reply = queue?.replies.find((item) => item.id === deliveryId);
   const [moving, setMoving] = useState<QueueDelivery | null>(null);
-  const delivery =
-    (held?.id === deliveryId ? held : (queue?.queued.find((item) => item.id === deliveryId) ?? reply)) ?? moving;
+  const waiting = [...(queue?.queued ?? []), ...(queue?.steering ?? [])].find((item) => item.id === deliveryId);
+  const delivery = (held?.id === deliveryId ? held : (waiting ?? reply)) ?? moving;
 
   if (!queue || !delivery) {
     return (
@@ -177,7 +177,7 @@ function QueuedAttachmentRow({ attachment, serverId }: { attachment: AttachmentS
   const { t, format } = useText();
   const muted = useThemeColor("muted");
   const image = showsAsImage(attachment);
-  const file = useAttachmentFile(serverId, attachment, image);
+  const file = useAttachmentFile(serverId, attachment, image, false, true);
   return (
     <SettingsRow
       disclosure={false}

@@ -133,6 +133,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}：{detail}",
   "sidebar.waiting.title": "需要你處理",
   "sidebar.waiting.label": { one: "需要你，{count} 個聊天", other: "需要你，{count} 個聊天" },
+  "sidebar.openRequests.title": "待處理的請求",
+  "sidebar.openRequests.label": { one: "需要你，{count} 個待處理的請求", other: "需要你，{count} 個待處理的請求" },
   "sidebar.unread.title": "未讀",
   "sidebar.unread.label": { one: "未讀，{count} 個聊天", other: "未讀，{count} 個聊天" },
   "sidebar.unread.actions": "未讀操作",

@@ -2,10 +2,15 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { ConfirmDialog, Input, Pencil } from "@openbot/ui";
 import { createSignal, untrack } from "solid-js";
 import { useText } from "../../text";
+import type { ReadAnswers } from "./studio-answers";
 
 export interface StudioProjectActions {
   onRename?: ((id: string, name: string) => Promise<boolean>) | undefined;
   onDelete?: ((id: string) => Promise<boolean>) | undefined;
+  onEraseData?: ((id: string) => Promise<boolean>) | undefined;
+  answerCount?: number | undefined;
+  onAnswers?: ReadAnswers | undefined;
+  onClearAnswers?: ((id: string) => Promise<boolean>) | undefined;
 }
 
 interface ProjectDialogProps {
@@ -35,6 +40,7 @@ export function RenameProjectDialog(
       icon={<Pencil />}
       initialFocus="field"
       pending={pending()}
+      confirmDisabled={!name().trim()}
       title={t("app.gameStudio.rename", { name: props.project.name })}
       confirmLabel={t("common.save")}
       onCancel={props.onClose}
@@ -54,6 +60,26 @@ export function RenameProjectDialog(
         />
       </form>
     </ConfirmDialog>
+  );
+}
+
+export function EraseDataDialog(
+  props: ProjectDialogProps & { onErase: NonNullable<StudioProjectActions["onEraseData"]> },
+) {
+  const { t } = useText();
+  async function erase() {
+    if (await props.onErase(props.project.id)) props.onClose();
+  }
+  return (
+    <ConfirmDialog
+      open
+      initialFocus="cancel"
+      title={t("app.gameStudio.eraseTitle", { name: props.project.name })}
+      description={t("app.gameStudio.eraseWarning")}
+      confirmLabel={t("app.gameStudio.eraseConfirm")}
+      onCancel={props.onClose}
+      onConfirm={erase}
+    />
   );
 }
 

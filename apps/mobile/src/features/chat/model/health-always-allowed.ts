@@ -2,23 +2,35 @@ import { createAlwaysAllowedStore } from "./always-allowed-store";
 
 export type HealthAccess = "read" | "write";
 
-const store = createAlwaysAllowedStore("openbot.mobile.health-always-allowed.v1");
+const AGENT_KEY_PARTS = 3;
 
-function agentKey(serverId: string, agentId: string, access: HealthAccess): string {
-  return `${serverId}\n${agentId}\n${access}`;
+const store = createAlwaysAllowedStore(
+  "openbot.mobile.health-always-allowed.v1",
+  (entry) => entry.split("\n").length > AGENT_KEY_PARTS,
+);
+
+function choiceKey(serverId: string, agentId: string, access: HealthAccess, routineId: string | undefined): string {
+  const agentKey = `${serverId}\n${agentId}\n${access}`;
+  return routineId ? `${agentKey}\n${routineId}` : agentKey;
 }
 
-export function useHealthAlwaysAllowed(serverId: string, agentId: string | undefined, access: HealthAccess): boolean {
-  return store.useAllowed(agentId ? agentKey(serverId, agentId, access) : undefined);
+export function useHealthAlwaysAllowed(
+  serverId: string,
+  agentId: string | undefined,
+  access: HealthAccess,
+  routineId: string | undefined,
+): boolean {
+  return store.useAllowed(agentId ? choiceKey(serverId, agentId, access, routineId) : undefined);
 }
 
 export function setHealthAlwaysAllowed(
   serverId: string,
   agentId: string,
   access: HealthAccess,
+  routineId: string | undefined,
   allowed: boolean,
 ): void {
-  store.set(agentKey(serverId, agentId, access), allowed);
+  store.set(choiceKey(serverId, agentId, access, routineId), allowed);
 }
 
 export function forgetHealthAlwaysAllowed(serverIds: ReadonlySet<string>): void {

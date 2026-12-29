@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import run.openbot.mobile.wear.data.WatchState
 import run.openbot.mobile.wear.data.WatchStore
 
 object WatchTones {
+  private const val SOFT_MAX_SATURATION = 0.45f
   val Blue = Color(WatchColors.BLUE)
   val Orange = Color(WatchColors.ORANGE)
   val Green = Color(0xFF30D158)
@@ -21,12 +23,20 @@ object WatchTones {
   val Secondary = Color(0xFFAEAEB2)
   val Muted = Color(0xFF8E8E93)
   val Card = Color.White.copy(alpha = 0.12f)
-  val RowTheme = Color.White.copy(alpha = 0.10f)
+  val Row = Color.White.copy(alpha = 0.10f)
   val Working = Color(0xFFCCCCCC)
 
   fun hex(value: String?, fallback: Color = Blue): Color = WatchColors.parse(value)?.let(::Color) ?: fallback
 
   fun stateTint(hex: String): Color = Color(WatchColors.stateTint(hex))
+
+  fun soft(tint: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(tint.toArgb(), hsv)
+    hsv[1] = minOf(hsv[1], SOFT_MAX_SATURATION)
+    hsv[2] = 1f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+  }
 
   fun luminance(color: Color): Float = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
 }
@@ -59,6 +69,7 @@ data class UiPalette(
 val LocalStore = staticCompositionLocalOf<WatchStore> { error("WatchStore") }
 val LocalWatchState = compositionLocalOf { WatchState() }
 val LocalPalette = compositionLocalOf<UiPalette?> { null }
+val LocalTint = compositionLocalOf { WatchTones.Blue }
 val LocalActionScope = staticCompositionLocalOf<CoroutineScope> { error("CoroutineScope") }
 
 val watchText: WatchText

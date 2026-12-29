@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "OpenBot อ่านห้องนิรภัยไม่ได้ ดูวิธีแก้ไขได้ใน การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
   "error.vault.unavailable": "คอมพิวเตอร์เครื่องนี้ไม่มีที่เก็บข้อมูลลับ ห้องนิรภัยจึงบันทึกรายการไม่ได้",
   "error.vault.unreadable": "อ่านไฟล์ห้องนิรภัยไม่ได้ รีเซ็ตห้องนิรภัยเพื่อใช้งานอีกครั้ง",
   "error.vault.tooLarge": "ห้องนิรภัยเต็มแล้ว ลบบางรายการ แล้วลองอีกครั้ง",

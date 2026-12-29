@@ -26,8 +26,12 @@ export function createProviderPromptSuggestions(
     serverId: () => source()?.serverId,
     status,
     read: async (serverId) => (await calls().getPromptSuggestions(serverId)).enabled,
-    save: async (enabled, serverId) => (await calls().setPromptSuggestions(enabled, serverId)).enabled,
+    save: (serverId) => {
+      const host = calls();
+      return async (enabled) => (await host.setPromptSuggestions(enabled, serverId)).enabled;
+    },
     loadFailed: () => t("provider.settings.promptSuggestionsLoadFailed"),
+    shows: (enabled) => enabled,
   });
   return () => (source() ? setting.control : undefined);
 }

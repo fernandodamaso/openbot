@@ -44,6 +44,7 @@ import { AssistantPanelHost } from "@/features/shortcuts/assistant-panel-control
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
 import { ShortcutVoiceCallStarter, startShortcutVoiceCall } from "@/features/shortcuts/shortcut-voice-call";
 import { logShortcutVoice, setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
+import { ScreenError } from "@/features/support/components/screen-error";
 import { VoiceCallHost } from "@/features/voice/components/voice-call-host";
 import { setWidgetNavigator, type WidgetTarget } from "@/features/widgets/model/widget-links";
 import {
@@ -83,8 +84,11 @@ const refocusNameField = isAndroid
     }
   : undefined;
 
+export { ScreenError as ErrorBoundary };
+
 export const unstable_settings = {
   anchor: "connected",
+  screenErrorBoundary: ScreenError,
 };
 
 const WORKSPACE_PAGES = new Set([
@@ -503,6 +507,7 @@ function AuthenticatedStack() {
           }}
         />
         <Stack.Screen name="chat/[agentId]" options={chatPage} />
+        <Stack.Screen name="chat-link" options={largeTitlePage} />
         <Stack.Screen name="side-question/[agentId]" options={chatPage} />
         <Stack.Screen name="task/[taskId]" options={chatPage} />
         <Stack.Screen

@@ -145,6 +145,7 @@ function Surface<S extends string>(props: SurfaceProps<S>) {
   });
 
   onSettled(() => {
+    if (!untrack(() => props.covered)) return;
     void mediaReady(waveLayer(root, "content")).then(() => {
       if (live) requestAnimationFrame(() => live && untrack(() => props.onReady)());
     });

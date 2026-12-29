@@ -30,12 +30,35 @@ export type EmailAccountAddRefusal = "duplicate" | "limit";
 export interface EmailAccountEntry {
   account: StoredEmailAccount;
   password: string | null;
+  refreshToken: string | null;
   secret: string;
 }
 
+interface MicrosoftCredential {
+  refreshToken: string;
+}
+
+export type EmailCredential = string | MicrosoftCredential;
+
 export interface EmailAccountChange {
   account: StoredEmailAccount;
-  password?: string;
+  password?: EmailCredential;
+}
+
+export function canSignIn(entry: EmailAccountEntry): boolean {
+  return entry.password !== null || entry.refreshToken !== null;
+}
+
+const MICROSOFT_SECRET = "openbot-microsoft-refresh-token:";
+
+function secretText(credential: EmailCredential): string {
+  return typeof credential === "string" ? credential : `${MICROSOFT_SECRET}${credential.refreshToken}`;
+}
+
+function openedSecret(text: string): Pick<EmailAccountEntry, "password" | "refreshToken"> {
+  return text.startsWith(MICROSOFT_SECRET)
+    ? { password: null, refreshToken: text.slice(MICROSOFT_SECRET.length) }
+    : { password: text, refreshToken: null };
 }
 
 type SavedAccount = StoredEmailAccount & { secret: string };
@@ -142,7 +165,7 @@ export class EmailAccountStore {
 
   add(
     account: StoredEmailAccount,
-    password: string,
+    credential: EmailCredential,
     limit = Number.POSITIVE_INFINITY,
   ): Effect.Effect<EmailAccountEntry | EmailAccountAddRefusal, EmailError> {
     return this.#write<EmailAccountEntry | EmailAccountAddRefusal>((entries) => {
@@ -150,8 +173,9 @@ export class EmailAccountStore {
       if (entries.some((entry) => entry.account.address.toLowerCase() === address))
         return Effect.succeed({ entries, result: "duplicate" });
       if (entries.length >= limit) return Effect.succeed({ entries, result: "limit" });
-      return Effect.map(this.#seal(password), (secret) => {
-        const entry = { account, password, secret };
+      const text = secretText(credential);
+      return Effect.map(this.#seal(text), (secret) => {
+        const entry = { account, ...openedSecret(text), secret };
         return { entries: [...entries, entry], result: entry };
       });
     });
@@ -165,10 +189,11 @@ export class EmailAccountStore {
       const current = entries.find((entry) => entry.account.id === accountId);
       if (!current) return Effect.succeed({ entries, result: null });
       const next = change(current);
+      const text = next.password === undefined ? null : secretText(next.password);
       const sealed =
-        next.password === undefined
-          ? Effect.succeed({ password: current.password, secret: current.secret })
-          : Effect.map(this.#seal(next.password), (secret) => ({ password: next.password ?? null, secret }));
+        text === null
+          ? Effect.succeed({ password: current.password, refreshToken: current.refreshToken, secret: current.secret })
+          : Effect.map(this.#seal(text), (secret) => ({ ...openedSecret(text), secret }));
       return Effect.map(sealed, (secret) => {
         const entry: EmailAccountEntry = { account: { ...next.account, id: accountId }, ...secret };
         return {
@@ -186,11 +211,11 @@ export class EmailAccountStore {
     });
   }
 
-  #seal(password: string): Effect.Effect<string, EmailError> {
+  #seal(text: string): Effect.Effect<string, EmailError> {
     return Effect.suspend(() => {
       if (!this.#cipher.canPersist()) return Effect.fail(secretStorageError());
       return Effect.try({
-        try: () => this.#cipher.encrypt(password).toString("base64"),
+        try: () => this.#cipher.encrypt(text).toString("base64"),
         catch: () => secretStorageError(),
       });
     });
@@ -198,13 +223,11 @@ export class EmailAccountStore {
 
   #open(saved: SavedAccount): EmailAccountEntry {
     const { secret, ...account } = saved;
-    let password: string | null = null;
     try {
-      password = this.#cipher.decrypt(Buffer.from(secret, "base64"));
+      return { account, ...openedSecret(this.#cipher.decrypt(Buffer.from(secret, "base64"))), secret };
     } catch {
-      password = null;
+      return { account, password: null, refreshToken: null, secret };
     }
-    return { account, password, secret };
   }
 
   #replace(entries: EmailAccountEntry[], readOnly: boolean): void {
@@ -236,6 +259,6 @@ export class EmailAccountStore {
 }
 
 function registerPasswords(entries: readonly EmailAccountEntry[]): void {
-  const values = entries.flatMap((entry) => (entry.password ? [entry.password] : []));
+  const values = entries.flatMap((entry) => entry.password || entry.refreshToken || []);
   replaceSecretValueGroup(SECRET_GROUP, [{ values, allowShort: true }]);
 }

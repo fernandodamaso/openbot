@@ -178,6 +178,8 @@ export function AppAccessGate() {
                     scene={() => <SignInScene />}
                     language={i18n.locale()}
                     onChangeLanguage={languageStep.reopen}
+                    savedAccounts={auth.savedAccounts()}
+                    onUseSavedAccount={auth.switchAccount}
                   />
                 }
               >

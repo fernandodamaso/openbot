@@ -355,6 +355,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
           result: "failed",
           failure_code: "update_failed",
         });
+        await loadSkills(false);
       }
       setError(errorMessage(caught, t("skill.updateFailed")));
     } finally {

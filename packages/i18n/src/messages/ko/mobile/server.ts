@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "컴퓨터에 연결하는 중…",
   "mobile.server.remoteDesktop.unsupported":
     "이 서버는 화면을 공유할 수 없어요. 컴퓨터에서 OpenBot을 업데이트해 주세요.",
-  "mobile.server.remoteDesktop.notReady":
-    "이 컴퓨터에 원격 데스크톱이 설정되지 않았어요. 컴퓨터의 OpenBot 설정에서 설정해 주세요.",
   "mobile.server.remoteDesktop.offline": "서버가 연결되지 않았어요. 서버가 온라인이 되면 다시 시도해 주세요.",
   "mobile.server.remoteDesktop.appUpdate": "컴퓨터를 제어하려면 앱을 업데이트해 주세요.",
   "mobile.server.remoteDesktop.streamNotReady": "컴퓨터가 화면을 보내지 않았어요. 다시 시도해 주세요.",
@@ -353,6 +351,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "실행 취소",
   "mobile.server.threads.reopen": "복원",
   "mobile.server.threads.queued": "이 스레드에서 대기 중인 메시지",
+  "mobile.server.threads.queuedCount": { other: "대기 중인 메시지 {count}개" },
   "mobile.server.threads.failedTitle": "스레드가 실패했어요",
   "mobile.server.threads.failedBody": "제공자가 이유를 알려주지 않았어요. 메시지를 보내 다시 시도해 주세요.",
   "mobile.server.threads.messagePlaceholder": "스레드에 메시지",
@@ -507,6 +506,7 @@ export const messages = {
   "mobile.server.library.fileType": "파일 형식",
   "mobile.server.library.emptyTitle": "아직 파일이 없어요",
   "mobile.server.library.emptyBody": "첨부한 파일과 에이전트가 만든 파일이 여기에 표시돼요.",
+  "mobile.server.library.leftOut": "일부 파일은 표시되지 않아요. 라이브러리에는 파일이 최대 {limit}개까지 표시돼요.",
   "mobile.server.library.noMatches": "일치하는 파일이 없어요",
   "mobile.server.library.showInChat": "채팅에서 보기",
   "mobile.server.library.share": "공유",
@@ -642,7 +642,7 @@ export const messages = {
     "여기에서 스레드 제한을 변경하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.settings.agentTaskLimit": "에이전트별 병렬 스레드",
   "mobile.server.settings.agentTaskLimitDescription":
-    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다.",
+    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다. 8보다 크게 설정하면 에이전트가 스스로 시작할 수 있는 스레드도 늘어납니다.",
   "mobile.server.settings.agentTaskLimitDefault": "기본값({count})",
   "mobile.server.settings.agentLimit": "이 서버의 에이전트",
   "mobile.server.settings.agentLimitDescription": {
@@ -806,6 +806,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "‘자동’은 서버를 실행하는 컴퓨터의 프록시 설정을 사용해요. 변경하면 프로필의 열린 탭이 닫혀요.",
   "mobile.server.browserProxies.shareHint": "내 컴퓨터를 사용하려면 OpenBot 데스크톱 앱에서 공유하세요.",
+  "mobile.server.vault.statusUnreadable":
+    "{host}의 OpenBot이 Vault 파일을 읽을 수 없어요. {host}에서 시스템 키링의 잠금을 해제한 다음 OpenBot을 종료하고 다시 여세요. 그래도 해결되지 않을 때만 그곳에서 Vault를 초기화하세요.",
   "mobile.server.vault.importFailedTitle": "비밀번호를 가져올 수 없어요",
   "mobile.server.vault.payWithoutAsking": "확인 없이 결제",
   "mobile.server.vault.cardLimitPayment": "결제당 한도(USD)",
@@ -1629,6 +1631,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "사용량 정보 없음",
   "mobile.server.planLimits.readFailed": "사용량을 읽지 못함",
   "mobile.server.planLimits.sameAccount": "{name}과(와) 같은 계정",
+  "mobile.server.planLimits.accountsLeftOut":
+    "다른 사람도 이 채팅을 열 수 있어서 일부 계정은 여기에 표시되지 않습니다. 에이전트 목록 위의 ‘요금제 한도’에는 내가 볼 수 있는 모든 계정이 표시됩니다.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "한도",
   "mobile.server.planLimits.window.weekly": "주간",

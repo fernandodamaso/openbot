@@ -29,7 +29,7 @@ const USE_THIS_PICTURE = "Use the picture in this answer.";
 const TAKE_A_PICTURE =
   "Call get_window_state with the same pid and window_id, include_accessibility_tree false and include_screenshot true, and use that picture.";
 const ACT_FROM_PICTURE =
-  "To act, call click with the x,y of the control in the picture and the same pid and window_id, or type_text, press_key or hotkey with the same pid and window_id and no element.";
+  "To act, call click with the x,y of the control in the picture and the same pid and window_id, or type_text or press_key with the same pid and window_id and no element.";
 
 interface KnownWindow {
   pid: number;

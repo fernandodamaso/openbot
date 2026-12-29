@@ -28,9 +28,9 @@ import {
   Sparkles,
   Zap,
 } from "@/shared/ui/icons";
-import { assistant } from "../assistant-native";
+import { assistantSettings } from "../assistant-native";
 import { loadShortcutAgent, saveShortcutAgent, useShortcutAgent } from "../model/shortcut-agent";
-import { shortcutsSupported } from "../shortcuts-native";
+import { shortcutsShown } from "../shortcuts-native";
 
 const HERO_PICTURE = 116;
 const HERO_INSET = Math.round(HERO_PICTURE * 0.14);
@@ -60,7 +60,7 @@ export function ShortcutsSettingsScreen() {
     if (apiUrl && userId) void loadShortcutAgent(apiUrl, userId);
   }, [apiUrl, userId]);
 
-  if (!shortcutsSupported && !assistant) {
+  if (!shortcutsShown && !assistantSettings) {
     return (
       <SettingsContent>
         <SettingsNote>{t("mobile.settings.shortcuts.unsupported")}</SettingsNote>
@@ -71,13 +71,13 @@ export function ShortcutsSettingsScreen() {
   return (
     <SettingsContent>
       <AgentHero />
-      {assistant ? <AssistantSettings device={assistant} /> : <ShortcutPlaces />}
-      {shortcutsSupported ? <ShortcutList /> : null}
+      {assistantSettings ? <AssistantSettings device={assistantSettings} /> : <ShortcutPlaces />}
+      {shortcutsShown ? <ShortcutList /> : null}
     </SettingsContent>
   );
 }
 
-function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }) {
+function AssistantSettings({ device }: { device: NonNullable<typeof assistantSettings> }) {
   const { t } = useText();
   const { theme } = useUniwind();
   const { session } = useMobileSession();
@@ -221,7 +221,7 @@ function AgentHero() {
   const detail = agent
     ? serverName
     : hasAgents
-      ? assistant
+      ? assistantSettings
         ? t("mobile.settings.shortcuts.card.noAgent.action")
         : t("mobile.settings.shortcuts.chooseAgent")
       : null;

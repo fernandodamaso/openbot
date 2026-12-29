@@ -43,6 +43,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "紧凑",
   "settings.chatLineSpacing.regular": "常规",
   "settings.chatLineSpacing.relaxed": "宽松",
+  "settings.chatWidth.title": "聊天宽度",
+  "settings.chatWidth.description": "消息在宽窗口中占用的宽度。",
+  "settings.chatWidth.narrow": "窄",
+  "settings.chatWidth.default": "默认",
+  "settings.chatWidth.full": "全宽",
   "settings.motion.title": "动效",
   "settings.backgroundBlur.title": "背景模糊",
   "settings.backgroundBlur.description": "菜单和对话框背后的模糊效果。在没有 GPU 的电脑上默认关闭。",
@@ -123,6 +128,12 @@ export const messages = {
   "settings.showInDock.description": "关闭后，只有在 OpenBot 窗口打开时，Dock 中才会显示图标。",
   "settings.keepAwake.title": "让这台电脑保持唤醒",
   "settings.keepAwake.description": "电脑接通电源时，自动化任务会按时运行。显示器仍可关闭。",
+  "settings.keepAwakeOffer.title": "接通电源时让这台电脑保持唤醒吗？",
+  "settings.keepAwakeOffer.body":
+    "只有这台电脑处于唤醒状态时，你的手机和成员才能联系你的智能体。显示器仍可关闭。使用电池或合上盖子时，电脑仍可能休眠。",
+  "settings.keepAwakeOffer.accept": "保持唤醒",
+  "settings.keepAwakeOffer.decline": "不用了",
+  "settings.keepAwakeOffer.accepted": "接通电源时，这台电脑会保持唤醒。你可以在“设置”>“应用的行为”中更改。",
   "settings.keepAwakeOnBattery.title": "使用电池时也保持唤醒",
   "settings.keepAwakeOnBattery.description": "使用电池供电时也让电脑保持唤醒。电池耗电会更快。",
   "settings.restoreWorkspace.title": "启动时回到上次的工作区",
@@ -380,13 +391,17 @@ export const messages = {
     "没有活动状态时，显示 OpenBot 徽标和问候语。在有刘海的显示器上，将指针移到刘海即可看到。",
   "settings.notch.displays.title": "在其他屏幕上也显示",
   "settings.notch.displays.description": "在连接的外部显示器上也显示灵动岛。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "可将灵动岛拖动到屏幕上的任意位置。",
+  "settings.notch.position.reset": "重置",
   "settings.notch.haptics.title": "触感反馈",
   "settings.notch.haptics.description": "用 Force Touch 触控板确认灵动岛上的操作。",
   "settings.notch.servers.title": "显示哪些服务器",
   "settings.notch.servers.description": "选择在灵动岛中显示事项的服务器。",
   "settings.notch.servers.later": "显示你之后添加的服务器",
   "settings.notch.size.title": "大小",
-  "settings.notch.size.description": "在有刘海的显示器上，灵动岛不会比刘海更小。",
+  "settings.notch.size.description":
+    "在有刘海的显示器上，灵动岛不会比刘海更小。宽度设为最小时，灵动岛会留在刘海内，只在你打开时显示状态。",
   "settings.notch.size.reset": "还原为默认值",
   "settings.notch.size.width": "宽",
   "settings.notch.size.height": "高",
@@ -423,6 +438,8 @@ export const messages = {
   "settings.agentDock.size.description": "拖动以更改显示在其他应用上方的停靠栏大小。在主窗口中，停靠栏跟随界面大小。",
   "settings.agentDock.autoHide.title": "不使用时隐藏",
   "settings.agentDock.autoHide.description": "停靠栏会滑入边缘。将指针移到边缘即可显示。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "停靠栏会滑入边缘。将指针移到边缘即可显示。按当前的“显示器”选项，即使关闭此项，OpenBot 窗口在最前面时停靠栏也会隐藏。",
   "settings.agentDock.edgeStrip.title": "在边缘显示细条",
   "settings.agentDock.edgeStrip.description":
     "停靠栏隐藏后，边缘会留下一条细条。将指针移近即可显示停靠栏。当代理向你提问时，细条上会有一道彩色波浪经过。",
@@ -726,7 +743,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot 更新失败。",
   "settings.updates.autoInstall.title": "自动安装新版本",
   "settings.updates.autoInstall.description":
-    "助手空闲时，OpenBot 会重启并安装已下载的更新。你服务器的成员会短暂断开连接。",
+    "你不在电脑前且助手空闲时，OpenBot 会重启并安装已下载的更新。有未保存的文本时，它会等待，并且绝不会要求输入密码。你服务器的成员会短暂断开连接。",
   "settings.updates.idleRestart.title": "重新启动 OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "助手空闲时 OpenBot 会重启。自动化任务在此之前会照常运行。",
   "settings.updates.idleRestart.updateDescription":
@@ -1000,7 +1017,8 @@ export const messages = {
   "settings.voice.languages.description":
     "最擅长这些语言的模型会作为推荐，显示在最前面。Codex 实时语音也会按这些语言来听。",
   "settings.voice.languages.edit": "编辑首选语言",
-  "settings.voice.languages.dialogDescription": "OpenBot 会推荐最擅长这些语言的语音模型。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot 会推荐最擅长这些语言的语音模型。Codex 实时语音也会按这些语言来听。",
   "settings.voice.languages.search": "搜索语言",
   "settings.voice.languages.chosen": "你的语言",
   "settings.voice.languages.all": "所有语言",
@@ -1116,6 +1134,12 @@ export const messages = {
     "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
   "settings.transfer.copy.notCopiedNoFiles":
     "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.historyDescription":
+    "对话、侧边线程和频道消息，以及其文件。未选中的助手的频道消息不会被复制。复制可能需要更长时间。",
   "settings.transfer.copy.submit": { one: "复制 {count} 个助手", other: "复制 {count} 个助手" },
   "settings.transfer.copy.duplicatesTitle": "复制重复的助手？",
   "settings.transfer.copy.duplicatesDescription":

@@ -107,6 +107,7 @@ export type TrendChartProps = ChartFrameProps &
     trendLine?: ChartTrendLine | undefined;
     profitLoss?: boolean | undefined;
     syncId?: string | undefined;
+    onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
 type TrendPoint = Readonly<{ x: number; y: number | null }>;
@@ -578,7 +579,12 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
         style={plotStyle(props)}
         role="img"
         aria-label={props.title}
+        data-interactive={props.onSelectPoint ? "" : undefined}
         tabindex="0"
+        onClick={() => {
+          const index = activeIndex();
+          if (index !== null) props.onSelectPoint?.(index);
+        }}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           const indexes = hoverable();

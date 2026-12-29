@@ -8,6 +8,8 @@ const DAILY_SIGN_IN_CODE_LIMIT = 10;
 const NEW_ADDRESS_DAILY_LIMIT = 2;
 const BOUNCED_ACCOUNT_DAILY_LIMIT = 1;
 const BOUNCE_RETRY_KEY_SUFFIX = ".bounce-retry";
+const COMPUTER_LINK_DAILY_LIMIT = 3;
+const COMPUTER_LINK_KEY_SUFFIX = ".computer-link";
 const NEW_ADDRESS_LIMIT = 3;
 const NEW_ADDRESS_WINDOW_DAYS = 7;
 const ADDRESS_HASH_LABEL = "openbot-mail-guard-v1";
@@ -26,6 +28,11 @@ type MailAdmission =
       readonly humanCheckToken: string | null;
     };
 
+type ComputerLinkAdmission =
+  | { readonly kind: "allowed" }
+  | { readonly kind: "suppressed" }
+  | { readonly kind: "daily_limit"; readonly retryAfterSeconds: number };
+
 type HumanCheckRecord = "recorded" | "limit" | "unavailable";
 
 export type MailPurpose = "sign_in" | "invitation";
@@ -34,6 +41,8 @@ export interface MailGuard {
   readonly isSuppressed: (email: string, now: number) => Effect.Effect<boolean>;
   readonly admitRecipient: (email: string, now: number, purpose: MailPurpose) => Effect.Effect<MailAdmission>;
   readonly releaseRecipient: (email: string, now: number) => Effect.Effect<void>;
+  readonly admitComputerLink: (email: string, now: number) => Effect.Effect<ComputerLinkAdmission>;
+  readonly releaseComputerLink: (email: string, now: number) => Effect.Effect<void>;
   readonly humanCheckAddress: (token: string, now: number) => Effect.Effect<string | null>;
   readonly recordHumanCheck: (addressHash: string, now: number) => Effect.Effect<HumanCheckRecord>;
 }
@@ -42,6 +51,8 @@ export const allowEveryRecipient: MailGuard = {
   isSuppressed: () => Effect.succeed(false),
   admitRecipient: () => Effect.succeed({ kind: "allowed", newAddress: false }),
   releaseRecipient: () => Effect.void,
+  admitComputerLink: () => Effect.succeed({ kind: "allowed" }),
+  releaseComputerLink: () => Effect.void,
   humanCheckAddress: () => Effect.succeed(null),
   recordHumanCheck: () => Effect.succeed("unavailable"),
 };
@@ -116,12 +127,16 @@ export const RECORD_HUMAN_CHECK_SQL = `INSERT INTO mail_recipient_days(address_h
 const RELEASE_SIGN_IN_CODE_SQL = `UPDATE mail_recipient_days SET sends = sends - 1
   WHERE address_hash = ?1 AND day = ?2 AND sends > 0`;
 
-const COUNT_BOUNCE_RETRY_SQL = `INSERT INTO mail_recipient_days(address_hash, day, sends) VALUES (?1, ?2, 1)
+const COUNT_LIMITED_SEND_SQL = `INSERT INTO mail_recipient_days(address_hash, day, sends) VALUES (?1, ?2, 1)
   ON CONFLICT(address_hash, day) DO UPDATE SET sends = sends + 1 WHERE sends < ?3
   RETURNING sends`;
 
 function bounceRetryKey(hash: string): string {
   return `${hash}${BOUNCE_RETRY_KEY_SUFFIX}`;
+}
+
+function computerLinkKey(hash: string): string {
+  return `${hash}${COMPUTER_LINK_KEY_SUFFIX}`;
 }
 
 export const SUPPRESS_SQL = `INSERT INTO mail_suppressions(address_hash, reason, created_at, updated_at)
@@ -222,7 +237,7 @@ export function createD1MailGuard(
           if (newAddress || purpose !== "sign_in") return { kind: "suppressed" } satisfies MailAdmission;
           const retried = yield* query(() =>
             database
-              .prepare(COUNT_BOUNCE_RETRY_SQL)
+              .prepare(COUNT_LIMITED_SEND_SQL)
               .bind(bounceRetryKey(hash), day, BOUNCED_ACCOUNT_DAILY_LIMIT)
               .first<{ sends: number }>(),
           );
@@ -276,6 +291,36 @@ export function createD1MailGuard(
             .run(),
         );
       }).pipe(Effect.asVoid, failOpen<void>(undefined, "recipient release")),
+    admitComputerLink: (email, now) =>
+      Effect.gen(function* () {
+        const hash = yield* addressHash(email);
+        if (yield* suppressed(hash, now)) return { kind: "suppressed" } satisfies ComputerLinkAdmission;
+        const day = Math.floor(now / DAY_MS);
+        const counted = yield* query(() =>
+          database
+            .prepare(COUNT_LIMITED_SEND_SQL)
+            .bind(computerLinkKey(hash), day, COMPUTER_LINK_DAILY_LIMIT)
+            .first<{ sends: number }>(),
+        );
+        if (counted !== null) return { kind: "allowed" } satisfies ComputerLinkAdmission;
+        return {
+          kind: "daily_limit",
+          retryAfterSeconds: Math.max(1, Math.ceil(((day + 1) * DAY_MS - now) / 1_000)),
+        } satisfies ComputerLinkAdmission;
+      }).pipe(failOpen<ComputerLinkAdmission>({ kind: "allowed" }, "computer link admission")),
+    releaseComputerLink: (email, now) =>
+      addressHash(email).pipe(
+        Effect.flatMap((hash) =>
+          query(() =>
+            database
+              .prepare(RELEASE_SIGN_IN_CODE_SQL)
+              .bind(computerLinkKey(hash), Math.floor(now / DAY_MS))
+              .run(),
+          ),
+        ),
+        Effect.asVoid,
+        failOpen<void>(undefined, "computer link release"),
+      ),
     humanCheckAddress: (token, now) => (tokens ? tokens.read(token, now) : Effect.succeed(null)),
     recordHumanCheck: (hash, now) =>
       query(() =>

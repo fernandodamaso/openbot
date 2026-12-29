@@ -11,6 +11,7 @@ export const messages = {
   "error.attachment.noApp": "ไม่มีแอปบนคอมพิวเตอร์เครื่องนี้ที่เปิดไฟล์นี้ได้ ดาวน์โหลดไฟล์ แล้วเปิดจากตัวจัดการไฟล์",
   "error.attachment.downloadsUnavailable": "OpenBot หาหรือสร้างโฟลเดอร์ดาวน์โหลดไม่ได้ ตรวจสอบโฟลเดอร์ แล้วลองอีกครั้ง",
   "error.attachment.tooMany": "เลือกได้ไม่เกิน {limit} ไฟล์",
+  "error.attachment.hiddenFiles": "ไฟล์เพิ่มเติมในข้อความนี้ ({total}): {names} อัปเดต OpenBot เพื่อดูไฟล์",
   "error.attachment.mediaUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับไฟล์แนบ MP3 หรือ MOV อัปเดต OpenBot บนโฮสต์แล้วลองอีกครั้ง",
   "error.attachment.emlUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับไฟล์แนบ EML อัปเดต OpenBot บนโฮสต์แล้วลองอีกครั้ง",
   "error.attachment.zipUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับไฟล์แนบ ZIP อัปเดต OpenBot บนโฮสต์แล้วลองอีกครั้ง",

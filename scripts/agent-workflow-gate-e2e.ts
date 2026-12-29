@@ -105,6 +105,13 @@ interface WorkflowToolArgs {
     | { op: "add"; ref: string; kind: "trigger"; fields: { trigger: "manual" } }
     | { op: "add"; ref: string; kind: "agent"; fields: { agentId: string } }
     | { op: "add"; ref: string; kind: "llm"; fields: { prompt: string } }
+    | {
+        op: "add";
+        ref: string;
+        kind: "output";
+        from: string;
+        fields: { target: "email"; mode: "send" | "draft"; action: "send"; to: string; title: string };
+      }
     | { op: "update"; node: string; fields: { schedule: { kind: string } } | { prompt: string } }
   )[];
   fromNodeId?: string;
@@ -583,6 +590,49 @@ try {
     fixed.success && JSON.stringify(fixedGraph).includes("Fixed."),
     fixed.text,
   );
+
+  const digest = await promptWorkflow("Digest", "Check the case.");
+  const digestEdit = (mode: "send" | "draft", ref: string): WorkflowToolArgs => ({
+    workflowId: digest.workflowId,
+    ops: [
+      {
+        op: "add",
+        ref,
+        kind: "output",
+        from: digest.ids.ask,
+        fields: { target: "email", mode, action: "send", to: "boss@acme.test", title: "Digest" },
+      },
+    ],
+  });
+  planReport({
+    calls: [
+      { tool: "edit_workflow", args: digestEdit("send", "late") },
+      { tool: "edit_workflow", args: digestEdit("draft", "draft") },
+    ],
+  });
+  at = toolLogs().length;
+  await startFromChat("test run before the send", { workflowId: digest.workflowId });
+  await waitFor("both edits of the report turn", () => toolLogs().length === at + 3);
+  const reportEdits = [await logged("report edit 1", at + 1), await logged("report edit 2", at + 2)];
+  await runsEnded(digest.workflowId);
+  const refusedSend = reportEdits.find((edit) => !edit.success);
+  const reportGraph = JSON.stringify((await Effect.runPromise(workflows.get(digest.workflowId))).graph);
+  pass(
+    "The report of a run can add an email draft, but not an email that sends, and says why",
+    refusedSend?.text.includes("the report of a workflow run") === true &&
+      refusedSend.text.includes("one new message from an owner or admin") &&
+      reportEdits.some((edit) => edit.success) &&
+      reportGraph.includes('"mode":"draft"') &&
+      !reportGraph.includes('"mode":"send"'),
+    JSON.stringify(reportEdits),
+  );
+  const ownSend = await callFromChat(
+    "email send from the person",
+    agent.id,
+    "edit_workflow",
+    digestEdit("send", "own"),
+  );
+  pass("A new message of the person can add the email that sends", ownSend.success, ownSend.text);
 
   const loop = await promptWorkflow("Loop", "Check the case.");
   const loopCall = { tool: "run_workflow", args: { workflowId: loop.workflowId } };

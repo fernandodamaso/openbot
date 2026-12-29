@@ -138,6 +138,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Serve il tuo intervento",
   "sidebar.waiting.label": { one: "Ha bisogno di te, {count} chat", other: "Hanno bisogno di te, {count} chat" },
+  "sidebar.openRequests.title": "Richieste aperte",
+  "sidebar.openRequests.label": {
+    one: "Serve il tuo intervento, {count} richiesta aperta",
+    other: "Serve il tuo intervento, {count} richieste aperte",
+  },
   "sidebar.unread.title": "Non lette",
   "sidebar.unread.label": { one: "Non lette, {count} chat", other: "Non lette, {count} chat" },
   "sidebar.unread.actions": "Azioni per Non lette",

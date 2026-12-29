@@ -35,6 +35,7 @@ import {
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, Show, untrack } from "solid-js";
 import { ColorPickerTrigger } from "../../color-picker";
+import { useUnsavedEdits } from "../../unsaved-edits";
 import { ChatColorPicker, useChatColorName } from "../settings/ChatColorPicker";
 import { ChatColorDot, createChatColorPopup } from "../settings/ChatColorSetting";
 import { MoreMenu, SideMenu } from "./EmailParts";
@@ -105,6 +106,7 @@ export function EmailTemplateDialog(props: {
     const start = baseline();
     return current !== null && start !== null && !sameDraft(current, start);
   };
+  useUnsavedEdits(() => changed() || uploading() !== null);
   const valid = () => {
     const current = draft();
     return current !== null && current.name.trim().length > 0 && isEmailTemplateColor(current.color);
@@ -344,6 +346,7 @@ export function EmailTemplateDialog(props: {
                 {(current) => (
                   <form
                     class="email-template-dialog-form"
+                    data-own-save={dirty() ? "pending" : "done"}
                     onSubmit={(event) => {
                       event.preventDefault();
                       void save();

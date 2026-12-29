@@ -10,6 +10,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Sin conexión a internet",
   "composer.providerWait.offline": "{provider} no puede responder hasta que este equipo vuelva a estar en línea.",
   "composer.providerWait.silent": "{provider} no ha enviado nada en {duration}.",
+  "composer.providerWait.noAnswerTitle": "Aún no hay respuesta",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} no ha enviado nada en varios minutos. Al reintentar, se detiene este turno y se envía tu mensaje de nuevo.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} no ha enviado nada en varios minutos. No se puede reintentar porque es posible que el agente ya haya hecho parte del trabajo. Espera o detenlo.",
+  "composer.providerWait.stop": "Detener",
   "composer.notice.dismiss": "Cerrar error",
   "composer.signIn.title": "Es necesario iniciar sesión",
   "composer.signIn.body": "Inicia sesión en {provider} para enviar mensajes.",
@@ -77,6 +83,8 @@ export const messages = {
   "composer.voice.starting": "Iniciando la grabación de voz",
   "composer.voice.requesting": "Solicitando acceso al micrófono",
   "composer.voice.transcribing": "Transcribiendo instrucción de voz",
+  "composer.voice.transcribingPlaceholder": "Transcribiendo la grabación…",
+  "composer.voice.textAfterStop": "El texto aparece aquí cuando detienes la grabación.",
   "composer.voice.start": "Crear instrucción con la voz",
   "composer.voice.blocked":
     "El acceso al micrófono está bloqueado. Permite que OpenBot use el micrófono en los ajustes del sistema.",
@@ -95,6 +103,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Adjuntar {name} de nuevo",
   "composer.placeholder.hostSetup": "Completa la configuración del proveedor en tu host para empezar",
   "composer.placeholder.connectHost": "Conéctate a tu host para empezar",
+  "composer.placeholder.sendLater": "Escribe un mensaje. Se enviará cuando {server} vuelva",
   "composer.placeholder.hostSleeping": "Este servidor está en reposo. Pulsa una tecla o haz clic para activarlo",
   "composer.placeholder.hostWaking": "Activando el servidor…",
   "composer.placeholder.cliSetup": "Completa la configuración de la CLI del agente para empezar",

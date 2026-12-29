@@ -55,9 +55,13 @@ export const messages = {
     "このエージェント独自の {slug} スキルは、このスキルの古いリビジョンです。そのファイルをこのリビジョンに置き換えてから、スキルをもう一度追加してください。",
   "error.skill.managedSlug":
     "OpenBot はすべてのエージェントに独自の {slug} スキルを提供します。このスキルには別の名前を付けてください。",
+  "error.skill.managedReadOnly":
+    "組み込みスキル {slug} は読み取り専用です。個人用のルールを追加するには、エージェントの設定で「指示」を開いてください。",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md が 64 KB を超えています。公開する前に短くしてください。",
   "error.skill.localNoRevisions": "ローカルスキルに公開済みのリビジョンがありません。",
   "error.skill.localNotFound": "このローカルスキルは存在しません。ローカルスキルの一覧で ID を確認してください。",
+  "error.skill.localIdNear":
+    "ID {id} のローカルスキルはありません。スキル {name} の ID {nearId} がほぼ同じです。このスキルのことなら、その ID でもう一度お試しください。",
   "error.skill.localRevisionNotFound":
     "このローカルスキルにはリビジョン {revision} がありません。最新のリビジョンは {latest} です。",
   "error.skill.localRevisionDamaged":

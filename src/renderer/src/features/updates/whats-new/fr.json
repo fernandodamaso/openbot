@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.97.0 pour utiliser les nouvelles fonctionnalités et corrections du serveur.",
+      "Si vous avez dupliqué un agent réglé sur « Demander d’abord » avant cette version, réglez la copie sur « Demander d’abord » dans ses réglages, sous Accès. Vos discussions et fichiers existants ne sont pas affectés."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Utilisez plusieurs comptes OpenBot dans l’application de bureau. Ouvrez le menu du serveur en bas à gauche pour changer de compte ou en ajouter un.",
+          "Écrivez à un serveur que vous avez rejoint pendant qu’il est hors ligne. OpenBot conserve vos messages et les envoie dans l’ordre lorsque le serveur revient.",
+          "Voyez toutes les questions et approbations en attente au même endroit. Sélectionnez « Besoin de vous » dans la barre latérale pour répondre depuis la liste ou ouvrir la discussion.",
+          "Connectez des boîtes Outlook.com, Hotmail, Live et Microsoft 365 dans E-mail. Saisissez votre adresse, sélectionnez « Connecter » et connectez-vous sur la page Microsoft.",
+          "Organisez les cartes du Tableau de bord en onglets et ajoutez des boutons d’action aux cartes. Faites glisser une carte sur un onglet, recherchez dans tous les onglets ou demandez à un agent d’ajouter un bouton.",
+          "Créez des sondages et des jeux multijoueurs dans App Studio. Recueillez les réponses d’un sondage dans une feuille de calcul, invitez des amis avec un code de salle ou pointez n’importe quelle partie d’une application pour la modifier.",
+          "Les agents peuvent déléguer des tâches à d’autres fournisseurs et modèles connectés. La progression en direct et les logos des fournisseurs apparaissent directement dans la discussion.",
+          "Faites glisser la Dynamic Island à n’importe quel endroit de chaque écran. Sur un MacBook avec encoche, faites-la glisser vers l’extérieur pour la faire flotter ou ramenez-la près du centre en haut pour l’aimanter.",
+          "Les agents reçoivent désormais le texte des messages vocaux WhatsApp grâce à votre modèle vocal installé. Vous pouvez parler à un agent sur WhatsApp au lieu de taper."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "L’application de bureau installe désormais les mises à jour automatiquement lorsque vous êtes absent et que l’appareil est branché. Elle attend qu’aucun travail ne soit ouvert, et vous pouvez désactiver cela dans Réglages › Mises à jour.",
+          "Joignez jusqu’à 50 fichiers à un seul message. Auparavant, la limite était de 10.",
+          "OpenBot démarre plus vite, charge plus vite les images de discussion et les vignettes de la Bibliothèque, et utilise moins de CPU et de mémoire pendant les longues sessions.",
+          "Computer Use vous demande désormais d’activer vous-même le débogage à distance de Chrome sur chrome://inspect/#remote-debugging pour laisser un agent utiliser votre Chrome connecté."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "La duplication d’un agent réglé sur « Demander d’abord » conserve désormais « Demander d’abord » sur la copie. Avant, la copie démarrait avec « Accès complet ».",
+          "Les messages envoyés pendant qu’un agent travaille restent désormais dans le bon ordre en bas de la discussion au lieu d’apparaître au-dessus de précédents rapports de routine.",
+          "Les messages ne sont plus perdus lorsqu’un fournisseur refuse sa connexion ou atteint une limite de modèle gratuit. Ils attendent dans la file jusqu’à ce que vous vous connectiez ou choisissiez un autre modèle.",
+          "Les routines qui échouent de façon répétée ralentissent désormais et se mettent en pause avec un avis clair et un bouton pour corriger la cause.",
+          "Le texte ordinaire n’apparaît plus comme masqué lorsqu’un mot de passe ou une clé API enregistrée comporte de 1 à 3 caractères."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": [

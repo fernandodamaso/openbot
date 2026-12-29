@@ -1,5 +1,6 @@
 import {
   type AgentSummary,
+  type AgentTaskOutcome,
   agentProviderDescriptor,
   type ConversationMessage,
   isAgentAnswer,
@@ -13,6 +14,8 @@ import { type AgentClient, type AgentProvider, MissingPiSessionError, RequestTim
 import type { AgentStore } from "../agent-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import { FIRST_RETENTION_PRUNE_CURSOR, type RetentionPruneCursor } from "../database/retention-pruner";
+import { withTransaction } from "../database/sqlite-transaction";
+import { turnStartedAt } from "../delivery-turn-start";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import { LineTooLongError } from "../jsonl";
 import type { DeliveryContext, MailboxStore } from "../mailbox-store";
@@ -37,7 +40,7 @@ import { nearPaymentText } from "./near-payment-message";
 import { earlierPlanOf, type PlanContinuation } from "./plan-continuation";
 import { closedQuestionTitle } from "./prompts";
 import type { ProviderRuntime } from "./provider-runtime";
-import { answeredRequestId } from "./routine-quiet-runs";
+import { carriesResult } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
 import { isCodexMissingRollout, isCodexRolloutPending, isTextBeforeWake } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
@@ -95,6 +98,7 @@ function firstDeliveryId(deliveryId: string, batchIds: ReadonlySet<string> | nul
 export interface BootRecoveryHooks {
   executionThreads(): Array<{ id: string; threadId: string; channelId?: string }>;
   taskThreads(): Array<{ id: string; threadId: string }>;
+  recoverTaskTurn(threadId: string, turnId: string, outcome: AgentTaskOutcome, startedAt: string | null): void;
   deliveryThreadId(deliveryId: string): string | null;
   recoverRoutineReport(deliveryId: string): Effect.Effect<void>;
   deliverySettled(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
@@ -114,7 +118,7 @@ export interface BootRecoveryHooks {
   continuesAfterProviderExit(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
   retriesAfterRestart(deliveryId: string): boolean;
   openRoutineRun(deliveryId: string): boolean;
-  questionsClosed(agentId: string, threadId: string, titles: readonly string[]): void;
+  questionsClosed(agentId: string, threadId: string, titles: readonly string[], turnIds: ReadonlySet<string>): void;
 }
 
 export interface BootRecoveryOptions {
@@ -183,22 +187,29 @@ export class BootRecovery {
 
   orphanDeliveriesOf(
     provider: AgentProvider,
-    runsOnOwnProcess: (agentId: string) => boolean,
+    runsOnOwnProcess: (agent: AgentSummary) => boolean,
     lowMemoryStop: string | null = null,
   ): void {
     const agents = this.#store.list();
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
       const saved = agents.find((candidate) => candidate.id === delivery.recipientAgentId);
       const agent = saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
-      if (agent && agent.provider === provider && !runsOnOwnProcess(agent.id)) {
+      if (agent && agent.provider === provider && !runsOnOwnProcess(agent)) {
         this.#orphanForProviderExit(delivery.id, lowMemoryStop);
       }
     }
   }
 
-  orphanDeliveriesOfAgent(agentId: string, lowMemoryStop: string | null = null): void {
+  orphanDeliveriesOfAgent(
+    agentId: string,
+    ranOn: (agent: AgentSummary) => boolean,
+    lowMemoryStop: string | null = null,
+  ): void {
+    const saved = this.#store.get(agentId);
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
-      if (delivery.recipientAgentId === agentId) this.#orphanForProviderExit(delivery.id, lowMemoryStop);
+      if (delivery.recipientAgentId !== agentId) continue;
+      if (!saved || ranOn(this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id))))
+        this.#orphanForProviderExit(delivery.id, lowMemoryStop);
     }
   }
 
@@ -304,7 +315,7 @@ export class BootRecovery {
       !agent ||
       !this.#lostToProviderExit.has(delivery.id) ||
       !(this.#isChannelWork(delivery) || (delivery.sender.kind === "user" && this.#inOwnChatOf(delivery, agent.id))) ||
-      this.#providers.runsOnOwnProcess(agent.id) ||
+      this.#providers.runsOnOwnProcess(agent) ||
       this.#providers.startsOwnProcess(agent)
     )
       return null;
@@ -386,7 +397,8 @@ export class BootRecovery {
       const ids = unconfirmedStarts.get(laneOf(delivery)) ?? new Set<string>();
       unconfirmedStarts.set(laneOf(delivery), ids.add(delivery.id));
     }
-    for (const { delivery } of unresolved) {
+    for (const context of unresolved) {
+      const { delivery } = context;
       if (lane !== undefined && !this.#inLane(delivery, lane)) continue;
       const goneProvider = this.#goneProviderOf(delivery);
       if (lostProvider !== undefined && goneProvider !== lostProvider) continue;
@@ -396,19 +408,24 @@ export class BootRecovery {
         this.#leftToStart.add(delivery.id);
         continue;
       }
+      if (this.#providers.startsLate(this.#laneAgent(delivery)?.provider ?? "codex")) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       yield* this.#recover(
         delivery,
         this.#laneOf(delivery),
-        this.#reconcileOrphanedDelivery(delivery, batchIds, goneProvider === null),
+        this.#reconcileOrphanedDelivery(context, batchIds, goneProvider === null),
       );
     }
   });
 
-  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+  #laneAgent(delivery: UnresolvedDelivery): AgentSummary | undefined {
     const saved = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
-    const agent = saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+    return saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+  }
+
+  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+    const agent = this.#laneAgent(delivery);
     return (
       agent !== undefined &&
       this.#providers.clientForAgent(agent) === null &&
@@ -471,7 +488,7 @@ export class BootRecovery {
 
   readonly #reconcileOrphanedDelivery = Effect.fn("BootRecovery.reconcileOrphanedDelivery")(function* (
     this: BootRecovery,
-    delivery: UnresolvedDelivery,
+    { delivery, turnStarts, startingAt, shownAt }: DeliveryContext,
     batchIds: ReadonlySet<string> | null,
     mayContinue: boolean,
   ) {
@@ -755,13 +772,19 @@ export class BootRecovery {
               }
             : null;
         if (stoppedLine) changedMessages.push(stoppedLine);
-        const revision = this.#store.database.persistConversationChanges({
+        const revision = this.#persistRecoveredTurn({
           agentId: agent.id,
           threadId,
           activeTurnId,
           changedMessages,
           eventType: "turn.reconciled-after-restart",
-          detail: { turnId: delivery.turnId, status: terminal },
+          detail: {
+            turnId: this.#conversation.isTaskThread(threadId) ? target.turnId : delivery.turnId,
+            status: terminal,
+          },
+          pending: Boolean(continuation) || requeued.has(delivery.id),
+          startedAt:
+            turnStartedAt(turnStarts, target.turnId).turnStartedAt ?? startingAt ?? shownAt ?? delivery.createdAt,
         });
         if (restartLine) this.#restartNoticeThreads.add(threadId);
         const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
@@ -793,6 +816,28 @@ export class BootRecovery {
     yield* this.#closeChat(delivery.id);
   });
 
+  #persistRecoveredTurn(input: {
+    agentId: string;
+    threadId: string;
+    activeTurnId: string | null;
+    changedMessages: ConversationMessage[];
+    eventType: "turn.reconciled-after-restart" | "turn.interrupted-by-restart";
+    detail: { turnId: string | null; status?: AgentTaskOutcome };
+    pending: boolean;
+    startedAt?: string;
+  }): number {
+    const { pending, startedAt, ...changes } = input;
+    const { turnId, status = "interrupted" } = changes.detail;
+    const database = this.#store.database;
+    const save = () => database.persistConversationChanges(changes);
+    if (pending || !turnId || !this.#conversation.isTaskThread(changes.threadId)) return save();
+    return withTransaction(database.connection, () => {
+      const revision = save();
+      this.#hooks.recoverTaskTurn(changes.threadId, turnId, status, startedAt ?? null);
+      return revision;
+    });
+  }
+
   recoverPersistedTurns(): void {
     const deliveryTurnIds = new Set<string>();
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
@@ -805,12 +850,14 @@ export class BootRecovery {
       const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
       const closedQuestions: string[] = [];
+      const questionTurnIds = new Set<string>();
       const changedMessages = this.#store.database
         .readConversationRecoveryMessages(agent.id, agent.threadId)
         .flatMap((message) => {
           const changed = structuredClone(message);
           const title = expireUnansweredPrompt(changed);
           if (title !== undefined) closedQuestions.push(title);
+          if (title !== undefined && changed.turnId) questionTurnIds.add(changed.turnId);
           const paymentLost = changed.nearPayment?.state === "sending";
           if (changed.nearPayment && paymentLost) {
             changed.nearPayment.state = "uncertain";
@@ -832,13 +879,14 @@ export class BootRecovery {
             : [];
         });
       if (turnId === null && !changedMessages.length && !staleTurns.length) continue;
-      const revision = this.#store.database.persistConversationChanges({
+      const revision = this.#persistRecoveredTurn({
         agentId: agent.id,
         threadId: agent.threadId,
         activeTurnId: null,
         changedMessages,
         eventType: "turn.interrupted-by-restart",
         detail: { turnId },
+        pending: turnId !== null && deliveryTurnIds.has(turnId),
       });
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, agent.threadId));
       const changedById = new Map(changedMessages.map((message) => [message.id, message]));
@@ -846,7 +894,7 @@ export class BootRecovery {
       snapshot.activeTurnId = null;
       snapshot.revision = revision;
       this.#conversation.setSnapshot(agent.id, snapshot);
-      this.#hooks.questionsClosed(agent.id, agent.threadId, closedQuestions);
+      this.#hooks.questionsClosed(agent.id, agent.threadId, closedQuestions, questionTurnIds);
     }
   }
 
@@ -1174,7 +1222,7 @@ export class BootRecovery {
       quietTeammateThread:
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),
       continuesQuietRun: (delivery) => {
-        const run = answeredRequestId(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
+        const run = carriesResult(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
       skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),

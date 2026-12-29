@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { CreditStar } from "@/features/settings/components/credit-star";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
 export interface MotionPoint {
   x: number;
@@ -23,7 +24,6 @@ export interface CreditSparkPath {
 export type CreditTileMotion = ReturnType<typeof useCreditTileMotion>;
 
 const CREDIT_FLIGHT_MS = 500;
-const HIT_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 const FLIGHT_EASING = Easing.bezier(0.4, 0, 0.2, 1);
 const CHARGE_EASING = Easing.bezier(0.45, 0, 0.55, 1);
 const KNOCK_PEAK_MS = 66;
@@ -79,9 +79,9 @@ export function useCreditTileMotion() {
   }));
   const bounce = (peak: number, rebound: number) =>
     withSequence(
-      withTiming(peak, { duration: KNOCK_PEAK_MS, easing: HIT_EASING }),
-      withTiming(rebound, { duration: KNOCK_BACK_MS, easing: HIT_EASING }),
-      withTiming(0, { duration: KNOCK_SETTLE_MS, easing: HIT_EASING }),
+      withTiming(peak, { duration: KNOCK_PEAK_MS, easing: EASE_OUT }),
+      withTiming(rebound, { duration: KNOCK_BACK_MS, easing: EASE_OUT }),
+      withTiming(0, { duration: KNOCK_SETTLE_MS, easing: EASE_OUT }),
     );
   return {
     style,
@@ -92,16 +92,16 @@ export function useCreditTileMotion() {
       rotate.set(bounce(direction.x * KNOCK_TILT * strength, -direction.x * KNOCK_TILT_REBOUND * strength));
       scale.set(
         withSequence(
-          withTiming(1 + KNOCK_GROW * strength, { duration: KNOCK_PEAK_MS, easing: HIT_EASING }),
-          withTiming(1, { duration: KNOCK_BACK_MS + KNOCK_SETTLE_MS, easing: HIT_EASING }),
+          withTiming(1 + KNOCK_GROW * strength, { duration: KNOCK_PEAK_MS, easing: EASE_OUT }),
+          withTiming(1, { duration: KNOCK_BACK_MS + KNOCK_SETTLE_MS, easing: EASE_OUT }),
         ),
       );
     },
     recoil() {
       scale.set(
         withSequence(
-          withTiming(RECOIL_SCALE, { duration: KNOCK_PEAK_MS, easing: HIT_EASING }),
-          withTiming(1, { duration: KNOCK_BACK_MS + KNOCK_PEAK_MS, easing: HIT_EASING }),
+          withTiming(RECOIL_SCALE, { duration: KNOCK_PEAK_MS, easing: EASE_OUT }),
+          withTiming(1, { duration: KNOCK_BACK_MS + KNOCK_PEAK_MS, easing: EASE_OUT }),
         ),
       );
     },
@@ -109,17 +109,17 @@ export function useCreditTileMotion() {
       scale.set(
         active
           ? withRepeat(withTiming(CHARGE_SCALE, { duration: CHARGE_MS, easing: CHARGE_EASING }), -1, true)
-          : withTiming(1, { duration: KNOCK_BACK_MS, easing: HIT_EASING }),
+          : withTiming(1, { duration: KNOCK_BACK_MS, easing: EASE_OUT }),
       );
     },
     ring() {
       ringOpacity.set(
-        withSequence(withTiming(0.9, { duration: 0 }), withTiming(0, { duration: RING_MS, easing: HIT_EASING })),
+        withSequence(withTiming(0.9, { duration: 0 }), withTiming(0, { duration: RING_MS, easing: EASE_OUT })),
       );
       ringScale.set(
         withSequence(
           withTiming(RING_START_SCALE, { duration: 0 }),
-          withTiming(RING_END_SCALE, { duration: RING_MS, easing: HIT_EASING }),
+          withTiming(RING_END_SCALE, { duration: RING_MS, easing: EASE_OUT }),
         ),
       );
     },
@@ -194,7 +194,7 @@ function CreditBurstDot({
 }) {
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.set(withTiming(1, { duration: BURST_MS, easing: HIT_EASING }));
+    progress.set(withTiming(1, { duration: BURST_MS, easing: EASE_OUT }));
   }, [progress]);
   const style = useAnimatedStyle(() => {
     const t = progress.get();

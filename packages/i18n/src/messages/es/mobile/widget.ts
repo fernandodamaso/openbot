@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Falló la última ejecución: {name}",
   "mobile.widget.locked.title": "OpenBot está bloqueado",
   "mobile.widget.locked.detail": "Abre OpenBot y desbloquéalo para ver tus agentes.",
+  "mobile.widget.appLock.title": "Bloqueo de la app activado",
+  "mobile.widget.appLock.detail": "Desactívalo en los Ajustes de OpenBot para usar este widget.",
   "mobile.widget.signedOut.title": "Inicia sesión en OpenBot",
   "mobile.widget.signedOut.detail": "Inicia sesión para ver tus agentes aquí.",
   "mobile.widget.actions.ask": "Pregunta a {name}",
   "mobile.widget.actions.choose.title": "Elige un agente para los atajos",
-  "mobile.widget.actions.choose.detail": "Elígelo en OpenBot, en Ajustes > Atajos.",
+  "mobile.widget.actions.choose.detail": "Elígelo en OpenBot, en Ajustes > Widgets y atajos.",
   "mobile.widget.actions.camera": "Hacer una foto",
   "mobile.widget.actions.photos": "Añadir fotos",
   "mobile.widget.actions.dictate": "Dictar",
@@ -94,6 +96,8 @@ export const messages = {
     "Mantén pulsada la pantalla de inicio, toca Editar y luego Añadir widget. Busca OpenBot y añade “{widget}”. Después mantén pulsado el widget, toca Editar widget y elige este widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Mantén pulsada la pantalla de inicio y toca Widgets. Busca OpenBot, arrastra Custom widget a la pantalla de inicio y elige este widget. Para cambiarlo después en Android 12 o posterior, mantén pulsado el widget y abre sus ajustes.",
+  "mobile.widget.custom.settings.appLock":
+    "El bloqueo de la app está activado, así que tus widgets quedan vacíos en la pantalla de inicio. Para usarlos, desactívalo en Ajustes > Privacidad y seguridad > Bloqueo de la app.",
   "mobile.widget.custom.refresh.title": "Actualizaciones",
   "mobile.widget.custom.refresh.auto": "Actualizar automáticamente",
   "mobile.widget.custom.refresh.interval": "Actualizar",

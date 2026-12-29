@@ -36,7 +36,7 @@ export const messages = {
   "mobile.channel.task.task": "Tarea",
   "mobile.channel.task.failed": "Fallida",
   "mobile.channel.task.paused": "En pausa",
-  "mobile.channel.task.resume": "Reanudar",
+  "mobile.channel.task.resume": "Continuar",
   "mobile.channel.task.reassign": "Reasignar",
   "mobile.channel.task.cancel": "Cancelar tarea",
   "mobile.channel.task.assignmentLoop":
@@ -67,6 +67,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "En espera: {holder} usa el navegador antes que {name}",
   "mobile.channel.chat.waitLimit": "En espera: {name} alcanzó su límite de uso",
   "mobile.channel.chat.waitLimitReset": "En espera: {name} alcanzó su límite de uso hasta {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} espera a {service}, que no ha enviado nada en varios minutos. Espera o detén el trabajo.",
   "mobile.channel.chat.waitWork": "En espera: {name} empieza cuando termine su trabajo actual",
   "mobile.channel.chat.waitStart": "En espera: {name} todavía no ha empezado",
   "mobile.channel.chat.waitRestart": "En espera: {name} se reinicia cuando terminen las tareas en curso",
@@ -79,6 +81,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Empieza cuando termine una tarea en curso",
   "mobile.channel.chat.waitReasonFolder": "{holder} usa primero la carpeta {folder}",
   "mobile.channel.chat.waitReasonBrowser": "{holder} usa primero el navegador",
+  "mobile.channel.chat.serviceSilentReason": "{service} no ha enviado nada en varios minutos",
   "mobile.channel.chat.waitReasonWork": "Empieza cuando termine su trabajo actual",
   "mobile.channel.chat.waitReasonStart": "Todavía no ha empezado",
   "mobile.channel.chat.waitReasonRestart": "Se reinicia cuando terminen las tareas en curso",

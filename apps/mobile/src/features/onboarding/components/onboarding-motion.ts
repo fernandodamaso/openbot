@@ -1,12 +1,9 @@
-import { cubicBezier, ReduceMotion, withDelay, withSpring, withTiming } from "react-native-reanimated";
-
+import { ReduceMotion, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { useMotionPreferences } from "@/features/settings/model/motion";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { SPLASH_EASE_OUT } from "@/shared/lib/splash-motion";
 
 export type OnboardingMotion = "full" | "fade" | "none";
-
-export const EASE_OUT_CSS = cubicBezier(0.23, 1, 0.32, 1);
 
 export function useOnboardingMotion(): OnboardingMotion {
   const reduced = useReducedMotion();

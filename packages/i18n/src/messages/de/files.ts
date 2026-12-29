@@ -77,6 +77,7 @@ export const messages = {
   "files.library.otherFiles": "Andere Dateien",
   "files.library.searchIn": "In {name} suchen",
   "files.library.empty": "Keine Dateien hier",
+  "files.library.leftOut": "Einige Dateien werden nicht angezeigt. Die Bibliothek zeigt bis zu {limit} Dateien.",
   "files.library.recent": "Zuletzt",
   "files.library.unsorted": "Ohne Ordner",
   "files.library.favorites": "Favoriten",

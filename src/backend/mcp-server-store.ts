@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   createMcpServerId,
@@ -33,10 +34,13 @@ function bumpServerRevision(db: DatabaseSync): void {
   serverRevisions.set(db, serverRevision(db) + 1);
 }
 
+const DATA_VERSION_TTL_MS = 2_000;
+
 interface KeptServers {
   connection: DatabaseSync;
   revision: number;
   dataVersion: unknown;
+  checkedAt: number;
   environment: ReadonlyMap<string, string | undefined>;
   configs: readonly McpServerConfig[];
 }
@@ -82,7 +86,10 @@ export class McpServerStore {
 
   list(): McpServerConfig[] {
     return databaseRows(
-      this.database.connection.prepare("SELECT * FROM projection_mcp_servers ORDER BY position, mcp_server_id").all(),
+      cachedStatement(
+        this.database.connection,
+        "SELECT * FROM projection_mcp_servers ORDER BY position, mcp_server_id",
+      ).all(),
     ).flatMap((row) => readServer(row, this.report)?.config ?? []);
   }
 
@@ -90,23 +97,33 @@ export class McpServerStore {
     const connection = this.database.connection;
     if (connection.isTransaction) return this.list();
     const revision = serverRevision(connection);
-    const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
+    const now = performance.now();
     const kept = this.kept;
-    if (
-      kept?.connection === connection &&
-      kept.revision === revision &&
-      kept.dataVersion === dataVersion &&
-      isCurrentEnvironment(kept.environment)
-    )
-      return kept.configs;
+    if (kept?.connection === connection && kept.revision === revision && isCurrentEnvironment(kept.environment)) {
+      if (now - kept.checkedAt < DATA_VERSION_TTL_MS) return kept.configs;
+      const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
+      if (kept.dataVersion === dataVersion) {
+        kept.checkedAt = now;
+        return kept.configs;
+      }
+      const configs = this.list();
+      const environment = new Map(configs.flatMap(mcpEnvironmentNames).map((name) => [name, process.env[name]]));
+      if (isDeepStrictEqual(kept.configs, configs)) {
+        this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs: kept.configs };
+        return kept.configs;
+      }
+      this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs };
+      return configs;
+    }
+    const dataVersion = databaseRow(cachedStatement(connection, "PRAGMA data_version").get())?.data_version;
     const configs = this.list();
     const environment = new Map(configs.flatMap(mcpEnvironmentNames).map((name) => [name, process.env[name]]));
-    this.kept = { connection, revision, dataVersion, environment, configs };
+    this.kept = { connection, revision, dataVersion, checkedAt: now, environment, configs };
     return configs;
   }
 
   listEnabled(): McpServerConfig[] {
-    return this.list().filter((config) => config.enabled);
+    return this.listKept().filter((config) => config.enabled);
   }
 
   get(mcpServerId: string): McpServerConfig | null {

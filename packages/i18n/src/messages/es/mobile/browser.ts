@@ -64,6 +64,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "No se pudo copiar de la página.",
   "mobile.browser.notice.copyTooLarge": "La selección es demasiado larga para copiarla.",
   "mobile.browser.notice.clipboardEmpty": "Tu portapapeles está vacío.",
+  "mobile.browser.appLink.title": "No se abrió la app",
+  "mobile.browser.appLink.description":
+    "Esta página intentó abrir una app, pero el navegador de OpenBot no puede abrir apps. Si la página permite seguir en el navegador, usa esa opción. Si no, empieza de nuevo en un dispositivo que tenga la app.",
   "mobile.browser.notice.pasteFailed": "No se pudo leer tu portapapeles.",
   "mobile.browser.notice.handBackFailed": "No se pudo devolver el navegador. Inténtalo de nuevo.",
   "mobile.browser.notice.navigateFailed": "La página no respondió. Inténtalo de nuevo.",
@@ -111,6 +114,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "No se pudo responder a la solicitud de ubicación.",
   "mobile.browser.httpSignIn.title": "Iniciar sesión en {site}",
   "mobile.browser.httpSignIn.description": "Este sitio pide su propio nombre de usuario y contraseña.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Este sitio pide su propio nombre de usuario y contraseña por una conexión que no es segura. Inicia sesión solo en un dispositivo de tu propia red.",
   "mobile.browser.httpSignIn.refused": "El sitio no aceptó este nombre de usuario o esta contraseña.",
   "mobile.browser.httpSignIn.username": "Nombre de usuario",
   "mobile.browser.httpSignIn.password": "Contraseña",

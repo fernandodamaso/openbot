@@ -18,6 +18,18 @@ const MAXIMUM_ASSEMBLIES = 16;
 const MAXIMUM_BUFFERED_BYTES = 8 * 1024 * 1024;
 const ASSEMBLY_IDLE_MILLISECONDS = 30_000;
 const textEncoder = new TextEncoder();
+let textDecoder: TextDecoder | null = null;
+
+function decodeUtf8Strict(bytes: Uint8Array): string {
+  textDecoder ??= new TextDecoder("utf-8", { fatal: true });
+  return textDecoder.decode(bytes);
+}
+let nextMessageId = Math.floor(Math.random() * 0xffffffff) >>> 0;
+
+function allocateMessageId(): number {
+  nextMessageId = (nextMessageId + 1) >>> 0;
+  return nextMessageId;
+}
 
 interface Assembly {
   type: number;
@@ -33,7 +45,7 @@ export interface TeamWebRtcEncodeOptions {
 export function encodeTeamWebRtcPayload(
   data: string | ArrayBuffer,
   maximumMessageSize: number,
-  messageId = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0,
+  messageId = allocateMessageId(),
   options: TeamWebRtcEncodeOptions = {},
 ): Array<string | ArrayBuffer> {
   const maximumFrameBytes = normalizedMaximumMessageSize(maximumMessageSize);
@@ -104,6 +116,15 @@ export class TeamWebRtcPayloadDecoder {
       this.#delete(messageId);
       throw new Error("The WebRTC payload frame is invalid.");
     }
+    if (offset === 0 && chunk.byteLength === totalBytes) {
+      if (this.#assemblies.has(messageId)) this.#delete(messageId);
+      if (type === FRAME_TYPE_TEXT) return decodeUtf8Strict(chunk);
+      if (type === FRAME_TYPE_DEFLATE_JSON) return decodeUtf8Strict(inflateTeamFrame(chunk));
+      return frame.buffer.slice(
+        frame.byteOffset + FRAME_HEADER_BYTES,
+        frame.byteOffset + FRAME_HEADER_BYTES + totalBytes,
+      );
+    }
     let assembly = this.#assemblies.get(messageId);
     if (offset === 0) {
       if (assembly) this.#delete(messageId);
@@ -128,9 +149,8 @@ export class TeamWebRtcPayloadDecoder {
     if (assembly.received !== totalBytes) return undefined;
     const result = assembly.bytes;
     this.#delete(messageId);
-    if (type === FRAME_TYPE_TEXT) return new TextDecoder("utf-8", { fatal: true }).decode(result);
-    if (type === FRAME_TYPE_DEFLATE_JSON)
-      return new TextDecoder("utf-8", { fatal: true }).decode(inflateTeamFrame(result));
+    if (type === FRAME_TYPE_TEXT) return decodeUtf8Strict(result);
+    if (type === FRAME_TYPE_DEFLATE_JSON) return decodeUtf8Strict(inflateTeamFrame(result));
     return result.buffer;
   }
 

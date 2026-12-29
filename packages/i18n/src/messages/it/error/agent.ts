@@ -166,6 +166,8 @@ export const messages = {
     "La connessione si è interrotta mentre l'agente compattava il contesto, quindi l’attività si è fermata. Controlla la connessione a internet, poi invia un messaggio per continuare.",
   "error.agent.compactionConnectionLostAddress":
     "La connessione si è interrotta mentre l'agente compattava il contesto, quindi l’attività si è fermata. Controlla la connessione a internet e che {variable}, in Variabili nelle impostazioni di {provider}, sia l’indirizzo API del servizio di modelli (spesso finisce in /v1). Poi invia un messaggio.",
+  "error.agent.offlineRunsAgain":
+    "{provider} non ha potuto rispondere perché questo computer non ha una connessione a internet. Il messaggio riparte quando la connessione torna.",
   "error.agent.compactionLoopStopped":
     "{provider} ha compattato il contesto più e più volte, e ogni volta è rimasto troppo pieno per continuare, quindi OpenBot ha fermato questo turno. Scegli un modello con una finestra di contesto più grande. Se tu o l'agente avete cambiato quando {provider} compatta, annulla la modifica.",
   "error.agent.compactionLoopFreshSession":
@@ -199,6 +201,8 @@ export const messages = {
     "Un altro programma usa ancora la cartella di questo agente, per esempio un programma avviato dall'agente. Chiudi quel programma o riavvia il computer su cui funziona questo agente, poi elimina di nuovo l'agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot non ha il permesso di rimuovere alcuni file nella cartella di questo agente. Chiedi all'amministratore del computer su cui funziona questo agente di rimuoverli, poi elimina di nuovo l'agente.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot non ha il permesso di rimuovere alcuni file nella cartella di questo agente. L’agente non è stato eliminato, ma alcuni dei suoi file potrebbero essere già stati rimossi. Chiedi all’amministratore del computer su cui funziona di rimuovere il resto, poi elimina di nuovo l’agente.",
   "error.agent.deletedFolderHeld":
     "Un altro programma usa ancora la cartella di un agente eliminato. Chiudi quel programma e OpenBot rimuoverà la cartella da solo.",
   "error.agent.deletedFolderRefused":
@@ -265,6 +269,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Il payload è più lungo di {limit} caratteri.",
   "error.agent.automationRateLimited":
     "Nell’ultima ora gli script locali hanno eseguito le routine di questo agente {limit} volte. Riprova più tardi.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Con questo provider, «Limitato al workspace» è disponibile solo su macOS. Scegli «Chiedi prima» o «Accesso totale» nelle impostazioni dell’agente.",
   "error.agent.workspaceOnlyMacOnly":
     "Solo workspace è disponibile per questo provider solo su macOS. Scegli Accesso completo nelle impostazioni dell’agente.",
   "error.agent.lowMemory":
@@ -327,6 +333,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "La cartella di questo agente non è su questo computer.",
   "error.agent.terminalFailed": "Impossibile avviare il terminale.",
   "error.agent.retryUnavailable": "Questo turno non può essere ripetuto ora.",
+  "error.agent.retryAfterWork":
+    "L’agente ha già svolto parte del lavoro in questo turno. Fermalo, poi invia di nuovo il messaggio.",
+  "error.agent.retryWorksAgain": "L’agente ha ripreso a lavorare. Il messaggio non è stato inviato di nuovo.",
   "error.agent.retryModelUnavailable": "Questo modello ora non è disponibile per questo agente.",
   "error.agent.memorySourceAccount": "Prima accedi all'app di memoria per questo agente.",
+  "error.agent.subagentTimedOut": "Il subagente è andato in timeout.",
+  "error.agent.subagentStartFailed": "Impossibile avviare il thread del subagente.",
+  "error.agent.subagentDisconnected": "Il provider del subagente si è disconnesso.",
+  "error.agent.subagentFailed": "Il subagente non è riuscito.",
 } as const satisfies PartialTranslation<typeof source>;

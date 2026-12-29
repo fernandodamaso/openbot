@@ -14,6 +14,7 @@ export const messages = {
   "error.attachment.downloadsUnavailable":
     "OpenBot, İndirilenler klasörünüzü bulamıyor veya oluşturamıyor. Klasörü kontrol edin, ardından tekrar deneyin.",
   "error.attachment.tooMany": "{limit} dosyadan fazlasını seçemezsiniz.",
+  "error.attachment.hiddenFiles": "Bu mesajdaki diğer dosyalar ({total}): {names}. Görmek için OpenBot'u güncelleyin.",
   "error.attachment.mediaUnsupported":
     "Bu sunucu MP3 veya MOV eklerini desteklemiyor. Ana makinede OpenBot'u güncelleyip tekrar deneyin.",
   "error.attachment.emlUnsupported":

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { TRANSLATED_LOCALES, type TranslatedLocale } from "@openbot/i18n";
 import { type AppMobileMessages, mobileTranslateFor } from "@openbot/i18n/mobile";
 
@@ -71,10 +71,58 @@ function expectedNames(): string {
   return `${JSON.stringify(Object.fromEntries(locales), null, 2)}\n`;
 }
 
+const WEAR_TEXT = {
+  watch_offline_title: "mobile.watch.android.offline.title",
+  watch_offline_unlock: "mobile.watch.android.offline.unlock",
+  watch_sign_in: "mobile.watch.android.signIn",
+  watch_retry: "mobile.watch.action.retry",
+} as const;
+
+export const WEAR_TEXT_FOLDER = "apps/mobile/wear/src/main/res";
+
+const ANDROID_FOLDERS: Partial<Record<TranslatedLocale, string>> = {
+  en: "values",
+  he: "values-iw",
+  id: "values-in",
+  "zh-Hant": "values-b+zh+Hant",
+};
+
+const androidString = (text: string): string =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/[\\'"]/g, "\\$&");
+
+function wearText(locale: TranslatedLocale): string {
+  const translate = mobileTranslateFor(locale);
+  const strings = Object.entries(WEAR_TEXT).map(
+    ([name, key]) => `  <string name="${name}">${androidString(translate(key))}</string>`,
+  );
+  return `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n${strings.join("\n")}\n</resources>\n`;
+}
+
+function expectedFiles(): ReadonlyMap<string, string> {
+  const english = wearText("en");
+  const files = new Map([[PATH, expectedNames()]]);
+  for (const locale of TRANSLATED_LOCALES) {
+    const text = wearText(locale);
+    if (locale !== "en" && text === english) continue;
+    const folder = ANDROID_FOLDERS[locale] ?? `values-${locale}`;
+    files.set(resolve(import.meta.dirname, "..", WEAR_TEXT_FOLDER, folder, "watch_text.xml"), text);
+  }
+  return files;
+}
+
+const isStale = (path: string, text: string): boolean => !existsSync(path) || readFileSync(path, "utf8") !== text;
+
 export function nativeNamesStale(): boolean {
-  return !existsSync(PATH) || readFileSync(PATH, "utf8") !== expectedNames();
+  return [...expectedFiles()].some(([path, text]) => isStale(path, text));
 }
 
 export function writeNativeNames(): void {
-  if (nativeNamesStale()) writeFileSync(PATH, expectedNames());
+  for (const [path, text] of expectedFiles()) {
+    if (!isStale(path, text)) continue;
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
 }

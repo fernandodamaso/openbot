@@ -24,6 +24,11 @@ export const messages = {
     "OpenBot ne peut pas ouvrir cet e-mail sur ce téléphone pour le moment. Vous pouvez l’ouvrir dans un navigateur.",
   "mobile.link.email.browser": "Ouvrir dans le navigateur",
   "mobile.link.email.openFailed": "Impossible d’ouvrir l’e-mail dans le navigateur.",
+  "mobile.link.chat.signInTitle": "Connectez-vous pour ouvrir ce chat",
+  "mobile.link.chat.signInDescription":
+    "Scannez le code QR dans OpenBot sur votre ordinateur. Le chat s’ouvrira ensuite.",
+  "mobile.link.chat.noServer": "Vous n’êtes pas membre du serveur OpenBot de ce chat.",
+  "mobile.link.chat.localOnly": "Ce lien ne fonctionne que sur l’ordinateur où il a été copié.",
   "mobile.link.unavailable.title": "Lien indisponible",
   "mobile.link.unavailable.description":
     "Ce lien n’est pas valide, n’est plus disponible ou n’est pas pris en charge sur mobile.",

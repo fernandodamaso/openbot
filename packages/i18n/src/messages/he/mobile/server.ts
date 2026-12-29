@@ -8,8 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "יש לבטל את הנעילה כדי לשלוט במחשב",
   "mobile.server.remoteDesktop.connecting": "מתחבר למחשב…",
   "mobile.server.remoteDesktop.unsupported": "השרת הזה לא יכול לשתף את המסך שלו. יש לעדכן את OpenBot במחשב.",
-  "mobile.server.remoteDesktop.notReady":
-    "שולחן עבודה מרוחק לא הוגדר במחשב הזה. יש להגדיר אותו ב-OpenBot במחשב, בהגדרות.",
   "mobile.server.remoteDesktop.offline": "השרת לא מחובר. אפשר לנסות שוב כשהוא יהיה מקוון.",
   "mobile.server.remoteDesktop.appUpdate": "יש לעדכן את האפליקציה כדי לשלוט במחשב.",
   "mobile.server.remoteDesktop.streamNotReady": "המחשב לא שלח את המסך שלו. אפשר לנסות שוב.",
@@ -381,6 +379,11 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "ביטול",
   "mobile.server.threads.reopen": "שחזור",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
+  "mobile.server.threads.queuedCount": {
+    one: "הודעה אחת ממתינה",
+    two: "שתי הודעות ממתינות",
+    other: "{count} הודעות ממתינות",
+  },
   "mobile.server.threads.failedTitle": "השרשור נכשל",
   "mobile.server.threads.failedBody": "הספק לא מסר סיבה. אפשר לשלוח הודעה כדי לנסות שוב.",
   "mobile.server.threads.messagePlaceholder": "הודעה לשרשור",
@@ -542,6 +545,7 @@ export const messages = {
   "mobile.server.library.fileType": "סוג קובץ",
   "mobile.server.library.emptyTitle": "אין קבצים עדיין",
   "mobile.server.library.emptyBody": "קבצים שמצרפים וקבצים שסוכנים יוצרים מופיעים כאן.",
+  "mobile.server.library.leftOut": "חלק מהקבצים לא מוצגים. הספרייה מציגה עד {limit} קבצים.",
   "mobile.server.library.noMatches": "אין קבצים תואמים",
   "mobile.server.library.showInChat": "הצגה בצ'אט",
   "mobile.server.library.share": "שיתוף",
@@ -677,7 +681,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "לא ניתן לשמור את מגבלת השרשורים. אפשר לנסות שוב.",
   "mobile.server.settings.turnLimitsUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לשנות כאן את מגבלת השרשורים שלו.",
   "mobile.server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "mobile.server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "mobile.server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "mobile.server.settings.agentLimit": "סוכנים בשרת הזה",
   "mobile.server.settings.agentLimitDescription": {
@@ -854,7 +859,8 @@ export const messages = {
   "mobile.server.vault.loading": "טוען את הכספת…",
   "mobile.server.vault.loadFailed": "לא ניתן לקרוא את הכספת של השרת הזה.",
   "mobile.server.vault.statusUnavailable": "ל-{host} אין אחסון לסודות, ולכן הכספת שלו לא יכולה לשמור פריטים.",
-  "mobile.server.vault.statusUnreadable": "קובץ הכספת ב-{host} אינו קריא. יש לאפס את הכספת ב-OpenBot ב-{host}.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot ב-{host} אינו יכול לקרוא את קובץ הכספת. ב-{host}, יש לבטל את הנעילה של מחזיק המפתחות של המערכת, ואז לצאת מ-OpenBot ולפתוח אותו שוב. יש לאפס שם את הכספת רק אם זה לא עוזר.",
   "mobile.server.vault.description":
     "סוכנים ב-{host} משתמשים בפריטים האלה כדי להתחבר, לשלם ולמלא טפסים. סיסמאות, מספרי כרטיס וקודי אבטחה נשארים ב-{host}. הטלפון הזה לא יכול להציג אותם.",
   "mobile.server.vault.logins": "התחברויות",
@@ -1999,6 +2005,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "אין נתוני שימוש",
   "mobile.server.planLimits.readFailed": "לא ניתן לקרוא את השימוש",
   "mobile.server.planLimits.sameAccount": "אותו חשבון כמו {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    'אנשים אחרים יכולים לפתוח את הצ\'אט הזה, ולכן חלק מהחשבונות לא מוצגים כאן. "מגבלות המסלול" מעל רשימת הסוכנים מציג את כל החשבונות שאפשר לך לראות.',
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "מגבלה",
   "mobile.server.planLimits.window.weekly": "שבועי",

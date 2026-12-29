@@ -117,6 +117,7 @@ export interface BrowserTakeoverRequest {
   secret?: BrowserSecretRequest;
   reason?: BrowserTakeoverReason;
   vaultSkip?: BrowserVaultSkipReason;
+  turnEnded?: boolean;
 }
 
 export function isBrowserTakeoverRequest(value: unknown): value is BrowserTakeoverRequest {
@@ -129,7 +130,8 @@ export function isBrowserTakeoverRequest(value: unknown): value is BrowserTakeov
     isIdentifier(value.tabId) &&
     (value.secret === undefined || isBrowserSecretRequest(value.secret)) &&
     (value.reason === undefined || isOneOf(BROWSER_TAKEOVER_REASONS, value.reason)) &&
-    (value.vaultSkip === undefined || isOneOf(BROWSER_VAULT_SKIP_REASONS, value.vaultSkip))
+    (value.vaultSkip === undefined || isOneOf(BROWSER_VAULT_SKIP_REASONS, value.vaultSkip)) &&
+    (value.turnEnded === undefined || isBoolean(value.turnEnded))
   );
 }
 

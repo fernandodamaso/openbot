@@ -83,6 +83,11 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     if (command.cancelled !== true) questionsLeft = 0;
     askNext();
   },
+  compact: (command) => {
+    write({ type: "compaction_start", reason: "manual" });
+    write({ type: "compaction_end", reason: "manual", aborted: false });
+    answer(command);
+  },
 };
 
 readPiCommands((command) => runPiCommand(handlers, command));

@@ -41,6 +41,7 @@ import {
   showsInLiveActivity,
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
+import { retryNotSent } from "@/features/workspace/model/connection-waits";
 import type { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import type { OutsideTarget } from "@/features/workspace/model/outside-target";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
@@ -72,7 +73,7 @@ import {
   setLiveActivityLinkKeys,
 } from "./model/live-activity-link";
 import { liveActivityRegistrationFile } from "./model/live-activity-registration-file";
-import { LiveActivityRemovals } from "./model/live-activity-removals";
+import { emptyLiveActivityRegistrations, LiveActivityRemovals } from "./model/live-activity-removals";
 import {
   LiveActivitySync,
   RESTART_AFTER_MS,
@@ -86,9 +87,11 @@ const BLOUBS_PER_PAUSE = 4;
 const AVATAR_PRUNE_DELAY_MS = 60_000;
 const PHOTO_RETRY_DELAY_MS = 30_000;
 const AWAY_COLOR_MOOD: LiveActivityMood = "idle";
+const PHOTO_EXTENSIONS = ["png", "jpg", "webp"] as const;
 const MAX_TIMER_MS = 2_147_483_647;
 const PUSH_ROUTES = isAndroid ? ANDROID_LIVE_ACTIVITY_PUSH_ROUTES : LIVE_ACTIVITY_PUSH_ROUTES;
 const REQUEST_MODES: ReadonlySet<string> = new Set(["question", "approval", "takeover"]);
+const NOT_SENT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
 type ConfirmingEvent = "any" | "runtime-snapshot";
 
@@ -247,10 +250,17 @@ export function useLiveActivity({
   const keptAvatars = useRef(0);
   const drawingAvatars = useRef(0);
   const avatarsListed = useRef(false);
+  const agentsKnownRef = useRef(false);
+  agentsKnownRef.current = serversReady && (agents.length > 0 || servers.length === 0);
+  const agentAvatars = useRef<{ agents: readonly MobileAgent[]; files: ReadonlySet<string> } | null>(null);
   const keepAvatars = useCallback(() => {
-    if (!avatarsListed.current || drawingAvatars.current > 0) return;
+    if (!avatarsListed.current || drawingAvatars.current > 0 || !agentsKnownRef.current) return;
     keptAvatars.current = avatars.current.size;
-    live?.native.removeAvatars(new Set([...avatars.current.values()].filter((file) => file !== null)));
+    if (agentAvatars.current?.agents !== agentsRef.current)
+      agentAvatars.current = { agents: agentsRef.current, files: agentAvatarFiles(agentsRef.current) };
+    const kept = new Set(agentAvatars.current.files);
+    for (const file of avatars.current.values()) if (file !== null) kept.add(file);
+    live?.native.removeAvatars(kept);
   }, [live]);
 
   useEffect(() => {
@@ -373,14 +383,11 @@ export function useLiveActivity({
       const unread = new Set(
         withoutUnread(unreadReplies(), savedDismissals().notifiedUnread).map((entry) => entry.agentId),
       );
-      const servers = new Set(shownOrder);
+      const mutedByServer = new Map(
+        shownOrder.map((serverId) => [serverId, live.coordinator.mutedAgentIds(serverId)] as const),
+      );
       const unreadAgents = agentsRef.current
-        .filter(
-          (agent) =>
-            unread.has(agent.id) &&
-            servers.has(agent.serverId) &&
-            !live.coordinator.mutedAgentIds(agent.serverId).has(agent.id),
-        )
+        .filter((agent) => unread.has(agent.id) && mutedByServer.get(agent.serverId)?.has(agent.id) === false)
         .map((agent) => ({
           id: agent.id,
           serverId: agent.serverId,
@@ -508,11 +515,16 @@ export function useLiveActivity({
       const name = photoName(serverId, agentId, avatarUrl);
       if (avatars.current.has(name)) return;
       avatars.current.set(name, null);
-      void loadAvatarRef
-        .current(agentId, avatarUrl, serverId)
-        .then((dataUrl) => {
+      const { native } = live;
+      const readPhoto = async () => {
+        if (avatarVersion(avatarUrl))
+          for (const file of photoFiles(name)) if (await native.hasAvatar(file)) return file;
+        const dataUrl = await loadAvatarRef.current(agentId, avatarUrl, serverId);
+        return disposed.current ? null : native.saveAvatar(name, dataUrl);
+      };
+      void readPhoto()
+        .then((file) => {
           if (disposed.current) return;
-          const file = live.native.saveAvatar(name, dataUrl);
           avatars.current.set(name, file);
           keepAvatars();
           if (!file) return;
@@ -551,9 +563,10 @@ export function useLiveActivity({
       received.current = true;
       live.coordinator.applyEvent({ serverId, event }, serverId);
       hideDismissedFailures();
-      schedule();
+      if (event.type === "conversation-delta" && !confirms) timer.current ??= setTimeout(publish, PUBLISH_DELAY_MS);
+      else schedule();
     },
-    [live, schedule, hideDismissedFailures, showUnconfirmed],
+    [live, publish, schedule, hideDismissedFailures, showUnconfirmed],
   );
 
   const serverStates = useRef(new Map<string, MobileServer["state"]>());
@@ -662,7 +675,11 @@ export function useLiveActivity({
     if (closed()) return;
     const perform = () => {
       if (closed()) return;
-      void performAction(action, post).then(
+      void retryNotSent(
+        () => (closed() ? Promise.resolve() : performAction(action, post)),
+        NOT_SENT_RETRY_DELAYS_MS,
+        () => !disposed.current && foregroundRef.current,
+      ).then(
         () => {
           if (disposed.current) return;
           live.coordinator.resolveAction(action);
@@ -804,7 +821,7 @@ export function useLiveActivity({
     removals.current = created;
     return () => {
       removals.current = null;
-      created.clear();
+      created.dispose();
     };
   }, [live, enqueueRegistration]);
   const wasForeground = useRef(false);
@@ -931,26 +948,34 @@ export function useLiveActivity({
       disposed.current = true;
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
+      sync.current?.dispose();
+      sync.current = null;
       resetLiveActivityActions();
-      const previous = registered.current;
       registered.current = null;
       hostRegistered.current = null;
-      if (previous) {
-        void enqueueRegistration(() => postRef.current(previous.serverId, PUSH_ROUTES.remove, {}));
-      }
-      void resetLiveActivitySecret().catch(() => undefined);
-      if (!live) return;
-      live.native.setSealKeys(null, unreadableProps(currentText().t));
-      live.native.removeAvatars(new Set());
-      avatars.current.clear();
-      keptAvatars.current = 0;
-      setPhotos({});
-      void syncFor(live.native).show(null);
-      updateDismissals(emptyLiveActivityDismissals());
     };
-  }, [live, syncFor, enqueueRegistration, updateDismissals]);
+  }, []);
 
   return applyTeamEvent;
+}
+
+export function resetLiveActivity(): void {
+  resetLiveActivityActions();
+  void resetLiveActivitySecret().catch(() => undefined);
+  const native = agentLiveActivity();
+  if (!native) return;
+  liveActivityRegistrationFile.save(emptyLiveActivityRegistrations());
+  native.setSealKeys(null, unreadableProps(currentText().t));
+  native.removeAvatars(new Set());
+  const ignore = () => undefined;
+  void new LiveActivitySync(native.starter, {
+    pushToken: ignore,
+    change: (action) => mobileAnalytics.track("live_activity_action", { action }),
+    shown: ignore,
+    dismissed: ignore,
+  }).show(null);
+  native.removeSavedState?.();
+  saveLiveActivityDismissals(emptyLiveActivityDismissals());
 }
 
 function notifiesMainChat({ serverId, agentId, threadId }: OutsideTarget, agent: MobileAgent): boolean {
@@ -1021,6 +1046,22 @@ function awayFaceFile(agent: BloubAgent): string | null {
 
 function photoName(serverId: string, agentId: string, avatarUrl: string): string {
   return liveActivityFileName([serverId, agentId, avatarVersion(avatarUrl)]);
+}
+
+function photoFiles(name: string): string[] {
+  return PHOTO_EXTENSIONS.map((extension) => `avatar-${name}.${extension}`);
+}
+
+function agentAvatarFiles(agents: readonly MobileAgent[]): ReadonlySet<string> {
+  const files = new Set<string>();
+  for (const { id, serverId, avatarSeed, avatarHue, avatarColor, avatarUrl } of agents) {
+    if (avatarUrl) for (const file of photoFiles(photoName(serverId, id, avatarUrl))) files.add(file);
+    for (const mood of LIVE_ACTIVITY_MOODS) {
+      files.add(liveActivityBloubFile(avatarSeed, avatarHue, mood));
+      if (avatarColor) files.add(liveActivityBloubFile(avatarSeed, avatarHue, mood, avatarColor));
+    }
+  }
+  return files;
 }
 
 function avatarVersion(avatarUrl: string): string {

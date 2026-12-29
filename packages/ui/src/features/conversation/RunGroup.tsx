@@ -1,3 +1,4 @@
+import { ProviderLogo, type ProviderLogoVariant } from "@openbot/brand";
 import type { ConversationSubagentStatus, ConversationSubagentStepKind } from "@openbot/contracts/ipc";
 import {
   Badge,
@@ -25,7 +26,18 @@ import {
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import { ActivityShine } from "./ActivityShine";
 import { formatChatTimestamp } from "./chat-timestamp";
 
@@ -39,6 +51,7 @@ export interface RunRow {
   startedAt: string;
   endedAt: string | null | undefined;
   text: string;
+  provider?: ProviderLogoVariant | undefined;
   glyph?: ConversationSubagentStepKind | undefined;
   description?: string | undefined;
   expanded?: boolean | undefined;
@@ -48,6 +61,7 @@ export interface RunRow {
 
 export interface RunGroupModel {
   kind: "subagents" | "routines";
+  repeated?: boolean;
   rows: readonly RunRow[];
 }
 
@@ -83,7 +97,8 @@ function nextPageCount(hidden: number): number {
 
 export function createClock(running: () => boolean) {
   const [now, setNow] = createSignal(Date.now());
-  createEffect(running, (active) => {
+  const isRunning = createMemo(running);
+  createEffect(isRunning, (active) => {
     setNow(Date.now());
     if (!active) return;
     const nextSecond = () => 1_000 - (Date.now() % 1_000);
@@ -154,9 +169,9 @@ export function StepGlyph(props: { kind: ConversationSubagentStepKind; class: st
   );
 }
 
-export function RunStatusIcon(props: { status: RunStatus; label: string }) {
-  return (
-    <span class="subagents-status" data-state={props.status} role="img" aria-label={props.label}>
+export function RunStatusIcon(props: { status: RunStatus; label: string; decorative?: boolean | undefined }) {
+  const icon = () => (
+    <>
       <Show when={props.status === "queued"}>
         <Clock3 class="subagents-status-icon" aria-hidden="true" />
       </Show>
@@ -175,7 +190,21 @@ export function RunStatusIcon(props: { status: RunStatus; label: string }) {
       <Show when={props.status === "stopped"}>
         <Minus class="subagents-status-icon" aria-hidden="true" />
       </Show>
-    </span>
+    </>
+  );
+  return (
+    <Show
+      when={!props.decorative}
+      fallback={
+        <span class="subagents-status" data-state={props.status} aria-hidden="true">
+          {icon()}
+        </span>
+      }
+    >
+      <span class="subagents-status" data-state={props.status} role="img" aria-label={props.label}>
+        {icon()}
+      </span>
+    </Show>
   );
 }
 
@@ -212,11 +241,49 @@ function createGroupProgress(rows: () => readonly RunRow[]) {
   return { total, running, failed, finished, now, elapsed };
 }
 
+const MAX_HEADER_PROVIDERS = 6;
+
+interface HeaderProvider {
+  id: string;
+  provider: ProviderLogoVariant;
+}
+
+function headerProviders(rows: readonly RunRow[]): {
+  shown: readonly HeaderProvider[];
+  overflow: number;
+} {
+  const all: HeaderProvider[] = [];
+  for (const row of rows) {
+    if (row.provider) all.push({ id: row.id, provider: row.provider });
+  }
+  if (all.length <= MAX_HEADER_PROVIDERS) return { shown: all, overflow: 0 };
+  return { shown: all.slice(0, MAX_HEADER_PROVIDERS), overflow: all.length - MAX_HEADER_PROVIDERS };
+}
+
+function ProviderStack(props: { providers: readonly HeaderProvider[]; overflow: number }) {
+  return (
+    <Show when={props.providers.length > 0}>
+      <span class="subagents-provider-stack" aria-hidden="true">
+        <For each={props.providers} keyed={(item) => item.id}>
+          {(item) => (
+            <span class="subagents-provider-chip">
+              <ProviderLogo provider={item().provider} class="subagents-provider-logo" />
+            </span>
+          )}
+        </For>
+        <Show when={props.overflow > 0}>
+          <span class="subagents-provider-chip subagents-provider-overflow" dir="ltr">{`+${props.overflow}`}</span>
+        </Show>
+      </span>
+    </Show>
+  );
+}
+
 function RunningProgress(props: { finished: number; total: number; kind: RunGroupModel["kind"] }) {
   const { t } = useText();
   const progress = () => t("chat.subagents.progress", { finished: props.finished, total: props.total });
   return (
-    <Badge class="subagents-progress">
+    <Badge class="subagents-progress" data-tone="running">
       <RadialProgress
         class="subagents-ring"
         aria-label={t(LABELS[props.kind].progress)}
@@ -255,6 +322,9 @@ function RunList(props: {
       <For each={props.rows} keyed={(row) => row.id}>
         {(row) => {
           const selected = () => props.selectedId === row().id;
+          const ariaCurrent = () => (selected() ? ("true" as const) : undefined);
+          const isDisabled = () => !props.onSelect && !row().onOpen;
+          const iconDecorative = () => showsLiveLine(row()) && row().text === row().stateLabel;
           let requested: RunStatus | undefined;
           createEffect(
             () => row(),
@@ -270,13 +340,20 @@ function RunList(props: {
                 type="button"
                 variant="ghost"
                 class={["subagents-row", { "subagents-row-selected": selected() }]}
-                aria-current={selected() ? "true" : undefined}
+                aria-current={ariaCurrent()}
                 aria-expanded={expandedState(row())}
                 aria-description={row().description}
-                disabled={!props.onSelect && !row().onOpen}
+                disabled={isDisabled()}
                 onClick={() => (props.onSelect ? props.onSelect(row()) : row().onOpen?.())}
               >
-                <RunStatusIcon status={row().status} label={row().stateLabel} />
+                <RunStatusIcon status={row().status} label={row().stateLabel} decorative={iconDecorative()} />
+                <Show when={row().provider}>
+                  {(provider) => (
+                    <span class="subagents-provider" aria-hidden="true">
+                      <ProviderLogo provider={provider()} class="subagents-provider-logo" />
+                    </span>
+                  )}
+                </Show>
                 <span class="subagents-row-copy">
                   <span class="subagents-row-title" title={row().title}>
                     {row().title}
@@ -322,12 +399,24 @@ export function RunGroup(props: {
   const stopped = () => rows().filter((row) => row.status === "stopped").length;
   const done = () => finished() - failed() - stopped();
   const [choice, setChoice] = createSignal<boolean>();
-  const single = () => props.group.kind === "routines" && total() === 1;
+  const singleRoutine = () => props.group.kind === "routines" && total() === 1;
+  const singleSubagent = () => props.group.kind === "subagents" && total() === 1 && !props.startFolded;
+  const single = () => singleRoutine() || singleSubagent();
   const expanded = () => single() || (choice() ?? (!props.startFolded && running() > 0));
   const [limit, setLimit] = createSignal(ROUTINE_PREVIEW_ROWS);
   const finishedRoutines = () => props.group.kind === "routines" && running() === 0;
   const shownRows = createMemo(() => (finishedRoutines() ? previewRows(rows(), limit()) : rows()));
   const hiddenCount = () => total() - shownRows().length;
+  const totalTime = () => (props.group.repeated && running() === 0 ? undefined : groupElapsed());
+  const providers = createMemo(() =>
+    props.group.kind === "subagents" ? headerProviders(rows()) : { shown: [], overflow: 0 },
+  );
+  const subagents = () => props.group.kind === "subagents";
+  const allSubagentsDone = () => subagents() && failed() === 0 && stopped() === 0;
+  const finishedTone = () => (failed() > 0 ? "failed" : stopped() > 0 ? "stopped" : "done");
+  const headerExpanded = () => (expanded() ? ("true" as const) : ("false" as const));
+  const headerControls = () => (expanded() ? listId : undefined);
+  const listCompact = () => finishedRoutines() && !single();
   const toggle = () => {
     if (expanded()) setLimit(ROUTINE_PREVIEW_ROWS);
     setChoice(!expanded());
@@ -335,48 +424,74 @@ export function RunGroup(props: {
   return (
     <section
       class="subagents-group"
+      data-kind={props.group.kind}
+      data-expanded={expanded() ? "" : undefined}
       role={props.group.kind === "routines" ? "group" : undefined}
       aria-label={t(labels().label)}
-      data-single-routine={single() ? "" : undefined}
+      data-single-routine={singleRoutine() ? "" : undefined}
+      data-single-subagent={singleSubagent() ? "" : undefined}
     >
       <Show when={!single()}>
         <Button
           type="button"
           variant="ghost"
           class="subagents-group-header"
-          aria-expanded={expanded() ? "true" : "false"}
-          aria-controls={expanded() ? listId : undefined}
+          aria-expanded={headerExpanded()}
+          aria-controls={headerControls()}
           onClick={toggle}
         >
+          <ProviderStack providers={providers().shown} overflow={providers().overflow} />
           <span class="subagents-group-title">
             {running() > 0 ? t(labels().running, { count: total() }) : t(labels().ran, { count: total() })}
           </span>
           <Show
             when={running() > 0}
             fallback={
-              <Badge class="subagents-progress">
-                <Show when={done() > 0 || (props.group.kind === "subagents" && stopped() === 0)}>
-                  {t("chat.subagents.done", { count: done() })}
+              <Badge class="subagents-progress" data-tone={finishedTone()}>
+                <Show when={subagents()}>
+                  <Show when={allSubagentsDone()}>
+                    <CircleCheck class="subagents-ring" aria-hidden="true" />
+                  </Show>
+                  <Show when={failed() > 0}>
+                    <TriangleAlert class="subagents-ring" aria-hidden="true" />
+                  </Show>
+                  <Show when={failed() === 0 && stopped() > 0}>
+                    <Minus class="subagents-ring" aria-hidden="true" />
+                  </Show>
                 </Show>
-                <Show when={stopped() > 0}>
-                  <span>
-                    {done() > 0 ? "· " : ""}
-                    {t(labels().stopped, { count: stopped() })}
-                  </span>
-                </Show>
-                <Show when={failed() > 0}>
-                  <span class="subagents-progress-failed">
-                    {failed() < total() || props.group.kind === "subagents" ? "· " : ""}
-                    {t("chat.subagents.failed", { count: failed() })}
-                  </span>
+                <Show
+                  when={allSubagentsDone()}
+                  fallback={
+                    <>
+                      <Show when={done() > 0}>
+                        <span>{t("chat.subagents.done", { count: done() })}</span>
+                      </Show>
+                      <Show when={done() > 0 && stopped() > 0}>
+                        <span aria-hidden="true">·</span>
+                      </Show>
+                      <Show when={stopped() > 0}>
+                        <span>{t(labels().stopped, { count: stopped() })}</span>
+                      </Show>
+                      <Show when={(done() > 0 || stopped() > 0) && failed() > 0}>
+                        <span aria-hidden="true">·</span>
+                      </Show>
+                      <Show when={failed() > 0}>
+                        <span class="subagents-progress-failed">{t("chat.subagents.failed", { count: failed() })}</span>
+                      </Show>
+                    </>
+                  }
+                >
+                  {t("chat.subagents.progress", { finished: done(), total: total() })}
                 </Show>
               </Badge>
             }
           >
             <RunningProgress kind={props.group.kind} finished={finished()} total={total()} />
           </Show>
-          <Show when={groupElapsed()}>{(time) => <span class="subagents-elapsed">{time()}</span>}</Show>
-          <ChevronRight class="subagents-group-chevron" aria-hidden="true" />
+          <span class="subagents-group-trailing">
+            <Show when={totalTime()}>{(time) => <span class="subagents-elapsed">{time()}</span>}</Show>
+            <ChevronRight class="subagents-group-chevron" aria-hidden="true" />
+          </span>
         </Button>
       </Show>
       <Show when={expanded()}>
@@ -386,7 +501,7 @@ export function RunGroup(props: {
           now={now}
           selectedId={props.selectedId}
           menu={props.menu}
-          compact={finishedRoutines() && !single()}
+          compact={listCompact()}
           header={
             <Show when={hiddenCount() > 0}>
               <li>
@@ -410,6 +525,8 @@ export function RunGroup(props: {
 
 const DOCK_IN: KeyframeAnimationOptions = { duration: 340, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 const DOCK_OUT: KeyframeAnimationOptions = { ...DOCK_IN, duration: 260 };
+const PILL_IN: KeyframeAnimationOptions = { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+const PILL_OUT: KeyframeAnimationOptions = { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)" };
 
 function offset(from: DOMRect, to: DOMRect): string {
   return `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
@@ -417,7 +534,7 @@ function offset(from: DOMRect, to: DOMRect): string {
 
 export interface RunDockProps {
   group: RunGroupModel | undefined;
-  cardHeader: () => DOMRect | undefined;
+  cardHeader?: () => DOMRect | undefined;
   onReveal: (id?: string) => void;
   menu?: RunMenu | undefined;
 }
@@ -429,9 +546,13 @@ export function RunDock(props: RunDockProps) {
   let bar: HTMLElement | undefined;
   let leaving: Animation | undefined;
   let restoreFocus = false;
+  onSettled(() => () => {
+    leaving?.cancel();
+    leaving = undefined;
+  });
   createEffect(
-    () => props.group,
-    (group) => {
+    () => ({ group: props.group, cardHeader: untrack(() => props.cardHeader) }),
+    ({ group, cardHeader }) => {
       if (!group || group.rows.length <= 1) {
         restoreFocus = !!group && untrack(open);
         setOpen(false);
@@ -443,18 +564,37 @@ export function RunDock(props: RunDockProps) {
         return;
       }
       if (leaving) return;
-      const target = props.cardHeader();
-      if (!bar?.isConnected || !target || prefersReducedMotion()) {
+      const isSubagentPill = untrack(shown)?.kind === "subagents";
+      const target = isSubagentPill ? undefined : cardHeader?.();
+      if (!bar?.isConnected || prefersReducedMotion()) {
         setShown(undefined);
         return;
       }
-      const animation = bar.animate(
-        [
-          { transform: "none", opacity: 1 },
-          { transform: offset(target, bar.getBoundingClientRect()), opacity: 0 },
-        ],
-        DOCK_OUT,
-      );
+      if (!isSubagentPill && !target) {
+        setShown(undefined);
+        return;
+      }
+      const animation = isSubagentPill
+        ? bar.animate(
+            [
+              { transform: "translateY(0) scale(1)", opacity: 1 },
+              { transform: "translateY(-10px) scale(0.96)", opacity: 0 },
+            ],
+            PILL_OUT,
+          )
+        : target
+          ? bar.animate(
+              [
+                { transform: "none", opacity: 1 },
+                { transform: offset(target, bar.getBoundingClientRect()), opacity: 0 },
+              ],
+              DOCK_OUT,
+            )
+          : undefined;
+      if (!animation) {
+        setShown(undefined);
+        return;
+      }
       leaving = animation;
       const done = () => {
         if (leaving !== animation) return;
@@ -470,8 +610,19 @@ export function RunDock(props: RunDockProps) {
       if (!element.isConnected) return;
       if (restoreFocus && document.activeElement === document.body) element.focus({ preventScroll: true });
       restoreFocus = false;
-      const from = props.cardHeader();
-      if (!from || prefersReducedMotion()) return;
+      if (prefersReducedMotion()) return;
+      if (untrack(shown)?.kind === "subagents") {
+        element.animate(
+          [
+            { transform: "translateY(-10px) scale(0.96)", opacity: 0 },
+            { transform: "translateY(0) scale(1)", opacity: 1 },
+          ],
+          PILL_IN,
+        );
+        return;
+      }
+      const from = props.cardHeader?.();
+      if (!from) return;
       element.animate(
         [
           { transform: offset(from, element.getBoundingClientRect()), opacity: 0.2 },
@@ -495,7 +646,12 @@ export function RunDock(props: RunDockProps) {
           const rows = () => group().rows;
           const progress = createGroupProgress(rows);
           const routine = () => group().kind === "routines";
-          const single = () => routine() && rows().length === 1;
+          const singleRoutine = () => routine() && rows().length === 1;
+          const singleSubagent = () => !routine() && rows().length === 1;
+          const single = () => singleRoutine() || singleSubagent();
+          const providers = createMemo(() =>
+            group().kind === "subagents" ? headerProviders(rows()) : { shown: [], overflow: 0 },
+          );
           const current = () => rows().find((row) => row.status === "waiting") ?? rows().find(active);
           const close = () => {
             setOpen(false);
@@ -505,12 +661,15 @@ export function RunDock(props: RunDockProps) {
             if (row.onOpen) row.onOpen();
             else props.onReveal(row.id);
           };
+          const singleRoutineAttr = () => (singleRoutine() ? "" : undefined);
+          const singleSubagentAttr = () => (singleSubagent() ? "" : undefined);
           const content = () => (
             <>
               <Show
                 when={single() && current()}
                 fallback={
                   <>
+                    <ProviderStack providers={providers().shown} overflow={providers().overflow} />
                     <span class="subagents-group-title">
                       {t(LABELS[group().kind].running, { count: progress.total() })}
                     </span>
@@ -520,16 +679,31 @@ export function RunDock(props: RunDockProps) {
               >
                 {(row) => (
                   <>
-                    <RunStatusIcon status={row().status} label={row().stateLabel} />
+                    <RunStatusIcon
+                      status={row().status}
+                      label={row().stateLabel}
+                      decorative={row().text === row().stateLabel}
+                    />
+                    <Show when={row().provider}>
+                      {(provider) => (
+                        <span class="subagents-provider" aria-hidden="true">
+                          <ProviderLogo provider={provider()} class="subagents-provider-logo" />
+                        </span>
+                      )}
+                    </Show>
                     <span class="subagents-row-title" title={row().title}>
                       {row().title}
                     </span>
                   </>
                 )}
               </Show>
-              <span class="subagents-dock-live">
-                <Show when={current()}>{(row) => <LiveLine row={row()} />}</Show>
-              </span>
+              <Show when={current()}>
+                {(row) => (
+                  <span class="subagents-dock-live">
+                    <LiveLine row={row()} />
+                  </span>
+                )}
+              </Show>
               <span class="subagents-elapsed">{progress.elapsed()}</span>
               <ChevronRight class="subagents-dock-chevron" aria-hidden="true" />
             </>
@@ -543,7 +717,8 @@ export function RunDock(props: RunDockProps) {
                   type="button"
                   variant="ghost"
                   class="subagents-dock-bar no-drag"
-                  data-single-routine={single() ? "" : undefined}
+                  data-single-routine={singleRoutineAttr()}
+                  data-single-subagent={singleSubagentAttr()}
                   onClick={() => props.onReveal()}
                 >
                   {content()}

@@ -100,6 +100,15 @@
   margin: 0;
 }
 
+.mcp-sign-in-relay-steps {
+  display: grid;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  padding-inline-start: var(--openbot-space-6);
+  list-style: decimal;
+  font-size: var(--openbot-text-sm);
+}
+
 .mcp-sign-in-relay-open {
   display: flex;
   gap: var(--openbot-space-2);

@@ -40,6 +40,12 @@ export function heldCallLimitMs(provider: AgentProviderId | undefined, openCodeV
   return major >= 2 ? LONG_HELD_CALL_MS : NO_HELD_CALL_MS;
 }
 
+const HELD_CALL_MARGIN_MS = 15_000;
+
+export function heldCallAnswerMs(limitMs: number): number {
+  return limitMs - Math.min(HELD_CALL_MARGIN_MS, limitMs / 6);
+}
+
 function versionParts(version: string): number[] | null {
   const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(version.trim());
   return match ? match.slice(1).map(Number) : null;
@@ -98,10 +104,14 @@ export function approvalRefusalRewriter(
 
 type ExplainMessage = (message: DynamicRecord) => DynamicRecord;
 
-export function answerRewriter(contentType: string | null, explain: ExplainMessage): ApprovalRefusalRewriter {
+export function answerRewriter(
+  contentType: string | null,
+  explain: ExplainMessage,
+  jsonLimit = JSON_REWRITE_LIMIT,
+): ApprovalRefusalRewriter {
   const type = contentType?.toLowerCase() ?? "";
   if (type.includes("text/event-stream")) return eventStreamRewriter(explain);
-  if (type.includes("json")) return jsonRewriter(explain);
+  if (type.includes("json")) return jsonRewriter(explain, jsonLimit);
   return { push: (chunk) => chunk, end: () => "" };
 }
 
@@ -149,13 +159,13 @@ function explainedEvent(event: string, explain: ExplainMessage): string {
   return [...lines.filter((line) => !line.startsWith("data:")), `data: ${explained}`].join("\n");
 }
 
-function jsonRewriter(explain: ExplainMessage): ApprovalRefusalRewriter {
+function jsonRewriter(explain: ExplainMessage, limit: number): ApprovalRefusalRewriter {
   let pending: string | null = "";
   return {
     push: (chunk) => {
       if (pending === null) return chunk;
       pending += chunk;
-      if (pending.length <= JSON_REWRITE_LIMIT) return "";
+      if (pending.length <= limit) return "";
       const output = pending;
       pending = null;
       return output;

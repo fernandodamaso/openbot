@@ -23,6 +23,17 @@
   Pop $0
 !macroend
 
+!macro openBotStartWhenShellFails RESULT FILE ARGUMENTS
+  ${if} ${RESULT} != "ok"
+  ${andIf} ${RESULT} != "fallback"
+    Exec '"${FILE}" ${ARGUMENTS}'
+  ${endIf}
+!macroend
+
+!macro customAfterStartApp
+  !insertmacro openBotStartWhenShellFails $0 "$appExe" "$startAppArgs"
+!macroend
+
 !macro openBotStartRestoredApp
   ReadRegStr $1 SHCTX "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${if} ${isUpdated}
@@ -32,7 +43,16 @@
   ${andIf} ${FileExists} "$1\resources\app.asar"
     HideWindow
     ${StdUtils.ExecShellAsUser} $0 "$1\${APP_EXECUTABLE_FILENAME}" "open" ""
+    !insertmacro openBotStartWhenShellFails $0 "$1\${APP_EXECUTABLE_FILENAME}" ""
   ${endIf}
+!macroend
+
+!macro customAppCannotBeClosed
+  !ifndef BUILD_UNINSTALLER
+    ${if} ${Silent}
+      !insertmacro openBotStartRestoredApp
+    ${endIf}
+  !endif
 !macroend
 
 ; This replaces the check after the earlier version is removed, so it keeps that check first.
@@ -40,7 +60,7 @@
   ${if} ${Errors}
     DetailPrint `Uninstall was not successful. Not able to launch uninstaller!`
   ${elseIf} $R0 != 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
     DetailPrint `Uninstall was not successful. Uninstaller error code: $R0.`
     SetErrorLevel 2
     !insertmacro openBotStartRestoredApp
@@ -55,6 +75,7 @@
   WriteRegStr SHCTX "Software\Classes\openbot" "URL Protocol" ""
   WriteRegStr SHCTX "Software\Classes\openbot\DefaultIcon" "" "$appExe,0"
   WriteRegStr SHCTX "Software\Classes\openbot\shell\open\command" "" '"$appExe" "%1"'
+  !insertmacro openBotCompleteInstalledFiles
   !insertmacro openBotRemoveAppFromDataFolder
   !insertmacro openBotRemoveAppAboveInstallDirectory
 !macroend
@@ -255,7 +276,7 @@
           ${if} $3 == "\"
             StrCpy $R8 $R8 -1
           ${endIf}
-          MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)"
+          MessageBox MB_OK|MB_ICONEXCLAMATION "$(openBotUpdateSpace)" /SD IDOK
           SetErrorLevel 2
           !insertmacro openBotStartRestoredApp
           Quit
@@ -265,6 +286,136 @@
     Pop $R9
     Pop $R8
     Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+  !macroend
+
+  LangString openBotFilesMissing 1033 "Some files of ${PRODUCT_NAME} could not be installed. Restart your computer, then run the ${PRODUCT_NAME} installer again. Your agents and chats stay in place."
+  LangString openBotFilesMissing 1031 "Einige Dateien von ${PRODUCT_NAME} konnten nicht installiert werden. Starte deinen Computer neu und führe dann das Installationsprogramm von ${PRODUCT_NAME} erneut aus. Deine Agenten und Chats bleiben erhalten."
+  LangString openBotFilesMissing 1036 "Certains fichiers de ${PRODUCT_NAME} n'ont pas pu être installés. Redémarrez votre ordinateur, puis relancez le programme d'installation de ${PRODUCT_NAME}. Vos agents et vos discussions sont conservés."
+  LangString openBotFilesMissing 3082 "No se pudieron instalar algunos archivos de ${PRODUCT_NAME}. Reinicia el equipo y vuelve a ejecutar el instalador de ${PRODUCT_NAME}. Tus agentes y chats se conservan."
+  LangString openBotFilesMissing 2052 "${PRODUCT_NAME} 的部分文件无法安装。请重启计算机，然后重新运行 ${PRODUCT_NAME} 安装程序。你的智能体和聊天会保留。"
+  LangString openBotFilesMissing 1028 "${PRODUCT_NAME} 的部分檔案無法安裝。請重新啟動電腦，然後再次執行 ${PRODUCT_NAME} 安裝程式。你的代理程式和聊天會保留。"
+  LangString openBotFilesMissing 1041 "${PRODUCT_NAME} の一部のファイルをインストールできませんでした。コンピューターを再起動してから、${PRODUCT_NAME} のインストーラーをもう一度実行してください。エージェントとチャットはそのまま残ります。"
+  LangString openBotFilesMissing 1042 "${PRODUCT_NAME} 의 일부 파일을 설치하지 못했습니다. 컴퓨터를 다시 시작한 후 ${PRODUCT_NAME} 설치 프로그램을 다시 실행하세요. 에이전트와 채팅은 그대로 유지됩니다."
+  LangString openBotFilesMissing 1040 "Non è stato possibile installare alcuni file di ${PRODUCT_NAME}. Riavvia il computer, quindi esegui di nuovo il programma di installazione di ${PRODUCT_NAME}. I tuoi agenti e le tue chat restano al loro posto."
+  LangString openBotFilesMissing 1043 "Sommige bestanden van ${PRODUCT_NAME} konden niet worden geïnstalleerd. Start je computer opnieuw op en voer het installatieprogramma van ${PRODUCT_NAME} daarna opnieuw uit. Je agents en chats blijven behouden."
+  LangString openBotFilesMissing 1030 "Nogle filer i ${PRODUCT_NAME} kunne ikke installeres. Genstart computeren, og kør derefter installationsprogrammet til ${PRODUCT_NAME} igen. Dine agenter og chats bevares."
+  LangString openBotFilesMissing 1053 "Vissa filer i ${PRODUCT_NAME} kunde inte installeras. Starta om datorn och kör sedan installationsprogrammet för ${PRODUCT_NAME} igen. Dina agenter och chattar finns kvar."
+  LangString openBotFilesMissing 1044 "Noen filer i ${PRODUCT_NAME} kunne ikke installeres. Start datamaskinen på nytt, og kjør deretter installasjonsprogrammet for ${PRODUCT_NAME} igjen. Agentene og chattene dine beholdes."
+  LangString openBotFilesMissing 1035 "Joitakin ohjelman ${PRODUCT_NAME} tiedostoja ei voitu asentaa. Käynnistä tietokone uudelleen ja suorita ohjelman ${PRODUCT_NAME} asennusohjelma sitten uudelleen. Agenttisi ja keskustelusi säilyvät."
+  LangString openBotFilesMissing 1049 "Не удалось установить некоторые файлы ${PRODUCT_NAME}. Перезагрузите компьютер, затем снова запустите установщик ${PRODUCT_NAME}. Ваши агенты и чаты сохранятся."
+  LangString openBotFilesMissing 2070 "Não foi possível instalar alguns ficheiros do ${PRODUCT_NAME}. Reinicie o computador e execute novamente o instalador do ${PRODUCT_NAME}. Os seus agentes e conversas mantêm-se."
+  LangString openBotFilesMissing 1046 "Não foi possível instalar alguns arquivos do ${PRODUCT_NAME}. Reinicie o computador e execute o instalador do ${PRODUCT_NAME} novamente. Seus agentes e conversas são mantidos."
+  LangString openBotFilesMissing 1045 "Nie udało się zainstalować niektórych plików ${PRODUCT_NAME}. Uruchom ponownie komputer, a następnie jeszcze raz uruchom instalator ${PRODUCT_NAME}. Twoi agenci i czaty pozostaną na miejscu."
+  LangString openBotFilesMissing 1058 "Не вдалося встановити деякі файли ${PRODUCT_NAME}. Перезавантажте комп’ютер, а потім знову запустіть інсталятор ${PRODUCT_NAME}. Ваші агенти й чати збережуться."
+  LangString openBotFilesMissing 1029 "Některé soubory aplikace ${PRODUCT_NAME} se nepodařilo nainstalovat. Restartujte počítač a potom znovu spusťte instalátor aplikace ${PRODUCT_NAME}. Vaši agenti a chaty zůstanou zachovány."
+  LangString openBotFilesMissing 1051 "Niektoré súbory aplikácie ${PRODUCT_NAME} sa nepodarilo nainštalovať. Reštartujte počítač a potom znova spustite inštalátor aplikácie ${PRODUCT_NAME}. Vaši agenti a chaty zostanú zachované."
+  LangString openBotFilesMissing 1038 "A(z) ${PRODUCT_NAME} néhány fájlját nem sikerült telepíteni. Indítsa újra a számítógépet, majd futtassa újra a(z) ${PRODUCT_NAME} telepítőjét. Az ügynökei és a csevegései megmaradnak."
+  LangString openBotFilesMissing 1025 "تعذّر تثبيت بعض ملفات ${PRODUCT_NAME}. أعد تشغيل الكمبيوتر، ثم شغّل مثبّت ${PRODUCT_NAME} مرة أخرى. سيبقى وكلاؤك ومحادثاتك كما هي."
+  LangString openBotFilesMissing 1055 "${PRODUCT_NAME} uygulamasının bazı dosyaları yüklenemedi. Bilgisayarınızı yeniden başlatın, ardından ${PRODUCT_NAME} yükleyicisini yeniden çalıştırın. Ajanlarınız ve sohbetleriniz korunur."
+  LangString openBotFilesMissing 1054 "ติดตั้งไฟล์บางส่วนของ ${PRODUCT_NAME} ไม่ได้ โปรดรีสตาร์ทคอมพิวเตอร์ แล้วเรียกใช้ตัวติดตั้ง ${PRODUCT_NAME} อีกครั้ง เอเจนต์และแชตของคุณจะยังอยู่"
+  LangString openBotFilesMissing 1066 "Không thể cài đặt một số tệp của ${PRODUCT_NAME}. Hãy khởi động lại máy tính, sau đó chạy lại trình cài đặt ${PRODUCT_NAME}. Các tác nhân và cuộc trò chuyện của bạn vẫn được giữ nguyên."
+
+  !include LogicLib.nsh
+
+  Var openBotFilesAreMissing
+
+  Function openBotFileSize
+    Exch $0
+    Push $1
+    Push $2
+    System::Alloc 36
+    Pop $1
+    System::Call 'kernel32::GetFileAttributesExW(w r0, i 0, p r1) i.r2'
+    StrCpy $0 ""
+    ${if} $2 != 0
+      System::Call '*$1(i, i, i, i, i, i, i, i.r2, i.r0)'
+      StrCpy $0 "$2:$0"
+    ${endIf}
+    System::Free $1
+    Pop $2
+    Pop $1
+    Exch $0
+  FunctionEnd
+
+  Function openBotFirstMissingFile
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    StrCpy $3 ""
+    FindFirst $1 $2 "$PLUGINSDIR\7z-out$0\*.*"
+    ${doWhile} $2 != ""
+      ${if} $2 != "."
+      ${andIf} $2 != ".."
+        ${if} ${FileExists} "$PLUGINSDIR\7z-out$0\$2\*.*"
+          Push "$0\$2"
+          Call openBotFirstMissingFile
+          Pop $3
+        ${else}
+          Push "$PLUGINSDIR\7z-out$0\$2"
+          Call openBotFileSize
+          Pop $3
+          Push "$INSTDIR$0\$2"
+          Call openBotFileSize
+          Pop $4
+          ${if} $3 == $4
+            StrCpy $3 ""
+          ${else}
+            StrCpy $3 "$0\$2"
+          ${endIf}
+        ${endIf}
+        ${if} $3 != ""
+          ${exitDo}
+        ${endIf}
+      ${endIf}
+      FindNext $1 $2
+    ${loop}
+    FindClose $1
+    StrCpy $0 $3
+    Pop $4
+    Pop $3
+    Pop $2
+    Pop $1
+    Exch $0
+  FunctionEnd
+
+  !macro openBotFindMissingFile OUT
+    Push ""
+    Call openBotFirstMissingFile
+    Pop ${OUT}
+    ${if} ${OUT} == ""
+      ${GetSize} "$INSTDIR" "/S=0K" $1 $2 $3
+      IntOp $1 $1 + 1
+      ${if} $1 < ${APP_64_UNPACKED_SIZE}
+        StrCpy ${OUT} "$INSTDIR"
+      ${endIf}
+    ${endIf}
+  !macroend
+
+  !macro openBotCompleteInstalledFiles
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    SetOutPath $INSTDIR
+    !insertmacro openBotFindMissingFile $0
+    ${if} $0 != ""
+      ${if} $0 == $INSTDIR
+        RMDir /r "$PLUGINSDIR\7z-out"
+      ${endIf}
+      Nsis7z::Extract "$PLUGINSDIR\app-$packageArch.7z"
+      !insertmacro openBotFindMissingFile $0
+      ${if} $0 != ""
+        StrCpy $openBotFilesAreMissing "1"
+        SetErrorLevel 2
+      ${endIf}
+    ${endIf}
+    ClearErrors
     Pop $3
     Pop $2
     Pop $1
@@ -393,11 +544,13 @@
       StrCpy $1 ""
     ${endif}
     ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+    !insertmacro openBotStartWhenShellFails $0 "$appExe" "$1"
   FunctionEnd
 
   Function openBotSkipFinishPageInUpdate
     ${if} ${isUpdated}
       ${if} ${isForceRun}
+      ${andIf} $openBotFilesAreMissing != "1"
         ; Otherwise the app window opens behind the installer window.
         HideWindow
         Call StartApp
@@ -406,7 +559,45 @@
     ${endIf}
   FunctionEnd
 
+  Function openBotDisableBack
+    GetDlgItem $0 $HWNDPARENT 3
+    EnableWindow $0 0
+  FunctionEnd
+
+  Function openBotLeaveFilesMissingPage
+    ${NSD_KillTimer} openBotLeaveFilesMissingPage
+    SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
+  FunctionEnd
+
+  Function openBotFilesMissingPage
+    ${if} $openBotFilesAreMissing != "1"
+      Abort
+    ${endIf}
+    ${if} ${isUpdated}
+    ${andIf} ${isForceRun}
+      Call StartApp
+    ${endIf}
+    !insertmacro MUI_HEADER_TEXT "$(^Name)" ""
+    nsDialogs::Create 1018
+    Pop $0
+    ${NSD_CreateLabel} 0 0 100% 100% "$(openBotFilesMissing)"
+    Pop $0
+    Call openBotDisableBack
+    GetDlgItem $0 $HWNDPARENT 2
+    EnableWindow $0 0
+    ${if} ${isUpdated}
+      GetDlgItem $0 $HWNDPARENT 1
+      SendMessage $0 ${WM_SETTEXT} 0 "STR:$(^CloseBtn)"
+      System::Call 'user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 3)'
+      ${NSD_CreateTimer} openBotLeaveFilesMissingPage 120000
+    ${endIf}
+    nsDialogs::Show
+  FunctionEnd
+
+  Page custom openBotFilesMissingPage
+
   !define MUI_PAGE_CUSTOMFUNCTION_PRE openBotSkipFinishPageInUpdate
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW openBotDisableBack
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
   !insertmacro MUI_PAGE_FINISH

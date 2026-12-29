@@ -18,10 +18,9 @@ import { ServerLoadFailedView } from "@/features/servers/components/server-load-
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
   canHoldFolder,
-  childFolders,
-  folderFileCount,
   fromRemovedAgent,
   type LibraryPlace,
+  readLibraryFolderTree,
   resolveLibraryPlace,
   setLibraryPlace,
   useLibraryPlace,
@@ -290,7 +289,8 @@ function PlaceSheet() {
       return next;
     });
   }, [snapshot]);
-  if (!snapshot || !storage.query.data) return <FoldersNote serverId={serverId} library={library} />;
+  const tree = useMemo(() => (snapshot ? readLibraryFolderTree(files, snapshot) : null), [files, snapshot]);
+  if (!snapshot || !tree || !storage.query.data) return <FoldersNote serverId={serverId} library={library} />;
   const toggle = (key: string) =>
     setExpanded((current) => {
       const next = new Set(current);
@@ -310,9 +310,9 @@ function PlaceSheet() {
   const countText = (count: number) => format.number(count);
 
   const folderRows = (agentId: string, agentName: string, parentId: string | undefined, depth: number): ReactNode[] =>
-    childFolders(snapshot.folders, agentId, parentId).flatMap((folder) => {
+    tree.children(agentId, parentId).flatMap((folder) => {
       const place: LibraryPlace = { kind: "folder", agentId, folderId: folder.id };
-      const hasChildren = childFolders(snapshot.folders, agentId, folder.id).length > 0;
+      const hasChildren = tree.children(agentId, folder.id).length > 0;
       const open = expanded.has(folder.id);
       return [
         <TreeRow
@@ -326,9 +326,7 @@ function PlaceSheet() {
                   <FolderIcon size={20} color={accent} />
                 </Glyph>
               }
-              trailing={
-                <RowTrailing count={countText(folderFileCount(files, snapshot, folder.id))}>{check(place)}</RowTrailing>
-              }
+              trailing={<RowTrailing count={countText(tree.fileCount(folder.id))}>{check(place)}</RowTrailing>}
               onPress={() => choose(place)}
             >
               <Typography.Paragraph numberOfLines={1}>{folder.name}</Typography.Paragraph>
@@ -359,7 +357,7 @@ function PlaceSheet() {
   const agentRows = agents.flatMap((agent) => {
     const place: LibraryPlace = { kind: "agent", agentId: agent.id };
     const key = `agent:${agent.id}`;
-    const hasFolders = childFolders(snapshot.folders, agent.id, undefined).length > 0;
+    const hasFolders = tree.children(agent.id, undefined).length > 0;
     const open = expanded.has(key);
     return [
       <TreeRow

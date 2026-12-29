@@ -1,4 +1,8 @@
-import type { DynamicIslandNotchSize } from "@openbot/contracts/ipc";
+import type {
+  DynamicIslandDragPhase,
+  DynamicIslandExpandDirection,
+  DynamicIslandNotchSize,
+} from "@openbot/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { computedBlur, computedScale, type Spring, springKeyframes } from "./spring-motion";
@@ -48,10 +52,14 @@ export interface DynamicIslandProps {
   sharedMotion?: DynamicIslandSharedMotion;
   compactContentFollowsResize?: boolean;
   displayMode?: DynamicIslandDisplayMode | undefined;
+  expandDirection?: DynamicIslandExpandDirection | undefined;
   notchSize?: DynamicIslandNotchSize | undefined;
+  onDrag?: ((phase: DynamicIslandDragPhase) => void) | undefined;
   ariaLive?: "off" | "polite" | "assertive" | undefined;
   class?: string;
 }
+
+const DRAG_THRESHOLD_PX = 5;
 
 const HOVER_EXPAND_DELAY = 300;
 const HOVER_EXIT_DELAY = 100;
@@ -91,6 +99,7 @@ export const DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH = 38;
 export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   const text = useText();
   const panelId = `dynamic-island-${createUniqueId()}`;
+  let rootSection: HTMLElement | undefined;
   let shell: HTMLDivElement | undefined;
   let sizeTarget: HTMLDivElement | undefined;
   let silhouetteRoot: HTMLSpanElement | undefined;
@@ -111,7 +120,12 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   let pointerInside = false;
   let initialHoverReady = !props.suppressInitialHover;
   let hoverOpenedState: Exclude<DynamicIslandViewState, "compact"> | null = null;
+  let dragging = false;
+  let activeDragCleanup: (() => void) | undefined;
+  let suppressNextClick = false;
+  let suppressClickTimer: ReturnType<typeof setTimeout> | undefined;
   const [isHovering, setHoverSignal] = createSignal(false);
+  const [isDragging, setIsDragging] = createSignal(false);
   function setIsHovering(hovering: boolean): void {
     setHoverSignal(hovering);
     props.onHoverChange?.(hovering);
@@ -160,7 +174,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   }
 
   function beginHover(): void {
-    if (!initialHoverReady) return;
+    if (!initialHoverReady || dragging) return;
     if (pointerInside) return;
     pointerInside = true;
     setIsHovering(true);
@@ -172,7 +186,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     if (hoverExpandTimer !== undefined) clearTimeout(hoverExpandTimer);
     hoverExpandTimer = setTimeout(() => {
       hoverExpandTimer = undefined;
-      if (!isHovering() || viewState() === "expanded") return;
+      if (!isHovering() || dragging || viewState() === "expanded") return;
       hoverOpenedState = "expanded";
       setState("expanded", "hover");
     }, HOVER_EXPAND_DELAY);
@@ -184,6 +198,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   }
 
   function endHover(): void {
+    if (dragging) return;
     if (!initialHoverReady) {
       initialHoverReady = true;
       return;
@@ -197,12 +212,97 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     if (hoverExitTimer !== undefined) clearTimeout(hoverExitTimer);
     hoverExitTimer = setTimeout(() => {
       hoverExitTimer = undefined;
-      if (pointerInside) return;
+      if (pointerInside || dragging) return;
       setIsHovering(false);
       if (!openedState || hoverOpenedState !== openedState || viewState() !== openedState) return;
       hoverOpenedState = null;
       setState("compact", "hover-exit");
     }, HOVER_EXIT_DELAY);
+  }
+
+  function handleShellPointerDown(event: PointerEvent): void {
+    const onDrag = props.onDrag;
+    const shellElement = shell;
+    if (
+      !onDrag ||
+      !shellElement ||
+      viewState() !== "compact" ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      activeDragCleanup
+    )
+      return;
+    const pointerId = event.pointerId;
+    const startX = event.screenX;
+    const startY = event.screenY;
+    let started = false;
+    let moved = false;
+    let frame = 0;
+
+    const step = () => {
+      if (moved) {
+        moved = false;
+        onDrag("move");
+      }
+      frame = requestAnimationFrame(step);
+    };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if ((moveEvent.buttons & 1) === 0) {
+        finish();
+        return;
+      }
+      if (!started) {
+        if (Math.hypot(moveEvent.screenX - startX, moveEvent.screenY - startY) < DRAG_THRESHOLD_PX) return;
+        started = true;
+        dragging = true;
+        suppressNextClick = true;
+        clearHoverTimers();
+        setIsDragging(true);
+        try {
+          shellElement.setPointerCapture(pointerId);
+        } catch {}
+        onDrag("start");
+        frame = requestAnimationFrame(step);
+      }
+      moved = true;
+    };
+
+    const finish = () => {
+      activeDragCleanup = undefined;
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("blur", finish);
+      shellElement.removeEventListener("lostpointercapture", finish);
+      if (!started) return;
+      try {
+        if (shellElement.hasPointerCapture(pointerId)) shellElement.releasePointerCapture(pointerId);
+      } catch {}
+      dragging = false;
+      setIsDragging(false);
+      onDrag("end");
+      if (!rootSection?.matches(":hover")) endHover();
+      if (suppressClickTimer !== undefined) clearTimeout(suppressClickTimer);
+      suppressClickTimer = setTimeout(() => {
+        suppressClickTimer = undefined;
+        suppressNextClick = false;
+      }, 0);
+    };
+
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      finish();
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", finish);
+    window.addEventListener("blur", finish);
+    shellElement.addEventListener("lostpointercapture", finish);
+    activeDragCleanup = finish;
   }
 
   createEffect(
@@ -297,6 +397,18 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     renderedState: renderedPanelState,
   });
   onSettled(() => {
+    const shellElement = shell;
+    const interceptClick = (event: MouseEvent) => {
+      if (!suppressNextClick) return;
+      suppressNextClick = false;
+      if (suppressClickTimer !== undefined) {
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = undefined;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    shellElement?.addEventListener("click", interceptClick, true);
     const resetHover = () => {
       clearHoverTimers();
       pointerInside = false;
@@ -304,22 +416,30 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       setIsHovering(false);
     };
     window.addEventListener("blur", resetHover);
-    return () => window.removeEventListener("blur", resetHover);
+    return () => {
+      shellElement?.removeEventListener("click", interceptClick, true);
+      window.removeEventListener("blur", resetHover);
+    };
   });
   onCleanup(() => {
+    activeDragCleanup?.();
     clearHoverTimers();
+    if (suppressClickTimer !== undefined) clearTimeout(suppressClickTimer);
     if (panelExitTimer !== undefined) clearTimeout(panelExitTimer);
     if (layoutCloseTimer !== undefined) clearTimeout(layoutCloseTimer);
   });
 
   return (
     <section
+      ref={rootSection}
       class={cx("dynamic-island", props.class, props.displayMode === "island" && "dynamic-island-external")}
       style={dynamicIslandStyle(props)}
       data-slot="dynamic-island"
       data-state={viewState()}
       data-layout-state={layoutState()}
       data-hovered={isHovering() ? "true" : undefined}
+      data-dragging={isDragging() ? "true" : undefined}
+      data-expand-direction={props.expandDirection}
       data-shared-leading={props.sharedMotion?.leading ? "true" : undefined}
       data-pointer-toggle={props.pointerToggle === false ? "false" : undefined}
       aria-label={props.label}
@@ -342,7 +462,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       <Show when={props.extendedHoverArea}>
         <span class="dynamic-island-hover-zone" aria-hidden="true" />
       </Show>
-      <div ref={shell} class="dynamic-island-shell" data-state={viewState()}>
+      <div ref={shell} class="dynamic-island-shell" data-state={viewState()} onPointerDown={handleShellPointerDown}>
         <span ref={silhouetteRoot} class="dynamic-island-silhouette" aria-hidden="true">
           <span ref={silhouetteBody} class="dynamic-island-silhouette-body" />
           <svg
@@ -602,6 +722,10 @@ function createSmoothSizeResize(options: SmoothSizeResizeOptions): void {
 
   createEffect(options.silhouetteTarget, (target) => {
     targetSilhouette = target;
+    if (previousSilhouette && animations.length === 0 && !silhouetteGeometryMatches(previousSilhouette, target)) {
+      previousSilhouette = target;
+      writeSilhouetteGeometry(options.silhouette(), target);
+    }
   });
   createEffect(options.compactContentEnabled, (enabled) => {
     compactContentEnabled = enabled;
@@ -634,6 +758,10 @@ function createSmoothSizeResize(options: SmoothSizeResizeOptions): void {
     compactContentAnimating = false;
     const container = options.container();
     container?.removeAttribute("data-resizing");
+    if (previousSilhouette && !silhouetteGeometryMatches(previousSilhouette, targetSilhouette)) {
+      previousSilhouette = targetSilhouette;
+      writeSilhouetteGeometry(options.silhouette(), targetSilhouette);
+    }
     settleCompactResize();
   }
 
@@ -819,8 +947,12 @@ function writeSilhouetteGeometry(
   },
   geometry: IslandSilhouetteGeometry,
 ): void {
-  if (silhouette.root && geometry.capsuleRadius !== undefined) {
-    silhouette.root.style.borderRadius = `${geometry.capsuleRadius}px`;
+  if (silhouette.root) {
+    if (geometry.capsuleRadius !== undefined) {
+      silhouette.root.style.borderRadius = `${geometry.capsuleRadius}px`;
+    } else {
+      silhouette.root.style.removeProperty("border-radius");
+    }
   }
   if (silhouette.body) {
     silhouette.body.style.insetInlineStart = `${geometry.topRadius}px`;

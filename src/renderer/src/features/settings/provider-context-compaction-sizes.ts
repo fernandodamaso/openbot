@@ -34,7 +34,7 @@ export function createProviderContextCompactionSizes(
     serverId: () => source()?.serverId,
     status,
     read: (serverId) => calls().getContextCompactionSizes(serverId),
-    save: (update, serverId) => calls().setContextCompactionSize(update, serverId),
+    save: (serverId) => (update) => calls().setContextCompactionSize(update, serverId),
     loadFailed: () => t("provider.settings.compactWindowLoadFailed"),
   });
   const control = (provider: AgentProviderId): ProviderCompactionSize | undefined => {

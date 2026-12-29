@@ -363,6 +363,9 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "لا يستطيع OpenBot رؤية {repository} على GitHub.",
   "mobile.workflow.github.alert.readOnly": "لا يستطيع OpenBot تغيير المشكلات وطلبات السحب في {repository}.",
   "mobile.workflow.github.alert.eventsOff": "لا يرسل GitHub أحداثًا من {repository} بعد.",
+  "mobile.workflow.github.alert.hostRemoved": "أُزيل OpenBot هذا من حسابك، لذا لا يتلقى أحداث GitHub.",
+  "mobile.workflow.github.alert.reconnecting":
+    "لا تصل أحداث من {repository} الآن. يحاول OpenBot الاتصال مرة أخرى تلقائيًا.",
   "mobile.workflow.github.alert.notReceiving":
     "لا يتلقى OpenBot أحداثًا من {repository} الآن. لا تبدأ الأحداث الجديدة أي تشغيل حتى يتصل مرة أخرى.",
   "mobile.workflow.github.alert.noEvent": "المشغّل ليس حدث GitHub. اختر مستودعًا، وخذ الرقم من المدخلات.",

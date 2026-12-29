@@ -16,7 +16,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro の dist/ は実際のディレクトリである必要があります。",
   "error.site.astroDistOutside": "Astro の dist/ はプロジェクトのディレクトリ内にある必要があります。",
   "error.site.directoryOutsideRoot": "サイトのディレクトリはソースのルート内にある必要があります。",
-  "error.site.siteTooLarge": "サイトが 10 MB の上限を超えています。",
+  "error.site.siteTooLarge": "サイトが 25 MB の上限を超えています。",
   "error.site.missingIndex": "サイトのルートには index.html が必要です。",
   "error.site.symlink": "シンボリックリンクは使用できません: {name}",
   "error.site.unsupportedEntry": "対応していないサイトの項目です: {name}",
@@ -26,7 +26,7 @@ export const messages = {
   "error.site.secretFile": "認証情報、秘密鍵、サーバーのソースは使用できません: {path}",
   "error.site.fileType": "この種類のファイルは使用できません: {path}",
   "error.site.fileOutsideRoot": "サイトのファイルはソースのルート内にある必要があります: {path}",
-  "error.site.fileTooLarge": "10 MB の上限を超えるファイルがあります: {path}",
+  "error.site.fileTooLarge": "25 MB の上限を超えるファイルがあります: {path}",
   "error.site.uploadReleased":
     "OpenBot がサイトの枠を解放しました。次の公開時には新たにアップロードを開始します。{reason}",
   "error.site.uploadUnconfirmed":

@@ -38,6 +38,10 @@ export const messages = {
     "{provider} nie wczytał narzędzi OpenBot w tym czacie, więc agent nie może tu skontaktować się z członkami zespołu, użyć przeglądarki ani załączyć plików. Rozpocznij nowy czat, aby wczytać je ponownie.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} nie przyjmuje narzędzi OpenBot, więc ten agent działa bez nich. Nie może skontaktować się z członkami zespołu, użyć przeglądarki, załączyć plików ani użyć Twoich serwerów MCP.",
+  "error.provider.acpToolsUnreached":
+    "{provider} nie połączył się z narzędziami OpenBot, więc ten agent nie może kontaktować się z członkami zespołu, używać przeglądarki ani dołączać plików. Sprawdź, czy agent może używać serwerów MCP przez HTTP, a potem rozpocznij nowy czat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} działa w WSL i nie może dotrzeć do narzędzi OpenBot, więc ten agent nie może kontaktować się z członkami zespołu, używać przeglądarki ani dołączać plików. Otwórz WSL Settings, ustaw Networking mode na Mirrored, uruchom ponownie komputer, a potem rozpocznij nowy czat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} nie mógł uruchomić serwera MCP {name}, więc odpowiedź została przerwana. Ten serwer jest w Twoich ustawieniach {provider}, a nie w OpenBot. Usuń go tam lub napraw, a potem rozpocznij nowy czat.",
   "error.provider.endpointsReadOnly":
@@ -235,6 +239,8 @@ export const messages = {
     "{provider} nie zakończył uruchamiania w ciągu {seconds} s. Komputer może być zajęty.",
   "error.provider.acpModelsTimedOut":
     "{provider} nie podał listy modeli w ciągu {seconds} s. Komputer może być zajęty.",
+  "error.provider.acpChatUnsupported":
+    "{provider} nie może rozpocząć czatu. Ta wersja {provider} nie obsługuje czatów w OpenBot. Otwórz Dostawcy, wybierz {provider} i usuń go. Możesz zainstalować go ponownie, gdy jego twórca wyda nową wersję.",
   "error.provider.startStopped":
     "{provider} kilka razy z rzędu się nie uruchomił, więc OpenBot przestał próbować. Odśwież dostawców, aby spróbować ponownie.",
   "error.provider.startPaused":
@@ -283,6 +289,8 @@ export const messages = {
     "Dostawca modelu „{provider}” odrzucił żądanie. OpenCode ma klucz do tego dostawcy, więc przyczyną może być Twoja sieć: niektórzy dostawcy blokują VPN, serwery proxy lub niektóre kraje. Wyłącz VPN albo użyj innej sieci, a potem spróbuj ponownie. Jeśli błąd się powtarza, klucz może być nieprawidłowy: uruchom `opencode auth login` w terminalu i wpisz klucz ponownie.",
   "error.provider.opencodeProviderKeyRefused":
     "Dostawca modelu „{provider}” odrzucił klucz API, który OpenCode ma dla niego zapisany. Uruchom `opencode auth login` w terminalu i wpisz prawidłowy klucz tego dostawcy. Potem spróbuj ponownie.",
+  "error.provider.opencodeProviderRefusedReason":
+    "Dostawca modelu „{provider}” odrzucił żądanie. Sprawdź u niego plan, saldo i klucz API lub wybierz inny model. Powód:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode odrzucił ten darmowy model. Niektóre darmowe modele nie są dostępne w każdym kraju. Wybierz inny model z etykietą Darmowy albo wklej klucz OpenCode Go w ustawieniach OpenCode i wybierz model OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -295,6 +303,8 @@ export const messages = {
     "Endpoint „{provider}” wymaga klucza API. Dodaj klucz w Ustawieniach serwera → Dostawcy, a potem spróbuj ponownie.",
   "error.provider.customEndpointEffortRefused":
     "Endpoint „{provider}” odrzucił wysiłek rozumowania tego modelu. W Ustawieniach serwera → Dostawcy edytuj „{provider}”. W polu Wysiłek zostaw tylko poziomy, które ten model przyjmuje, albo wybierz Bez rozumowania. Potem spróbuj ponownie.",
+  "error.provider.customEndpointThinkingLimit":
+    "Ten model potrzebuje na rozumowanie limitu wyjścia powyżej {tokens} tokenów. W Ustawieniach serwera → Dostawcy edytuj „{provider}” i ustaw Okno kontekstu oraz większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
   "error.provider.customEndpointEffortNeeded":
     "Ten model wymaga jednego z tych poziomów wysiłku rozumowania: {levels}. W Ustawieniach serwera → Dostawcy edytuj „{provider}”. W polu Wysiłek wybierz tylko te poziomy. Potem spróbuj ponownie.",
   "error.provider.customEndpointNotFound":
@@ -348,6 +358,8 @@ export const messages = {
     "Plan dostawcy modelu przyjmuje tylko {limit} tokenów na minutę. Ta wiadomość potrzebuje {requested} tokenów, bo zawiera też instrukcje i narzędzia agenta. Czekanie ani krótsza wiadomość tego nie naprawi. Wybierz inny model albo większy plan na koncie dostawcy.",
   "error.provider.opencodeFreeLimit":
     "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit. Aby kontynuować, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit. Twoja przestrzeń robocza ma OpenCode Go. Aby kontynuować, wybierz model OpenCode Go albo model innego dostawcy.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} minutę. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
     few: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} minuty. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
@@ -372,6 +384,8 @@ export const messages = {
     "Odpowiedź modelu została przerwana lub była nieprawidłowa. Wyślij wiadomość ponownie lub wybierz inny model.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. Wybierz mniejszy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
+  "error.provider.opencodeThinkingLimit":
+    "Ten model potrzebuje na rozumowanie limitu wyjścia powyżej {tokens} tokenów. Wybierz mniejszy wysiłek lub inny model albo ustaw większy limit wyjścia dla tego modelu w konfiguracji OpenCode. Potem spróbuj ponownie.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. W Ustawieniach otwórz Własny dostawca, kliknij Edytuj przy tym punkcie końcowym i ustaw większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -419,6 +433,8 @@ export const messages = {
     "Ustawienia zabezpieczeń systemu Windows, takie jak Inteligentna kontrola aplikacji, nie pozwoliły uruchomić tego dostawcy. Użyj innego dostawcy.",
   "error.provider.windowsBlockedStart":
     "System Windows lub program zabezpieczający na komputerze, na którym działa OpenBot, mógł nie pozwolić uruchomić {provider}, na przykład Inteligentna kontrola aplikacji lub program antywirusowy. Spróbuj ponownie. Jeśli znów się nie uda, użyj innego dostawcy.",
+  "error.provider.processLimitStart":
+    "Nie udało się uruchomić {provider}, ponieważ komputer lub serwer, na którym działa OpenBot, nie może teraz uruchomić więcej procesów. Poczekaj, aż inni agenci skończą, i spróbuj ponownie. Jeśli to się powtarza, uruchom ponownie OpenBot albo zwiększ limit procesów tego komputera lub serwera.",
   "error.provider.windowsBlockedUpdate":
     "System Windows lub program zabezpieczający na tym komputerze, taki jak Inteligentna kontrola aplikacji lub program antywirusowy, zablokował plik nowej wersji {provider}. OpenBot nadal używa obecnej wersji.",
   "error.provider.opencodeDatabaseNewer":
@@ -498,6 +514,8 @@ export const messages = {
     "Gemini odrzucił to żądanie i nie podał przyczyny. OpenBot rozpoczął nową sesję Gemini z historią czatu. Spróbuj ponownie. Jeśli błąd się powtarza, wybierz inny model.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini nie mógł odczytać zapisanej historii tego czatu. OpenBot uruchomił nową sesję Gemini z historią czatu. Wyślij wiadomość ponownie.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini zatrzymał się przed odpowiedzią, także w nowej sesji Gemini. Przyczyną może być program, który Gemini uruchamia na komputerze, na którym działa ten agent. Wybierz inny model lub innego dostawcę, a potem wyślij wiadomość ponownie.",
   "error.provider.acpTurnStuck":
     "{provider} nie zakończył poprzedniej tury, więc nie przyjął tej wiadomości. OpenBot rozpoczął nową sesję {provider} z historią czatu. Wyślij wiadomość ponownie.",
   "error.provider.antigravityLicenseRefused":
@@ -508,12 +526,12 @@ export const messages = {
     "Gemini zatrzymał się z powodu błędu. Wyślij wiadomość ponownie. Jeśli znowu się zatrzyma, wybierz inny model lub innego dostawcę.",
   "error.provider.antigravityConnectionLost":
     "Gemini utracił połączenie ze swoim agentem i się zatrzymał. Wyślij wiadomość, aby kontynuować.",
-  "error.provider.grokServiceFailure":
-    "Usługa Grok jest przeciążona lub zgłasza błąd. Spróbuj ponownie za kilka minut albo wybierz inny model.",
   "error.provider.grokConnectionFailed":
     "Grok nie może połączyć się ze swoją usługą. Sprawdź połączenie z internetem, a potem wyślij wiadomość ponownie.",
   "error.provider.grokRefused":
     "Model Grok odmówił wykonania tej prośby. Zmień prośbę albo wybierz inny model dla tego agenta, a potem spróbuj ponownie.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} nie może używać narzędzi tego agenta w starszym silniku. Edytuj tego własnego agenta ACP, dodaj „--agent-engine=v3” na końcu Argumentów i wyślij wiadomość ponownie. Potrzebujesz Kiro CLI 2.36 lub nowszego.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Na hoście z Windows Gemini otwiera stronę Google na samym hoście. Połącz Gemini na komputerze hosta.",
   "error.provider.cursorArchivePath": "Archiwum Cursor zawiera nieoczekiwany plik.",
@@ -635,6 +653,14 @@ export const messages = {
     "Codex nie mógł kontynuować tego czatu, ponieważ krok w jego zapisanej historii jest niepełny. Twoja następna wiadomość trafi do nowej sesji Codex z historią czatu. Spróbuj ponownie.",
   "error.provider.codexRequestRefused":
     "{provider} odrzucił żądanie tego czatu i nie podał przyczyny. Może się to zdarzyć w długim czacie z wieloma obrazami. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Wyślij prośbę ponownie innymi słowami. Jeśli {provider} nadal będzie blokować, rozpocznij nowy czat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Wyślij prośbę ponownie innymi słowami. Jeśli {provider} nadal będzie blokować, użyj czatu głównego lub nowego wątku pobocznego.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Wyślij prośbę ponownie innymi słowami. Jeśli {provider} nadal będzie blokować, rozpocznij nową rozmowę w ustawieniach kanału.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Wyślij prośbę ponownie innymi słowami. Jeśli {provider} nadal będzie blokować, wybierz innego dostawcę dla agenta.",
   "error.provider.codexSafetyBlocked":
     "{provider} zablokował tę wiadomość z powodu swoich zasad bezpieczeństwa: {reason} Agent już nie widzi tej wiadomości, więc nie zatrzyma ona twoich kolejnych wiadomości. Wyślij prośbę ponownie innymi słowami.",
   "error.provider.codexSafetyBlockedKept":
@@ -729,6 +755,8 @@ export const messages = {
     "Gemini odrzucił zapisany klucz API. Zastąp lub usuń klucz w Ustawieniach, a następnie połącz ponownie.",
   "error.provider.geminiKeyRateLimited":
     "Gemini odrzucił żądanie, ponieważ zapisany klucz API Gemini osiągnął limit zapytań lub swój limit użycia. Klucz jest używany zamiast Twojego planu Google. Zaczekaj kilka minut lub wybierz inny model, a potem spróbuj ponownie. Aby używać planu Google, usuń klucz w Ustawieniach.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "Zapisany klucz API Gemini nie ma już środków. Klucz jest używany zamiast Twojego planu Google. Doładuj klucz w AI Studio lub usuń klucz w Ustawieniach, aby używać planu Google.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Zapisany klucz API Gemini nie ma limitu użycia dla tego modelu. Klucz jest używany zamiast Twojego planu Google. Wybierz inny model lub usuń klucz w Ustawieniach, aby używać planu Google.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -755,6 +783,8 @@ export const messages = {
     "Konto {provider} zapisanego klucza API nie ma środków. Doładuj konto, a następnie spróbuj ponownie.",
   "error.provider.keyProviderLowCredit":
     "Konto {provider} zapisanego klucza API nie ma dość środków na odpowiedź tego modelu. Doładuj konto albo wybierz inny model, a następnie spróbuj ponownie.",
+  "error.provider.modelServiceFailure":
+    "Usługa {provider} jest przeciążona lub zgłasza błąd. Spróbuj ponownie za kilka minut albo wybierz inny model.",
   "error.provider.modelServiceRefused":
     "Usługa modelu odrzuciła żądanie. Wybierz inny model albo sprawdź swój dostęp do tego modelu w usłudze.",
   "error.provider.modelServiceRefusedReason":

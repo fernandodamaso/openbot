@@ -181,17 +181,60 @@ export interface DashboardStatTile {
   label: string;
   note?: string;
   tone?: DashboardStatTone;
+  trend?: number[];
 }
 
 const STAT_TONES: readonly DashboardStatTone[] = ["good", "bad"];
+const STAT_TREND_PREFIX = /^(?:trend|spark|sparkline)\s*:\s*/iu;
+const STAT_TREND_BRACKETS = /^\[(.*)\]$/u;
+const STAT_TREND_UNIT = /^([-+]?)[$€£¥\s]*(\d[\d\s]*(?:\.\d+)?)\s*%?$/u;
+const STAT_TREND_MIN = 2;
+const STAT_TREND_MAX = 24;
+
+function parseStatNumber(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (trimmed === "") return undefined;
+  const direct = Number(trimmed);
+  if (Number.isFinite(direct)) return direct;
+  const match = STAT_TREND_UNIT.exec(trimmed);
+  if (!match?.[2]) return undefined;
+  const parsed = Number(`${match[1] ?? ""}${match[2].replaceAll(/\s+/gu, "")}`);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function parseStatTrend(text: string): number[] | undefined {
+  const stripped = text.replace(STAT_TREND_PREFIX, "").trim();
+  const cleaned = STAT_TREND_BRACKETS.exec(stripped)?.[1]?.trim() ?? stripped;
+  if (!cleaned.includes(",")) return undefined;
+  const parts = cleaned.split(",").map((part) => part.trim());
+  if (parts.length < STAT_TREND_MIN || parts.length > STAT_TREND_MAX) return undefined;
+  const values: number[] = [];
+  for (const part of parts) {
+    const value = parseStatNumber(part);
+    if (value === undefined) return undefined;
+    values.push(value);
+  }
+  return values;
+}
+
+export function isDashboardStatsLanguage(language: string | undefined): boolean {
+  return (language?.trim().split(/\s+/u)[0]?.toLowerCase() ?? "") === "stats";
+}
 
 function statTile(line: string): DashboardStatTile | null {
-  const [value = "", label = "", note = "", tone = ""] = line.split("|").map((part) => part.trim());
+  const [value = "", label = "", note = "", fourth = "", fifth = ""] = line.split("|").map((part) => part.trim());
   if (value.length === 0 || value.length > DASHBOARD_PAGE_LIMITS.statValue) return null;
   const tile: DashboardStatTile = { value, label: label.slice(0, DASHBOARD_PAGE_LIMITS.statText) };
   if (note.length > 0) tile.note = note.slice(0, DASHBOARD_PAGE_LIMITS.statText);
-  const knownTone = STAT_TONES.find((candidate) => candidate === tone.toLowerCase());
-  if (knownTone !== undefined) tile.tone = knownTone;
+  const knownTone = STAT_TONES.find((candidate) => candidate === fourth.toLowerCase());
+  if (knownTone !== undefined) {
+    tile.tone = knownTone;
+    const trend = parseStatTrend(fifth);
+    if (trend !== undefined) tile.trend = trend;
+  } else {
+    const trend = parseStatTrend(fourth) ?? parseStatTrend(fifth);
+    if (trend !== undefined) tile.trend = trend;
+  }
   return tile;
 }
 
@@ -203,6 +246,13 @@ export function parseDashboardStats(source: string): DashboardStatTile[] {
     .map(statTile)
     .filter((tile): tile is DashboardStatTile => tile !== null)
     .slice(0, DASHBOARD_PAGE_LIMITS.statTiles);
+}
+
+export function parseStreamingDashboardStats(source: string): DashboardStatTile[] {
+  if (source.endsWith("\n")) return parseDashboardStats(source);
+  const lastBreak = source.lastIndexOf("\n");
+  if (lastBreak < 0) return [];
+  return parseDashboardStats(source.slice(0, lastBreak));
 }
 
 export function dashboardPageLinkId(href: string): string | null {

@@ -106,7 +106,7 @@
   "opencode": {
     "registry": "https://registry.npmjs.org",
     "repository": "https://github.com/anomalyco/opencode",
-    "version": "2.4.5",
+    "version": "2.6.7",
     "license": "MIT",
     "licensePackage": {
       "name": "opencode-ai",
@@ -116,50 +116,50 @@
     "artifacts": {
       "darwin-arm64": {
         "package": "@opencode/cli-darwin-arm64",
-        "asset": "cli-darwin-arm64-2.4.5.tgz",
-        "assetSha256": "6d3574347b05616daca69153ea3b0e571893466582be60c29f50e7a651bc079a",
-        "binarySha256": "946d56e33f6887931a8b4a77169084ac9efe8da5865d3f4f5b71cfb9f38d726d",
-        "downloadBytes": 117366346,
+        "asset": "cli-darwin-arm64-2.6.7.tgz",
+        "assetSha256": "bf2b1383856fdc248da80b46602680db66fd9f6dc65dc72b74f397792b5daddd",
+        "binarySha256": "c9590fb67689521185e5f7d640c34ac40a7bde4a4cd5bc11aefb5c73d78e2edc",
+        "downloadBytes": 113754522,
         "installedBytes": 250000000,
         "executable": "opencode",
         "platformDirectory": "mac"
       },
       "darwin-x64": {
         "package": "@opencode/cli-darwin-x64",
-        "asset": "cli-darwin-x64-2.4.5.tgz",
-        "assetSha256": "1d6a1adbefb1f7840a8fd97d0a33053c98ce17f8022b7d48c2a3bfbd9a328cfe",
-        "binarySha256": "690621b5b553d86fe150cb80cfc71e772ca40fb07f88901dcff7785c087602f1",
-        "downloadBytes": 117617645,
-        "installedBytes": 260000000,
+        "asset": "cli-darwin-x64-2.6.7.tgz",
+        "assetSha256": "4e0bee2af3853ca4541ec154398deb5174846bde99f14c5359fe73430ddbeb32",
+        "binarySha256": "229b3156923d1512124cc5c59f942289f402588b71b2acad1468e57c880b987f",
+        "downloadBytes": 114002153,
+        "installedBytes": 250000000,
         "executable": "opencode",
         "platformDirectory": "mac"
       },
       "linux-x64": {
         "package": "@opencode/cli-linux-x64",
-        "asset": "cli-linux-x64-2.4.5.tgz",
-        "assetSha256": "b8267b620dc96ff1b093c25a601226e315c346b9eb9a5ab0a8be5849ac871c7e",
-        "binarySha256": "2447043d446e3de367d76f2b9b46983d317c53ec058e020178b13ec096c02181",
-        "downloadBytes": 132779833,
+        "asset": "cli-linux-x64-2.6.7.tgz",
+        "assetSha256": "fdde270813c51927d3b1344f91465c253b92141c476639b72048be7a4448a1ab",
+        "binarySha256": "e92f7128630d206bd32ae5a8e9adfed106b1c97082ffdc591e742ae6a396d34f",
+        "downloadBytes": 129175655,
         "installedBytes": 290000000,
         "executable": "opencode",
         "platformDirectory": "linux"
       },
       "linux-arm64": {
         "package": "@opencode/cli-linux-arm64",
-        "asset": "cli-linux-arm64-2.4.5.tgz",
-        "assetSha256": "057ac6274a93efb63f6356d4f3f32b3c76873a787abcdbd913a540c841939bfa",
-        "binarySha256": "13b0607f3bf1f062866a84e657d8654e82c534c3e0c45cb39e5f72858e607a4e",
-        "downloadBytes": 130547971,
+        "asset": "cli-linux-arm64-2.6.7.tgz",
+        "assetSha256": "844e642c5e194f58e0fa30d975edf222ba16549f449a51b726377f034640d5c7",
+        "binarySha256": "1eeba81d810fff55f6cfbbacbeb566ee8b39c542b21650137000879294643634",
+        "downloadBytes": 126946683,
         "installedBytes": 280000000,
         "executable": "opencode",
         "platformDirectory": "linux"
       },
       "win32-x64": {
         "package": "@opencode/cli-windows-x64",
-        "asset": "cli-windows-x64-2.4.5.tgz",
-        "assetSha256": "ff0db34450e5f956b02398b6715d7a5ee64ec7a82fa5b8e0242426d9df7fd026",
-        "binarySha256": "860f7170dc786f96d56538b6983da4fd1c5b52bece8e2ecc302a5fd94760d3c6",
-        "downloadBytes": 134901455,
+        "asset": "cli-windows-x64-2.6.7.tgz",
+        "assetSha256": "fa41f9ba7a8499cf438d10b076385dc5bbfb844d85cc0f32c9332f2af3a8616e",
+        "binarySha256": "0cdf1fac4df2697fee155a193063796b4c5fa95ab52afa68599c948c88f3482e",
+        "downloadBytes": 131326699,
         "installedBytes": 290000000,
         "executable": "opencode.exe",
         "platformDirectory": "win"
@@ -241,67 +241,67 @@
   },
   "cuaDriver": {
     "repository": "https://github.com/trycua/cua",
-    "tag": "cua-driver-rs-v0.84.1",
-    "version": "0.84.1",
+    "tag": "cua-driver-rs-v0.87.0",
+    "version": "0.87.0",
     "license": "MIT",
     "licenseSha256": "c0779290c1d4783169aa3dbfb55feb505e563ef8a004bbf55298ceffcfbda8d9",
     "artifacts": {
       "darwin-arm64": {
-        "asset": "cua-driver-rs-0.84.1-darwin-universal.tar.gz",
-        "assetSha256": "bd5d1750cb4e175400a600a9c80ec45e8472e839785a64535923d9fea61f9db1",
-        "downloadBytes": 74917421,
+        "asset": "cua-driver-rs-0.87.0-darwin-universal.tar.gz",
+        "assetSha256": "ab9ba93f21673532bdcd206fffc2626d48056e2499ef7c3c8ec3508e7272a300",
+        "downloadBytes": 62599481,
         "files": {
-          "CuaDriver.app/Contents/MacOS/cua-driver": "4516dc05bcb41d999c49674434bac46a527c7542466461c9394a3850fcf99b77",
-          "CuaDriver.app/Contents/MacOS/cua-cursor-theme": "31856749369ce294953895f9bae691d3b93330a18fe7c714d77bb998361dcdd6",
-          "CuaDriver.app/Contents/Info.plist": "252d89f11b66f9e120ccb3ac614bdc5f333337a5fdd762b9f8a1de9e48625fb3",
-          "CuaDriver.app/Contents/CodeResources": "044a2aa6042d9a6d90c253cfd3bc964c2e923ada46b93c0ada1b2ac6a387bea6",
-          "CuaDriver.app/Contents/_CodeSignature/CodeResources": "07a193fec12b1d4a7536eede05bc0ebd5ce038999d70a30c7e72d8b903b85cea",
+          "CuaDriver.app/Contents/MacOS/cua-driver": "65dad5b7d1102c7543a2711de4b3b1e6b0fd5d695693da410347efde50c4ddfb",
+          "CuaDriver.app/Contents/Helpers/cua-launch-helper": "30dc3c251a6197cc3eefbb1c6dd5b879282b974f8be10b39e95af9de46f8104d",
+          "CuaDriver.app/Contents/Info.plist": "59498b176b58aef30c3e2e068ab831596ddeb8d167bf2873e5dde7f4c19b3f63",
+          "CuaDriver.app/Contents/CodeResources": "4b42261e3068b2a8397f3c513b49b8da7f44b0b00ca4ad6ee8e00fb5d99414af",
+          "CuaDriver.app/Contents/_CodeSignature/CodeResources": "1547560cb4a32bbbc9ca8040a03bc34559549a239f24f713316fa9fb66d21eb9",
           "CuaDriver.app/Contents/Resources/AppIcon.icns": "0507ded04c8d2a4d8420d5ceefad21c1376a51c3c2894c8539068fce249a32ac"
         }
       },
       "darwin-x64": {
-        "asset": "cua-driver-rs-0.84.1-darwin-universal.tar.gz",
-        "assetSha256": "bd5d1750cb4e175400a600a9c80ec45e8472e839785a64535923d9fea61f9db1",
-        "downloadBytes": 74917421,
+        "asset": "cua-driver-rs-0.87.0-darwin-universal.tar.gz",
+        "assetSha256": "ab9ba93f21673532bdcd206fffc2626d48056e2499ef7c3c8ec3508e7272a300",
+        "downloadBytes": 62599481,
         "files": {
-          "CuaDriver.app/Contents/MacOS/cua-driver": "4516dc05bcb41d999c49674434bac46a527c7542466461c9394a3850fcf99b77",
-          "CuaDriver.app/Contents/MacOS/cua-cursor-theme": "31856749369ce294953895f9bae691d3b93330a18fe7c714d77bb998361dcdd6",
-          "CuaDriver.app/Contents/Info.plist": "252d89f11b66f9e120ccb3ac614bdc5f333337a5fdd762b9f8a1de9e48625fb3",
-          "CuaDriver.app/Contents/CodeResources": "044a2aa6042d9a6d90c253cfd3bc964c2e923ada46b93c0ada1b2ac6a387bea6",
-          "CuaDriver.app/Contents/_CodeSignature/CodeResources": "07a193fec12b1d4a7536eede05bc0ebd5ce038999d70a30c7e72d8b903b85cea",
+          "CuaDriver.app/Contents/MacOS/cua-driver": "65dad5b7d1102c7543a2711de4b3b1e6b0fd5d695693da410347efde50c4ddfb",
+          "CuaDriver.app/Contents/Helpers/cua-launch-helper": "30dc3c251a6197cc3eefbb1c6dd5b879282b974f8be10b39e95af9de46f8104d",
+          "CuaDriver.app/Contents/Info.plist": "59498b176b58aef30c3e2e068ab831596ddeb8d167bf2873e5dde7f4c19b3f63",
+          "CuaDriver.app/Contents/CodeResources": "4b42261e3068b2a8397f3c513b49b8da7f44b0b00ca4ad6ee8e00fb5d99414af",
+          "CuaDriver.app/Contents/_CodeSignature/CodeResources": "1547560cb4a32bbbc9ca8040a03bc34559549a239f24f713316fa9fb66d21eb9",
           "CuaDriver.app/Contents/Resources/AppIcon.icns": "0507ded04c8d2a4d8420d5ceefad21c1376a51c3c2894c8539068fce249a32ac"
         }
       },
       "linux-x64": {
-        "asset": "cua-driver-rs-0.84.1-linux-x86_64-binary.tar.gz",
-        "assetSha256": "264a2e629ecb3d3b5217d361f604f043cba6883fafc439c0deb0a02d48b40a3a",
-        "downloadBytes": 31557343,
+        "asset": "cua-driver-rs-0.87.0-linux-x86_64-binary.tar.gz",
+        "assetSha256": "80206d5a4573f9f8ed033dcadb5b2ceb35fc0b74bfd3074756f609b5c8bed131",
+        "downloadBytes": 27084439,
         "files": {
-          "cua-driver": "a2c1c2de1b92851b8a90d68b5a36c6731638a1ce0b6b6557e81b4b77a7112e23",
+          "cua-driver": "1f3b26a37d0c28bd5d565d567fce7d645bbc9c8dcb3f534addb1f0f791329d6e",
           "wayland-helper/install.sh": "1f36c163562d8d7a3a711e69625adc33895a511a1ca0f2bb8f516c3aca0906fb",
-          "wayland-helper/README.md": "d103e815bd456130fc13f59b1d1a936fe46638d5bf610b5854c8c9f2a100559f",
-          "wayland-helper/winrects@cua/metadata.json": "6714ce491a37d8762511ff2c56fb21ec3948b83a03f211e5356574c85aacbfde",
-          "wayland-helper/winrects@cua/extension.js": "c4d8fd0abbbf9590b8407c5e9269cdac39e73c4dd1d26860e60e79947bfdc78c"
+          "wayland-helper/README.md": "7f07115a70dddfe05c797110e2967c52a41333aed52e0a81fbf07eb6c8358ca3",
+          "wayland-helper/winrects@cua/metadata.json": "dab5e171d649e19a50b5759c8fbee5e2050b942d46dc8aca6d9d520085dea431",
+          "wayland-helper/winrects@cua/extension.js": "519206f6957ec4795a93ff3e4844fdb7d151518b6a012296bcec4c704e38b1ae"
         }
       },
       "linux-arm64": {
-        "asset": "cua-driver-rs-0.84.1-linux-arm64-binary.tar.gz",
-        "assetSha256": "a78b0641a23af47b96608c13b7b1fe01635a0e5f6a9a1b6a5bb9340519a33769",
-        "downloadBytes": 29594397,
+        "asset": "cua-driver-rs-0.87.0-linux-arm64-binary.tar.gz",
+        "assetSha256": "3891e5b76ecb86f8247401942aecf3a82b31945206a0191abf8e8754fc104003",
+        "downloadBytes": 25468116,
         "files": {
-          "cua-driver": "e4efa6c995d5d040758e21df2e2e11d6c2cd3cf8fea2c30aa96d3e83503df243",
+          "cua-driver": "7f9c6ba7a48b3931a6209197173f4c61c4049e52c998396e322e3c213577183d",
           "wayland-helper/install.sh": "1f36c163562d8d7a3a711e69625adc33895a511a1ca0f2bb8f516c3aca0906fb",
-          "wayland-helper/README.md": "d103e815bd456130fc13f59b1d1a936fe46638d5bf610b5854c8c9f2a100559f",
-          "wayland-helper/winrects@cua/metadata.json": "6714ce491a37d8762511ff2c56fb21ec3948b83a03f211e5356574c85aacbfde",
-          "wayland-helper/winrects@cua/extension.js": "c4d8fd0abbbf9590b8407c5e9269cdac39e73c4dd1d26860e60e79947bfdc78c"
+          "wayland-helper/README.md": "7f07115a70dddfe05c797110e2967c52a41333aed52e0a81fbf07eb6c8358ca3",
+          "wayland-helper/winrects@cua/metadata.json": "dab5e171d649e19a50b5759c8fbee5e2050b942d46dc8aca6d9d520085dea431",
+          "wayland-helper/winrects@cua/extension.js": "519206f6957ec4795a93ff3e4844fdb7d151518b6a012296bcec4c704e38b1ae"
         }
       },
       "win32-x64": {
-        "asset": "cua-driver-rs-0.84.1-windows-x86_64-binary.zip",
-        "assetSha256": "5060353d4757ed0dffd33078445201321c5f7462434cf102eba6be525768ebd5",
-        "downloadBytes": 33868593,
+        "asset": "cua-driver-rs-0.87.0-windows-x86_64-binary.zip",
+        "assetSha256": "5a0ceb799f8d7660f9479e47ade86c0c8b255886147d075bcec2581b87d63f78",
+        "downloadBytes": 27014034,
         "files": {
-          "cua-driver.exe": "0501c7247fc07b95ff5c11fe507e807bf3feba3f4757b26e72ffa720b617d102"
+          "cua-driver.exe": "4b90fd6bd42090d3fe168d0f9831f43144c51302d6c60ddf6b0054be649f9d57"
         }
       }
     }

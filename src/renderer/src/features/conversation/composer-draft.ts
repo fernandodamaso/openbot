@@ -155,10 +155,10 @@ export function draftAfterEndedEdit(
   return {
     next: {
       text: before ? `${backup.text}\n\n${draft.text}` : draft.text,
-      attachments: attachments.slice(0, INPUT_LIMITS.attachments),
+      attachments: attachments.slice(0, INPUT_LIMITS.messageAttachments),
       replyToMessageId: before ? backup.replyToMessageId : draft.replyToMessageId,
     },
-    dropped: attachments.slice(INPUT_LIMITS.attachments),
+    dropped: attachments.slice(INPUT_LIMITS.messageAttachments),
   };
 }
 

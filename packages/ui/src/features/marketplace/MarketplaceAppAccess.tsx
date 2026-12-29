@@ -8,6 +8,7 @@ import {
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   IconButton,
   Item,
@@ -69,12 +70,17 @@ function AccessAgentsDialog(props: {
     void props.access.set([{ mcpServerId: props.row.id, access: { ...entry(), agents } }]);
     props.onClose();
   };
+  const [discarding, setDiscarding] = createSignal(false);
+  const leave = () => {
+    if (unchanged()) props.onClose();
+    else setDiscarding(true);
+  };
   let content: HTMLElement | undefined;
   return (
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) props.onClose();
+        if (!open) leave();
       }}
     >
       <Dialog.Portal>
@@ -97,7 +103,7 @@ function AccessAgentsDialog(props: {
             <Dialog.Title as="h2" class="ui-heading" data-size="md" data-tone="primary">
               {props.row.name}
             </Dialog.Title>
-            <IconButton label={t("common.close")} variant="ghost" data-cuelume-tap="close" onClick={props.onClose}>
+            <IconButton label={t("common.close")} variant="ghost" data-cuelume-tap="close" onClick={leave}>
               <X />
             </IconButton>
           </header>
@@ -123,7 +129,7 @@ function AccessAgentsDialog(props: {
               />
             </div>
             <div class="integration-wizard-foot">
-              <Button type="button" variant="ghost" onClick={props.onClose}>
+              <Button type="button" variant="ghost" onClick={leave}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" class="marketplace-skill-dialog-submit" disabled={unchanged()}>
@@ -131,6 +137,16 @@ function AccessAgentsDialog(props: {
               </Button>
             </div>
           </form>
+          <ConfirmDialog
+            open={discarding()}
+            onCancel={() => setDiscarding(false)}
+            onConfirm={props.onClose}
+            title={t("routine.settings.discardTitle")}
+            description={t("marketplace.app.access.discardDescription", { name: props.row.name })}
+            confirmLabel={t("routine.settings.discardConfirm")}
+            cancelLabel={t("routine.settings.keepEditing")}
+            initialFocus="cancel"
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

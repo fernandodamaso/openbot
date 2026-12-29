@@ -9,6 +9,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
 import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { useText } from "@/shared/lib/text";
@@ -52,7 +53,7 @@ function OtherEngineInUse() {
   const active = useActiveRecognition();
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
   const model = voiceModel("listen", active);
-  if (!speechRecognition || !model || takesDictationLanguage(active)) return null;
+  if ((!speechRecognition && !layoutPreview) || !model || takesDictationLanguage(active)) return null;
   const selectPhoneRecognizer = () => {
     setError(null);
     void haptics.selection();

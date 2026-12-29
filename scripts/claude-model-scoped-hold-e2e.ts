@@ -135,10 +135,12 @@ const gate = new UsageLimitGate({
       ),
     held: () => Effect.void,
     waits: () => true,
+    paused: () => Effect.void,
     released: () => Effect.void,
     signInCoversAccount: () => false,
     readsUsage: () => true,
     offeredNoMore: () => undefined,
+    sharedModels: () => [],
   },
 });
 const held = () => gate.limitedModels().some((limit) => limit.model === FABLE);

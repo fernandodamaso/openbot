@@ -145,6 +145,7 @@ export function useLibraryActions(serverId: string, kind: "template" | "signatur
           onPress: () => void remove(id, name, onRemoved),
         },
       ],
+      { cancelable: true },
     );
   }
 

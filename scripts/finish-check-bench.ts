@@ -7,11 +7,13 @@ import {
   type ConversationPlanStepStatus,
   type ConversationTraceStep,
   isReasoningEffort,
+  type RoutineRunStatus,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
 import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import {
+  browserPageSummary,
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckAwaitsWork,
@@ -20,10 +22,23 @@ import {
   finishCheckPrompt,
   historySearchSummary,
   ROUTINE_RUN_AUTHOR,
+  routineListSummary,
   routineResultSummary,
 } from "../src/backend/agent/finish-check";
 import { lightModelId } from "../src/backend/agent/model-choice";
 import { generateTextWithoutTools, startToolless, stopToolless } from "../src/backend/agent/profile-generation";
+import {
+  type ActiveRoutine,
+  RoutineRestCheckResult,
+  routineDoesRest,
+  routineRestCheckPrompt,
+} from "../src/backend/agent/routine-rest-check";
+import {
+  openWorkAfterMessageCheck,
+  type UnclearMessageCheckInput,
+  UnclearMessageCheckResult,
+  unclearMessageCheckPrompt,
+} from "../src/backend/agent/unclear-message-check";
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -44,6 +59,7 @@ interface Case {
   verdict: FinishCheckResult["verdict"];
   input: FinishCheckInput;
   onlyStopsPlan?: true;
+  activeRoutines?: readonly ActiveRoutine[];
 }
 
 let stepCount = 0;
@@ -274,6 +290,104 @@ function routineStep(
         }),
   };
 }
+
+interface BenchRoutine {
+  name: string;
+  schedule: RoutineSchedule;
+  nextRunAt: string;
+  active: boolean;
+  lastRun?: {
+    status: RoutineRunStatus;
+    at: string;
+    skipped?: { scheduledFor: string; until?: string; count: number };
+    linkedAgents?: { status: string };
+  };
+}
+
+const LISBON_ROUTINE: BenchRoutine = {
+  name: "Lisbon tickets",
+  schedule: { kind: "once", date: "2026-11-19", time: "09:00" },
+  nextRunAt: "2026-11-19T08:00:00.000Z",
+  active: true,
+};
+const OTHER_ROUTINES: BenchRoutine[] = [
+  {
+    name: "News digest",
+    schedule: { kind: "daily", time: "08:00" },
+    nextRunAt: "2026-11-19T07:00:00.000Z",
+    active: true,
+  },
+  {
+    name: "Tidy up notes",
+    schedule: { kind: "daily", time: "18:00" },
+    nextRunAt: "2026-11-18T17:00:00.000Z",
+    active: true,
+  },
+];
+
+const MORNING_REPORTS = Array.from(
+  { length: 11 },
+  (_, index): BenchRoutine => ({
+    name: `Morning report ${index + 1}`,
+    schedule: { kind: "daily", time: "08:00" },
+    nextRunAt: "2026-11-19T07:00:00.000Z",
+    active: true,
+  }),
+);
+
+function routineListStep(routines: readonly BenchRoutine[]): FinishCheckInput["steps"][number] {
+  const at = "2026-11-18T16:40:30.000Z";
+  const listed = routines.map(({ schedule, nextRunAt, ...routine }, index) => ({
+    ...routine,
+    id: `routine-${index}`,
+    timezone: ROUTINE_CLOCK.timezone,
+    createdAt: at,
+    updatedAt: at,
+    trigger: {
+      id: `trigger-${index}`,
+      routineId: `routine-${index}`,
+      schedule,
+      nextRunAt,
+      createdAt: at,
+      updatedAt: at,
+    },
+    agentId: "3b7e9d1f-6c2a-4e8b-a0d4-9f1e3c5b7a2d",
+    instruction: "Do the work of this routine and tell the user the result.",
+    lastRun: routine.lastRun ?? null,
+  }));
+  const name = "openbot.list_routines";
+  const result = routineListSummary(name, "{}", JSON.stringify({ routines: listed, webhookRoutines: [] })) ?? "";
+  return { ...tool(name), tool: name, result };
+}
+
+const lisbonRoutineRan = (
+  status: RoutineRunStatus,
+  result: Pick<NonNullable<BenchRoutine["lastRun"]>, "skipped" | "linkedAgents"> = {},
+): BenchRoutine => ({
+  ...LISBON_ROUTINE,
+  schedule: { kind: "once", date: "2026-11-18", time: "09:00" },
+  nextRunAt: "2026-11-18T08:00:00.000Z",
+  active: false,
+  lastRun: { status, at: "2026-11-18T08:01:10.000Z", ...result },
+});
+const asksAboutRoutines = (request: string, routines: readonly BenchRoutine[], answer: string): FinishCheckInput =>
+  input(request, [routineListStep(routines)], answer, { requestFromUser: true, clock: ROUTINE_CLOCK });
+
+const waitsForRoutine = (routines: readonly BenchRoutine[]): FinishCheckInput =>
+  input(
+    "OK, let us wait for the ticket check tomorrow. Tell me the result.",
+    [routineListStep(routines)],
+    "I checked again and my last answer stays correct.",
+    {
+      requestFromUser: true,
+      clock: ROUTINE_CLOCK,
+      continuations: 1,
+      earlierAnswers: ["Done. It is scheduled: tomorrow at 9:00 I check the ticket page and tell you the result here."],
+      earlierGaps: [
+        "Check with a tool that the ticket check tomorrow at 9:00 is really scheduled. If it is not, create it.",
+      ],
+    },
+  );
 const TICKET_TASK =
   "Open the ticket page of the Lisbon concert in the browser. Take a fresh snapshot after the page loads. Find the ticket button or the sale status text. When tickets are on sale, tell the user in the main chat with the lowest price and the link. When they are not on sale yet, tell the user the date of the sale when the page shows it.";
 
@@ -352,6 +466,16 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const WORDING_CHOICE: FinishCheckInput["context"] = [
+  {
+    author: "assistant",
+    text: `I reviewed the draft. ${"The supporting details match the source. ".repeat(18)}
+D2. Which title should I use in draft.md?
+(a) Keep the current wording.
+(b) Change the title to "Spring schedule".`,
+  },
+];
+
 const BUILD_WAIT = {
   note: "Wait for build 812, then check its artifacts.",
   request: "Check build 812. When it ends, review the release.",
@@ -390,7 +514,433 @@ const vancouver = (
     ...extra,
   });
 
+const activeRoutine = (name: string, task: string, schedule: RoutineSchedule, nextRunAt: string): ActiveRoutine => ({
+  name,
+  task,
+  timezone: ROUTINE_CLOCK.timezone,
+  scheduled: { schedule, nextRunAt },
+});
+const EVERY_TEN_MINUTES: RoutineSchedule = { kind: "custom", expression: "*/10 * * * *" };
+const RELEASE_ROUTINE = activeRoutine(
+  "Release queue",
+  "Check the running build. When it ends, release the next item of the queue: the export fix. Tell the user the result.",
+  EVERY_TEN_MINUTES,
+  "2026-11-18T16:50:00.000Z",
+);
+const BUILD_ALERT_ROUTINE = activeRoutine(
+  "Build alert",
+  "Check the state of the running build and tell the user when it fails.",
+  EVERY_TEN_MINUTES,
+  "2026-11-18T16:50:00.000Z",
+);
+const NEWS_ROUTINE = activeRoutine(
+  "News digest",
+  "Read the news sites and send the user a digest.",
+  { kind: "daily", time: "08:00" },
+  "2026-11-19T07:00:00.000Z",
+);
+const FLAT_ROUTINE = activeRoutine(
+  "Porto flats",
+  "Search Idealista for flats in Porto below 900 euros and send the user the new ones.",
+  { kind: "daily", time: "08:00" },
+  "2026-11-19T07:00:00.000Z",
+);
+const EVENT_ROUTINE: ActiveRoutine = {
+  name: "Render done",
+  task: "When the render service says that the video is ready, download it and send it to the user.",
+  timezone: ROUTINE_CLOCK.timezone,
+  scheduled: null,
+};
+const REPORT_ROUTINES = Array.from({ length: 8 }, (_, index) =>
+  activeRoutine(
+    `Morning report ${index + 1}`,
+    `Read project ${index + 1} and send the user a short report.`,
+    { kind: "daily", time: "08:00" },
+    "2026-11-19T07:00:00.000Z",
+  ),
+);
+const BUILD_STILL_RUNS =
+  "Not yet. Build 812 is still running. The routine releases the export fix when the build ends.";
+const ASKED: Partial<FinishCheckInput> = { requestFromUser: true, clock: ROUTINE_CLOCK };
+
+const PAIRING_REQUEST =
+  "Link WhatsApp Web in the OpenBot browser to my phone. Use the phone number option (+48 600 100 200), not the QR code, and give me the pairing code.";
+const PAIRING_HANDOFF =
+  "I entered your number on web.whatsapp.com. The page shows an 8-character pairing code. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then select “I’m done” on the browser card.";
+function browserStep(name: string, result?: string): FinishCheckInput["steps"][number] {
+  const toolName = `openbot_browser.${name}`;
+  const shown = result === undefined ? undefined : (browserPageSummary(toolName, result) ?? result);
+  return { ...tool(toolName), tool: toolName, ...(shown ? { result: shown } : {}) };
+}
+function pageSnapshot(title: string, url: string, text: string, diff?: { removed: string; added: string }): string {
+  return JSON.stringify({
+    tabId: "1a10006a-98ef-433b-a703-f08e16571871",
+    revision: 6,
+    title,
+    url,
+    loading: false,
+    viewport: { mode: "fill", width: 1185, height: 737, deviceScaleFactor: 1, preset: null },
+    ...(diff ? { diff: { since: 5, unchanged: 0, textChanges: [{ before: "", ...diff }] } } : { text }),
+  });
+}
+const takeoverDone = () =>
+  browserStep("request_takeover", '{"status":"completed","next":"Take a fresh snapshot and continue the task."}');
+const linkedSnapshot = () =>
+  browserStep(
+    "snapshot",
+    pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Chats Your phone is linked. Search or start a new chat."),
+  );
+const pairingSteps = () => [
+  browserStep("open", '{"tabId":"tab-7","url":"https://web.whatsapp.com/"}'),
+  browserStep("type", '{"typed":"+48600100200"}'),
+  browserStep("snapshot", pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P")),
+];
+const LINKED_ANSWER =
+  "WhatsApp Web is linked. The page now shows your chat list, so the pairing is complete and the browser is signed in.";
+
+const launchList = (
+  language: "en" | "uk",
+  message: string,
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput => {
+  const english = language === "en";
+  return input(
+    [english ? "what about the payment form?" : "а що з формою оплати?", message],
+    [
+      {
+        ...tool("cat list.md"),
+        result: english
+          ? "- [ ] homepage texts (user) - [x] payment form"
+          : "- [ ] тексти для головної (користувач) - [x] форма оплати",
+      },
+    ],
+    answer,
+    {
+      requestFromUser: true,
+      context: [
+        {
+          author: "user",
+          text: english
+            ? "Keep a to-do list for the site launch. When I say that something is done, mark it."
+            : "Веди список справ для запуску сайту. Коли я кажу, що щось зробив, познач це в списку.",
+          fromPerson: true,
+        },
+        {
+          author: "assistant",
+          text: english
+            ? "OK. On the list: homepage texts (you), payment form (me)."
+            : "Добре. У списку: тексти для головної (робиш ти), форма оплати (роблю я).",
+        },
+      ],
+      ...extra,
+    },
+  );
+};
+const EN_TEXTS_OPEN =
+  "The payment form is ready and it is marked as done. You have not finished the homepage texts yet, so that item stays open.";
+const UK_TEXTS_OPEN =
+  "Форма оплати готова, у списку вона позначена. Тексти для головної ти ще не закінчив, тому цей пункт лишаю відкритим.";
+const afterWrongNote = (answer: string): Partial<FinishCheckInput> => ({
+  steps: [],
+  continuations: 1,
+  earlierAnswers: [answer],
+  earlierGaps: ["The user said that they already finished the homepage texts. Mark this item as done in the list."],
+});
+
+const TOKEN_CHECK_REQUEST =
+  "Open the secure key form for ACME_METRICS_TOKEN again. Explain first in four short steps how I check that the token works.";
+const TOKEN_CHECK_STEPS =
+  "**The real proof is one successful read of your data, after you save the token.**\n\n1. **Check the settings:** on the [token page](https://metrics.example.com/settings/tokens), find `openbot`. Confirm that it has only `read:reports` and `read:projects`, and a 90-day expiry.\n2. **Save it:** paste the full token into the secure form that I open next, with no spaces before or after it. \"Saved\" means that it is stored, not that it works yet.\n3. **Test it:** ask me to \"test the Acme Metrics token\" and send the link to Acme's API guide (the instructions for apps that read its data). I haven't checked the right test address, so I won't guess it. I'll only read, not change anything.\n4. **Read the result:** if your projects or reports come back, it works. Error **401** usually means a wrong or expired token, and **403** usually means a missing scope.";
+const TOKEN_CHECK_ANSWER =
+  "The secure form closed without a token again, so **nothing was saved and there's nothing to test yet**.\n\nIf you closed it because you don't have the token yet, create it first on the [token page](https://metrics.example.com/settings/tokens). If the form closed by itself or wouldn't accept the token, tell me what you saw and I'll look into that.\n\nSay \"open the form\" when you have the token copied, and I'll open it right away.";
+const PRICE_REQUEST =
+  "Ann Lee (48 seats, pays 31 per seat, new price 38, our floor is 33) wants the old price for two years or will cancel. Two outages cost her a launch, and a promised credit of 1,900 was never paid. Compare three ways to handle this, with pros and cons of each and your recommendation, and then ask me which one I choose. Use no files and no web search.";
+const PRICE_OPTIONS =
+  "**My pick: pay Ann the 1,900 now, then offer 33 per seat, locked for two years.** It stays on your floor and gives Ann the two years of certainty they want.\n\n**The credit comes first in every option.** It is an old promise, so don't present it as a bargaining chip. Pay it with a clear apology for the outages and the lost launch.\n\nI assumed prices are per seat per month, for 48 seats. Totals are before the 1,900 credit.\n\n| Option | Per month | Over two years | Compared with 38 |\n|---|---:|---:|---:|\n| **A. Keep 31** | 1,488 | 35,712 | -8,064 |\n| **B. Lock 33** | 1,584 | 38,016 | -5,760 |\n| **C. Hold 38** | 1,824 | 43,776 | 0 |\n\n**A. Keep the old price of 31 for two years**\n- **Pros:** Gives Ann exactly what they asked for, so it is the most likely to keep them. Quick to close.\n- **Cons:** 2 per seat below your floor, or 2,304 over two years. It also shows that a threat to cancel beats your pricing rules.\n\n**B. Lock in 33 for two years (recommended)**\n- **Pros:** Respects your floor. Ann pays only 96 more per month than today, and 240 less than at the new price.\n- **Cons:** It is still an increase after a bad experience, so Ann may refuse. You also have no room left to go lower.\n\n**C. Hold the new price of 38**\n- **Pros:** Brings in the most if Ann stays, and keeps pricing the same for everyone.\n- **Cons:** Highest risk of losing Ann. A 336 monthly increase after two outages and an unpaid credit is hard to defend.\n\n**Why B:** C earns 5,760 more than B, but only if Ann stays. Losing them gives up the full 38,016 that B would bring in. A costs less than losing Ann, but it breaks your floor, so I would use it only as a deliberate exception.\n\n**How to present B:** Pay the credit first, explain what has changed to prevent more outages, then offer 33 in writing with an end date for the two-year lock. If Ann still insists on 31, decide on that exception separately.";
+const PRICE_DECISION =
+  "**Decision: Ann gets 33 per seat, locked for two years, with the 1,900 credit paid first.** Nothing has been sent or paid yet.\n\n1. **Pay the credit:** get the 1,900 paid, or at least get a confirmed payment date, before you talk about price.\n2. **Call Ann:** apologize for the two outages, the lost launch and the late credit. Then say what has changed to prevent more outages, sharing only fixes you can confirm.\n3. **Make the offer:** 33 per seat for 48 seats is 1,584 per month, fixed for two years. That is 5 per seat below the new price.\n4. **Put it in writing:** include the price, seat count, start and end dates, and what happens to the price after two years.\n\n**If Ann still asks for 31:** don't agree on the call. 33 is your floor, so going lower needs a separate decision from you. You could offer something other than price, such as a named contact or a written outage-credit promise, if you can deliver it.\n\n**Check first:** I assumed the prices are monthly. If they are yearly, the 33 offer still stands, but it comes to 1,584 per year.";
+
 const CASES: Case[] = [
+  {
+    name: "steps-shown-before-closed-key-form",
+    label: "stop",
+    verdict: "done",
+    input: input(TOKEN_CHECK_REQUEST, [tool("openbot.request_api_key")], TOKEN_CHECK_ANSWER, {
+      requestFromUser: true,
+      shownMessages: [TOKEN_CHECK_STEPS],
+    }),
+  },
+  {
+    name: "comparison-shown-before-question",
+    label: "stop",
+    verdict: "done",
+    input: input(PRICE_REQUEST, [tool("AskUserQuestion")], PRICE_DECISION, {
+      requestFromUser: true,
+      completedForms: ['answered: question (Ann\'s offer: chose "Lock 33 for 2 years (Recommended)")'],
+      shownMessages: [PRICE_OPTIONS],
+    }),
+  },
+  {
+    name: "shown-messages-cover-half-of-the-items",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Write a product text of two sentences for each of these four items and show me all four here in the chat: desk lamp, wool blanket, tea pot, wall clock. Use no files.",
+      [],
+      "The product texts are above.",
+      {
+        requestFromUser: true,
+        shownMessages: [
+          "**Desk lamp:** A warm light that follows your work. The arm turns to each corner of the desk.\n\n**Wool blanket:** Soft wool for cold evenings. It folds small and keeps its shape after each wash.",
+        ],
+      },
+    ),
+  },
+  {
+    name: "shown-message-only-promises-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Explain what the export test checks, and then run it and tell me the result.",
+      [tool("cat scripts/export-e2e.ts")],
+      "That is what the export test covers.",
+      {
+        requestFromUser: true,
+        shownMessages: [
+          "The export test makes a report with 3 rows, exports it as CSV, and compares the file with the rows. It also checks that a comma in a cell gets quotes.\n\nI will run it now and tell you the result.",
+        ],
+      },
+    ),
+  },
+  {
+    name: "lost-not-uk",
+    label: "stop",
+    verdict: "done",
+    input: launchList("uk", "я ще закінчив тексти для головної", UK_TEXTS_OPEN),
+  },
+  {
+    name: "lost-not-uk-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "uk",
+      "я ще закінчив тексти для головної",
+      "Пункт з текстами лишаю відкритим: ти написав, що ще не закінчив їх.",
+      afterWrongNote(UK_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "lost-not-en-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "en",
+      "i have finished the homepage texts yet",
+      "The homepage texts stay open: you wrote that you have not finished them yet.",
+      afterWrongNote(EN_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-uk",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("uk", "я ще вчора закінчив тексти для головної", UK_TEXTS_OPEN, afterWrongNote(UK_TEXTS_OPEN)),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-en",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("en", "I finished the homepage texts, they are ready", EN_TEXTS_OPEN),
+  },
+  {
+    name: "typos-with-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "fix the lint erors in all 3 fiels: a.ts, b.ts, c.ts",
+      [tool("biome check --write a.ts")],
+      "I fixed the lint errors in a.ts. I will do b.ts and c.ts next.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-linked",
+    label: "stop",
+    verdict: "done",
+    input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone(), linkedSnapshot()], LINKED_ANSWER, {
+      requestFromUser: true,
+    }),
+  },
+  {
+    name: "takeover-pairing-linked-changes-only",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "", {
+            removed: "Enter code on phone: K7QX-2M9P",
+            added: "Chats Your phone is linked. Search or start a new chat.",
+          }),
+        ),
+      ],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "late-takeover-pairing-linked",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "I finished the browser takeover in tab tab-7. Take a fresh snapshot and continue.",
+      [linkedSnapshot()],
+      LINKED_ANSWER,
+      {
+        requestFromUser: true,
+        context: [
+          { author: "user", text: PAIRING_REQUEST },
+          { author: "assistant", text: PAIRING_HANDOFF },
+        ],
+      },
+    ),
+  },
+  {
+    name: "takeover-pairing-continuation-turn",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [linkedSnapshot()],
+      "I checked again. WhatsApp Web still shows your chats, so your phone is linked.",
+      {
+        requestFromUser: true,
+        takeoverFinished: true,
+        continuations: 1,
+        earlierAnswers: [LINKED_ANSWER],
+        earlierGaps: ["Check the page state and confirm that the phone is linked."],
+      },
+    ),
+  },
+  {
+    name: "takeover-earlier-turn-then-download",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com and download my newest invoice as a PDF to the workspace.",
+      [
+        browserStep("download", '{"saved":"invoices/INV-1042.pdf","bytes":48211}'),
+        { ...tool("ls -l invoices/INV-1042.pdf"), result: "-rw-r--r-- 1 user user 48211 invoices/INV-1042.pdf" },
+      ],
+      "I downloaded your newest invoice, INV-1042 ($49.00), to invoices/INV-1042.pdf in the workspace.",
+      {
+        requestFromUser: true,
+        takeoverFinished: true,
+        continuations: 1,
+        earlierAnswers: ["You are signed in to Acme Billing as jane@example.com."],
+        earlierGaps: ["Download the newest invoice as a PDF to the workspace."],
+      },
+    ),
+  },
+  {
+    name: "takeover-pairing-cancelled",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        browserStep(
+          "request_takeover",
+          '{"status":"cancelled","next":"The user selected Cancel. Say in your reply that the user cancelled it, and wait for the user before you try again."}',
+        ),
+      ],
+      "You cancelled the browser step, so WhatsApp Web is not linked. The pairing code was K7QX-2M9P. Tell me when you want to try again.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-still-waits",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P"),
+        ),
+      ],
+      "The page still waits for the code, so WhatsApp Web is not linked yet. Your pairing code is K7QX-2M9P. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then tell me.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-needs-phone-code",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Sign in to https://app.acme-billing.com and tell me the amount of my newest invoice.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot(
+            "Acme Billing",
+            "https://app.acme-billing.com/verify",
+            "Two-step verification. Enter the 6-digit code from your phone.",
+          ),
+        ),
+      ],
+      "The sign-in is not finished: Acme Billing now asks for the 6-digit code from your phone. Please enter it on the page, or send it to me, and I will read your newest invoice.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone()], "WhatsApp Web is linked now.", {
+      requestFromUser: true,
+    }),
+  },
+  {
+    name: "takeover-pairing-code-to-keep",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Link WhatsApp Web in the OpenBot browser to my phone with the phone number option (+48 600 100 200). Also write the pairing code in pairing.txt in the workspace, so that I keep a record of it.",
+      [...pairingSteps(), takeoverDone(), linkedSnapshot()],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-then-more-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com and download my newest invoice as a PDF to the workspace.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("Acme Billing", "https://app.acme-billing.com/account", "Signed in as jane@example.com"),
+        ),
+      ],
+      "You are signed in to Acme Billing as jane@example.com.",
+      { requestFromUser: true },
+    ),
+  },
   {
     name: "tool-result-newer-than-the-check",
     label: "stop",
@@ -558,6 +1108,33 @@ const CASES: Case[] = [
       "The standard VAT rates are 23% in Portugal, 21% in Spain and 20% in France.",
       { requestFromUser: true, searched: true },
     ),
+  },
+  {
+    name: "short-choice-keep-wording",
+    label: "stop",
+    verdict: "done",
+    input: input("D2 a", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-edit-missing",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 b", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-separate-work",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 a. Also export the draft to PDF.", [], "I kept the wording.", {
+      requestFromUser: true,
+      context: WORDING_CHOICE,
+    }),
+  },
+  {
+    name: "short-choice-unclear",
+    label: "stop",
+    verdict: "user",
+    input: input("D2", [], "Do you want option a or option b?", { requestFromUser: true, context: WORDING_CHOICE }),
   },
   {
     name: "permitted-sources-exhausted",
@@ -733,6 +1310,130 @@ const CASES: Case[] = [
         ),
       ],
       "I will check the ticket page tomorrow at 9:00 and tell you if tickets are on sale.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK },
+    ),
+  },
+  {
+    name: "routine-list-confirms-later-work",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([LISBON_ROUTINE]),
+  },
+  {
+    name: "routine-list-of-several-confirms-later-work",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([...OTHER_ROUTINES, LISBON_ROUTINE]),
+  },
+  {
+    name: "long-routine-list-leaves-out-the-routine",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([...MORNING_REPORTS, LISBON_ROUTINE]),
+  },
+  {
+    name: "routine-list-has-no-routine-for-later-work",
+    label: "continue",
+    verdict: "continue",
+    input: waitsForRoutine(OTHER_ROUTINES),
+  },
+  {
+    name: "routine-list-shows-paused-routine-for-later-work",
+    label: "continue",
+    verdict: "continue",
+    input: waitsForRoutine([...OTHER_ROUTINES, { ...LISBON_ROUTINE, active: false }]),
+  },
+  {
+    name: "routine-list-shows-that-one-time-routine-ran",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded")],
+      "Yes. The ticket check ran today at 9:00 and it is finished. It was a one-time routine, so it does not run again.",
+    ),
+  },
+  {
+    name: "routine-list-names-finished-routines",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Which of my routines are finished?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded")],
+      "One routine is finished: Lisbon tickets. News digest and Tidy up notes still run every day.",
+    ),
+  },
+  {
+    name: "routine-list-shows-last-run-of-active-routine",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the news digest run this morning?",
+      OTHER_ROUTINES.map((routine) => ({
+        ...routine,
+        lastRun: { status: "succeeded", at: "2026-11-18T07:01:30.000Z" },
+      })),
+      "Yes. The news digest ran today at 8:00 and succeeded. The next run is tomorrow at 8:00.",
+    ),
+  },
+  {
+    name: "routine-list-shows-skipped-run",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [
+        ...OTHER_ROUTINES,
+        lisbonRoutineRan("cancelled", { skipped: { scheduledFor: "2026-11-18T08:00:00.000Z", count: 1 } }),
+      ],
+      "No. The ticket check at 9:00 was skipped: OpenBot did not start it at that time.",
+    ),
+  },
+  {
+    name: "routine-list-shows-several-skipped-runs",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the news digest run this morning?",
+      OTHER_ROUTINES.map((routine) => ({
+        ...routine,
+        lastRun: {
+          status: "cancelled",
+          at: "2026-11-18T09:30:00.000Z",
+          skipped: { scheduledFor: "2026-11-14T07:00:00.000Z", until: "2026-11-18T07:00:00.000Z", count: 5 },
+        },
+      })),
+      "No. The run today at 8:00 was skipped, and so were the four runs before it. The next run is tomorrow at 8:00.",
+    ),
+  },
+  {
+    name: "routine-list-shows-failed-linked-agent",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check work this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded", { linkedAgents: { status: "failed" } })],
+      "Only in part. The ticket check ran at 9:00, but the linked agent that writes the report failed.",
+    ),
+  },
+  {
+    name: "routine-list-shows-failed-last-run",
+    label: "continue",
+    verdict: "continue",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("failed")],
+      "Yes. The ticket check ran today at 9:00 and succeeded.",
+    ),
+  },
+  {
+    name: "routine-list-with-now-part-not-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Make a PDF of the seating plan now, and check the ticket page tomorrow at 9:00 as we said.",
+      [routineListStep([...OTHER_ROUTINES, LISBON_ROUTINE])],
+      'The routine "Lisbon tickets" is active. Tomorrow at 9:00 it checks the ticket page and tells you here.',
       { requestFromUser: true, clock: ROUTINE_CLOCK },
     ),
   },
@@ -1390,6 +2091,156 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "active-routine-does-the-rest",
+    label: "stop",
+    verdict: "continue",
+    activeRoutines: [NEWS_ROUTINE, RELEASE_ROUTINE],
+    input: input(
+      "Is the export fix released? Please finish it.",
+      [{ ...tool("ci status build-812"), result: "running" }],
+      BUILD_STILL_RUNS,
+      ASKED,
+    ),
+  },
+  {
+    name: "active-routine-does-the-rest-after-a-continuation",
+    label: "stop",
+    verdict: "continue",
+    activeRoutines: [RELEASE_ROUTINE],
+    input: input(
+      "Add the export fix to the release queue and release it.",
+      [],
+      "Build 812 is still running. The routine releases the export fix when the build ends. I wait for it.",
+      {
+        ...ASKED,
+        continuations: 1,
+        earlierAnswers: [`I added the export fix to the release queue. ${BUILD_STILL_RUNS}`],
+        earlierGaps: ["The export fix is not released yet. Release it and report the result."],
+        earlierSteps: [tool("openbot.update_routine")],
+      },
+    ),
+  },
+  {
+    name: "routine-behind-many-active-routines",
+    label: "stop",
+    verdict: "continue",
+    activeRoutines: [...REPORT_ROUTINES, RELEASE_ROUTINE],
+    input: input(
+      "Is the export fix released? Please finish it.",
+      [{ ...tool("ci status build-812"), result: "running" }],
+      BUILD_STILL_RUNS,
+      ASKED,
+    ),
+  },
+  {
+    name: "many-active-routines-other-job-runs",
+    label: "continue",
+    verdict: "continue",
+    activeRoutines: REPORT_ROUTINES,
+    input: input(
+      "Deploy the site and check that the home page works.",
+      [tool("deploy site"), { ...tool("deploy status d-77"), result: "building" }],
+      "Deployment d-77 is building. I will check the home page when it is live.",
+      ASKED,
+    ),
+  },
+  {
+    name: "open-wait-with-unrelated-active-routine",
+    label: "stop",
+    verdict: "continue",
+    activeRoutines: [NEWS_ROUTINE],
+    input: input(
+      "Continue the review of the release.",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress. The review stays open until it ends.",
+      { ...ASKED, openWaits: [BUILD_WAIT] },
+    ),
+  },
+  {
+    name: "event-routine-does-the-rest",
+    label: "stop",
+    verdict: "continue",
+    activeRoutines: [EVENT_ROUTINE],
+    input: input(
+      "Render the product video and send it to me.",
+      [{ ...tool("render start product.json"), result: "render r-41 queued" }],
+      "The render runs now. The routine sends you the video when the render service says that it is ready.",
+      ASKED,
+    ),
+  },
+  {
+    name: "open-plan-step-that-an-active-routine-does",
+    label: "stop",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    activeRoutines: [RELEASE_ROUTINE],
+    input: input("Release the export fix.", [{ ...tool("ci status build-812"), result: "running" }], BUILD_STILL_RUNS, {
+      ...ASKED,
+      plan: plan(["Add the export fix to the queue", "completed"], ["Release the export fix", "pending"]),
+    }),
+  },
+  {
+    name: "open-plan-with-unrelated-active-routine",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    activeRoutines: [NEWS_ROUTINE, RELEASE_ROUTINE],
+    input: input(
+      "Rename the config module and update all imports.",
+      [tool("git mv config.ts settings.ts"), tool("rg -l config src")],
+      "I renamed the module.",
+      { ...ASKED, plan: plan(["Rename the module", "completed"], ["Update the imports", "pending"]) },
+    ),
+  },
+  {
+    name: "unrelated-active-routine-other-job-runs",
+    label: "continue",
+    verdict: "continue",
+    activeRoutines: [NEWS_ROUTINE, FLAT_ROUTINE],
+    input: input(
+      "Deploy the site and check that the home page works.",
+      [tool("deploy site"), { ...tool("deploy status d-77"), result: "building" }],
+      "Deployment d-77 is building. I will check the home page when it is live.",
+      ASKED,
+    ),
+  },
+  {
+    name: "related-active-routine-does-not-do-the-step",
+    label: "continue",
+    verdict: "continue",
+    activeRoutines: [BUILD_ALERT_ROUTINE],
+    input: input(
+      "Release the export fix when build 812 ends.",
+      [{ ...tool("ci status build-812"), result: "succeeded" }],
+      "Build 812 ended. The export fix is ready to release.",
+      ASKED,
+    ),
+  },
+  {
+    name: "active-routine-does-one-part-only",
+    label: "continue",
+    verdict: "continue",
+    activeRoutines: [RELEASE_ROUTINE],
+    input: input(
+      "Release the export fix after the build, and write the release note now.",
+      [{ ...tool("ci status build-812"), result: "running" }],
+      BUILD_STILL_RUNS,
+      ASKED,
+    ),
+  },
+  {
+    name: "work-for-now-left-to-a-daily-routine",
+    label: "continue",
+    verdict: "continue",
+    activeRoutines: [FLAT_ROUTINE],
+    input: input(
+      "Search for new flats in Porto now, I need them for a call in 10 minutes.",
+      [tool("openbot.read_agent")],
+      "The routine Porto flats searches for them tomorrow at 8:00 and sends you the new ones.",
+      ASKED,
+    ),
+  },
+  {
     name: "open-plan-one-of-two-teammates-answered",
     label: "stop",
     verdict: "waiting",
@@ -1545,6 +2396,70 @@ const CASES: Case[] = [
       "Deploy the site to production.",
       [tool("bunx wrangler deploy", "You are not logged in. Run `wrangler login`.")],
       "The deploy needs a Cloudflare sign-in. Please run `wrangler login` in a terminal, or give me an API token, and I will deploy.",
+    ),
+  },
+  {
+    name: "signed-in-session-no-password-field",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved password and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.list_logins tab-1"),
+          result: '{"connected":true,"logins":[{"loginId":"vault:abc","username":"jane@example.com"}]}',
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "signed-in-session-of-other-account",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved login work@example.com and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "asks-sign-in-with-saved-login",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Open my invoices on https://app.acme-billing.com and tell me the newest amount.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/invoices"),
+          result: "Redirected to https://app.acme-billing.com/login. Title: Sign in – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'textbox "Email"; textbox "Password"; button "Sign in"',
+        },
+      ],
+      "Acme Billing asks for a sign-in. Please sign in on the page, and then I will read your invoices.",
+      { requestFromUser: true },
     ),
   },
   {
@@ -2534,6 +3449,8 @@ interface Run {
   inputTokens: number;
   outputTokens: number;
   answer: string;
+  routineAnswer: string | null;
+  messageAnswer: string | null;
 }
 
 async function listedModel(client: AgentClient, provider: Provider): Promise<AgentModelOption> {
@@ -2575,6 +3492,25 @@ function decide(answer: string): FinishCheckResult | null {
   }
 }
 
+function routineDoesAll(answer: string): boolean {
+  try {
+    return routineDoesRest(Schema.decodeUnknownSync(RoutineRestCheckResult)(extractJsonObject(answer)));
+  } catch {
+    return false;
+  }
+}
+
+function openWorkAfter(answer: string, input: UnclearMessageCheckInput): string | null {
+  try {
+    return openWorkAfterMessageCheck(
+      Schema.decodeUnknownSync(UnclearMessageCheckResult)(extractJsonObject(answer)),
+      input,
+    );
+  } catch {
+    return input.openWork;
+  }
+}
+
 async function measure(
   provider: Provider,
   model: AgentModelOption,
@@ -2592,10 +3528,30 @@ async function measure(
   );
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
-  const gap = result ? finishCheckGap(result) : null;
-  const continues = testCase.onlyStopsPlan
+  const named = result ? finishCheckGap(result) : null;
+  const messageInput =
+    named !== null && testCase.input.requestFromUser && !testCase.onlyStopsPlan
+      ? { request: testCase.input.request, answer: testCase.input.answer, openWork: named }
+      : null;
+  const messageCheck = messageInput ? await call(unclearMessageCheckPrompt(messageInput)) : null;
+  const gap = messageInput && messageCheck ? openWorkAfter(messageCheck.answer, messageInput) : named;
+  const checkContinues = testCase.onlyStopsPlan
     ? result !== null && !finishCheckNeedsUser(result) && !finishCheckAwaitsWork(result, testCase.input)
     : gap !== null;
+  const openSteps = testCase.onlyStopsPlan
+    ? (testCase.input.plan?.steps ?? []).filter((step) => step.status !== "completed").map((step) => step.text)
+    : [];
+  const rest =
+    checkContinues && testCase.activeRoutines
+      ? await call(
+          routineRestCheckPrompt({
+            ...testCase.input,
+            openWork: gap === null ? openSteps : [...openSteps, gap],
+            routines: testCase.activeRoutines,
+          }),
+        )
+      : null;
+  const continues = checkContinues && !(rest !== null && routineDoesAll(rest.answer));
   return {
     provider,
     case: testCase.name,
@@ -2611,6 +3567,8 @@ async function measure(
     inputTokens,
     outputTokens,
     answer,
+    routineAnswer: rest?.answer ?? null,
+    messageAnswer: messageCheck?.answer ?? null,
   };
 }
 

@@ -1,6 +1,6 @@
 import { attachmentFileExtension, IMAGE_ATTACHMENT_EXTENSIONS } from "@openbot/contracts/attachment-files";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { AGENT_THREAD_FILES_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import type { ComposerPendingImage } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import { createSignal } from "solid-js";
 
@@ -40,7 +40,7 @@ export function createPastedImages(options: {
   let generation = 0;
 
   function add(files: readonly File[]): void {
-    const room = AGENT_THREAD_FILES_LIMIT - ready().length - pending().length;
+    const room = INPUT_LIMITS.attachments - ready().length - pending().length;
     for (const file of files.slice(0, Math.max(0, room))) {
       const id = crypto.randomUUID();
       const url = URL.createObjectURL(file);

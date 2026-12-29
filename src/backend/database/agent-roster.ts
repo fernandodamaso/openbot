@@ -6,6 +6,7 @@ import {
   type DatabaseCore,
   deleteAggregateHistory,
   deleteReceiptsOf,
+  deleteThreadAttachments,
   supersedeAggregateEvents,
 } from "./database-core";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
@@ -33,7 +34,7 @@ export class AgentRoster {
 
   listAgents(): AgentSummary[] {
     return databaseRows(
-      this.#core.connection.prepare("SELECT agent_json FROM projection_agents ORDER BY sort_order, agent_id").all(),
+      this.#core.statement("SELECT agent_json FROM projection_agents ORDER BY sort_order, agent_id").all(),
     ).map((row) => JSON.parse(requiredStringColumn(row, "agent_json")));
   }
 
@@ -209,6 +210,7 @@ export class AgentRoster {
         db.prepare("DELETE FROM projection_deliveries WHERE recipient_agent_id = ?").run(agentId);
         db.prepare("DELETE FROM projection_queue_state WHERE agent_id = ?").run(agentId);
         if (threadId) {
+          deleteThreadAttachments(db, threadId);
           db.prepare("DELETE FROM projection_threads WHERE thread_id = ?").run(threadId);
         }
         return null;

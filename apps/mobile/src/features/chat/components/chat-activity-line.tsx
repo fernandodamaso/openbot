@@ -1,16 +1,17 @@
 import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
 import { type AccessibilityState, Pressable, View } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { ChevronDown, ChevronRight } from "@/shared/ui/icons";
+import { ChevronRight } from "@/shared/ui/icons";
 
 export const ACTIVITY_ICON_SIZE = 14;
 export const CHEVRON_SIZE = 12;
-const PRESS_EASING = cubicBezier(0.23, 1, 0.32, 1);
 
 export type ActivityColors = {
   muted: string;
@@ -131,7 +132,7 @@ export function ChatActivityLine({
           transform: [{ scale: pressed && !reducedMotion ? 0.97 : 1 }],
           transitionProperty: "transform",
           transitionDuration: 120,
-          transitionTimingFunction: PRESS_EASING,
+          transitionTimingFunction: EASE_OUT_CSS,
         }}
       >
         {content}
@@ -142,17 +143,5 @@ export function ChatActivityLine({
 
 export function ExpandChevron({ open }: { open: boolean }) {
   const colors = useActivityColors();
-  const reducedMotion = useReducedMotion();
-  return (
-    <Animated.View
-      style={{
-        transform: [{ rotate: open ? "180deg" : "0deg" }],
-        transitionProperty: "transform",
-        transitionDuration: reducedMotion ? 0 : 160,
-        transitionTimingFunction: PRESS_EASING,
-      }}
-    >
-      <ChevronDown size={CHEVRON_SIZE} color={colors.dim} />
-    </Animated.View>
-  );
+  return <DisclosureChevron open={open} closed="down" size={CHEVRON_SIZE} color={colors.dim} />;
 }

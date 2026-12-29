@@ -25,6 +25,10 @@ interface ProbeResult {
   counts?: Record<string, number>;
   copied?: HostTruthMembershipAnswer;
   d1: D1Call[];
+  background: D1Call[];
+  members?: { membershipId: string; role: string; status: string; createdAt: number }[];
+  rowsWritten?: number;
+  listed?: number | null;
 }
 
 const { checks, check } = createChecks();
@@ -32,6 +36,20 @@ const { checks, check } = createChecks();
 const USERS = ["owner", "a", "b", "c", "d", "e"] as const;
 const MEMBERS = ["owner", "a", "b", "c", "d"] as const;
 const HOSTS = ["h-off", "h-compare", "h-read", "h-change", "h-invite", "h-down", "h-delete"] as const;
+const LIST_HOSTS = [
+  "h-list",
+  "h-list-diff",
+  "h-list-new",
+  "h-list-old-copy",
+  "h-list-old-code",
+  "h-list-down",
+] as const;
+const LIST_ROLES = { owner: "owner", a: "member", b: "admin", c: "admin", d: "member" } as const;
+const LIST_DATES = { owner: 60, a: 50, b: 40, c: 30, d: 20 } as const;
+const LIST_ORDER = ["owner", "c", "b", "d", "a"] as const;
+const DATE_COLUMN_ROWS = 1;
+const MEMBER_LIST_SQL = /FROM remote_memberships m\s+WHERE m\.host_id = \?/;
+const PRIMARY_LIST_SQL = /created_at, updated_at FROM remote_memberships WHERE host_id = \?/;
 const membershipId = (hostId: string, userId: string) => `${hostId}:${userId}`;
 
 function seedSql(): string {
@@ -39,14 +57,16 @@ function seedSql(): string {
     (userId) =>
       `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
   );
-  for (const hostId of HOSTS) {
+  for (const hostId of [...HOSTS, ...LIST_HOSTS]) {
+    const listed = LIST_HOSTS.some((name) => name === hostId);
     rows.push(
       `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(hostId)}, 'owner', ${quote(hostId)}, ${quote(`hash-${hostId}`)}, ${quote(`key-${hostId}`)}, 1, 1, 1);`,
     );
     for (const userId of MEMBERS) {
-      const role = userId === "owner" ? "owner" : "member";
+      const role = listed ? LIST_ROLES[userId] : userId === "owner" ? "owner" : "member";
+      const createdAt = listed ? LIST_DATES[userId] : 1;
       rows.push(
-        `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(membershipId(hostId, userId))}, ${quote(hostId)}, ${quote(userId)}, ${quote(role)}, 'active', 1, 1);`,
+        `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(membershipId(hostId, userId))}, ${quote(hostId)}, ${quote(userId)}, ${quote(role)}, 'active', ${createdAt}, 1);`,
       );
     }
   }
@@ -83,10 +103,14 @@ const worker = await startProbeWorker({
       bindings: [
         { name: "HOST_STATE", class_name: "MembershipHostState" },
         { name: "DOWN_HOST_STATE", class_name: "DownMembershipHostState" },
+        { name: "OLD_HOST_STATE", class_name: "OldMembershipHostState" },
       ],
     },
     migrations: [
-      { tag: "membership-truth-v1", new_sqlite_classes: ["MembershipHostState", "DownMembershipHostState"] },
+      {
+        tag: "membership-truth-v1",
+        new_sqlite_classes: ["MembershipHostState", "DownMembershipHostState", "OldMembershipHostState"],
+      },
     ],
     vars: await ticketKeys(),
   },
@@ -97,6 +121,8 @@ const OFF: ProbeOptions = { mode: "off", object: "object" };
 const COMPARE: ProbeOptions = { mode: "compare", object: "object" };
 const READ: ProbeOptions = { mode: "read", object: "object" };
 const DOWN: ProbeOptions = { mode: "read", object: "down" };
+const ROWS_COMPARE: ProbeOptions = { ...READ, cuts: "member-rows-compare" };
+const ROWS: ProbeOptions = { ...READ, cuts: "member-rows" };
 
 const listMembers = (options: ProbeOptions, userId: string, hostId: string) =>
   call(options, { op: "list-members", userId, hostId });
@@ -120,6 +146,22 @@ const change = (
   });
 const copiedRole = (result: ProbeResult) =>
   result.copied?.state === "valid" ? (result.copied.membership?.role ?? "none") : (result.copied?.state ?? "unknown");
+
+const listReads = (result: ProbeResult) => result.d1.filter((call) => MEMBER_LIST_SQL.test(call.sql)).length;
+const primaryChecks = (result: ProbeResult) =>
+  result.background.filter((call) => PRIMARY_LIST_SQL.test(call.sql)).length;
+const sameMembers = (left: ProbeResult, right: ProbeResult) =>
+  left.ok && right.ok && JSON.stringify(left.members) === JSON.stringify(right.members);
+const listSummary = (result: ProbeResult) => ({ ...summary(result), members: result.members });
+
+async function rowCounts(): Promise<Record<string, number>> {
+  const counts = (await call(OFF, { op: "flush-counts" })).counts ?? {};
+  return Object.fromEntries(
+    Object.entries(counts).flatMap(([kind, count]) =>
+      kind.startsWith("membership.rows.") ? [[kind.slice("membership.rows.".length), count]] : [],
+    ),
+  );
+}
 
 async function objectState(hostId: string): Promise<ProbeObjectState> {
   const result = await call(OFF, { op: "object", hostId });
@@ -360,6 +402,151 @@ try {
       member: summary(deletedMember),
       owner: summary(deletedOwner),
     },
+  );
+
+  const listOff = await listMembers(OFF, "a", "h-list");
+  await listMembers(READ, "a", "h-list");
+  const listRead = await listMembers(READ, "a", "h-list");
+  const listBefore = await objectState("h-list");
+  const listCompared = await listMembers(ROWS_COMPARE, "a", "h-list");
+  const listAfter = await objectState("h-list");
+  const comparedCounts = await rowCounts();
+  check(
+    "list compare: D1 gives the same answer with the same queries, the object is asked one time, no object row is written, and the rows are the same",
+    listOff.members?.map((member) => member.membershipId).join() ===
+      LIST_ORDER.map((userId) => membershipId("h-list", userId)).join() &&
+      sameMembers(listOff, listRead) &&
+      sameMembers(listOff, listCompared) &&
+      listReads(listCompared) === 1 &&
+      listCompared.d1.length === listRead.d1.length &&
+      primaryChecks(listCompared) === 0 &&
+      listAfter.membershipReads - listBefore.membershipReads === 1 &&
+      listAfter.rowsWritten === listBefore.rowsWritten &&
+      comparedCounts.same === 1,
+    { off: listSummary(listOff), compared: listSummary(listCompared), counts: comparedCounts },
+  );
+
+  await listMembers(READ, "owner", "h-list-diff");
+  await listMembers(READ, "owner", "h-list-new");
+  await call(OFF, { op: "set-role-d1", membershipId: membershipId("h-list-diff", "a"), role: "admin" });
+  const listDifferent = await listMembers(ROWS_COMPARE, "owner", "h-list-diff");
+  await call(OFF, { op: "add-d1", hostId: "h-list-new", userId: "e", updatedAt: Date.now() });
+  const listNew = await listMembers(ROWS_COMPARE, "owner", "h-list-new");
+  await call(OFF, { op: "compare-rows", hostId: "h-list", userId: "owner", primary: "rows" });
+  await call(OFF, { op: "compare-rows", hostId: "h-list", userId: "owner", primary: "failed" });
+  const differentCounts = await rowCounts();
+  check(
+    "list compare: a difference makes one primary read, and the counter gets a confirmed difference, a new row, a late replica and an unconfirmed check",
+    primaryChecks(listDifferent) === 1 &&
+      primaryChecks(listNew) === 1 &&
+      listDifferent.members?.length === MEMBERS.length &&
+      listNew.members?.length === MEMBERS.length + 1 &&
+      differentCounts["diff.role"] === 1 &&
+      differentCounts.new === 1 &&
+      differentCounts.lag === 1 &&
+      differentCounts.unconfirmed === 1 &&
+      differentCounts.same === 1,
+    { different: listSummary(listDifferent), added: listSummary(listNew), counts: differentCounts },
+  );
+
+  const servedBefore = await objectState("h-list");
+  const served = await listMembers(ROWS, "a", "h-list");
+  const servedStranger = await listMembers(ROWS, "e", "h-list");
+  const servedAfter = await objectState("h-list");
+  check(
+    "list from the object: the answer and the order are the same as from D1, with no D1 member read, one object call for each list and no object row written",
+    sameMembers(listOff, served) &&
+      denied(servedStranger) &&
+      listReads(served) === 0 &&
+      roleChecks(served) === 0 &&
+      served.d1.length === 1 &&
+      served.background.length === 0 &&
+      servedAfter.membershipReads - servedBefore.membershipReads === 2 &&
+      servedAfter.rowsWritten === servedBefore.rowsWritten,
+    { served: listSummary(served), stranger: listSummary(servedStranger) },
+  );
+
+  const steps: { step: string; same: boolean; served: object }[] = [];
+  const servedStep = async (step: string, result: ProbeResult) => {
+    const fromObject = await listMembers(ROWS, "owner", "h-list");
+    const fromD1 = await listMembers(OFF, "owner", "h-list");
+    steps.push({
+      step,
+      same: result.ok && sameMembers(fromObject, fromD1) && listReads(fromObject) === 0,
+      served: listSummary(fromObject),
+    });
+  };
+  const joinList = async () => {
+    const invited = await call(ROWS, { op: "invite", userId: "owner", hostId: "h-list" });
+    return call(ROWS, { op: "accept", userId: "e", token: invited.token ?? "" });
+  };
+  await servedStep("role change", await change(ROWS, "h-list", "a", { role: "admin" }));
+  await servedStep("join", await joinList());
+  await servedStep("removal", await change(ROWS, "h-list", "b", { revoke: true }));
+  const joined = (await listMembers(OFF, "owner", "h-list")).members?.at(-1)?.membershipId ?? "";
+  await servedStep(
+    "removal of the new member",
+    await call(ROWS, { op: "change", actor: "owner", hostId: "h-list", membershipId: joined, revoke: true }),
+  );
+  await servedStep("second join", await joinList());
+  check(
+    "list from the object: a role change, a join, a removal and a second join show in the next list, the same as in D1",
+    steps.length === 5 && steps.every((step) => step.same),
+    { steps },
+  );
+
+  const oldCopy = await call(OFF, { op: "sync", hostId: "h-list-old-copy", dates: false, oldTable: true });
+  const oldCopyList = await listMembers(ROWS, "owner", "h-list-old-copy");
+  const oldCopyD1 = await listMembers(OFF, "owner", "h-list-old-copy");
+  const datesFilled = await call(OFF, { op: "sync", hostId: "h-list-old-copy", dates: true });
+  const datesAgain = await call(OFF, { op: "sync", hostId: "h-list-old-copy", dates: true });
+  const datesMissing = await call(OFF, { op: "sync", hostId: "h-list-old-copy", dates: false });
+  const filledList = await listMembers(ROWS, "owner", "h-list-old-copy");
+  check(
+    "list from the object: a copy with no dates gives the D1 list, the next sync adds the column (1 row) and writes each member one time, later syncs write 0 rows, and a sync with no dates removes no date",
+    sameMembers(oldCopyList, oldCopyD1) &&
+      listReads(oldCopyList) === 1 &&
+      sameMembers(filledList, oldCopyD1) &&
+      listReads(filledList) === 0 &&
+      datesFilled.rowsWritten === MEMBERS.length + DATE_COLUMN_ROWS &&
+      datesAgain.rowsWritten === 0 &&
+      datesMissing.rowsWritten === 0,
+    {
+      oldCopyRows: oldCopy.rowsWritten,
+      filledRows: datesFilled.rowsWritten,
+      againRows: datesAgain.rowsWritten,
+      missingRows: datesMissing.rowsWritten,
+      before: listSummary(oldCopyList),
+      after: listSummary(filledList),
+    },
+  );
+
+  const OLD_CODE: ProbeOptions = { ...ROWS, object: "old" };
+  const oldCode = await listMembers(OLD_CODE, "a", "h-list-old-code");
+  const oldCodeD1 = await listMembers(OFF, "a", "h-list-old-code");
+  const oldCodeStranger = await listMembers(OLD_CODE, "e", "h-list-old-code");
+  check(
+    "list from the object: with object code that has no member rows call, the role check still works and D1 gives the list",
+    sameMembers(oldCode, oldCodeD1) && listReads(oldCode) === 1 && roleChecks(oldCode) === 0 && denied(oldCodeStranger),
+    { list: listSummary(oldCode), stranger: listSummary(oldCodeStranger) },
+  );
+
+  await listMembers(ROWS, "a", "h-list-down");
+  const listDown = await listMembers({ ...DOWN, cuts: "member-rows" }, "a", "h-list-down");
+  const listDownD1 = await listMembers(OFF, "a", "h-list-down");
+  const listDownUncached = await listMembers({ ...DOWN, cuts: "member-rows" }, "d", "h-list-down");
+  check(
+    "list from the object: when the object does not answer, a cached role gives the D1 list, and no cached role gives the retryable 503",
+    sameMembers(listDown, listDownD1) && listReads(listDown) === 1 && unavailable(listDownUncached),
+    { cached: listSummary(listDown), notCached: listSummary(listDownUncached) },
+  );
+
+  const mostMembers = await call(OFF, { op: "listed", hostId: "h-list-most", members: 1_000 });
+  const tooManyMembers = await call(OFF, { op: "listed", hostId: "h-list-many", members: 1_001 });
+  check(
+    "list from the object: 1,000 members come from the object, and more members come from D1",
+    mostMembers.listed === 1_000 && tooManyMembers.listed === null,
+    { most: mostMembers.listed, more: tooManyMembers.listed },
   );
 } finally {
   await worker.stop();

@@ -17,12 +17,41 @@
 .dynamic-island-surface {
   width: 100%;
   height: 100%;
+  box-sizing: border-box;
   display: flex;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding-inline: var(--openbot-space-3);
   background: transparent;
   color: var(--openbot-text-primary);
   font-family: var(--openbot-font-sans);
   user-select: none;
+}
+
+.dynamic-island-surface[data-expand-direction="up"] {
+  align-items: flex-end;
+}
+
+.dynamic-island-surface-spacer-leading {
+  flex: var(--dynamic-island-align-x, 0.5) 1 0px;
+  pointer-events: none;
+}
+
+.dynamic-island-surface-spacer-trailing {
+  flex: calc(1 - var(--dynamic-island-align-x, 0.5)) 1 0px;
+  pointer-events: none;
+}
+
+:dir(rtl) .dynamic-island-surface-spacer-leading {
+  flex-grow: calc(1 - var(--dynamic-island-align-x, 0.5));
+}
+
+:dir(rtl) .dynamic-island-surface-spacer-trailing {
+  flex-grow: var(--dynamic-island-align-x, 0.5);
+}
+
+.dynamic-island-surface .dynamic-island {
+  width: fit-content;
 }
 
 .openbot-dynamic-island-transition-root {
@@ -120,6 +149,7 @@
 .dynamic-island-surface-anchor {
   width: fit-content;
   height: fit-content;
+  flex: 0 0 auto;
   min-inline-size: 0;
   margin: 0;
   padding: 0;

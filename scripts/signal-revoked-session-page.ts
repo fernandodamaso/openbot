@@ -235,6 +235,9 @@ const e2e = {
   advancePastReconfirm(): number {
     return advanceClock(CLIENT_RECONFIRM_MS + 1_000);
   },
+  advanceClockBy(milliseconds: number): number {
+    return advanceClock(milliseconds);
+  },
   mark(): number {
     return events.length;
   },

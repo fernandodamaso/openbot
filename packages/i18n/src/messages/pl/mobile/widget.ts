@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Ostatnie uruchomienie nie powiodło się: {name}",
   "mobile.widget.locked.title": "OpenBot jest zablokowany",
   "mobile.widget.locked.detail": "Otwórz OpenBot i odblokuj go, aby zobaczyć agentów.",
+  "mobile.widget.appLock.title": "Blokada aplikacji włączona",
+  "mobile.widget.appLock.detail": "Wyłącz ją w ustawieniach OpenBot, aby używać tego widżetu.",
   "mobile.widget.signedOut.title": "Zaloguj się do OpenBot",
   "mobile.widget.signedOut.detail": "Zaloguj się, aby zobaczyć tu swoich agentów.",
   "mobile.widget.actions.ask": "Zapytaj: {name}",
   "mobile.widget.actions.choose.title": "Wybierz agenta dla skrótów",
-  "mobile.widget.actions.choose.detail": "Wybierz go w OpenBot w Ustawienia > Skróty.",
+  "mobile.widget.actions.choose.detail": "Wybierz go w OpenBot w Ustawienia > Widżety i skróty.",
   "mobile.widget.actions.camera": "Zrób zdjęcie",
   "mobile.widget.actions.photos": "Dodaj zdjęcia",
   "mobile.widget.actions.dictate": "Dyktuj",
@@ -93,6 +95,8 @@ export const messages = {
     "Przytrzymaj ekran początkowy, stuknij Edytuj, a potem Dodaj widżet. Znajdź OpenBot i dodaj „{widget}”. Następnie przytrzymaj widżet, stuknij Edytuj widżet i wybierz ten widżet.",
   "mobile.widget.custom.settings.howAndroid":
     "Przytrzymaj ekran główny i stuknij Widżety. Znajdź OpenBot, przeciągnij Custom widget na ekran główny i wybierz ten widżet. Aby zmienić go później na Androidzie 12 lub nowszym, przytrzymaj widżet i otwórz jego ustawienia.",
+  "mobile.widget.custom.settings.appLock":
+    "Blokada aplikacji jest włączona, więc widżety na ekranie głównym pozostają puste. Aby ich używać, wyłącz ją w Ustawienia > Prywatność i bezpieczeństwo > Blokada aplikacji.",
   "mobile.widget.custom.refresh.title": "Aktualizacje",
   "mobile.widget.custom.refresh.auto": "Aktualizuj automatycznie",
   "mobile.widget.custom.refresh.interval": "Aktualizuj",

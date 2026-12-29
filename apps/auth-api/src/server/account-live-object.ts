@@ -52,7 +52,7 @@ import { D1AuthRepository } from "./d1-auth-repository";
 import { earliest } from "./earliest";
 import { runApiEffect } from "./effect-runtime";
 import { hostCopySinkName } from "./host-copy-sink-shard";
-import { hostD1WriteTruth, withHostD1Truth } from "./host-d1";
+import { hostD1WriteTruth, noteSettledHostD1, withHostD1Truth } from "./host-d1";
 import { HostListCopy, type HostListCopyReply } from "./host-list-copy";
 import { HostListReads } from "./host-list-reads";
 import { outboxRetriesSpent, outboxRetryAt } from "./host-truth-outbox";
@@ -406,8 +406,14 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     closeSocket(socket, 1011, "");
   }
 
-  hostList(user: AuthUser, bookmark: string | null, hostBookmark: string | null = null): Promise<HostListCopyReply> {
+  hostList(
+    user: AuthUser,
+    bookmark: string | null,
+    hostBookmark: string | null = null,
+    hostD1SettledAt?: number,
+  ): Promise<HostListCopyReply> {
     this.#countCall("hostList");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     return this.#hostListCopy.list(user, { main: bookmark, host: hostBookmark }, Date.now());
   }
 
@@ -589,8 +595,13 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     return touch;
   }
 
-  sessionTruthRead(sessionId: string, now: number): SessionTruthRead & { readonly ageMs: number } {
+  sessionTruthRead(
+    sessionId: string,
+    now: number,
+    hostD1SettledAt?: number,
+  ): SessionTruthRead & { readonly ageMs: number } {
     this.#countCall("sessionTruthRead");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     return { ...this.#sessionTruth().read(sessionId, now), ageMs: Date.now() - this.#madeAt };
   }
 
@@ -672,8 +683,9 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     }
   }
 
-  sessionTruthTicket(input: SessionTruthTicketInput, now: number): SessionTruthTicketRead {
+  sessionTruthTicket(input: SessionTruthTicketInput, now: number, hostD1SettledAt?: number): SessionTruthTicketRead {
     this.#countCall("sessionTruthTicket");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     return this.#sessionTruth().ticketRead(input, now);
   }
 

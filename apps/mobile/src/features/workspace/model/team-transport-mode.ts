@@ -15,9 +15,7 @@ function readSaved(): boolean {
 }
 
 function save(webView: boolean): void {
-  try {
-    SecureStore.setItem(SAVED_KEY, webView ? "1" : "0");
-  } catch {}
+  SecureStore.setItemAsync(SAVED_KEY, webView ? "1" : "0").catch(() => undefined);
 }
 
 const savedAtStart = readSaved();

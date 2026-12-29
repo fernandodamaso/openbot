@@ -54,19 +54,23 @@ export function EmailSearchField({ value, onChange }: { value: string; onChange:
 
 export function EmailFilterChips({
   filter,
+  tagName,
   looseSender,
   senderLabel,
   onClearFilter,
+  onClearTag,
   onClearSender,
 }: {
   filter: EmailFilter;
+  tagName: string | null;
   looseSender: string | null;
   senderLabel: (address: string) => string;
   onClearFilter: () => void;
+  onClearTag: () => void;
   onClearSender: () => void;
 }) {
   const { t } = useText();
-  if (filter === "all" && looseSender === null) return null;
+  if (filter === "all" && tagName === null && looseSender === null) return null;
   const filterName = filter === "all" ? null : t(EMAIL_FILTER_NAMES[filter]);
   return (
     <View className="flex-row flex-wrap gap-2 px-4 pb-2">
@@ -75,6 +79,13 @@ export function EmailFilterChips({
           label={filterName}
           removeLabel={t("mobile.email.filter.remove", { name: filterName })}
           onRemove={onClearFilter}
+        />
+      ) : null}
+      {tagName ? (
+        <FilterChip
+          label={tagName}
+          removeLabel={t("mobile.email.filter.remove", { name: tagName })}
+          onRemove={onClearTag}
         />
       ) : null}
       {looseSender ? (

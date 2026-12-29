@@ -71,8 +71,12 @@ function MemberFaces(props: ChannelAvatarProps) {
     return members().slice(0, countWithThreeFaces >= 10 ? CLUSTER_CELLS - 2 : CLUSTER_CELLS - 1);
   };
   const hidden = () => members().length - shown().length;
+  const showsCount = () => cluster() && hidden() > 0;
   return (
-    <span class={["channel-avatar", { "channel-avatar-cluster": cluster() }]} aria-hidden="true">
+    <span
+      class={["channel-avatar", { "channel-avatar-cluster": cluster(), "channel-avatar-overflow": showsCount() }]}
+      aria-hidden="true"
+    >
       <Show when={members().length} fallback={<UsersRound />}>
         <For each={shown()} keyed={(member) => member.agentId}>
           {(member) => {
@@ -80,7 +84,7 @@ function MemberFaces(props: ChannelAvatarProps) {
             return <AgentAvatar agent={agent()} seed={agent()?.avatarSeed ?? member().agentId} />;
           }}
         </For>
-        <Show when={cluster() && hidden() > 0}>
+        <Show when={showsCount()}>
           <span class="channel-avatar-count">+{hidden()}</span>
         </Show>
       </Show>

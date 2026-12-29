@@ -41,7 +41,7 @@ export const messages = {
   "mobile.channel.task.task": "Задача",
   "mobile.channel.task.failed": "Ошибка",
   "mobile.channel.task.paused": "Приостановлена",
-  "mobile.channel.task.resume": "Возобновить",
+  "mobile.channel.task.resume": "Продолжить",
   "mobile.channel.task.reassign": "Переназначить",
   "mobile.channel.task.cancel": "Отменить задачу",
   "mobile.channel.task.assignmentLoop":
@@ -72,6 +72,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "Ожидание — сначала браузер использует {holder}, затем {name}",
   "mobile.channel.chat.waitLimit": "Ожидание — {name} достиг лимита использования",
   "mobile.channel.chat.waitLimitReset": "Ожидание — {name} достиг лимита использования до {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} ждёт {service}. Оттуда уже несколько минут ничего не приходит. Подождите или остановите работу.",
   "mobile.channel.chat.waitWork": "Ожидание — {name} начнёт, когда закончит текущую работу",
   "mobile.channel.chat.waitStart": "Ожидание — {name}: работа ещё не началась",
   "mobile.channel.chat.waitRestart": "Ожидание — {name} перезапустится после завершения текущих задач",
@@ -85,6 +87,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Начнёт, когда завершится текущая задача",
   "mobile.channel.chat.waitReasonFolder": "Сначала папку {folder} использует {holder}",
   "mobile.channel.chat.waitReasonBrowser": "Сначала браузер использует {holder}",
+  "mobile.channel.chat.serviceSilentReason": "{service} ничего не присылает уже несколько минут",
   "mobile.channel.chat.waitReasonWork": "Начнёт, когда закончит текущую работу",
   "mobile.channel.chat.waitReasonStart": "Работа ещё не началась",
   "mobile.channel.chat.waitReasonRestart": "Перезапустится после завершения текущих задач",

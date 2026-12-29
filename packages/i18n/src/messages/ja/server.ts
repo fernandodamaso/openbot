@@ -30,6 +30,14 @@ export const messages = {
   "server.connection.loadingHint": "このサーバーの読み込み中に、別のサーバーを選択できます。",
   "server.connection.cachedHint":
     "読み込み済みのコンテンツと下書きは保持されます。再接続後にサーバーの操作が再開されます。",
+  "server.connection.waitingMessages": { other: "{name} が復帰したら {count} 件のメッセージを送信します。" },
+  "server.connection.editWaiting": "下書きに移動",
+  "server.connection.offlineReason":
+    "コンピュータがスリープ中か電源オフ、または OpenBot が閉じている可能性があります。復帰すると OpenBot が自動的に再接続します。",
+  "server.connection.offlineOwnerStep":
+    "Mac または Windows の場合は、そのコンピュータの OpenBot の設定で「{setting}」をオンにしてください。「{publish}」がオンになっていることも確認してください。",
+  "server.connection.offlineMemberStep": "オフラインのままの場合は、所有者に起動を依頼してください。",
+  "server.connection.lastOnline": "最終オンライン: {time}",
   "server.connection.computerOffline":
     "{name} はオフラインです。そのコンピューターの電源が入っていて OpenBot が開いていること、また「サーバーの設定」>「メンバー」で「このサーバーを公開」がオンになっていることを確認してください。",
   "server.connection.conversationFailed": "会話を読み込めませんでした。もう一度お試しください。",
@@ -464,7 +472,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "上限なし",
   "server.settings.turnLimitsLoadFailed": "このサーバーのスレッド上限を読み込めませんでした。",
   "server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
-  "server.settings.agentTaskLimitDescription": "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+  "server.settings.agentTaskLimitDescription":
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "server.settings.agentLimit": "このサーバーのエージェント",
   "server.settings.agentLimitDescription": {
@@ -836,6 +845,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "サーバーの一時ファイル用の空き容量",
   "server.update.reason.initialization": "OpenBot の起動",
   "server.update.reason.openQuestion": "エージェントの質問への回答",
+  "server.update.reason.computerInUse": "あなたの離席",
+  "server.update.reason.unsavedWork": "未保存のテキストまたはファイル",
+  "server.update.reason.openWindow": "開いている OpenBot ウインドウ",
+  "server.update.reason.openTerminal": "開いているターミナル",
+  "server.update.reason.voiceCall": "音声通話または録音",
+  "server.update.reason.battery": "電源アダプタの接続",
+  "server.update.reason.routineDue": "まもなく始まるルーティン",
+  "server.update.reason.releaseCheck": "リリースの確認",
+  "server.update.reason.clientUse": "このサーバーを使用中の人",
   "server.update.reason.other": "その他の作業",
   "server.restartNotice.waitingTitle": "{name} はアップデートをインストールするため再起動します",
   "server.restartNotice.waitingVersionTitle": "{name} は OpenBot {version} をインストールするため再起動します",
@@ -927,7 +945,7 @@ export const messages = {
   "server.computer.approve.computerUse": "このコンピューターのマウス、キーボード、画面を使う: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "拒否",
   "server.computer.approve.allow": "許可",
-  "server.computer.approve.always": "このエージェントを常に許可",
+  "server.computer.approve.always": "共有をオフにするまでこのエージェントを許可",
   "server.settings.computerName": "コンピュータ名",
   "server.settings.computerNameDescription":
     "エージェントはこのコンピュータをこの名前で呼びます。共有しているすべてのサーバーで同じ名前が表示されます。空にするとシステム名を使います。",

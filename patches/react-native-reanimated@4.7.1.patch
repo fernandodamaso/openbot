@@ -22,6 +22,22 @@ index 0faac4e2f824dd4f1f2cf1cfa9c9e11bb8d1f488..2885f2f1713b80a5cf2ccdf48a5983c0
    }
    return updatesBatch;
  }
+diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+index 1c45066664dd432d4b4409b9221f433b2a2c4095..329b00dcf2cdd17842978e241c49e9abaf345f16 100644
+--- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
++++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+@@ -92,6 +92,11 @@ std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBat
+       return false;
+     }
+ #ifdef ANDROID
++    // A null value unsets the prop. The Android synchronous path can't express that (it reads every
++    // value as a number or string), so it goes through the shadow tree commit, which resets the prop.
++    if (value.isNull()) {
++      return false;
++    }
+     // The Android synchronous path serializes color props into an int buffer via `value.asInt()`,
+     // so non-numeric color values (e.g. PlatformColor) must fall back to the shadow tree commit path.
+     const bool isColorProp = keyStr.find("Color") != std::string::npos;
 diff --git a/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp b/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp
 index c1f2a8fd902926ae2490879bf565277d79ed1d9e..2506a47a14dc1592b43e95ce369ae43805d2f1de 100644
 --- a/Common/cpp/reanimated/RuntimeDecorators/RNRuntimeDecorator.cpp

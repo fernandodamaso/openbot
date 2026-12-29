@@ -217,7 +217,6 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
       <NotificationKindSections
         kinds={defaults.kinds}
         disabled={!editable}
-        needsFooter={t("mobile.settings.notificationRules.needsFooter")}
         updatesFooter={t("mobile.settings.notificationRules.updatesFooter")}
         onToggle={(kind, on) => changeDefaults({ kinds: toggledKinds(defaults.kinds, kind, on) })}
       />
@@ -237,10 +236,7 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
           </SettingsRow>
         </SettingsSection>
       ) : null}
-      <SettingsSection
-        title={t("mobile.settings.notificationRules.exceptionsTitle")}
-        footer={t("mobile.settings.notificationRules.exceptionsFooter")}
-      >
+      <SettingsSection title={t("mobile.settings.notificationRules.exceptionsTitle")}>
         {entries.map((entry) => {
           const offline = entry.server.state !== "online";
           const own = exceptionSummary(entry.exception, now, text);
@@ -290,11 +286,8 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
           onAdd={addException}
         />
       </SettingsSection>
-      <SettingsSection
-        title={t("mobile.settings.notificationRules.devicesTitle")}
-        footer={t("mobile.settings.notificationRules.awayFooter")}
-      >
-        <SettingsRow description={t("mobile.settings.notificationRules.awayOnlyHint")}>
+      <SettingsSection title={t("mobile.settings.notificationRules.devicesTitle")}>
+        <SettingsRow>
           <SettingsSwitch
             value={defaults.phoneOnlyWhenAway}
             disabled={!editable}

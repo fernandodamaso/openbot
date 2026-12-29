@@ -60,30 +60,21 @@ export type AgentCustomWidgets = Pick<
   "snapshot" | "find" | "create" | "update" | "remove" | "removeAgent" | "readPicture" | "refreshNow"
 >;
 
-export const CUSTOM_WIDGET_TOOL_DESCRIPTION = `Make and update the user's Home Screen widgets of the OpenBot phone app (iOS and Android). Use it for every widget request; never build a page or file for one. For a custom look, give design: a background (color, gradient, or a picture you made with tone and dim) and one part tree for each of small, medium, large and extraLarge, with values for the data. The phone draws it natively inside the system margins. OpenBot checks each design for legible contrast, missing values and pictures, and size fit, and refuses it with the path of each problem. Always call preview and look at the images before create or a design update. pictures maps a picture key to a PNG, JPEG or WebP file up to 1 MB. values sets the values of a saved design; refresh updates them. Simple layouts without design: number, progress, list, text. list gives the widgets of the people who asked. create works only in your own chat. For the user's place, use openbot.request_location. After create, tell the user to add the OpenBot "Custom widget" from the Home Screen widget gallery and choose this widget (iPhone: touch and hold it, then Edit Widget), or to see it at Settings > Widgets.`;
+export const CUSTOM_WIDGET_TOOL_DESCRIPTION =
+  'Create/update phone Home Screen widgets (iOS/Android; never build a page/file). Custom: design={background, families:{small,medium,large,extraLarge}, values} + pictures={key:path<=1MB}; preview first. values updates design data; refresh runs updates. Simple layouts: number, progress, list, text. create: own chat only. After create, tell the user to add OpenBot "Custom widget" from the widget gallery and pick it (or Settings > Widgets).';
 
-const WIDGET_EXAMPLE = [
-  'P={"type":"hstack","spacing":6,"children":[{"type":"icon","name":{"value":"icon"},"size":20,"color":"#FFFFFF"},{"type":"text","text":"{city}","style":"footnote","weight":"semibold","color":"#FFFFFF"}]}',
-  'T={"type":"text","text":"{temp}","style":"largeTitle","weight":"bold","color":"#FFFFFF"}',
-  'S={"type":"text","text":"{summary}","style":"caption","color":"#FFFFFFCC","lines":1}',
-  'C(kind,height)={"type":"chart","kind":kind,"points":{"value":"hourly"},"labels":{"value":"hours"},"color":"#FFFFFF","height":height}',
-  'design={"background":{"picture":"sky","tone":"dark","dim":0.25},"families":{"small":{"type":"vstack","children":[P,{"type":"spacer"},T,S]},"medium":{"type":"hstack","spacing":16,"children":[{"type":"vstack","fill":true,"children":[P,{"type":"spacer"},T,S]},C("bar",64)]},"large":{"type":"vstack","children":[P,T,S,{"type":"spacer"},C("line",80)]},"extraLarge":{"type":"vstack","spacing":16,"children":[P,T,S,C("line",96),{"type":"spacer"},C("bar",140)]}},"values":{"city":"Warsaw","icon":"cloud-sun","temp":"21°","summary":"Partly cloudy","hourly":[16,18,21,23,22,19],"hours":["9","12","15","18","21","0"]}}',
-  'pictures={"sky":"<the file from generate_image>"}',
-].join("\n");
+const WIDGET_EXAMPLE =
+  'design={"background":{"picture":"sky","tone":"dark","dim":0.25},"families":{"small":{"type":"vstack","children":[{"type":"icon","name":{"value":"icon"},"size":20,"color":"#FFFFFF"},{"type":"spacer"},{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"}]},"medium":{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"},"large":{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"},"extraLarge":{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"}},"values":{"icon":"cloud-sun","temp":"21°"}}, pictures={"sky":"<path>"} (expand medium/large/extraLarge with richer part trees)';
 
 const inside = (family: WidgetDesignFamily) =>
   `${family} ${WIDGET_FAMILY_SIZES[family].width - 2 * WIDGET_CONTENT_MARGIN}x${WIDGET_FAMILY_SIZES[family].height - 2 * WIDGET_CONTENT_MARGIN}`;
 
 export const CUSTOM_WIDGET_GUIDANCE = [
-  "List first and update a match instead of making a second widget. Write short labels in the user's language. Show no secrets or private data that the user did not ask for: the Home Screen shows it.",
-  `Follow the Apple and Android widget guidelines: one clear focus, read at a glance, real data, legible text, no decoration that hides the data. OpenBot adds the ${WIDGET_CONTENT_MARGIN} pt margins and ${WIDGET_CORNER_RADIUS} pt corners: add no outer padding, and keep inner radii at 16 or less. Space inside the margins, in pt: ${WIDGET_DESIGN_FAMILIES.map(inside).join(", ")}. Design all four sizes. extraLarge is tall (a full iPhone Home Screen page): use its height for more data, such as more rows or a second chart.`,
-  "Parts: vstack, hstack, zstack (children, spacing, align, padding, background, radius, fill), text (text with {key} slots, style, weight, design, color, lines, align), date (date, display time, date, relative or timer), icon, picture, shape, chart (bar, line or area; points, labels), progress (bar or ring, label), spacer. Spacing is 8 when not given; vstack aligns at the start, hstack at the center; the root fills the space. Text styles go from caption2 (11 pt) to largeTitle (34 pt).",
-  "A polished background is a gradient of 2 or 3 near colors, or a picture: ask generate_image for a scenic picture with no text, about 1000 px; give its tone (dark or light) and dim (0 to 0.7).",
-  "OpenBot checks contrast in light and dark mode: text below title3 needs 4.5:1, larger text, icons, charts and progress 3:1. Chart and progress labels use their part color. A picture counts as #595959 (tone dark) or #C8C8C8 (tone light), darkened by dim. primary, secondary and tertiary change with the mode: on a fixed color, a gradient or a picture use hex or {light, dark} colors. Put no text over a picture part.",
-  'Put changing data in values: {key} in text, {"value": key} for a date, an icon name, chart points and labels, and a progress value.',
-  'refresh keeps values current with no model: {command, everyMinutes}, last output line {"values": {...}}, test with action refresh; or {health} for Apple Health. Icon action refresh refreshes.',
-  "Call preview, look at both images, fix each problem, then create with the same design and pictures. Without a custom look, the layouts number, progress, list and text also work.",
-  `Weather example (P, T, S and C are reused parts):\n${WIDGET_EXAMPLE}`,
+  `List first, update matches. Short user-language labels; no unasked private data. System adds ${WIDGET_CONTENT_MARGIN}pt margins & ${WIDGET_CORNER_RADIUS}pt corners (no outer padding, inner radius <=16). Inner pt: ${WIDGET_DESIGN_FAMILIES.map(inside).join(", ")}. Design all 4 sizes (extraLarge: add rows/2nd chart).`,
+  "Parts: vstack/hstack/zstack (children,spacing=8,align,padding,background,radius,fill), text ({key},style caption2..largeTitle,weight,design,color,lines,align), date (time|date|relative|timer), icon, picture, shape, chart (bar|line|area,points,labels), progress (bar|ring,label), spacer.",
+  "Bg: gradient or no-text generate_image (~1000px) with tone(dark|light)+dim(0-0.7). Contrast: <title3 4.5:1, else 3:1; picture=#595959(dark)/#C8C8C8(light) dimmed; use hex/{light,dark} on non-system bg; no text over picture parts.",
+  'values: {key} in text, {"value":key} in date/icon/chart/progress. refresh: {command,everyMinutes} (last line {"values":{...}}; test via refresh) or {health}. Preview first.',
+  WIDGET_EXAMPLE,
 ].join("\n");
 
 const widgetIdArgument = z.string().min(1).max(INPUT_LIMITS.identifier);
@@ -94,25 +85,25 @@ export const customWidgetToolSchema = z.strictObject({
   name: z.string().min(1).max(CUSTOM_WIDGET_LIMITS.name).optional(),
   accent: z.enum(CUSTOM_WIDGET_ACCENTS).optional(),
   layout: z.enum(CUSTOM_WIDGET_LAYOUTS).optional(),
-  design: z.record(z.string(), z.unknown()).describe("{ background, families, values }. See the guidance.").optional(),
+  design: z.record(z.string(), z.unknown()).describe("{background, families, values}.").optional(),
   pictures: z
     .record(z.string(), z.string().min(1).max(INPUT_LIMITS.path))
-    .describe("Picture key to a file path in your workspace.")
+    .describe("Key to workspace image path.")
     .optional(),
-  values: z.record(z.string(), z.unknown()).describe("The values to change.").optional(),
+  values: z.record(z.string(), z.unknown()).optional(),
   refresh: z.record(z.string(), z.unknown()).nullable().optional(),
   value: z
     .union([z.string().min(1).max(CUSTOM_WIDGET_LIMITS.value), z.number()])
-    .describe("number: text such as 1,240 or 72%. progress: the amount.")
+    .describe("number: text; progress: amount.")
     .optional(),
-  max: z.number().positive().describe("progress: the goal.").optional(),
+  max: z.number().positive().describe("progress goal.").optional(),
   caption: z.string().min(1).max(CUSTOM_WIDGET_LIMITS.caption).optional(),
   trend: z
     .strictObject({
       points: z.array(z.number().min(0)).min(CUSTOM_WIDGET_LIMITS.minTrendPoints).max(CUSTOM_WIDGET_LIMITS.trendPoints),
       labels: z.array(z.string().min(1).max(CUSTOM_WIDGET_LIMITS.trendLabel)).optional(),
     })
-    .describe("number: last values, oldest first; labels such as Mon.")
+    .describe("number: oldest first.")
     .optional(),
   items: z
     .array(

@@ -47,12 +47,14 @@ import {
   usePersonalFollowUps,
 } from "@/features/servers/model/use-follow-ups";
 import {
+  SETTINGS_GAP,
   SettingsContent,
   SettingsNote,
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
+import { Disclosure } from "@/shared/components/disclosure";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
@@ -432,67 +434,65 @@ function PrimaryForm({ data, snapshot, agents, serverName, serverId, assistance,
           <Typography.Paragraph>{t(expanded ? "followUps.hide" : "followUps.details")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {expanded ? (
-        <>
-          <LimitField value={draft.limit} disabled={disabled} set={(limit) => setDraft({ ...draft, limit })} />
-          <SettingsNote>{t("followUps.estimate")}</SettingsNote>
-          <SettingsSection>
+      <Disclosure open={expanded} gap={SETTINGS_GAP} className="gap-7">
+        <LimitField value={draft.limit} disabled={disabled} set={(limit) => setDraft({ ...draft, limit })} />
+        <SettingsNote>{t("followUps.estimate")}</SettingsNote>
+        <SettingsSection>
+          <SettingsRow
+            trailing={
+              <SettingsPicker
+                value={settings.reservePercent}
+                label={t("followUps.reserve")}
+                enabled={!disabled}
+                dark={dark}
+                options={Array.from({ length: 101 }, (_, value) => ({ value, label: format.percent(value / 100) }))}
+                onChange={(reservePercent: number) => update({ reservePercent })}
+              />
+            }
+          >
+            <Typography.Paragraph>{t("followUps.reserve")}</Typography.Paragraph>
+          </SettingsRow>
+          {data.account ? (
             <SettingsRow
-              trailing={
-                <SettingsPicker
-                  value={settings.reservePercent}
-                  label={t("followUps.reserve")}
-                  enabled={!disabled}
-                  dark={dark}
-                  options={Array.from({ length: 101 }, (_, value) => ({ value, label: format.percent(value / 100) }))}
-                  onChange={(reservePercent: number) => update({ reservePercent })}
-                />
+              disabled={disabled || dirty}
+              onPress={() =>
+                router.push({ pathname: "/settings/proactivity-primary", params: { serverId, account: "1" } })
               }
             >
-              <Typography.Paragraph>{t("followUps.reserve")}</Typography.Paragraph>
+              <Typography.Paragraph>{t("followUps.accountLimit")}</Typography.Paragraph>
             </SettingsRow>
-            {data.account ? (
-              <SettingsRow
-                disabled={disabled || dirty}
-                onPress={() =>
-                  router.push({ pathname: "/settings/proactivity-primary", params: { serverId, account: "1" } })
-                }
-              >
-                <Typography.Paragraph>{t("followUps.accountLimit")}</Typography.Paragraph>
-              </SettingsRow>
-            ) : null}
-          </SettingsSection>
-          <SettingsNote>{assistanceReport(data, zone, t, format).join("\n")}</SettingsNote>
-          {data.stopped.length + data.quiet.length + data.ratings.length > 0 ? (
-            <SettingsSection>
-              {data.ratings
-                .filter((entry) => entry.accepted)
-                .map(({ kind }) => (
-                  <SettingsRow key={`rating-${kind}`} value={t("followUps.useful")}>
-                    <Typography.Paragraph>{t(offerLabel[kind])}</Typography.Paragraph>
-                  </SettingsRow>
-                ))}
-              {data.stopped.map((kind) => (
-                <SettingsRow key={kind} value={t("followUps.off")}>
-                  <Typography.Paragraph>{t(offerLabel[kind])}</Typography.Paragraph>
-                </SettingsRow>
-              ))}
-              {data.quiet.map(({ kind, until }) => (
-                <SettingsRow key={kind} value={t("followUps.fewerAlerts", { time: date(until) })}>
-                  <Typography.Paragraph>{t(offerLabel[kind])}</Typography.Paragraph>
-                </SettingsRow>
-              ))}
-              <SettingsRow
-                disabled={disabled || dirty}
-                disclosure={false}
-                onPress={() => void assistance({ kind: "reset", revision: data.revision })}
-              >
-                <Typography.Paragraph>{t("followUps.restore")}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsSection>
           ) : null}
-        </>
-      ) : null}
+        </SettingsSection>
+        <SettingsNote>{assistanceReport(data, zone, t, format).join("\n")}</SettingsNote>
+        {data.stopped.length + data.quiet.length + data.ratings.length > 0 ? (
+          <SettingsSection>
+            {data.ratings
+              .filter((entry) => entry.accepted)
+              .map(({ kind }) => (
+                <SettingsRow key={`rating-${kind}`} value={t("followUps.useful")}>
+                  <Typography.Paragraph>{t(offerLabel[kind])}</Typography.Paragraph>
+                </SettingsRow>
+              ))}
+            {data.stopped.map((kind) => (
+              <SettingsRow key={kind} value={t("followUps.off")}>
+                <Typography.Paragraph>{t(offerLabel[kind])}</Typography.Paragraph>
+              </SettingsRow>
+            ))}
+            {data.quiet.map(({ kind, until }) => (
+              <SettingsRow key={kind} value={t("followUps.fewerAlerts", { time: date(until) })}>
+                <Typography.Paragraph>{t(offerLabel[kind])}</Typography.Paragraph>
+              </SettingsRow>
+            ))}
+            <SettingsRow
+              disabled={disabled || dirty}
+              disclosure={false}
+              onPress={() => void assistance({ kind: "reset", revision: data.revision })}
+            >
+              <Typography.Paragraph>{t("followUps.restore")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
+      </Disclosure>
       <SaveError failure={failure} />
     </SettingsContent>
   );

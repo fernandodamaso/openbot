@@ -44,6 +44,7 @@ export interface DesktopRulesTarget {
   channelId?: string | null;
   hiddenAgentIds?: ReadonlySet<string> | null;
   sideThread?: boolean;
+  channelWork?: boolean;
 }
 
 export function desktopRulesAgentEventLevel(
@@ -51,13 +52,13 @@ export function desktopRulesAgentEventLevel(
   server: Pick<ServerSummary, "notificationsMuted"> | undefined,
   enabled: boolean,
   rules: NotificationRules,
-  { now, channelId = null, hiddenAgentIds = null, sideThread = false }: DesktopRulesTarget,
+  { now, channelId = null, hiddenAgentIds = null, sideThread = false, channelWork = false }: DesktopRulesTarget,
 ): "all" | null {
   if (!enabled || !server || server.notificationsMuted) return null;
   if (event.type === "usage-limit-reached")
     return notificationRulesAllowMutableKind(rules, null, "computer", now) ? "all" : null;
   if (!agentEventCanNotify(event) && event.type !== "subagent-failed") return null;
-  const kind = notificationKindForAgentEvent(event, { sideThread });
+  const kind = channelWork ? "channel" : notificationKindForAgentEvent(event, { sideThread });
   if (!kind) return null;
   const agentId = agentEventAgentId(event);
   const hidden = agentId !== null && hiddenAgentIds?.has(agentId) === true;

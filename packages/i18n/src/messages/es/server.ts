@@ -30,6 +30,17 @@ export const messages = {
   "server.connection.loadingHint": "Puedes seleccionar otro servidor mientras este se carga.",
   "server.connection.cachedHint":
     "El contenido cargado y los borradores se conservan. Las acciones del servidor se reanudarán tras la reconexión.",
+  "server.connection.waitingMessages": {
+    one: "Se enviará {count} mensaje cuando {name} vuelva.",
+    other: "Se enviarán {count} mensajes cuando {name} vuelva.",
+  },
+  "server.connection.editWaiting": "Mover a borradores",
+  "server.connection.offlineReason":
+    "Es probable que el ordenador esté en reposo o apagado, o que OpenBot esté cerrado en él. OpenBot se conecta de nuevo automáticamente cuando vuelva.",
+  "server.connection.offlineOwnerStep":
+    "Si es un Mac o un ordenador con Windows, activa «{setting}» en sus ajustes de OpenBot. Comprueba también que «{publish}» esté activado.",
+  "server.connection.offlineMemberStep": "Si sigue sin conexión, pide a su propietario que lo encienda.",
+  "server.connection.lastOnline": "Última conexión: {time}",
   "server.connection.computerOffline":
     "{name} está sin conexión. Comprueba que su equipo esté encendido, que OpenBot esté abierto y que Publicar este servidor esté activado en Ajustes del servidor > Miembros.",
   "server.connection.conversationFailed": "No se pudo cargar la conversación. Inténtalo de nuevo.",
@@ -476,7 +487,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "No se pudieron cargar los límites de hilos de este servidor.",
   "server.settings.agentTaskLimit": "Hilos en paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
+    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio. Con más de 8, un agente también puede iniciar más hilos por su cuenta.",
   "server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
   "server.settings.agentLimit": "Agentes en este servidor",
   "server.settings.agentLimitDescription": {
@@ -861,6 +872,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "espacio libre para archivos temporales en el servidor",
   "server.update.reason.initialization": "el inicio de OpenBot",
   "server.update.reason.openQuestion": "una respuesta a la pregunta de un agente",
+  "server.update.reason.computerInUse": "que dejes el ordenador",
+  "server.update.reason.unsavedWork": "texto o archivos sin guardar",
+  "server.update.reason.openWindow": "una ventana de OpenBot abierta",
+  "server.update.reason.openTerminal": "un terminal abierto",
+  "server.update.reason.voiceCall": "una llamada de voz o una grabación",
+  "server.update.reason.battery": "el cargador",
+  "server.update.reason.routineDue": "una rutina que empieza pronto",
+  "server.update.reason.releaseCheck": "una comprobación de la versión",
+  "server.update.reason.clientUse": "una persona que usa este servidor",
   "server.update.reason.other": "otro trabajo",
   "server.restartNotice.waitingTitle": "{name} se reinicia para instalar una actualización",
   "server.restartNotice.waitingVersionTitle": "{name} se reinicia para instalar OpenBot {version}",
@@ -954,7 +974,7 @@ export const messages = {
     "Usar el ratón, el teclado y la pantalla de este ordenador: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Rechazar",
   "server.computer.approve.allow": "Permitir",
-  "server.computer.approve.always": "Permitir siempre a este agente",
+  "server.computer.approve.always": "Permitir a este agente hasta que dejes de compartir",
   "server.settings.computerName": "Nombre del ordenador",
   "server.settings.computerNameDescription":
     "Los agentes usan este nombre para este ordenador. Todos los servidores con los que lo compartes ven el mismo nombre. Déjalo vacío para usar el nombre del sistema.",

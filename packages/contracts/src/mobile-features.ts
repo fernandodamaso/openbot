@@ -1,7 +1,13 @@
 import { compareReleaseVersions, type ReleaseVersion } from "./release-version";
 import { isBoolean, isDynamicRecord, isString } from "./runtime-values";
 
-export const MOBILE_FEATURES = ["cloudServers", "browser", "billing", "webViewTeamTransport"] as const;
+export const MOBILE_FEATURES = [
+  "cloudServers",
+  "browser",
+  "billing",
+  "webViewTeamTransport",
+  "computerLinkEmail",
+] as const;
 
 export type MobileFeature = (typeof MOBILE_FEATURES)[number];
 export type MobileFeaturePlatform = "ios" | "android";
@@ -16,7 +22,7 @@ export type MobileLatestVersions = Record<MobileFeaturePlatform, string>;
 export const MOBILE_FEATURES_PATH = "/v1/mobile/features";
 
 export function mobileFeaturesOff(): MobileFeatureFlags {
-  return { cloudServers: false, browser: false, billing: false, webViewTeamTransport: false };
+  return { cloudServers: false, browser: false, billing: false, webViewTeamTransport: false, computerLinkEmail: false };
 }
 
 function versionParts(value: string): ReleaseVersion | null {

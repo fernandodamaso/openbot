@@ -10,6 +10,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "インターネットに接続されていません",
   "composer.providerWait.offline": "このコンピューターがオンラインに戻るまで、{provider} は返信できません。",
   "composer.providerWait.silent": "{provider} からの更新が {duration} ありません。",
+  "composer.providerWait.noAnswerTitle": "まだ応答がありません",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} から数分間何も届いていません。再試行すると、このターンを停止してメッセージをもう一度送信します。",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} から数分間何も届いていません。エージェントがすでに一部の作業を行った可能性があるため、再試行できません。待つか、停止してください。",
+  "composer.providerWait.stop": "停止",
   "composer.notice.dismiss": "エラーを閉じる",
   "composer.signIn.title": "サインインが必要です",
   "composer.signIn.body": "メッセージを送信するには {provider} にサインインしてください。",
@@ -80,6 +86,8 @@ export const messages = {
   "composer.voice.starting": "音声録音を開始しています",
   "composer.voice.requesting": "マイクへのアクセスを要求しています",
   "composer.voice.transcribing": "音声プロンプトを文字起こししています",
+  "composer.voice.transcribingPlaceholder": "録音を文字起こししています…",
+  "composer.voice.textAfterStop": "録音を停止すると、ここにテキストが表示されます。",
   "composer.voice.start": "音声でプロンプトを作成",
   "composer.voice.blocked":
     "マイクへのアクセスがブロックされています。システム設定で OpenBot にマイクの使用を許可してください。",
@@ -98,6 +106,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} をもう一度添付",
   "composer.placeholder.hostSetup": "開始するには、ホストでプロバイダーの設定を完了してください",
   "composer.placeholder.connectHost": "開始するには、ホストに接続してください",
+  "composer.placeholder.sendLater": "メッセージを入力してください。{server} が復帰したら送信します",
   "composer.placeholder.hostSleeping": "このサーバーはスリープ中です。キーを押すかクリックして起動してください",
   "composer.placeholder.hostWaking": "サーバーを起動しています…",
   "composer.placeholder.cliSetup": "開始するには、エージェント CLI の設定を完了してください",

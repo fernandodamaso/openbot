@@ -25,7 +25,13 @@ data class TileContent(
 ) {
   val mood: BuddyMood get() = BuddyMood.of(data)
   val badge: BuddyBadge? get() = BuddyBadge.of(data)
-  val label: String? get() = data.text.takeIf { data.isReady && it.isNotEmpty() }
+  val label: String?
+    get() =
+      when {
+        data.isReady -> data.text.takeIf { it.isNotEmpty() }
+        data.isLocked -> null
+        else -> WatchText.BuiltIn.optional(TextKey.SIGN_IN)
+      }
   val asksQuestion: Boolean get() = agent?.wait?.isQuestion == true
 
   companion object {

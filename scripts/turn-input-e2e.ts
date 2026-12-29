@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, CONVERSATION_SNAPSHOT_MESSAGE_LIMIT } from "@openbot/contracts/ipc";
+import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import { serializeSelectionInstruction } from "@openbot/contracts/selection-instruction";
+import { withoutTurnContext } from "../src/backend/agent/developer-instructions";
 import { getString, isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
+const CALL_MARK = "CALL-TOOL";
+const LOCAL_TIME_BLOCK = "<openbot_local_time>\n";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/turn-input-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-turn-input-"));
 const userData = join(root, "user-data");
@@ -32,13 +38,16 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const FAKE_CODEX = fakeCodexProgram({
   models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
   logPath,
+  callMark: CALL_MARK,
   setup: `const control = () => JSON.parse(require("node:fs").readFileSync(${JSON.stringify(controlPath)}, "utf8"));`,
   onMessage: "log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });",
   cases: `
     case "turn/start": {
       const turnId = startTurn(message);
+      const call = markedCall(inputText(message));
+      if (call) return callTool(params.threadId, turnId, call.__tool, { note: call.note });
       write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: 1000 }, last: { totalTokens: 1000 }, modelContextWindow: 100000 } } });
-      return setTimeout(() => finish(params.threadId, turnId), control().turnMs);
+      return setTimeout(() => finish(params.threadId, turnId, control().answer), control().turnMs);
     }
     case "turn/steer": return reply(message, { turnId: params.expectedTurnId });`,
 });
@@ -46,6 +55,7 @@ const FAKE_CODEX = fakeCodexProgram({
 interface TurnStart {
   threadId: string;
   text: string;
+  localTime: string | null;
 }
 
 interface TurnReport {
@@ -58,6 +68,8 @@ interface TurnReport {
 const report: {
   queuedMessages?: { turnStarts: number; mergedTurnCharacters: number; sharedTurnId: boolean; passed: boolean };
   messaging?: { turns: TurnReport[]; passed: boolean };
+  selectionReply?: { prompts: Record<string, string>; passed: boolean };
+  localTime?: { blocks: Record<string, string | null>; routineRun: string; passed: boolean };
   oldReply?: { savedMessages: number; quotes: Record<string, string>; passed: boolean };
   passed: boolean;
   error?: string;
@@ -68,8 +80,11 @@ function turnInputs(method: "turn/start" | "turn/steer"): TurnStart[] {
     if (!isRecord(entry) || getString(entry, "method") !== method || !isRecord(entry.params)) return [];
     const threadId = getString(entry.params, "threadId");
     const input = Array.isArray(entry.params.input) ? entry.params.input : [];
-    const text = input.flatMap((item) => (isRecord(item) && getString(item, "text")) || []).join("\n");
-    return threadId ? [{ threadId, text }] : [];
+    assert.ok(!("openBotLocalTime" in entry.params), "Codex got an OpenBot-only field");
+    const texts = input.flatMap((item) => (isRecord(item) && getString(item, "text")) || []);
+    const localTime = texts.find((text) => text.startsWith(LOCAL_TIME_BLOCK)) ?? null;
+    const text = texts.filter((text) => text !== localTime).join("\n");
+    return threadId ? [{ threadId, text, localTime }] : [];
   });
 }
 
@@ -80,11 +95,18 @@ function quoteBefore(reply: string, method: "turn/start" | "turn/steer"): string
   return text?.split("--- referenced message ---\n")[1]?.split("\n--- user reply ---")[0] ?? null;
 }
 
+function replyPrompt(reply: string): string {
+  const text = turnStarts().find((input) => input.text.includes(reply))?.text ?? "";
+  return text.slice(text.indexOf("--- referenced message ---"));
+}
+
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+let serverTimezone = "Europe/Madrid";
 const agents = new AgentService({
+  timezone: () => serverTimezone,
   store,
   mailbox,
   browser: idleAgentBrowser,
@@ -136,6 +158,10 @@ try {
     passed: false,
   };
   assert.equal(chatStarts.length, 2, "the queued messages did not start one turn");
+  assert.ok(
+    chatStarts.every((start) => start.localTime),
+    "a chat turn has no local time block",
+  );
   assert.ok(merged.startsWith("This turn starts with 3 messages."), merged);
   const order = ["Second message.", "Third message.", "Fourth message."].map((text) => merged.indexOf(text));
   assert.ok(order.every((index, position) => index >= 0 && (position === 0 || index > (order[position - 1] ?? -1))));
@@ -216,6 +242,47 @@ try {
   };
   const chatThreadId = store.get(agent.id)?.threadId ?? null;
   const savedMessages = () => database.readConversation(agent.id, chatThreadId).messages;
+
+  const answer = [
+    "## Release plan",
+    "",
+    "1. Build the **desktop** app.",
+    "2. Upload the `mobile` bundle.",
+    "",
+    "- Tell the team.",
+    "",
+    "The rollout starts on Monday.",
+  ].join("\n");
+  await writeFile(controlPath, JSON.stringify({ turnMs: 5, answer }));
+  await sendAndFinish("Write the release plan.", {});
+  await writeFile(controlPath, JSON.stringify({ turnMs: 5 }));
+  const answerId = savedMessages().findLast((message) => message.text === answer)?.id;
+  assert.ok(answerId, "the agent's answer is not saved");
+  const domSelection = [
+    "Release plan",
+    "Build the desktop app.",
+    "Upload the mobile bundle.",
+    "Tell the team.",
+    "The rollout starts on Monday.",
+  ].join("\n");
+  const partial = "Upload the mobile bundle.";
+  const selections = {
+    phone: ["Shorten it for the phone.", markdownPlainText(answer)],
+    desktop: ["Shorten it for the desktop.", domSelection],
+    partial: ["Explain this step.", partial],
+  } as const;
+  const prompts: Record<string, string> = {};
+  for (const [name, [instruction, quote]] of Object.entries(selections)) {
+    await sendAndFinish(serializeSelectionInstruction(instruction, quote), { replyToMessageId: answerId });
+    prompts[name] = replyPrompt(instruction);
+  }
+  report.selectionReply = { prompts, passed: false };
+  const replyTo = (reply: string) => `--- referenced message ---\n${answer}\n--- user reply ---\n${reply}`;
+  assert.equal(prompts.phone, replyTo(selections.phone[0]), "a whole phone selection repeats the message");
+  assert.equal(prompts.desktop, replyTo(selections.desktop[0]), "a whole desktop selection repeats the message");
+  assert.equal(prompts.partial, replyTo(`${selections.partial[0]}\n\n> ${partial}`), "a partial quote is lost");
+  report.selectionReply.passed = true;
+
   const planPath = join(root, "plan.md");
   await writeFile(planPath, "# Plan\n");
   const drafts = await runCauseEffect(agents.prepareAttachments([planPath]));
@@ -256,6 +323,116 @@ try {
   assert.equal(quotes.missing, "(The referenced message is unavailable.)");
   assert.equal(quotes.otherChat, "(The referenced message is unavailable.)");
   report.oldReply.passed = true;
+
+  await writeFile(controlPath, JSON.stringify({ turnMs: 5 }));
+  const localTimeOf = async (text: string, clientTimezone?: string) => {
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, undefined, clientTimezone));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId, `no delivery for ${text}`);
+    assert.equal(await waitFor("a chat message to end", () => settled(deliveryId)), "completed");
+    return turnStarts().find((start) => start.text.includes(text))?.localTime ?? null;
+  };
+  const server = await localTimeOf("Server zone.");
+  serverTimezone = "America/Los_Angeles";
+  const moved = await localTimeOf("Moved server zone.");
+  const client = await localTimeOf("Client zone.", "Asia/Tokyo");
+  const invalid = await localTimeOf("Invalid zone.", "Not/AZone");
+  const routine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Clock",
+    instruction: "Say the date of this run.",
+    active: false,
+    timezone: "Asia/Tokyo",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+  assert.ok(run.deliveryId, "the routine run has no delivery");
+  const runDeliveryId = run.deliveryId;
+  assert.equal(await waitFor("the routine run to end", () => settled(runDeliveryId)), "completed");
+  const runStart = turnStarts().find((start) => start.text.includes("Say the date of this run."));
+  assert.ok(runStart, "the routine run did not start a turn");
+  const startWith = (label: string, text: string) =>
+    waitFor(label, () => turnStarts().find((start) => start.text.includes(text)));
+
+  await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowAutomation: true }));
+  const waitCall = JSON.stringify({ __tool: "await_event", note: "The deploy runs" });
+  await localTimeOf(`Deploy the site. ${CALL_MARK} <<ARGS${waitCall}ARGS>>`, "Asia/Tokyo");
+  const deploy = agents.createRoutine({
+    agentId: agent.id,
+    name: "Deploy finished",
+    instruction: "Check the result of the deploy.",
+    active: false,
+    timezone: "Asia/Tokyo",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn: "thread",
+  });
+  await runCauseEffect(agents.runRoutineFromAutomation({ agentId: agent.id, routineId: deploy.id, payload: "exit 0" }));
+  const wake = await startWith("the wait wake to start", "continues a wait that you opened");
+
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const draft = {
+    name: "team",
+    title: "",
+    instructions: "",
+    members: [{ agentId: agent.id }],
+    leadAgentId: agent.id,
+  };
+  await runCauseEffect(agents.channels.command({ type: "save", operationId: randomUUID(), channelId, draft }, person));
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Channel question.",
+        recipientAgentId: agent.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      person,
+    ),
+  );
+  const channel = await startWith("the channel turn to start", "Channel question.");
+  const channelRoutine = agents.createChannelRoutine({
+    channelId,
+    name: "Channel clock",
+    instruction: "Say the date in the channel.",
+    active: false,
+    timezone: "Asia/Tokyo",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: channelRoutine.id }));
+  const channelRun = await startWith("the channel routine run to start", "Say the date in the channel.");
+  report.localTime = {
+    blocks: {
+      server,
+      moved,
+      client,
+      invalid,
+      routine: runStart.localTime,
+      wake: wake.localTime,
+      channel: channel.localTime,
+      channelRoutine: channelRun.localTime,
+    },
+    routineRun: runStart.text.split("\n").find((line) => line.startsWith("Local time of this run: ")) ?? "",
+    passed: false,
+  };
+  assert.match(
+    server ?? "",
+    /Local time now: \w+day, \d{4}-\d{2}-\d{2} \d{2}:\d{2} in Europe\/Madrid \(GMT[+-]\d{2}:\d{2}\)\./u,
+  );
+  assert.ok(moved?.includes(" in America/Los_Angeles ("), "a turn did not read the changed server zone");
+  assert.ok(client?.includes(" in Asia/Tokyo ("), "a turn did not use the zone of the client");
+  assert.equal(invalid, null, "a zone that is not valid gave a clock");
+  assert.equal(runStart.localTime, null, "a routine run got a second clock");
+  assert.ok(wake.localTime?.includes(" in Asia/Tokyo ("), "a wait wake in the chat has no clock");
+  assert.ok(!wake.text.includes("Local time of this run: "), "a wait wake has two clocks");
+  assert.ok(channel.localTime?.includes(" in America/Los_Angeles ("), "a channel turn has no clock in the server zone");
+  assert.ok(channelRun.localTime?.includes(" in Asia/Tokyo ("), "a channel routine did not use its own zone");
+  assert.ok(report.localTime.routineRun.includes(" in Asia/Tokyo ("), "a routine run lost its own clock");
+  assert.equal(withoutTurnContext(`${server}\n\nServer zone.`), "Server zone.", "the chat history shows the block");
+  report.localTime.passed = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -14,6 +14,7 @@ export function billingIpcHandlers({ billing }: { billing: BillingDesktopService
   return {
     billing: {
       getState: handler(() => runCauseEffect(billing.getState())),
+      getPaymentDue: handler(() => runCauseEffect(billing.getPaymentDue())),
       openPortal: payloadHandler(decodeWith(parseBillingPortalRequest, "error.billing.invalidRequest"), (request) =>
         runCauseEffect(billing.openPortal(request)),
       ),

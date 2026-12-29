@@ -5,6 +5,7 @@ export const TEXT_STYLE_OPTIONS = {
   letterSpacing: ["tight", "regular", "wide"],
   chatTextSize: ["small", "regular", "large", "larger"],
   chatLineSpacing: ["compact", "regular", "relaxed"],
+  chatWidth: ["narrow", "default", "full"],
 } as const;
 
 export type TextStyleSetting = keyof typeof TEXT_STYLE_OPTIONS;
@@ -18,6 +19,7 @@ export const TEXT_STYLE_SETTINGS = [
   "letterSpacing",
   "chatTextSize",
   "chatLineSpacing",
+  "chatWidth",
 ] as const satisfies readonly TextStyleSetting[];
 
 export const DEFAULT_TEXT_STYLE: TextStyle = {
@@ -25,6 +27,7 @@ export const DEFAULT_TEXT_STYLE: TextStyle = {
   letterSpacing: "regular",
   chatTextSize: "regular",
   chatLineSpacing: "regular",
+  chatWidth: "default",
 };
 
 export function isTextStyleOption<Setting extends TextStyleSetting>(
@@ -39,6 +42,7 @@ export const TEXT_STYLE_TITLE = {
   letterSpacing: "settings.letterSpacing.title",
   chatTextSize: "settings.chatTextSize.title",
   chatLineSpacing: "settings.chatLineSpacing.title",
+  chatWidth: "settings.chatWidth.title",
 } as const satisfies Record<TextStyleSetting, AppTextKey>;
 
 export const TEXT_STYLE_DESCRIPTION = {
@@ -46,6 +50,7 @@ export const TEXT_STYLE_DESCRIPTION = {
   letterSpacing: "settings.letterSpacing.description",
   chatTextSize: "settings.chatTextSize.description",
   chatLineSpacing: "settings.chatLineSpacing.description",
+  chatWidth: "settings.chatWidth.description",
 } as const satisfies Record<TextStyleSetting, AppTextKey>;
 
 export const TEXT_STYLE_LABEL = {
@@ -69,6 +74,11 @@ export const TEXT_STYLE_LABEL = {
     compact: "settings.chatLineSpacing.compact",
     regular: "settings.chatLineSpacing.regular",
     relaxed: "settings.chatLineSpacing.relaxed",
+  },
+  chatWidth: {
+    narrow: "settings.chatWidth.narrow",
+    default: "settings.chatWidth.default",
+    full: "settings.chatWidth.full",
   },
 } as const satisfies { [Setting in TextStyleSetting]: Record<TextStyleOption<Setting>, AppTextKey> };
 

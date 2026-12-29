@@ -751,6 +751,8 @@ export const STORY_GITHUB: WorkflowGitHubCanvas = {
   }),
   openGitHub: () => undefined,
   opening: () => false,
+  connectAgain: () => undefined,
+  connectingAgain: () => false,
   openItem: () => undefined,
   runLastEvent: () => undefined,
 };

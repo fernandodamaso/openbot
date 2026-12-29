@@ -51,12 +51,16 @@ function McpAccess({ serverId }: { serverId: string }) {
   const busy = action.busy || snapshot.isFetching;
   const error = action.error ?? (snapshot.error && errorMessage(snapshot.error, t("error.mcp.managementFailed")));
   const linkStatus = (peer: MobileServer, linkState: ServerLinkState) => {
+    if (linkState === "unpublished")
+      return t("error.mcp.linkUnpublished", { name: (links.unpublishedSide(peer) ?? peer).name });
     if (linkState === "ineligible") return t("error.mcp.linkOwner");
     if (linkState === "unverified") return t("error.mcp.linkCheckFailed");
     if (linkState === "linked") return t("mobile.server.incomingMcp.linked");
     if (linkState === "partial")
       return t("mobile.server.incomingMcp.partial", { name: links.missingSide(peer)?.name ?? peer.name });
-    return t("mobile.server.incomingMcp.waiting", { name: peer.name });
+    const unchecked = links.missingSide(peer) ?? peer;
+    const saved = unchecked === peer ? links.self : peer;
+    return t("mobile.server.incomingMcp.unchecked", { saved: saved?.name ?? serverId, name: unchecked.name });
   };
   const canLinkMore = links.peers.some((peer) => links.stateOf(peer) === "off" && links.linkable(peer));
   const showsLinks = Boolean(state?.hostId) && links.peers.length > 0;

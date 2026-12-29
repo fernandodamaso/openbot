@@ -74,7 +74,7 @@ const firstChatSchema: z.ZodType<FirstChat> = z.discriminatedUnion("action", [
 
 const setupDraftSchema = z.object({ accountId: z.string(), serverId: z.string(), draft: draftSchema });
 
-function read<T>(key: string, schema: z.ZodType<T>): T | undefined {
+export function readSaved<T>(key: string, schema: z.ZodType<T>): T | undefined {
   try {
     const saved = window.localStorage.getItem(key);
     return saved ? schema.safeParse(JSON.parse(saved)).data : undefined;
@@ -83,7 +83,7 @@ function read<T>(key: string, schema: z.ZodType<T>): T | undefined {
   }
 }
 
-function write(key: string, value: unknown): void {
+export function writeSaved(key: string, value: unknown): void {
   try {
     if (value === undefined) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, JSON.stringify(value));
@@ -91,27 +91,39 @@ function write(key: string, value: unknown): void {
 }
 
 export function readFirstChat(): FirstChat | undefined {
-  return read(FIRST_CHAT_STORAGE_KEY, firstChatSchema);
+  return readSaved(FIRST_CHAT_STORAGE_KEY, firstChatSchema);
 }
 
 export function saveFirstChat(target: FirstChat | undefined): void {
   if (target?.action !== "resuming" && target?.action !== "resume") {
-    write(FIRST_CHAT_STORAGE_KEY, target);
+    writeSaved(FIRST_CHAT_STORAGE_KEY, target);
     return;
   }
   const historyProvider = isOneOf(SETUP_HISTORY_PROVIDERS, target.historyProvider) ? target.historyProvider : null;
-  write(FIRST_CHAT_STORAGE_KEY, { ...target, action: "resume", historyProvider });
+  writeSaved(FIRST_CHAT_STORAGE_KEY, { ...target, action: "resume", historyProvider });
 }
 
 export function readSetupDraft(accountId: string, serverId: string): FirstRunDraft | undefined {
-  const saved = read(SETUP_DRAFT_STORAGE_KEY, setupDraftSchema);
+  const saved = readSaved(SETUP_DRAFT_STORAGE_KEY, setupDraftSchema);
   return saved?.accountId === accountId && saved.serverId === serverId ? saved.draft : undefined;
 }
 
 export function saveSetupDraft(accountId: string, serverId: string, draft: FirstRunDraft): void {
-  write(SETUP_DRAFT_STORAGE_KEY, { accountId, serverId, draft });
+  writeSaved(SETUP_DRAFT_STORAGE_KEY, { accountId, serverId, draft });
 }
 
 export function clearSetupDraft(): void {
-  write(SETUP_DRAFT_STORAGE_KEY, undefined);
+  writeSaved(SETUP_DRAFT_STORAGE_KEY, undefined);
+}
+
+export function forgetSetup(serverId?: string): void {
+  const kept = (saved: { serverId: string } | undefined) => serverId !== undefined && saved?.serverId !== serverId;
+  if (!kept(readFirstChat())) saveFirstChat(undefined);
+  if (!kept(readSaved(SETUP_DRAFT_STORAGE_KEY, setupDraftSchema))) clearSetupDraft();
+}
+
+export function keepSetupOf(keeps: (accountId: string) => boolean): void {
+  const kept = (saved: { accountId: string } | undefined) => saved !== undefined && keeps(saved.accountId);
+  if (!kept(readFirstChat())) saveFirstChat(undefined);
+  if (!kept(readSaved(SETUP_DRAFT_STORAGE_KEY, setupDraftSchema))) clearSetupDraft();
 }

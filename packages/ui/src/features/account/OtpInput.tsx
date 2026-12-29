@@ -1,4 +1,4 @@
-import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH } from "@openbot/contracts/validation";
+import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH, pastedLetterCode } from "@openbot/contracts/validation";
 import { Check, Input } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show, untrack } from "solid-js";
@@ -12,6 +12,7 @@ interface OtpInputProps {
   value: string;
   length?: number;
   numeric?: boolean;
+  letters?: boolean;
   masked?: boolean;
   label?: string;
   status?: OtpInputStatus;
@@ -202,8 +203,8 @@ export function OtpInput(props: OtpInputProps) {
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const key = event.key.toUpperCase();
-    if (key.length === 1 && alphabet().includes(key)) {
+    const key = event.key.length === 1 ? sanitize(event.key) : "";
+    if (key.length === 1) {
       event.preventDefault();
       insert(key);
       return;
@@ -278,7 +279,7 @@ export function OtpInput(props: OtpInputProps) {
           type={props.masked ? "password" : "text"}
           inputmode={props.numeric ? "numeric" : "text"}
           autocomplete="one-time-code"
-          autocapitalize="characters"
+          autocapitalize={props.letters ? "none" : "characters"}
           autocorrect="off"
           spellcheck={false}
           readonly={Boolean(props.disabled || status() === "success")}
@@ -350,6 +351,7 @@ export function OtpInput(props: OtpInputProps) {
   );
 
   function sanitize(value: string): string {
+    if (props.letters) return pastedLetterCode(value, length());
     return value
       .toUpperCase()
       .split("")

@@ -37,8 +37,15 @@ function settledTokens(tokens: readonly Token[]): Token[] {
   return [];
 }
 
+const openMathCache = new WeakMap<Token, boolean>();
+const inlineStateCache = new WeakMap<Token, boolean>();
+
 function hasOpenMath(token: Token): boolean {
-  return token.type !== "blockMath" && token.type !== "code" && chatMathBlockStart(token.raw) !== undefined;
+  const known = openMathCache.get(token);
+  if (known !== undefined) return known;
+  const result = token.type !== "blockMath" && token.type !== "code" && chatMathBlockStart(token.raw) !== undefined;
+  openMathCache.set(token, result);
+  return result;
 }
 
 function childRuns(token: Token): Token[][] {
@@ -57,10 +64,14 @@ function leavesTagOpen(run: readonly Token[]): boolean {
 }
 
 function changesInlineState(token: Token): boolean {
-  if (!INLINE_STATE_TAG.test(token.raw)) return false;
-  if (token.type === "blockquote") return true;
-  if (token.type === "code") return token.codeBlockStyle === "indented";
-  return childRuns(token).some(leavesTagOpen);
+  const known = inlineStateCache.get(token);
+  if (known !== undefined) return known;
+  const result =
+    INLINE_STATE_TAG.test(token.raw) &&
+    (token.type === "blockquote" ||
+      (token.type === "code" ? token.codeBlockStyle === "indented" : childRuns(token).some(leavesTagOpen)));
+  inlineStateCache.set(token, result);
+  return result;
 }
 
 function sameLinks(left: TokensList["links"], right: TokensList["links"]): boolean {

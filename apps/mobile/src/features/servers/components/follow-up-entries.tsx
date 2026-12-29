@@ -25,9 +25,10 @@ import { MenuButton } from "@/features/servers/components/menu-button";
 import { TopicArt } from "@/features/servers/components/proactivity-art";
 import type { PersonalFollowUps } from "@/features/servers/model/use-follow-ups";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { InlineAction } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
-import { ChevronDown, ChevronUp } from "@/shared/ui/icons";
 
 type EntryState = Pick<PersonalFollowUps, "change" | "pending" | "preferences">;
 
@@ -123,7 +124,6 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
   ]
     .filter(Boolean)
     .join(" · ");
-  const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
     <View>
       <SettingsRow
@@ -133,11 +133,13 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
         leading={<TopicArt topic={item.topic} />}
         accessibilityLabel={[t(topicLabel[item.topic]), title, details].join(", ")}
         supportingText={details}
-        trailing={<Chevron size={18} color={muted} />}
+        trailing={<DisclosureChevron open={expanded} closed="down" size={18} color={muted} />}
       >
         <Typography.Paragraph>{title}</Typography.Paragraph>
       </SettingsRow>
-      {expanded ? <EntryDetails {...props} /> : null}
+      <Disclosure open={expanded}>
+        <EntryDetails {...props} />
+      </Disclosure>
     </View>
   );
 }

@@ -1,4 +1,5 @@
-import { isChatVisualMimeType, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import { isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { describe, expect, it } from "vitest";
 import { attachmentCorsHeaders, attachmentDocumentHeaders, chatVisualResponse } from "./chat-visual-protocol";
 

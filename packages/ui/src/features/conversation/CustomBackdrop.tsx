@@ -15,8 +15,8 @@ import { REDUCED_MOTION_QUERY } from "../../utils";
 export type CustomBackdropSource =
   | { kind: "image"; url: string }
   | { kind: "video"; url: string }
-  | { kind: "page"; src: string }
-  | { kind: "page"; html: string };
+  | { kind: "page"; src: string; agentScene?: boolean }
+  | { kind: "page"; html: string; agentScene?: boolean };
 
 function BackdropVideo(props: { url: string }) {
   let video: HTMLVideoElement | undefined;
@@ -93,7 +93,13 @@ export function CustomBackdrop(props: {
   );
   return (
     <div
-      class={["chat-backdrop chat-backdrop-custom", { "chat-backdrop-page": props.source.kind === "page" }]}
+      class={[
+        "chat-backdrop chat-backdrop-custom",
+        {
+          "chat-backdrop-page": props.source.kind === "page",
+          "chat-backdrop-agent-scene": props.source.kind === "page" && props.source.agentScene === true,
+        },
+      ]}
       aria-hidden="true"
     >
       <Switch>

@@ -126,6 +126,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Perlu perhatian Anda",
   "sidebar.waiting.label": { other: "Perlu perhatian Anda, {count} obrolan" },
+  "sidebar.openRequests.title": "Permintaan terbuka",
+  "sidebar.openRequests.label": { other: "Membutuhkan Anda, {count} permintaan terbuka" },
   "sidebar.unread.title": "Belum dibaca",
   "sidebar.unread.label": { other: "Belum dibaca, {count} obrolan" },
   "sidebar.unread.actions": "Tindakan untuk yang belum dibaca",

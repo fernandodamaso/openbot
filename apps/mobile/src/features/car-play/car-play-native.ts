@@ -1,6 +1,7 @@
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { useSyncExternalStore } from "react";
 import { AppRegistry } from "react-native";
+import { registerPhoneAudioUse } from "@/features/voice/model/phone-audio";
 import { createListeners } from "@/shared/lib/listeners";
 import { isAndroid } from "@/shared/lib/platform";
 import { resetCarPictures } from "./model/car-pictures";
@@ -48,6 +49,7 @@ let sentScreen: string | null = null;
 const waiting: CarCommand[] = [];
 const { subscribe, notify } = createListeners();
 const speeches = new Map<string, (done: boolean) => void>();
+registerPhoneAudioUse(() => speeches.size > 0);
 
 function setConnected(next: boolean) {
   if (next === connected) return;

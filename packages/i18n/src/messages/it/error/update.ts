@@ -8,10 +8,12 @@ export const messages = {
   "error.update.downloadStalled": "Il download dell’aggiornamento ha smesso di rispondere. Riprova.",
   "error.update.downloadStopped":
     "Il download dell'aggiornamento si è interrotto. Controlla la connessione a internet, poi riprova.",
+  "error.update.downloadNotChecked":
+    "OpenBot ha scaricato l’aggiornamento, ma non è riuscito a completarne il controllo. Riprova.",
   "error.update.installFailed": "Impossibile installare l’aggiornamento. Chiudi e riapri OpenBot, poi riprova.",
   "error.update.notInstalled": "L'ultimo riavvio non ha installato l'aggiornamento. Riavvia per riprovare.",
   "error.update.notInstalledAgain":
-    "L'aggiornamento non è stato installato di nuovo. Riavvia per aprire la pagina di download e installa OpenBot da lì.",
+    "L'aggiornamento non è stato installato di nuovo. Scarica OpenBot da openbot.run/download e installalo manualmente.",
   "error.update.needsAdministrator":
     "OpenBot non è riuscito a installare l'aggiornamento da solo, perché macOS chiede una password di amministratore per sostituire OpenBot. Fai clic su Riavvia su questo computer, poi inserisci la password.",
   "error.update.downloadFailed": "Impossibile scaricare l’aggiornamento. Riprova.",
@@ -25,8 +27,12 @@ export const messages = {
     "Il servizio di aggiornamento non è raggiungibile. Verifica la tua connessione a internet e riprova.",
   "error.update.checkUnavailable":
     "Il servizio di aggiornamento non ha dato risposta. OpenBot ritenta in automatico fra pochi minuti.",
+  "error.update.checkUnavailableLater":
+    "Il servizio di aggiornamento non ha dato risposta. OpenBot ritenta in automatico fra circa un’ora.",
   "error.update.checkNoRelease":
     "Non è stato trovato alcun aggiornamento pubblicato per questa piattaforma. OpenBot riprova da solo tra qualche minuto.",
+  "error.update.checkNoReleaseLater":
+    "Non è stato trovato alcun aggiornamento pubblicato per questa piattaforma. OpenBot riprova da solo tra circa un’ora.",
   "error.update.managedByNix": "Nix installa gli aggiornamenti di questa copia di OpenBot. Aggiornala con Nix.",
   "error.update.managedByHost":
     "Gli aggiornamenti su questo Mac sono installati dall'host. L'aggiornamento resta pronto finché non si esegue la manutenzione dell'host.",

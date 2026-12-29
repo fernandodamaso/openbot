@@ -159,6 +159,7 @@ interface WidgetShortcutAgent {
 
 export interface WidgetPropsInput {
   status: WidgetStatus;
+  appLockOn?: boolean;
   snapshot: WatchSnapshot | null;
   shortcutAgent: WidgetShortcutAgent | null;
   shortcutAgentChoosable: boolean;
@@ -244,7 +245,14 @@ function widgetAgent(input: WidgetPropsInput, agent: WatchAgent, servers: number
   };
 }
 
-function notice(status: WidgetStatus, t: MobileText["t"]): Pick<WidgetCommonProps, "notice"> {
+function notice(
+  status: WidgetStatus,
+  appLockOn: boolean | undefined,
+  t: MobileText["t"],
+): Pick<WidgetCommonProps, "notice"> {
+  if (status === "locked" && appLockOn) {
+    return { notice: { title: t("mobile.widget.appLock.title"), detail: t("mobile.widget.appLock.detail") } };
+  }
   if (status === "locked") {
     return { notice: { title: t("mobile.widget.locked.title"), detail: t("mobile.widget.locked.detail") } };
   }
@@ -347,7 +355,7 @@ export function buildWidgetProps(input: WidgetPropsInput): WidgetPropsSet {
   const generatedAt = ready?.generatedAt ?? input.now;
   const common: WidgetCommonProps = {
     status,
-    ...notice(status, t),
+    ...notice(status, input.appLockOn, t),
     dir: input.dir,
     updated: t("mobile.widget.updated", {
       time: input.text.format.date(new Date(generatedAt), { hour: "2-digit", minute: "2-digit" }),

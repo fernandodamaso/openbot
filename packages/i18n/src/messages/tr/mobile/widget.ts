@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Son çalıştırma başarısız: {name}",
   "mobile.widget.locked.title": "OpenBot kilitli",
   "mobile.widget.locked.detail": "Agent'larını görmek için OpenBot'u aç ve kilidini kaldır.",
+  "mobile.widget.appLock.title": "Uygulama kilidi açık",
+  "mobile.widget.appLock.detail": "Bu widget'ı kullanmak için OpenBot Ayarlar'dan kapat.",
   "mobile.widget.signedOut.title": "OpenBot'ta oturum aç",
   "mobile.widget.signedOut.detail": "Agent'larını burada görmek için oturum aç.",
   "mobile.widget.actions.ask": "Sor: {name}",
   "mobile.widget.actions.choose.title": "Kestirmeler için bir ajan seç",
-  "mobile.widget.actions.choose.detail": "OpenBot Ayarlar > Kestirmeler bölümünden seç.",
+  "mobile.widget.actions.choose.detail": "OpenBot Ayarlar > Widget’lar ve kestirmeler bölümünden seç.",
   "mobile.widget.actions.camera": "Fotoğraf çek",
   "mobile.widget.actions.photos": "Fotoğraf ekle",
   "mobile.widget.actions.dictate": "Dikte et",
@@ -94,6 +96,8 @@ export const messages = {
     "Ana Ekran’a dokunup basılı tutun, Düzenle’ye ve ardından Widget Ekle’ye dokunun. OpenBot’u bulun ve “{widget}” öğesini ekleyin. Sonra widget’a dokunup basılı tutun, Widget’ı Düzenle’ye dokunun ve bu widget’ı seçin.",
   "mobile.widget.custom.settings.howAndroid":
     "Ana ekrana dokunup basılı tutun ve Widget’lar’a dokunun. OpenBot’u bulun, Custom widget’ı ana ekrana sürükleyin ve bu widget’ı seçin. Android 12 veya sonraki sürümlerde daha sonra değiştirmek için widget’a dokunup basılı tutun ve ayarlarını açın.",
+  "mobile.widget.custom.settings.appLock":
+    "Uygulama kilidi açık olduğu için widget'ların Ana Ekran'da boş kalır. Kullanmak için Ayarlar > Gizlilik ve güvenlik > Uygulama kilidi bölümünden kapat.",
   "mobile.widget.custom.refresh.title": "Güncellemeler",
   "mobile.widget.custom.refresh.auto": "Otomatik güncelle",
   "mobile.widget.custom.refresh.interval": "Güncelle",

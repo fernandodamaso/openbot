@@ -10,39 +10,27 @@ import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 
 export function AnimationsSettingsScreen() {
+  const dark = useUniwind().theme === "dark";
   const { t } = useText();
-  const { theme } = useUniwind();
   const preferences = useMotionPreferences();
   const reduced = useReducedMotion();
+  const reducedByPhone = reduced && preferences.allAnimations;
   const { failure, fail, clear } = useSaveFailure();
   function save(name: MotionPreference, enabled: boolean) {
     clear();
     void saveMotionPreference(name, enabled).catch(fail);
   }
-  const animations: {
-    name: Exclude<MotionPreference, "allAnimations" | "composerResize">;
-    label: string;
-    footer: string;
-  }[] = [
-    {
-      name: "agentFaces",
-      label: t("mobile.settings.animations.agentFaces"),
-      footer: t("mobile.settings.animations.agentFacesFooter"),
-    },
-    {
-      name: "textReveal",
-      label: t("mobile.settings.animations.textReveal"),
-      footer: t("mobile.settings.animations.textRevealFooter"),
-    },
-    {
-      name: "searchTransitions",
-      label: t("mobile.settings.animations.searchTransitions"),
-      footer: t("mobile.settings.animations.searchTransitionsFooter"),
-    },
+  const animations: { name: Exclude<MotionPreference, "allAnimations" | "composerResize">; label: string }[] = [
+    { name: "agentFaces", label: t("mobile.settings.animations.agentFaces") },
+    { name: "textReveal", label: t("mobile.settings.animations.textReveal") },
+    { name: "searchTransitions", label: t("mobile.settings.animations.searchTransitions") },
   ];
   return (
     <SettingsContent>
-      <SettingsSection failure={failure} footer={t("mobile.settings.animations.motionFooter")}>
+      <SettingsSection
+        failure={failure}
+        footer={reducedByPhone ? t("mobile.settings.animations.motionFooter") : undefined}
+      >
         <SettingsPictureChoice<boolean>
           label={t("mobile.settings.animations.title")}
           value={preferences.allAnimations}
@@ -62,19 +50,19 @@ export function AnimationsSettingsScreen() {
           onChange={(enabled) => save("allAnimations", enabled)}
         />
       </SettingsSection>
-      {animations.map((animation) => (
-        <SettingsSection key={animation.name} footer={animation.footer}>
-          <SettingsRow>
+      <SettingsSection>
+        {animations.map(({ name, label }) => (
+          <SettingsRow key={name}>
             <SettingsSwitch
-              value={preferences[animation.name] && !reduced}
+              value={preferences[name] && !reduced}
               disabled={!preferences.ready || reduced}
-              label={animation.label}
-              dark={theme === "dark"}
-              onValueChange={(enabled) => save(animation.name, enabled)}
+              label={label}
+              dark={dark}
+              onValueChange={(enabled) => save(name, enabled)}
             />
           </SettingsRow>
-        </SettingsSection>
-      ))}
+        ))}
+      </SettingsSection>
     </SettingsContent>
   );
 }

@@ -98,11 +98,16 @@ export function ServerSitesScreen() {
       if (active) openSite(site);
       return;
     }
-    Alert.alert(site.title, site.hostname, [
-      ...(active ? [{ text: t("common.open"), onPress: () => openSite(site) }] : []),
-      { text: t("common.delete"), style: "destructive" as const, onPress: () => confirmDelete(site) },
-      { text: t("common.cancel"), style: "cancel" as const },
-    ]);
+    Alert.alert(
+      site.title,
+      site.hostname,
+      [
+        ...(active ? [{ text: t("common.open"), onPress: () => openSite(site) }] : []),
+        { text: t("common.delete"), style: "destructive" as const, onPress: () => confirmDelete(site) },
+        { text: t("common.cancel"), style: "cancel" as const },
+      ],
+      { cancelable: true },
+    );
   }
 
   if (!list && query.isError)

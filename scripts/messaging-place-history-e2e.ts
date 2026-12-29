@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import type { DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
+import { SLACK_BOT_SCOPES } from "@openbot/contracts/slack-app";
 import { Effect } from "effect";
 import {
   type DiscordRestRequest,
@@ -48,7 +49,7 @@ const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
     "Discord itself: a fake REST client answers, so Discord's own permission checks are not run.",
     "A read of a Slack, Telegram or WhatsApp place: this check connects only Discord. Each platform uses the same check against the adapter's place list, and the same page and message cut.",
     "An agent turn: the check calls the tool as the tool router does, and no provider runs.",
-    "The Slack Web API: a local fake answers users.conversations, and the check reads the Slack list from the adapter, not through the tool.",
+    "The Slack Web API: a local fake answers, so Slack's own delivery of a direct message is not run.",
   ],
 };
 
@@ -255,7 +256,127 @@ async function slackPlaces(channelCount: number) {
   }
 }
 
+const SLACK_WORKSPACE = "T0PLACES";
+const SLACK_MEMBER = "U0ANNA";
+const SLACK_DIRECT = "D0ANNA";
+const SLACK_REFUSED_MEMBER = "U0NODIRECT";
+
+async function withSlackTools<T>(
+  use: (slack: { calls: string[]; tool: (name: string, args: DynamicRecord) => ReturnType<typeof call> }) => Promise<T>,
+): Promise<T> {
+  const calls: string[] = [];
+  const answers = (method: string, form: URLSearchParams): DynamicRecord => {
+    switch (method) {
+      case "auth.test":
+        return { ok: true, team_id: SLACK_WORKSPACE, team: "Acme", user_id: "U0BOT", bot_id: "B0BOT" };
+      case "bots.info":
+        return { ok: true, bot: { app_id: "A0PLACES" } };
+      case "users.conversations":
+        return { ok: true, channels: [{ id: "C0GENERAL", name: "general" }] };
+      case "conversations.open":
+        return form.get("users") === SLACK_REFUSED_MEMBER
+          ? { ok: false, error: "cannot_dm_bot" }
+          : { ok: true, channel: { id: SLACK_DIRECT } };
+      case "chat.postMessage":
+        return { ok: true, ts: "1700000000.000100" };
+      default:
+        return { ok: true, channels: [] };
+    }
+  };
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const form = new URLSearchParams(Buffer.concat(chunks).toString());
+    const method = (request.url ?? "").replace("/api/", "");
+    if (method === "conversations.open") calls.push(`${method} ${form.get("users")}`);
+    if (method === "chat.postMessage")
+      calls.push([method, form.get("channel"), form.get("thread_ts")].filter(Boolean).join(" "));
+    response.writeHead(200, { "content-type": "application/json", "x-oauth-scopes": SLACK_BOT_SCOPES.join(",") });
+    response.end(JSON.stringify(answers(method, form)));
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  const address = server.address();
+  assert.ok(address && typeof address === "object", "The fake Slack API has no port.");
+  const ingress: MessagingIngress = {
+    acquire: () => () => {},
+    state: () => "online",
+    onState: () => () => {},
+    handle: () => {},
+    telegram: { available: () => false, call: unusedInCheck, download: unusedInCheck, upload: unusedInCheck },
+    reconnect: () => {},
+    discord: unusedInCheck,
+    onDiscordRoutes: () => () => {},
+    onLinkedRoutes: () => () => {},
+  };
+  const slackCredentials = memoryCredentials();
+  const drivers = [slackDriver({ origin: `http://127.0.0.1:${address.port}`, ingress })];
+  const folders = { userData: join(root, "slack-user-data"), home: join(root, "slack-home") };
+  try {
+    await withMessaging(
+      folders,
+      () => ({ credentials: slackCredentials, drivers, ingress }),
+      async ({ threads }) => {
+        const { connectionId } = threads.store.ensureConnection("slack", SLACK_WORKSPACE, "Acme");
+        threads.store.updateConnection(connectionId, { enabled: true });
+        await runCauseEffect(slackCredentials.set(connectionId, { botToken: "xoxb-e2e" }));
+      },
+    );
+    return await withMessaging(
+      folders,
+      () => ({ credentials: slackCredentials, drivers, ingress }),
+      ({ threads }) => {
+        const connection = threads.store.connections()[0]?.connectionId ?? "";
+        return use({ calls, tool: (name, args) => call(threads, name, { connection, ...args }) });
+      },
+    );
+  } finally {
+    await new Promise<void>((closed) => server.close(() => closed()));
+  }
+}
+
 try {
+  await withSlackTools(async ({ calls, tool }) => {
+    await step("a short Slack list tells the agent how to send a direct message", async () => {
+      const listed = await tool("messaging_list_places", {});
+      assert.ok(listed.success, JSON.stringify(listed.result));
+      assert.deepEqual(listed.result.places, [{ id: "C0GENERAL", name: "#general", kind: "channel" }]);
+      assert.match(String(listed.result.note), /member ID/u);
+      return listed.result;
+    });
+
+    await step("a Slack post to a member ID goes to the opened direct message, and opens it once", async () => {
+      for (const replyTo of [undefined, "1700000000.000100"]) {
+        const posted = await tool("messaging_post", {
+          place: SLACK_MEMBER,
+          text: "Daily list",
+          ...(replyTo ? { replyTo } : {}),
+        });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+      }
+      const sent = calls.splice(0);
+      assert.deepEqual(sent, [
+        `conversations.open ${SLACK_MEMBER}`,
+        `chat.postMessage ${SLACK_DIRECT}`,
+        `chat.postMessage ${SLACK_DIRECT} 1700000000.000100`,
+      ]);
+      return { sent };
+    });
+
+    await step("a Slack post still goes out when the direct message does not open, and in a channel", async () => {
+      for (const place of [SLACK_REFUSED_MEMBER, "C0GENERAL"]) {
+        const posted = await tool("messaging_post", { place, text: "Daily list" });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+      }
+      const sent = calls.splice(0);
+      assert.deepEqual(sent, [
+        `conversations.open ${SLACK_REFUSED_MEMBER}`,
+        `chat.postMessage ${SLACK_REFUSED_MEMBER}`,
+        "chat.postMessage C0GENERAL",
+      ]);
+      return { sent };
+    });
+  });
+
   await step("a Slack list that stops at 500 channels tells the agent that more exist", async () => {
     const results = [];
     for (const channelCount of [600, 700]) {
@@ -663,6 +784,44 @@ try {
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL, scope: "channel" });
       assert.equal(read.success, true, JSON.stringify(read.result));
       return { scope: read.result.scope };
+    });
+
+    await step("the agent's external chats keep an old chat behind 205 newer Slack threads", async () => {
+      const slack = threads.store.ensureConnection("slack", "T-external-chats-e2e", "Nightly Slack").connectionId;
+      threads.store.updateConnection(slack, { enabled: true });
+      const slackLink = (platformChannelId: string, threadKey: string, isDirect: boolean, title = platformChannelId) =>
+        threads.store.ensureLink({
+          connectionId: slack,
+          agentId: AGENT,
+          platformChannelId,
+          threadKey,
+          isDirect,
+          title,
+        });
+      slackLink("D-direct", "direct", true);
+      slackLink("G-group", "group", false, "#mpdm-anna--tom--openbot-1 · Who books the room?");
+      for (let index = 0; index < 205; index++) slackLink("C-support", `thread-${index}`, false);
+      const chats = threads.externalChats(AGENT);
+      assert.deepEqual(chats.map((chat) => [chat.platform, chat.place, chat.unreadable !== undefined]).sort(), [
+        ["Discord", CHANNEL, false],
+        ["Slack", "C-support", false],
+        ["Slack", "D-direct", true],
+        ["Slack", "G-group", true],
+      ]);
+      assert.deepEqual(threads.externalChatPlatforms(AGENT).sort(), ["Discord", "Slack"]);
+      assert.deepEqual(
+        threads.externalChatPlatforms("agent-without-chats-e2e"),
+        [],
+        "An agent with no chat app chat has one.",
+      );
+      threads.store.updateConnection(slack, { enabled: false });
+      assert.deepEqual(threads.externalChatPlatforms(AGENT), ["Discord"], "A connection that is off has a chat.");
+      assert.deepEqual(
+        threads.externalChats(AGENT).map((chat) => chat.place),
+        [CHANNEL],
+        "A connection that is off is in the list.",
+      );
+      return { chats };
     });
 
     await step("a connection that is off is not read", async () => {

@@ -115,6 +115,7 @@ export const messages = {
   "agent.error.adminOnly": "As configurações do agente só podem ser alteradas por um administrador do servidor.",
   "agent.error.continueFailed": "O agente não conseguiu continuar. Tente de novo.",
   "agent.error.copyDetails": "Copiar detalhes",
+  "agent.error.mcpToolsLeftOut": "Algumas ferramentas MCP omitidas",
   "agent.error.mcpNotStarted": "O servidor MCP não foi iniciado",
   "agent.error.mcpNotStartedSeveral": "Servidores MCP não iniciados",
   "agent.error.openMarketplace": "Abrir loja",

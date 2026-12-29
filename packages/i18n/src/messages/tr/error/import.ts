@@ -57,6 +57,16 @@ export const messages = {
     one: "{name}: klasör adı tam bir bilgisayar yolu olduğu için {count} beceri dışarıda bırakıldı.",
     other: "{name}: klasör adları tam bilgisayar yolları olduğu için {count} beceri dışarıda bırakıldı.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "Dışa aktarmada {count} ajanın becerisi ve rutini yok ({names}). Önceden varsa yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın. Her içe aktarma, ajanın yeni bir kopyasını ekler.",
+    other:
+      "Dışa aktarmada {count} ajanın becerisi ve rutini yok ({names}). Önceden varsa yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın. Her içe aktarma, ajanın yeni bir kopyasını ekler.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "Dışa aktarma listesinde olmadığı için {count} beceri dışarıda bırakıldı (ajanlar: {names}). Eklemek için yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın.",
+    other:
+      "Dışa aktarma listesinde olmadıkları için {count} beceri dışarıda bırakıldı (ajanlar: {names}). Eklemek için yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın.",
+  },
   "error.import.onlyFullPaths":
     "Dışa aktarmadaki tüm dosya adları tam bilgisayar yolları olduğu için hiçbir şey içe aktarılamaz. Dışa aktarmayı OpenBot dışa aktarma ajanıyla yeniden yapın.",
   "error.import.transferChannelThreadsLeftOut":
@@ -75,6 +85,7 @@ export const messages = {
     "{name}: sunucuda “{skill}” becerisi zaten var, bu yüzden ajan o beceriyi kullanır. Bir yöneticiden onu güncellemesini isteyin.",
   "error.import.skillRenamed":
     '{name}: "{skill}" becerisinin adı başka bir becerinin adına çok benziyor, bu yüzden "{renamed}" olarak kaydedildi.',
+  "error.import.hermesSkillSkipped": '{name}: "{skill}" becerisi atlandı. {reason}',
   "error.import.transferRemoteTooLarge":
     "Katılınan bir sunucu için aktarım dosyası 100 MB'tan küçük olmalıdır. Çalışma alanı dosyalarını kapatın veya daha az ajan dışa aktarın.",
   "error.import.transferNotFile": "Bu dosya bir OpenBot aktarım dosyası değil.",
@@ -87,6 +98,10 @@ export const messages = {
     "Bir aktarım dosyası 64 GB'tan ve 500.000 dosyadan küçük olmalıdır. Çalışma alanı dosyalarını kapatın veya daha az ajan dışa aktarın.",
   "error.import.transferHostUpdate":
     "Bu sunucu 2 GB'tan ve 50.000 dosyadan küçük aktarım dosyalarını kabul eder. Daha büyük bir dosya göndermek için sunucuyu güncelleyin.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Bu sunuculardan biri sohbet geçmişini kopyalayamıyor. O sunucuda OpenBot'u güncelleyin veya “Sohbet geçmişi” seçeneğini kapatın.",
+  "error.import.transferMessagesHostUpdate":
+    "Bu sunucuda sohbet ve kanal mesajlarını içe aktaramayan daha eski bir OpenBot sürümü çalışıyor. Mesajları korumak için bu dosyayı içe aktarmadan önce sunucuyu güncelleyin.",
   "error.import.transferAgentInvalid": "Dosyadaki {number}. ajan geçersiz, bu yüzden atlanıyor.",
   "error.import.transferSettingsInvalid": "Dosyadaki uygulama ayarları geçersiz, bu yüzden içe aktarılmıyor.",
   "error.import.transferModelMissing":

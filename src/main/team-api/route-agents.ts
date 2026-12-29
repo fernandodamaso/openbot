@@ -69,6 +69,7 @@ import type {
   TeamApiSidebarLayout,
 } from "./dependencies";
 import { HttpError } from "./http-error";
+import { peerAgent, sendsBackCutInstructions } from "./peer-instructions";
 import { isPeerHiddenProvider } from "./provider-visibility";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
@@ -289,7 +290,7 @@ export async function routeAgents(
     });
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all) {
-    return json(200, withoutWorkflowBuilder(agents.listAgents()));
+    return json(200, withoutWorkflowBuilder(agents.listAgents()).map(peerAgent));
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.conversationReads) {
     return json(200, visibleConversationReads(agents, member.id, capabilities, hiddenAgentIds));
@@ -337,11 +338,15 @@ export async function routeAgents(
     if (method === "PATCH" && !action) {
       const input = agentUpdate(await readJson(request), agentId);
       if (input.provider !== undefined) requireVisibleProvider({ provider: input.provider });
-      return json(200, await runCauseEffect(agents.updateAgent(input, undefined, false)));
+      const stored = agents.listAgents().find((agent) => agent.id === agentId);
+      if (input.description !== undefined && stored && sendsBackCutInstructions(input.description, stored.description))
+        delete input.description;
+      return json(200, peerAgent(await runCauseEffect(agents.updateAgent(input, undefined, false))));
     }
     if (method === "POST" && action === "duplicate") {
       const body = await readJson(request);
-      return json(201, await runCauseEffect(duplicateAgent(agentId, stringField(body, "operationId"))));
+      const duplicate = await runCauseEffect(duplicateAgent(agentId, stringField(body, "operationId")));
+      return json(201, { ...duplicate, agent: peerAgent(duplicate.agent) });
     }
     if (method === "DELETE" && !action) {
       if (!canAdministerServer(member.role))
@@ -368,10 +373,10 @@ export async function routeAgents(
           throw new HttpError(415, sourceText("error.team.avatarType"));
         }
         const bytes = await readBinary(request, AVATAR_IMAGE_LIMITS.storedBytes);
-        return json(200, await runCauseEffect(agents.setAvatar(agentId, { mimeType, bytes })));
+        return json(200, peerAgent(await runCauseEffect(agents.setAvatar(agentId, { mimeType, bytes }))));
       }
       if (method === "DELETE") {
-        return json(200, await runCauseEffect(agents.setAvatar(agentId, null)));
+        return json(200, peerAgent(await runCauseEffect(agents.setAvatar(agentId, null))));
       }
       if (method === "GET") {
         const avatar = agents.resolveAvatar(agentId);

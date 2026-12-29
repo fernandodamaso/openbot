@@ -67,6 +67,10 @@ export function createAgentConversationAccess(source: AgentMessageDeleteAccessSo
       const access = level(agentId);
       return access === "chat" || access === "manage";
     },
+    chatRefused: (agentId: string): boolean => {
+      const access = source.deletesAny() ? undefined : level(agentId);
+      return access === "none" || access === "view";
+    },
   };
 }
 

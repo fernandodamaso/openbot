@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modele będą dostępne po połączeniu CLI agenta.",
   "conversation.header.modelNextTurn": "Po tej turze",
   "conversation.header.modelNextTurnDetail": "{running} kończy tę turę. {next} zacznie od następnej.",
-  "conversation.header.modelAfterThreads": "Po bocznych wątkach",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} zacznie, gdy boczne wątki się skończą. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelAfterWork": "Po innej pracy",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} zacznie, gdy agent skończy inną pracę, na przykład boczny wątek lub zadanie na kanale. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelAfterBackground": "Po pracy w tle",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} zacznie, gdy praca w tle się skończy. Do tego czasu na nowe wiadomości odpowiada {running}.",
   "conversation.header.modelKeepRunning": "Zostaw {running}",
   "conversation.header.modelSwitching": "Przełączanie…",
   "conversation.sidePanel.label": "Panel boczny",

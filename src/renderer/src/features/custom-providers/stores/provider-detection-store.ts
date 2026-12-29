@@ -38,6 +38,7 @@ interface ProviderDetectionState {
   scanningAgents: boolean;
   settings: ProviderDetectionSettings | null;
   settingsError: string | null;
+  settingsSaved: boolean;
   scanned: boolean;
 }
 
@@ -127,11 +128,13 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     scanningAgents: false,
     settings: null,
     settingsError: null,
+    settingsSaved: true,
     scanned: false,
   });
   let generation = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingRescan = false;
+  let listWrites = 0;
   let settingsLoad: Promise<ProviderDetectionSettings | null> | undefined;
   let lastSaved: ProviderDetectionSettings | null = null;
   let writes: Promise<void> = Promise.resolve();
@@ -211,12 +214,15 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     setState((draft) => {
       draft.settingsError = null;
     });
+    if (listsChanged) listWrites += 1;
     writes = writes.then(async () => {
+      const lastListWrite = () => listsChanged && listWrites === 1 && saveTimer === undefined;
       try {
         const saved = await group.setSettings(snapshot(payload()));
         lastSaved = saved;
-        if (listsChanged && saveTimer === undefined) {
+        if (lastListWrite()) {
           setState((draft) => {
+            draft.settingsSaved = true;
             draft.settings = saved;
           });
         }
@@ -226,6 +232,8 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
           const text = currentText();
           draft.settingsError = text.errorMessage(error, text.t("customProvider.detection.saveFailed"));
         });
+      } finally {
+        if (listsChanged) listWrites -= 1;
       }
     });
   }
@@ -244,6 +252,7 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
       before.folders.join("\n") !== next.folders.join("\n");
     setState((draft) => {
       draft.settings = next;
+      draft.settingsSaved = false;
     });
     if (saveTimer !== undefined) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -330,6 +339,7 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     scanOnce,
     settingsValue: (): ProviderDetectionSettingsValue | null => state.settings,
     settingsError: () => state.settingsError,
+    settingsSaved: () => state.settingsSaved,
     setSettings,
     takenAgentIds: () => options.agents.customAgents().map((agent) => agent.id),
   };

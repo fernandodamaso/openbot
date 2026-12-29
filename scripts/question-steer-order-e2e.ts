@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
@@ -50,6 +51,7 @@ const SCRIPT_MESSAGE = "The nightly build finished.";
 const SCRIPT_ANSWER = "I read the build result.";
 const LATE_ANSWER = "I read the late answer.";
 const SHOWN_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER];
+const JOINED_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER, SCRIPT_MESSAGE, SCRIPT_ANSWER];
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -155,6 +157,8 @@ const report: {
   shownLive?: string[];
   shownStored?: string[];
   scriptMessages?: Record<string, ScriptMessageResult>;
+  joinedAfterWaiting?: Record<string, string[]>;
+  unreadAfterRead?: { unreadCount: number; firstUnread: string | undefined };
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -353,12 +357,54 @@ try {
     afterWindow: { ...afterWindow, standInEvents: lateEvents },
   };
 
+  await askAgain();
+  const runningTurnId = (await live()).activeTurnId;
+  assert.ok(runningTurnId, "The question holds a running turn.");
+  const waitingBetween = await sendFromScript("script-before-join");
+  const joined = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
+  const joinedId = joined.deliveries[0]?.id;
+  await finishedWith(SCRIPT_ANSWER, 3);
+  const joinedChat = (await live()).messages;
+  const turnOf = (id: string | undefined) => joinedChat.find((message) => message.id === id)?.turnId;
+  assert.equal(turnOf(joinedId), runningTurnId, "The message joins the running turn.");
+  assert.notEqual(turnOf(waitingBetween), runningTurnId, "The waiting message starts its own turn.");
+  const laterTurns = new Set([runningTurnId, turnOf(waitingBetween)]);
+  const texts = [`Question: ${QUESTION}`, MESSAGE, ANSWER, SCRIPT_MESSAGE, SCRIPT_ANSWER];
+  const shownOf = (messages: typeof joinedChat) =>
+    messages
+      .filter((message) => laterTurns.has(message.turnId))
+      .flatMap((message) => texts.find((text) => message.text.startsWith(text)) ?? []);
+  const page = (limit: number) => database.readConversationPage(agent.id, threadId, { type: "latest" }, limit).messages;
+  report.joinedAfterWaiting = {
+    live: shownOf(joinedChat),
+    stored: shownOf(page(100)),
+    phone: shownOf(sortConversationMessages(joinedChat.toReversed())),
+  };
+  for (const [view, shown] of Object.entries(report.joinedAfterWaiting))
+    assert.deepEqual(
+      shown,
+      JOINED_ORDER,
+      `The turn of the waiting message shows below the turn that ran before it: ${view}.`,
+    );
+  const readAnswer = joinedChat.findLast((message) => message.text === ANSWER)?.id;
+  assert.ok(readAnswer, "The person reads the answer to the joined message.");
+  const readState = await runCauseEffect(agents.markConversationRead(agent.id, "smoke-member", readAnswer));
+  report.unreadAfterRead = {
+    unreadCount: readState.unreadCount,
+    firstUnread: joinedChat.find((message) => message.id === readState.firstUnreadMessageId)?.text,
+  };
+  assert.deepEqual(
+    report.unreadAfterRead,
+    { unreadCount: 1, firstUnread: SCRIPT_ANSWER },
+    "A reply that the agent writes after the read answer is unread.",
+  );
+
   await askAgain(ANSWER_WINDOW_MS);
   await waitFor("the last turn to go on without the answer", idle);
   assert.equal(openPrompts().length, 1, "The last card is open.");
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
   assert.equal(openPrompts().length, 0, "A message that the person writes closes the older card.");
-  await finishedWith(ANSWER, 2);
+  await finishedWith(ANSWER, 3);
   report.passed = true;
 } catch (error) {
   report.standInEvents ??= standInEvents();

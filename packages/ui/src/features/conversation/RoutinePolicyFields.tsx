@@ -61,11 +61,11 @@ export function RoutineLimitPolicyField(props: PolicyFieldProps<RoutineLimitPoli
   );
 }
 
-export function RoutineMissedPolicyField(props: PolicyFieldProps<RoutineMissedPolicy>) {
+export function RoutineMissedPolicyField(props: PolicyFieldProps<RoutineMissedPolicy> & { skipsLateRuns: boolean }) {
   const { t } = useText();
   return (
     <PolicyField
-      label={t("routine.settings.missedPolicy")}
+      label={t(props.skipsLateRuns ? "routine.settings.missedPolicyBusy" : "routine.settings.missedPolicy")}
       policies={ROUTINE_MISSED_POLICIES}
       policyLabel={(policy) => t(MISSED_LABELS[policy])}
       value={props.value}

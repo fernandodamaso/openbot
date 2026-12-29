@@ -50,6 +50,14 @@ export const messages = {
     one: "{name}：{count} 个技能不会导入，因为其文件夹名称是完整的电脑路径。",
     other: "{name}：{count} 个技能不会导入，因为其文件夹名称是完整的电脑路径。",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "导出中有 {count} 个助手没有技能和自动化任务（{names}）。如果原来有，请重新导出，并改为导入新文件。每次导入都会添加助手的新副本。",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "{count} 个技能不会导入，因为导出的列表中没有它们（助手：{names}）。如需这些技能，请重新导出，并改为导入新文件。",
+  },
   "error.import.onlyFullPaths":
     "导出中的所有文件名都是完整的电脑路径，因此无法导入任何内容。请使用 OpenBot 导出助手重新导出。",
   "error.import.transferChannelThreadsLeftOut": "{name} 的话题不会转移，只转移其主聊天。",
@@ -83,6 +91,10 @@ export const messages = {
     "传输文件必须小于 64 GB，且不超过 500,000 个文件。请关闭工作区文件，或导出更少的助手。",
   "error.import.transferHostUpdate":
     "此服务器只接受小于 2 GB 且不超过 50,000 个文件的传输文件。请更新服务器以发送更大的文件。",
+  "error.import.transferCopyHistoryUnavailable":
+    "其中一台服务器无法复制对话记录。请在该服务器上更新 OpenBot，或关闭“对话记录”。",
+  "error.import.transferMessagesHostUpdate":
+    "此服务器运行的是旧版 OpenBot，无法导入对话和频道消息。要保留这些消息，请先更新服务器，再导入此文件。",
   "error.import.transferAgentInvalid": "文件中的助手 {number} 无效，因此已跳过。",
   "error.import.transferSettingsInvalid": "文件中的应用设置无效，因此没有导入。",
   "error.import.transferModelMissing":

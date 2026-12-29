@@ -92,6 +92,7 @@ export const messages = {
   "error.team.chatColorsUnsupported": "目前連線不支援聊天顏色。",
   "error.team.routineRunPlaceUnsupported": "目前連線無法更改自動化任務的執行位置。",
   "error.team.routinePauseReasonsUnsupported": "目前連線無法顯示自動化任務暫停的原因。",
+  "error.team.routineFailureHoldsUnsupported": "此連線無法顯示 OpenBot 降低了哪些自動化任務的頻率或暫停了哪些任務。",
   "error.team.activeQueuesUnsupported": "此連線無法顯示所有智慧體的佇列。",
   "error.team.routinesOnceUnsupported": "目前連線無法儲存只執行一次的自動化任務。",
   "error.team.routineRunCommandUnsupported": "目前連線無法提供自動化任務的執行命令。",

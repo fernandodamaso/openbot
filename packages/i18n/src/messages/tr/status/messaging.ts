@@ -67,7 +67,7 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Telegram'da yanıt verir ve ekibe sorar",
   "status.messaging.whatsappGroupFailed": "İsteğinizi tamamlayamadım.",
   "status.messaging.whatsappNoAgent":
-    "Henüz burada yanıt verebilecek bir ajan yok. OpenBot'ta WhatsApp Düzenleyicisini ekleyin.",
+    "Henüz burada yanıt verebilecek bir ajan yok. OpenBot'ta Pazar yeri > Uygulamalar > WhatsApp'ı açın ve WhatsApp Düzenleyicisini ekleyin.",
   "status.messaging.whatsappApprovalMenu": "Onaylamak için 1, reddetmek için 2 yazın.",
   "status.messaging.whatsappStopMenu": "Durdurmak için “stop” yazın.",
   "status.messaging.whatsappQuotedMedia": "Ek",

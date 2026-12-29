@@ -9,7 +9,7 @@ export class CentralAuthOperationError extends Schema.TaggedError<CentralAuthOpe
   },
 ) {}
 
-export function hasAuthCode(failure: CentralAuthOperationError, code: string): boolean {
+export function hasAuthCode(failure: { readonly cause: unknown }, code: string): boolean {
   const { cause } = failure;
   return cause instanceof Error && "code" in cause && cause.code === code;
 }

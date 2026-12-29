@@ -39,6 +39,7 @@ interface Event {
 interface Report {
   passed: boolean;
   events: Record<string, Event[]>;
+  crowd: string[] | null;
   heldRead: { reply: string; elapsedMs: number } | null;
   heldReopen: { failure: string; elapsedMs: number } | null;
   ownCommands: Record<string, { status: string | null; lastText: string | null }> | null;
@@ -51,6 +52,7 @@ const log = join(root, "fake.jsonl");
 const report: Report = {
   passed: false,
   events: {},
+  crowd: null,
   heldRead: null,
   heldReopen: null,
   ownCommands: null,
@@ -418,6 +420,32 @@ async function slowReplies(workspace: string): Promise<void> {
   }
 }
 
+async function crowdedCard(workspace: string): Promise<void> {
+  const executable = join(root, "crowd", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", { FAKE_LOG: join(root, "crowd.jsonl") });
+  const cli: AgentCliInfo = { executable, version: "2.2.0", source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  client.start();
+  const crowded = await startThread(client, { cwd: workspace });
+  const crowd = record(client, crowded);
+  assert.equal((await runTurn(client, crowded, { text: "crowd" })).status, "completed");
+  report.crowd = crowd.events.findLast((event) => event.subagents)?.subagents ?? [];
+  assert.deepEqual(
+    report.crowd,
+    [...Array.from({ length: 21 }, () => "completed"), "running", "running", "running"],
+    "The card of a turn with 30 subagents keeps the 3 that still run and the 21 that ended last.",
+  );
+  const busy = await startThread(client, { cwd: workspace });
+  const busyCrowd = record(client, busy);
+  assert.equal((await runTurn(client, busy, { text: "busy crowd" })).status, "completed");
+  assert.deepEqual(
+    busyCrowd.events.findLast((event) => event.subagents)?.subagents,
+    ["completed", ...Array.from({ length: 23 }, () => "running")],
+    "With 29 subagents at work, the card also shows the one that ended last.",
+  );
+}
+
 async function heldReadThread(
   name: string,
   workspace: string,
@@ -453,6 +481,7 @@ try {
     ownCommands(workspace),
     subagentAnswers(workspace),
     slowReplies(workspace),
+    crowdedCard(workspace),
   ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");

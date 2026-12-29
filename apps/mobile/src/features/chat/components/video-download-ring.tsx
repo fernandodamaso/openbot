@@ -1,6 +1,7 @@
 import { useThemeColor } from "heroui-native/hooks";
-import Animated, { type CSSTransitionProperties, cubicBezier, useAnimatedProps } from "react-native-reanimated";
+import Animated, { type CSSTransitionProperties, useAnimatedProps } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { FILL, FRAME_RADIUS } from "../model/attachment-frame";
 import { useGlidingProgress } from "./upload-progress";
 
@@ -10,7 +11,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 const FADE: CSSTransitionProperties = {
   transitionProperty: "opacity",
   transitionDuration: 240,
-  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+  transitionTimingFunction: EASE_OUT_CSS,
 };
 
 function edge(width: number, height: number) {

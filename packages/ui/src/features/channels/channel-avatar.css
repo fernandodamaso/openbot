@@ -117,6 +117,10 @@
 .sidebar .channel-avatar-cluster .channel-avatar-count {
   translate: 0 1.5px;
 }
+.sidebar .channel-avatar-overflow ~ .agent-row-agent-status {
+  margin-inline-end: -5px;
+  margin-bottom: -4px;
+}
 
 .sidebar .channel-avatar-cluster > .agent-avatar:not(:only-child):has(> .bloub-avatar-svg image) {
   filter: var(--sidebar-plush-ring, url("#sidebar-plush-ring"));

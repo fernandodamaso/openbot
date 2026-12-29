@@ -427,7 +427,7 @@ export const DOWNLOAD_HUB = {
 } as const;
 
 const DOWNLOAD_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/download.jpg",
+  path: "/social/download.png",
   alt: "Teamwork. Now installing. OpenBot agents around a glass ring",
 };
 

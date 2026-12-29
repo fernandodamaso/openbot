@@ -37,7 +37,35 @@ export const messages = {
     "Пропущено: предыдущий запуск ждёт свободных ресурсов на компьютере, где работает OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
+  "status.agent.routineSkippedTooLate":
+    "Пропущено: следующее время запуска наступило раньше, чем этот запуск смог начаться",
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
+  "status.agent.routineSkippedFailures":
+    "Пропущено: последние запуски завершились с ошибкой, поэтому OpenBot запускает эту задачу реже",
+  "status.agent.routinePausedNotice":
+    "OpenBot приостановил регулярную задачу «{name}», потому что её запуски постоянно завершались с ошибкой.",
+  "status.agent.routinePausedAlert":
+    "OpenBot приостановил регулярную задачу, потому что её запуски постоянно завершались с ошибкой.",
+  "status.agent.routinePausedHold":
+    "OpenBot приостановил эту регулярную задачу, потому что её запуски постоянно завершались с ошибкой.",
+  "status.agent.routineSlowedHold":
+    "OpenBot запускает эту регулярную задачу реже, потому что последние запуски завершились с ошибкой.",
+  "status.agent.routineSlowedNext": "Следующий запуск: {time}.",
+  "status.agent.routineCauseSignIn": "Нужно снова войти в аккаунт провайдера ИИ.",
+  "status.agent.routineCauseBilling": "В аккаунте провайдера ИИ нет кредитов или активного тарифа.",
+  "status.agent.routineCauseModel": "Модель ИИ недоступна.",
+  "status.agent.routineCauseTemporary": "Провайдер ИИ не ответил, или достигнут его лимит использования.",
+  "status.agent.routineCauseReported": "Агент сообщил, что не смог выполнить задачу.",
+  "status.agent.routineCauseOther": "Последняя ошибка показана в истории запусков.",
+  "status.agent.routineFixSignIn": "Войдите, и OpenBot снова включит регулярную задачу.",
+  "status.agent.routineFixModel":
+    "Выберите другого провайдера или другую модель, и OpenBot снова включит регулярную задачу.",
+  "status.agent.routineFixOpen": "Откройте регулярную задачу, устраните проблему и снова включите её.",
+  "status.agent.routineFixResume": "Снова включите регулярную задачу, когда провайдер заработает.",
+  "status.agent.routineActionSignIn": "Войти",
+  "status.agent.routineActionModel": "Сменить модель",
+  "status.agent.routineActionOpen": "Открыть задачу",
+  "status.agent.routineActionResume": "Включить снова",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
   "status.agent.modelSwitchedForErrorReason": "Переключено на {model} после ошибки провайдера: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "Ответ модели три раза превысил её лимит вывода.",
@@ -56,9 +84,13 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini отклонил сохранённый ключ API.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google не разрешает Gemini работать из сетевого местоположения компьютера, на котором работает этот агент.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",
+  "status.agent.modelSwitchedForSpentKey":
+    "У сохранённого ключа Gemini API закончились кредиты. Выполнено переключение на {model}. Ключ используется вместо вашего тарифа Google. Пополните кредиты ключа или удалите ключ в настройках, чтобы использовать тариф Google. Затем снова выберите {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google отключил этот аккаунт Google для Gemini. Выполнено переключение на {model}. Чтобы попросить Google снова включить аккаунт: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -183,6 +215,8 @@ export const messages = {
   "status.agent.browserPaying": "Отправка платежа…",
   "status.agent.browserReviewing": "Просмотр веб-страницы…",
   "status.agent.sharedComputerWaiting": "Ожидание {computer}. Если там появится запрос, разрешите действие там.",
+  "status.agent.nextStepWaiting": "Ожидание перед следующим шагом…",
+  "status.agent.thinkingAgain": "Размышляю…",
   "status.agent.memoriesSearching": "Поиск в памяти…",
   "status.agent.chatsSearching": "Поиск в прошлых чатах…",
   "status.agent.memoriesSearched": {
@@ -242,6 +276,7 @@ export const messages = {
   "status.agent.teammateAnswered": "На этот вопрос отвечает {name}.",
   "status.agent.uiBlockClosedByMessage": "Закрыто новым сообщением",
   "status.agent.emailClosedByMessage": "Письмо не отправлено. Закрыто новым сообщением.",
+  "status.agent.emailNotSent": "OpenBot не отправил это письмо. {reason}",
   "status.agent.vaultPasswordNotSaved": "Пароль не сохранён в Vault: {name}",
   "status.agent.apiKeyScope.label": "Сохранить для",
   "status.agent.apiKeyScope.vault": "Все агенты (Vault)",
@@ -256,6 +291,9 @@ export const messages = {
   "status.agent.health.submit": "Отправить",
   "status.agent.health.shared": "Данные о здоровье отправлены",
   "status.agent.health.saved": "Сохранено в «Здоровье»",
+  "status.agent.health.lateDenied": "Нет разрешения в «Здоровье»: {entries}",
+  "status.agent.health.lateFailed": "Не сохранено в «Здоровье»: {entries}",
+  "status.agent.health.lateTyped": "Ответ введён в карточке. Спросите меня о нём в этом чате.",
   "status.agent.nextStepContinues": "Агент остановился перед следующим шагом. Он продолжает ({current} из {limit}).",
   "status.agent.planContinues": "В плане есть незавершённые шаги. Агент продолжает ({current} из {limit}).",
   "status.agent.planStopped":

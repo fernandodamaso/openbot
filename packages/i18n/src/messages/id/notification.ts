@@ -6,10 +6,18 @@ export const messages = {
   "notification.needsApproval": "Memerlukan persetujuan Anda.",
   "notification.needsBrowserStep": "Anda perlu menyelesaikan satu langkah di browser.",
   "notification.waitsForSignIn": "Menunggu Anda masuk ke {provider}.",
+  "notification.requestReminder.one": "Masih menunggu Anda: {request}",
+  "notification.requestReminder.many": {
+    other: "{count} permintaan masih menunggu Anda.",
+  },
+  "notification.requestReminder.agents": {
+    other: "{count} agen menunggu Anda",
+  },
   "notification.needsApprovalFor": "Memerlukan persetujuan Anda: {action}",
   "notification.finished": "Selesai bekerja.",
   "notification.workflowApproval": "Satu langkah menunggu persetujuan Anda.",
   "notification.workflowOutput": "Ada hasil baru dari alur kerja.",
+  "notification.workflowFailed": "Alur kerja gagal. Buka untuk melihat alasannya.",
   "notification.failed": "Berhenti karena kesalahan.",
   "notification.workStopped": "Pekerjaan berhenti sebelum selesai. Lanjutkan atau alihkan ke anggota lain.",
   "notification.subagentFailed": "Subagen berhenti karena kesalahan.",

@@ -2,7 +2,7 @@ import { isAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { Effect, Option, Schema } from "effect";
 import type { HostState } from "./host-state-object";
-import type { HostTruthMembersAnswer, HostTruthMembershipAnswer } from "./host-truth-object";
+import type { HostTruthMemberRow, HostTruthMembersAnswer, HostTruthMembershipAnswer } from "./host-truth-object";
 import { primaryD1 } from "./observed-d1";
 import { locationTruthAnswerCache } from "./truth-answer-cache";
 import { countTruthLater, type TruthCounterBindings } from "./truth-counters";
@@ -24,12 +24,21 @@ type MembershipTruthAnswer =
       readonly state: "valid";
       readonly membership: ActiveMembership | null;
       readonly hostReadStart: HostReadStart;
+      readonly members: readonly HostTruthMemberRow[] | null;
     }
   | { readonly state: "unavailable" };
 
 type MembersAnswer =
   | { readonly state: "valid"; readonly userIds: readonly string[]; readonly bookmark: string | null }
   | { readonly state: "unavailable" };
+
+export type ListedMemberRow = HostTruthMemberRow & { readonly updated_at?: number };
+
+interface ListedMembers {
+  readonly copied: readonly HostTruthMemberRow[] | null;
+  readonly listed: readonly HostTruthMemberRow[];
+  readonly primary: Effect.Effect<readonly ListedMemberRow[] | null>;
+}
 
 export interface MembershipTruth {
   readonly mode: MembershipTruthMode;
@@ -39,7 +48,10 @@ export interface MembershipTruth {
     userId: string,
     now: number,
     fallback: "cache" | "none",
+    rows?: "with-members",
   ) => Effect.Effect<MembershipTruthAnswer>;
+  readonly compareRows: (hostId: string, userId: string, rows: ListedMembers, now: number) => void;
+  readonly countRows: (from: "object" | "d1", now: number) => Effect.Effect<void>;
   readonly members: (hostId: string, now: number) => Effect.Effect<MembersAnswer>;
 }
 
@@ -150,6 +162,43 @@ function missingKind(row: PrimaryMembership | null | undefined, now: number): Co
   return now - row.updated_at < NEW_ROW_MS ? "missing.new" : "missing";
 }
 
+const ROLE_ORDER: Readonly<Record<RemoteMemberRole, number>> = { owner: 0, admin: 1, member: 2 };
+
+export function sortedMemberRows(rows: readonly HostTruthMemberRow[]): HostTruthMemberRow[] {
+  return [...rows].sort(
+    (left, right) => ROLE_ORDER[left.role] - ROLE_ORDER[right.role] || left.created_at - right.created_at,
+  );
+}
+
+const COMPARED_FIELDS = ["user_id", "role", "status", "created_at"] as const;
+
+function memberRowDifferences<Row extends HostTruthMemberRow>(
+  copied: readonly HostTruthMemberRow[],
+  listed: readonly Row[],
+): { readonly kind: string; readonly row: Row | null }[] {
+  const byId = new Map(copied.map((row) => [row.membership_id, row]));
+  const differences: { readonly kind: string; readonly row: Row | null }[] = [];
+  for (const row of listed) {
+    const found = byId.get(row.membership_id);
+    byId.delete(row.membership_id);
+    if (!found) differences.push({ kind: "missing", row });
+    else for (const field of COMPARED_FIELDS) if (found[field] !== row[field]) differences.push({ kind: field, row });
+  }
+  if (byId.size > 0) differences.push({ kind: "extra", row: null });
+  return differences;
+}
+
+function confirmedRowKinds(
+  copied: readonly HostTruthMemberRow[],
+  primary: readonly ListedMemberRow[],
+  now: number,
+): string[] {
+  const differences = memberRowDifferences(copied, primary);
+  if (differences.length === 0) return ["lag"];
+  const recent = differences.every(({ row }) => row?.updated_at !== undefined && now - row.updated_at < NEW_ROW_MS);
+  return recent ? ["new"] : [...new Set(differences.map(({ kind }) => `diff.${kind}`))];
+}
+
 export function membershipTruth(
   bindings: MembershipTruthBindings,
   options: MembershipTruthOptions,
@@ -159,6 +208,12 @@ export function membershipTruth(
   if (!mode || !namespace) return null;
   const askObject = (hostId: string, userId: string) =>
     objectCall(async () => await namespace.get(namespace.idFromName(hostId)).readTruthMembership(userId));
+  const askMemberRows = (hostId: string, userId: string) =>
+    objectCall(async () => await namespace.get(namespace.idFromName(hostId)).readTruthMemberRows(userId));
+  const askWithMembers = (hostId: string, userId: string) =>
+    askMemberRows(hostId, userId).pipe(
+      Effect.flatMap((reply) => (reply.state === "failed" ? askObject(hostId, userId) : Effect.succeed(reply))),
+    );
   const askMembers = (hostId: string) =>
     objectCall<HostTruthMembersAnswer>(
       async () => await namespace.get(namespace.idFromName(hostId)).readTruthMembers(),
@@ -168,8 +223,17 @@ export function membershipTruth(
     options.schedule(work);
     return Effect.void;
   };
-  const count = (kind: string, now: number) =>
-    later(countTruthLater(bindings, bindings.DB, "host", now, [`membership.${kind}`]));
+  const countAll = (kinds: readonly string[], now: number) =>
+    later(
+      countTruthLater(
+        bindings,
+        bindings.DB,
+        "host",
+        now,
+        kinds.map((kind) => `membership.${kind}`),
+      ),
+    );
+  const count = (kind: string, now: number) => countAll([kind], now);
 
   const compare = (hostId: string, userId: string, expected: ActiveMembership | null, now: number) => {
     options.schedule?.(
@@ -191,24 +255,50 @@ export function membershipTruth(
     userId: string,
     now: number,
     fallback: "cache" | "none",
+    rows?: "with-members",
   ): Effect.fn.Return<MembershipTruthAnswer> {
     const key = `membership:${hostId}:${userId}`;
-    const first = yield* askObject(hostId, userId);
+    const ask = rows ? askWithMembers(hostId, userId) : askObject(hostId, userId);
+    const first = yield* ask;
     const reply =
       first.state === "unsynced" || first.state === "stale"
-        ? yield* options.repair(hostId, now).pipe(Effect.andThen(askObject(hostId, userId)))
+        ? yield* options.repair(hostId, now).pipe(Effect.andThen(ask))
         : first;
     if (reply.state === "valid" || reply.state === "deleted") {
       const membership = reply.state === "valid" ? reply.membership : null;
       yield* later(sharedCache.put(key, JSON.stringify({ state: "valid", membership }), now));
       yield* count("read.object", now);
-      return { state: "valid", membership, hostReadStart: reply.state === "valid" ? hostReadStart(reply) : null };
+      return {
+        state: "valid",
+        membership,
+        hostReadStart: reply.state === "valid" ? hostReadStart(reply) : null,
+        members: reply.state === "valid" ? (reply.members ?? null) : null,
+      };
     }
     const cached = fallback === "cache" ? yield* sharedCache.get(key, now, MEMBERSHIP_ANSWER_MAX_AGE_MS) : null;
     const found = cached === null ? null : Option.getOrNull(decodeCached(cached));
     yield* count(found ? "read.cache" : "read.unavailable", now);
-    return found ? { ...found, hostReadStart: null } : UNAVAILABLE;
+    return found ? { ...found, hostReadStart: null, members: null } : UNAVAILABLE;
   });
+
+  const compareRows = (hostId: string, userId: string, rows: ListedMembers, now: number) => {
+    options.schedule?.(
+      Effect.gen(function* () {
+        if (!rows.copied) return yield* count("rows.incomplete", now);
+        if (memberRowDifferences(rows.copied, rows.listed).length === 0) return yield* count("rows.same", now);
+        const primary = yield* rows.primary;
+        const again = yield* askMemberRows(hostId, userId);
+        const confirmed = again.state === "valid" ? again.members : null;
+        if (!primary || !confirmed) return yield* count("rows.unconfirmed", now);
+        yield* countAll(
+          confirmedRowKinds(confirmed, primary, now).map((kind) => `rows.${kind}`),
+          now,
+        );
+      }),
+    );
+  };
+
+  const countRows = (from: "object" | "d1", now: number) => count(`rows.${from}`, now);
 
   const members = Effect.fn("MembershipTruth.members")(function* (
     hostId: string,
@@ -231,5 +321,5 @@ export function membershipTruth(
     return { state: "unavailable" };
   });
 
-  return { mode, compare, read, members };
+  return { mode, compare, read, compareRows, countRows, members };
 }

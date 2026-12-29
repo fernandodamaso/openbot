@@ -294,6 +294,18 @@ Do not post a sign-in link, code or access token in the issue.
 
 ## OpenBot shows setup again or your agents are missing
 
+OpenBot keeps a second name for its data file and for its small workspace files in the `kept-data`
+folder of the data folder. When a file is missing at a start, OpenBot restores it from there, and
+`logs/main/main.log` has a `Restored missing or damaged data files:` line with the file names. This
+does not help when the whole data folder is gone, or when the disk format has no hard links (such as
+exFAT). The desktop app then asks before it starts empty, if agent folders of an earlier use are on
+the computer. A server, and an app with its own `--user-data-dir`, writes a line to the log and
+starts empty.
+
+When you put another `openbot.db` in the data folder, OpenBot uses it and keeps the earlier one as
+`kept-data/earlier-<time>.db`. OpenBot does not delete the `earlier-` and `unused-` files. They hold
+your old chats and can be large. Delete them when you do not need them.
+
 1. Check that you opened the same computer account and the same OpenBot server as before.
    If you used a joined server, select that server in the server list.
 2. If the agents are still missing, quit OpenBot. Keep the application data and workspace folders
@@ -402,8 +414,8 @@ A routine runs only while the computer is awake and OpenBot is open.
 
 - After a sleep, each overdue routine runs one time, when the network is back. OpenBot does not run
   each occurrence that it missed.
-- After OpenBot was closed, the routine setting "If OpenBot was closed at the scheduled time"
-  decides: skip the run, or run it one time when OpenBot opens.
+- After OpenBot was closed, the routine setting "If OpenBot was closed or busy at the scheduled time"
+  ("If OpenBot was closed at the scheduled time" for channels and one-time routines) decides: skip the run, or run it one time when OpenBot opens.
 
 On macOS and Windows, turn on Settings → App behavior → **Keep this computer awake**. While the computer
 is connected to power, it then does not sleep when idle. The display can still turn off. A closed
@@ -411,9 +423,22 @@ laptop lid, or a sleep that you select, still sleeps the computer, unless macOS 
 display (closed-display mode). On battery power, the computer sleeps as usual, unless you also turn
 on **Also on battery**.
 
-`pmset -g assertions` can show an OpenBot entry named `WebRTC has active PeerConnections`. It
-exists only while another device is connected to this computer, so the computer can sleep after that
-device disconnects. With the setting on, the entry is named `Electron`.
+An open connection can also keep the computer awake with the setting off. On a Mac,
+`pmset -g assertions` then shows an OpenBot entry named `WebRTC has active PeerConnections`:
+
+- **You joined a server.** A Mac can sleep when idle while OpenBot stays connected to the server. If
+  the entry stays for more than 6 minutes with no use, look for `Unable to let this Mac sleep` in
+  `logs/main/main.log` and report it. On Windows and Linux, the connection keeps the computer awake
+  until OpenBot uses Electron 47. Quit OpenBot to let the computer sleep.
+- **A phone, a browser or another computer is connected to this computer.** The computer stays awake
+  until the device disconnects, and a Mac 5 minutes longer. A device that can connect only through
+  the encrypted relay does not keep it awake. This also changes with Electron 47. A
+  computer that must stay reachable then needs the setting on. Linux has no such setting: change the
+  sleep time of the system.
+
+An entry named `Electron` is from the setting, or from a connection in use: a file transfer, a remote
+desktop session, shared browsing, a Google Meet call of an agent, or on a Mac a connected device. It
+goes away 5 minutes after the use.
 
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
 [Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when OpenBot
@@ -485,6 +510,9 @@ To also reset agent workspaces, managed transfers, and downloads, move this fold
 ~/OpenBot
 ```
 
+Move the whole folder: when only `openbot.db` is gone, OpenBot restores it. If you keep `~/OpenBot`,
+the next start says that the data file is missing. Select **Start empty**.
+
 OpenBot creates fresh folders on the next launch. Review and back up their contents first. Do not
 remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI login and history.
 
@@ -507,7 +535,7 @@ menu and paste the result into the form.
 
 For a problem in the iPhone or Android app, use the
 [mobile app bug report form](https://github.com/openbot-hub/openbot/issues/new?template=mobile_bug_report.yml).
-It asks for the full app version line from Settings → About. Settings → Support → **Save log file**
+It asks for the full app version line from Settings → About. Settings → Support → Support log → **Save log file**
 makes a log that you can attach. Attach it for a connection or network problem: we will most
 probably close such a report without it.
 

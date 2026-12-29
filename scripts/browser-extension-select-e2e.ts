@@ -5,11 +5,19 @@ import { resolve } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   CLIENT_BROWSER_CAPABILITY,
+  CLIENT_BROWSER_EVENT,
   CLIENT_BROWSER_ROUTES,
   type ClientBrowserCommand,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { chromium, type Worker } from "playwright-core";
-import { decodeAsks } from "../apps/browser-extension/src/client-browser-messages";
+import {
+  BROWSER_RUN_MESSAGE,
+  decodeAsks,
+  OPENBOT_GROUP_TITLE,
+  SHARING_ENABLED_KEY,
+  SHARING_KEY,
+  SITES_KEY,
+} from "../apps/browser-extension/src/client-browser-messages";
 import { buildTestExtension, extensionFlags, extensionTabId, htmlPage } from "./browser-extension-fixture";
 
 const NAME = "browser-extension-select-e2e";
@@ -34,6 +42,7 @@ Object.assign(globalThis, {
   asks,
   run: (command) =>
     runCommand(command, {
+      agentId: "e2e-agent",
       groupId: null,
       allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); },
       addToGroup: async () => undefined,
@@ -88,9 +97,11 @@ const top = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: (request) =>
-    new URL(request.url).pathname === "/next"
-      ? htmlPage(`<title>Next ${run}</title><p>Next page</p>`)
-      : htmlPage(`<title>Form ${run}</title>
+    new URL(request.url).pathname.startsWith("/group/")
+      ? htmlPage(`<title>Group ${run}</title><a target="_blank" href="/group/child">Open child</a>`)
+      : new URL(request.url).pathname === "/next"
+        ? htmlPage(`<title>Next ${run}</title><p>Next page</p>`)
+        : htmlPage(`<title>Form ${run}</title>
 <script>
   window.seen = [];
   addEventListener("input", (event) => seen.push("input:" + event.target.id + ":" + event.target.value));
@@ -129,22 +140,33 @@ const top = Bun.serve({
 const topUrl = `http://127.0.0.1:${top.port}/`;
 
 const profile = resolve(tmpdir(), `${NAME}-${run}`);
-const context = await chromium.launchPersistentContext(profile, {
-  channel: "chromium",
-  headless: true,
-  args: [...extensionFlags(EXTENSION), "--site-per-process"],
-});
+const launch = (...extra: string[]) =>
+  chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: true,
+    args: [...extensionFlags(EXTENSION), "--site-per-process", ...extra],
+  });
+let context = await launch();
 const report: {
   posted?: unknown;
   run: string;
   snapshot: string;
   steps: Record<string, string>;
+  groups: {
+    opened?: string;
+    agentLeftAfterMs?: number;
+    childLeftAfterMs?: number;
+    unattachedLeftAfterMs?: number;
+    sharingOffLeftAfterMs?: number;
+    restartLeftAfterMs?: number;
+  };
   asks: unknown;
   passed: boolean;
 } = {
   run,
   snapshot: "",
   steps: {},
+  groups: {},
   asks: [],
   passed: false,
 };
@@ -416,6 +438,99 @@ try {
 
   assert.match(await select("navigates", "#go", "Next page"), /Selected "Next page"\..*The tab is now at .*\/next\./);
   assert.equal(await page.title(), `Next ${run}`);
+
+  const extensionPage = async () => {
+    const opened = await context.newPage();
+    await opened.goto(`chrome-extension://${new URL(worker.url()).host}/link.html`);
+    return opened;
+  };
+  let sender = await extensionPage();
+  const inExtension = (code: string) => sender.evaluate<unknown>(`(async () => { ${code} })()`);
+  const groupPage = (path: string) => `${topUrl}group/${path}`;
+  const placeOf = async (path: string): Promise<{ group: string; index: number; pinned: boolean } | null> => {
+    const place = await inExtension(`
+      const tab = (await chrome.tabs.query({})).find((entry) => entry.url === ${JSON.stringify(groupPage(path))});
+      if (!tab) return null;
+      const group = tab.groupId === -1 ? "" : (await chrome.tabGroups.get(tab.groupId)).title;
+      return { id: tab.id, group, index: tab.index, pinned: tab.pinned };`);
+    if (!isDynamicRecord(place)) return null;
+    return { group: String(place.group), index: Number(place.index), pinned: place.pinned === true };
+  };
+  const waitForGroup = async (path: string, group: string, waitMs: number): Promise<number> => {
+    const started = Date.now();
+    while ((await placeOf(path))?.group !== group) {
+      assert.ok(Date.now() - started < waitMs, `${path} did not get the group "${group}" in ${waitMs} ms.`);
+      await Bun.sleep(100);
+    }
+    return Date.now() - started;
+  };
+  const labels = { title: "", body: "", working: "Ada", takeOver: "", userControl: "", done: "" };
+  const agentRuns = async (value: ClientBrowserCommand): Promise<{ id: string; text: string }> => {
+    const event = { type: CLIENT_BROWSER_EVENT, id: crypto.randomUUID(), agentId: "ada", agentName: "Ada" };
+    const message = { kind: BROWSER_RUN_MESSAGE, labels, event: { ...event, command: value } };
+    const answer = await sender.evaluate<unknown>(`chrome.runtime.sendMessage(${JSON.stringify(message)})`);
+    assert.ok(isDynamicRecord(answer) && isDynamicRecord(answer.result), JSON.stringify(answer));
+    const { tab, text } = answer.result;
+    return { id: isDynamicRecord(tab) ? String(tab.id) : "", text: String(text) };
+  };
+  const agentOpens = (path: string) => agentRuns({ kind: "open", url: groupPage(path) });
+  await inExtension(
+    `await chrome.storage.local.set({ ${JSON.stringify(SITES_KEY)}: { ${JSON.stringify(new URL(topUrl).origin)}: "always" } });`,
+  );
+  for (const path of ["pinned", "own", "last"]) await (await context.newPage()).goto(groupPage(path));
+  const pinnedId = await inExtension(`
+    const tabs = await chrome.tabs.query({});
+    const idOf = (url) => tabs.find((tab) => tab.url === url).id;
+    await chrome.tabs.update(idOf(${JSON.stringify(groupPage("pinned"))}), { pinned: true });
+    const group = await chrome.tabs.group({ tabIds: [idOf(${JSON.stringify(groupPage("own"))})] });
+    await chrome.tabGroups.update(group, { title: ${JSON.stringify(OPENBOT_GROUP_TITLE)} });
+    return String(idOf(${JSON.stringify(groupPage("pinned"))}));`);
+  const pinnedBefore = await placeOf("pinned");
+  const lastBefore = await placeOf("last");
+  await agentRuns({ kind: "snapshot", tabId: String(pinnedId) });
+  assert.deepEqual(await placeOf("pinned"), pinnedBefore, "The person's own tab does not move, join or lose its pin.");
+  assert.deepEqual(await placeOf("last"), lastBefore);
+
+  const agentTab = await agentOpens("agent");
+  report.groups.opened = agentTab.text;
+  assert.equal((await placeOf("agent"))?.group, OPENBOT_GROUP_TITLE, "A tab that the agent opens is in the group.");
+  await agentRuns({ kind: "click", tabId: agentTab.id, target: { text: "Open child" } });
+  await waitForGroup("child", OPENBOT_GROUP_TITLE, 5_000);
+  await worker.evaluate(`(() => {
+    const attach = chrome.debugger.attach;
+    globalThis.allowAttach = () => { chrome.debugger.attach = attach; };
+    chrome.debugger.attach = async () => { throw new Error("Cannot attach"); };
+  })()`);
+  await agentOpens("unattached");
+  await worker.evaluate("globalThis.allowAttach()");
+  assert.equal((await placeOf("unattached"))?.group, OPENBOT_GROUP_TITLE);
+  const closing = await agentOpens("closing");
+  await agentRuns({ kind: "close_tab", tabId: closing.id });
+  assert.equal(await placeOf("closing"), null);
+  report.groups.agentLeftAfterMs = await waitForGroup("agent", "", 45_000);
+  report.groups.childLeftAfterMs = await waitForGroup("child", "", 45_000);
+  report.groups.unattachedLeftAfterMs = await waitForGroup("unattached", "", 45_000);
+  assert.equal((await placeOf("own"))?.group, OPENBOT_GROUP_TITLE, "The person's own tab stays in the group.");
+
+  const setSharing = (enabled: boolean) =>
+    inExtension(`await chrome.storage.local.set({ ${JSON.stringify(SHARING_ENABLED_KEY)}: ${enabled} });`);
+  await agentOpens("sharing");
+  await setSharing(false);
+  report.groups.sharingOffLeftAfterMs = await waitForGroup("sharing", "", 5_000);
+  await setSharing(true);
+
+  await agentOpens("restart");
+  await context.close();
+  context = await launch("--restore-last-session");
+  sender = await extensionPage();
+  report.groups.restartLeftAfterMs = await waitForGroup("restart", "", 10_000);
+  const groupStored = () =>
+    inExtension(`return ${JSON.stringify(SHARING_KEY)} in (await chrome.storage.local.get(null));`);
+  const emptiedBy = Date.now() + 10_000;
+  while (await groupStored()) {
+    assert.ok(Date.now() < emptiedBy, "The new worker did not find and empty the restored group.");
+    await Bun.sleep(100);
+  }
   report.passed = true;
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

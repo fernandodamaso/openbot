@@ -11,7 +11,7 @@ import {
 import { Typography } from "heroui-native";
 import { useMemo, useRef, useState } from "react";
 import { type GestureResponderEvent, Pressable, ScrollView, type ScrollViewInstance, View } from "react-native";
-import Animated, { cubicBezier, Easing, FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { AgentProviderAvatar } from "@/features/agents/components/agent-provider-avatar";
 import { UsageBar, UsageLoading, UsageValue } from "@/features/agents/components/usage-motion";
@@ -20,6 +20,7 @@ import type { ProfileActivity as ProfileActivityState } from "@/features/setting
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { layoutDirection } from "@/shared/lib/text-direction";
 
@@ -28,11 +29,9 @@ const GAP = 3;
 const STEP = CELL + GAP;
 const AVATAR_SIZE = 32;
 const LEVEL_ALPHA = [1, 0.32, 0.55, 0.78, 1] as const;
-const EASING = cubicBezier(0.23, 1, 0.32, 1);
 const CELL_MS = 320;
-const SECTION_EASING = Easing.bezier(0.23, 1, 0.32, 1);
-const SECTION_IN = FadeIn.duration(220).easing(SECTION_EASING);
-const SECTION_OUT = FadeOut.duration(160).easing(SECTION_EASING);
+const SECTION_IN = FadeIn.duration(220).easing(EASE_OUT);
+const SECTION_OUT = FadeOut.duration(160).easing(EASE_OUT);
 const NO_VALUE = "–";
 const BLANK_LINE = "\u00a0";
 
@@ -87,7 +86,7 @@ function HeatCell({ level, color, empty }: { level: HeatLevel; color: string; em
         opacity: LEVEL_ALPHA[level],
         transitionProperty: ["backgroundColor", "opacity"],
         transitionDuration: reducedMotion ? 0 : CELL_MS,
-        transitionTimingFunction: EASING,
+        transitionTimingFunction: EASE_OUT_CSS,
       }}
     />
   );

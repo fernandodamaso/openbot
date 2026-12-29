@@ -8,20 +8,38 @@ import { MIGRATIONS } from "./migrations/registry";
 
 const BASELINE_SCHEMA_VERSION = 8;
 
+export interface OpenBotSchemaInspection {
+  readonly hasSchema: boolean;
+  readonly appliedVersions: readonly number[];
+  readonly needsMigration: boolean;
+}
+
 interface OpenBotMigrationOptions {
   appliedAt?: string;
   closedCleanly?: boolean;
   throughVersion?: number;
+  inspection?: OpenBotSchemaInspection;
 }
 
 const logger = createOpenBotLogger("openbot-database-schema");
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? BASELINE_SCHEMA_VERSION;
 
-export function openBotDatabaseNeedsMigration(db: DatabaseSync): boolean {
-  if (!hasExistingSchema(db)) return true;
-  const currentVersion = latestAppliedVersion(readAppliedVersions(db));
-  return MIGRATIONS.some((migration) => migration.version > currentVersion);
+export function inspectOpenBotSchema(db: DatabaseSync): OpenBotSchemaInspection {
+  const appliedVersions = readAppliedVersionsOrNull(db);
+  if (appliedVersions !== null) {
+    const currentVersion = latestAppliedVersion(appliedVersions);
+    return {
+      hasSchema: true,
+      appliedVersions,
+      needsMigration: MIGRATIONS.some((migration) => migration.version > currentVersion),
+    };
+  }
+  return {
+    hasSchema: hasExistingSchema(db),
+    appliedVersions: [],
+    needsMigration: true,
+  };
 }
 
 export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrationOptions = {}): void {
@@ -31,10 +49,10 @@ export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrati
 export function applyOpenBotMigrations(db: DatabaseSync, options: OpenBotMigrationOptions = {}): boolean {
   validateMigrationRegistry();
   const appliedAt = options.appliedAt ?? new Date().toISOString();
-  const isNewDatabase = !hasExistingSchema(db);
-  const appliedVersions = readAppliedVersions(db);
-  validateAppliedVersions(appliedVersions);
-  const currentVersion = latestAppliedVersion(appliedVersions);
+  const inspection = options.inspection ?? inspectOpenBotSchema(db);
+  const isNewDatabase = !inspection.hasSchema;
+  validateAppliedVersions(inspection.appliedVersions);
+  const currentVersion = latestAppliedVersion(inspection.appliedVersions);
   const throughVersion = options.throughVersion ?? LATEST_SCHEMA_VERSION;
   const pending = MIGRATIONS.filter(
     (migration) => migration.version > currentVersion && migration.version <= throughVersion,
@@ -43,8 +61,13 @@ export function applyOpenBotMigrations(db: DatabaseSync, options: OpenBotMigrati
 
   for (const migration of pending) {
     try {
-      violations ??= readOldForeignKeyViolations(db);
-      violations = runMigration(db, migration, appliedAt, violations);
+      if (migration.disableForeignKeys) {
+        violations ??= readOldForeignKeyViolations(db);
+        violations = runMigrationWithoutForeignKeys(db, migration, appliedAt, violations);
+      } else {
+        runMigrationWithForeignKeys(db, migration, appliedAt);
+        violations = undefined;
+      }
     } catch (error) {
       logger.error(`OpenBot database migration to version ${migration.version} failed.`, toLogValue(error));
       throw new Error(`OpenBot database migration to version ${migration.version} failed.`, {
@@ -81,17 +104,17 @@ function validateMigrationRegistry(): void {
   }
 }
 
-export function hasExistingSchema(db: DatabaseSync): boolean {
+function hasExistingSchema(db: DatabaseSync): boolean {
   return Boolean(
     db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get(),
   );
 }
 
-function readAppliedVersions(db: DatabaseSync): number[] {
+function readAppliedVersionsOrNull(db: DatabaseSync): number[] | null {
   const hasMigrationTable = db
     .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
     .get();
-  if (!hasMigrationTable) return [];
+  if (!hasMigrationTable) return null;
   return db
     .prepare("SELECT version FROM schema_migrations ORDER BY version")
     .all()
@@ -111,7 +134,7 @@ export class NewerDatabaseError extends Error {
 
 export class DamagedDatabaseError extends Error {}
 
-function validateAppliedVersions(versions: number[]): void {
+function validateAppliedVersions(versions: readonly number[]): void {
   const newestVersion = versions.at(-1) ?? 0;
   if (newestVersion > LATEST_SCHEMA_VERSION) {
     throw new NewerDatabaseError(newestVersion, LATEST_SCHEMA_VERSION);
@@ -127,18 +150,25 @@ function validateAppliedVersions(versions: number[]): void {
   }
 }
 
-function latestAppliedVersion(versions: number[]): number {
+function latestAppliedVersion(versions: readonly number[]): number {
   const baselineAndLater = versions.filter((version) => version >= BASELINE_SCHEMA_VERSION);
   return baselineAndLater.at(-1) ?? BASELINE_SCHEMA_VERSION - 1;
 }
 
-function runMigration(
+function runMigrationWithForeignKeys(db: DatabaseSync, migration: OpenBotMigration, appliedAt: string): void {
+  withTransaction(db, () => {
+    migration.up(db, appliedAt);
+    db.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(migration.version, appliedAt);
+  });
+}
+
+function runMigrationWithoutForeignKeys(
   db: DatabaseSync,
   migration: OpenBotMigration,
   appliedAt: string,
   violationsBefore: ReadonlyMap<string, number>,
 ): Map<string, number> {
-  if (migration.disableForeignKeys) db.exec("PRAGMA foreign_keys = OFF");
+  db.exec("PRAGMA foreign_keys = OFF");
   try {
     return withTransaction(db, () => {
       migration.up(db, appliedAt);
@@ -146,7 +176,7 @@ function runMigration(
       return assertForeignKeys(db, violationsBefore);
     });
   } finally {
-    if (migration.disableForeignKeys) db.exec("PRAGMA foreign_keys = ON");
+    db.exec("PRAGMA foreign_keys = ON");
   }
 }
 

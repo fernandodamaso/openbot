@@ -28,6 +28,7 @@ export const messages = defineMessages("menu", {
   "menu.trayStopComputerUse": "Stop {name}",
   "menu.trayStopAllComputerUse": "Stop all Computer Use",
   "menu.trayMoreComputerUse": "More agents",
+  "menu.resetDynamicIslandPosition": "Reset position",
   "menu.hideDynamicIsland": "Hide Dynamic Island",
   "menu.undo": "Undo",
   "menu.redo": "Redo",

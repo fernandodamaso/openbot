@@ -37,7 +37,32 @@ export const messages = {
     "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
+  "status.agent.routineSkippedTooLate":
+    "Omitida: llegó la siguiente hora programada antes de que esta ejecución pudiera empezar",
   "status.agent.routineSkippedNotRunning": "Omitida: OpenBot no estaba en ejecución",
+  "status.agent.routineSkippedFailures":
+    "Omitida: las últimas ejecuciones fallaron, así que OpenBot ejecuta esta rutina con menos frecuencia",
+  "status.agent.routinePausedNotice":
+    "OpenBot pausó la rutina «{name}» porque sus ejecuciones fallaban una y otra vez.",
+  "status.agent.routinePausedAlert": "OpenBot pausó una rutina porque sus ejecuciones fallaban una y otra vez.",
+  "status.agent.routinePausedHold": "OpenBot pausó esta rutina porque sus ejecuciones fallaban una y otra vez.",
+  "status.agent.routineSlowedHold":
+    "OpenBot ejecuta esta rutina con menos frecuencia porque sus últimas ejecuciones fallaron.",
+  "status.agent.routineSlowedNext": "Próxima ejecución: {time}.",
+  "status.agent.routineCauseSignIn": "Tienes que volver a iniciar sesión en el proveedor de IA.",
+  "status.agent.routineCauseBilling": "La cuenta del proveedor de IA no tiene créditos o no tiene un plan activo.",
+  "status.agent.routineCauseModel": "El modelo de IA no está disponible.",
+  "status.agent.routineCauseTemporary": "El proveedor de IA no respondió o se alcanzó su límite de uso.",
+  "status.agent.routineCauseReported": "El agente informó de que no pudo terminar la tarea.",
+  "status.agent.routineCauseOther": "El historial de ejecuciones muestra el último error.",
+  "status.agent.routineFixSignIn": "Inicia sesión y OpenBot volverá a activar la rutina.",
+  "status.agent.routineFixModel": "Elige otro proveedor o modelo y OpenBot volverá a activar la rutina.",
+  "status.agent.routineFixOpen": "Abre la rutina, corrige el problema y vuelve a activarla.",
+  "status.agent.routineFixResume": "Vuelve a activar la rutina cuando el proveedor funcione.",
+  "status.agent.routineActionSignIn": "Iniciar sesión",
+  "status.agent.routineActionModel": "Cambiar modelo",
+  "status.agent.routineActionOpen": "Abrir rutina",
+  "status.agent.routineActionResume": "Volver a activar",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
   "status.agent.modelSwitchedForErrorReason": "Se cambió a {model} tras un error del proveedor: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "La respuesta del modelo superó su límite de salida tres veces.",
@@ -57,9 +82,13 @@ export const messages = {
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini rechazó la clave de API guardada.",
   "status.agent.modelSwitchCauseGeminiVerification":
     "Google debe verificar tu cuenta antes de que Gemini pueda responder.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google no permite que Gemini funcione desde la ubicación de red del equipo que ejecuta este agente.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} terminó el turno sin respuesta. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} no tiene créditos. Se cambió a {model}. Para volver a usarlo, añade créditos y luego selecciónalo.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Tu clave de API de Gemini guardada no tiene créditos. Se cambió a {model}. La clave se usa en lugar de tu plan de Google. Añade créditos a la clave o quita la clave en Ajustes para usar tu plan de Google. Luego vuelve a seleccionar {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google ha inhabilitado esta cuenta de Google para Gemini. Se cambió a {model}. Para pedir a Google que vuelva a habilitar la cuenta: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -185,6 +214,8 @@ export const messages = {
   "status.agent.browserPaying": "Enviando el pago…",
   "status.agent.browserReviewing": "Revisando la página web…",
   "status.agent.sharedComputerWaiting": "Esperando a {computer}. Si te lo pide, permite la acción allí.",
+  "status.agent.nextStepWaiting": "Esperando antes del siguiente paso…",
+  "status.agent.thinkingAgain": "Pensándolo…",
   "status.agent.memoriesSearching": "Buscando en sus recuerdos…",
   "status.agent.chatsSearching": "Buscando en sus chats anteriores…",
   "status.agent.memoriesSearched": {
@@ -238,6 +269,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} respondió a esta pregunta.",
   "status.agent.uiBlockClosedByMessage": "Cerrado por un mensaje nuevo",
   "status.agent.emailClosedByMessage": "El correo no se envió. Cerrado por un mensaje nuevo.",
+  "status.agent.emailNotSent": "OpenBot no envió este correo. {reason}",
   "status.agent.vaultPasswordNotSaved": "Contraseña no guardada en el Vault: {name}",
   "status.agent.apiKeyScope.label": "Guardar para",
   "status.agent.apiKeyScope.vault": "Todos los agentes (Vault)",
@@ -252,6 +284,9 @@ export const messages = {
   "status.agent.health.submit": "Enviar",
   "status.agent.health.shared": "Datos de salud compartidos",
   "status.agent.health.saved": "Guardado en Salud",
+  "status.agent.health.lateDenied": "Sin permiso en Salud: {entries}",
+  "status.agent.health.lateFailed": "No guardado en Salud: {entries}",
+  "status.agent.health.lateTyped": "Escribí una respuesta en la tarjeta. Pídemela en este chat.",
   "status.agent.nextStepContinues": "El agente se detuvo antes del siguiente paso. Continúa ({current} de {limit}).",
   "status.agent.planContinues": "El plan tiene pasos pendientes. El agente continúa ({current} de {limit}).",
   "status.agent.planStopped": "El agente se detuvo con pasos pendientes en su plan. Envía un mensaje para continuar.",

@@ -219,6 +219,118 @@ export const MOCK_DASHBOARD: DashboardSnapshot = {
   ],
 };
 
+function groupedCard(
+  tabId: string | undefined,
+  id: string,
+  agentId: string,
+  title: string,
+  body: DashboardCardBody,
+  cols: number,
+  rows: number,
+): DashboardCard {
+  return {
+    ...card(id, agentId, title, body, cols, rows),
+    refresh: { everySeconds: 300 },
+    ...(tabId === undefined ? {} : { tabId }),
+  };
+}
+
+const CARD_TABS: Readonly<Record<string, string>> = {
+  "replies-trend": "sales",
+  pipeline: "sales",
+  outbound: "sales",
+  "sales-note": "sales",
+  "provider-tokens": "usage",
+  "token-share": "usage",
+  "spend-week": "usage",
+  budget: "usage",
+};
+
+const RESPONSE_TIME = chart(["type: line", "title: Response time today", "unit: ms"], "hour,App server,Database", [
+  "00:00,142,38",
+  "03:00,131,35",
+  "06:00,158,41",
+  "09:00,214,62",
+  "12:00,236,71",
+  "15:00,221,66",
+  "18:00,187,52",
+  "21:00,163,44",
+]);
+
+export const MOCK_DASHBOARD_TABS: DashboardSnapshot = {
+  revision: 1,
+  tabs: [
+    { id: "sales", name: "Sales" },
+    { id: "usage", name: "AI usage" },
+    { id: "servers", name: "Servers" },
+    { id: "health", name: "Health" },
+    { id: "podcast", name: "Podcast and social media" },
+  ],
+  cards: [
+    ...MOCK_DASHBOARD.cards.map((item) => {
+      const tabId = CARD_TABS[item.id];
+      return tabId === undefined ? item : { ...item, tabId };
+    }),
+    groupedCard(undefined, "open-decisions", "chief", "Waiting for you", { kind: "stat", value: "3" }, 1, 1),
+    groupedCard("servers", "uptime", "research", "Uptime", { kind: "stat", value: "99.98%", caption: "30 days" }, 1, 1),
+    groupedCard(
+      "servers",
+      "disk",
+      "research",
+      "Disk space",
+      { kind: "stat", value: "412 GB", caption: "Of 960 GB", progress: { value: 412, max: 960, shape: "bar" } },
+      1,
+      1,
+    ),
+    groupedCard(
+      "servers",
+      "memory",
+      "research",
+      "Memory",
+      { kind: "stat", value: "64%", caption: "41 of 64 GB", progress: { value: 41, max: 64, shape: "ring" } },
+      1,
+      1,
+    ),
+    groupedCard("servers", "backups", "research", "Last backup", { kind: "stat", value: "03:10" }, 1, 1),
+    groupedCard("servers", "response-time", "research", "Response time today", RESPONSE_TIME, 4, 2),
+    groupedCard(
+      "health",
+      "steps",
+      "chief",
+      "Steps",
+      { kind: "stat", value: "8,214", caption: "Of 10,000", progress: { value: 8214, max: 10000, shape: "ring" } },
+      1,
+      1,
+    ),
+    groupedCard("health", "sleep", "chief", "Sleep", { kind: "stat", value: "7 h 20 m" }, 1, 1),
+    groupedCard(
+      "podcast",
+      "podcast-numbers",
+      "sales",
+      "Podcast this week",
+      {
+        kind: "numbers",
+        items: [
+          { value: "1,240", label: "Plays" },
+          { value: "86", label: "Follows" },
+        ],
+      },
+      2,
+      1,
+    ),
+  ],
+};
+
+export const MOCK_DASHBOARD_MANY_TABS: DashboardSnapshot = {
+  ...MOCK_DASHBOARD_TABS,
+  tabs: [
+    ...(MOCK_DASHBOARD_TABS.tabs ?? []),
+    ...["Northwind", "Alpine Coffee online store", "Harbor Dental", "Lumen Studio", "Course sales", "Travel"].map(
+      (name, index) => ({ id: `client-${index}`, name }),
+    ),
+  ],
+};
+
 const USAGE_REQUEST = "지금 내가 오픈봇 사용하는 통계를 대시보드로 만들어줘";
 const USAGE_DAYS = Array.from({ length: 30 }, (_, index) => index);
 const DAILY_ACTIVITY = chart(
@@ -252,6 +364,79 @@ const ACTIVE_HOURS = chart(
     (_, hour) => `${String(hour).padStart(2, "0")}시,${wave(hour, hour, 50, 0) + (hour >= 6 ? 30 : 0)}`,
   ),
 );
+
+const DECISIONS = [
+  "| Decision | Due | Answer |",
+  "| --- | --- | --- |",
+  '| Pick two of the five pricing sources | Today | [Pick for me](action:pick-sources "primary") |',
+  '| Q4 launch brief | Today | [Approve](action:approve-brief "primary") [Reject](action:reject-brief) |',
+  "| Headline for the case study | Tomorrow | [Show options](action:show-headlines) |",
+  '| Survey questions | Friday | [Confirm](action:confirm-survey "primary") |',
+].join("\n");
+
+export const MOCK_DASHBOARD_BUTTONS: DashboardSnapshot = {
+  revision: 1,
+  cards: [
+    {
+      ...card(
+        "pull-requests",
+        "chief",
+        "Pull requests to review",
+        { kind: "stat", value: "3", caption: "Oldest waits 2 days" },
+        1,
+        1,
+      ),
+      buttons: [
+        {
+          label: "Review",
+          message: "Review the three pull requests and tell me which ones I can merge.",
+          place: "side",
+          primary: true,
+        },
+      ],
+    },
+    {
+      ...card(
+        "tasks-done",
+        "chief",
+        "Tasks done",
+        { kind: "stat", value: "68%", caption: "34 of 50", progress: { value: 34, max: 50, shape: "ring" } },
+        1,
+        1,
+      ),
+      buttons: [{ label: "Plan my day", message: "Plan my day around the open tasks.", place: "top" }],
+    },
+    {
+      ...card(
+        "replies-trend",
+        "sales",
+        "Replies per day",
+        {
+          kind: "stat",
+          value: "27",
+          change: { text: "4 fewer", direction: "down", tone: "bad" },
+          trend: [18, 22, 31, 29, 35, 33, 31, 27],
+        },
+        2,
+        1,
+      ),
+      buttons: [{ label: "Why fewer?", message: "Why did we get fewer replies this week?", place: "bottom" }],
+    },
+    card("decisions", "research", "Needs you", { kind: "text", text: DECISIONS }, 2, 2),
+    {
+      ...card("outbound", "sales", "Outbound emails", OUTBOUND, 2, 2),
+      buttons: [
+        {
+          label: "Draft follow-ups",
+          message: "Draft a follow-up email for the leads that opened but did not reply.",
+          place: "bottom",
+          primary: true,
+        },
+        { label: "Show the 31 calls", message: "List the 31 booked calls with their dates.", place: "bottom" },
+      ],
+    },
+  ],
+};
 
 export const MOCK_DASHBOARD_USAGE: DashboardSnapshot = {
   revision: 1,
@@ -572,7 +757,7 @@ export function createMockDashboard(
   seed: DashboardSnapshot,
   onChanged: (cards: number) => void,
 ): Pick<StorageDesktopApi, "getDashboard" | "changeDashboard" | "refreshDashboardCard"> {
-  let dashboard = structuredClone(seed);
+  let dashboard: DashboardSnapshot = structuredClone({ ...seed, tabs: seed.tabs ?? [] });
   return {
     getDashboard: async () => structuredClone(dashboard),
     refreshDashboardCard: async ({ cardId }) => {

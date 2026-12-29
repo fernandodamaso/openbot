@@ -3,6 +3,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { app } from "electron";
 import { CentralAuthManager, readCentralAuthApiUrl, readMobileConnectApiUrl } from "./central-auth-manager";
 import type { CompanySignInBrowser } from "./company-sign-in-browser";
+import { SavedAccounts } from "./saved-accounts";
 import {
   createSecretStorage,
   SECRET_STORAGE_KEY_FILE,
@@ -12,6 +13,7 @@ import {
 import { sessionFetch } from "./session-fetch";
 
 const CENTRAL_AUTH_FILE = "openbot-central-auth-v1.bin";
+const SAVED_ACCOUNTS_FILE = "openbot-saved-accounts-v1.bin";
 
 let userDataSecretStorage: SecretStorage | null = null;
 
@@ -38,6 +40,8 @@ export function centralAuthApiUrl(): string {
 export function createCentralAuthManager(options: {
   companySignInBrowser?: CompanySignInBrowser;
   confirmSessionAtStart: boolean;
+  selfHostedServer?: boolean;
+  keepsSessionInMemory?: boolean;
 }): CentralAuthManager {
   const apiUrl = centralAuthApiUrl();
   return new CentralAuthManager({
@@ -46,8 +50,23 @@ export function createCentralAuthManager(options: {
     storagePath: join(app.getPath("userData"), CENTRAL_AUTH_FILE),
     fetch: sessionFetch,
     ...safeStorageCipher("error.app.macSecureStorageUnavailable"),
-    keyringChanged: () => secretStorage().madeKeyFile(),
+    keyringChanged: (encrypted) =>
+      options.selfHostedServer ? encrypted.subarray(0, 3).toString("latin1") === "v11" : secretStorage().madeKeyFile(),
     ...(options.companySignInBrowser ? { companySignInBrowser: options.companySignInBrowser } : {}),
     confirmSessionAtStart: options.confirmSessionAtStart,
+    keepsSessionInMemory: options.keepsSessionInMemory ?? false,
+  });
+}
+
+export function createSavedAccounts(
+  centralAuth: CentralAuthManager,
+  companySignInBrowser: CompanySignInBrowser,
+): SavedAccounts {
+  return new SavedAccounts({
+    centralAuth,
+    createSignIn: () =>
+      createCentralAuthManager({ companySignInBrowser, confirmSessionAtStart: false, keepsSessionInMemory: true }),
+    storagePath: join(app.getPath("userData"), SAVED_ACCOUNTS_FILE),
+    ...safeStorageCipher("error.app.macSecureStorageUnavailable"),
   });
 }

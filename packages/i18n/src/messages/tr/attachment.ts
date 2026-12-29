@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "Dosyayı aç",
   "attachment.preview": "{name} dosyasını önizle",
-  "attachment.notFound": "Dosya bulunamıyor",
   "attachment.download": "{name} dosyasını indir",
   "attachment.downloadProgress": "{received} / {total}",
   "attachment.stopDownload": "{name} indirmesini durdur, %{percent}",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "{name} indirmesini yeniden dene",
   "attachment.open": "{name} dosyasını aç",
   "attachment.loadMedia": "{name} dosyasını oynat",
+  "attachment.showPicture": "{name} göster",
   "attachment.previewUnavailable": "Önizleme mevcut değil.",
   "attachment.error.preview": "{name} için önizleme oluşturulamadı. Yeniden deneyin.",
   "attachment.error.download": "Ekleri indirme başarısız oldu. Yeniden deneyin.",

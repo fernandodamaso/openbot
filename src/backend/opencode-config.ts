@@ -3,6 +3,7 @@ import {
   type CustomProviderHeader,
   type CustomProviderModel,
   type CustomProviderReasoningEffort,
+  composedCustomModelId,
   customModelKey,
 } from "@openbot/contracts/ipc";
 import type { Schema } from "effect";
@@ -55,7 +56,7 @@ const SECRET_HEADER_NAME_PARTS = new Set([
 ]);
 const PLAIN_WORD = /^[a-z]+(?:[-_.][a-z]+)*$/u;
 
-function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
+export function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
   const name = header.name.trim().toLowerCase();
   if (PUBLIC_HEADER_NAMES.has(name)) return false;
   const secretName = name.split(/[-_]/u).some((part) => SECRET_HEADER_NAME_PARTS.has(part));
@@ -124,13 +125,18 @@ interface OpenCodeKeyEntry {
 
 type OpenCodePermissionLayer = Readonly<Record<string, "allow" | "ask" | "deny">>;
 
+interface OpenCodePluginEntry {
+  readonly package: string;
+  readonly options: { readonly savedLimits: Readonly<Record<string, boolean>> };
+}
+
 interface OpenCodeConfig {
   readonly agent?: { readonly title: { readonly disable: true } };
   readonly permission?: OpenCodePermissionLayer;
   readonly provider?: Readonly<Record<string, OpenCodeProviderEntry | OpenCodeKeyEntry>>;
   readonly providers?: Readonly<Record<string, OpenCodeNativeProviderEntry>>;
   readonly experimental?: Schema.JsonObject;
-  readonly plugins?: readonly string[];
+  readonly plugins?: readonly (string | OpenCodePluginEntry)[];
 }
 
 export type OpenCodeConfigBase = Omit<OpenCodeConfig, "agent" | "provider" | "providers" | "plugins">;
@@ -340,7 +346,21 @@ function nativeProviderEntries(
 
 interface OpenCodePluginAddresses {
   readonly goKey?: string | null;
+  readonly accountModels?: string | null;
   readonly nulText?: string | null;
+  readonly thinkingLimit?: string | null;
+  readonly mediaProvider?: string | null;
+}
+
+function savedOutputLimits(providers: readonly CustomProviderConfig[]): Readonly<Record<string, boolean>> {
+  return Object.fromEntries(
+    providers.flatMap((provider) =>
+      provider.models.map(({ id, contextWindow, maxOutput }) => [
+        composedCustomModelId(provider.id, id),
+        contextWindow !== undefined && maxOutput !== undefined,
+      ]),
+    ),
+  );
 }
 
 function mergeOpenCodeConfig(
@@ -354,9 +374,13 @@ function mergeOpenCodeConfig(
     ...(apiKey ? { [OPENCODE_GO_PROVIDER]: { options: { apiKey } } } : {}),
     ...customEntries,
   };
-  const sendsGoKey = apiKey !== null && customEntries?.[OPENCODE_GO_PROVIDER] === undefined;
+  const customGo = customEntries?.[OPENCODE_GO_PROVIDER] !== undefined;
+  const goPlugin = customGo ? null : apiKey === null ? plugins.accountModels : plugins.goKey;
   const native = nativeProviderEntries(providers);
-  const loaded = [sendsGoKey ? plugins.goKey : null, plugins.nulText].filter((address) => address != null);
+  const thinkingLimit = plugins.thinkingLimit
+    ? { package: plugins.thinkingLimit, options: { savedLimits: savedOutputLimits(providers) } }
+    : null;
+  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider].filter((plugin) => plugin != null);
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,

@@ -30,6 +30,7 @@ export const messages = {
   "menu.trayStopComputerUse": "停止 {name}",
   "menu.trayStopAllComputerUse": "停止所有 Computer Use",
   "menu.trayMoreComputerUse": "更多助手",
+  "menu.resetDynamicIslandPosition": "重置位置",
   "menu.hideDynamicIsland": "隱藏靈動島",
   "menu.undo": "撤銷",
   "menu.redo": "重做",

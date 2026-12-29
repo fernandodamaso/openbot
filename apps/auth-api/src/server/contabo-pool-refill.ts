@@ -12,7 +12,6 @@ import type { HostedPoolAlert } from "./hosted-pool-alert";
 import { POOL_SEEN_WITHIN_MS, poolLocations } from "./hosted-server-service";
 import { d1Wrote } from "./observed-d1";
 
-const CONTABO_POOL_BUFFER = 3;
 export const CONTABO_SELF_PREPARE_STALE_MS = 45 * 60_000;
 const CONTABO_REFILL_LEASE_MS = 10 * 60_000;
 const POOL_REFERENCE = "pool";
@@ -20,9 +19,9 @@ const CONTABO_POOL_NAME = /^pool-[0-9a-f]{12}$/u;
 const CONTABO_LOCATION = "CEU-01";
 const LOCATION_OF_REGION: Readonly<Record<string, string>> = { [CONTABO_REGION]: CONTABO_LOCATION };
 const PRODUCT_OF_CONTABO: Readonly<Record<string, string>> = { V153: "VPS01", V154: "VPS02", V155: "VPS03" };
-const REFILLED: ReadonlyArray<{ product: string; contaboProduct: string }> = [
-  { product: "VPS01", contaboProduct: "V153" },
-  { product: "VPS03", contaboProduct: "V155" },
+const REFILLED: ReadonlyArray<{ product: string; contaboProduct: string; buffer: number }> = [
+  { product: "VPS01", contaboProduct: "V153", buffer: 3 },
+  { product: "VPS03", contaboProduct: "V155", buffer: 1 },
 ];
 const ALIVE_STATUSES: ReadonlySet<string> = new Set([
   "provisioning",
@@ -153,9 +152,9 @@ const refillWithLease = Effect.fn("ContaboPool.refillWithLease")(function* (refi
 
   let order: { imageId: string; keys: ContaboOperatorKeys } | null = null;
   let ordered = 0;
-  for (const { product, contaboProduct } of REFILLED) {
+  for (const { product, contaboProduct, buffer } of REFILLED) {
     const have = counted.get(product) ?? 0;
-    for (let index = have; index < CONTABO_POOL_BUFFER; index += 1) {
+    for (let index = have; index < buffer; index += 1) {
       order ??= { imageId: yield* contabo.ubuntuImage(), keys: yield* requireKeys(contabo) };
       const instanceId = yield* contabo.create({
         productId: contaboProduct,
@@ -166,9 +165,7 @@ const refillWithLease = Effect.fn("ContaboPool.refillWithLease")(function* (refi
       const hostId = `contabo:${instanceId}`;
       yield* insertMachine(database, hostId, CONTABO_LOCATION, product, now);
       ordered += 1;
-      yield* alert(
-        `🛒 **Pool** bought ${hostId} · ${contaboProduct} for ${product} · ${index + 1} of ${CONTABO_POOL_BUFFER} free`,
-      );
+      yield* alert(`🛒 **Pool** bought ${hostId} · ${contaboProduct} for ${product} · ${index + 1} of ${buffer} free`);
     }
   }
 

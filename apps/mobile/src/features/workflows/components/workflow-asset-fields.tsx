@@ -56,7 +56,7 @@ function photoName(asset: ImagePicker.ImagePickerAsset): string {
 }
 
 function PictureThumbnail({ serverId, file }: { serverId: string; file: StoredFileRow }) {
-  const { uri } = useAttachmentFile(serverId, file, true);
+  const { uri } = useAttachmentFile(serverId, file, true, false, true);
   return <AttachmentThumbnail name={file.name} uri={uri} size={THUMBNAIL_SIZE} />;
 }
 

@@ -437,6 +437,7 @@ function HexField(props: { hsv: Hsv; hex: string; cleared: boolean; update: (nex
       <input
         type="text"
         class="chat-color-picker-field chat-color-picker-hex-input"
+        data-own-save="done"
         autocomplete="off"
         spellcheck={false}
         maxlength={7}
@@ -549,6 +550,7 @@ function ChannelField(props: { spec: ChannelSpec; update: (next: Hsv) => void })
         type="text"
         inputmode="numeric"
         class="chat-color-picker-field chat-color-picker-channel-input"
+        data-own-save="done"
         autocomplete="off"
         aria-label={t(props.spec.name)}
         value={draft() ?? String(shown())}

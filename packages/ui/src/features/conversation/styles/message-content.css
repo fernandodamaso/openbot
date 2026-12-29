@@ -1157,9 +1157,90 @@
 
 .message-data-table-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: var(--openbot-space-0-5);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
   padding: var(--message-block-inset);
+}
+
+.message-data-table-copy-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-0-5);
+  margin-inline-start: auto;
+}
+
+.message-data-table-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+  flex: 1 1 160px;
+  max-width: 280px;
+}
+
+.message-data-table-filter-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 var(--openbot-space-2);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-primary);
+  font-family: inherit;
+  font-size: var(--openbot-text-xs);
+  outline: none;
+}
+
+.message-data-table-filter-input:focus {
+  border-color: var(--openbot-border-strong);
+}
+
+.message-data-table-filter-count {
+  flex: none;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-button.message-data-table-sort {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--openbot-space-1);
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  white-space: normal;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.ui-button.message-data-table-sort:hover:not(:disabled) {
+  background: transparent;
+  color: var(--openbot-text-primary);
+}
+
+.message-data-table-sort-mark {
+  opacity: 0.45;
+  font-size: var(--openbot-text-xs);
+  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.message-data-table-sort:hover .message-data-table-sort-mark,
+.message-data-table-sort[data-sort] .message-data-table-sort-mark {
+  opacity: 1;
+}
+
+.message-data-table-sparkline {
+  width: 112px;
+  height: 28px;
 }
 
 .message-data-table {

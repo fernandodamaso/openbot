@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { AgentSummary, AgentTemplateSkill } from "@openbot/contracts/ipc";
@@ -7,6 +8,8 @@ import { redactText, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { AgentTemplateService } from "../src/main/agent-template-service";
+import { VaultService } from "../src/main/vault-service";
+import { VaultStore } from "../src/main/vault-store";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-publish-saved-secret-e2e");
 const SKILL_NAME = "Trip planner";
@@ -85,6 +88,23 @@ const withLabel = await publishError(`${PROSE} password: path`);
 replaceSecretValueGroup("vault", []);
 const noSavedValues = await publishError(PROSE);
 
+const vault = new VaultService({
+  store: new VaultStore(resolve(OUT, `vault-${randomUUID()}.json`), {
+    encrypt: (value) => Buffer.from(value, "utf8").reverse(),
+    decrypt: (value) => Buffer.from(value).reverse().toString("utf8"),
+  }),
+  canPersist: () => true,
+});
+await mkdir(OUT, { recursive: true });
+await runCauseEffect(vault.load());
+await runCauseEffect(
+  vault.save({ kind: "login", id: null, website: "https://example.com", username: "ada", notes: "", password: "path" }),
+);
+const unusedLogin = await publishError(PROSE);
+const unusedLoginInChat = redactText(PROSE);
+await runCauseEffect(vault.reset());
+const afterVaultReset = await publishError(PROSE);
+
 const savedValueMessage = sourceText("error.marketplace.savedSecretInSkill", { name: SKILL_NAME });
 const generalMessage = sourceText("error.marketplace.secretInSkill", { name: SKILL_NAME });
 
@@ -99,12 +119,15 @@ assert.equal(withEmail.message, generalMessage);
 assert.equal(withEmail.uploads, 0);
 assert.equal(withLabel.message, generalMessage);
 assert.equal(withLabel.uploads, 0);
+assert.equal(unusedLogin.message, savedValueMessage);
+assert.equal(unusedLogin.uploads, 0);
+assert.equal(unusedLoginInChat, PROSE);
+assert.equal(afterVaultReset.message, "upload reached");
 assert.equal(noSavedValues.message, "upload reached");
 assert.equal(noSavedValues.uploads, 1);
 
-await mkdir(OUT, { recursive: true });
 await writeFile(
   resolve(OUT, "report.json"),
-  `${JSON.stringify({ savedValueOnly, hostMessage, withEmail, withLabel, noSavedValues }, null, 2)}\n`,
+  `${JSON.stringify({ savedValueOnly, hostMessage, withEmail, withLabel, noSavedValues, unusedLogin, unusedLoginInChat, afterVaultReset }, null, 2)}\n`,
 );
 process.stdout.write(`agent publish saved secret e2e passed: ${resolve(OUT, "report.json")}\n`);

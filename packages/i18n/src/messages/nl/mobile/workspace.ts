@@ -26,7 +26,8 @@ export const messages = {
   "mobile.workspace.error.filesUnsupported": "Deze host ondersteunt geen bestandsbeheer. Werk OpenBot bij op de host.",
   "mobile.workspace.error.agentUnavailableOnHost": "De agent is niet beschikbaar op deze host.",
   "mobile.workspace.error.agentUnavailable": "De agent is niet beschikbaar.",
-  "mobile.workspace.error.formUnavailable": "Dit formulier is niet meer beschikbaar.",
+  "mobile.workspace.error.formUnavailable":
+    "Dit formulier is gesloten. Als de agent je antwoord nog nodig heeft, stuur het dan als bericht.",
   "mobile.workspace.error.approvalInactive":
     "Dit verzoek wacht nu niet. Een ander apparaat heeft het beantwoord, of de taak is gestopt.",
   "mobile.workspace.error.approvalOffline": "Maak verbinding met de server om dit verzoek te beantwoorden.",

@@ -14,6 +14,8 @@ export const messages = {
   "error.attachment.downloadsUnavailable":
     "OpenBot nie może znaleźć ani utworzyć folderu Pobrane. Sprawdź folder i spróbuj ponownie.",
   "error.attachment.tooMany": "Maksymalna liczba plików: {limit}.",
+  "error.attachment.hiddenFiles":
+    "Więcej plików w tej wiadomości ({total}): {names}. Zaktualizuj OpenBot, aby je zobaczyć.",
   "error.attachment.mediaUnsupported":
     "Ten serwer nie obsługuje załączników MP3 ani MOV. Zaktualizuj OpenBot na hoście i spróbuj ponownie.",
   "error.attachment.emlUnsupported":

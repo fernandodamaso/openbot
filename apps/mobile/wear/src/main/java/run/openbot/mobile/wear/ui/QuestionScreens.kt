@@ -6,20 +6,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CheckboxButton
+import androidx.wear.compose.material3.CheckboxButtonColors
+import androidx.wear.compose.material3.CheckboxButtonDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.MaterialTheme
@@ -32,6 +35,8 @@ import run.openbot.mobile.wear.core.WatchAgent
 import run.openbot.mobile.wear.core.WatchQuestion
 import run.openbot.mobile.wear.core.WatchQuestionWait
 import run.openbot.mobile.wear.core.WatchWait
+
+private const val CHECKED_CONTAINER_ALPHA = 0.55f
 
 val WatchQuestionWait.single: WatchQuestion?
   get() = questions.singleOrNull()?.takeIf { !it.multiSelect }
@@ -64,18 +69,19 @@ fun QuestionHeading(wait: WatchQuestionWait, index: Int) {
 
 fun TransformingLazyColumnScope.questionContent(
   spec: TransformationSpec,
+  lines: TextLines,
   agent: WatchAgent,
   wait: WatchQuestionWait,
   nav: NavHostController,
-  fullText: TextLines?,
+  whole: Boolean,
 ) {
   val first = wait.questions.firstOrNull() ?: return
   roundItem(spec) { QuestionHeading(wait, 0) }
-  if (fullText != null) {
-    longText(spec, fullText, "question", first.question)
+  if (whole) {
+    longText(spec, lines, "question", first.question)
   } else {
     item(key = "question") {
-      PreviewCard(spec, first.question, lines = 4, onOpen = { nav.go(RouteKind.Detail, agent.key) })
+      PreviewCard(spec, lines, first.question, limit = 4, onOpen = { nav.go(RouteKind.Detail, agent.key) })
     }
   }
   val single = wait.single
@@ -85,22 +91,13 @@ fun TransformingLazyColumnScope.questionContent(
       val store = LocalStore.current
       val armed = rememberArmed(wait.requestId)
       val canAct = LocalWatchState.current.canAct
-      Button(
-        onClick = act { store.answer(agent, wait.requestId, mapOf(single.id to listOf(option))) },
-        modifier = listButtonModifier(spec),
+      OptionButton(
+        spec,
+        option,
+        lines = 2,
         enabled = canAct && armed,
-        colors = tonalColors(),
-        transformation = SurfaceTransformation(spec),
-      ) {
-        Text(
-          option,
-          style = MaterialTheme.typography.labelMedium,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
+        onClick = act { store.answer(agent, wait.requestId, mapOf(single.id to listOf(option))) },
+      )
     }
     item(key = "dictate") {
       val dictate = rememberDictateTo(ComposeTarget.Answer(agent.key, wait.requestId, single.id), nav)
@@ -117,7 +114,7 @@ fun TransformingLazyColumnScope.questionContent(
       )
     }
   }
-  if (fullText != null) {
+  if (whole) {
     item(key = "phone") {
       val store = LocalStore.current
       ActionButton(
@@ -138,9 +135,14 @@ fun QuestionFlowScreen(agent: WatchAgent, nav: NavHostController) {
     MissingScreen(R.drawable.ui_help)
     return
   }
-  var index by remember(wait.requestId) { mutableIntStateOf(0) }
-  var answers by remember(wait.requestId) { mutableStateOf(mapOf<String, List<String>>()) }
-  var checked by remember(wait.requestId) { mutableStateOf(setOf<String>()) }
+  key(wait.requestId) { QuestionFlow(agent, wait, nav) }
+}
+
+@Composable
+private fun QuestionFlow(agent: WatchAgent, wait: WatchQuestionWait, nav: NavHostController) {
+  var index by rememberSaveable { mutableIntStateOf(0) }
+  var answers by rememberSaveable { mutableStateOf(mapOf<String, List<String>>()) }
+  var checked by rememberSaveable { mutableStateOf(setOf<String>()) }
   val record: (WatchQuestion, List<String>) -> Unit = { question, values ->
     answers = answers + (question.id to values)
     checked = emptySet()
@@ -155,6 +157,23 @@ fun QuestionFlowScreen(agent: WatchAgent, nav: NavHostController) {
       checked = emptySet()
     }
   }
+}
+
+@Composable
+private fun softCheckboxColors(): CheckboxButtonColors {
+  val tint = LocalTint.current
+  val soft = WatchTones.soft(tint)
+  return CheckboxButtonDefaults.checkboxButtonColors(
+    checkedContainerColor = tint.copy(alpha = CHECKED_CONTAINER_ALPHA),
+    checkedContentColor = Color.White,
+    checkedBoxColor = soft,
+    checkedCheckmarkColor = Color.Black,
+    uncheckedContainerColor = tint.copy(alpha = SOFT_CONTAINER_ALPHA),
+    uncheckedContentColor = Color.White,
+    uncheckedBoxColor = soft,
+    disabledCheckedContainerColor = tint.copy(alpha = SOFT_CONTAINER_ALPHA),
+    disabledUncheckedContainerColor = tint.copy(alpha = DISABLED_SOFT_CONTAINER_ALPHA),
+  )
 }
 
 @Composable
@@ -180,6 +199,7 @@ private fun QuestionStep(
               onClick = { record(question, question.options.filter { it in checked }) },
               buttonSize = EdgeButtonSize.Small,
               enabled = canAct && checked.isNotEmpty(),
+              colors = tintedColors(WatchTones.hex(agent.color)),
             ) {
               Text(text(TextKey.NEXT), maxLines = 1)
             }
@@ -200,18 +220,12 @@ private fun QuestionStep(
             onCheckedChange = { on -> onChecked(if (on) checked + option else checked - option) },
             modifier = listButtonModifier(spec),
             enabled = canAct && armed,
+            colors = softCheckboxColors(),
             transformation = SurfaceTransformation(spec),
-            label = { Text(option, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+            label = { Text(option, modifier = staysInsideRound(), maxLines = 3, overflow = TextOverflow.Ellipsis) },
           )
         } else {
-          Button(
-            onClick = { record(question, listOf(option)) },
-            modifier = listButtonModifier(spec),
-            enabled = canAct && armed,
-            colors = tonalColors(),
-            transformation = SurfaceTransformation(spec),
-            label = { Text(option, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-          )
+          OptionButton(spec, option, lines = 3, enabled = canAct && armed) { record(question, listOf(option)) }
         }
       }
       item { ActionButton(spec, text(TextKey.DICTATE), R.drawable.ui_mic, dictate, enabled = canAct) }

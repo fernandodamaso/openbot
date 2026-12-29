@@ -235,7 +235,8 @@
   :is(
     .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
     .side-panel-overlay > .side-panel-header,
-    .direct-conversation > .direct-conversation-header
+    .direct-conversation > .direct-conversation-header,
+    .app-frame-panes > .payment-due-notice
   ) {
   --conversation-header-shift: max(0px, calc(var(--top-row-tabs-start) - var(--left-panel-width)));
 }
@@ -300,7 +301,8 @@
   :is(
     .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
     .side-panel-overlay > .side-panel-header,
-    .direct-conversation > .direct-conversation-header
+    .direct-conversation > .direct-conversation-header,
+    .app-frame-panes > .payment-due-notice
   ) {
   --conversation-header-shift: var(--top-row-tabs-start);
 }

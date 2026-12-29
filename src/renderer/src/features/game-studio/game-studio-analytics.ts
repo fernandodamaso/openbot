@@ -5,6 +5,7 @@ import type {
   StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type { ServerSummary } from "@openbot/contracts/ipc";
+import type { StudioAppResult } from "@openbot/contracts/studio-apps";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 
 type StudioEvent = DesktopAnalyticsProperties<"game_studio_action">;
@@ -34,7 +35,21 @@ export async function trackedStudioAction<T>(
 
 export function savedAppProblem(result: SaveGameAppResult): StudioProblem {
   if (result.kind === "saved") return undefined;
-  return result.kind === "empty" ? "empty" : result.problem;
+  return result.kind === "failed" ? result.problem : result.kind;
+}
+
+export function copyProblem(result: StudioAppResult): StudioProblem {
+  if (result.kind === "copied") return undefined;
+  return result.kind === "not-copied" ? result.problem : "failed";
+}
+
+export function trackFirstApp(serverKind: ServerSummary["kind"] | undefined, askedAt: number): void {
+  desktopAnalytics.scope().track("game_studio_action", {
+    action: "first_app",
+    server_kind: serverKind ?? "unknown",
+    result: "succeeded",
+    duration_ms: Math.max(0, Date.now() - askedAt),
+  });
 }
 
 export function restoreProblem(result: StudioHistoryResult): StudioProblem {

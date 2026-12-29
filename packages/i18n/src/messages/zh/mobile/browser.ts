@@ -65,6 +65,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "无法从页面复制内容。",
   "mobile.browser.notice.copyTooLarge": "所选内容太长，无法复制。",
   "mobile.browser.notice.clipboardEmpty": "剪贴板为空。",
+  "mobile.browser.appLink.title": "应用未打开",
+  "mobile.browser.appLink.description":
+    "此页面尝试打开一个应用，但 OpenBot 浏览器无法打开应用。如果页面上有在浏览器中继续的选项，请使用该选项。否则，请在装有该应用的设备上重新开始。",
   "mobile.browser.notice.pasteFailed": "无法读取剪贴板。",
   "mobile.browser.notice.handBackFailed": "无法交还浏览器。请重试。",
   "mobile.browser.notice.navigateFailed": "页面没有响应。请重试。",
@@ -108,6 +111,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "无法回应位置请求。",
   "mobile.browser.httpSignIn.title": "登录 {site}",
   "mobile.browser.httpSignIn.description": "此网站要求输入它自己的用户名和密码。",
+  "mobile.browser.httpSignIn.notSecure":
+    "此网站通过不安全的连接要求输入它自己的用户名和密码。只登录你自己网络中的设备。",
   "mobile.browser.httpSignIn.refused": "网站不接受此用户名或密码。",
   "mobile.browser.httpSignIn.username": "用户名",
   "mobile.browser.httpSignIn.password": "密码",

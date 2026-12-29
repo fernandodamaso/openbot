@@ -5,6 +5,7 @@ import { access, appendFile, mkdir, readdir, readFile, realpath, rename, rm, sta
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type {
+  AutomaticUpdateRefusal,
   IdleRestart,
   ScheduledUpdateRestart,
   UpdateBusyPhase,
@@ -21,6 +22,7 @@ import type { HostUpdateState } from "../../packages/contracts/src/host-manager"
 import { causeHelpers } from "../backend/effect-boundary";
 import { retargetAppImageLauncher } from "./linux-appimage-launcher";
 import { startOutsideOwnMount } from "./linux-appimage-relaunch";
+import { TRANSIENT_NETWORK_CODES } from "./transient-network-codes";
 import { type NotInstalledUpdate, writeUpdateHandover, writeUpdateInstallRecord } from "./update-install-guard";
 import type { OpenBotSiblingInstance, SiblingScanFailed } from "./update-sibling-instances";
 import { verifyWindowsUpdateSignature } from "./windows-update-signature";
@@ -31,6 +33,8 @@ export type UpdateCancellationToken = {
   readonly cancelled: boolean;
   cancel: () => void;
 };
+
+export type FailedInstallRestart = "app" | "installer" | "none";
 
 export type UpdateCheckOutcome = {
   readonly isUpdateAvailable: boolean;
@@ -134,6 +138,12 @@ interface UpdateServiceEvents {
   diagnostic: [event: UpdateDiagnosticEvent];
 }
 
+interface ReleaseOffer {
+  readonly version: string;
+  readonly releasedAt: number | null;
+  readonly inRollout: boolean;
+}
+
 export interface UpdateInstallPreparation {
   staged: boolean;
 }
@@ -158,6 +168,7 @@ interface UpdateServiceOptions {
   notInstalledUpdate?: NotInstalledUpdate | null | undefined;
   openDownloadPage?: (() => Effect.Effect<void, UpdateOperationFailure>) | undefined;
   updaterCacheDirectory?: string | undefined;
+  installedAutomatically?: boolean;
   initialCheckDelayMs?: number;
   checkIntervalMs?: number;
 }
@@ -170,6 +181,7 @@ export interface UpdateDiagnosticEvent {
 
 const DEFAULT_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1_000;
 const DEFAULT_INITIAL_CHECK_DELAY_MS = 12_000;
+const EARLY_CHECK_DELAY_MS = 2 * 60 * 1_000;
 const MAX_LOG_BYTES = 1024 * 1024;
 const MAX_DIAGNOSTIC_EVENTS = 20;
 
@@ -180,6 +192,8 @@ const DEFAULT_PHASE_TIMEOUTS: Record<UpdateBusyPhase, number> = {
   downloading: 120_000,
   installing: UPDATE_INSTALL_TIMEOUT_MS,
 };
+
+const DOWNLOAD_FINISH_TIMEOUT_MS = 300_000;
 
 export function supportsInstalledUpdates(
   platform: NodeJS.Platform,
@@ -215,9 +229,12 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #phaseTimer: ReturnType<typeof setTimeout> | null = null;
   #started = false;
   #checksScheduled = false;
+  #checksStopped = false;
+  #earlyCheckUsed = false;
   #installStarted = false;
   #pendingInstallRequests = 0;
   #installHandedOver = false;
+  #installerRefused = false;
   #installedCopyRestart: Deferred.Deferred<boolean> | null = null;
   #installedCopyRestarted = false;
   #operation: UpdateOperation = "check";
@@ -242,12 +259,17 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #checkRequest: Deferred.Deferred<UpdateCheckOutcome | null, UpdateOperationFailure> | null = null;
   #staging: { version: string; result: Deferred.Deferred<void, UpdateOperationFailure> } | null = null;
   #downloadInFlight = false;
+  #transferComplete = false;
   #retryCachesCleared: Deferred.Deferred<void> | null = null;
   #teardownCommitted = false;
   #requestedVersion: string | null = null;
   #rolloutMiss: string | null = null;
   #stagedVersion: string | null = null;
   #requiredVersion: string | null = null;
+  #automaticRefusal: AutomaticUpdateRefusal | null = null;
+  #installsUnattended = false;
+  #offer: ReleaseOffer | null = null;
+  readonly #firstOffered = new Map<string, number>();
 
   constructor(updater: UpdateAdapter, options: UpdateServiceOptions) {
     super();
@@ -302,9 +324,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     if (stagedRollout) {
       this.#updater.isUserWithinRollout = async (info) => {
         const percentage = stagingPercentage(info.stagingPercentage);
+        const early = this.#earlyAccess && percentage !== null && percentage > 0;
+        const within = early || (percentage !== 0 && (await stagedRollout(info)));
+        this.#offer = { version: info.version, releasedAt: releaseTime(info.releaseDate), inRollout: within };
         if (percentage !== 0 && info.version === this.#requestedVersion) return true;
-        if (this.#earlyAccess && percentage !== null && percentage > 0) return true;
-        const within = await stagedRollout(info);
         if (!within && percentage !== null && percentage > 0) this.#rolloutMiss = info.version;
         return within;
       };
@@ -312,6 +335,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
     this.#updater.on("download-progress", (progress: ProgressInfo) => {
       if (!this.#isDownloadLive()) return;
+      this.#transferComplete = progress.percent >= 100;
       this.#setStatus({ phase: "downloading", progress: clampProgress(progress.percent), errorCode: null });
     });
     this.#updater.on("update-downloaded", (info: DownloadedUpdateInfo) => {
@@ -324,6 +348,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (this.#operation === "install" && this.#installHandedOver && this.#isInstallLive()) {
         this.#installGeneration += 1;
         this.#activeInstall = null;
+        this.#installerRefused = true;
         logUpdateFailure("OpenBot update install failed.", error);
         this.#setError("install_failed", INSTALL_FAILED_MESSAGE);
         return;
@@ -348,6 +373,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   }
 
   resume(): void {
+    this.#checksStopped = false;
     if (!this.#started) return;
     if (!this.#phaseTimer) this.#armPhaseTimer();
     if (!this.#checksScheduled || !this.#options.enabled || this.#checkTimer) return;
@@ -364,6 +390,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     if (this.#idleRestart) status.idleRestart = { ...this.#idleRestart, waitingFor: [...this.#idleRestart.waitingFor] };
     if (this.#stagedVersion && status.phase === "up-to-date") status.stagedVersion = this.#stagedVersion;
     if (this.#requiredVersion) status.requiredVersion = this.#requiredVersion;
+    if (this.#options.installedAutomatically) status.installedAutomatically = true;
+    if (this.#installsUnattended && status.phase === "installing") status.installingAutomatically = true;
+    if (this.#automaticRefusal) status.automaticRefusal = this.#automaticRefusal;
     return status;
   }
 
@@ -375,6 +404,12 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
   setScheduledRestart(restart: ScheduledUpdateRestart | null): void {
     this.#scheduledRestart = restart ? { ...restart, waitingFor: [...restart.waitingFor] } : null;
+    this.emit("status", this.getStatus());
+  }
+
+  setAutomaticRefusal(refusal: AutomaticUpdateRefusal | null): void {
+    if (this.#automaticRefusal === refusal) return;
+    this.#automaticRefusal = refusal;
     this.emit("status", this.getStatus());
   }
 
@@ -480,8 +515,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return Effect.gen({ self: this }, function* () {
       if (this.#managedByHost || !this.#options.enabled || this.#teardownCommitted) return this.getStatus();
       if (this.#status.phase === "ready" || this.#signatureRejected()) return yield* this.#checkSupersedingRelease();
-      if (["checking", "downloading", "installing"].includes(this.#status.phase)) {
-        if (this.#status.phase === "downloading" && !joinOutstandingRequest) {
+      const finishingDownload = this.#isFinishingDownload();
+      if (finishingDownload || ["checking", "downloading", "installing"].includes(this.#status.phase)) {
+        if ((finishingDownload || this.#status.phase === "downloading") && !joinOutstandingRequest) {
           this.#scheduleCheck(this.#options.checkIntervalMs);
         }
         return this.getStatus();
@@ -502,9 +538,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       );
       if (this.#checkGeneration !== generation) return this.getStatus();
       this.#stagedVersion = null;
-      if (Result.isFailure(checked)) this.#setError("check_failed", describeCheckFailure(checked.failure.cause));
-      else {
+      if (Result.isFailure(checked)) {
+        const failure = readCheckFailure(checked.failure.cause);
+        const soon = failure.status !== 429 && this.#scheduleEarlyCheck();
+        this.#setError("check_failed", describeCheckFailure(failure, soon));
+      } else {
         const result = checked.success;
+        this.#earlyCheckUsed = false;
         this.#cancellationToken = result?.cancellationToken ?? null;
         if (result?.isUpdateAvailable) {
           if (result.updateInfo.version !== this.#downloadedVersion) this.#downloadedVersion = null;
@@ -566,8 +606,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return Effect.gen({ self: this }, function* () {
       if (this.#managedByHost) return this.getStatus();
       if (!this.#options.enabled || this.#teardownCommitted || !this.#canDownload()) return this.getStatus();
-      if (this.#downloadInFlight) return this.getStatus();
+      if (this.#downloadInFlight) {
+        if (this.#isFinishingDownload())
+          this.#setStatus({ phase: "downloading", progress: 100, message: null, errorCode: null });
+        return this.getStatus();
+      }
       this.#downloadInFlight = true;
+      this.#transferComplete = false;
       const generation = ++this.#downloadGeneration;
       this.#activeDownload = generation;
       this.#operation = "download";
@@ -595,6 +640,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         Effect.ensuring(
           Effect.sync(() => {
             this.#downloadInFlight = false;
+            this.#transferComplete = false;
           }),
         ),
       );
@@ -602,13 +648,57 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     });
   }
 
-  installUpdate(): Effect.Effect<void, UpdateOperationFailure> {
+  findReleaseRefusal(options: {
+    required: boolean;
+    minimumAgeMs: number;
+  }): Effect.Effect<AutomaticUpdateRefusal | null> {
+    return Effect.gen({ self: this }, function* () {
+      const version = this.#downloadedVersion;
+      if (version === null || !this.#canInstall() || this.#managedByHost) return "not_ready";
+      if (this.#checkRequest) yield* Effect.exit(Deferred.await(this.#checkRequest));
+      this.#offer = null;
+      const checked = yield* Effect.result(this.#issueCheck());
+      const offer = this.#currentOffer();
+      if (Result.isFailure(checked)) return "check_failed";
+      if (this.#downloadedVersion !== version || !this.#canInstall()) return "not_ready";
+      const result = checked.success;
+      if (!result?.isUpdateAvailable) return "not_offered";
+      if (result.updateInfo.version !== version) {
+        if (!isNewerRelease(result.updateInfo.version, version)) return "not_offered";
+        this.#replaceDownload(result);
+        return "superseded";
+      }
+      if (options.required) return null;
+      if (offer?.version !== version || !offer.inRollout) return "outside_rollout";
+      return this.#releaseAge(version, offer.releasedAt) < options.minimumAgeMs ? "too_new" : null;
+    });
+  }
+
+  #currentOffer(): ReleaseOffer | null {
+    return this.#offer;
+  }
+
+  #releaseAge(version: string, releasedAt: number | null): number {
+    const now = Date.now();
+    const firstOffered = this.#firstOffered.get(version) ?? now;
+    this.#firstOffered.set(version, firstOffered);
+    return now - (releasedAt !== null && releasedAt <= now ? releasedAt : firstOffered);
+  }
+
+  #replaceDownload(result: UpdateCheckOutcome): void {
+    if (this.#installStarted || this.#pendingInstallRequests > 0 || this.#teardownCommitted) return;
+    this.#cancellationToken = result.cancellationToken ?? null;
+    this.#downloadedVersion = null;
+    this.#markAvailable(result.updateInfo.version);
+  }
+
+  installUpdate({ silent = false }: { silent?: boolean } = {}): Effect.Effect<void, UpdateOperationFailure> {
     return Effect.gen({ self: this }, function* () {
       if (!this.#canInstall() || this.#installStarted)
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
       if (this.#managedByHost) return yield* new UpdateOperationFailure({ cause: new Error(MANAGED_HOST_MESSAGE) });
       if (yield* this.#downloadAgainIfMissing()) return;
-      yield* this.#install();
+      yield* this.#install(silent);
     });
   }
 
@@ -634,7 +724,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (!bundle || this.#managedByHost || (yield* isOnReadOnlyVolume(bundle))) return;
       if (!(yield* needsAdministratorToReplace(bundle))) return;
       logger.warn("OpenBot update install refused: replacing the application needs an administrator password.");
-      if (this.#status.phase === "ready") this.#setStatus({ message: NEEDS_ADMINISTRATOR_MESSAGE });
+      if (this.#status.phase === "ready" && this.#status.message !== NOT_INSTALLED_AGAIN_MESSAGE)
+        this.#setStatus({ message: NEEDS_ADMINISTRATOR_MESSAGE });
       return yield* new UpdateOperationFailure({ cause: new Error(NEEDS_ADMINISTRATOR_MESSAGE) });
     });
   }
@@ -778,7 +869,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     });
   }
 
-  #install(): Effect.Effect<void, UpdateOperationFailure> {
+  #install(silent: boolean): Effect.Effect<void, UpdateOperationFailure> {
     return Effect.gen({ self: this }, function* () {
       this.#pendingInstallRequests += 1;
       const siblings = yield* this.#siblingInstances().pipe(
@@ -813,6 +904,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       this.#activeInstall = generation;
       this.#installStarted = true;
       this.#operation = "install";
+      this.#installsUnattended = silent;
       this.#setStatus({ phase: "installing", progress: 100, message: null, errorCode: null });
       const staged = yield* Effect.result(this.#stage());
       if (Result.isFailure(staged)) {
@@ -849,7 +941,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
           if (this.#checkRequest) yield* Deferred.await(this.#checkRequest).pipe(Effect.catch(() => Effect.void));
           if (this.#installGeneration !== generation) return;
           this.#installHandedOver = true;
-          yield* updateSync(() => this.#updater.quitAndInstall(false, true));
+          yield* updateSync(() => this.#updater.quitAndInstall(silent, true)).pipe(
+            Effect.tapError(() =>
+              Effect.sync(() => {
+                this.#installerRefused = true;
+              }),
+            ),
+          );
           this.#armPhaseTimer();
         }),
       );
@@ -929,8 +1027,28 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return differentAccount ? SIBLING_SESSION_MESSAGE : sourceText("error.update.siblingSessionSameAccount");
   }
 
+  failedInstallRestart(): FailedInstallRestart {
+    if (!this.#teardownCommitted) return "none";
+    const staged = this.#options.stageInstall !== undefined && this.#staging?.version === this.#downloadedVersion;
+    if (staged) return this.#installHandedOver ? "none" : "installer";
+    return this.#installHandedOver && !this.#installerRefused ? "none" : "app";
+  }
+
+  installStagedUpdate(): void {
+    if (this.failedInstallRestart() !== "installer") return;
+    this.#installGeneration += 1;
+    this.#activeInstall = null;
+    this.#installHandedOver = true;
+    try {
+      this.#updater.quitAndInstall(true, true);
+    } catch (error) {
+      logUpdateFailure("OpenBot could not hand the staged update over to the installer.", error);
+    }
+  }
+
   stop(): Effect.Effect<void> {
     return Effect.sync(() => {
+      this.#checksStopped = true;
       if (this.#checkTimer) clearTimeout(this.#checkTimer);
       this.#checkTimer = null;
       if (this.#status.phase !== "installing") this.#clearPhaseTimer();
@@ -974,6 +1092,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return this.#activeDownload !== null && this.#activeDownload === this.#downloadGeneration;
   }
 
+  #isFinishingDownload(): boolean {
+    return this.#transferComplete && this.#isDownloadLive();
+  }
+
   #isInstallLive(): boolean {
     return this.#activeInstall !== null && this.#activeInstall === this.#installGeneration;
   }
@@ -1002,6 +1124,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   }
 
   #markAvailable(version: string): void {
+    if (this.#status.availableVersion !== version) this.#automaticRefusal = null;
     this.#setStatus({
       phase: "available",
       availableVersion: version,
@@ -1029,9 +1152,17 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   }
 
   #scheduleCheck(delayMs: number, initial = false): void {
+    if (this.#checksStopped) return;
     if (this.#checkTimer) clearTimeout(this.#checkTimer);
     this.#checkTimer = setTimeout(() => this.#fork(this.#check(false)), this.#jitteredCheckDelay(delayMs, initial));
     this.#checkTimer.unref?.();
+  }
+
+  #scheduleEarlyCheck(): boolean {
+    if (this.#earlyCheckUsed || this.#checksStopped) return false;
+    this.#earlyCheckUsed = true;
+    this.#scheduleCheck(EARLY_CHECK_DELAY_MS, true);
+    return true;
   }
 
   #fork(work: Effect.Effect<unknown, UpdateOperationFailure>): void {
@@ -1074,6 +1205,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
   #phaseTimeoutMs(): number | null {
     const phase = this.#status.phase;
+    if (phase === "downloading" && this.#isFinishingDownload()) return DOWNLOAD_FINISH_TIMEOUT_MS;
     return isUpdateBusyPhase(phase) ? DEFAULT_PHASE_TIMEOUTS[phase] : null;
   }
 
@@ -1081,7 +1213,12 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     if (this.#status.phase === "checking") {
       this.#checkGeneration += 1;
       this.#setError("check_failed", CHECK_STALLED_MESSAGE);
-      this.#scheduleCheck(this.#options.checkIntervalMs);
+      if (!this.#scheduleEarlyCheck()) this.#scheduleCheck(this.#options.checkIntervalMs);
+      return;
+    }
+    if (this.#status.phase === "downloading" && this.#isFinishingDownload()) {
+      this.#setError("download_failed", sourceText("error.update.downloadNotChecked"));
+      this.#cancellationToken?.cancel();
       return;
     }
     if (this.#status.phase === "downloading") {
@@ -1136,22 +1273,13 @@ const SIBLING_SESSION_MESSAGE = sourceText("error.update.siblingSession");
 const CHECK_STALLED_MESSAGE = sourceText("error.update.checkStalled");
 const CHECK_OFFLINE_MESSAGE = sourceText("error.update.checkOffline");
 const CHECK_SERVICE_MESSAGE = sourceText("error.update.checkUnavailable");
+const CHECK_SERVICE_LATER_MESSAGE = sourceText("error.update.checkUnavailableLater");
 const CHECK_NO_RELEASE_MESSAGE = sourceText("error.update.checkNoRelease");
+const CHECK_NO_RELEASE_LATER_MESSAGE = sourceText("error.update.checkNoReleaseLater");
 
-const OFFLINE_ERROR_CODES = [
-  "EAI_AGAIN",
-  "ECONNABORTED",
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "EHOSTUNREACH",
-  "ENETDOWN",
-  "ENETUNREACH",
-  "ENOTFOUND",
-  "EPIPE",
-  "ETIMEDOUT",
-  "ERR_INTERNET_DISCONNECTED",
-  "ERR_NAME_NOT_RESOLVED",
-];
+const OFFLINE_ERROR_CODES = [...TRANSIENT_NETWORK_CODES, "ERR_NETWORK_IO_SUSPENDED"];
+const RELEASE_FEED_TEXT = "\nXML:\n";
+const WRAPPED_HTTP_STATUS = /\bHttpError: ([45]\d{2})\b/u;
 
 const NO_RELEASE_ERROR_CODES = [
   "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
@@ -1159,15 +1287,28 @@ const NO_RELEASE_ERROR_CODES = [
   "ERR_UPDATER_INVALID_RELEASE_FEED",
 ];
 
-function describeCheckFailure(error: unknown) {
-  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
-  const text = `${code} ${error instanceof Error ? error.message : String(error ?? "")}`;
+interface CheckFailure {
+  readonly code: string;
+  readonly status: number;
+  readonly text: string;
+}
+
+function readCheckFailure(error: unknown): CheckFailure {
+  const fields = typeof error === "object" && error !== null ? error : {};
+  const code = "code" in fields ? String(fields.code) : "";
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const text = `${code} ${message.split(RELEASE_FEED_TEXT, 1)[0]}`;
+  const status = Number("statusCode" in fields ? fields.statusCode : WRAPPED_HTTP_STATUS.exec(text)?.[1]);
+  return { code, status, text };
+}
+
+function describeCheckFailure({ code, status, text }: CheckFailure, checksAgainSoon: boolean) {
+  if (status === 429 || status >= 500) return checksAgainSoon ? CHECK_SERVICE_MESSAGE : CHECK_SERVICE_LATER_MESSAGE;
   if (OFFLINE_ERROR_CODES.some((candidate) => text.includes(candidate))) return CHECK_OFFLINE_MESSAGE;
-  if (NO_RELEASE_ERROR_CODES.includes(code)) return CHECK_NO_RELEASE_MESSAGE;
-  const status =
-    typeof error === "object" && error !== null && "statusCode" in error ? Number(error.statusCode) : Number.NaN;
-  if (status === 429 || status >= 500) return CHECK_SERVICE_MESSAGE;
-  if (code === "ERR_UPDATER_LATEST_VERSION_NOT_FOUND") return CHECK_SERVICE_MESSAGE;
+  if (NO_RELEASE_ERROR_CODES.includes(code))
+    return checksAgainSoon ? CHECK_NO_RELEASE_MESSAGE : CHECK_NO_RELEASE_LATER_MESSAGE;
+  if (code === "ERR_UPDATER_LATEST_VERSION_NOT_FOUND")
+    return checksAgainSoon ? CHECK_SERVICE_MESSAGE : CHECK_SERVICE_LATER_MESSAGE;
   return errorMessage("check_failed");
 }
 
@@ -1314,6 +1455,11 @@ function stagingPercentage(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const percentage = Number.parseInt(String(value), 10);
   return Number.isNaN(percentage) ? null : percentage;
+}
+
+function releaseTime(releaseDate: unknown): number | null {
+  const time = typeof releaseDate === "string" ? Date.parse(releaseDate) : Number.NaN;
+  return Number.isNaN(time) ? null : time;
 }
 
 function clampProgress(value: number): number | null {

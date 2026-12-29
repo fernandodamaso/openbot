@@ -45,7 +45,6 @@ const AGENT_OPTIONS: DeveloperInstructionOptions = {
   agentContextInTurns: true,
   folders: [],
   mcpApps: true,
-  httpMcpServers: true,
   vaultItems: { available: true, cards: false, contacts: true },
 };
 

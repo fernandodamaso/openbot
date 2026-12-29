@@ -96,6 +96,10 @@ export class RemoteViewerProxy {
     return `http://127.0.0.1:${port}${this.#basePath(serverId)}${upstreamPath}`;
   });
 
+  hasOpenViewer(): boolean {
+    return this.#streams.size > 0;
+  }
+
   stop(): Effect.Effect<void, RemoteWorkflowError> {
     return this.#lifecycle.stop(() => this.#stop());
   }

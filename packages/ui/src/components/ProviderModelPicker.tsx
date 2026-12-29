@@ -117,6 +117,9 @@ interface ProviderModelPickerProps {
   accountUsage?: AccountUsage | null | undefined;
   workspaceOnly?: boolean | undefined;
   foreignProvider?: ForeignProviderId | undefined;
+  excludes?:
+    | ((model: AgentModelId, provider: AgentProviderId, accountId: string | null | undefined) => boolean)
+    | undefined;
   confirmsSelection?: boolean | undefined;
   scope?: ProviderModelScope | undefined;
   onChange: (
@@ -273,7 +276,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const currentAccount = (): string | null => {
     const id = props.providerAccountId;
-    return id && railAccounts(props.provider).some((account) => account.id === id) ? id : null;
+    if (!id || id === DEFAULT_PROVIDER_ACCOUNT_ID) return null;
+    return railAccounts(props.provider).some((account) => account.id === id) ? id : null;
   };
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
   const modelOption = (provider: string, id: string) =>
@@ -421,6 +425,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     });
     return added.length ? [...shared, ...added] : shared;
   };
+  const entryAccountId = (key: RailKey): string | null => {
+    const id = entryAccount(key)?.account.id;
+    return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
+  };
+  const holdsValue = (key: RailKey, model: PickerModel): boolean =>
+    entryAccountId(key) === currentAccount() &&
+    model.provider === props.provider &&
+    (model.id === props.value || model.variants.some((variant) => variant.id === props.value));
+  const taken = (key: RailKey, model: PickerModel, id: string): boolean =>
+    props.excludes !== undefined &&
+    !(holdsValue(key, model) && id === props.value) &&
+    props.excludes(id, model.provider, chosenAccount(model.provider, entryAccountId(key)));
+  const entryModels = (key: RailKey): PickerModel[] =>
+    pickerModels(entryModelOptions(key), props.customProviders).filter(
+      (model) => holdsValue(key, model) || !taken(key, model, model.id),
+    );
+  const onlyTakenModels = (key: RailKey): boolean =>
+    props.excludes !== undefined &&
+    key !== activeKey() &&
+    entryModelOptions(key).length > 0 &&
+    entryModels(key).length === 0;
   const entryStatus = (key: RailKey): AgentProviderStatus => {
     const status = railStatus(railOf(key));
     const entry = entryAccount(key);
@@ -456,7 +481,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const visibleKeys = createMemo<RailKey[]>(
     () => {
       const listed = open() ? openedKeys() : [];
-      const usable = railKeys().filter((key) => entryUsable(key) || listed.includes(key));
+      const usable = railKeys().filter((key) => (entryUsable(key) || listed.includes(key)) && !onlyTakenModels(key));
       return usable.length ? usable : railKeys();
     },
     { equals: (previous, next) => previous.length === next.length && previous.every((key, i) => key === next[i]) },
@@ -595,7 +620,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const contentHeight = (): number => {
     const keys = visibleKeys();
-    const lists = keys.map((key) => modelsHeight(pickerModels(entryModelOptions(key), props.customProviders)));
+    const lists = keys.map((key) => modelsHeight(entryModels(key)));
     const speedHeight = props.onFastModeChange && selectedModel()?.fastServiceTier ? PICKER_SPEED_HEIGHT : 0;
     const icons = keys.length + (props.onManageProviders ? 1 : 0);
     return Math.max(
@@ -632,7 +657,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     if ("variant" in queued) {
       const variantId = queued.variant ? `${option.id}/${queued.variant}` : option.id;
       const variant = option.variants.find((variant) => variant.id === variantId);
-      props.onChange(variant?.id ?? option.id, option.provider, account);
+      const free = variant && !taken(key, option, variant.id) ? variant.id : option.id;
+      props.onChange(free, option.provider, account);
       return;
     }
     const effort = modelOption(option.provider, option.id)?.supportedReasoningEfforts.includes(queued.effort)
@@ -983,26 +1009,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               {(key) => {
                 const provider = railOf(key);
                 const account = () => entryAccount(key);
-                const accountId = () => {
-                  const id = account()?.account.id;
-                  return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
-                };
+                const accountId = () => entryAccountId(key);
                 const status = () => entryStatus(key);
-                const models = createMemo(() => pickerModels(entryModelOptions(key), props.customProviders));
+                const models = createMemo(() => entryModels(key));
                 const endpointModelsElsewhere = () =>
                   provider !== CUSTOM_RAIL &&
                   railModelOptions(CUSTOM_RAIL).some((option) => option.provider === provider);
                 const [showOlder, setShowOlder] = createSignal(false);
                 const olderExpanded = () => (showOlder() ? "true" : "false");
-                const selected = createMemo(() =>
-                  accountId() !== currentAccount()
-                    ? undefined
-                    : models().find(
-                        (model) =>
-                          model.provider === props.provider &&
-                          (model.id === props.value || model.variants.some((variant) => variant.id === props.value)),
-                      ),
-                );
+                const selected = createMemo(() => models().find((model) => holdsValue(key, model)));
                 const selectedKey = () => {
                   const model = selected();
                   return model ? pickerModelKey(model) : props.value;
@@ -1123,8 +1138,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 };
                 const effortOptions = createMemo<EffortChoice[]>(
                   () => {
-                    const variants = effortModel()?.variants ?? [];
-                    if (variants.length) return variants;
+                    const model = effortModel();
+                    const variants = model?.variants ?? [];
+                    if (model && variants.length) return variants.filter((variant) => !taken(key, model, variant.id));
                     const option = effortOption();
                     if (
                       !showsReasoningEffort() ||

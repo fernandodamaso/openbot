@@ -140,6 +140,15 @@ export function useBrowserHttpSignIn(serverId: string, tabId: string | null) {
   );
   return useSyncExternalStore(subscribe, select);
 }
+export function useBrowserAppLinkId(serverId: string, tabId: string | null) {
+  const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const subscribe = useLiveKeySubscription(liveState, "browserAppLinks");
+  const select = useCallback(
+    () => (tabId === null ? undefined : liveState.get().browserAppLinks[serverId]?.[tabId]),
+    [liveState, serverId, tabId],
+  );
+  return useSyncExternalStore(subscribe, select);
+}
 export function useOwnedBrowserPermissionRequests(serverId: string, ownerAgentIds: readonly string[]) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
   const selectRequests = useCallback(

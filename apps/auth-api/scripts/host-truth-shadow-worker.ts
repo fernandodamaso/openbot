@@ -174,7 +174,7 @@ async function d1State(env: ProbeEnv, hostId: string): Promise<TruthState> {
     .bind(hostId)
     .first<HostTruthHost>();
   const memberships = await env.DB.prepare(
-    "SELECT membership_id, user_id, role, status FROM remote_memberships WHERE host_id = ?",
+    "SELECT membership_id, user_id, role, status, created_at FROM remote_memberships WHERE host_id = ?",
   )
     .bind(hostId)
     .all<HostTruthMembership>();
@@ -331,8 +331,8 @@ async function run(
       return result.ok ? { ok: true } : result;
     }
     case "route": {
-      const result = await outcome(plane.routeHost({ platform: "discord", guildId: request.guildId }));
-      return result.ok ? { ok: true, hostId: result.value } : result;
+      const result = await outcome(plane.routeTarget({ platform: "discord", guildId: request.guildId }));
+      return result.ok ? { ok: true, hostId: result.value.hostId } : result;
     }
     case "retry": {
       await Effect.runPromise(retryPendingHostTruthSyncs(bindings, options.clock));

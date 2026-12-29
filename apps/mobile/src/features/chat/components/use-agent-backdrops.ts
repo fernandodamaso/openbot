@@ -65,8 +65,9 @@ export function useAgentBackdrops({
     let newest: { message: ConversationMessage; attachment: AttachmentSummary; time: number } | undefined;
     for (const message of messages) {
       const attachment = chatBackdropPage(message);
+      if (!attachment) continue;
       const time = Date.parse(message.createdAt);
-      if (!attachment || !(time > mark) || (newest && newest.time >= time)) continue;
+      if (!(time > mark) || (newest && newest.time >= time)) continue;
       if (attachment.size > CHAT_VISUAL_PAGE_LIMIT) continue;
       if (pending.has(message.id) || failed.has(message.id)) continue;
       if (requesters.get(message.id)?.some(isReader) === false) continue;

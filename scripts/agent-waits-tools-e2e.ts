@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentEvent } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentWaitStore } from "../src/backend/agent-waits/agent-wait-store";
@@ -192,6 +193,36 @@ try {
     const own = call(coordinator.id, CLOSE_WAIT_TOOL, { waitId: theirs[2]?.waitId });
     assert.equal(own.success, false, "Without agentId, close_wait closes only the caller's own waits.");
     return { closed: target.waitId };
+  });
+
+  await step("A refused close says which agent has the wait, and the named agentId closes it", async () => {
+    const target = waits.list(worker.id).waits[0];
+    assert.ok(target);
+    const refused = call(coordinator.id, CLOSE_WAIT_TOOL, { waitId: target.id });
+    assert.equal(refused.success, false);
+    assert.equal(refused.value.error, sourceText("error.backend.agentWaitOtherAgent", { agentId: worker.id }));
+    assert.ok(
+      waits.list(worker.id).waits.some((wait) => wait.id === target.id),
+      "The refused close leaves the wait open.",
+    );
+    const closed = call(coordinator.id, CLOSE_WAIT_TOOL, { agentId: worker.id, waitId: target.id });
+    assert.equal(closed.success, true);
+    return { refused: refused.value.error };
+  });
+
+  await step("A close with an ID that no open wait has returns the open waits", async () => {
+    const target = waits.list(worker.id).waits[0];
+    assert.ok(target);
+    const wrong = call(worker.id, CLOSE_WAIT_TOOL, { waitId: target.id.slice(0, 8) });
+    assert.equal(wrong.success, false);
+    assert.equal(wrong.value.error, sourceText("error.backend.agentWaitUnknown"));
+    const open = listed(call(worker.id, LIST_WAITS_TOOL, {}).value);
+    assert.deepEqual(listed(wrong.value), open, "The refusal and list_waits show the same waits.");
+    assert.equal(call(worker.id, CLOSE_WAIT_TOOL, { waitId: target.id }).success, true);
+    const again = call(worker.id, CLOSE_WAIT_TOOL, { waitId: target.id });
+    assert.equal(again.value.error, sourceText("error.backend.agentWaitUnknown"));
+    assert.equal(listed(again.value).length, open.length - 1);
+    return { refused: wrong.value.error, listed: open.length };
   });
 
   await step("An unknown agentId is refused", async () => {

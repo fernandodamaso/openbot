@@ -3,6 +3,7 @@ import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
+  remoteHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PERMISSIONS_CAPABILITY,
@@ -73,7 +74,7 @@ export function createBrowserActions({
         "POST",
         BROWSER_HTTP_SIGN_IN_ROUTES.answer,
         decodeBrowserHttpSignInSnapshot,
-        { ...input },
+        { ...remoteHttpSignInAnswer(input) },
         serverId,
       );
       liveState.update("browserHttpSignIns", (current) => ({

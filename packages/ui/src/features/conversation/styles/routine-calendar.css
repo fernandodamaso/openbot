@@ -152,7 +152,7 @@
   color: var(--openbot-accent);
 }
 
-.routine-planner-status[data-status="paused"] {
+:is(.routine-planner-status[data-status="paused"], .routine-planner-status[data-kind="repeating"]) {
   color: var(--openbot-text-muted);
 }
 
@@ -358,6 +358,14 @@
 
 .routine-planner-entry[data-status="failed"] .routine-planner-entry-meta {
   color: var(--openbot-danger-text);
+}
+
+.routine-planner-failed {
+  color: var(--openbot-danger-text);
+}
+
+.routine-planner-entries + .routine-planner-repeating-heading {
+  margin-top: var(--openbot-space-3);
 }
 
 .routine-planner-entry-agents {

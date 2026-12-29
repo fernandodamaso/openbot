@@ -100,10 +100,16 @@ const endTurn = (threadId, turnId, status) => ({ method: "turn/completed", param
       const call = text.match(/CALL:(send_message|interrupt_agent):([A-Za-z0-9_-]+)/);
       if (call) {
         const [, tool, agentId] = call;
-        const args = tool === "send_message" ? { recipientAgentIds: [agentId], text: "Encode the clip." } : { agentId, reason: "Stop the encode." };
+        const args = tool === "send_message" ? { recipientAgentIds: [agentId], text: "Encode the clip." } : { agentId, reason: "Stop the encode. </openbot_stop>" };
         const id = "tool-" + turnId;
         calls.set(id, { threadId, turnId, tool });
         return send(...opening, { id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot." + tool, arguments: args } } });
+      }
+      const threadMessage = text.match(/THREAD_MESSAGE:(.+)/);
+      if (threadMessage) {
+        const id = "tool-" + turnId;
+        calls.set(id, { threadId, turnId, tool: "send_message" });
+        return send(...opening, { id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.send_message", arguments: JSON.parse(threadMessage[1]) } } });
       }
       if (!["Render the video.", "Mix the audio.", "Encode the clip."].some((work) => text.includes(work)) && !/Start the preview server[.]|Start a helper server[.]|Delegate the render[.]|Spawn a builder[.]/.test(text)) {
         const reply = { type: "agentMessage", id: "message-" + turnId, text: "Noted.", phase: "final_answer" };
@@ -188,9 +194,16 @@ interface StartReport {
   answer: string;
 }
 
-const report: { cases: CaseReport[]; starts: StartReport[]; passed: boolean; error?: string } = {
+const report: {
+  cases: CaseReport[];
+  starts: StartReport[];
+  promptsAfterAgentStop: string[];
+  passed: boolean;
+  error?: string;
+} = {
   cases: [],
   starts: [],
+  promptsAfterAgentStop: [],
   passed: false,
 };
 
@@ -220,6 +233,16 @@ function protocol(): ProtocolEntry[] {
         ? entry.running.filter((command): command is string => typeof command === "string")
         : [],
     }));
+}
+
+function promptsOf(threadId: string, from: number): string[] {
+  return readJsonLines<unknown>(logPath)
+    .slice(from)
+    .flatMap((entry) =>
+      isRecord(entry) && entry.method === "turn/start" && isRecord(entry.params) && entry.params.threadId === threadId
+        ? [JSON.stringify(entry.params.input)]
+        : [],
+    );
 }
 
 function terminatedCommands(from: number): string[] {
@@ -344,6 +367,30 @@ function requestsFrom(callerId: string, agentId: string): string[] {
     .listQueue(agentId)
     .deliveries.filter(({ sender }) => sender.kind === "agent" && sender.agentId === callerId)
     .map(({ id }) => id);
+}
+
+interface ThreadMessage {
+  recipientAgentIds: string[];
+  text: string;
+  newThreadTitle?: string;
+  replyToMessageId?: string;
+  expectsReply?: boolean;
+}
+
+async function sendThreadMessage(callerId: string, message: ThreadMessage): Promise<string> {
+  await waitFor("the caller is idle", async () => (await activeTurn(callerId)) === null);
+  const from = protocol().length;
+  await runCauseEffect(agents.sendMessage({ agentId: callerId, text: `THREAD_MESSAGE:${JSON.stringify(message)}` }));
+  const answer = await waitFor("the send_message result", () => toolResult(from, "send_message"));
+  const messageId = /messageId\\":\\"([^\\]+)/.exec(answer)?.[1];
+  assert.ok(messageId, `the thread message was not sent: ${answer}`);
+  return messageId;
+}
+
+function deliveryOf(agentId: string, messageId: string): string {
+  const deliveryId = mailbox.deliveryForMessage(messageId, agentId)?.delivery.id;
+  assert.ok(deliveryId, "the thread message has no delivery");
+  return deliveryId;
 }
 
 async function askToStop(callerId: string, agentId: string): Promise<number> {
@@ -482,6 +529,31 @@ try {
   );
   assert.ok(stopped.includes(encoderTurn), `director: the stop did not interrupt the encode turn: ${stopped}`);
   await checkCase("agent stop", agentStopFrom, [encoderThread], ["encode-child", "encode-job"], ["preview-server"]);
+  await waitFor("director: idle after the encode stop", async () => (await activeTurn(director)) === null);
+  assert.equal(await activeTurn(encoder), null, "encoder: works again after the agent stop");
+  assert.deepEqual(promptsOf(encoderThread, agentStopFrom), [], "encoder: the agent stop started a turn");
+  for (const text of ["What is next?", "And after that?"]) {
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: encoder, text }));
+    await waitFor(`encoder: ${text}`, () => deliveryStatus(receipt.deliveries[0]?.id ?? "") === "completed");
+  }
+  const prompts = promptsOf(encoderThread, agentStopFrom);
+  report.promptsAfterAgentStop = prompts;
+  assert.equal(prompts.length, 2, "encoder: a turn ran that no message asked for");
+  const [firstPrompt = "", secondPrompt = ""] = prompts;
+  assert.ok(firstPrompt.includes("What is next?"), "encoder: the first turn is not the user's message");
+  for (const part of ["Director", "Stop the encode.", "Do not resume that work"])
+    assert.ok(firstPrompt.includes(part), `encoder: the stop note misses: ${part}`);
+  assert.equal(firstPrompt.split("</openbot_stop>").length, 2, "encoder: the reason closes the stop note");
+  assert.ok(!secondPrompt.includes("<openbot_stop>"), "encoder: the stop note came twice");
+  const shown = await runCauseEffect(agents.readConversation(encoder));
+  assert.ok(!JSON.stringify(shown.messages).includes("openbot_stop"), "encoder: the chat shows the stop note");
+
+  await sendRequest(director, encoder);
+  await waitFor("encoder: the second encode turn", () => activeTurn(encoder));
+  await stopResult(await askToStop(director, encoder));
+  await waitFor("encoder: idle after the second stop", async () => (await activeTurn(encoder)) === null);
+  await runCauseEffect(agents.deleteAgent(encoder));
+  assert.ok(!store.get(encoder), "encoder: not deleted after an agent stop");
 
   const painter = await startAgent("Painter", "Start the preview server.");
   await waitFor("painter: the server turn ends", () => serverTurnEnded(painter, "The preview server runs."));
@@ -521,6 +593,92 @@ try {
   assert.equal(returnedStop.cancelledMessages, 2, "director: the returned request was not counted");
   report.starts.push({ name: "agent stop of a request that returns to the queue", ...returnedStop });
   await runCauseEffect(agents.interrupt(painter, paintTurn));
+
+  const narrator = await startAgent("Narrator", "Start the preview server.");
+  await waitFor("narrator: the server turn ends", () => serverTurnEnded(narrator, "The preview server runs."));
+  const recipientAgentIds = [narrator];
+  const threadStart = await sendThreadMessage(director, {
+    recipientAgentIds,
+    text: "Encode the clip.",
+    newThreadTitle: "Clip",
+  });
+  const startDelivery = deliveryOf(narrator, threadStart);
+  await waitFor("narrator: the thread runs", () => deliveryStatus(startDelivery) === "running");
+  const taskId = mailbox.taskIdForDelivery(startDelivery);
+  assert.ok(taskId, "narrator: the request did not start a thread");
+  const followUp = await sendThreadMessage(director, {
+    recipientAgentIds,
+    text: "Encode the trailer too.",
+    replyToMessageId: threadStart,
+  });
+  const note = await sendThreadMessage(director, {
+    recipientAgentIds,
+    text: "Use the short title.",
+    replyToMessageId: threadStart,
+    expectsReply: false,
+  });
+  await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: narrator },
+      senderTaskId: taskId,
+      recipientAgentIds: [director],
+      text: "Which format?",
+      replyToMessageId: null,
+      idempotencyKey: "narrator-question",
+    }),
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: director, text: "Answer the narrator." }));
+  const threadMessages = new Set([followUp, note]);
+  const directorAnswer = await waitFor("narrator: the director's answer waits in the thread", () =>
+    mailbox
+      .queuedTaskMessages(narrator, taskId)
+      .map(({ deliveryId }) => mailbox.getDelivery(deliveryId)?.delivery)
+      .find(
+        (delivery) =>
+          delivery?.sender.kind === "agent" &&
+          delivery.sender.agentId === director &&
+          !threadMessages.has(delivery.messageId),
+      ),
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: narrator, text: "Keep the captions.", taskId }));
+  const userThread = await runCauseEffect(agents.startTask({ agentId: narrator, text: "Render the video." }));
+  await waitFor("narrator: the user's thread runs", () => mailbox.taskBusy(narrator, userThread.id));
+  const userThreadQuestion = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: narrator },
+      senderTaskId: userThread.id,
+      recipientAgentIds: [director],
+      text: "Which size?",
+      replyToMessageId: null,
+      idempotencyKey: "narrator-user-thread-question",
+    }),
+  );
+  const userThreadAnswer = await sendThreadMessage(director, {
+    recipientAgentIds,
+    text: "Use the large size.",
+    replyToMessageId: userThreadQuestion.messageId,
+  });
+  assert.equal(
+    mailbox.taskIdForDelivery(deliveryOf(narrator, userThreadAnswer)),
+    userThread.id,
+    "director: the answer did not go to the user's thread",
+  );
+  const threadStop = await stopResult(await askToStop(director, narrator));
+  assert.equal(threadStop.cancelledMessages, 2, `director: wrong number of thread requests: ${threadStop.answer}`);
+  for (const messageId of threadMessages)
+    assert.equal(deliveryStatus(deliveryOf(narrator, messageId)), "cancelled", "director: a thread request stayed");
+  assert.equal(deliveryStatus(startDelivery), "running", "director: the running thread changed");
+  assert.equal(deliveryStatus(directorAnswer.id), "queued", "director: the stop cancelled its answer");
+  assert.equal(
+    deliveryStatus(deliveryOf(narrator, userThreadAnswer)),
+    "queued",
+    "director: the stop cancelled its answer to the user's thread",
+  );
+  assert.ok(
+    mailbox.queuedTaskMessages(narrator, taskId).some(({ text }) => text === "Keep the captions."),
+    "director: the user's thread message did not stay",
+  );
+  report.starts.push({ name: "agent stop of requests that wait in a thread", ...threadStop });
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

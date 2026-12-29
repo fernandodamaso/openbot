@@ -9,6 +9,8 @@ import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ChatBackdropSceneView } from "@/features/chat/components/chat-backdrop-scene";
 import { HtmlPage } from "@/features/chat/components/html-page";
+import { AppearancePreview } from "@/features/settings/components/appearance-preview";
+import { PictureTile } from "@/features/settings/components/picture-tile";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import {
@@ -24,8 +26,8 @@ import { saveMessageColor, useMessageColor } from "@/features/settings/model/mes
 import { PauseSlider } from "@/features/voice/components/pause-slider";
 import { haptics } from "@/shared/lib/haptics";
 import { useSaveFailure } from "@/shared/lib/save-failure";
-import { useText } from "@/shared/lib/text";
-import { Ban, Image as ImageIcon, Sparkles } from "@/shared/ui/icons";
+import { type MobileText, useText } from "@/shared/lib/text";
+import { Ban, Image as ImageIcon, type OpenBotIcon, Sparkles } from "@/shared/ui/icons";
 
 const SCENE_LABELS = {
   pond: "mobile.settings.appearance.backdrop.pond",
@@ -36,7 +38,16 @@ const SCENE_LABELS = {
   coast: "mobile.settings.appearance.backdrop.coast",
 } as const satisfies Record<ChatBackdropScene, MobileTextKey>;
 
-const DOT = 28;
+export function chatBackdropLabel(
+  choice: ChatBackdropChoice,
+  agentPageName: string | undefined,
+  t: MobileText["t"],
+): string {
+  if (choice === "none") return t("mobile.settings.appearance.backdrop.none");
+  if (choice === "photo") return t("mobile.settings.appearance.backdrop.photo");
+  if (choice === "agent") return agentPageName || t("mobile.settings.appearance.backdrop.agentPage");
+  return t(SCENE_LABELS[choice]);
+}
 
 function photoExtension(asset: ImagePicker.ImagePickerAsset): string {
   const fromName = /\.([a-z0-9]{2,5})$/iu.exec(asset.fileName ?? asset.uri)?.[1];
@@ -44,13 +55,11 @@ function photoExtension(asset: ImagePicker.ImagePickerAsset): string {
   return asset.mimeType?.split("/")[1] ?? "jpg";
 }
 
-function Dot({ children }: { children: ReactNode }) {
+function TileIcon({ icon: Icon }: { icon: OpenBotIcon }) {
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   return (
-    <View
-      className="items-center justify-center overflow-hidden rounded-full border border-border bg-background"
-      style={{ width: DOT, height: DOT }}
-    >
-      {children}
+    <View className="flex-1 items-center justify-center">
+      <Icon size={22} color={muted} />
     </View>
   );
 }
@@ -64,7 +73,6 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
   const photo = useChatBackdrop((state) => state.photo);
   const seeThrough = useMessageColor((state) => state.seeThrough);
   const messageColorReady = useMessageColor((state) => state.ready);
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const { failure, fail, clear } = useSaveFailure();
 
   const choose = (next: ChatBackdropChoice) => {
@@ -82,99 +90,64 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
     await saveBackdropPhoto(new File(asset.uri), photoExtension(asset));
   };
 
-  const options: {
-    id: ChatBackdropChoice;
-    label: string;
-    supportingText?: string;
-    leading: ReactNode;
-    onPress: () => void;
-  }[] = [
-    {
-      id: "none",
-      label: t("mobile.settings.appearance.backdrop.none"),
-      leading: (
-        <Dot>
-          <Ban size={16} color={muted} />
-        </Dot>
-      ),
-      onPress: () => choose("none"),
-    },
+  const pickOrChoosePhoto = () => {
+    if (photo && choice !== "photo") choose("photo");
+    else void pickPhoto().catch(fail);
+  };
+  const tiles: { id: ChatBackdropChoice; picture: ReactNode; onPress: () => void }[] = [
+    { id: "none", picture: <TileIcon icon={Ban} />, onPress: () => choose("none") },
     ...CHAT_BACKDROP_SCENES.map((scene) => ({
       id: scene,
-      label: t(SCENE_LABELS[scene]),
-      leading: (
-        <Dot>
-          <View style={{ width: DOT, height: DOT }}>
-            <ChatBackdropSceneView scene={scene} dark={dark} animate={false} />
-          </View>
-        </Dot>
-      ),
+      picture: <ChatBackdropSceneView scene={scene} dark={dark} animate={false} />,
       onPress: () => choose(scene),
     })),
     ...(agentPage && HtmlPage
-      ? [
-          {
-            id: "agent" as const,
-            label: agentPage.name || t("mobile.settings.appearance.backdrop.agentPage"),
-            supportingText: t("mobile.settings.appearance.backdrop.agentPageNote"),
-            leading: (
-              <Dot>
-                <Sparkles size={16} color={muted} />
-              </Dot>
-            ),
-            onPress: () => choose("agent"),
-          },
-        ]
+      ? [{ id: "agent" as const, picture: <TileIcon icon={Sparkles} />, onPress: () => choose("agent") }]
       : []),
     {
       id: "photo",
-      label: t("mobile.settings.appearance.backdrop.photo"),
-      supportingText: photo
-        ? t("mobile.settings.appearance.backdrop.photoChange")
-        : t("mobile.settings.appearance.backdrop.photoChoose"),
-      leading: (
-        <Dot>
-          {photo ? (
-            <Image
-              source={{ uri: backdropPhotoFile(photo).uri }}
-              contentFit="cover"
-              style={{ width: DOT, height: DOT }}
-            />
-          ) : (
-            <ImageIcon size={16} color={muted} />
-          )}
-        </Dot>
+      picture: photo ? (
+        <Image source={{ uri: backdropPhotoFile(photo).uri }} contentFit="cover" style={{ flex: 1 }} />
+      ) : (
+        <TileIcon icon={ImageIcon} />
       ),
-      onPress: () => {
-        if (photo && choice !== "photo") choose("photo");
-        else void pickPhoto().catch(fail);
-      },
+      onPress: pickOrChoosePhoto,
     },
   ];
+  const footer =
+    choice === "photo"
+      ? t("mobile.settings.appearance.backdrop.photoChange")
+      : choice === "agent"
+        ? t("mobile.settings.appearance.backdrop.agentPageNote")
+        : undefined;
 
   return (
     <>
-      <SettingsSection
-        title={t("mobile.settings.appearance.backdrop.title")}
-        failure={failure}
-        footer={t("mobile.settings.appearance.backdrop.footer")}
-      >
-        {options.map((option) => (
-          <SettingsRow
-            key={option.id}
-            checked={choice === option.id}
-            disabled={!ready}
-            disclosure={false}
-            leading={option.leading}
-            supportingText={option.supportingText}
-            onPress={option.onPress}
+      <SettingsSection failure={failure} footer={footer}>
+        <View>
+          <AppearancePreview />
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t("mobile.settings.appearance.backdrop.title")}
+            className="flex-row flex-wrap px-[7px] pb-1"
           >
-            <Typography.Paragraph>{option.label}</Typography.Paragraph>
-          </SettingsRow>
-        ))}
+            {tiles.map((tile) => (
+              <PictureTile
+                key={tile.id}
+                label={chatBackdropLabel(tile.id, agentPage?.name, t)}
+                picture={tile.picture}
+                checked={choice === tile.id}
+                disabled={!ready}
+                className="w-1/3 px-[3px] pb-3"
+                onPress={tile.onPress}
+              />
+            ))}
+          </View>
+        </View>
       </SettingsSection>
-      <SettingsSection footer={t("mobile.settings.appearance.backdrop.strengthFooter")}>
+      <SettingsSection footer={choice === "none" ? t("mobile.settings.appearance.seeThroughBubblesNote") : undefined}>
         <View className="gap-2 px-4 py-3">
+          <Typography.Paragraph>{t("mobile.settings.appearance.backdrop.strength")}</Typography.Paragraph>
           <PauseSlider
             value={strength}
             minimum={CHAT_BACKDROP_STRENGTH.min}
@@ -196,8 +169,6 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
             </Typography>
           </View>
         </View>
-      </SettingsSection>
-      <SettingsSection footer={t("mobile.settings.appearance.seeThroughBubblesNote")}>
         <SettingsRow>
           <SettingsSwitch
             value={seeThrough}

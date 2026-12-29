@@ -1,0 +1,47 @@
+diff --git a/android/src/compose/expo/modules/kotlin/views/ComposeViewProp.kt b/android/src/compose/expo/modules/kotlin/views/ComposeViewProp.kt
+index 75fadf6676313ed8764bfbc4b46e575fc1ce687a..0d77a17b49de1fdfc716bf5866e5bbeaa72c6d21 100644
+--- a/android/src/compose/expo/modules/kotlin/views/ComposeViewProp.kt
++++ b/android/src/compose/expo/modules/kotlin/views/ComposeViewProp.kt
+@@ -8,9 +8,24 @@ import expo.modules.kotlin.exception.exceptionDecorator
+ import expo.modules.kotlin.logger
+ import expo.modules.kotlin.types.AnyType
+ import expo.modules.kotlin.types.ConverterContext
++import java.util.concurrent.ConcurrentHashMap
++import kotlin.reflect.KFunction
++import kotlin.reflect.KParameter
+ import kotlin.reflect.full.instanceParameter
+ import kotlin.reflect.full.memberFunctions
+ 
++private class PropsCopyFunction(val function: KFunction<*>?) {
++  val instanceParameter: KParameter? = function?.instanceParameter
++  val parameters: Map<String?, KParameter> = function?.parameters?.associateBy { it.name } ?: emptyMap()
++}
++
++private val propsCopyFunctions = ConcurrentHashMap<Class<*>, PropsCopyFunction>()
++
++private fun propsCopyFunction(props: Any): PropsCopyFunction =
++  propsCopyFunctions.getOrPut(props.javaClass) {
++    PropsCopyFunction(props::class.memberFunctions.firstOrNull { it.name == "copy" })
++  }
++
+ class ComposeViewProp(
+   name: String,
+   anyType: AnyType,
+@@ -51,13 +66,14 @@ class ComposeViewProp(
+   @PublishedApi
+   internal fun copyPropsWithNewValue(prop: Any?, currentProps: Any, converterContext: ConverterContext): Any? {
+     // TODO(@lukmccall): We should remove the copy call
+-    val copy = currentProps::class.memberFunctions.firstOrNull { it.name == "copy" }
++    val copyFunction = propsCopyFunction(currentProps)
++    val copy = copyFunction.function
+     if (copy == null) {
+       logger.warn("⚠️ Props are not a data class with default values for all properties, cannot set prop $name dynamically.")
+       return null
+     }
+-    val instanceParam = copy.instanceParameter!!
+-    val newPropParam = copy.parameters.firstOrNull { it.name == name } ?: return null
++    val instanceParam = copyFunction.instanceParameter!!
++    val newPropParam = copyFunction.parameters[name] ?: return null
+     return copy.callBy(mapOf(instanceParam to currentProps, newPropParam to type.convert(prop, converterContext)))
+   }
+ 

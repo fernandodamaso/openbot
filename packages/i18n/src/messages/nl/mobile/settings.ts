@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "Taal",
   "mobile.settings.language.row": "App-taal",
   "mobile.settings.language.system": "Systeemstandaard",
-  "mobile.settings.language.footer":
-    "Systeemstandaard volgt de eerste taal in de instellingen van je telefoon. Tekst die nog niet is vertaald, wordt in het Engels getoond.",
   "mobile.settings.language.restartTitle": "OpenBot opnieuw starten?",
   "mobile.settings.language.restartBody":
     "Deze taal lees je in de andere richting. De schermen draaien om wanneer OpenBot opnieuw start. Zien de schermen er na de herstart nog verkeerd uit, sluit OpenBot dan in de appkiezer en open het opnieuw.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "Website",
   "mobile.settings.about.privacy": "Privacybeleid",
   "mobile.settings.home.profile": "Profiel",
-  "mobile.settings.home.preferences": "Voorkeuren",
   "mobile.settings.home.about": "Over OpenBot",
   "mobile.settings.home.support": "Ondersteuning",
-  "mobile.settings.home.supportHint": "Krijg hulp en sla een ondersteuningslog op",
-  "mobile.settings.home.account": "Account",
   "mobile.settings.billing.title": "Facturering",
   "mobile.settings.billing.planCount": { one: "{count} abonnement", other: "{count} abonnementen" },
   "mobile.settings.billing.noPlans": "Geen abonnementen",
@@ -64,10 +59,8 @@ export const messages = {
   "mobile.settings.support.discordHint": "De snelste weg naar hulp",
   "mobile.settings.support.message": "Stuur ons een bericht op X",
   "mobile.settings.support.issues": "Meld een probleem op GitHub",
-  "mobile.settings.support.helpFooter":
-    "Vertel ons wat er gebeurde en wanneer. Voeg het ondersteuningslogbestand toe aan je Discord-ticket of GitHub-issue.",
+  "mobile.settings.support.helpFooter": "Voeg het ondersteuningslogbestand toe aan je Discord-ticket of GitHub-issue.",
   "mobile.settings.support.log": "Ondersteuningslog",
-  "mobile.settings.support.show": "Log tonen",
   "mobile.settings.support.save": "Logbestand opslaan",
   "mobile.settings.support.events": { one: "{count} gebeurtenis", other: "{count} gebeurtenissen" },
   "mobile.settings.support.clear": "Log wissen",
@@ -97,15 +90,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "Ontkoppelen",
   "mobile.settings.sessions.disconnectFailed": "Kan het apparaat niet loskoppelen.",
   "mobile.settings.dictation.footer":
-    "De taal die je tegen de spraakherkenning van de telefoon spreekt, in een spraakgesprek en bij het dicteren. Automatisch gebruikt de taal van het toetsenbord waarmee je typt, en anders de eerste ondersteunde taal uit de instellingen van je telefoon.",
-  "mobile.settings.dictation.serviceFooter":
-    "De taal die je spreekt, in een spraakgesprek en bij het dicteren. Bij Automatisch herkent de spraakdienst de taal zelf.",
+    "Automatisch gebruikt de taal van het toetsenbord waarmee je typt, en anders de eerste ondersteunde taal uit de instellingen van je telefoon.",
+  "mobile.settings.dictation.serviceFooter": "Bij Automatisch herkent de spraakdienst de taal zelf.",
+  "mobile.settings.dictation.modelFooter":
+    "Bij Automatisch herkent het model de taal zelf. Als je een taal kiest, kan spraak in andere talen ook in die taal worden geschreven.",
   "mobile.settings.dictation.automatic": "Automatisch",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} wordt gebruikt voor spraakherkenning. Het gebruikt de dicteertaal niet. Gebruik Phone recognizer om in deze taal te dicteren.",
   "mobile.settings.dictation.usePhoneRecognizer": "Phone recognizer gebruiken",
   "mobile.settings.appearance.title": "Weergave",
-  "mobile.settings.appearance.footer": "Systeem volgt de weergave van je apparaat.",
   "mobile.settings.appearance.saveFailed": "Kan de weergave niet opslaan. Probeer het opnieuw.",
   "mobile.settings.appearance.system": "Systeem",
   "mobile.settings.appearance.light": "Licht",
@@ -130,8 +123,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "Grijs",
   "mobile.settings.appIcon.color.white": "Wit",
   "mobile.settings.appearance.textSize": "Tekstgrootte",
-  "mobile.settings.appearance.textSizeFooter":
-    "Wijzigt de tekstgrootte in de app, bovenop de tekstgrootte in de instellingen van je telefoon. Onderdelen die het systeem tekent, zoals menu's, tabbalken en navigatiebalken, gebruiken alleen de instelling van de telefoon.",
   "mobile.settings.appearance.messageColor": "Berichtkleur",
   "mobile.settings.appearance.messageColorNone": "Geen kleur",
   "mobile.settings.appearance.messageColorAgent": "Agentkleur",
@@ -141,21 +132,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "Verzadiging",
   "mobile.settings.appearance.messageColorLightness": "Lichtheid",
   "mobile.settings.appearance.messageColorFooter":
-    "Met Agentkleur gebruiken je berichten in een agentchat de kleur van die agent. Met Eigen kleur gebruiken je berichten in alle chats de kleur die je kiest. De eigen kleur is de chatkleur van je account: je andere apparaten en de mensen op je servers zien hem ook. De tekstkleur past zich aan, zodat de tekst leesbaar blijft.",
+    "De eigen kleur is de chatkleur van je account: je andere apparaten en de mensen op je servers zien hem ook.",
   "mobile.settings.appearance.bubbleStyle": "Ballonstijl",
   "mobile.settings.appearance.bubbleStyleSolid": "Vol",
   "mobile.settings.appearance.bubbleStyleTint": "Tint",
   "mobile.settings.appearance.seeThroughBubbles": "Doorzichtige ballonnen",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "Agentballonnen en ballonnen zonder kleur laten de achtergrond doorschijnen. Zonder achtergrond zijn ballonnen altijd dekkend.",
-  "mobile.settings.appearance.tab.colors": "Kleuren",
-  "mobile.settings.appearance.tab.chat": "Chat",
-  "mobile.settings.appearance.preview.routines": "3 routineruns",
-  "mobile.settings.appearance.preview.thinking": "4 seconden nagedacht",
-  "mobile.settings.appearance.preview.memory": "1 herinnering opgeslagen",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Zonder achtergrond zijn ballonnen altijd dekkend.",
   "mobile.settings.appearance.backdrop.title": "Achtergrond",
-  "mobile.settings.appearance.backdrop.footer":
-    "Staat achter Home en je chats op deze telefoon. Een agent kan er een voor je instellen; met Ongedaan maken in de chat komt de oude terug.",
   "mobile.settings.appearance.backdrop.none": "Geen",
   "mobile.settings.appearance.backdrop.pond": "Koivijver",
   "mobile.settings.appearance.backdrop.jellyfish": "Kwallen",
@@ -166,28 +149,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "Agentpagina",
   "mobile.settings.appearance.backdrop.agentPageNote": "Ingesteld door een agent",
   "mobile.settings.appearance.backdrop.photo": "Foto",
-  "mobile.settings.appearance.backdrop.photoChoose": "Kiezen uit je foto's",
   "mobile.settings.appearance.backdrop.photoChange": "Tik nogmaals om een andere foto te kiezen",
   "mobile.settings.appearance.backdrop.strength": "Achtergrondsterkte",
   "mobile.settings.appearance.backdrop.calm": "Rustig",
   "mobile.settings.appearance.backdrop.vivid": "Levendig",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "Een rustige achtergrond houdt lange antwoorden goed leesbaar. Bovenaan Home zie je er het meeste van.",
   "mobile.settings.appearance.backdrop.previewQuestion": "Kun je de release note schrijven?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Hier is een concept: de achtergrond die een agent instelt, staat nu ook op je telefoon.",
   "mobile.settings.appearance.chatBackground": "Chatachtergrond",
   "mobile.settings.appearance.chatBackgroundDefault": "Standaard",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Elk thema houdt een eigen kleur. Een kleur die tekst moeilijk leesbaar maakt, wordt donkerder of lichter.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "De achtergrond vervangt de chatachtergrond. Kies Geen als achtergrond om een kleur te gebruiken.",
   "mobile.settings.appearance.collapseRoutines": "Routine-activiteit inklappen",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Opeenvolgende routinegebeurtenissen in een chat staan in één ingeklapte rij. Tik op de rij om ze te tonen.",
   "mobile.settings.appearance.replyDetails": "Antwoorddetails",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "Zet een detail uit om de rij ervan in chats te verbergen. De agent blijft denken, subagents starten en herinneringen opslaan.",
   "mobile.settings.appearance.showThinking": "Denken van agent tonen",
   "mobile.settings.appearance.showSubagents": "Subagents tonen",
   "mobile.settings.appearance.showMemoryChanges": "Opgeslagen herinneringen tonen",
@@ -195,30 +169,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Toont de notities die Gemini, Grok en andere ACP-agents tussen stappen schrijven als chatberichten. Sommige notities bevatten het denken van de agent.",
   "mobile.settings.appearance.fullVisuals": "Volledige visuele voorbeelden tonen",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "Een visual, HTML-voorvertoning of diagram van een agent staat op volle hoogte in de chat. Als dit uit staat, wordt een hoog item afgekapt. Tik erop om alles te zien.",
-  "mobile.settings.gestures.title": "Gebaren",
+  "mobile.settings.gestures.title": "Gebaren en haptiek",
   "mobile.settings.gestures.drawerSwipe": "Veeg terug om de zijbalk te openen",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "Als dit uitstaat, ga je terug naar Agents wanneer je op een hoofdtabblad terugveegt.",
   "mobile.settings.lowPower.title": "Energiebesparing",
   "mobile.settings.lowPower.on": "Aan",
   "mobile.settings.lowPower.automatic": "Auto",
   "mobile.settings.lowPower.off": "Uit",
   "mobile.settings.lowPower.auto": "Automatische energiebesparing",
   "mobile.settings.lowPower.startLevel": "Inschakelen bij",
-  "mobile.settings.lowPower.autoFooter":
-    "Gaat ook aan zolang de batterijbesparing van je telefoon aan staat. Na een lage batterij gaat het uit als je de telefoon oplaadt.",
+  "mobile.settings.lowPower.autoFooter": "Gaat ook aan zolang de batterijbesparing van je telefoon aan staat.",
   "mobile.settings.lowPower.reduceTitle": "Verminderen bij energiebesparing",
-  "mobile.settings.lowPower.motionText":
-    "Gezichten van agents, werkpuntjes, het typen van antwoorden en achtergronden stoppen. Vegen en schermwissels blijven.",
   "mobile.settings.lowPower.chats": "Chats vooraf laden",
-  "mobile.settings.lowPower.chatsText": "Een chat laadt wanneer je hem opent.",
   "mobile.settings.lowPower.files": "Grote bestanden",
-  "mobile.settings.lowPower.filesText": "Bestanden groter dan {size} wachten op een tik.",
   "mobile.settings.lowPower.refresh": "Verversen op de achtergrond",
-  "mobile.settings.lowPower.refreshText": "Chats worden bijgewerkt wanneer je de app opent.",
-  "mobile.settings.lowPower.hapticsText": "Geen trillingen terwijl een antwoord verschijnt.",
   "mobile.settings.lowPower.unchangedFooter":
     "Meldingen, berichten en gesprekken werken zoals altijd. Je agents houden hun volle snelheid.",
   "mobile.settings.lowPower.notice.on": "Energiebesparing staat aan",
@@ -232,30 +195,17 @@ export const messages = {
   "mobile.settings.animations.fullMotion": "Volledige beweging",
   "mobile.settings.animations.reduced": "Beperkt",
   "mobile.settings.animations.motionFooter":
-    "Beperkt vermindert beweging in de hele app en houdt de animaties hieronder uit. Als Beperk beweging aan staat in de instellingen van je telefoon, vermindert de app ook beweging.",
+    "Als Beperk beweging aan staat in de instellingen van je telefoon, vermindert de app ook beweging.",
   "mobile.settings.animations.agentFaces": "Geanimeerde agentgezichten",
-  "mobile.settings.animations.agentFacesFooter":
-    "Agentavatars bewegen hun gezicht terwijl de agents werken en rusten. Als dit uitstaat, blijven de gezichten stil en zweven de figuren op het welkomstscherm en het lege startscherm niet meer.",
   "mobile.settings.animations.textReveal": "Antwoorden animeren",
-  "mobile.settings.animations.textRevealFooter":
-    "Een antwoord verschijnt woord voor woord en de ballon groeit vloeiend mee. Als dit uitstaat, wordt de tekst getoond zodra die binnenkomt.",
   "mobile.settings.animations.searchTransitions": "Zoekresultaten animeren",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "Zoekresultaten en zoekberichten faden in en uit met een korte vervaging als ze veranderen. Als beweging beperkt is, faden ze alleen. Als dit uitstaat, veranderen ze direct.",
-  "mobile.settings.feedback.footer": "Tastbare feedback voor acties in de app op dit apparaat.",
   "mobile.settings.feedback.haptics": "Haptische feedback",
   "mobile.settings.feedback.replies": "Haptiek bij antwoorden",
-  "mobile.settings.feedback.repliesFooter":
-    "Tikjes terwijl het antwoord van een agent in een chat verschijnt. De andere haptiek blijft aan.",
   "mobile.settings.feedback.retry": "Opslaan van haptische instelling opnieuw proberen",
   "mobile.settings.liveActivities.title": "Live activiteiten",
-  "mobile.settings.liveActivities.footer":
-    "Toont werk van agents, berichten, vragen en goedkeuringen op het toegangsscherm en in het Dynamic Island terwijl OpenBot actief is.",
   "mobile.settings.liveActivities.toggle": "Agentactiviteit tonen",
   "mobile.settings.liveActivities.retry": "Opslaan van instelling voor live activiteiten opnieuw proberen",
   "mobile.settings.liveUpdates.title": "Live-updates",
-  "mobile.settings.liveUpdates.footer":
-    "Toont werk van agents, berichten, vragen en goedkeuringen in de statusbalk en op het vergrendelscherm.",
   "mobile.settings.liveUpdates.retry": "Opslaan van instelling voor live-updates opnieuw proberen",
   "mobile.settings.notifications.title": "Meldingen",
   "mobile.settings.notifications.toggle": "Meldingen toestaan",
@@ -311,33 +261,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "Agentmeldingen ({sound})",
   "mobile.settings.notifications.channelSilent": "Agentmeldingen (geen geluid)",
   "mobile.settings.notificationRules.needsTitle": "Als een agent me nodig heeft",
-  "mobile.settings.notificationRules.needsFooter": "Deze wachten op je. Een agent blijft geblokkeerd tot je antwoordt.",
   "mobile.settings.notificationRules.updatesTitle": "Updates",
   "mobile.settings.notificationRules.updatesFooter": "Je keuzes gelden op al je apparaten.",
   "mobile.settings.notificationRules.kind.input": "Vragen",
-  "mobile.settings.notificationRules.kind.inputHint": "Een agent vraagt je iets en wacht.",
   "mobile.settings.notificationRules.kind.approval": "Goedkeuringen",
-  "mobile.settings.notificationRules.kind.approvalHint": "Een agent wacht tot je een opdracht toestaat.",
   "mobile.settings.notificationRules.kind.signIn": "Aanmeldverzoeken",
-  "mobile.settings.notificationRules.kind.signInHint": "Een aanbieder of site wil dat je je aanmeldt.",
   "mobile.settings.notificationRules.kind.browser": "Browseroverdrachten",
-  "mobile.settings.notificationRules.kind.browserHint": "Een agent geeft je de browser voor een stap.",
   "mobile.settings.notificationRules.kind.reply": "Taakantwoorden",
-  "mobile.settings.notificationRules.kind.replyHint": "Een agent rondt een taak af en antwoordt.",
   "mobile.settings.notificationRules.kind.failed": "Mislukkingen",
-  "mobile.settings.notificationRules.kind.failedHint": "Een taak stopt door een fout.",
   "mobile.settings.notificationRules.kind.workflow": "Resultaten van routines",
-  "mobile.settings.notificationRules.kind.workflowHint": "Een routine of workflow is klaar.",
   "mobile.settings.notificationRules.kind.channel": "Kanaalberichten",
-  "mobile.settings.notificationRules.kind.channelHint": "Een nieuw bericht in een kanaal waar je lid van bent.",
   "mobile.settings.notificationRules.kind.thread": "Antwoorden in threads",
-  "mobile.settings.notificationRules.kind.threadHint": "Een antwoord in een zijthread die je volgt.",
   "mobile.settings.notificationRules.onlyMyAgents": "Alleen mijn agents",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "Demp de agents die een rol alleen aan andere leden geeft. Dit dempt ook hun vragen en goedkeuringen.",
   "mobile.settings.notificationRules.exceptionsTitle": "Uitzonderingen",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "Een agent, server of kanaal kan eigen soorten, apparaten en dempen hebben.",
   "mobile.settings.notificationRules.add": "Uitzondering toevoegen",
   "mobile.settings.notificationRules.agents": "Agents",
   "mobile.settings.notificationRules.channels": "Kanalen",
@@ -345,9 +283,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Kan de meldingsinstellingen van {server} niet laden.",
   "mobile.settings.notificationRules.devicesTitle": "Tussen apparaten",
   "mobile.settings.notificationRules.awayOnly": "Alleen naar mijn telefoon sturen als ik weg ben",
-  "mobile.settings.notificationRules.awayOnlyHint": "Terwijl je een computer gebruikt, blijft je telefoon stil.",
   "mobile.settings.notificationRules.awayAfter": "Weg na",
-  "mobile.settings.notificationRules.awayFooter": "De tijd zonder toetsenbord- of muisinvoer op de computer.",
   "mobile.settings.notificationRules.away.seconds30": "30 seconden",
   "mobile.settings.notificationRules.away.minutes1": "1 minuut",
   "mobile.settings.notificationRules.away.minutes2": "2 minuten",
@@ -404,7 +340,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailedBody": "Controleer de verbinding met de server en probeer het opnieuw.",
   "mobile.settings.notificationRules.unsupported":
     "Werk OpenBot op deze server bij om deze meldingsinstellingen te gebruiken.",
-  "mobile.settings.privacy.title": "Privacy",
+  "mobile.settings.privacy.title": "Privacy en beveiliging",
   "mobile.settings.privacy.footer":
     "Functiegebruik en verbindingsresultaten van deze telefoon gaan altijd naar de analyse van OpenBot. Aan: met je account-ID en e-mailadres. Uit: alleen met een willekeurige installatie-ID. Berichtinhoud en bestanden worden niet verstuurd.",
   "mobile.settings.privacy.analytics": "Analyse aan mijn account koppelen",
@@ -413,12 +349,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "Verborgen chats",
   "mobile.settings.conversations.largeFiles": "Grote bestanden automatisch downloaden",
   "mobile.settings.conversations.largeFilesFooter":
-    "Afbeeldingen, video’s en audio groter dan {small} worden pas gedownload als je erop tikt. Zet dit aan om ze meteen te downloaden, tot {large}. Dit kan veel mobiele data gebruiken.",
+    "Downloadt bestanden van {small} tot {large} zonder tik. Dit kan veel mobiele data gebruiken.",
   "mobile.settings.conversations.messageField": "Berichtveld",
   "mobile.settings.conversations.compact": "Compact",
   "mobile.settings.conversations.fullSize": "Volledige grootte",
-  "mobile.settings.conversations.compactFooter":
-    "Compact maakt het berichtveld een kleine balk zolang het toetsenbord dicht is.",
   "mobile.settings.conversations.compactComposerReduced":
     "Beweging is beperkt in Animaties of in de instellingen van je telefoon, dus het berichtveld blijft volledig groot.",
   "mobile.settings.conversations.media": "Foto's en bestanden",
@@ -428,14 +362,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "Threads",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Uit",
-  "mobile.settings.conversations.swipeFooter":
-    "Vegen weg van Terug in de chat van een agent opent dit. Dezelfde veeg over een bericht toont de tijden van de berichten.",
   "mobile.settings.conversations.pullInfo": "Omhoog trekken voor info",
-  "mobile.settings.conversations.pullInfoFooter":
-    "Trek in een chat, kanaal of thread omhoog voorbij het laatste bericht en laat los om de info te openen.",
   "mobile.settings.conversations.fullQualityPhotos": "Foto’s in volle kwaliteit versturen",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "Als dit uit staat, verstuurt de app een kleinere kopie van elke foto, tot 2048 pixels aan de lange zijde. Die komt sneller aan op een trage verbinding. Zet dit aan om de originele foto te versturen.",
   "mobile.settings.profile.nameUnsafe": "Verwijder regeleinden en stuurtekens uit je naam.",
   "mobile.settings.profile.nameLength": "Gebruik 3–20 tekens voor je weergavenaam.",
   "mobile.settings.profile.saveFailed": "Kan de wijzigingen niet opslaan. Probeer het opnieuw.",
@@ -448,7 +376,6 @@ export const messages = {
   "mobile.settings.profile.name": "Naam",
   "mobile.settings.profile.namePlaceholder": "Voeg je naam toe",
   "mobile.settings.profile.email": "E-mail",
-  "mobile.settings.profile.security": "Beveiliging",
   "mobile.settings.profile.accountSessions": "Accountsessies",
   "mobile.settings.profile.signOutTitle": "Uitloggen?",
   "mobile.settings.profile.signOutBody":
@@ -501,17 +428,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} s",
   "mobile.settings.voice.interruptions.title": "Onderbreken door te praten",
   "mobile.settings.voice.conversation": "Gesprek",
-  "mobile.settings.voice.interruptions.footer":
-    "Praat in een spraakgesprek terwijl de agent antwoordt om het antwoord te stoppen. De agent luistert dan naar je. Bij alleen een kort geluid gaat het antwoord verder. Dit werkt met een koptelefoon, of op de luidspreker als de telefoon de echo kan onderdrukken.",
   "mobile.settings.voice.languages.title": "Voorkeurstalen",
-  "mobile.settings.voice.languages.rowFooter":
-    "Modellen die deze talen goed kennen, staan bovenaan op de modelpagina's, als voorgesteld. GPT live voice verwacht ook deze talen.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "Modellen die deze talen goed kennen, staan bovenaan op de modelpagina's, als voorgesteld. Stel de taal die je spreekt in bij Dicteertaal. GPT live voice verwacht ook deze talen.",
   "mobile.settings.voice.languages.search": "Talen zoeken",
   "mobile.settings.voice.languages.chosen": "Jouw talen",
   "mobile.settings.voice.languages.all": "Alle talen",
-  "mobile.settings.voice.languages.footer": "OpenBot stelt de spraakmodellen voor die deze talen het best kennen.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot stelt de spraakmodellen voor die deze talen het best kennen. GPT live voice verwacht ook deze talen.",
   "mobile.settings.voice.languages.noMatches": "Geen taal past bij de zoekopdracht.",
   "mobile.settings.voice.languages.two": "{first} en {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -637,6 +559,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "Het proces kon niet worden gestopt.",
   "mobile.settings.agents.processes.stopTitle": "Dit programma stoppen?",
   "mobile.settings.agents.processes.stopLabel": "Proces {pid} stoppen",
+  "mobile.settings.widgetsShortcuts.title": "Widgets en opdrachten",
   "mobile.settings.quickActions.title": "App-symboolmenu",
   "mobile.settings.quickActions.footer":
     "Houd het OpenBot-symbool ingedrukt om deze acties te zien. Je kunt er maximaal {count} aanzetten.",
@@ -742,8 +665,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "Kan je uitnodigingslink niet laden.",
   "mobile.settings.invite.unavailable": "Uitnodigingslinks zijn niet beschikbaar op deze accountserver.",
   "mobile.settings.voice.cues.title": "Start- en eindgeluiden",
-  "mobile.settings.voice.cues.footer":
-    "Speel een kort geluid af wanneer een spraakgesprek begint en eindigt, en telkens wanneer jij aan de beurt bent.",
   "mobile.settings.voice.profile.title": "Alleen mijn stem",
   "mobile.settings.voice.profile.on": "Aan",
   "mobile.settings.voice.profile.off": "Uit",

@@ -22,6 +22,7 @@ const EVENT_TIMEOUT_MS = 60_000;
 const FAKE_AGENT = `#!/usr/bin/env node
 const NL = String.fromCharCode(10);
 const prompts = new Map();
+const waiting = new Map();
 let buffer = "";
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
 process.stdin.setEncoding("utf8");
@@ -35,6 +36,10 @@ process.stdin.on("data", (chunk) => {
   }
 });
 function handle(message) {
+  if (message.method === "session/cancel" && waiting.has(message.params.sessionId)) {
+    write({ id: waiting.get(message.params.sessionId), result: { stopReason: "cancelled" } });
+    waiting.delete(message.params.sessionId);
+  }
   if (message.id === undefined) return;
   if (message.method === "initialize") {
     write({ id: message.id, result: { protocolVersion: 1, agentInfo: { name: process.env.FAKE_TOKEN, version: "1.0.0" }, agentCapabilities: {} } });
@@ -49,6 +54,10 @@ function handle(message) {
     if (text.includes("please fail")) {
       process.stderr.write("fatal: token " + process.env.FAKE_TOKEN + " refused" + NL);
       write({ id: message.id, error: { code: -32603, message: "Authentication failed: token " + process.env.FAKE_TOKEN + " refused" } });
+      return;
+    }
+    if (text.includes("please hang")) {
+      waiting.set(message.params.sessionId, message.id);
       return;
     }
     write({ method: "session/update", params: { sessionId: message.params.sessionId, update: {
@@ -326,6 +335,35 @@ try {
       !Object.keys(failure.properties).some((key) => key.endsWith("_tokens")),
     failure.properties,
   );
+
+  const hanging = await createAgent("Hangs", "Now please hang, with");
+  cleanup.push(() => page.evaluate((id) => window.openbot.agent.deleteAgent(id), hanging.id));
+  const activeTurnOf = (agentId: string) =>
+    page.evaluate(
+      async ({ id, server }) =>
+        (await window.openbot.agent.getRuntimeSnapshot(server))?.activeTurns.find((turn) => turn.agentId === id)
+          ?.turnId ?? null,
+      { id: agentId, server: LOCAL_SERVER_ID },
+    );
+  const turnDeadline = Date.now() + EVENT_TIMEOUT_MS;
+  let hangingTurn = await activeTurnOf(hanging.id);
+  while (!hangingTurn && Date.now() < turnDeadline) {
+    await sleep(250);
+    hangingTurn = await activeTurnOf(hanging.id);
+  }
+  assert.ok(hangingTurn, "The turn that hangs did not start.");
+  await page.evaluate(({ agentId, turnId }) => window.openbot.agent.interrupt({ agentId, turnId }), {
+    agentId: hanging.id,
+    turnId: hangingTurn,
+  });
+  const stopped = await waitForEvent(
+    "system_turn_completed",
+    (event) => event.properties.provider === "acp" && event.properties.status === "interrupted",
+  );
+  check("a turn that the user stopped says why it ended", stopped.properties.end_reason === "user_stop", {
+    status: stopped.properties.status,
+    end_reason: stopped.properties.end_reason,
+  });
 
   const compacting = await createAgent("Compacts", "Now please compact, with");
   cleanup.push(() => page.evaluate((id) => window.openbot.agent.deleteAgent(id), compacting.id));

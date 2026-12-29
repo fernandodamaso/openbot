@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelNextTurn": "Setelah giliran ini",
   "conversation.header.modelNextTurnDetail":
     "{running} menyelesaikan giliran ini. {next} mulai pada giliran berikutnya.",
-  "conversation.header.modelAfterThreads": "Setelah utas samping",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} dimulai saat utas samping selesai. Sampai saat itu, pesan baru menunggu.",
+  "conversation.header.modelAfterWork": "Setelah pekerjaan lain",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} dimulai saat pekerjaan lain agen selesai, seperti utas samping atau tugas saluran. Sampai saat itu, pesan baru menunggu.",
+  "conversation.header.modelAfterBackground": "Setelah latar belakang",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} dimulai saat pekerjaan latar belakang selesai. Sampai saat itu, {running} menjawab pesan baru.",
   "conversation.header.modelKeepRunning": "Pertahankan {running}",
   "conversation.header.modelSwitching": "Beralih…",
   "conversation.sidePanel.label": "Panel samping",

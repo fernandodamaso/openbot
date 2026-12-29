@@ -5,6 +5,8 @@ description: Create or revise a reusable local OpenBot skill when the user asks 
 
 # Create a local skill
 
+If asked to revise a built-in OpenBot skill, including this one, explain that it is read-only. Do not make a copy. For personal rules, point to Instructions in the agent settings when available.
+
 Clarify the skill's purpose and when it should apply from the user's request. Ask only for missing information that changes the result. Keep the instructions focused on knowledge or decisions the agent would otherwise miss.
 
 1. Call `list_local_skills` to check for an existing skill. For a revision, call `read_local_skill` and keep its ID, name, and `version` (the revision number used as `expectedRevision`). Its archivePath points to the saved bundle; extract a working copy inside your workspace, never edit the library directly.

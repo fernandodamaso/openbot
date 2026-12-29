@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
-const COLOR_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 const COLOR_DURATION_MS = 400;
 const GLOW_MAX_WIDTH = 460;
 const GLOW_OPACITY = 0.38;
@@ -76,7 +76,7 @@ function GlowLayer({
     opacity.set(
       withTiming(
         shown ? 1 : 0,
-        { duration: COLOR_DURATION_MS, easing: COLOR_EASING, reduceMotion: ReduceMotion.Never },
+        { duration: COLOR_DURATION_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never },
         (finished) => {
           if (finished && !shown) scheduleOnRN(onHidden, layerKey);
         },

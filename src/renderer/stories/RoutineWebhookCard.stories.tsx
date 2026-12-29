@@ -57,6 +57,8 @@ const meta = {
     onSave: fn(),
     onSecretDismiss: fn(),
     onRegenerateSecret: fn(async () => undefined),
+    onUseSenderSecret: fn(async () => undefined),
+    agentSecret: { routineId: "routine-triage", agentName: "Chief", give: fn(async () => undefined) },
     onOpenRoutine: fn(),
   },
   argTypes: {
@@ -72,7 +74,7 @@ type Story = StoryObj<typeof meta>;
 export const Created: Story = {};
 
 export const SecretShown: Story = {
-  args: { secret: STORY_SECRET },
+  args: { secret: STORY_SECRET, urlToken: "storybook-example-token" },
 };
 
 export const UpdatedWithFilters: Story = {

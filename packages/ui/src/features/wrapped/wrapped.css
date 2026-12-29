@@ -1885,6 +1885,11 @@ aside.sidebar:hover .wrapped-promo,
   --wrapped-promo-play: running;
 }
 
+:root[data-openbot-ambient-motion-paused] aside.sidebar:hover .wrapped-promo,
+:root[data-openbot-ambient-motion-paused] .wrapped-promo:focus-within {
+  --wrapped-promo-play: paused;
+}
+
 .wrapped-promo-stage {
   position: relative;
   height: 100px;

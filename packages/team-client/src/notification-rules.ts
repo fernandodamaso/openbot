@@ -100,6 +100,14 @@ export function notificationMuteActive(exception: Pick<NotificationException, "m
   return exception.mute !== null && (exception.mute.until === null || exception.mute.until > now);
 }
 
+export function notificationTargetMuted(
+  rules: NotificationRules,
+  target: Omit<NotificationTarget, "kind">,
+  now: number,
+): boolean {
+  return exceptionChain(rules, target).some((exception) => notificationMuteActive(exception, now));
+}
+
 export function effectiveNotificationKinds(
   rules: NotificationRules,
   target: Omit<NotificationTarget, "kind">,
@@ -272,6 +280,8 @@ export function notificationKindForAgentEvent(
       return options.sideThread ? "thread" : "reply";
     case "subagent-failed":
       return "failed";
+    case "routine-paused":
+      return event.reason === "sign-in" ? "sign-in" : "failed";
     case "error":
       return event.agentId === undefined ? null : "failed";
     default:

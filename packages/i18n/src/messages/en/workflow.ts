@@ -431,6 +431,9 @@ export const messages = defineMessages("workflow", {
   "workflow.github.alert.missing": "OpenBot cannot see {repository} on GitHub.",
   "workflow.github.alert.readOnly": "OpenBot cannot change issues and pull requests in {repository}.",
   "workflow.github.alert.eventsOff": "GitHub does not send events from {repository} yet.",
+  "workflow.github.alert.hostRemoved": "This OpenBot was removed from your account, so it gets no GitHub events.",
+  "workflow.github.alert.reconnecting":
+    "No events arrive from {repository} now. OpenBot tries to connect again by itself.",
   "workflow.github.alert.notReceiving":
     "OpenBot does not get events from {repository} now. New events do not start runs until it connects again.",
   "workflow.github.alert.noEvent":
@@ -544,6 +547,8 @@ export const messages = defineMessages("workflow", {
   "workflow.canvas.label": "Workflow canvas: {name}",
   "workflow.canvas.untitled": "Untitled workflow",
   "workflow.canvas.opening": "Opening workflow…",
+  "workflow.canvas.failed.title": "This workflow could not open",
+  "workflow.canvas.failed.open": "Open {name}",
   "workflow.canvas.updating": "Updating…",
   "workflow.canvas.copyOf": "{name} copy",
   "workflow.canvas.step": "Step",

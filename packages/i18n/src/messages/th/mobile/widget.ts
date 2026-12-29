@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "การรันครั้งล่าสุดไม่สำเร็จ: {name}",
   "mobile.widget.locked.title": "OpenBot ถูกล็อก",
   "mobile.widget.locked.detail": "เปิด OpenBot และปลดล็อกเพื่อดูเอเจนต์ของคุณ",
+  "mobile.widget.appLock.title": "ล็อกแอปเปิดอยู่",
+  "mobile.widget.appLock.detail": "ปิดได้ในการตั้งค่า OpenBot เพื่อใช้วิดเจ็ตนี้",
   "mobile.widget.signedOut.title": "ลงชื่อเข้าใช้ OpenBot",
   "mobile.widget.signedOut.detail": "ลงชื่อเข้าใช้เพื่อดูเอเจนต์ของคุณที่นี่",
   "mobile.widget.actions.ask": "ถาม {name}",
   "mobile.widget.actions.choose.title": "เลือกเอเจนต์สำหรับคำสั่งลัด",
-  "mobile.widget.actions.choose.detail": "เลือกได้ใน OpenBot ที่การตั้งค่า > คำสั่งลัด",
+  "mobile.widget.actions.choose.detail": "เลือกได้ใน OpenBot ที่การตั้งค่า > วิดเจ็ตและคำสั่งลัด",
   "mobile.widget.actions.camera": "ถ่ายรูป",
   "mobile.widget.actions.photos": "เพิ่มรูป",
   "mobile.widget.actions.dictate": "บอกให้พิมพ์",
@@ -88,6 +90,8 @@ export const messages = {
     "แตะหน้าจอโฮมค้างไว้ แตะแก้ไข แล้วแตะเพิ่มวิดเจ็ต ค้นหา OpenBot และเพิ่ม “{widget}” จากนั้นแตะวิดเจ็ตค้างไว้ แตะแก้ไขวิดเจ็ต แล้วเลือกวิดเจ็ตนี้",
   "mobile.widget.custom.settings.howAndroid":
     "แตะหน้าจอหลักค้างไว้แล้วแตะวิดเจ็ต ค้นหา OpenBot ลาก Custom widget ไปที่หน้าจอหลัก แล้วเลือกวิดเจ็ตนี้ หากต้องการเปลี่ยนภายหลังใน Android 12 ขึ้นไป ให้แตะวิดเจ็ตค้างไว้แล้วเปิดการตั้งค่าของวิดเจ็ต",
+  "mobile.widget.custom.settings.appLock":
+    "ล็อกแอปเปิดอยู่ วิดเจ็ตบนหน้าจอโฮมจึงว่างเปล่า หากต้องการใช้ ให้ปิดที่การตั้งค่า > ความเป็นส่วนตัวและความปลอดภัย > ล็อกแอป",
   "mobile.widget.custom.refresh.title": "การอัปเดต",
   "mobile.widget.custom.refresh.auto": "อัปเดตอัตโนมัติ",
   "mobile.widget.custom.refresh.interval": "อัปเดต",

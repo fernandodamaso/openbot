@@ -12,6 +12,7 @@ import {
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
 } from "@openbot/contracts/ipc";
+import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { boundedHistoryPage, historyMessagePart } from "../src/backend/channel-history";
 import { readJsonLines } from "./complete-lines";
@@ -32,6 +33,7 @@ const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const release = join(root, "release");
 const holdSummary = join(root, "hold-summary");
+const failSummary = join(root, "fail-summary");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -55,6 +57,9 @@ const SUMMARY_REQUEST = "Summarize shared facts";
 const UNCHANGED_MEMORIES = "The saved channel memories are the same as in your earlier channel message";
 const SUMMARY_TEXT = "Summary: the team discussed the release.";
 const TRANSCRIPT_CHARACTERS = 30_000;
+const SAVED_SECRET = "openbot-e2e-saved-value-4821";
+const KNOWN_KEY = `sk-proj-${"a1B2".repeat(12)}`;
+const SUMMARY_PROVIDER_ERROR = `The summary connection closed. ${SAVED_SECRET} ${KNOWN_KEY}`;
 
 const FAKE_CODEX = fakeCodexProgram({
   models: [
@@ -66,6 +71,7 @@ const FAKE_CODEX = fakeCodexProgram({
 const { existsSync } = require("node:fs");
 const RELEASE = ${JSON.stringify(release)};
 const HOLD_SUMMARY = ${JSON.stringify(holdSummary)};
+const FAIL_SUMMARY = ${JSON.stringify(failSummary)};
 let calls = 0;
 const quietCompactions = new Set();
 const handedOff = new Set();
@@ -163,6 +169,8 @@ const usage = (threadId, turnId, used) => {
             end();
           }, 20);
         });
+      else if (text.includes(${JSON.stringify(SUMMARY_REQUEST)}) && existsSync(FAIL_SUMMARY))
+        steps.push(() => write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error: { message: ${JSON.stringify(SUMMARY_PROVIDER_ERROR)} } } } }));
       else if (text.includes(${JSON.stringify(SUMMARY_REQUEST)}) && existsSync(HOLD_SUMMARY))
         steps.push(() => {
           const wait = setInterval(() => {
@@ -309,6 +317,7 @@ const agents = new AgentService({
       name: COMPUTER_USE_MCP_SERVER_NAME,
       transport: "stdio",
       command: fakeCodex,
+      env: [{ key: "E2E_VALUE", value: SAVED_SECRET }],
     }),
 });
 const channels = () => agents.channels;
@@ -1581,6 +1590,56 @@ try {
     "A channel with no folders gives none",
     gets(await askChannel(alphaRoom, "List the files after the removal."), [ownFolder]),
   );
+
+  const pausedRoom = await folderRoom("paused-room", alphaFolder);
+  const pausedRequests = () => summaryInputs().filter((entry) => entry.text.includes("Paused note")).length;
+  const pausedNote = (index: number) => `Paused note ${index}: ${"the draft needs one more check. ".repeat(180)}`;
+  const failures: string[] = [];
+  const stopTee = teeLogLines(["agent-service"], (line) => {
+    if (line.includes("A background channel summary failed.")) failures.push(line);
+  });
+  const realNow = Date.now;
+  try {
+    await writeFile(failSummary, "");
+    for (let index = 0; index < 8 && pausedRequests() === 0; index++)
+      await send(pausedRoom, tester.id, pausedNote(index));
+    await waitFor("the first failed summary", () => failures.length === 1);
+    const firstFailure = failures[0] ?? "";
+    pass(
+      "A failed summary logs the provider's error, with secrets masked",
+      firstFailure.includes("The summary connection closed.") &&
+        !firstFailure.includes(SAVED_SECRET) &&
+        !firstFailure.includes(KNOWN_KEY) &&
+        firstFailure.includes('"pauseMs":60000'),
+      firstFailure,
+    );
+    const requestsAtPause = pausedRequests();
+    await send(pausedRoom, tester.id, "Check the draft once.");
+    await send(pausedRoom, tester.id, "Check the draft twice.");
+    pass(
+      "A failed summary does not start again at the next turns",
+      pausedRequests() === requestsAtPause && failures.length === 1,
+      `${requestsAtPause} -> ${pausedRequests()}`,
+    );
+    Date.now = () => realNow() + 61_000;
+    await send(pausedRoom, tester.id, "Check the draft after a minute.");
+    await waitFor("the second failed summary", () => failures.length === 2);
+    pass(
+      "The summary starts again after the pause, and the next pause is longer",
+      pausedRequests() === requestsAtPause + 1 && failures[1]?.includes('"pauseMs":300000') === true,
+      failures[1],
+    );
+    await rm(failSummary, { force: true });
+    Date.now = () => realNow() + 7 * 60_000;
+    await send(pausedRoom, tester.id, "Check the draft after the long pause.");
+    pass(
+      "The summary is saved after the provider recovers",
+      await waitFor("the summary after the pause", () => channels().store.summary(pausedRoom).text === SUMMARY_TEXT),
+    );
+  } finally {
+    Date.now = realNow;
+    stopTee();
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

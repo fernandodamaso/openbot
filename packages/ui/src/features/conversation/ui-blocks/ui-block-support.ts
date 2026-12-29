@@ -84,6 +84,15 @@ export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => b
   );
 }
 
+export function choiceNamed(
+  typed: string,
+  options: readonly { label: string }[] | null | undefined,
+  shown: (label: string) => string,
+): string {
+  const name = typed.trim().toLowerCase();
+  return options?.find(({ label }) => shown(label).toLowerCase() === name)?.label ?? typed;
+}
+
 export function lastOptionShortcut(count: number) {
   return Math.min(LAST_SHORTCUT, count);
 }

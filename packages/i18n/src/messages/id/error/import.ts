@@ -54,6 +54,14 @@ export const messages = {
   "error.import.fullPathSkillsSkipped": {
     other: "{name}: {count} keahlian tidak disertakan karena nama foldernya berupa path lengkap komputer.",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "{count} agen tidak memiliki keahlian dan rutinitas dalam ekspor ({names}). Jika sebelumnya ada, buat ekspor baru lalu impor file itu sebagai gantinya. Setiap impor menambahkan salinan agen baru.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "{count} keahlian tidak disertakan karena tidak tercantum dalam ekspor (agen: {names}). Untuk mendapatkannya, buat ekspor baru lalu impor file itu sebagai gantinya.",
+  },
   "error.import.onlyFullPaths":
     "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "Utas {name} tidak dipindahkan, hanya obrolan utamanya.",
@@ -93,6 +101,10 @@ export const messages = {
     "Ukuran file transfer harus kurang dari 64 GB dan isinya kurang dari 500.000 file. Nonaktifkan file ruang kerja atau kurangi jumlah agen yang diekspor.",
   "error.import.transferHostUpdate":
     "Server ini menerima file transfer berukuran kurang dari 2 GB dengan isi kurang dari 50.000 file. Perbarui server untuk mengirim file yang lebih besar.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Salah satu server ini tidak dapat menyalin riwayat obrolan. Perbarui OpenBot di server itu, atau matikan “Riwayat obrolan”.",
+  "error.import.transferMessagesHostUpdate":
+    "Server ini menjalankan versi OpenBot lama yang tidak dapat mengimpor pesan obrolan dan saluran. Agar pesan tetap ada, perbarui server sebelum mengimpor file ini.",
   "error.import.transferAgentInvalid": "Agen nomor {number} dalam file tidak valid sehingga dilewati.",
   "error.import.transferSettingsInvalid": "Pengaturan aplikasi dalam file tidak valid sehingga tidak diimpor.",
   "error.import.transferModelMissing":

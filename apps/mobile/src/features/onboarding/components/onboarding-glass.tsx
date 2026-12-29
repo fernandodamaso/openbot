@@ -3,7 +3,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { EASE_OUT_CSS, useOnboardingMotion } from "@/features/onboarding/components/onboarding-motion";
+import { useOnboardingMotion } from "@/features/onboarding/components/onboarding-motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 
 export function useGlassEntrance(delay: number) {

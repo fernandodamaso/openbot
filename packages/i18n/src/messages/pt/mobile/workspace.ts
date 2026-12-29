@@ -27,7 +27,8 @@ export const messages = {
     "Este anfitrião não oferece suporte ao gerenciamento de arquivos. Atualize o OpenBot no anfitrião.",
   "mobile.workspace.error.agentUnavailableOnHost": "O agente não está disponível neste anfitrião.",
   "mobile.workspace.error.agentUnavailable": "O agente não está disponível.",
-  "mobile.workspace.error.formUnavailable": "Este formulário não existe mais.",
+  "mobile.workspace.error.formUnavailable":
+    "Este formulário foi encerrado. Se o agente ainda precisar da sua resposta, envie-a como mensagem.",
   "mobile.workspace.error.approvalInactive":
     "Esta solicitação não está mais aguardando. Outro dispositivo a respondeu ou a tarefa parou.",
   "mobile.workspace.error.approvalOffline": "Conecte-se ao servidor para responder a esta solicitação.",

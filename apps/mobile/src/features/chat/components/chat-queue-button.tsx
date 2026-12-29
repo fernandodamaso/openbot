@@ -1,18 +1,20 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import { type QueueDelivery, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import { type QueueDelivery, type QueueWorkHold, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { router } from "expo-router";
-import { Typography } from "heroui-native";
+import { Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, type ReactNode, useState } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { PLAN_LIMIT_RESET_FORMAT, planLimitResetDate } from "@/features/servers/model/plan-limits";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
@@ -28,7 +30,13 @@ const MORE_HEIGHT = 36;
 const TWO_LINE_MORE_HEIGHT = 44;
 const RADIUS = NEXT_HEIGHT / 2;
 const GROW_MS = 280;
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+
+const WORK_HOLD_TEXT = {
+  "server-busy": "mobile.chat.queue.serverBusy",
+  "turn-limit": "mobile.chat.queue.turnLimit",
+  "agent-busy": "mobile.chat.queue.agentBusy",
+  "one-turn": "mobile.chat.queue.oneTurn",
+} as const satisfies Record<QueueWorkHold, MobileTextKey>;
 
 interface ChatQueueButtonProps {
   queue: ChatQueueController;
@@ -130,6 +138,7 @@ function ChatQueueCard({
   const locks = next ? queuedMessageLocks(next, { busy: queue.busy, online: queue.online, held }) : null;
   const locked = locks?.locked ?? true;
   const editedElsewhere = locks?.editedElsewhere ?? false;
+  const steering = locks?.steering ?? false;
   const holdLabel = queue.restartingProvider
     ? t("mobile.chat.queue.providerRestart", { provider: providerDisplayName(queue.restartingProvider) })
     : queue.signInProvider
@@ -138,7 +147,9 @@ function ChatQueueCard({
         ? t("mobile.chat.context.labelCompacting")
         : queue.usageLimit
           ? usageLimitLabel(queue.usageLimit, text)
-          : null;
+          : queue.workHold
+            ? t(WORK_HOLD_TEXT[queue.workHold])
+            : null;
   const wait = next && !locks?.heldForEdit ? queueWait(next, queue) : null;
   const waitLabel = wait ? t(wait.label) : null;
   const moreHeight = waitLabel && !holdLabel ? TWO_LINE_MORE_HEIGHT * Math.max(1, fontScale) : MORE_HEIGHT;
@@ -152,7 +163,7 @@ function ChatQueueCard({
   };
   const transition = {
     transitionDuration: reducedMotion ? 0 : GROW_MS,
-    transitionTimingFunction: EASE_OUT,
+    transitionTimingFunction: EASE_OUT_CSS,
   };
   return (
     <View className="mb-2" style={{ paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }}>
@@ -199,6 +210,7 @@ function ChatQueueCard({
           {queue.activeTurnId ? (
             <CardAction
               accessibilityLabel={t(queue.steers ? "mobile.chat.queue.steerNext" : "mobile.chat.queue.sendNowNext")}
+              busy={steering}
               disabled={locked || editedElsewhere || queue.steerRefused}
               onPress={() => {
                 if (!next) return;
@@ -207,7 +219,11 @@ function ChatQueueCard({
               }}
             >
               <View className="flex-row items-center gap-1 px-1">
-                <CornerDownRight color={foreground} size={18} style={MIRROR_IN_RTL} />
+                {steering ? (
+                  <Spinner size="sm" color={foreground} />
+                ) : (
+                  <CornerDownRight color={foreground} size={18} style={MIRROR_IN_RTL} />
+                )}
                 <Typography.Paragraph type="body-sm" weight="semibold">
                   {t(queue.steers ? "mobile.chat.queue.steer" : "mobile.chat.queue.sendNow")}
                 </Typography.Paragraph>
@@ -299,11 +315,13 @@ function usageLimitLabel(limit: { resetsAt: number | null }, { t, format }: Mobi
 
 function CardAction({
   accessibilityLabel,
+  busy = false,
   children,
   disabled,
   onPress,
 }: {
   accessibilityLabel: string;
+  busy?: boolean;
   children: ReactNode;
   disabled: boolean;
   onPress: () => void;
@@ -312,7 +330,7 @@ function CardAction({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ busy, disabled }}
       disabled={disabled}
       className="h-11 min-w-11 items-center justify-center px-1"
       style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.55 : 1 })}

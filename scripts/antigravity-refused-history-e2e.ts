@@ -58,6 +58,7 @@ const BUDGET = "Agent execution error: agent executor error: generating and exec
 const answer = (failure) => (failure.startsWith("Agent execution error: ") ? failure : NL + "\\u26A0 " + failure);
 let sessions = 0;
 let tools = 0;
+let hooksBroken = false;
 const logged = () => (fs.existsSync(process.env.FAKE_AGY_LOG) ? fs.readFileSync(process.env.FAKE_AGY_LOG, "utf8") : "");
 function handle(message) {
   const params = message.params ?? {};
@@ -92,7 +93,11 @@ function handle(message) {
     if (prompt.includes("GRANITE")) poisoned.set(params.sessionId, INVALID);
     if (prompt.includes("MARBLE")) poisoned.set(params.sessionId, BUDGET);
     const firstRunOf = (word) => prompt.includes(word) && !logged().includes(word);
-    const refused = poisoned.has(params.sessionId);
+    if ((prompt.split("--- current message ---").at(-1) ?? "").includes("CORRUPT")) poisoned.set(params.sessionId, UNENCODABLE);
+    if (prompt.includes("HOOKS BROKEN")) hooksBroken = true;
+    if (prompt.includes("HOOKS FIXED")) hooksBroken = false;
+    const failure = hooksBroken ? UNENCODABLE : poisoned.get(params.sessionId);
+    const refused = failure !== undefined;
     const fresh = !prompt.includes("PELICAN");
     const shattered = refused && prompt.endsWith("SHATTERED document.");
     const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
@@ -104,8 +109,17 @@ function handle(message) {
       update(params.sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
     }
     if (refused && prompt.includes("CHATTY") && fresh) text(params.sessionId, "Working on it." + NL);
-    text(params.sessionId, refused ? answer(poisoned.get(params.sessionId)) : "Done.");
-    return write({ id: message.id, result: { stopReason: "end_turn" } });
+    const finish = () => {
+      text(params.sessionId, refused ? answer(failure) : "Done.");
+      write({ id: message.id, result: { stopReason: "end_turn" } });
+    };
+    if (!prompt.endsWith("HOLD this turn.")) return finish();
+    const held = setInterval(() => {
+      if (!fs.existsSync(process.env.FAKE_AGY_LOG + ".release")) return;
+      clearInterval(held);
+      finish();
+    }, 25);
+    return;
   }
   write({ id: message.id, result: {} });
 }
@@ -138,7 +152,7 @@ interface Step {
   prompts: Omit<Prompt, "text">[];
 }
 
-const report: { steps: Step[]; passed: boolean; error?: string } = { steps: [], passed: false };
+const report: { steps: Step[]; grouped?: object; passed: boolean; error?: string } = { steps: [], passed: false };
 
 const TOOLLESS_JOB = "Tools are unavailable: answer only with text.";
 
@@ -453,6 +467,65 @@ try {
     shows: "The message shows the unreadable-history text.",
     nextText: "Are you still there?",
   });
+
+  const hooked = await send(agent.id, "HOOKS BROKEN on this computer.");
+  assert.equal(hooked.status, "failed", "An encoding failure that a new session also gets fails the message.");
+  assert.equal(
+    hooked.error,
+    sourceText("error.provider.antigravityStoppedInNewSession"),
+    "The message says that Gemini stopped also in a new session.",
+  );
+  assert.deepEqual(
+    hooked.prompts.map(({ refused }) => refused),
+    [true, true],
+    "The message ran two times: refused on the old session, then refused on a new session.",
+  );
+  assert.notEqual(hooked.prompts[0]?.sessionId, hooked.prompts[1]?.sessionId, "The second try ran on a new session.");
+  const afterHooks = await send(agent.id, "HOOKS FIXED. Are you back?");
+  assert.equal(afterHooks.status, "completed", `The next message answers: ${afterHooks.error ?? ""}`);
+  assert.deepEqual(
+    afterHooks.prompts.map(({ sessionId }) => sessionId),
+    [hooked.prompts[1]?.sessionId],
+    "The next message runs one time, on the new session that OpenBot kept.",
+  );
+
+  const groupStart = prompts().length;
+  const grouped: string[] = [];
+  for (const text of ["HOLD this turn.", "CORRUPT text in this message.", "A healthy message."]) {
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+    const id = receipt.deliveries[0]?.id;
+    assert.ok(id, `${text}: the message has a delivery`);
+    grouped.push(id);
+    if (grouped.length === 1) await waitFor("the held turn", () => prompts().length > groupStart);
+  }
+  await writeFile(`${logPath}.release`, "");
+  await waitFor("the grouped messages", () => isIdle(agents, agent.id));
+  const groupPrompts = prompts()
+    .slice(groupStart + 1)
+    .map(({ sessionId, refused }) => ({ sessionId, refused }));
+  const [, corruptMessage, healthyMessage] = grouped.map((id) => mailbox.getDelivery(id)?.delivery);
+  report.grouped = {
+    prompts: groupPrompts,
+    corrupt: { status: corruptMessage?.status, error: corruptMessage?.error },
+    healthy: { status: healthyMessage?.status, error: healthyMessage?.error },
+  };
+  assert.deepEqual(
+    groupPrompts.map(({ refused }) => refused),
+    [true, true, true, false],
+    "Both messages ran together two times, then each one ran alone.",
+  );
+  assert.equal(corruptMessage?.status, "failed", "The message that Gemini cannot encode fails.");
+  assert.equal(
+    corruptMessage?.error,
+    sourceText("error.provider.antigravityStoppedInNewSession"),
+    "The failed message says that Gemini stopped also in a new session.",
+  );
+  assert.equal(healthyMessage?.status, "completed", "The other message answers.");
+  assert.equal(
+    new Set(groupPrompts.map(({ sessionId }) => sessionId)).size,
+    4,
+    "Each try ran on its own session, so the failed message does not damage the other one.",
+  );
 
   await runsAgain(
     agent.id,

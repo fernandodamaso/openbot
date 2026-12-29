@@ -28,6 +28,9 @@ so the cost of a change is paid by code you cannot edit, for as long as the supp
   that it does not serve). Its full set is `(baseline - absent) + capabilities`
   (`expandTeamCapabilitiesV10`). Check a capability with `supportsTeamCapability` on the full set, not
   on one list. `bun run test:team-protocol-v10` checks both directions.
+- The protocol 10 lists are at their limit of 256 names. A name that only one side reads goes one way:
+  add it to `TEAM_CLIENT_ONLY_CAPABILITIES` or `TEAM_HOST_ONLY_CAPABILITIES`. For a released name,
+  first make sure that no release in the support window reads it on the other side.
 - A required field, a removed field, or a semantic change needs a new protocol version. Never change
   the meaning of a protocol that a release in the support window speaks.
 - A new value in an open field is not a protocol change. From protocol 8, provider ids and auth

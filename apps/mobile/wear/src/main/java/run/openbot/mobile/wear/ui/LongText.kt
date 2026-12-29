@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -23,13 +24,15 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffoldDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
+import java.text.BreakIterator
 
 private val TEXT_INSET = 14.dp
 private val PARAGRAPH_GAP = 6.dp
 private val MEASURE_SLACK = 2.dp
 private const val CACHED_TEXTS = 16
+private const val ELLIPSIS = "\u2026"
 
-enum class LongTextKind { Body, Small, Code }
+enum class LongTextKind { Title, Body, Small, Code }
 
 data class TextLine(val text: String, val paragraph: String?, val startsParagraph: Boolean)
 
@@ -46,6 +49,22 @@ class TextLines(
     if (cache.size > CACHED_TEXTS) cache.clear()
     return cache.getOrPut(text to kind) { measured(text, kind) }
   }
+
+  fun shortened(text: String, kind: LongTextKind, limit: Int): List<TextLine> {
+    val lines = of(text, kind)
+    if (lines.size <= limit) return lines
+    val last = lines[limit - 1]
+    return lines.take(limit - 1) + last.copy(text = withEllipsis(last.text, style(kind)))
+  }
+
+  private fun withEllipsis(line: String, style: TextStyle): String {
+    val characters = BreakIterator.getCharacterInstance().apply { setText(line) }
+    var end = characters.last()
+    while (end > 0 && !fits(line.take(end).trimEnd() + ELLIPSIS, style)) end = characters.previous()
+    return line.take(end).trimEnd() + ELLIPSIS
+  }
+
+  private fun fits(line: String, style: TextStyle): Boolean = measurer.measure(line, style, softWrap = false).size.width <= widthPx
 
   private fun measured(text: String, kind: LongTextKind): List<TextLine> {
     val sourceLines = text.lines().map(String::trimEnd)
@@ -76,6 +95,7 @@ fun rememberTextLines(): TextLines {
   val widthPx = with(LocalDensity.current) { (screen - padding * 2 - TEXT_INSET * 2 - MEASURE_SLACK).roundToPx() }
   val styles =
     mapOf(
+      LongTextKind.Title to MaterialTheme.typography.titleMedium,
       LongTextKind.Body to MaterialTheme.typography.bodyMedium,
       LongTextKind.Small to MaterialTheme.typography.bodySmall,
       LongTextKind.Code to MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -89,11 +109,22 @@ fun TransformingLazyColumnScope.longText(
   key: String,
   text: String,
   kind: LongTextKind = LongTextKind.Body,
+  color: Color = Color.White,
+  align: TextAlign = TextAlign.Start,
+  limit: Int = Int.MAX_VALUE,
 ) {
-  val measured = lines.of(text, kind)
-  val style = lines.style(kind)
+  val measured = lines.shortened(text, kind, limit)
+  val style = lines.style(kind).copy(color = color, textAlign = align)
   items(measured.size, key = { index -> "$key-$index" }) { index -> LineItem(spec, measured[index], style) }
 }
+
+fun TransformingLazyColumnScope.note(
+  spec: TransformationSpec,
+  lines: TextLines,
+  key: String,
+  text: String,
+  color: Color = WatchTones.Secondary,
+) = longText(spec, lines, key, text, LongTextKind.Small, color, TextAlign.Center)
 
 @Composable
 private fun TransformingLazyColumnItemScope.LineItem(spec: TransformationSpec, line: TextLine, style: TextStyle) {
@@ -103,8 +134,8 @@ private fun TransformingLazyColumnItemScope.LineItem(spec: TransformationSpec, l
       Modifier.fillMaxWidth()
         .then(roundTextModifier(spec))
         .clearAndSetSemantics { line.paragraph?.let { contentDescription = it } }
-        .padding(start = TEXT_INSET, end = TEXT_INSET, top = if (line.startsParagraph) PARAGRAPH_GAP else 0.dp),
-    color = Color.White,
+        .padding(start = TEXT_INSET, end = TEXT_INSET, top = if (line.startsParagraph) PARAGRAPH_GAP else 0.dp)
+        .then(staysInsideRound()),
     style = style,
   )
 }

@@ -109,6 +109,18 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Stoppt ein Nutzungslimit {name} nach Beginn der Arbeit, setzt {name} dieselbe Arbeit mit dem ersten verfügbaren Modell der Reihenfolge fort. Wenn das Limit endet oder 10 Minuten nach einem Anbieterfehler, kehrt {name} zu {model} zurück.",
+  "agentSettings.backupModels.copy": "Auf Agenten mit {model} kopieren",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Auf {count} Agent kopieren?",
+    other: "Auf {count} Agenten kopieren?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Die Ersatzmodelle dieser Agenten werden durch die Liste von {name} ersetzt. Ihr eigenes Modell ändert sich nicht.",
+  "agentSettings.backupModels.copyConfirm": "Liste kopieren",
+  "agentSettings.backupModels.copyReading": "Agenten werden geprüft…",
+  "agentSettings.backupModels.copyNone": "Kein anderer Agent mit {model} braucht diese Liste.",
+  "agentSettings.backupModels.copyUnread": "{names} konnte nicht geprüft werden.",
+  "agentSettings.backupModels.copyFailed": "Kopieren nicht möglich für {names}: {reason}",
   "agentSettings.groups.brain": "Gehirn",
   "agentSettings.groups.knows": "Wissen",
   "agentSettings.groups.does": "Aufgaben",
@@ -271,6 +283,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Agent startet neue Chats",
   "agentSettings.agentNewChat.description":
     "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen. Andere Agenten können auch einen für ihn starten.",
+  "agentSettings.autoContinue.title": "Offene Arbeit fortsetzen",
+  "agentSettings.autoContinue.description":
+    "Nach einer Antwort prüft OpenBot, ob die Anfrage erledigt ist, und kann den Agenten erneut starten. Wenn aus, stoppt der Agent nach seiner Antwort.",
+  "agentSettings.compactionSize.provider": "Wie beim Anbieter",
   "agentSettings.quickAcknowledgement.title": "Plan vor langen Aufgaben zeigen",
   "agentSettings.quickAcknowledgement.description": "Vor einer langen Aufgabe zeigt der Agent seinen Plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-Mails ohne Nachfrage senden",

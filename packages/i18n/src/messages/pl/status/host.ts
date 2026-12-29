@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/host";
 
 export const messages = {
+  "status.host.sessionRecovery":
+    "OpenBot nie może odczytać zapisanej sesji. Pierwotny zbiór kluczy może być zablokowany lub niedostępny. Przywróć do niego dostęp i uruchom serwer ponownie przed ponownym logowaniem lub zresetowaniem sejfu.",
   "status.host.registered": "Zarejestrowano ten OpenBot do dostępu przez WebRTC.",
   "status.host.keyRotated": "Zmieniono klucz serwera. Sparowane urządzenia pozostają sparowane.",
   "status.host.identityUpdated": "Zaktualizowano tożsamość serwera.",
@@ -14,6 +16,14 @@ export const messages = {
   "status.host.readyEmailOpen": "Przejdź do OpenBot",
   "status.host.readyEmailHelp": "Potrzebujesz pomocy? Odpowiedz na tę wiadomość.",
   "status.host.readyEmailFooter": "Otrzymujesz tę wiadomość w związku z zamówieniem serwera o własnej konfiguracji.",
+  "status.host.computerLinkEmailSubject": "Skonfiguruj OpenBot na komputerze",
+  "status.host.computerLinkEmailIntro": "Otwórz tę wiadomość na komputerze. Twój telefon na niego czeka.",
+  "status.host.computerLinkEmailStepInstall": "Pobierz i zainstaluj OpenBot.",
+  "status.host.computerLinkEmailStepSignIn": "Zaloguj się tym adresem e-mail.",
+  "status.host.computerLinkEmailStepPhone": "Wróć do telefonu. Połączy się sam.",
+  "status.host.computerLinkEmailDownload": "Pobierz OpenBot",
+  "status.host.computerLinkEmailFooter":
+    "Otrzymujesz tę wiadomość, bo poproszono o nią w aplikacji OpenBot na twoim telefonie.",
   "status.host.signalLost": "Inne urządzenia nie mogą teraz połączyć się z tym OpenBotem. Łączy się ponownie.",
   "status.host.stopping": "Ustawianie tego serwera OpenBot jako prywatnego…",
   "status.host.private": "Ten OpenBot jest prywatny.",

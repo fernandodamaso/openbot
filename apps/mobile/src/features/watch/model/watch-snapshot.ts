@@ -105,6 +105,7 @@ const WEAR_OS_TEXT_KEYS = {
   "mobile.watch.approval.onPhone": "mobile.watch.android.approval.onPhone",
   "mobile.watch.question.onPhone": "mobile.watch.android.question.onPhone",
   "mobile.watch.question.private": "mobile.watch.android.question.private",
+  "mobile.chat.question.next": "mobile.watch.android.question.next",
   "mobile.watch.takeover.onPhone": "mobile.watch.android.takeover.onPhone",
   "mobile.watch.done.onPhone": "mobile.watch.android.done.onPhone",
   "mobile.watch.offline.title": "mobile.watch.android.offline.title",
@@ -238,7 +239,7 @@ function lastReply(agentKey: string, messages: readonly ConversationMessage[] | 
     if (!message || (message.author !== "assistant" && message.author !== "agent")) continue;
     const text = cleanAgentMessageText(message.text);
     if (!text.trim()) continue;
-    const reply = latestWatchText(agentReplies, agentKey, text, watchAgentReply);
+    const reply = latestWatchText(agentReplies, agentKey, markdownPreviewSource(text), watchAgentReply);
     if (reply) return reply;
   }
   return null;
@@ -389,7 +390,7 @@ function latestWatchText(
 }
 
 function watchAgentReply(text: string): string | null {
-  return watchText(markdownPlainText(markdownPreviewSource(text)), WATCH_REPLY_LIMIT);
+  return watchText(markdownPlainText(text), WATCH_REPLY_LIMIT);
 }
 
 function watchAgentDetail(text: string): string | null {
@@ -398,9 +399,8 @@ function watchAgentDetail(text: string): string | null {
 
 export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
   const { servers, live, text } = input;
-  const listed: WatchAgent[] = [];
+  const listed: (Pick<WatchAgent, "serverId" | "state"> & { agent: MobileAgent; describe: () => WatchAgent })[] = [];
   const channels: WatchChannel[] = [];
-  const sources = new Map<string, MobileAgent>();
   const unreadIds = new Set(live.unreadAgentIds);
   for (const server of servers) {
     const pinned = new Set(input.pins(server.id).flatMap((pin) => (pin.kind === "agent" ? [pin.id] : [])));
@@ -421,8 +421,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
       const wait = agentWait(agent, approvals, waits, conversation, text) ?? waitingActivity(activity);
       const state = stateOf(wait, activity, working.has(agent.id));
       const agentKey = `${server.id}/${agent.id}`;
-      sources.set(agentKey, agent);
-      listed.push({
+      const describe = (): WatchAgent => ({
         serverId: server.id,
         id: agent.id,
         name: agent.name,
@@ -442,15 +441,16 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
         turnId: activity?.turnId ?? null,
         reply:
           lastReply(agentKey, conversation?.messages) ??
-          latestWatchText(agentReplyPreviews, agentKey, agent.preview, watchAgentReply),
+          latestWatchText(agentReplyPreviews, agentKey, markdownPreviewSource(agent.preview), watchAgentReply),
         wait,
       });
+      listed.push({ serverId: server.id, state, agent, describe });
     }
   }
-  const shown = watchAgentsWithinLimit(listed).map((item) => {
-    const agent = sources.get(`${item.serverId}/${item.id}`);
-    const avatar = agent ? input.avatar(agent) : undefined;
-    const faces = agent ? input.faces(agent) : undefined;
+  const shown = watchAgentsWithinLimit(listed).map(({ agent, describe }) => {
+    const item = describe();
+    const avatar = input.avatar(agent);
+    const faces = input.faces(agent);
     return avatar || faces ? { ...item, ...(avatar ? { avatar } : {}), ...(faces ? { faces } : {}) } : item;
   });
   const waiting = shown.filter((agent) => agent.state === "waiting").length;

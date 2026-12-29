@@ -80,6 +80,9 @@ export const messages = {
   "remoteDesktop.host.deny": "거부",
   "remoteDesktop.host.startedTitle": "원격 제어 시작됨",
   "remoteDesktop.host.startedBody": "{name}님이 지금 이 컴퓨터를 제어하고 있어요.",
+  "remoteDesktop.host.publishedForPhoneTitle": "휴대폰에서 이 컴퓨터를 사용할 수 있어요",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot이 계정에 연결된 휴대폰을 위해 이 컴퓨터를 게시했어요. 중지하려면 서버 설정 > 멤버에서 이 서버 게시를 끄세요.",
   "remoteDesktop.host.trayTooltip": "OpenBot: 원격 제어 중",
   "remoteDesktop.host.trayControlledBy": "{name}님이 이 컴퓨터를 제어하는 중",
   "remoteDesktop.host.stopAll": "모든 원격 제어 중지",

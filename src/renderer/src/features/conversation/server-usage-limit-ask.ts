@@ -8,8 +8,14 @@ import { usageLimitAskFrom } from "./usage-limit-ask";
 
 export function useServerUsageLimitAsk() {
   const { agentStatus, modelOptions, updateAgent } = useAgents();
-  const { usageLimits, usageLimitedModels, agentsWaitingForBackup, waitedUsageLimits, setWaitedUsageLimits } =
-    useTurns();
+  const {
+    usageLimits,
+    usageLimitedModels,
+    heldModels,
+    agentsWaitingForBackup,
+    waitedUsageLimits,
+    setWaitedUsageLimits,
+  } = useTurns();
   const { activeServer } = useServers();
   const { deletesAnyAgentMessage } = createAgentConversationAccess(desktopAgentMessageDeleteAccess(activeServer));
   const remote = () => activeServer()?.kind === "remote";
@@ -24,6 +30,7 @@ export function useServerUsageLimitAsk() {
     modelOptions,
     providers: () => agentStatus().providers,
     limited: (choice) => usageLimitedModels().some((held) => sameAgentModelChoice(held, choice)),
+    heldModels,
     startsOnBackup: (agentId) => agentsWaitingForBackup().includes(agentId),
     update: async (agentId, updates) => {
       await updateAgent(agentId, updates);

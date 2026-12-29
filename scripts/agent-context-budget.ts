@@ -38,6 +38,7 @@ function instructions(provider: "claude" | "codex"): string {
     storedMemoryCount: 0,
     memoriesInTurns: true,
     teammatesInTurns: true,
+    agentContextUpdates: provider === "codex",
     sectionTeammates: null,
     homeSkills: [],
   }).instructions;

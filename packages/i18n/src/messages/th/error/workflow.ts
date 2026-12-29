@@ -19,6 +19,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot ไม่สามารถส่งขั้นตอนนี้ไปยังเอเจนต์ได้",
   "error.workflow.agentStepEnded": "ข้อความของเอเจนต์สำหรับขั้นตอนนี้ถูกลบก่อนที่เอเจนต์จะตอบ",
   "error.workflow.agentStepStopped": "เอเจนต์หยุดก่อนตอบขั้นตอนนี้ รันขั้นตอนอีกครั้ง",
+  "error.workflow.questionClosed": "คำถามของขั้นตอนนี้ปิดไปก่อนที่จะมีคนตอบ รันขั้นตอนอีกครั้ง",
   "error.workflow.conditionUnclear": "โมเดลไม่ได้ตอบว่าใช่หรือไม่ใช่",
   "error.workflow.answerInvalid": "คำตอบไม่มีฟิลด์ที่ขั้นตอนนี้ต้องการ: {fields} รันขั้นตอนอีกครั้ง",
   "error.workflow.answerSetup": "ฟิลด์คำตอบของเวิร์กโฟลว์นี้มีปัญหาที่: {fields} แก้ไขเวิร์กโฟลว์ แล้วรันขั้นตอนอีกครั้ง",

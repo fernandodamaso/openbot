@@ -19,12 +19,12 @@ import { AndroidBlurTarget, AndroidHeaderBlur } from "@/shared/components/androi
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useBarTop } from "@/shared/lib/native-bar";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useDuoWindow, useVerticalBarShown } from "@/shared/lib/vertical-bar";
 
-const TITLE_EASE = cubicBezier(0.23, 1, 0.32, 1);
 export const SUBTITLE_TRANSITION = {
   transitionDuration: 260,
   transitionTimingFunction: cubicBezier(0.35, 0, 0.2, 1),
@@ -261,7 +261,7 @@ export function LargeTitleBar({
               transitionProperty: reduced ? ["opacity"] : ["opacity", "transform"],
               ...(subtitleHeight !== undefined && !reduced
                 ? SUBTITLE_TRANSITION
-                : { transitionDuration: reduced ? 150 : 200, transitionTimingFunction: TITLE_EASE }),
+                : { transitionDuration: reduced ? 150 : 200, transitionTimingFunction: EASE_OUT_CSS }),
             },
           ]}
         >

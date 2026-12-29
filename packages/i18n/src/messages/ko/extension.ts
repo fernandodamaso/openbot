@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "OpenBot에 연결됨",
   "extension.home.settings": "설정",
   "extension.chat.queued": "대기 중",
+  "extension.browserStep.title": "{name}이(가) 회원님을 기다리고 있어요",
+  "extension.browserStep.body": "openbot.run에서 이 채팅을 열고 그곳에서 브라우저 단계를 완료해 주세요.",
+  "extension.browserStep.desktopBody":
+    "이 사이트는 서버에서의 로그인을 받지 않아요. 내 컴퓨터의 OpenBot 데스크톱 앱에서 이 채팅을 열고 그곳에서 로그인해 주세요.",
   "extension.chat.sendNowFailed": "지금은 메시지를 보내지 못했어요. 에이전트가 작업을 마치면 받아요.",
   "extension.browser.shareTabs": "브라우저 탭 공유",
   "extension.browser.shareTabsDescription":

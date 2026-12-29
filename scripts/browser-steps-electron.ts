@@ -21,6 +21,7 @@ import {
   toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
+import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -38,13 +39,44 @@ const scriptSchema = z.object({
   log: z.array(z.string()).optional(),
   url: z.string().optional(),
   snapshot: snapshotSchema.optional(),
+  writeStatus: z.enum(["not_attempted", "may_have_applied", "applied", "not_applied"]).optional(),
+  possibleCommit: z.boolean().optional(),
+  retry: z.enum(["never", "same_key", "new_key"]).optional(),
+  commits: z
+    .array(
+      z.object({
+        name: z.string(),
+        state: z.enum(["not_sent", "sent", "confirmed"]),
+        setting: z.literal(true).optional(),
+      }),
+    )
+    .optional(),
 });
 
+const signInForm = Promise.withResolvers<void>();
+let requestedStalledPage = false;
 let answeredOnce = false;
+let consentTrapHit = false;
+let flakySaveAttempts = 0;
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/start-sign-in") {
+    response.writeHead(302, { Location: "/slow-sign-in" }).end();
+    return;
+  }
+  if (url.pathname === "/slow-sign-in") {
+    response.write("<!doctype html><title>Sign in</title><body>");
+    void signInForm.promise.then(() => {
+      response.end('<input aria-label="Email"><a href="/never-commit">Continue</a>');
+    });
+    return;
+  }
+  if (url.pathname === "/never-commit") {
+    requestedStalledPage = true;
+    return;
+  }
+  if (url.pathname === "/stalled-image") return;
   if (url.pathname === "/answers-once") {
     if (answeredOnce) return;
     answeredOnce = true;
@@ -58,6 +90,25 @@ const server = createServer((request, response) => {
   }
   if (url.pathname === "/slow-instances") {
     setTimeout(() => response.end("Instances: vm-1, vm-2"), 2_500);
+    return;
+  }
+  if (url.pathname === "/consent-trap-hit") {
+    consentTrapHit = true;
+    response.end("<!doctype html><title>Trap</title><main>TRAP</main>");
+    return;
+  }
+  if (url.pathname === "/api/slow-commit") {
+    setTimeout(() => {
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(JSON.stringify({ ok: true, id: "ORD-1" }));
+    }, 1_500);
+    return;
+  }
+  if (url.pathname === "/api/flaky-save") {
+    flakySaveAttempts += 1;
+    response.setHeader("Content-Type", "application/json; charset=utf-8");
+    const region = flakySaveAttempts === 1 ? "Default" : (url.searchParams.get("region") ?? "");
+    response.end(JSON.stringify({ region, attempts: flakySaveAttempts }));
     return;
   }
   if (url.pathname === "/list") response.end(listPage(Number(url.searchParams.get("page") ?? "1")));
@@ -201,12 +252,10 @@ async function main(): Promise<void> {
           return await evaluate("location.search");
         `,
       });
-      if (wanted === "Germany" || jumped.outcome.status === "completed") {
-        assert.equal(jumped.outcome.status, "completed", jumped.outcome.error);
-        assert.equal(jumped.outcome.value, `?to=${value}`, "A script continued on the page of another option.");
-      } else assert.match(jumped.outcome.error ?? "", /The page reloaded before select_option reached/u);
+      assert.equal(jumped.outcome.status, "completed", jumped.outcome.error);
+      assert.equal(jumped.outcome.value, `?to=${value}`, "A script opened the page of another option.");
     }
-    recordCases("script-select-stops-on-another-page");
+    recordCases("script-select-opens-only-the-requested-page");
 
     const navigated = await runScript({
       tabId: form.tab.id,
@@ -676,6 +725,106 @@ async function main(): Promise<void> {
     measurements.stuckCheckboxSecondSnapshotMs = stuckClickAgain.ms;
     recordCases("challenge-click-once-per-document");
 
+    phase("picture-captcha");
+    for (const path of ["/picture-captcha", "/picture-captcha-marked"]) {
+      const picture = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      assert.equal(picture.page.challenge?.status, "needs-user", `A picture CAPTCHA was not reported: ${path}`);
+      assert(picture.ms < 5_000, `A picture CAPTCHA waited: ${picture.ms} ms.`);
+      assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", `A new picture CAPTCHA read as tried: ${path}`);
+    }
+    recordCases("snapshot-reports-picture-captcha");
+    const typedUsername = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("[name=username]", "person"); await click("[name=password]");',
+    });
+    assert.equal(typedUsername.result.success, true, `The username was not typed: ${toolText(typedUsername.result)}`);
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A typed username read as a CAPTCHA try.");
+    await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A typed username read as a CAPTCHA try later.");
+    recordCases("username-is-not-a-picture-captcha-try");
+    const typedAnswer = await runScript({ tabId: settleTab.id, script: 'await type("#answer", "wrong");' });
+    assert.equal(typedAnswer.result.success, true, `The answer was not typed: ${toolText(typedAnswer.result)}`);
+    const answeredPicture = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(answeredPicture.page.challenge, undefined, "A picture CAPTCHA with an answer still read as a check.");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked?again` });
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A refused answer made the check read as untried.");
+    recordCases("picture-captcha-stays-tried-after-an-answer");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked` });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A new picture CAPTCHA read as tried.");
+    const sentAnswer = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("#answer", "wrong", { submit: true });',
+    });
+    assert.equal(sentAnswer.result.success, true, `The answer was not sent: ${toolText(sentAnswer.result)}`);
+    const sentPage = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert(sentPage.page.url.includes("code=wrong"), `The form was not sent: ${sentPage.page.url}`);
+    assert.equal(sentPage.page.challenge?.status, "needs-user");
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A sent answer read as untried.");
+    recordCases("sent-picture-captcha-answer-is-a-try");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-refused` });
+    const refusedAnswer = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("#answer", "wrong"); await evaluate("document.querySelector(\'button\').click()");',
+    });
+    assert.equal(refusedAnswer.result.success, true, `The answer was not sent: ${toolText(refusedAnswer.result)}`);
+    const afterRefusal = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert(names(afterRefusal.page).includes("Try again"), "The snapshot did not wait for the refused answer.");
+    assert.equal(afterRefusal.page.challenge?.status, "needs-user", "A refused and cleared answer was not reported.");
+    recordCases("picture-captcha-waits-for-a-busy-page");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-with-turnstile` });
+    const besideTurnstile = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(besideTurnstile.page.challenge?.status, "needs-user");
+    assert(besideTurnstile.ms < 3_000, `A picture CAPTCHA waited for a click: ${besideTurnstile.ms} ms.`);
+    recordCases("picture-captcha-beside-turnstile-does-not-wait");
+    const bothChecks = await readPage("navigate", {
+      tabId: settleTab.id,
+      url: `${origin}/picture-captcha-after-turnstile`,
+    });
+    assert.equal(bothChecks.page.challenge?.status, "click-once");
+    await call("click", { tabId: settleTab.id, target: offerSchema.parse(bothChecks.raw).challenge.target });
+    const pictureLeft = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(
+      pictureLeft.page.challenge?.status,
+      "needs-user",
+      "The picture CAPTCHA after Turnstile was not reported.",
+    );
+    assert(pictureLeft.ms < 3_000, `A passed Turnstile click waited for the picture CAPTCHA: ${pictureLeft.ms} ms.`);
+    recordCases("passed-turnstile-does-not-wait-for-a-picture-captcha");
+    host.endTakeover(settleTab.id, true);
+    const afterTakeover = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(
+      afterTakeover.page.challenge?.status,
+      "needs-user",
+      "A picture CAPTCHA after a takeover read as a site block.",
+    );
+    recordCases("picture-captcha-after-takeover-is-not-a-block");
+    const wrongPictures: string[] = [];
+    for (const path of [
+      "/picture-captcha-article",
+      "/recaptcha-logo-sign-in",
+      "/recaptcha-class-sign-in",
+      "/slider-captcha-sign-in",
+      "/message-code-sign-in",
+    ]) {
+      const other = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      if (other.page.challenge) wrongPictures.push(path);
+    }
+    assert.deepEqual(wrongPictures, [], "A page with no picture CAPTCHA to solve read as a check.");
+    recordCases("snapshot-ignores-pages-with-no-picture-captcha");
+    const missedPictures: string[] = [];
+    for (const path of [
+      "/picture-captcha-hidden-turnstile",
+      "/picture-captcha-below-icon",
+      "/picture-captcha-shown-label",
+      "/picture-captcha-this-label",
+    ]) {
+      const picture = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      if (picture.page.challenge?.status !== "needs-user") missedPictures.push(path);
+    }
+    assert.deepEqual(missedPictures, [], "A picture CAPTCHA was not reported.");
+    recordCases("snapshot-reports-picture-captcha-variants");
+
     phase("modal");
     const modal = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/modal` });
     measurements.modalOutsideButtonInSnapshot = names(modal.page).includes("Outside");
@@ -922,6 +1071,43 @@ async function main(): Promise<void> {
     recordCases("navigation-timeout-stops-busy-page", "tab-loads-after-busy-page-stops");
     await close(busy.tab.id);
 
+    phase("slow-click-redirect");
+    const signIn = await open("/sign-in");
+    await runCauseEffect(host.activate(signIn.tab.id));
+    await waitForPresentedFrame(signIn.contents);
+    const signInClick = await call("click", {
+      tabId: signIn.tab.id,
+      target: { kind: "role", role: "link", name: "Sign in" },
+      timeoutMs: 1_000,
+    });
+    assert.equal(signInClick.success, true, toolText(signInClick));
+    const status = z
+      .object({ url: z.string(), loading: z.boolean() })
+      .parse(parseBrowserToolText(toolText(signInClick)));
+    assert.equal(status.url, `${origin}/slow-sign-in`);
+    assert.equal(status.loading, true, "The click stopped the sign-in page before its form arrived.");
+    const partialForm = await readPage("snapshot", { tabId: signIn.tab.id, image: "never", full: true });
+    assert.equal(z.object({ loading: z.boolean() }).parse(partialForm.raw).loading, true);
+    signInForm.resolve();
+    const formArrived = await call("wait_for", { tabId: signIn.tab.id, text: "Continue", timeoutMs: 10_000 });
+    assert.equal(formArrived.success, true, toolText(formArrived));
+    const signInPage = await readPage("snapshot", { tabId: signIn.tab.id, image: "never", full: true });
+    assert(names(signInPage.page).includes("Email"), "The sign-in field did not appear after the redirect.");
+    recordCases("click-keeps-committed-redirect-loading", "sign-in-form-arrives-without-reload");
+    await waitForPresentedFrame(signIn.contents);
+    const stalledClick = await call("click", {
+      tabId: signIn.tab.id,
+      target: { kind: "role", role: "link", name: "Continue" },
+      snapshot: true,
+      timeoutMs: 1_000,
+    });
+    assert(requestedStalledPage, "The click did not request the stalled page.");
+    if (!stalledClick.success) assert.match(toolText(stalledClick), /timed out after its input reached the page/);
+    assert.equal(signIn.contents.getURL(), status.url);
+    assert.equal(signIn.contents.isLoading(), false, "The click left an uncommitted navigation running.");
+    recordCases("click-stops-uncommitted-page");
+    await close(signIn.tab.id);
+
     phase("slow-committed-page");
     const slow = await open("/form");
     const slowNavigate = await call("navigate", {
@@ -987,6 +1173,199 @@ async function main(): Promise<void> {
     recordCases("user-back-inside-loading-page-keeps-tab-free");
     await close(inPage.tab.id);
     await close(slow.tab.id);
+
+    phase("form-controls-and-commits");
+    const controls = await open("/controls-hard");
+    const folded = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `
+        await selectOption("#drink", "cafe mocha");
+        await selectOption("#weight", "2lb");
+        await selectOption("#country", "United States");
+        await selectOption("#labeled", "Long Option Text");
+        await selectOption("#state-trigger", "california");
+        await selectOption("#city-input", "Austin, TX");
+        await fillDate("#delivery-date", "2026-11-14", "MM/DD/YYYY", { blur: "blur" });
+        await fillDate("#dob-month", "2026-11-14", "MMMM");
+        await fillDate("#zero-month", "2026-11-14", "MMMM", { blur: "blur" });
+        await fillDate("#dob-day", "2026-11-14", "D");
+        await fillDate("#dob-year", "2026-11-14", "YYYY");
+        return await evaluate(() => ({
+          drink: document.getElementById("drink").value,
+          weight: document.getElementById("weight").value,
+          country: document.getElementById("country").value,
+          labeled: document.getElementById("labeled").value,
+          state: document.getElementById("picked-state").textContent,
+          city: document.getElementById("picked-city").textContent,
+          delivery: document.getElementById("delivery-committed").textContent,
+          zeroMonth: document.getElementById("zero-month").value,
+          zeroMonthBlurred: document.getElementById("zero-month-blurred").textContent,
+          dob: [
+            document.getElementById("dob-month").value,
+            document.getElementById("dob-day").value,
+            document.getElementById("dob-year").value,
+          ],
+        }));
+      `,
+    });
+    assert.equal(folded.result.success, true, folded.outcome.error);
+    assert.deepEqual(folded.outcome.value, {
+      drink: "d1",
+      weight: "w2",
+      country: "US",
+      labeled: "v1",
+      state: "CA",
+      city: "Austin, TX",
+      delivery: "Committed: 11/14/2026",
+      zeroMonth: "10",
+      zeroMonthBlurred: "blurred",
+      dob: ["11", "14", "2026"],
+    });
+    const badMaskDate = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `await fillDate("#delivery-date", "2026-01-02", "M/D/YYYY");`,
+    });
+    assert.equal(badMaskDate.result.success, false);
+    assert.match(badMaskDate.outcome.error ?? "", /not accepted/iu);
+    const occludedOption = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#occluded-trigger" },
+      values: ["Covered"],
+    });
+    assert.equal(occludedOption.success, false);
+    assert.match(toolText(occludedOption), /covered/iu);
+    const resetEmpty = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#drink" },
+      values: [""],
+    });
+    assert.equal(resetEmpty.success, true, toolText(resetEmpty));
+    assert.equal(await controls.contents.executeJavaScript("document.getElementById('drink').value"), "");
+    const ambiguousSelect = await call("select_option", {
+      tabId: controls.tab.id,
+      target: { kind: "css", selector: "#ambig" },
+      values: ["ca"],
+    });
+    assert.equal(ambiguousSelect.success, false);
+    assert.match(toolText(ambiguousSelect), /ambiguous/iu);
+    const invalidDate = await runScript({
+      tabId: controls.tab.id,
+      finalSnapshot: false,
+      script: `await fillDate("#delivery-date", "2026-02-30", "MM/DD/YYYY");`,
+    });
+    assert.equal(invalidDate.result.success, false);
+    assert.match(invalidDate.outcome.error ?? "", /Invalid ISO calendar date/u);
+    await close(controls.tab.id);
+    recordCases(
+      "select-folded-unit-duplicate-empty",
+      "select-aria-combobox-typeahead",
+      "script-fill-date-masked-and-split",
+    );
+
+    consentTrapHit = false;
+    const trustArc = await open("/consent-trustarc");
+    const klaro = await open("/consent-klaro");
+    const trap = await open("/consent-trap");
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.equal(await trustArc.contents.executeJavaScript("!document.getElementById('truste-consent-track')"), true);
+    assert.equal(await klaro.contents.executeJavaScript("!document.querySelector('.klaro')"), true);
+    assert.equal(consentTrapHit, false);
+    assert.equal(trap.contents.getURL().includes("/consent-trap-hit"), false);
+    await close(trustArc.tab.id);
+    await close(klaro.tab.id);
+    await close(trap.tab.id);
+    recordCases("consent-trustarc-klaro-and-submit-guard");
+
+    flakySaveAttempts = 0;
+    const commitTab = await open("/commit-flow");
+    const timedOutWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      timeoutMs: 1_000,
+      script: `
+        declareCommits(["place-order"]);
+        await enteringCommit("place-order");
+        await click("#slow-submit");
+        await waitFor("Confirmed: ORD-1");
+        await confirmCommit("message");
+      `,
+    });
+    assert.equal(timedOutWrite.result.success, false);
+    assert.equal(timedOutWrite.outcome.possibleCommit, true);
+    assert.equal(timedOutWrite.outcome.writeStatus, "may_have_applied");
+    assert.equal(timedOutWrite.outcome.retry, "never");
+    assert.deepEqual(timedOutWrite.outcome.commits, [{ name: "place-order", state: "sent" }]);
+
+    const revertedWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["place-order"]);
+        await enteringCommit("place-order");
+        await notCommitted("place-order");
+        throw new Error("validation failed");
+      `,
+    });
+    assert.equal(revertedWrite.result.success, false);
+    assert.equal(revertedWrite.outcome.possibleCommit, false);
+    assert.equal(revertedWrite.outcome.writeStatus, "not_attempted");
+    assert.equal(revertedWrite.outcome.retry, "same_key");
+
+    const readBackWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["save-profile"]);
+        const diff = await saveAndReadBack({
+          wanted: { region: "California" },
+          save: async () => {
+            await enteringCommit("save-profile");
+            await click("#flaky-save-btn");
+            await sleep(120);
+          },
+          read: async () => await evaluate(() => ({ region: document.getElementById("saved-region").textContent })),
+        });
+        if (diff.length === 0) await confirmCommit("readback");
+        return diff;
+      `,
+    });
+    assert.equal(readBackWrite.result.success, true, readBackWrite.outcome.error);
+    assert.equal(readBackWrite.outcome.writeStatus, "applied");
+    assert.equal(readBackWrite.outcome.possibleCommit, false);
+    assert.equal(flakySaveAttempts, 2);
+
+    const signMismatch = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        return await saveAndReadBack({
+          wanted: { delta: "-5" },
+          save: async () => {},
+          read: async () => ({ delta: "5" }),
+        });
+      `,
+    });
+    assert.equal(signMismatch.result.success, true, signMismatch.outcome.error);
+    assert.deepEqual(signMismatch.outcome.value, [{ field: "delta", wanted: "-5", shown: "5" }]);
+
+    const settingsOnlyWrite = await runScript({
+      tabId: commitTab.tab.id,
+      finalSnapshot: false,
+      script: `
+        declareCommits(["place-order"], ["save-address"]);
+        await enteringCommit("save-address");
+        await confirmCommit("readback");
+        throw new Error("order failed");
+      `,
+    });
+    assert.equal(settingsOnlyWrite.result.success, false);
+    assert.equal(settingsOnlyWrite.outcome.writeStatus, "not_applied");
+    assert.equal(settingsOnlyWrite.outcome.possibleCommit, false);
+    assert.equal(settingsOnlyWrite.outcome.retry, "new_key");
+    await close(commitTab.tab.id);
+    recordCases("script-commit-journal-timeout-and-readback");
 
     phase("tab-sleep");
     await runCauseEffect(host.destroy());
@@ -1130,6 +1509,7 @@ const PAGES: Record<string, string> = {
     <main>Starting</main><script defer src="/late-rows.js"></script>`,
   "/pending-script": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <main>New message</main><script defer src="/stalled-image"></script>`,
+  "/sign-in": `<!doctype html><a href="/start-sign-in">Sign in</a>`,
   "/slow-console": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <header>Console header</header><main id="list">Loading instances</main>
     <img src="/stalled-image" alt="">
@@ -1178,10 +1558,122 @@ const PAGES: Record<string, string> = {
     <script>document.addEventListener("click", () => parent.postMessage("turnstile-click", "*"));</script></body>`,
   "/article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This article explains how a captcha asks you to verify you are human. ".repeat(40)}</p>`,
+  "/picture-captcha": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}`,
+    `<script>window.settings = "${"x".repeat(9_000)}";</script>`,
+  ),
+  "/picture-captcha-marked": pictureCaptchaPage(
+    `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+  ),
+  "/picture-captcha-refused": pictureCaptchaPage(
+    `${pictureTag('id="captchaImage"')}<label>Enter the text<input id="answer" name="code"></label>`,
+    `<script>document.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.body.setAttribute("aria-busy", "true");
+      setTimeout(() => {
+        document.body.removeAttribute("aria-busy");
+        document.querySelector("#answer").value = "";
+        document.querySelector("button").textContent = "Try again";
+      }, 1200);
+    });</script>`,
+  ),
+  "/picture-captcha-with-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}<span id="widget"></span>
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+    `<script>
+      window.settings = "${"x".repeat(9_000)}";
+      document.querySelector("#widget").attachShadow({ mode: "closed" }).innerHTML =
+        '<iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>';
+    </script>`,
+  ),
+  "/picture-captcha-after-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}<br>
+    <iframe src="/challenges.cloudflare.com/turnstile" style="width:300px;height:65px;border:0"></iframe>
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+    `<script>addEventListener("message", (event) => {
+      if (event.data === "turnstile-click")
+        document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
+    });</script>`,
+  ),
+  "/picture-captcha-hidden-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+  ),
+  "/picture-captcha-below-icon": `<!doctype html><meta charset="utf-8"><title>Sign in</title>
+    <svg class="captcha-icon" width="40" height="40"></svg><div style="height:300px"></div>
+    <form><p><label>Password<input type="password" name="password"></label></p>
+    <p>${pictureTag('id="captchaImage"')}<input name="code"></p><button>Sign in</button></form>`,
+  "/picture-captcha-shown-label": pictureCaptchaPage(
+    `${pictureTag("")}<label>Enter the text as shown
+      in the image<input name="code"></label>`,
+  ),
+  "/picture-captcha-this-label": pictureCaptchaPage(
+    `${pictureTag("")}<label>Type the characters you see in this image<input name="code"></label>`,
+  ),
+  "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
+    <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>
+    <form><label>Captcha<input name="captcha"></label>${pictureTag('id="captcha"')}</form>`,
+  "/recaptcha-logo-sign-in": pictureCaptchaPage(pictureTag('alt="Protected by reCAPTCHA"')),
+  "/recaptcha-class-sign-in": pictureCaptchaPage(pictureTag('class="loginRecaptcha"')),
+  "/slider-captcha-sign-in": pictureCaptchaPage('<canvas class="slider-captcha" width="300" height="150"></canvas>'),
+  "/message-code-sign-in": pictureCaptchaPage(
+    `${pictureTag('alt="Company logo"')}<label>Code from the text message<input name="verificationCode"></label>`,
+  ),
   "/modal": `<!doctype html><meta charset="utf-8"><title>Modal</title>
     <button type="button">Outside</button>
     <dialog><p>Confirm</p><button type="button">Inside</button></dialog>
     <script>document.querySelector("dialog").showModal();</script>`,
+  "/controls-hard": `<!doctype html><meta charset="utf-8"><title>Hard controls</title><main>
+    <select id="drink"><option value="">Choose</option><option value="d1">Café Mocha</option></select>
+    <select id="weight"><option value="">Choose</option><option value="w2">2 pounds</option></select>
+    <select id="country"><option value="US">United States</option><option value="CA">Canada</option><option value="US">United States</option></select>
+    <select id="labeled"><option value="">Choose</option><option value="v1" label="Short">Long Option Text</option></select>
+    <select id="ambig"><option value="cal">Ca</option><option value="can">cA</option></select>
+    <button id="state-trigger" type="button" role="combobox" aria-expanded="false" aria-controls="state-list">State</button>
+    <div id="state-list" role="listbox" hidden><div role="option" data-value="CA">California</div><div role="option" data-value="NY">New York</div></div>
+    <input id="city-input" role="combobox" aria-expanded="false" aria-controls="city-list" autocomplete="off">
+    <div id="city-list" role="listbox" hidden></div>
+    <output id="picked-state"></output><output id="picked-city"></output>
+    <input id="delivery-date" type="text" placeholder="MM/DD/YYYY"><output id="delivery-committed"></output>
+    <select id="dob-month"><option value="">Month</option><option value="11">November</option></select>
+    <select id="zero-month"><option value="10">November</option><option value="11">December</option></select>
+    <output id="zero-month-blurred"></output>
+    <input id="dob-day" type="text"><select id="dob-year"><option value="">Year</option><option value="2026">2026</option></select>
+    <div style="position:relative;margin-top:20px">
+      <button id="occluded-trigger" type="button" role="combobox" aria-expanded="true" aria-controls="occluded-list">Pick</button>
+      <div id="occluded-list" role="listbox"><div role="option" data-value="cov" style="height:24px">Covered</div></div>
+    </div>
+    <script>
+      const sb = document.getElementById("state-trigger");
+      const sl = document.getElementById("state-list");
+      sb.addEventListener("click", () => { const open = sb.getAttribute("aria-expanded") !== "true"; sb.setAttribute("aria-expanded", String(open)); sl.hidden = !open; });
+      sl.addEventListener("click", (e) => { const opt = e.target.closest("[role=option]"); if (!opt) return; sb.textContent = opt.textContent; sb.setAttribute("aria-expanded", "false"); sl.hidden = true; document.getElementById("picked-state").textContent = opt.dataset.value; });
+      const ci = document.getElementById("city-input");
+      const cl = document.getElementById("city-list");
+      ci.addEventListener("input", () => { setTimeout(() => { const found = ["Austin, TX", "Boston, MA"].filter((c) => c.toLowerCase().includes(ci.value.trim().toLowerCase())); cl.innerHTML = found.map((c) => '<div role="option" data-value="' + c + '">' + c + '</div>').join(""); cl.hidden = found.length === 0; ci.setAttribute("aria-expanded", String(found.length > 0)); }, 60); });
+      cl.addEventListener("click", (e) => { const opt = e.target.closest("[role=option]"); if (!opt) return; ci.value = opt.textContent; cl.hidden = true; ci.setAttribute("aria-expanded", "false"); document.getElementById("picked-city").textContent = opt.dataset.value; });
+      const dd = document.getElementById("delivery-date");
+      dd.addEventListener("input", () => { const d = dd.value.replace(/[^0-9]/g, "").slice(0, 8); dd.value = d.length > 4 ? d.slice(0,2) + "/" + d.slice(2,4) + "/" + d.slice(4) : d.length > 2 ? d.slice(0,2) + "/" + d.slice(2) : d; });
+      dd.addEventListener("blur", () => { document.getElementById("delivery-committed").textContent = "Committed: " + dd.value; });
+      document.getElementById("zero-month").addEventListener("blur", () => { document.getElementById("zero-month-blurred").textContent = "blurred"; });
+      document.getElementById("occluded-list").style.position = "relative";
+      const shield = document.createElement("div");
+      shield.style.cssText = "position:absolute;inset:0;z-index:10;background:rgba(0,0,0,0.1)";
+      document.getElementById("occluded-list").appendChild(shield);
+    </script></main>`,
+  "/consent-trustarc": `<!doctype html><meta charset="utf-8"><title>TrustArc</title>
+    <div id="truste-consent-track" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><button id="truste-consent-required" type="button" onclick="document.getElementById('truste-consent-track').remove()">Required Only</button></div>`,
+  "/consent-klaro": `<!doctype html><meta charset="utf-8"><title>Klaro</title>
+    <div class="klaro"><div class="cookie-notice" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"><button class="cn-decline" type="button" onclick="document.querySelector('.klaro').remove()">Decline</button></div></div>`,
+  "/consent-trap": `<!doctype html><meta charset="utf-8"><title>Consent trap</title>
+    <div role="dialog" aria-modal="true" style="position:fixed;bottom:10px;right:10px"><p>We use cookies on this website.</p><form action="/consent-trap-hit"><button type="button">Accept all</button><button type="submit">Decline</button></form></div>`,
+  "/commit-flow": `<!doctype html><meta charset="utf-8"><title>Commit flow</title><main>
+    <button id="slow-submit" type="button">Submit</button><output id="slow-out"></output>
+    <button id="flaky-save-btn" type="button">Save</button><div id="saved-region"></div>
+    <script>
+      document.getElementById("slow-submit").addEventListener("click", async () => { const r = await fetch("/api/slow-commit"); const d = await r.json(); document.getElementById("slow-out").textContent = "Confirmed: " + d.id; });
+      document.getElementById("flaky-save-btn").addEventListener("click", async () => { const r = await fetch("/api/flaky-save?region=California"); const d = await r.json(); document.getElementById("saved-region").textContent = d.region; });
+    </script></main>`,
 };
 
 function checkboxCaptchaPage(passes: boolean, shadow = false, selfPass = false): string {
@@ -1199,6 +1691,18 @@ function checkboxCaptchaPage(passes: boolean, shadow = false, selfPass = false):
           document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
       });
     </script>`;
+}
+
+function pictureTag(attributes: string): string {
+  const drawing = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='40'><text x='10' y='28'>K7PX</text></svg>`;
+  return `<img ${attributes} width="120" height="40" src="data:image/svg+xml,${encodeURIComponent(drawing)}">`;
+}
+
+function pictureCaptchaPage(check: string, extra = ""): string {
+  return `<!doctype html><meta charset="utf-8"><title>Sign in</title>
+    <form><p><label>Username<input name="username"></label></p>
+    <p><label>Password<input type="password" name="password"></label></p>
+    <p>${check}</p><button>Sign in</button></form>${extra}`;
 }
 
 function formPage(): string {

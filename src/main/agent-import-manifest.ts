@@ -5,6 +5,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { isUnsafeArchivePath } from "./skill-package";
 
 export const AGENT_IMPORT_MANIFEST = "openbot-import.json";
+export const EXPORT_SKILL_NAME = "openbot-export";
 const FORMAT = "openbot-agent-import";
 const VERSION = 1;
 
@@ -23,6 +24,7 @@ export interface ImportAgent {
   description: string;
   avatar: string | null;
   skills: string[];
+  listsNoItems: boolean;
   files: string | null;
   routines: ImportRoutine[];
   memories: string[];
@@ -178,6 +180,7 @@ function decodeAgent(value: unknown, index: number, warnings: string[], memoryLi
     description,
     avatar: path(value.avatar, "avatar path"),
     skills: skills.map(skillPath),
+    listsNoItems: skills.length === 0 && routines.length === 0,
     files: path(value.files, "files path"),
     routines: decodeRoutines(routines, name, warnings),
     memories: decodeMemories(memories, name, warnings, memoryLimit),

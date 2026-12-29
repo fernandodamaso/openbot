@@ -2,17 +2,19 @@ import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
-import type { KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
+import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
+import { withLowMemoryExit } from "./agent-process-scope";
 import { LineSplitter } from "./jsonl";
 import { PI_MCP_SERVER_VARIABLE } from "./pi-mcp-names";
 import { isDeniedWriteLine, type SpawnTarget, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import { limitProcessOutputDrain } from "./process-launch";
+import { processLimitStart } from "./process-limit-start";
 import {
   type ProviderClientOperationError,
   providerFailure,
@@ -182,9 +184,10 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       failed = true;
       const message = this.redact(error.message);
       const safe =
-        error instanceof PiProcessClosedError && !this.#stopping
-          ? new PiProcessClosedError(message)
-          : new Error(message);
+        processLimitStart(agentProviderName(this.provider), error) ??
+        (error instanceof PiProcessClosedError && !this.#stopping
+          ? withLowMemoryExit(child, new PiProcessClosedError(message))
+          : new Error(message));
       for (const resume of this.#pending.values()) resume(Effect.fail(providerFailure(safe)));
       this.#pending.clear();
       if (!this.#stopping) this.emit("exit", safe);

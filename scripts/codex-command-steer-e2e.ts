@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ConversationMessage } from "@openbot/contracts/ipc";
 import { readCapturedSteps } from "../src/backend/agent/handoff-tool-steps";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
@@ -57,6 +57,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { progressUpdateIds, projectChatMessages } = await import("../apps/mobile/src/features/chat/model/chat-messages");
 
 const turns = new Map<string, { client: CodexAppServerClient; threadId: string }>();
 const turnEnds: string[] = [];
@@ -102,6 +103,7 @@ const report = {
   keptMessageOrder: false,
   keptWorkHistory: false,
   keptIdleCommand: false,
+  phoneShowsUpdateAfterAnswer: false,
   steeredQueuedMessage: false,
   recoveredCommandOutput: false,
   stoppedAfterSteer: false,
@@ -320,7 +322,7 @@ function modelOutput(input: { type?: string; output?: unknown }[]) {
       const note = history.split("OpenBot interrupted only the wait.").at(-1)?.split("</openbot_steer>")[0] ?? "";
       for (const id of ids) assert.ok(note.includes(String(id)), `Missing ${name} terminal ${id}.`);
       if (polling) assert.match(note, /only the IDs/u);
-      return [reply(pairReply(name), "commentary"), batch()];
+      return [reply(pairReply(name), name === "reversed" ? "final_answer" : "commentary"), batch()];
     }
     if (name === "reversed" && step === 3) {
       pair.deliveryMs.push(Date.now() - sentAt);
@@ -603,6 +605,22 @@ async function checkQuietHour(turnId: string, worker: string) {
   for (let minute = 1; minute <= 61; minute++)
     probes += await runCauseEffect(turn.client.checkStalls(from + minute * 60000));
   assert.equal(probes, 1, "The host checked the quiet command.");
+}
+
+function checkPhoneUpdateAfterAnswer(messages: ConversationMessage[]) {
+  const answer = messages.find((message) => message.text === pairReply("reversed"));
+  const update = messages.find((message) => message.text === SECOND_ACK);
+  assert.equal(answer?.itemType, "final_answer");
+  assert.equal(update?.itemType, "commentary");
+  assert.equal(update.turnId, answer.turnId);
+  const natural = { provider: () => "codex" as const };
+  const shown = (updates?: typeof natural) =>
+    projectChatMessages(messages, null, null, updates).flatMap((row) => (row.kind === "message" ? [row.body] : []));
+  assert.deepEqual(shown(natural).slice(-3), [pairReply("reversed"), SECOND_UPDATE, SECOND_ACK]);
+  assert.ok(progressUpdateIds(messages, natural).has(update.id));
+  assert.ok(!progressUpdateIds(messages, natural, () => "channel-agent").has(update.id));
+  assert.ok(!shown().includes(SECOND_ACK));
+  report.phoneShowsUpdateAfterAnswer = true;
 }
 
 function alive(name: string) {
@@ -981,8 +999,10 @@ try {
           "a second message with one command left",
           async () => report.waits === initial.waits + 2 && (await received(SECOND_ACK)),
         );
-        assert.equal((await snapshot()).activeTurnId, turn);
+        const updated = await snapshot();
+        assert.equal(updated.activeTurnId, turn);
         assert.ok(alive(left));
+        checkPhoneUpdateAfterAnswer(updated.messages);
       }
       await finish(left);
       await waitFor(

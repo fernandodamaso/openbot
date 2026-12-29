@@ -29,6 +29,17 @@ export const messages = {
   "server.connection.loadingHint": "Du kannst einen anderen Server auswählen, während dieser geladen wird.",
   "server.connection.cachedHint":
     "Geladene Inhalte und Entwürfe bleiben erhalten. Serveraktionen werden nach dem erneuten Verbinden fortgesetzt.",
+  "server.connection.waitingMessages": {
+    one: "{count} Nachricht wird gesendet, wenn {name} wieder da ist.",
+    other: "{count} Nachrichten werden gesendet, wenn {name} wieder da ist.",
+  },
+  "server.connection.editWaiting": "In Entwürfe verschieben",
+  "server.connection.offlineReason":
+    "Der Computer ist wahrscheinlich im Ruhezustand oder ausgeschaltet, oder OpenBot ist dort geschlossen. OpenBot verbindet sich automatisch wieder, sobald er zurück ist.",
+  "server.connection.offlineOwnerStep":
+    "Wenn es ein Mac oder Windows-Computer ist, aktiviere dort in den OpenBot-Einstellungen „{setting}“. Prüfe auch, ob „{publish}“ aktiviert ist.",
+  "server.connection.offlineMemberStep": "Wenn er offline bleibt, bitte den Besitzer, ihn zu starten.",
+  "server.connection.lastOnline": "Zuletzt online: {time}",
   "server.connection.computerOffline":
     "{name} ist offline. Prüfe, ob sein Computer eingeschaltet und OpenBot geöffnet ist und Server veröffentlichen unter Servereinstellungen > Mitglieder aktiviert ist.",
   "server.connection.conversationFailed": "Die Unterhaltung konnte nicht geladen werden. Versuche es erneut.",
@@ -480,7 +491,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Die Thread-Limits dieses Servers konnten nicht geladen werden.",
   "server.settings.agentTaskLimit": "Parallele Threads pro Agent",
   "server.settings.agentTaskLimitDescription":
-    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
+    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat. Bei mehr als 8 kann ein Agent auch selbst mehr Threads starten.",
   "server.settings.agentTaskLimitDefault": "Standard ({count})",
   "server.settings.agentLimit": "Agenten auf diesem Server",
   "server.settings.agentLimitDescription": {
@@ -866,6 +877,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "freien Platz für temporäre Dateien auf dem Server",
   "server.update.reason.initialization": "den Start von OpenBot",
   "server.update.reason.openQuestion": "eine Antwort auf die Frage eines Agenten",
+  "server.update.reason.computerInUse": "eine Pause von dir am Computer",
+  "server.update.reason.unsavedWork": "ungespeicherten Text oder Dateien",
+  "server.update.reason.openWindow": "ein offenes OpenBot-Fenster",
+  "server.update.reason.openTerminal": "ein offenes Terminal",
+  "server.update.reason.voiceCall": "einen Sprachanruf oder eine Aufnahme",
+  "server.update.reason.battery": "das Netzteil",
+  "server.update.reason.routineDue": "eine Routine, die bald startet",
+  "server.update.reason.releaseCheck": "eine Prüfung der Version",
+  "server.update.reason.clientUse": "eine Person, die diesen Server nutzt",
   "server.update.reason.other": "andere Aufgaben",
   "server.restartNotice.waitingTitle": "{name} startet neu, um ein Update zu installieren",
   "server.restartNotice.waitingVersionTitle": "{name} startet neu, um OpenBot {version} zu installieren",
@@ -960,7 +980,7 @@ export const messages = {
     "Maus, Tastatur und Bildschirm dieses Computers verwenden: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Ablehnen",
   "server.computer.approve.allow": "Erlauben",
-  "server.computer.approve.always": "Diesem Agenten immer erlauben",
+  "server.computer.approve.always": "Diesem Agenten erlauben, bis du das Teilen beendest",
   "server.settings.computerName": "Computername",
   "server.settings.computerNameDescription":
     "Agenten verwenden diesen Namen für diesen Computer. Alle Server, mit denen du ihn teilst, sehen denselben Namen. Lass das Feld leer, um den Systemnamen zu verwenden.",

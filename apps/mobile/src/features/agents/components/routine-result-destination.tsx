@@ -8,10 +8,12 @@ import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureToggle } from "@/shared/components/disclosure-icon";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Check, ChevronsDownUp, ChevronsUpDown } from "@/shared/ui/icons";
+import { Check } from "@/shared/ui/icons";
 import { Divider, GroupLabel } from "./routine-trigger-picker";
 
 export interface RoutineResultChoice {
@@ -106,7 +108,6 @@ export function RoutineResultDestinationSection({
   if (!groups.some((group) => group.places.length) && !saved) return null;
   const failed = options.data.filter((connection) => connection.placesFailed);
   const shown = open && !disabled && !pending;
-  const Toggle = shown ? ChevronsDownUp : ChevronsUpDown;
 
   function choose(choice: RoutineResultChoice | null) {
     setOpen(false);
@@ -165,32 +166,30 @@ export function RoutineResultDestinationSection({
             disabled={disabled || pending}
             expanded={shown}
             supportingText={saved ? savedConnection?.connectionName : undefined}
-            trailing={<Toggle size={18} color={muted} />}
+            trailing={<DisclosureToggle open={shown} size={18} color={muted} />}
             onPress={() => setOpen((current) => !current)}
           >
             <Typography.Paragraph numberOfLines={1}>{savedTitle}</Typography.Paragraph>
           </SettingsRow>
-          {shown ? (
-            <>
-              {option(null, t("mobile.agent.record.resultDestination.none"))}
-              {groups.map((group) =>
-                group.places.length ? (
-                  <View key={`${group.connectionId}:${group.available}`}>
-                    <Divider />
-                    <GroupLabel>{group.connectionName}</GroupLabel>
-                    {group.places.map((place) =>
-                      option(
-                        place,
-                        group.available
-                          ? place.placeName
-                          : t("mobile.agent.record.resultDestination.unavailable", { place: place.placeName }),
-                      ),
-                    )}
-                  </View>
-                ) : null,
-              )}
-            </>
-          ) : null}
+          <Disclosure open={shown}>
+            {option(null, t("mobile.agent.record.resultDestination.none"))}
+            {groups.map((group) =>
+              group.places.length ? (
+                <View key={`${group.connectionId}:${group.available}`}>
+                  <Divider />
+                  <GroupLabel>{group.connectionName}</GroupLabel>
+                  {group.places.map((place) =>
+                    option(
+                      place,
+                      group.available
+                        ? place.placeName
+                        : t("mobile.agent.record.resultDestination.unavailable", { place: place.placeName }),
+                    ),
+                  )}
+                </View>
+              ) : null,
+            )}
+          </Disclosure>
         </View>
       </SettingsSection>
       {failed.map((connection) => (

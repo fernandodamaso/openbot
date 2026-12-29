@@ -1,5 +1,6 @@
-import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import { attachmentMimeTypeForName, shownMediaType } from "@openbot/contracts/attachment-files";
 import { type AttachmentSummary, type FilePreview, filePreviewKindForFile } from "@openbot/contracts/ipc";
+import { canPreviewCopyAttachment } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { currentText } from "@openbot/ui/text";
 
@@ -10,6 +11,10 @@ const attachmentUnavailable = () => sourceText("error.attachment.unavailable");
 const LOCAL_ATTACHMENT_URL = /^openbot-attachment:/u;
 
 const REMOTE_ATTACHMENT_PROTOCOL = "openbot-remote-attachment:";
+
+export function canPreviewCopyImage(image: AttachmentSummary): boolean {
+  return canPreviewCopyAttachment(image, shownMediaType(image));
+}
 
 export function remoteAttachmentUrlWith(url: string, flag: "preview" | "open"): string {
   try {

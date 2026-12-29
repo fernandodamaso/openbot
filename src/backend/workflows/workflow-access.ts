@@ -5,6 +5,7 @@ import {
   WORKFLOW_GROUP_FIELDS,
   WORKFLOW_STEP_NAME_FIELD,
   type WorkflowGraph,
+  type WorkflowNode,
   workflowNeedsAdmin,
 } from "@openbot/contracts/ipc";
 
@@ -27,15 +28,19 @@ const DISPLAY_FIELD_KEYS: ReadonlySet<string> = new Set([
   WORKFLOW_STEP_NAME_FIELD,
 ]);
 
+export function workflowFieldsKey(node: WorkflowNode): string {
+  const fields = Object.keys(node.fields)
+    .filter((key) => !DISPLAY_FIELD_KEYS.has(key))
+    .sort()
+    .map((key) => [key, node.fields[key] ?? null]);
+  return JSON.stringify([node.kind, fields]);
+}
+
 function adminNodes(graph: WorkflowGraph): Map<string, string> {
   const nodes = new Map<string, string>();
   for (const node of graph.nodes) {
     if (!workflowNeedsAdmin(node)) continue;
-    const fields = Object.keys(node.fields)
-      .filter((key) => !DISPLAY_FIELD_KEYS.has(key))
-      .sort()
-      .map((key) => [key, node.fields[key] ?? null]);
-    nodes.set(node.id, JSON.stringify([node.kind, fields]));
+    nodes.set(node.id, workflowFieldsKey(node));
   }
   return nodes;
 }

@@ -25,7 +25,8 @@ interface GitHubRelayAccount {
 export interface GitHubRelayOptions {
   account: GitHubRelayAccount;
   githubTokens(): Effect.Effect<readonly string[], unknown>;
-  ingress(): Pick<SignalIngress, "acquireGitHub" | "reconnect" | "githubReady" | "handleGitHub">;
+  ingress(): Pick<SignalIngress, "acquireGitHub" | "reconnect" | "githubReady" | "handleGitHub" | "state">;
+  host: { removed(): boolean; refused(): boolean; hostConnected(): void };
   held: GitHubRouteHeldFile;
   now?: () => number;
 }
@@ -91,14 +92,20 @@ export class GitHubRelay {
     if (this.#now() - this.#watchedSince < RECEIVING_GRACE_MS) return catalog;
     const watched = new Set(this.#repositories);
     const connected = this.connected();
-    return {
-      ...catalog,
-      repositories: catalog.repositories.map((repository) =>
-        watched.has(repository.fullName.toLowerCase())
-          ? { ...repository, receiving: connected && this.routed(repository.fullName) !== null }
-          : repository,
-      ),
-    };
+    const repositories = catalog.repositories.map((repository) =>
+      watched.has(repository.fullName.toLowerCase())
+        ? { ...repository, receiving: connected && this.routed(repository.fullName) !== null }
+        : repository,
+    );
+    if (!repositories.some((repository) => repository.receiving === false)) return { ...catalog, repositories };
+    if (this.#options.host.removed()) return { ...catalog, repositories, hostRemoved: true };
+    if (this.#options.host.refused()) return { ...catalog, repositories, hostRefused: true };
+    if (this.#options.ingress().state() === "signed_out") return { ...catalog, repositories };
+    return { ...catalog, repositories, reconnecting: true };
+  }
+
+  restartGrace(): void {
+    this.#watchedSince = this.#now();
   }
 
   handle(handler: GitHubRelayHandler | null): void {
@@ -142,6 +149,7 @@ export class GitHubRelay {
     handler: GitHubRelayHandler,
     lostAt: number | null,
   ) {
+    this.#options.host.hostConnected();
     if (!this.#heldRead) {
       const saved = yield* this.#options.held.read;
       this.#heldRead = true;

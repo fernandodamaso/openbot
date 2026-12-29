@@ -18,7 +18,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import Animated, { type CSSTransitionProperties, cubicBezier, FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, { type CSSTransitionProperties, FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
@@ -27,6 +27,7 @@ import { ChatGlassButton, ChatGlassIconButton } from "@/features/chat/components
 import {
   useAgentBrowserTab,
   useAgentBrowserTabs,
+  useBrowserAppLinkId,
   useBrowserHttpSignIn,
   useBrowserRequests,
   useBrowserTabsLoaded,
@@ -40,6 +41,7 @@ import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/compo
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { NATIVE_BAR_HEIGHT } from "@/shared/lib/native-bar";
 import { isIOS } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
@@ -64,6 +66,7 @@ import {
 import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
 import { BrowserKeyTarget, type BrowserKeyTargetHandle } from "../components/browser-key-target";
 import { BrowserLiveStage, type BrowserLiveStageHandle } from "../components/browser-live-stage";
+import { useBrowserAppLink } from "../components/use-browser-app-link";
 import { useBrowserFeature } from "../components/use-browser-feature";
 import { useBrowserFileChooser } from "../components/use-browser-file-chooser";
 import { useBrowserLandscape } from "../components/use-browser-landscape";
@@ -96,7 +99,7 @@ const NEW_TAB_URL = "https://www.google.com";
 const FADE: CSSTransitionProperties = {
   transitionProperty: "opacity",
   transitionDuration: 200,
-  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+  transitionTimingFunction: EASE_OUT_CSS,
 };
 
 const BROWSER_SUPPORT_FIELDS: { [Field in keyof MobileBrowserViewSupport]: Field } = {
@@ -199,6 +202,7 @@ function BrowserView({
   const tabs = useAgentBrowserTabs(agent.serverId, agent.id, threadId);
   const tab = useAgentBrowserTab(agent.serverId, agent.id, preferredTabId, threadId);
   const livePrompt = useBrowserHttpSignIn(agent.serverId, tab?.id ?? null);
+  const appLinkId = useBrowserAppLinkId(agent.serverId, tab?.id ?? null);
   const [answering, setAnswering] = useState<{ tabId: string; origin: string } | null>(null);
   const [signInUsername, setSignInUsername] = useState({ key: "", value: "" });
   const httpSignIn =
@@ -306,6 +310,7 @@ function BrowserView({
     setNotice(text);
   };
   useBrowserPopupFailure(tab, fail);
+  useBrowserAppLink(appLinkId);
 
   const copyText = async (text: string) => {
     try {
@@ -833,6 +838,7 @@ function BrowserView({
               <BrowserHttpSignInCard
                 key={`${tab.id}\n${httpSignIn.origin}`}
                 site={urlHost(httpSignIn.origin) || httpSignIn.origin}
+                insecure={httpSignIn.origin.startsWith("http:")}
                 refused={httpSignIn.refused}
                 initialUsername={signInUsername.key === `${tab.id}\n${httpSignIn.origin}` ? signInUsername.value : ""}
                 onUsernameChange={(value) => setSignInUsername({ key: `${tab.id}\n${httpSignIn.origin}`, value })}
@@ -842,7 +848,7 @@ function BrowserView({
                   try {
                     await answerBrowserHttpSignIn(
                       agent.serverId,
-                      value ? { tabId: tab.id, ...value } : { tabId: tab.id, cancel: true },
+                      value ? { tabId: tab.id, ...value, origin: httpSignIn.origin } : { tabId: tab.id, cancel: true },
                     );
                   } finally {
                     if (value) setAnswering((current) => (current === prompt ? null : current));

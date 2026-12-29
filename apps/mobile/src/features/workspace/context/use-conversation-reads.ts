@@ -65,6 +65,14 @@ export function useConversationReads({
               ...Object.fromEntries(Object.entries(reads).map(([agentId, read]) => [agentId, read.unreadCount])),
             },
       );
+      liveState.update("lastReadMessageIds", (current) =>
+        Object.entries(reads).every(([agentId, read]) => current[agentId] === read.throughMessageId)
+          ? current
+          : {
+              ...current,
+              ...Object.fromEntries(Object.entries(reads).map(([agentId, read]) => [agentId, read.throughMessageId])),
+            },
+      );
       liveState.update("firstUnreadMessageIds", (current) =>
         Object.entries(reads).every(([agentId, read]) => current[agentId] === read.firstUnreadMessageId)
           ? current

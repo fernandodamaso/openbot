@@ -11,6 +11,8 @@ export const messages = {
   "common.statusMessages.failed": "فشل",
   "common.statusMessages.noAnswer": "لا يوجد رد مكتوب",
   "common.statusMessages.hint": "اترك الحقل فارغًا لاستخدام الرسالة الافتراضية.",
+  "common.statusMessages.languageHint":
+    "يستخدم OpenBot هذه اللغة لرسائله التلقائية من هذا الرقم، مثل الرمز المخصص لشخص جديد.",
   "common.cancel": "إلغاء",
   "common.save": "حفظ",
   "common.close": "إغلاق",

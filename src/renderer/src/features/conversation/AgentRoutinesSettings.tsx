@@ -80,6 +80,7 @@ import {
   routineScheduleToDraft,
 } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -93,6 +94,7 @@ import {
   routineActiveSaveInput,
   routineEndLabel,
   routineEndTimePassed,
+  routineFailureHoldLabel,
   routineListSummary,
   routineListTimeZone,
   routinePausedByRunLabel,
@@ -143,6 +145,7 @@ const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTIN
 
 interface AgentRoutinesSettingsProps {
   port: RoutinesPort;
+  webhooksHidden?: boolean | undefined;
   modelPicker?: RoutineModelPicker | undefined;
   onCountChange: (count: number) => void;
   onBack?: (() => void) | undefined;
@@ -152,6 +155,7 @@ interface AgentRoutinesSettingsProps {
   onSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRun?: ((messageId: string, routineId?: string) => void) | undefined;
   onOpenThread?: ((routineId: string) => Promise<boolean>) | undefined;
+  queuedRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   agentName?: string | undefined;
 }
 
@@ -232,6 +236,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [dirty, setDirty] = createSignal(false);
+  useUnsavedEdits(dirty);
   const [testing, setTesting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [showErrors, setShowErrors] = createSignal(false);
@@ -402,12 +407,22 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   );
 
   const ownerId = createMemo(() => props.port.ownerId);
-  createEffect(ownerId, () => {
-    closeEditor();
-    setLoading(true);
-    setRoutinesLoaded(false);
-    void untrack(loadRoutines);
-  });
+  const listsWebhooks = createMemo(() => props.port.events !== undefined);
+  createEffect(
+    () => ({ ownerId: ownerId(), listsWebhooks: listsWebhooks() }),
+    (source, previous) => {
+      if (previous?.ownerId === source.ownerId) {
+        if (!source.listsWebhooks) return;
+        if (!untrack(routinesLoaded)) setError(null);
+        void untrack(loadRoutines);
+        return;
+      }
+      closeEditor();
+      setLoading(true);
+      setRoutinesLoaded(false);
+      void untrack(loadRoutines);
+    },
+  );
 
   createEffect(
     () => (draft()?.triggerKind === "webhook" ? props.port.events?.api : undefined),
@@ -1128,6 +1143,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         current.scheduleDraft.kind !== "once",
     );
   };
+  const editedHoldLabel = () => {
+    const routine = savedRoutine();
+    return routine && routineFailureHoldLabel(routine, text);
+  };
   const endedRoutine = () => {
     const routine = savedRoutine();
     if (!routine || draft()?.active) return undefined;
@@ -1170,7 +1189,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   return (
-    <div class="agent-routines-settings">
+    <div class="agent-routines-settings" data-own-save={dirty() ? "pending" : "done"}>
       <header class="settings-panel-header agent-routines-header">
         <Button
           variant="ghost"
@@ -1260,6 +1279,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small class="agent-routine-wrapped-line">{reason()}</small>}
                                 </Show>
+                                <Show when={routineFailureHoldLabel(routine(), text)}>
+                                  {(hold) => <small class="agent-routine-wrapped-line">{hold()}</small>}
+                                </Show>
                                 <Show when={routineEndLabel(routine(), text)}>
                                   {(ending) => <small>{ending()}</small>}
                                 </Show>
@@ -1280,6 +1302,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                     </For>
                   </div>
                 </Show>
+              </Show>
+              <Show when={props.webhooksHidden && !loading()}>
+                <p class="agent-routines-empty">{t("routine.settings.webhooksForAdmins")}</p>
               </Show>
             </div>
           }
@@ -1375,6 +1400,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   </Show>
                 </div>
               </div>
+              <Show when={editedHoldLabel()}>
+                {(hold) => (
+                  <Text as="p" variant="caption" tone="muted">
+                    {hold()}
+                  </Text>
+                )}
+              </Show>
 
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>
@@ -1450,6 +1482,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
                       agentSecret={agentSecret()}
+                      secretUnreadable={savedWebhook()?.secretUnreadable === true}
                       domain={webhookDomain()}
                       onSave={() => void saveDraft()}
                       saving={saving()}
@@ -1494,6 +1527,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               </Show>
               <Show when={props.port.missedPolicy && current().triggerKind === "schedule"}>
                 <RoutineMissedPolicyField
+                  skipsLateRuns={props.port.ownerNoun === "agent" && current().scheduleDraft.kind !== "once"}
                   value={current().missedPolicy}
                   onChange={(missedPolicy) => changeDraft((value) => ({ ...value, missedPolicy }))}
                 />
@@ -1602,6 +1636,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               <RoutineRunHistory
                 runs={runs()}
                 onOpenRun={props.onOpenRun ? requestOpenRun : undefined}
+                queuedRunNote={props.queuedRunNote}
                 activity={webhookActivity()}
                 deliveries={deliveryHistory()}
               />

@@ -18,8 +18,11 @@ import { LEFT_PANEL_COLLAPSED_STORAGE_KEY } from "../src/layout-constants";
 import {
   MOCK_DASHBOARD,
   MOCK_DASHBOARD_ALL_CHARTS,
+  MOCK_DASHBOARD_BUTTONS,
+  MOCK_DASHBOARD_MANY_TABS,
   MOCK_DASHBOARD_NUMBER_FORMS,
   MOCK_DASHBOARD_SPARKLINES,
+  MOCK_DASHBOARD_TABS,
   MOCK_DASHBOARD_USAGE,
   MOCK_REVENUE_UPDATE,
   MOCK_WEEKEND_UPDATE,
@@ -32,6 +35,7 @@ import {
 } from "../src/preview/mock-dashboard-pages";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { STORY_AGENTS } from "./fixtures";
+import { MANY_AGENTS } from "./marketplace-story-support";
 import { useStoredLayoutValue } from "./stored-layout-value";
 
 const EMPTY: DashboardSnapshot = { revision: 0, cards: [] };
@@ -124,6 +128,8 @@ function DashboardStory(props: { seed: DashboardSnapshot; pages?: DashboardPageV
             if (card.id === MOCK_WEEKEND_UPDATE.cardId) change(MOCK_WEEKEND_UPDATE);
             if (card.id === MOCK_REVENUE_UPDATE.cardId) change(MOCK_REVENUE_UPDATE);
           }}
+          agents={STORY_AGENTS}
+          onSendCardMessage={() => Promise.resolve(true)}
           onOpenLink={() => undefined}
           chatLinkAgent={(link) => STORY_AGENTS.find((agent) => agent.id === link.agentId)}
           onOpenWindow={() => undefined}
@@ -190,6 +196,12 @@ export const AllCharts: Story = {
   name: "All charts",
   render: () => <DashboardStory seed={MOCK_DASHBOARD_ALL_CHARTS} />,
 };
+export const CardButtons: Story = {
+  name: "Card buttons",
+  render: () => (
+    <DashboardInApp options={{ agents: [...MANY_AGENTS], dashboard: MOCK_DASHBOARD_BUTTONS, dashboardPages: [] }} />
+  ),
+};
 export const NumberForms: Story = {
   name: "Number forms",
   render: () => <DashboardStory seed={MOCK_DASHBOARD_NUMBER_FORMS} />,
@@ -227,6 +239,14 @@ export const Empty: Story = { render: () => <DashboardStory seed={EMPTY} /> };
 export const InTheApp: Story = {
   name: "In the app",
   render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD }} />,
+};
+export const CardTabs: Story = {
+  name: "Card tabs",
+  render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD_TABS }} />,
+};
+export const ManyCardTabs: Story = {
+  name: "Many card tabs",
+  render: () => <DashboardInApp options={{ dashboard: MOCK_DASHBOARD_MANY_TABS }} />,
 };
 export const ChatLinksInTheApp: Story = {
   name: "Chat links in the app",

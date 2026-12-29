@@ -16,6 +16,7 @@ import { type AgentThreadReadsEvent, agentThreadReadsEvent } from "./agent-threa
 import { type AgentThreadRequestsEvent, agentThreadRequestsEvent } from "./agent-thread-requests-events-v1";
 import { type AgentVoicesEvent, agentVoicesEvent } from "./agent-voices-v1";
 import { type AgentWaitsInvalidatedEvent, agentWaitsInvalidatedEvent } from "./agent-waits-events-v1";
+import { type BrowserAppLinksEvent, browserAppLinksEvent } from "./browser-app-links-v1";
 import { type BrowserElementNotesEvent, browserElementNotesEvent } from "./browser-element-notes-v1";
 import { type BrowserHttpSignInEvent, browserHttpSignInEvent } from "./browser-http-sign-in-v1";
 import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-page-state-v1";
@@ -60,6 +61,7 @@ import { type QuietTurnCompletedEvent, quietTurnEvent } from "./quiet-turn-v1";
 import { type RemoteChatContentEvent, remoteChatContentEvent } from "./remote-chat-content-v1";
 import { routineCardTaskEvent, withRoutineCardThreadEvent } from "./routine-cards-v1";
 import { type RoutineFlowsEvent, routineFlowsEvent } from "./routine-flows-v1";
+import { type RoutinePausedEvent, routinePausedEvent } from "./routine-paused-event-v1";
 import {
   type RoutineThreadTurnCompletedEvent,
   routineThreadTurnEvent,
@@ -69,6 +71,7 @@ import { type RunningTurnStepsEvent, runningTurnStepsEvent } from "./running-tur
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
+import { type SpokenReplyEvent, spokenReplyEvent } from "./spoken-reply-v1";
 import { type UsageCreditsEvent, usageCreditsEvent } from "./usage-credits-v1";
 import { type UsageLimitReachedEvent, usageLimitReachedEvent } from "./usage-limit-event-v1";
 import { type UserAnswerTurnCompletedEvent, userAnswerTurnEvent, userAnswerTurnToCurrent } from "./user-answer-turn-v1";
@@ -91,6 +94,7 @@ export type OptionalTeamEvent =
   | ChatColorsEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent
+  | BrowserAppLinksEvent
   | BrowserElementNotesEvent
   | BrowserHttpSignInEvent
   | BrowserPageStateEvent
@@ -113,11 +117,13 @@ export type OptionalTeamEvent =
   | LibraryFoldersEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | McpServersEvent
   | MessagePinsEvent
   | ModelSwitchErrorEvent
   | UsageLimitReachedEvent
+  | RoutinePausedEvent
   | PromptSuggestionEvent
   | OpenBotCreditsEvent
   | ProviderAccountsEvent
@@ -165,6 +171,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     chatColorsEvent(value) ??
     clientBrowserCommandEvent(value) ??
     clientComputerEvent(value) ??
+    browserAppLinksEvent(value) ??
     browserElementNotesEvent(value) ??
     browserHttpSignInEvent(value) ??
     browserPageStateEvent(value) ??
@@ -186,11 +193,13 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     libraryFoldersEvent(value) ??
     liveVoiceEvent(value) ??
     geminiLiveVoiceEvent(value) ??
+    spokenReplyEvent(value) ??
     machineAlertEvent(value) ??
     mcpServersEvent(value) ??
     messagePinsEvent(value) ??
     modelSwitchErrorEvent(value) ??
     usageLimitReachedEvent(value) ??
+    routinePausedEvent(value) ??
     promptSuggestionEvent(value) ??
     openBotCreditsEvent(value) ??
     providerAccountsEvent(value) ??
@@ -256,6 +265,7 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "usage-changed",
   "agent-input-resolved",
   "browser-takeover-resolved",
+  "spoken-reply",
   "prompt-suggestion",
   "conversation-invalidated",
   "queue-invalidated",

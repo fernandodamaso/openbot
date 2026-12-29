@@ -22,6 +22,10 @@ of something remote — which is what makes the first section below non-negotiab
   stable database boundary.
 - No automatic full-database backups: conversation history lives in SQLite, so their time and disk
   cost is unbounded. Make the migration itself safe instead.
+- `kept-data.ts` is not a backup. It holds hard links to `openbot.db`, its WAL and the small workspace
+  files, so they use no more disk space. A start restores a file whose name is gone. A bad migration
+  or a damaged page changes both names. Never open a database through its name in `kept-data`: SQLite
+  would not find the WAL of the other name.
 
 ### Frozen migrations
 
@@ -132,6 +136,9 @@ directory touches `apps/auth-api/migrations/`.
   rejects hand-written `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT` and `RELEASE`.
 - A nested `withTransaction` runs in a savepoint. Its error rolls back only its level and is thrown
   again. To keep the caller's writes, catch the error outside the nested call (see `CrmStore.#decide`).
+- `withTransaction` nests only inside a transaction that one of these two helpers opened. When the
+  rollback of the outermost level fails, the next `DatabaseCore.connection` read or `withTransaction`
+  call rolls it back, so later writes still commit.
 - `withTransactionAsync` never nests. Use it only on a connection with one user at a time, such as the
   Claude history index.
 - A migration has no backup. Keep a schema change and its `schema_migrations` marker in one call.

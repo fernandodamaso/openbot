@@ -25,7 +25,6 @@ interface PiSettings {
 interface BridgeChange {
   exposure?: "direct" | "deferred";
   description?: string;
-  toolExposure?: Record<string, "deferred" | "hidden"> | null;
 }
 
 interface Variant {
@@ -54,24 +53,15 @@ const DOCS_EXTENSION = String.raw`export default function (pi) {
 }
 `;
 
-const DEFERRED = (...tools: string[]): BridgeChange => ({
-  toolExposure: Object.fromEntries(tools.map((tool) => [tool, "deferred" as const])),
-  description: "OpenBot",
-});
-
 const VARIANTS: Variant[] = [
   { name: "current" },
   { name: "with-pi-docs-section", extension: DOCS_EXTENSION },
-  { name: "with-all-openbot-tools", bridge: { toolExposure: null } },
-  { name: "before", extension: DOCS_EXTENSION, bridge: { toolExposure: null } },
   { name: "no-llama-cpp", settings: { extensions: ["-builtin:llama.cpp"] } },
   { name: "no-codemode", settings: { extensions: ["-builtin:codemode"] } },
   { name: "no-tool-search", settings: { extensions: ["-builtin:tool-search"] } },
   { name: "no-prompt-templates", flags: ["--no-prompt-templates"] },
   { name: "no-skills", flags: ["--no-skills"] },
-  { name: "two-openbot-tools-deferred", bridge: DEFERRED("request_api_key", "suggest_marketplace_app") },
-  { name: "ask-ui-deferred-too", bridge: DEFERRED("ask_ui", "request_api_key", "suggest_marketplace_app") },
-  { name: "all-openbot-tools-deferred", bridge: { exposure: "deferred", toolExposure: null, description: "OpenBot" } },
+  { name: "all-openbot-tools-deferred", bridge: { exposure: "deferred", description: "OpenBot" } },
 ];
 
 const MEASURE_EXTENSION = `import { appendFileSync } from "node:fs";

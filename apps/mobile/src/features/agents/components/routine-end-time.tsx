@@ -1,6 +1,9 @@
-import type { RoutineEnded } from "@openbot/contracts/ipc";
+import type { RoutineEnded, RoutineFailureHold } from "@openbot/contracts/ipc";
+import { routineHoldText } from "@openbot/team-client/routine-failure-text";
 import { Typography } from "heroui-native";
-import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { View } from "react-native";
+import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { Disclosure } from "@/shared/components/disclosure";
 import { localDay } from "@/shared/lib/local-day";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { DateRow } from "./date-row";
@@ -28,6 +31,16 @@ export function routineEndText(routine: RoutineEndState, { t, format }: Pick<Mob
     });
   if (routine.active && routine.endsAt) return t("mobile.agent.record.endsAt", { time: time(routine.endsAt) });
   return null;
+}
+
+export function routineFailureHoldText(
+  routine: { failureHold?: RoutineFailureHold },
+  { t, format }: Pick<MobileText, "t" | "format">,
+): string | null {
+  if (!routine.failureHold) return null;
+  return routineHoldText(t, routine.failureHold, (at) =>
+    Date.parse(at) > Date.now() ? format.date(Date.parse(at), END_TIME_FORMAT) : undefined,
+  );
 }
 
 function routineEndedState(routine: RoutineEndState): RoutineEnded | undefined {
@@ -97,30 +110,38 @@ export function RoutineEndTimeSection({
           <Typography.Paragraph className="text-grouped-secondary">{status}</Typography.Paragraph>
         </SettingsRow>
       ) : null}
-      {shown && editable ? (
-        <>
-          <DateRow
-            label={t("mobile.agent.record.date")}
-            date={day}
-            disabled={disabled}
-            onChange={(nextDay) => onChange(endTimeAt(nextDay, clock))}
-          />
-          <RoutineTimePicker
-            time={clock}
-            disabled={disabled}
-            onChange={(nextClock) => onChange(endTimeAt(day, nextClock))}
-          />
-          <SettingsRow disclosure={false} disabled={disabled} onPress={() => onChange(null)}>
-            <Typography.Paragraph className="text-danger-text">
-              {t("mobile.agent.record.endTime.remove")}
-            </Typography.Paragraph>
-          </SettingsRow>
-        </>
-      ) : null}
-      {!shown && editable ? (
-        <SettingsRow disclosure={false} disabled={disabled} onPress={() => onChange(nextDayEndTime())}>
-          <Typography.Paragraph className="text-accent">{t("mobile.agent.record.endTime.set")}</Typography.Paragraph>
-        </SettingsRow>
+      {editable ? (
+        <View>
+          <Disclosure open={shown !== null}>
+            <DateRow
+              label={t("mobile.agent.record.date")}
+              date={day}
+              disabled={disabled}
+              onChange={(nextDay) => onChange(endTimeAt(nextDay, clock))}
+            />
+            <SettingsGroupRow>
+              <RoutineTimePicker
+                time={clock}
+                disabled={disabled}
+                onChange={(nextClock) => onChange(endTimeAt(day, nextClock))}
+              />
+            </SettingsGroupRow>
+            <SettingsGroupRow>
+              <SettingsRow disclosure={false} disabled={disabled} onPress={() => onChange(null)}>
+                <Typography.Paragraph className="text-danger-text">
+                  {t("mobile.agent.record.endTime.remove")}
+                </Typography.Paragraph>
+              </SettingsRow>
+            </SettingsGroupRow>
+          </Disclosure>
+          <Disclosure open={shown === null}>
+            <SettingsRow disclosure={false} disabled={disabled} onPress={() => onChange(nextDayEndTime())}>
+              <Typography.Paragraph className="text-accent">
+                {t("mobile.agent.record.endTime.set")}
+              </Typography.Paragraph>
+            </SettingsRow>
+          </Disclosure>
+        </View>
       ) : null}
     </SettingsSection>
   );

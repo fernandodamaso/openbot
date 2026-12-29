@@ -77,6 +77,7 @@ function waitingTurn(agentId: string, text: string, id: string) {
   return { read, attention: scenario === "blocked" || scenario === "question" ? agentId : null };
 }
 
+let adaAvatarHue: 0 | 30 | null = 30;
 const agents = [
   {
     id: "agent-ada",
@@ -85,6 +86,11 @@ const agents = [
     provider: "claude",
     model: "claude-sonnet-5-5",
     reasoningEffort: "high",
+    avatarSeed: "agent-ada",
+    get avatarHue() {
+      return adaAvatarHue;
+    },
+    avatarUrl: null,
   },
   {
     id: "agent-bo",
@@ -93,6 +99,9 @@ const agents = [
     provider: "claude",
     model: "claude-sonnet-5-5",
     reasoningEffort: "high",
+    avatarSeed: "agent-bo",
+    avatarHue: null,
+    avatarUrl: null,
   },
   {
     id: "agent-cy",
@@ -102,8 +111,17 @@ const agents = [
     model: "gpt-6.2-astra",
     reasoningEffort: "high",
     providerAccountId: "a1111111111111111",
+    avatarSeed: "agent-cy:flat:0",
+    avatarHue: 215,
+    avatarUrl: null,
   },
 ] as const;
+const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const avatarRenders: { agentId: string; size: number; state: string; frames: number }[] = [];
+let avatarFallback = false;
+function fakeAvatarPng(agentId: string, size: number, state = "idle", frames = 1): Buffer {
+  return Buffer.concat([PNG_HEADER, Buffer.from(`${agentId}:${size}:${state}:${frames}`, "utf8")]);
+}
 function model(
   provider: AgentModelOption["provider"],
   id: string,
@@ -136,6 +154,10 @@ let atLimit = false;
 const options: AutomationServerOptions = {
   root,
   listAgents: () => agents,
+  renderAvatar: async (agent, { size, state, frames }) => {
+    avatarRenders.push({ agentId: agent.id, size, state, frames });
+    return { bytes: fakeAvatarPng(agent.id, size, state, frames), fallback: avatarFallback };
+  },
   agentDefaults: () => ({ ...DEFAULT_AGENT_DEFAULTS, automationRunsPerHour }),
   agentModels: (choice) =>
     choice.provider === "codex" && choice.providerAccountId === "a1111111111111111"
@@ -309,6 +331,29 @@ function restart(): Promise<void> {
 const checks: { name: string; passed: boolean; detail: object | null }[] = [];
 const outputs: string[] = [];
 const parsed = (result: Execution) => JSON.parse(result.stdout);
+
+function cliBinary(args: string[], directory = root): Promise<{ code: number; stdout: Buffer; stderr: string }> {
+  const env = { ...process.env, OPENBOT_AUTOMATION_DIR: directory };
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      "node",
+      [executable, ...args],
+      { encoding: "buffer", timeout: 30000, env },
+      (cause, stdout, stderr) => {
+        if (cause && typeof cause.code !== "number") {
+          reject(cause);
+          return;
+        }
+        resolve({
+          code: typeof cause?.code === "number" ? cause.code : 0,
+          stdout,
+          stderr: stderr.toString("utf8"),
+        });
+      },
+    );
+    child.stdin?.end();
+  });
+}
 
 function cli(args: string[], input = "", directory = root): Promise<Execution> {
   const env = { ...process.env, OPENBOT_AUTOMATION_DIR: directory };
@@ -496,9 +541,209 @@ try {
     0,
     (run) => {
       const { agent, status } = parsed(run);
-      return agent.id === "agent-ada" && !("status" in agent) && !("turnStartedAt" in agent) && status === "queued";
+      return (
+        agent.id === "agent-ada" &&
+        !("status" in agent) &&
+        !("turnStartedAt" in agent) &&
+        !("avatarVersion" in agent) &&
+        status === "queued"
+      );
     },
   );
+  {
+    const listBefore = parsed(await cli(["list", "--json"]));
+    const adaVersionBefore: string = listBefore.agents[0].avatarVersion;
+    const baseUrl = connectionValue("url");
+    const bearer = connectionValue("token");
+    const authHeaders = { authorization: `Bearer ${bearer}` };
+    const defaultReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar`, { headers: authHeaders });
+    const defaultBytes = Buffer.from(await defaultReply.arrayBuffer());
+    const defaultEtag = defaultReply.headers.get("etag");
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar returns a PNG with ETag and default size 256",
+      passed:
+        defaultReply.status === 200 &&
+        defaultReply.headers.get("content-type") === "image/png" &&
+        defaultReply.headers.get("x-content-type-options") === "nosniff" &&
+        defaultEtag === `"${adaVersionBefore}-256"` &&
+        defaultBytes.equals(fakeAvatarPng("agent-ada", 256)),
+      detail: {
+        status: defaultReply.status,
+        contentType: defaultReply.headers.get("content-type"),
+        etag: defaultEtag,
+        bytes: defaultBytes.length,
+      },
+    });
+    const rendersBefore304 = avatarRenders.length;
+    const notModified = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar`, {
+      headers: { ...authHeaders, "if-none-match": defaultEtag ?? "" },
+    });
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar honors If-None-Match without re-rendering",
+      passed: notModified.status === 304 && avatarRenders.length === rendersBefore304,
+      detail: { status: notModified.status, rendersBefore304, rendersAfter: avatarRenders.length },
+    });
+    avatarFallback = true;
+    const fallbackReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=64`, { headers: authHeaders });
+    avatarFallback = false;
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar omits ETag and sets no-store on fallback render",
+      passed:
+        fallbackReply.status === 200 &&
+        fallbackReply.headers.get("etag") === null &&
+        fallbackReply.headers.get("cache-control") === "no-store",
+      detail: {
+        status: fallbackReply.status,
+        etag: fallbackReply.headers.get("etag"),
+        cacheControl: fallbackReply.headers.get("cache-control"),
+      },
+    });
+    const sizedReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144`, { headers: authHeaders });
+    const sizedBytes = Buffer.from(await sizedReply.arrayBuffer());
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar supports ?size=144",
+      passed:
+        sizedReply.status === 200 &&
+        sizedReply.headers.get("etag") === `"${adaVersionBefore}-144"` &&
+        sizedReply.headers.get("x-avatar-frames") === "1" &&
+        sizedReply.headers.get("x-avatar-fps") === "0" &&
+        sizedBytes.equals(fakeAvatarPng("agent-ada", 144)),
+      detail: { status: sizedReply.status, etag: sizedReply.headers.get("etag") },
+    });
+    const spriteReply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144&state=working&frames=12`, {
+      headers: authHeaders,
+    });
+    const spriteBytes = Buffer.from(await spriteReply.arrayBuffer());
+    const readyAlias = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?size=144&state=ready`, {
+      headers: authHeaders,
+    });
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar supports state and multi-frame sprite sheets",
+      passed:
+        spriteReply.status === 200 &&
+        spriteReply.headers.get("etag") === `"${adaVersionBefore}-144-working-12"` &&
+        spriteReply.headers.get("x-avatar-frames") === "12" &&
+        spriteReply.headers.get("x-avatar-fps") === "8" &&
+        spriteBytes.equals(fakeAvatarPng("agent-ada", 144, "working", 12)) &&
+        readyAlias.status === 200 &&
+        readyAlias.headers.get("etag") === `"${adaVersionBefore}-144"`,
+      detail: {
+        spriteStatus: spriteReply.status,
+        spriteEtag: spriteReply.headers.get("etag"),
+        spriteFps: spriteReply.headers.get("x-avatar-fps"),
+        readyEtag: readyAlias.headers.get("etag"),
+      },
+    });
+    const badQueries = await Promise.all(
+      [
+        "size=10",
+        "size=513",
+        "size=abc",
+        "size=144.5",
+        "state=bogus",
+        "frames=0",
+        "frames=17",
+        "size=512&frames=9",
+      ].map(async (query) => {
+        const reply = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar?${query}`, { headers: authHeaders });
+        return reply.status;
+      }),
+    );
+    const wrongMethod = await fetch(`${baseUrl}/v1/agents/agent-ada/avatar`, {
+      method: "POST",
+      headers: authHeaders,
+    });
+    const disabledAgent = await fetch(`${baseUrl}/v1/agents/agent-bo/avatar`, { headers: authHeaders });
+    const missingAgent = await fetch(`${baseUrl}/v1/agents/agent-missing/avatar`, { headers: authHeaders });
+    checks.push({
+      name: "GET /v1/agents/:agentId/avatar rejects invalid queries, wrong methods and disallowed agents",
+      passed:
+        badQueries.every((status) => status === 400) &&
+        wrongMethod.status === 405 &&
+        disabledAgent.status === 403 &&
+        missingAgent.status === 404,
+      detail: {
+        badQueries,
+        wrongMethod: wrongMethod.status,
+        disabledAgent: disabledAgent.status,
+        missingAgent: missingAgent.status,
+      },
+    });
+    const savedAvatarPath = join(root, "ada-avatar.png");
+    await check(
+      "agent avatar saves a PNG sprite sheet with --out, --size, --state and --frames",
+      [
+        "agent",
+        "avatar",
+        "Ada",
+        "--out",
+        savedAvatarPath,
+        "--size",
+        "96",
+        "--state",
+        "working",
+        "--frames",
+        "6",
+        "--json",
+      ],
+      0,
+      (run) => {
+        const value = parsed(run);
+        const written = readFileSync(savedAvatarPath);
+        return (
+          value.ok === true &&
+          value.mimeType === "image/png" &&
+          value.size === 96 &&
+          value.state === "working" &&
+          value.frames === 6 &&
+          value.fps === 4 &&
+          value.avatarVersion === adaVersionBefore &&
+          written.equals(fakeAvatarPng("agent-ada", 96, "working", 6))
+        );
+      },
+    );
+    const rawStdout = await cliBinary(["agent", "avatar", "Ada", "--out", "-", "--size", "72"]);
+    checks.push({
+      name: "agent avatar writes raw PNG bytes to stdout with --out -",
+      passed: rawStdout.code === 0 && rawStdout.stdout.equals(fakeAvatarPng("agent-ada", 72)),
+      detail: { code: rawStdout.code, bytes: rawStdout.stdout.length },
+    });
+    await check(
+      "agent avatar returns pngBase64 with --json and no --out",
+      ["agent", "avatar", "Ada", "--size", "128", "--json"],
+      0,
+      (run) => {
+        const value = parsed(run);
+        return (
+          value.ok === true &&
+          value.size === 128 &&
+          value.avatarVersion === adaVersionBefore &&
+          Buffer.from(value.pngBase64, "base64").equals(fakeAvatarPng("agent-ada", 128))
+        );
+      },
+    );
+    await check(
+      "agent avatar refuses missing --out without --json and --out - with --json",
+      ["agent", "avatar", "Ada"],
+      2,
+      (run) => run.stderr.includes("--out"),
+    );
+    await check(
+      "agent avatar refuses --out - with --json",
+      ["agent", "avatar", "Ada", "--out", "-", "--json"],
+      2,
+      (run) => parsed(run).ok === false,
+    );
+    adaAvatarHue = 0;
+    const listAfter = parsed(await cli(["list", "--json"]));
+    adaAvatarHue = 30;
+    checks.push({
+      name: "avatarVersion changes when the agent avatar changes",
+      passed:
+        typeof listAfter.agents[0].avatarVersion === "string" && listAfter.agents[0].avatarVersion !== adaVersionBefore,
+      detail: { before: adaVersionBefore, after: listAfter.agents[0].avatarVersion },
+    });
+  }
   activity = new Map();
   deliveries.clear();
   const answer = (index: number) => `Answer of turn-delivery-${index}`;
@@ -1168,6 +1413,12 @@ try {
   await cliError("Report a stopped server", ["list"], 5, "OpenBot is not running");
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
+  );
+  await check(
+    "agent avatar validates options before connecting when the app is stopped",
+    ["agent", "avatar", "Ada", "--size", "10", "--json"],
+    2,
+    (run) => parsed(run).ok === false && parsed(run).error.includes("--size"),
   );
   const exposed = [token, newToken].some((credential) => outputs.some((line) => line.includes(credential)));
   checks.push({ name: "Keep both credentials out of all responses", detail: null, passed: !exposed });

@@ -134,6 +134,7 @@ export const messages = {
     "助手压缩上下文时连接中断，因此任务已停止。请检查网络连接，然后发送消息以继续。",
   "error.agent.compactionConnectionLostAddress":
     "助手压缩上下文时连接中断，因此任务已停止。请检查网络连接，并确认 {provider} 设置中“变量”下的 {variable} 是模型服务的 API 地址（通常以 /v1 结尾）。然后发送一条消息。",
+  "error.agent.offlineRunsAgain": "这台电脑没有网络连接，因此 {provider} 无法回复。连接恢复后，该消息会再次运行。",
   "error.agent.compactionLoopStopped":
     "{provider} 反复压缩上下文，但每次压缩后仍然太满，无法继续，因此 OpenBot 停止了这一轮。请选择上下文窗口更大的模型。如果你或智能体更改过 {provider} 的压缩时机，请撤销该更改。",
   "error.agent.compactionLoopFreshSession":
@@ -164,6 +165,8 @@ export const messages = {
     "另一个程序（例如助手启动的程序）仍在使用此助手的文件夹。请关闭该程序或重启运行此助手的电脑，然后再次删除此助手。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot 没有权限删除此助手文件夹中的部分文件。请让运行此助手的电脑的管理员删除这些文件，然后再次删除此助手。",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot 没有权限删除此助手文件夹中的部分文件。此助手未被删除，但它的部分文件可能已被删除。请让运行此助手的电脑的管理员删除其余文件，然后再次删除此助手。",
   "error.agent.deletedFolderHeld": "另一个程序仍在使用已删除助手的文件夹。请关闭该程序，OpenBot 会自动删除该文件夹。",
   "error.agent.deletedFolderRefused":
     "Windows 拒绝删除已删除助手的部分文件。请关闭该助手启动的程序，或重启运行过它的电脑，OpenBot 会自动删除这些文件。如果 OpenBot 的 Agents 文件夹中仍有文件，请让管理员删除它们。",
@@ -218,6 +221,8 @@ export const messages = {
   "error.agent.automationOff": "该智能体不允许本地脚本运行它的自动化任务。",
   "error.agent.automationPayloadTooLong": "载荷超过了 {limit} 个字符。",
   "error.agent.automationRateLimited": "过去一小时内，本地脚本已运行该助手的自动化任务 {limit} 次。请稍后再试。",
+  "error.agent.workspaceOnlyNeedsMac":
+    "使用此服务商时，“仅限工作区”只在 macOS 上可用。请在助手设置中选择“先询问”或“完全访问”。",
   "error.agent.workspaceOnlyMacOnly": "此服务商的“仅工作区”只在 macOS 上可用。请在助手设置中选择“完全访问”。",
   "error.agent.lowMemory": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。更大的套餐会给服务器更多内存。",
   "error.agent.lowMemoryServer": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。",
@@ -280,6 +285,12 @@ export const messages = {
   "error.agent.terminalNoAgent": "此助手的文件夹不在这台电脑上。",
   "error.agent.terminalFailed": "无法启动终端。",
   "error.agent.retryUnavailable": "现在无法重试此轮。",
+  "error.agent.retryAfterWork": "代理在此轮中已经完成了部分工作。请先停止，然后重新发送消息。",
+  "error.agent.retryWorksAgain": "代理已恢复工作。消息没有重新发送。",
   "error.agent.retryModelUnavailable": "此代理现在无法使用该模型。",
   "error.agent.memorySourceAccount": "请先为此助手登录记忆应用。",
+  "error.agent.subagentTimedOut": "子助手已超时。",
+  "error.agent.subagentStartFailed": "子助手线程启动失败。",
+  "error.agent.subagentDisconnected": "子助手提供方已断开连接。",
+  "error.agent.subagentFailed": "子助手执行失败。",
 } as const satisfies PartialTranslation<typeof source>;

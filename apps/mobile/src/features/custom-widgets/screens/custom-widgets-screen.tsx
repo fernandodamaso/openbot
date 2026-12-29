@@ -1,10 +1,14 @@
 import type { CustomWidget } from "@openbot/contracts/custom-widgets";
 import { router } from "expo-router";
 import { Button, Typography } from "heroui-native";
+import { useAppLock } from "@/features/app-lock/model/app-lock";
+import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { type MobileText, useText } from "@/shared/lib/text";
+import { Lock } from "@/shared/ui/icons";
 import { CustomWidgetGrid, type CustomWidgetTile } from "../components/custom-widget-grid";
 import {
   CUSTOM_WIDGET_OWN_TEXT,
@@ -14,7 +18,11 @@ import {
   customWidgetTemplateSample,
   startCustomWidgetTemplate,
 } from "../model/custom-widget-templates";
-import { type CustomWidgetServer, useCustomWidgetServers } from "../model/use-custom-widgets";
+import {
+  type CustomWidgetServer,
+  useCustomWidgetServers,
+  useServersWithoutCustomWidgets,
+} from "../model/use-custom-widgets";
 import { useTemplateAgents } from "../model/use-template-agents";
 
 export function customWidgetTime(widget: CustomWidget, text: MobileText): string {
@@ -74,12 +82,33 @@ function ServerWidgets({ group, title }: { group: CustomWidgetServer; title: str
   return <CustomWidgetGrid title={title} footer={status ?? undefined} tiles={tiles} />;
 }
 
+function OutdatedServer({ serverId, title }: { serverId: string; title?: string }) {
+  const { t } = useText();
+  const canOpenUpdates = useMobileWorkspaceSelector((workspace) => workspace.serverUpdateAccess(serverId) !== null);
+  return (
+    <SettingsSection title={title}>
+      <SettingsRow>
+        <Typography.Paragraph>{t("mobile.widget.custom.unsupported")}</Typography.Paragraph>
+      </SettingsRow>
+      {canOpenUpdates ? (
+        <SettingsRow onPress={() => router.push({ pathname: "/server-settings/updates", params: { serverId } })}>
+          <Typography.Paragraph>{t("mobile.server.openUpdates")}</Typography.Paragraph>
+        </SettingsRow>
+      ) : null}
+    </SettingsSection>
+  );
+}
+
 export function CustomWidgetsScreen() {
   const text = useText();
   const { t } = text;
   const groups = useCustomWidgetServers();
+  const outdatedServers = useServersWithoutCustomWidgets();
+  const serverCount = useMobileWorkspaceSelector((workspace) => workspace.servers.length);
   const templateAgents = useTemplateAgents();
+  const appLockOn = useAppLock((state) => appLockEnabled(state.config));
   const empty = groups.every((group) => group.widgets !== null && group.widgets.length === 0);
+  const outdated = empty && outdatedServers.length > 0;
   const shown = groups.filter((group) => group.widgets === null || group.widgets.length > 0 || group.error);
   const groupTitle = (group: CustomWidgetServer) =>
     shown.length > 1 ? group.server.name : t("mobile.widget.custom.settings.yourWidgets");
@@ -95,7 +124,19 @@ export function CustomWidgetsScreen() {
 
   return (
     <SettingsContent>
-      {empty ? (
+      {appLockOn ? (
+        <SettingsSection footer={t("mobile.widget.custom.settings.appLock")}>
+          <SettingsRow leading={<RowIcon icon={Lock} />} onPress={() => router.push("/settings/app-lock")}>
+            <Typography.Paragraph>{t("mobile.appLock.title")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
+      {outdated
+        ? outdatedServers.map((server) => (
+            <OutdatedServer key={server.id} serverId={server.id} title={serverCount > 1 ? server.name : undefined} />
+          ))
+        : null}
+      {empty && !outdated ? (
         <SettingsSection footer={t("mobile.widget.custom.settings.emptyDetail")}>
           <SettingsRow>
             <Typography.Paragraph>{t("mobile.widget.custom.settings.emptyTitle")}</Typography.Paragraph>
@@ -108,9 +149,11 @@ export function CustomWidgetsScreen() {
       <CustomWidgetGrid
         title={t("mobile.widget.custom.settings.templates")}
         footer={
-          templateAgents.length === 0
-            ? t("mobile.widget.custom.settings.templatesOffline")
-            : t("mobile.widget.custom.settings.templatesFooter")
+          outdated
+            ? undefined
+            : templateAgents.length === 0
+              ? t("mobile.widget.custom.settings.templatesOffline")
+              : t("mobile.widget.custom.settings.templatesFooter")
         }
         tiles={CUSTOM_WIDGET_TEMPLATES.map((template) => {
           const sample = customWidgetTemplateSample(template, text);

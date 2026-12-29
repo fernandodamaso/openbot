@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot は Vault を読み取れません",
+  "vault.unreadableDescription":
+    "Vault のファイルは残っていますが、OpenBot は復号できません。システムのキーリングがロックされているか、変更されたときに起こることがあります。この Vault を保存しているコンピューターでキーリングのロックを解除してから、OpenBot を終了してもう一度開いてください。それでも解決しない場合にだけ、Vault をリセットしてください。",
+  "vault.reset": "Vault をリセット",
+  "vault.resetTitle": "Vault をリセットしますか？",
+  "vault.resetDescription":
+    "リセットする前に、システムのキーリングのロックを解除してから、OpenBot を終了してもう一度開いてください。リセットすると、Vault のファイルとその中のすべての項目が削除されます。この操作は元に戻せません。",
   "vault.cardLimit.payment": "1 回の支払いの上限 (USD)",
   "vault.cardLimit.day": "1 日の上限 (USD)",
   "vault.cardLimit.overDay": "1 日の上限を超えています。",

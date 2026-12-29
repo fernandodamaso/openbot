@@ -188,6 +188,10 @@ export class AgentTerminals {
     return this.#snapshot(input.agentId, started);
   });
 
+  openCount(): number {
+    return [...this.#shells.values()].filter((shell) => shell.running).length;
+  }
+
   write(agentId: string, data: string): void {
     const shell = this.#shells.get(agentId);
     if (shell?.running) shell.pty.write(data);

@@ -1,7 +1,12 @@
-import type { ChannelTask } from "@openbot/contracts/ipc";
+import type { AgentRuntimeChannelTurn, ChannelTask } from "@openbot/contracts/ipc";
 import * as Crypto from "expo-crypto";
 import { useCallback, useRef, useState } from "react";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { selectLiveState } from "@/features/workspace/components/use-live-workspace";
+import {
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { ChannelHistoryRefreshError, type MobileChannelStore } from "../model/channel-store";
@@ -25,6 +30,8 @@ export function useChannelTaskCommand({
   tasks: readonly ChannelTask[];
 }) {
   const { t, errorMessage } = useText();
+  const { interruptTurn } = useMobileWorkspaceActions();
+  const liveState = useMobileWorkspaceSelector(selectLiveState);
   const [pending, setPending] = useState(false);
   const [historyPending, setHistoryPending] = useState(false);
   const lock = useRef(false);
@@ -54,9 +61,10 @@ export function useChannelTaskCommand({
       target: string | readonly string[],
       type: ChannelTaskCommandType,
       recipientAgentId: string | null = null,
+      ownTurns: readonly AgentRuntimeChannelTurn[] = [],
     ) => {
       const ids = typeof target === "string" ? [target] : target;
-      if (lock.current || historyPending || !online || archived !== false || !ids.length) return;
+      if (lock.current || historyPending || !online || archived !== false || ids.length + ownTurns.length === 0) return;
       lock.current = true;
       setPending(true);
       let signature = "";
@@ -84,6 +92,10 @@ export function useChannelTaskCommand({
           operations.current.delete(signature);
           sent += 1;
         }
+        const channelTurns = liveState.get().channelTurnsByServer[serverId] ?? [];
+        const running = ownTurns.filter(({ turnId }) => channelTurns.some((turn) => turn.turnId === turnId));
+        await Promise.all(running.map(({ agentId, turnId }) => interruptTurn(agentId, turnId, serverId)));
+        sent += running.length;
         if (sent > 0) void haptics.notification("success");
       } catch (cause) {
         const historyStale = cause instanceof ChannelHistoryRefreshError;
@@ -102,7 +114,7 @@ export function useChannelTaskCommand({
         setPending(false);
       }
     },
-    [store, serverId, channelId, online, archived, tasks, historyPending, t, errorMessage],
+    [store, serverId, channelId, online, archived, tasks, historyPending, t, errorMessage, interruptTurn, liveState],
   );
   return { pending, historyPending, refreshHistory, command };
 }

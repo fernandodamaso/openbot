@@ -1,14 +1,29 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import type { ScheduledUpdateRestart, UpdatePreference, UpdateStatus } from "@openbot/contracts/ipc";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type {
+  AutomaticUpdateRefusal,
+  ScheduledUpdateRestart,
+  UpdatePreference,
+  UpdatePreferenceChange,
+  UpdateStatus,
+} from "@openbot/contracts/ipc";
 import type { HostRestartState } from "@openbot/contracts/team-protocol/host-update-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { IdleRestart } from "../src/main/idle-restart";
 import { RequestedUpdate } from "../src/main/requested-update";
+import {
+  type AutomaticUpdateStart,
+  createUnattendedInstallPolicy,
+  type StartWindowState,
+  takeAutomaticUpdateStart,
+  type UnattendedInstallSurroundings,
+} from "../src/main/unattended-update-policy";
+import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 import { checkRestartReadiness, type RestartReadinessInput } from "../src/main/update-readiness";
+import { UpdateOperationFailure } from "../src/main/update-service";
 
 const logger = createOpenBotLogger("hosted-update-idle-wait-e2e");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/hosted-update-idle-wait-e2e");
@@ -36,6 +51,16 @@ class StagedReleaseUpdater extends EventEmitter {
     this.status = { ...this.status, ...change };
     this.emit("status", this.status);
   }
+  readonly silentInstalls: boolean[] = [];
+  installError: Error | null = null;
+  setAutomaticRefusal = (refusal: AutomaticUpdateRefusal | null) => {
+    const { automaticRefusal: _cleared, ...rest } = this.status;
+    this.status = refusal ? { ...rest, automaticRefusal: refusal } : rest;
+    this.emit("status", this.status);
+  };
+  release(version: string): void {
+    this.#set({ phase: "ready", availableVersion: version });
+  }
   getStatus = () => this.status;
   checkForUpdates = () => Effect.sync(() => this.status);
   downloadUpdate = () => Effect.sync(() => this.status);
@@ -46,17 +71,21 @@ class StagedReleaseUpdater extends EventEmitter {
       this.stages += 1;
       return this.stageGate;
     });
-  installUpdate = () =>
-    Effect.sync(() => {
+  installUpdate = ({ silent = false }: { silent?: boolean } = {}) =>
+    Effect.suspend(() => {
       this.installs += 1;
+      this.silentInstalls.push(silent);
+      if (this.installError) return Effect.fail(new UpdateOperationFailure({ cause: this.installError }));
       this.#set({ phase: "installing" });
+      return Effect.void;
     });
   assertUnattendedInstall = () => Effect.void;
   setScheduledRestart = (restart: ScheduledUpdateRestart | null) => {
     if (restart) this.#set({ scheduledRestart: restart });
     else {
       const { scheduledRestart: _cleared, ...rest } = this.status;
-      this.#set(rest);
+      this.status = rest;
+      this.emit("status", this.status);
     }
   };
   getAutoDownload = () => true;
@@ -124,6 +153,7 @@ function hostedServer(state: HostState, maximumWaitMs: number | null, spread = {
     automaticSpreadMs: spread.ms,
     random: spread.random,
     clientInUse: () => state.clientInUse,
+    alwaysAutomatic: true,
     maximumIdleWait:
       maximumWaitMs === null
         ? undefined
@@ -309,8 +339,457 @@ assert.deepEqual(spread.announced, ["waiting", "restarting"]);
 await Effect.runPromise(spread.requested.dispose());
 await Effect.runPromise(control.requested.dispose());
 
+const DESKTOP = join(OUT, "desktop");
+const DESKTOP_IDLE: HostState = { ...spreadState, backgroundWork: false };
+const DESKTOP_DEFAULT: UpdatePreference = {
+  autoDownload: true,
+  allowRemoteUpdates: true,
+  autoInstall: true,
+  autoInstallIsDefault: true,
+  earlyAccess: false,
+};
+let desktopCount = 0;
+
+type DesktopSurroundings = {
+  -readonly [Key in keyof UnattendedInstallSurroundings]: UnattendedInstallSurroundings[Key];
+};
+
+function desktopSurroundings(change: Partial<UnattendedInstallSurroundings> = {}): DesktopSurroundings {
+  desktopCount += 1;
+  const folder = join(DESKTOP, String(desktopCount));
+  const applications = join(folder, "Applications");
+  mkdirSync(join(applications, "OpenBot.app"), { recursive: true });
+  return {
+    recordPath: join(folder, "record.json"),
+    platform: "darwin",
+    executablePath: join(applications, "OpenBot.app/Contents/MacOS/OpenBot"),
+    appBundlePath: join(applications, "OpenBot.app"),
+    appImagePath: undefined,
+    windowsProgramsPath: undefined,
+    dataPath: folder,
+    databasePath: join(folder, "openbot.db"),
+    awaySeconds: 600,
+    minimumReleaseAgeMs: 1_000,
+    routineDueMaximumWaitMs: 60_000,
+    idleSeconds: () => 3_600,
+    resumedAt: () => null,
+    onBattery: () => false,
+    nextRoutineDueAt: () => null,
+    openTerminals: () => 0,
+    voiceCalls: () => 0,
+    activeDownloads: () => 0,
+    openWindows: () => 0,
+    unsavedWork: () => [],
+    windowState: () => "hidden",
+    findReleaseRefusal: () => Effect.succeed(null),
+    warn: (message) => logger.info(message),
+    ...change,
+  };
+}
+
+function desktopApp(
+  surroundings: DesktopSurroundings,
+  options: {
+    state?: HostState;
+    preference?: UpdatePreference;
+    installError?: Error;
+    spreadMs?: number;
+  } = {},
+) {
+  const updater = new StagedReleaseUpdater();
+  updater.installError = options.installError ?? null;
+  const state = options.state ?? { ...DESKTOP_IDLE };
+  const log: string[] = [];
+  const announced: HostRestartState[] = [];
+  const preferences: UpdatePreference[] = [];
+  let readinessChecks = 0;
+  let preference = options.preference ?? DESKTOP_DEFAULT;
+  const requested = new RequestedUpdate({
+    updater,
+    describeReadiness: () => {
+      readinessChecks += 1;
+      return checkRestartReadiness(readinessInput(state));
+    },
+    preference,
+    savePreference: (change: UpdatePreferenceChange) =>
+      Effect.sync(() => {
+        const { autoInstallIsDefault: _chosen, ...rest } = preference;
+        preference = { ...rest, ...change };
+        return preference;
+      }),
+    log: (message) => {
+      log.push(message);
+      logger.info(message);
+    },
+    announce: (restartState) => announced.push(restartState),
+    pollMs: 5,
+    graceMs: 0,
+    automaticSpreadMs: options.spreadMs ?? 0,
+    random: () => 0.5,
+    refusalRetryMs: 5,
+    clientInUse: () => state.clientInUse,
+    unattended: createUnattendedInstallPolicy(surroundings),
+  });
+  requested.on("preference", (changed) => preferences.push(changed));
+  return {
+    updater,
+    requested,
+    state,
+    log,
+    announced,
+    preferences,
+    readinessChecks: () => readinessChecks,
+    close: () => Effect.runPromise(requested.dispose()),
+  };
+}
+
+const preferenceFile = join(OUT, "update-preference.json");
+const readPreference = async (content: string | null, installsByDefault: boolean) => {
+  rmSync(preferenceFile, { force: true });
+  if (content !== null) writeFileSync(preferenceFile, content);
+  const { autoInstall, autoInstallIsDefault } = await Effect.runPromise(
+    readUpdatePreference(preferenceFile, installsByDefault),
+  );
+  return { autoInstall, isDefault: autoInstallIsDefault === true };
+};
+const ON_BY_DEFAULT = { autoInstall: true, isDefault: true };
+const OFF_BY_DEFAULT = { autoInstall: false, isDefault: true };
+const CHOSEN_OFF = { autoInstall: false, isDefault: false };
+const CHOSEN_ON = { autoInstall: true, isDefault: false };
+const preferenceCases = {
+  desktopWithoutFile: [null, true, ON_BY_DEFAULT],
+  serverWithoutFile: [null, false, OFF_BY_DEFAULT],
+  fileBeforeTheSwitch: ['{"version":1,"autoDownload":true}', true, ON_BY_DEFAULT],
+  serverFileBeforeTheSwitch: ['{"version":1,"autoDownload":true}', false, OFF_BY_DEFAULT],
+  downloadsOffWithoutChoice: ['{"version":1,"autoDownload":false}', true, OFF_BY_DEFAULT],
+  savedOff: ['{"version":1,"autoDownload":true,"autoInstall":false}', true, CHOSEN_OFF],
+  savedOnServer: ['{"version":1,"autoDownload":true,"autoInstall":true}', false, CHOSEN_ON],
+  brokenFile: ['{"version":1,"autoDow', true, CHOSEN_OFF],
+  unknownVersion: ['{"version":9,"autoDownload":true}', true, CHOSEN_OFF],
+} as const;
+for (const [label, [content, installsByDefault, expected]] of Object.entries(preferenceCases)) {
+  assert.deepEqual(await readPreference(content, installsByDefault), expected, label);
+}
+await readPreference(null, true);
+const otherSwitch = await Effect.runPromise(writeUpdatePreference(preferenceFile, { earlyAccess: true }, true));
+assert.equal(otherSwitch.autoInstallIsDefault, true, "Another switch turned the default into a choice.");
+assert.ok(!readFileSync(preferenceFile, "utf8").includes("autoInstall"), "Another switch saved the default.");
+const turnedOff = await Effect.runPromise(writeUpdatePreference(preferenceFile, { autoInstall: false }, true));
+assert.deepEqual([turnedOff.autoInstall, turnedOff.autoInstallIsDefault], [false, undefined]);
+assert.equal((await Effect.runPromise(readUpdatePreference(preferenceFile, true))).autoInstall, false);
+
+const clean = desktopApp(desktopSurroundings());
+await until("the install on a computer that nobody uses", () => clean.updater.installs === 1);
+assert.deepEqual(clean.updater.silentInstalls, [true], "The automatic install was not silent.");
+assert.deepEqual(clean.announced, ["restarting"], "Members got a waiting notice for an automatic desktop restart.");
+await clean.close();
+
+const soon = () => new Date(Date.now() + 5 * 60_000).toISOString();
+const surroundingBlockers: Record<string, [reason: string, change: Partial<UnattendedInstallSurroundings>]> = {
+  recentInput: ["computer-in-use", { idleSeconds: () => 599 }],
+  wokeUp: ["computer-in-use", { resumedAt: () => Date.now() - 60_000 }],
+  draft: ["unsaved-work", { unsavedWork: () => ["draft"] }],
+  settingsEdit: ["unsaved-work", { unsavedWork: () => ["edit"] }],
+  secondWindow: ["open-window", { openWindows: () => 1 }],
+  terminal: ["open-terminal", { openTerminals: () => 1 }],
+  voiceCall: ["voice-call", { voiceCalls: () => 1 }],
+  voiceRecording: ["voice-call", { unsavedWork: () => ["voice"] }],
+  download: ["file-transfer", { activeDownloads: () => 1 }],
+  battery: ["battery", { onBattery: () => true }],
+  routineSoon: ["routine-due", { nextRoutineDueAt: soon }],
+};
+const blockerResults: Record<string, { waitingFor: string[] | undefined; installsWhileBlocked: number }> = {};
+const checkBlocker = async (label: string, reason: string, app: ReturnType<typeof desktopApp>, release: () => void) => {
+  await until(`the wait for ${label}`, () => hasLine(app.log, `waits for: ${reason}.`));
+  await morePolls(app, POLLS_PAST_MAXIMUM);
+  const waitingFor = app.updater.status.scheduledRestart?.waitingFor;
+  assert.deepEqual(waitingFor, [reason], label);
+  assert.equal(app.updater.installs, 0, `The release installed with ${label}.`);
+  blockerResults[label] = { waitingFor, installsWhileBlocked: app.updater.installs };
+  release();
+  await until(`the install after ${label}`, () => app.updater.installs === 1);
+  await app.close();
+};
+const surroundingChecks = Object.entries(surroundingBlockers).map(([label, [reason, change]]) => {
+  const surroundings = desktopSurroundings(change);
+  return checkBlocker(label, reason, desktopApp(surroundings), () =>
+    Object.assign(surroundings, desktopSurroundings({ recordPath: surroundings.recordPath })),
+  );
+});
+const hostBlockers: Record<string, [reason: string, change: Partial<HostState>]> = {
+  agentTurn: ["agent-turn", { agentTurn: true }],
+  backgroundWork: ["background-work", { backgroundWork: true }],
+  browserView: ["browser-view", { browserView: true }],
+  browserControl: ["browser-control", { browserControls: 1 }],
+  remoteDesktop: ["remote-desktop", { remoteDesktop: true }],
+  clientUse: ["client-use", { clientInUse: true }],
+};
+const hostChecks = Object.entries(hostBlockers).map(([label, [reason, change]]) => {
+  const state = { ...DESKTOP_IDLE, ...change };
+  return checkBlocker(label, reason, desktopApp(desktopSurroundings(), { state }), () =>
+    Object.assign(state, DESKTOP_IDLE),
+  );
+});
+await Promise.all([...surroundingChecks, ...hostChecks]);
+
+const ROUTINE_WAIT_MS = 400;
+const everyThreeMinutes = () => new Date(Date.now() + 3 * 60_000).toISOString();
+const frequent = desktopSurroundings({
+  nextRoutineDueAt: everyThreeMinutes,
+  routineDueMaximumWaitMs: ROUTINE_WAIT_MS,
+  onBattery: () => true,
+});
+const frequentApp = desktopApp(frequent);
+await until("the wait for the battery", () => hasLine(frequentApp.log, "waits for: battery"));
+const batteryFrom = Date.now();
+await until("a battery wait past the routine limit", () => Date.now() - batteryFrom > 2 * ROUTINE_WAIT_MS);
+assert.equal(frequentApp.updater.installs, 0, "The routine limit also ended the wait for the battery.");
+const routineFrom = Date.now();
+frequent.onBattery = () => false;
+await until("the wait for the routine", () => hasLine(frequentApp.log, "waits for: routine-due."));
+await until("the install past a routine of each 3 minutes", () => frequentApp.updater.installs === 1);
+const routineWaitMs = Date.now() - routineFrom;
+assert.ok(routineWaitMs >= ROUTINE_WAIT_MS, `The routine delayed the install for only ${routineWaitMs} ms.`);
+await frequentApp.close();
+
+const waitingRelease = desktopSurroundings({
+  routineDueMaximumWaitMs: ROUTINE_WAIT_MS,
+  findReleaseRefusal: () => Effect.succeed("too_new"),
+});
+const waitingReleaseApp = desktopApp(waitingRelease);
+const refusedFrom = Date.now();
+await until("a refused release past the routine limit", () => Date.now() - refusedFrom > 2 * ROUTINE_WAIT_MS);
+const laterRoutineFrom = Date.now();
+waitingRelease.nextRoutineDueAt = everyThreeMinutes;
+waitingRelease.findReleaseRefusal = () => Effect.succeed(null);
+await until("the install after the later routine", () => waitingReleaseApp.updater.installs === 1);
+const laterRoutineWaitMs = Date.now() - laterRoutineFrom;
+assert.ok(
+  laterRoutineWaitMs >= ROUTINE_WAIT_MS,
+  `After a refused release, the routine delayed the install for only ${laterRoutineWaitMs} ms.`,
+);
+await waitingReleaseApp.close();
+
+const lateInput = desktopSurroundings();
+const inputDuringStage = desktopApp(lateInput);
+let finishDesktopStage = () => {};
+inputDuringStage.updater.stageGate = new Promise((done) => {
+  finishDesktopStage = done;
+});
+await until("the start of the desktop stage", () => inputDuringStage.updater.stages === 1);
+lateInput.idleSeconds = () => 0;
+finishDesktopStage();
+await until("the wait for the person who came back", () =>
+  hasLine(inputDuringStage.log, "waits for: computer-in-use."),
+);
+await morePolls(inputDuringStage, POLLS_PAST_MAXIMUM);
+assert.equal(inputDuringStage.updater.installs, 0, "The release installed when the person came back during the stage.");
+
+await Effect.runPromise(inputDuringStage.requested.setPreference({ autoInstall: false }));
+assert.equal(inputDuringStage.updater.status.scheduledRestart, undefined, "Turning the switch off kept the schedule.");
+assert.equal(inputDuringStage.preferences.at(-1)?.autoInstall, false, "The windows did not get the new choice.");
+lateInput.idleSeconds = () => 3_600;
+const checksAfterSwitchOff = inputDuringStage.readinessChecks();
+await new Promise((next) => setTimeout(next, 100));
+assert.equal(inputDuringStage.readinessChecks(), checksAfterSwitchOff, "The install kept checking after the switch.");
+assert.equal(inputDuringStage.updater.installs, 0, "The release installed after the switch was turned off.");
+await Effect.runPromise(inputDuringStage.requested.setPreference({ autoInstall: true }));
+await until("the install after the switch was turned on again", () => inputDuringStage.updater.installs === 1);
+await inputDuringStage.close();
+
+const spreadOff = desktopApp(desktopSurroundings(), { spreadMs: 100 });
+await until("the start of the spread", () => hasLine(spreadOff.log, `into ${RELEASE} waits`));
+await Effect.runPromise(spreadOff.requested.setPreference({ autoInstall: false }));
+await new Promise((next) => setTimeout(next, 200));
+assert.equal(spreadOff.updater.installs, 0, "Turning the switch off did not stop the spread.");
+await spreadOff.close();
+
+const cancelPlace = desktopSurroundings({ idleSeconds: () => 0 });
+const cancelled = desktopApp(cancelPlace);
+await until("the schedule to cancel", () => cancelled.updater.status.scheduledRestart !== undefined);
+cancelled.requested.cancel();
+assert.equal(cancelled.updater.status.scheduledRestart, undefined, "Cancel kept the schedule.");
+await cancelled.close();
+cancelPlace.idleSeconds = () => 3_600;
+const afterCancel = desktopApp(cancelPlace);
+await new Promise((next) => setTimeout(next, 100));
+assert.equal(afterCancel.updater.installs, 0, "The next start installed the cancelled release.");
+afterCancel.updater.release("0.99.1");
+await until("the install of the release after the cancelled one", () => afterCancel.updater.installs === 1);
+await afterCancel.close();
+
+const releaseRefusals: AutomaticUpdateRefusal[] = [
+  "check_failed",
+  "not_offered",
+  "outside_rollout",
+  "superseded",
+  "too_new",
+];
+const refusedResults: Record<string, string | undefined> = {};
+for (const reason of releaseRefusals) {
+  let refusal: AutomaticUpdateRefusal | null = reason;
+  let feedChecks = 0;
+  const app = desktopApp(
+    desktopSurroundings({
+      findReleaseRefusal: () =>
+        Effect.sync(() => {
+          feedChecks += 1;
+          return refusal;
+        }),
+    }),
+  );
+  await until(`repeated release checks with ${reason}`, () => feedChecks >= 3);
+  assert.equal(app.updater.installs, 0, `The release installed with ${reason}.`);
+  assert.equal(app.updater.stages, 0, `The release was staged with ${reason}.`);
+  assert.equal(app.updater.status.automaticRefusal, reason);
+  refusedResults[reason] = app.updater.status.automaticRefusal;
+  refusal = null;
+  await until(`the install after ${reason}`, () => app.updater.installs === 1);
+  assert.equal(app.updater.status.automaticRefusal, undefined, "The refusal stayed after the install started.");
+  await app.close();
+}
+
+const readOnly = desktopSurroundings();
+const readOnlyFolder = join(readOnly.dataPath, "Applications");
+const programs = join(DESKTOP, "Programs");
+mkdirSync(join(programs, "openbot"), { recursive: true });
+const places: Record<string, [expected: AutomaticUpdateRefusal, surroundings: DesktopSurroundings]> = {
+  macFolderNeedsPassword: ["needs_permission", readOnly],
+  macTranslocated: [
+    "install_location",
+    desktopSurroundings({ appBundlePath: "/private/var/folders/x/AppTranslocation/1/d/OpenBot.app" }),
+  ],
+  windowsForAllUsers: [
+    "install_location",
+    desktopSurroundings({
+      platform: "win32",
+      executablePath: join(DESKTOP, "Program Files/openbot/OpenBot.exe"),
+      windowsProgramsPath: programs,
+    }),
+  ],
+  linuxPackage: ["install_location", desktopSurroundings({ platform: "linux" })],
+  smallDisk: ["low_disk", desktopSurroundings()],
+};
+const smallDisk = places.smallDisk?.[1];
+assert.ok(smallDisk);
+writeFileSync(smallDisk.databasePath, "");
+truncateSync(smallDisk.databasePath, 8 * 1024 ** 4);
+chmodSync(readOnlyFolder, 0o555);
+try {
+  for (const [label, [expected, surroundings]] of Object.entries(places)) {
+    const app = desktopApp(surroundings);
+    await until(`the refusal for ${label}`, () => app.updater.status.automaticRefusal !== undefined);
+    assert.equal(app.updater.status.automaticRefusal, expected, label);
+    assert.equal(app.updater.installs, 0, `The release installed for ${label}.`);
+    refusedResults[label] = app.updater.status.automaticRefusal;
+    await app.close();
+  }
+} finally {
+  chmodSync(readOnlyFolder, 0o755);
+  rmSync(smallDisk.databasePath);
+}
+const windowsUser = desktopApp(
+  desktopSurroundings({
+    platform: "win32",
+    executablePath: join(programs, "openbot/OpenBot.exe"),
+    windowsProgramsPath: programs,
+  }),
+);
+await until("the install in the programs folder of the user", () => windowsUser.updater.installs === 1);
+await windowsUser.close();
+const appImage = desktopApp(
+  desktopSurroundings({ platform: "linux", appImagePath: join(programs, "OpenBot.AppImage") }),
+);
+await until("the install of an AppImage in a writable folder", () => appImage.updater.installs === 1);
+await appImage.close();
+
+const failingPlace = desktopSurroundings();
+const failing = desktopApp(failingPlace, { installError: new Error("The installer stopped.") });
+await until("the failed install", () => hasLine(failing.log, "restart failed: The installer stopped."));
+await new Promise((next) => setTimeout(next, 100));
+assert.equal(failing.updater.installs, 1, "The app tried the failed release again.");
+await failing.close();
+assert.deepEqual(JSON.parse(readFileSync(failingPlace.recordPath, "utf8")), { refusedVersion: RELEASE, install: null });
+const afterFailure = desktopApp(failingPlace);
+await new Promise((next) => setTimeout(next, 100));
+assert.equal(afterFailure.updater.installs, 0, "The next start tried the failed release again.");
+await afterFailure.close();
+
+const unrecorded = desktopApp(desktopSurroundings({ recordPath: join(DESKTOP, "missing/record.json") }));
+await until("the stop without a record", () => hasLine(unrecorded.log, "record could not be saved"));
+assert.equal(unrecorded.updater.installs, 0, "The release installed without a record of the attempt.");
+await unrecorded.close();
+
+const startStates: Record<string, AutomaticUpdateStart> = {};
+for (const window of ["hidden", "minimized", "visible"] as const satisfies readonly StartWindowState[]) {
+  const place = desktopSurroundings({ windowState: () => window });
+  const app = desktopApp(place);
+  await until(`the install with a ${window} window`, () => app.updater.installs === 1);
+  await app.close();
+  const start = { path: place.recordPath, currentVersion: RELEASE, now: Date.now() };
+  const first = takeAutomaticUpdateStart(start);
+  assert.deepEqual(first, { installed: true, window });
+  assert.ok(!existsSync(place.recordPath), "The record stayed after the update.");
+  assert.deepEqual(takeAutomaticUpdateStart(start), { installed: false, window: null });
+  startStates[window] = first;
+}
+const oldVersionPlace = desktopSurroundings();
+const interrupted = desktopApp(oldVersionPlace);
+await until("the install that a crash interrupts", () => interrupted.updater.installs === 1);
+await interrupted.close();
+const oldStart = { path: oldVersionPlace.recordPath, currentVersion: "0.98.0", now: Date.now() + 60 * 60_000 };
+assert.deepEqual(takeAutomaticUpdateStart(oldStart), { installed: false, window: null });
+const afterCrash = desktopApp(oldVersionPlace);
+await new Promise((next) => setTimeout(next, 100));
+assert.equal(afterCrash.updater.installs, 0, "The old version tried the release again after a crash.");
+await afterCrash.close();
+
+const requiredChecks: boolean[] = [];
+const requiredPlace = desktopSurroundings({
+  idleSeconds: () => 0,
+  findReleaseRefusal: ({ required }) =>
+    Effect.sync(() => {
+      requiredChecks.push(required);
+      return null;
+    }),
+});
+const requiredApp = desktopApp(requiredPlace, {
+  preference: { ...DESKTOP_DEFAULT, autoInstall: false },
+  spreadMs: SPREAD_MS,
+});
+requiredApp.requested.setRequired(true);
+await until("the wait of the required update", () => hasLine(requiredApp.log, "waits for: computer-in-use."));
+await morePolls(requiredApp, POLLS_PAST_MAXIMUM);
+assert.equal(requiredApp.updater.installs, 0, "A required update installed while a person used the computer.");
+requiredPlace.idleSeconds = () => 3_600;
+await until("the required install", () => requiredApp.updater.installs === 1);
+assert.deepEqual(requiredChecks, [true]);
+await requiredApp.close();
+
+const memberApp = desktopApp(desktopSurroundings({ idleSeconds: () => 0 }));
+await until("the automatic wait before the request", () => memberApp.updater.status.scheduledRestart !== undefined);
+await Effect.runPromise(memberApp.requested.start({ id: "member-1", name: "Owner" }, "when-idle"));
+await until("the install that a member asked for", () => memberApp.updater.installs === 1);
+assert.deepEqual(memberApp.updater.silentInstalls, [false]);
+await memberApp.close();
+rmSync(DESKTOP, { recursive: true, force: true });
+
 const report = {
   ok: true,
+  desktop: {
+    preferences: Object.fromEntries(
+      Object.entries(preferenceCases).map(([label, [, , expected]]) => [label, expected]),
+    ),
+    blockers: blockerResults,
+    frequentRoutine: { limitMs: ROUTINE_WAIT_MS, installedAfterMs: routineWaitMs },
+    routineAfterRefusedRelease: { limitMs: ROUTINE_WAIT_MS, installedAfterMs: laterRoutineWaitMs },
+    refusals: refusedResults,
+    startStates,
+    failedInstall: { installs: failing.updater.installs, installsAfterRestart: afterFailure.updater.installs },
+    interruptedInstall: { installsAfterRestart: afterCrash.updater.installs },
+    cancelled: { log: cancelled.log, installsOfNextRelease: afterCancel.updater.installs },
+    switchOff: { log: inputDuringStage.log },
+  },
   checkedAt: new Date().toISOString(),
   maximumWaitMs: MAXIMUM_WAIT_MS,
   pollMs: POLL_MS,

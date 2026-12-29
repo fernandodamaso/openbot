@@ -84,6 +84,26 @@ describe("EmailAccountStore redaction", () => {
     expect(await readFile(filePath(), "utf8")).not.toContain(secret);
   });
 
+  it("masks a Microsoft refresh token, also after a load, and keeps it out of the file", async () => {
+    const refreshToken = password("refresh");
+    const rotated = password("rotated");
+    const saving = store();
+    await Effect.runPromise(saving.load());
+    await Effect.runPromise(saving.add(account("microsoft"), { refreshToken }));
+    expect(redactText(`token ${refreshToken}`)).toBe("token [redacted]");
+
+    await Effect.runPromise(
+      saving.update("microsoft", (entry) => ({ account: entry.account, password: { refreshToken: rotated } })),
+    );
+    expect(redactText(`token ${rotated}`)).toBe("token [redacted]");
+    expect(await readFile(filePath(), "utf8")).not.toContain(rotated);
+
+    const loaded = store();
+    await Effect.runPromise(loaded.load());
+    expect(loaded.get("microsoft")).toMatchObject({ password: null, refreshToken: rotated });
+    expect(redactText(`token ${rotated}`)).toBe("token [redacted]");
+  });
+
   it("stops masking the password of an account that is removed", async () => {
     const secret = password("removed");
     const removing = store();

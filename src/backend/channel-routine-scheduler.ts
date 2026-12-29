@@ -190,6 +190,11 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     return this.#routines.runForRequest(requestMessageId)?.kind === "scheduled";
   }
 
+  timezoneForRequest(requestMessageId: string): string | undefined {
+    const run = this.#routines.runForRequest(requestMessageId);
+    return run ? this.#routines.getRecord(run.channelId, run.routineId)?.timezone : undefined;
+  }
+
   skipMissed(now: Date, held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
     this.#routines.skipMissed(now, held, closedPeriod, { excluded: this.#excluded() });
   }

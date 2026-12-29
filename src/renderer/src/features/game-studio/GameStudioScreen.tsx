@@ -4,6 +4,7 @@ import type {
   StudioShareInput,
   StudioStarterApp,
 } from "@openbot/contracts/game-studio";
+import { sharedAppLink } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentStatus,
@@ -13,6 +14,8 @@ import type {
   CustomProviderSummary,
   ServerSummary,
 } from "@openbot/contracts/ipc";
+import type { StudioAppResult, StudioCopyProblem } from "@openbot/contracts/studio-apps";
+import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { toast } from "@openbot/ui";
@@ -32,9 +35,11 @@ import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/se
 import { createNarrowWindow } from "../window/narrow-window";
 import { AppStudioProject } from "./AppStudioProject";
 import { createGameEngineStatus } from "./game-engine-status";
-import { savedAppProblem, trackedShare, trackedStudioAction } from "./game-studio-analytics";
+import { copyProblem, savedAppProblem, trackedShare, trackedStudioAction } from "./game-studio-analytics";
 import type { GameStudioDraft, StudioModelChoice } from "./game-studio-draft";
 import { GAME_STUDIO_PROMPT } from "./game-studio-prompt";
+import { createStudioAnswers } from "./studio-answers";
+import { createStudioAppData } from "./studio-app-data";
 import { resolveStudioModel } from "./studio-model";
 import type { StudioProject, StudioProjectPort } from "./studio-project-port";
 import { readStudioListHidden, writeStudioListHidden } from "./studio-projects-storage";
@@ -45,6 +50,12 @@ const SAVE_PROBLEM_TEXT = {
   space: "app.gameStudio.computerFull",
   broken: "app.gameStudio.saveAppBroken",
 } as const satisfies Record<GameProblem, string>;
+
+const COPY_PROBLEM_TEXT = {
+  closed: "app.gameStudio.copyClosed",
+  engine: "app.gameStudio.copyEngine",
+  failed: "app.gameStudio.copyFailed",
+} as const satisfies Record<StudioCopyProblem, string>;
 
 function gameTitle(base: string, names: readonly string[]) {
   let name = base;
@@ -78,6 +89,10 @@ export interface StudioScreenProps {
   onConnect?: (() => void) | undefined;
 }
 
+function supportsStudioApps(props: StudioScreenProps) {
+  return props.ready && !!props.server && serverSupportsCapability(props.server, STUDIO_APPS_CAPABILITY);
+}
+
 function stillStarting(status: AgentStatus) {
   return (
     status.phase === "idle" ||
@@ -101,6 +116,25 @@ export function GameStudioScreen(props: StudioScreenProps) {
     props.ready && !!props.server && serverSupportsCapability(props.server, STUDIO_HISTORY_CAPABILITY);
   const supportsShare = () =>
     props.ready && !!props.server && serverSupportsCapability(props.server, STUDIO_SHARE_CAPABILITY);
+  const supportsData = () => supportsStudioApps(props);
+  const [dataRevisions, setDataRevisions] = createSignal<Readonly<Record<string, number>>>({});
+  async function eraseData(agentId: string) {
+    const serverId = draft.serverId ?? "";
+    const { gameWindow } = props.port;
+    const inWindow = gameWindow?.isOpen(agentId) === true;
+    try {
+      if (inWindow) await gameWindow.close(agentId);
+      const cleared = createStudioAppData(props.port.app, { serverId, agentId }, () => undefined).clear();
+      setDataRevisions((revisions) => ({ ...revisions, [agentId]: (revisions[agentId] ?? 0) + 1 }));
+      await cleared;
+      return true;
+    } catch {
+      actionToast.error(t("app.error.actionFailed"));
+      return false;
+    } finally {
+      if (inWindow) void gameWindow.open(agentId).catch(() => undefined);
+    }
+  }
   const projectIds = createMemo(() => new Set(props.projects.map((project) => project.id)));
   createEffect(
     () => {
@@ -116,6 +150,11 @@ export function GameStudioScreen(props: StudioScreenProps) {
     return id && projectIds().has(id) ? id : null;
   });
   const projects = createMemo(() => newestFirst(props.projects));
+  const answers = createStudioAnswers(
+    untrack(() => props.port.app),
+    () => (supportsData() ? selected() : null),
+  );
+  const canChange = () => answers.canChange(selected());
   const recent = createMemo<readonly string[]>((before = []) => {
     const id = selected();
     const kept = before.filter((project) => project !== id && projectIds().has(project));
@@ -143,6 +182,7 @@ export function GameStudioScreen(props: StudioScreenProps) {
     }
   }
   const [gamesFound, setGamesFound] = createSignal<Readonly<Record<string, boolean>>>({});
+  const [savedExports, setSavedExports] = createSignal<Readonly<Record<string, boolean>>>({});
   const engine = createGameEngineStatus(untrack(() => props.port.engine));
   async function saveApp(id: string) {
     const save = props.port.saveApp;
@@ -152,14 +192,44 @@ export function GameStudioScreen(props: StudioScreenProps) {
     const result = await trackedStudioAction("save_app", props.server?.kind, () => save(id), savedAppProblem).catch(
       (): SaveGameAppResult => ({ kind: "failed", problem: "broken" }),
     );
-    if (result.kind === "saved")
+    if (result.kind === "saved") {
       actionToast.success(t("app.gameStudio.savedApp", { name: result.name }), { id: toastId });
-    else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
+    } else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
+    else if (result.kind === "copied") actionToast.warning(t("app.gameStudio.saveAppCopied"), { id: toastId });
     else actionToast.error(t(SAVE_PROBLEM_TEXT[result.problem]), { id: toastId });
+  }
+  async function exportWeb(id: string) {
+    const exportWeb = props.port.exportWeb;
+    if (!exportWeb) return;
+    const toastId = `studio-export-${id}`;
+    toast.loading(t("app.gameStudio.exportingWeb"), { id: toastId });
+    const result = await trackedStudioAction(
+      "save_app",
+      props.server?.kind,
+      () => exportWeb(id),
+      savedAppProblem,
+    ).catch((): SaveGameAppResult => ({ kind: "failed", problem: "broken" }));
+    if (result.kind === "saved") {
+      setSavedExports((exports) => ({ ...exports, [id]: true }));
+      actionToast.success(t("app.gameStudio.exportedWeb", { name: result.name }), { id: toastId });
+    } else if (result.kind === "empty") actionToast.warning(t("app.gameStudio.saveAppEmpty"), { id: toastId });
+    else if (result.kind === "failed") actionToast.error(t(SAVE_PROBLEM_TEXT[result.problem]), { id: toastId });
+    else actionToast.warning(t("app.gameStudio.saveAppCopied"), { id: toastId });
+  }
+  async function openExport(id: string) {
+    try {
+      await props.port.openExport?.(id);
+    } catch (error) {
+      actionToast.error(errorMessage(error, t("app.error.actionFailed")));
+    }
   }
   function share(kind: StudioShareInput["kind"], agentId: string) {
     const input = { kind, agentId };
     return trackedShare(input, props.server?.kind, () => props.port.share(input));
+  }
+  async function remix(agentId: string, allow: boolean | null) {
+    const result = await props.port.app({ kind: "remix", agentId, allow });
+    return result.kind === "remix" ? result.allowed : null;
   }
   const historyOpen = () => selected() !== null && historyId() === selected() && supportsHistory();
   const canDelete = () => props.ready && serverRoleCanAdminister(props.server);
@@ -185,6 +255,8 @@ export function GameStudioScreen(props: StudioScreenProps) {
         historyOpen={active() && historyOpen()}
         onCloseHistory={() => setHistoryId(null)}
         hasGame={gamesFound()[id]}
+        dataRevision={dataRevisions()[id] ?? 0}
+        onAnswered={() => answers.refresh(id)}
         onGameFound={(found) => setGamesFound((games) => ({ ...games, [id]: found }))}
       />
     );
@@ -203,15 +275,26 @@ export function GameStudioScreen(props: StudioScreenProps) {
       onTogglePreview={draft.togglePreview}
       historyOpen={historyOpen()}
       onHistory={supportsHistory() ? () => setHistoryId(selected()) : undefined}
-      onShare={supportsShare() ? share : undefined}
+      onShare={supportsShare() && canChange() ? share : undefined}
+      onRemix={supportsData() && canChange() ? remix : undefined}
       hasGame={gamesFound()[selected() ?? ""] === true}
       onSaveApp={props.ready && props.port.saveApp ? (id) => void saveApp(id) : undefined}
+      onExportWeb={props.ready && props.port.exportWeb ? (id) => void exportWeb(id) : undefined}
+      onOpenSavedApp={
+        props.port.openExport && savedExports()[selected() ?? ""] ? (id) => void openExport(id) : undefined
+      }
+      onEraseData={supportsData() && canChange() && gamesFound()[selected() ?? ""] ? eraseData : undefined}
+      answerCount={supportsData() ? answers.count(selected()) : 0}
+      onAnswers={answers.read}
+      onClearAnswers={canChange() ? answers.clear : undefined}
       onRename={props.ready ? rename : undefined}
       onDelete={canDelete() ? remove : undefined}
       renderProject={renderProject}
     />
   );
 }
+
+type ProjectRequest = Partial<CreateAgentInput> & Pick<CreateAgentInput, "initialMessage">;
 
 function NewStudioProject(props: StudioScreenProps) {
   const { t, errorMessage, locale } = useText();
@@ -296,11 +379,51 @@ function NewStudioProject(props: StudioScreenProps) {
       }
       return;
     }
+    const link = attachmentDraftIds.length ? null : copyLink(idea);
+    if (link) {
+      await copyApp(link, model);
+      return;
+    }
     await create(t("app.gameStudio.myGame"), {
       ...model,
       initialMessage: idea,
       ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
     });
+  }
+
+  const copyLink = (text: string) => (supportsStudioApps(props) ? sharedAppLink(text, import.meta.env.DEV) : null);
+
+  async function copyApp(url: string, model: Partial<CreateAgentInput>) {
+    const input = begin(t("app.gameStudio.myGame"), { ...model, initialMessage: url, quietStart: true });
+    let agent: ClientAgentSummary | undefined;
+    let creationError: unknown;
+    const result = await trackedStudioAction(
+      "copy",
+      props.server?.kind,
+      async (): Promise<StudioAppResult> => {
+        agent = await props.create(input).catch((error: unknown) => {
+          creationError = error;
+          throw error;
+        });
+        return props.port.app({ kind: "copy", agentId: agent.id, url });
+      },
+      copyProblem,
+    ).catch((): StudioAppResult => ({ kind: "not-copied", problem: "failed" }));
+    if (agent && result.kind === "copied") {
+      const name = gameTitle(result.name, usedNames());
+      const { id } = agent;
+      if (mounted() && props.ready && props.draft.serverId === draft.serverId) props.onCreated(agent);
+      draft.finish(id);
+      await props.port.rename(id, name).catch(() => undefined);
+      return;
+    }
+    if (agent) draft.discard();
+    else draft.finish(undefined);
+    if (agent) await props.port.remove(agent.id).catch(() => undefined);
+    if (!mounted()) return;
+    const problem = t(COPY_PROBLEM_TEXT[result.kind === "not-copied" ? result.problem : "failed"]);
+    actionToast.error(agent ? problem : errorMessage(creationError, problem));
+    focus();
   }
 
   async function openStarter(app: StudioStarterApp) {
@@ -317,17 +440,22 @@ function NewStudioProject(props: StudioScreenProps) {
     });
   }
 
-  async function create(title: string, request: Partial<CreateAgentInput> & Pick<CreateAgentInput, "initialMessage">) {
+  const usedNames = () => [...props.agentNames, ...props.projects.map((project) => project.name)];
+
+  function begin(title: string, request: ProjectRequest) {
     const { avatarSeed, avatarHue } = createFirstAgentDraft();
-    const names = [...props.agentNames, ...props.projects.map((project) => project.name)];
-    const input = draft.begin({
+    return draft.begin({
       ...request,
-      name: gameTitle(title, names),
+      name: gameTitle(title, usedNames()),
       avatarSeed,
       avatarHue,
       description: GAME_STUDIO_PROMPT,
       firstRequest: true,
     });
+  }
+
+  async function create(title: string, request: ProjectRequest) {
+    const input = begin(title, request);
     let createdId: string | undefined;
     try {
       const agent = await trackedStudioAction("create", props.server?.kind, () => props.create(input));
@@ -372,6 +500,7 @@ function NewStudioProject(props: StudioScreenProps) {
       onDraftChange={draft.change}
       onOpenStarter={(app) => void openStarter(app)}
       onSend={() => void send(draft.state.typed)}
+      copying={supportsStudioApps(props) ? copyLink(draft.state.typed) !== null : undefined}
     />
   );
 }

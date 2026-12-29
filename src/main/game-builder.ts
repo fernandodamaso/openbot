@@ -16,7 +16,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   type GameProblem,
   GODOT_PROJECT_FILE,
@@ -25,6 +24,7 @@ import {
   THREE_GAME_FILE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
@@ -34,6 +34,7 @@ import { canConfineProcesses, confineSpawnTarget } from "../backend/process-conf
 import { engineProblem, type GameEngine, type GameEngineFailed, isFullDisk } from "./game-engine";
 import { gamePage, gamePageSource } from "./game-page";
 import { EXPORT_FILE, editorScript, type GameSource, gameSources, readTextFile, sourceHash } from "./game-sources";
+import { exportGameWeb, fileName, freePath } from "./game-web-export";
 import { threeGameBuild } from "./three-game-builder";
 
 const logger = createOpenBotLogger("game-build");
@@ -180,24 +181,6 @@ function isFileTaken(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error.code === "EEXIST" || error.code === "ERR_FS_CP_EEXIST");
 }
 
-async function freePath(folder: string, name: string, extension: string) {
-  for (let number = 1; ; number += 1) {
-    const path = join(folder, `${name}${number > 1 ? ` ${number}` : ""}${extension}`);
-    if (!existsSync(path)) return path;
-  }
-}
-
-function fileName(name: string) {
-  const safe = name
-    .replace(/[\\/:*?"<>|\p{Cc}]/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .replace(/^\.+|[. ]+$/gu, "")
-    .slice(0, 60)
-    .trim();
-  return safe && !/^(?:con|prn|aux|nul|com\d|lpt\d)$/iu.test(safe) ? safe : "Game";
-}
-
 export class GameBuilder implements GameBuildHost {
   readonly godot = true;
   readonly #engine: GameEngine;
@@ -263,13 +246,16 @@ export class GameBuilder implements GameBuildHost {
     project: GameProject,
     title: string,
     folder: string,
+    copied = false,
   ): Effect.fn.Return<{ result: SaveGameAppResult; path?: string }> {
     const files = yield* Effect.tryPromise(() => readdir(project.workspace)).pipe(
       Effect.orElseSucceed((): string[] => []),
     );
     if (!hasStudioGame(files)) return { result: { kind: "empty" } };
+    const native = files.includes(GODOT_PROJECT_FILE);
+    if (native && copied) return { result: { kind: "copied" } };
     const name = fileName(title);
-    const save = files.includes(GODOT_PROJECT_FILE)
+    const save = native
       ? this.#engine.use(
           Effect.all([this.#engine.appTemplate(), this.#engine.editor()], { concurrency: "unbounded" }).pipe(
             Effect.mapError(engineFailure),
@@ -293,6 +279,15 @@ export class GameBuilder implements GameBuildHost {
         }),
       ),
     );
+  }).bind(this);
+
+  readonly exportWeb = Effect.fn("GameBuilder.exportWeb")(function* (
+    this: GameBuilder,
+    project: GameProject,
+    title: string,
+    folder: string,
+  ): Effect.fn.Return<{ result: SaveGameAppResult; path?: string }> {
+    return yield* exportGameWeb(this.build.bind(this), project, title, folder);
   }).bind(this);
 
   readonly #buildPage = Effect.fn("GameBuilder.page")(function* (this: GameBuilder, project: GameProject) {

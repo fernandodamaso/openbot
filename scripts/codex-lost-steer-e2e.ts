@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -195,8 +196,17 @@ interface RetriedTurnCase {
   retryInput: string;
   waitingWhileRetryRuns: string[];
   steeredInChat: string[];
+  chatOrder: string[];
   requesterResults: string[];
   laterInputs: string[];
+}
+
+interface ChannelCase {
+  mode: Mode;
+  tasks: string[];
+  turnStarts: number;
+  secondTaskAsksForMessage: boolean;
+  answers: number;
 }
 
 interface TeammateMessage {
@@ -210,6 +220,8 @@ const CHANNEL_CONTEXT_KEPT = /work in channels keeps its earlier context/;
 
 const report: {
   cases: CaseReport[];
+  channelCases: ChannelCase[];
+  sharedChannelTasks?: string[];
   waits: WaitCase[];
   turnStarts: TurnStartCase[];
   newChats: NewChatCase[];
@@ -221,6 +233,7 @@ const report: {
   error?: string;
 } = {
   cases: [],
+  channelCases: [],
   waits: [],
   turnStarts: [],
   newChats: [],
@@ -335,6 +348,141 @@ async function caseReport(mode: Mode, agentId: string, threadId: string, text: s
   };
 }
 
+async function channelCase(mode: Mode): Promise<ChannelCase> {
+  await setControl({ mode });
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name: `Channel lead ${mode}`,
+      description: "Leads a channel and gets a message during its turn.",
+      avatarSeed: `channel-${mode}`,
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  await waitFor(`${mode}: the lead's own chat to start`, () => store.activeProviderSession(agent.id));
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const channels = agents.channels;
+  await runCauseEffect(
+    channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: `Lost ${mode}`,
+          title: "",
+          instructions: "",
+          members: [{ agentId: agent.id }],
+          leadAgentId: agent.id,
+        },
+      },
+      person,
+    ),
+  );
+  const send = (text: string) =>
+    runCauseEffect(
+      channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+  await send("Write the report.");
+  await waitFor(`${mode}: the channel turn`, () =>
+    channels.store.assignments(channelId).find((assignment) => assignment.state === "running" && assignment.turnId),
+  );
+  const question = `Which rivers are longest in ${mode}?`;
+  await send(question);
+  const expected = mode === "taken" ? 1 : 2;
+  const ended = await waitFor(`${mode}: ${expected} completed channel tasks`, () => {
+    const tasks = channels.store.tasks(channelId);
+    return tasks.length === expected && tasks.every((task) => task.state === "completed") ? tasks : null;
+  });
+  const { threadId } = channels.store.context(channelId, agent.id);
+  const session = store.database.activeProviderSession(threadId, "codex")?.externalSessionId ?? "";
+  const asked = channels.store.messages(channelId).find((item) => item.message.text === question);
+  return {
+    mode,
+    tasks: ended.map((task) => task.state),
+    turnStarts: requests("turn/start", session).length,
+    secondTaskAsksForMessage: ended[1]?.requestMessageId === asked?.id && ended[1]?.id === asked?.taskId,
+    answers: channels.store.messages(channelId).filter((item) => item.author.kind === "agent" && !item.superseded)
+      .length,
+  };
+}
+
+async function sharedChannelCase(): Promise<string[]> {
+  await setControl({ mode: "lost" });
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const channels = agents.channels;
+  const names = ["Ada", "Ben"];
+  const members: { id: string }[] = [];
+  for (const name of names)
+    members.push(
+      await runCauseEffect(
+        agents.createAgent({
+          name,
+          description: "Works on a request that two agents share.",
+          avatarSeed: `shared-${name.toLowerCase()}`,
+          avatarHue: null,
+          initialMessage: "First message.",
+        }),
+      ),
+    );
+  await waitFor("shared: the agents' own chats to start", () =>
+    members.every((member) => store.activeProviderSession(member.id)),
+  );
+  const command = (input: Parameters<typeof channels.command>[0]) => runCauseEffect(channels.command(input, person));
+  await command({
+    type: "save",
+    operationId: randomUUID(),
+    channelId,
+    draft: {
+      name: "Shared request",
+      title: "",
+      instructions: "",
+      members: members.map(({ id }) => ({ agentId: id })),
+      leadAgentId: members[0]?.id ?? null,
+    },
+  });
+  const send = (text: string) =>
+    command({
+      type: "send",
+      operationId: randomUUID(),
+      channelId,
+      text,
+      recipientAgentId: null,
+      replyToMessageId: null,
+      attachmentDraftIds: [],
+    });
+  await send("@Ada @Ben, write the report.");
+  await waitFor("shared: both turns", () => {
+    const assignments = channels.store.assignments(channelId);
+    return assignments.length === 2 && assignments.every(({ state, turnId }) => state === "running" && turnId);
+  });
+  const question = "Also name the longest river.";
+  await send(question);
+  const tasks = await waitFor("shared: a new task for each agent", () => {
+    const current = channels.store.tasks(channelId);
+    return current.length === 4 && current.every((task) => task.state === "completed") ? current : null;
+  });
+  const asked = channels.store.messages(channelId).find((item) => item.message.text === question);
+  return tasks
+    .slice(2)
+    .filter((task) => task.requestMessageId === asked?.id)
+    .map((task) => names[members.findIndex(({ id }) => id === task.ownerAgentId)] ?? "unknown")
+    .sort();
+}
+
 const running = (label: string, agentId: string) =>
   waitFor(label, async () => (await runCauseEffect(agents.readConversation(agentId))).activeTurnId);
 
@@ -365,6 +513,9 @@ try {
       return deliveries.length === 2 && deliveries.every((delivery) => delivery.status === "completed");
     });
     const result = await caseReport(mode, agent.id, threadId, steerText);
+    for (const params of requests("turn/steer", threadId)) {
+      assert.ok(isRecord(params) && !("userLanguageSample" in params), "Codex must not receive the language sample.");
+    }
     report.cases.push(result);
     assert.equal(result.steerRequests, 1, `${mode}: OpenBot did not steer the message one time`);
     assert.equal(result.steeredUserMessages, 1, `${mode}: the message shows ${result.steeredUserMessages} times`);
@@ -735,13 +886,13 @@ try {
   await setControl({ mode: "teammate" });
   await running("the held turn", recipient.id);
   await waitFor("the running request", () => queueTexts("running").includes(requestText));
+  const retriedChat = (await runCauseEffect(agents.readConversation(recipient.id))).messages;
   report.retriedTurn = {
     noteOutcome: note.outcome,
     retryInput: startedInputs()[beforeRetry] ?? "",
     waitingWhileRetryRuns: queueTexts("queued"),
-    steeredInChat: (await runCauseEffect(agents.readConversation(recipient.id))).messages.flatMap(
-      ({ steered, text }) => (steered && text.startsWith("RETRY-") ? [text] : []),
-    ),
+    steeredInChat: retriedChat.flatMap(({ steered, text }) => (steered && text.startsWith("RETRY-") ? [text] : [])),
+    chatOrder: retriedChat.flatMap(({ text }) => ([requestText, steeredText, noteText].includes(text) ? [text] : [])),
     requesterResults: [],
     laterInputs: [],
   };
@@ -760,6 +911,11 @@ try {
     [...retriedTurn.steeredInChat].sort(),
     [noteText, steeredText],
     "retried turn: the chat lost the mark of a steered message",
+  );
+  assert.deepEqual(
+    retriedTurn.chatOrder,
+    [requestText, steeredText, noteText],
+    "retried turn: the chat shows a joined message above the request",
   );
   assert.deepEqual(retriedTurn.requesterResults, ["Teammate answered."], "retried turn: wrong result for the request");
   assert.equal(retriedTurn.laterInputs.length, 1, "retried turn: OpenBot sent a joined message again");
@@ -951,6 +1107,17 @@ try {
   report.refusedUserMessage = { starts: reportedInputs(), statuses: userTexts.map(statusOf) };
   assert.deepEqual(report.refusedUserMessage.statuses, ["completed", "failed", "completed"]);
   assert.deepEqual(report.refusedUserMessage.starts, ["first", "first + bad + later", "first", "bad", "later"]);
+  busyMessageMode = "steer";
+  for (const mode of ["lost", "late", "taken"] as const) {
+    const result = await channelCase(mode);
+    report.channelCases.push(result);
+    const read = mode === "taken";
+    assert.equal(result.turnStarts, read ? 1 : 2, `${mode}: wrong number of channel turns`);
+    assert.equal(result.secondTaskAsksForMessage, !read, `${mode}: the second task does not ask for the message`);
+    assert.equal(result.answers, read ? 1 : 2, `${mode}: wrong number of channel answers`);
+  }
+  report.sharedChannelTasks = await sharedChannelCase();
+  assert.deepEqual(report.sharedChannelTasks, ["Ada", "Ben"], "shared: an agent lost the message");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

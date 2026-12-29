@@ -281,7 +281,7 @@ export function channelTurnSummaries(
 ): ReadonlyMap<string, TurnStepsSummary> {
   const authors = new Map<string, string>();
   const turns = tallyTurns(messages, bubbles, (entry) => {
-    if (entry.author.kind !== "agent" || (entry.superseded && entry.message.itemType === "commentary")) return null;
+    if (entry.author.kind !== "agent") return null;
     if (entry.message.turnId) authors.set(entry.message.turnId, entry.author.id);
     return { rowId: entry.id, message: entry.message };
   });

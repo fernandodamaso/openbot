@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.97.0, um die neuen Serverfunktionen und -korrekturen zu nutzen.",
+      "Wenn du vor dieser Version einen Agenten mit „Erst fragen“ dupliziert hast, stelle die Kopie in seinen Einstellungen unter „Zugriff“ auf „Erst fragen“. Deine vorhandenen Chats und Dateien sind nicht betroffen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nutze mehr als ein OpenBot-Konto in der Desktop-App. Öffne das Servermenü unten links, um zwischen Konten zu wechseln oder eines hinzuzufügen.",
+          "Schreibe an einen verbundenen Server, während er offline ist. OpenBot hält deine Nachrichten zurück und sendet sie der Reihe nach, sobald der Server wieder da ist.",
+          "Sieh jede wartende Frage und Genehmigung an einem Ort. Wähle „Braucht dich“ in der Seitenleiste, um aus der Liste zu antworten oder den Chat zu öffnen.",
+          "Verbinde Postfächer von Outlook.com, Hotmail, Live und Microsoft 365 in E-Mail. Gib deine Adresse ein, wähle „Verbinden“ und melde dich auf der Microsoft-Seite an.",
+          "Ordne Dashboard-Karten in Tabs und füge Karten Aktionsschaltflächen hinzu. Ziehe eine Karte auf einen Tab, suche über alle Tabs hinweg oder bitte einen Agenten, eine Schaltfläche hinzuzufügen.",
+          "Erstelle Umfragen und Mehrspieler-Spiele in App Studio. Sammle Umfrageantworten als Tabelle, lade Freunde mit einem Raumcode ein oder zeige auf einen beliebigen Teil einer App, um ihn zu ändern.",
+          "Agenten können Aufgaben an andere verbundene Anbieter und Modelle delegieren. Live-Fortschritt und Anbieter-Logos erscheinen direkt im Chat.",
+          "Ziehe Dynamic Island an eine beliebige Stelle auf jedem Bildschirm. Auf einem MacBook mit Notch kannst du sie herausziehen, damit sie schwebt, oder wieder nahe an die obere Mitte ziehen, damit sie einrastet.",
+          "Agenten erhalten jetzt den Text von WhatsApp-Sprachnachrichten über dein installiertes Sprachmodell. Du kannst auf WhatsApp mit einem Agenten sprechen, statt zu tippen."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Die Desktop-App installiert Updates jetzt automatisch, während du abwesend bist und das Gerät am Strom hängt. Sie wartet, bis keine Arbeit mehr offen ist, und du kannst das unter Einstellungen › Updates ausschalten.",
+          "Hänge bis zu 50 Dateien an eine einzelne Nachricht an. Vorher lag das Limit bei 10.",
+          "OpenBot startet schneller, lädt Chat-Bilder und Bibliothek-Vorschaubilder schneller und verbraucht in langen Sitzungen weniger CPU und Arbeitsspeicher.",
+          "Die Computersteuerung bittet dich jetzt, das Chrome-Remote-Debugging unter chrome://inspect/#remote-debugging selbst einzuschalten, damit ein Agent deinen angemeldeten Chrome verwenden kann."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Das Duplizieren eines Agenten mit „Erst fragen“ behält jetzt „Erst fragen“ bei der Kopie. Vorher startete die Kopie mit „Voller Zugriff“.",
+          "Nachrichten, die gesendet werden, während ein Agent arbeitet, bleiben jetzt in der richtigen Reihenfolge unten im Chat, statt über früheren Routine-Berichten zu erscheinen.",
+          "Nachrichten gehen nicht mehr verloren, wenn ein Anbieter seine Anmeldung ablehnt oder ein Limit für kostenlose Modelle erreicht wird. Sie warten in der Warteschlange, bis du dich anmeldest oder ein anderes Modell wählst.",
+          "Routinen, die wiederholt fehlschlagen, verlangsamen sich jetzt und pausieren mit einem klaren Hinweis und einer Schaltfläche zum Beheben der Ursache.",
+          "Normaler Text wird nicht mehr als geschwärzt angezeigt, wenn ein gespeichertes Passwort oder ein API-Schlüssel 1 bis 3 Zeichen lang ist."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.9, um die Serverkorrekturen zu nutzen."],

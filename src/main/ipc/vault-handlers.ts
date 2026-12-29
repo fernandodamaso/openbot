@@ -97,8 +97,8 @@ export function vaultIpcHandlers({
       );
   const remoteReveal = async (request: VaultSecretRequest, serverId: string): Promise<string> => {
     const secret = await post(serverId, "reveal", decodeHostVaultSecret, request);
-    if (request.field !== "securityCode")
-      registerSecretValue(secret, { allowShort: request.field === "password" || request.field === "key" });
+    if (request.field === "number" || request.field === "key")
+      registerSecretValue(secret, { allowShort: request.field === "key" });
     return secret;
   };
 
@@ -128,10 +128,6 @@ export function vaultIpcHandlers({
     const csv = await readCsv(VAULT_CSV_FILE_LIMIT);
     if (csv === null) return null;
     const { logins } = parseLoginCsv(csv);
-    registerSecretValues(
-      logins.map((login) => login.password),
-      { allowShort: true },
-    );
     registerSecretValues(logins.flatMap(({ twoStepKey }) => [twoStepKey, twoStepKeySecret(twoStepKey) ?? ""]));
     const split = vaultCsvParts(csv, VAULT_IMPORT_CSV_LIMIT);
     if (split.kind === "invalid") throw new Error(sourceText("error.vault.csvInvalid"));
@@ -195,8 +191,6 @@ export function vaultIpcHandlers({
       hostSave: scopedHandler(decodeVaultSaveInput, {
         local: (input) => runCauseEffect(vault.save(input)),
         remote: (input, serverId) => {
-          if (input.kind === "login" && input.password !== null)
-            registerSecretValue(input.password, { allowShort: true });
           if (input.kind === "card" && input.number !== null) registerSecretValue(input.number);
           if (input.kind === "apiKey" && input.key !== null) registerSecretValue(input.key, { allowShort: true });
           const twoStepKey = input.kind === "login" && input.twoStepKey ? twoStepKeySecret(input.twoStepKey) : null;

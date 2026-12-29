@@ -105,6 +105,8 @@ export const messages = {
   "customProvider.discovery.found": {
     other: "Endpoint mencantumkan {count} model. Pilih model yang ingin ditambahkan.",
   },
+  "customProvider.discovery.cut":
+    "Endpoint mungkin mencantumkan lebih banyak model daripada yang ditampilkan dalam daftar ini, dan pencarian hanya menemukan model ini. Untuk menambahkan model lain, gunakan “Tambah model” dan ketik ID-nya.",
   "customProvider.discovery.empty": "Endpoint tidak mencantumkan model. Tambahkan sendiri ID model.",
   "customProvider.discovery.choose": "Pilih model",
   "customProvider.discovery.search": "Cari model",

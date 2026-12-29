@@ -40,6 +40,7 @@ interface Report {
   afterTurn?: { refused: string; steers: number; prompts: number };
   stopWithRefusedClear?: { stopError: string | null; aborts: number; status: string | null };
   stopWithQuestion?: Record<string, StoppedQuestions>;
+  languageAfterStop?: string;
   failure?: string;
 }
 
@@ -75,6 +76,7 @@ function steer(
   turnId: string,
   text: string,
   note: string | null = null,
+  userLanguageSample?: string,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
@@ -83,6 +85,7 @@ function steer(
         threadId: thread,
         expectedTurnId: turnId,
         clientUserMessageId: "delivery-1",
+        userLanguageSample,
         input: [...(note ? [{ type: "text", text: note }] : []), { type: "text", text, text_elements: [] }],
       },
       (value) => getString(value, "turnId"),
@@ -253,6 +256,23 @@ try {
     asksWithoutEnd: { ...ended, shown: 2, cancelled: 101 },
   });
 
+  const spanish = "Responde en español, por favor.";
+  const active = await startWork(client, thread, log, "Answer in English.", "Answer in English.");
+  assert.equal(await steer(client, thread, active.id, spanish, "hold this", spanish), active.id);
+  await steerRefusal(steer(client, thread, active.id, "refuse this", null, "refuse this"));
+  await steerRefusal(steer(client, thread, active.id, "slow steer", null, "slow steer"));
+  assert.equal(await stop(client, thread, active.id), null);
+  assert.equal((await active.done).status, "interrupted");
+  await runCauseEffect(client.request("thread/compact/start", { threadId: thread }, (value) => value));
+  const followUp = await startWork(client, thread, log);
+  const prompt = (await readJsonl<LogEntry>(log)).findLast((entry) => entry.event === "prompt")?.text ?? "";
+  await steer(client, thread, followUp.id, "finish");
+  assert.equal((await followUp.done).status, "completed");
+  assert.ok(
+    prompt.includes(`The user's latest message started: "${spanish}"`),
+    "The hint must use the last accepted user text.",
+  );
+  report.languageAfterStop = spanish;
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);

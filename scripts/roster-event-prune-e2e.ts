@@ -8,6 +8,7 @@ import { AGENT_REASONING_EFFORTS, type AgentSummary } from "@openbot/contracts/i
 import { AgentStore } from "../src/backend/agent-store";
 import type { AgentModelChange } from "../src/backend/database/agent-roster";
 import { databaseRows, requiredStringColumn } from "../src/backend/database/database-rows";
+import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
@@ -106,22 +107,22 @@ try {
     );
     const agents = store.list();
     const legacyCommandIds: string[] = [];
-    database.connection.exec("BEGIN IMMEDIATE");
-    for (let index = 0; index < LEGACY_WRITES; index += 1) {
-      const commandId = `agents:agent.updated:${randomUUID()}`;
-      legacyCommandIds.push(commandId);
-      appendLegacyRosterEvent(database, commandId, "agent.updated", { agents });
-    }
-    appendLegacyRosterEvent(database, `agents:agent.model-changed:${randomUUID()}`, "agent.model-changed", {
-      agents,
-      modelChange: {
-        initiatingAgentId: second.id,
-        targetAgentId: first.id,
-        previous: { provider: first.provider, model: first.model, reasoningEffort: first.reasoningEffort },
-        next: { provider: first.provider, model: first.model, reasoningEffort: first.reasoningEffort },
-      },
+    withTransaction(database.connection, () => {
+      for (let index = 0; index < LEGACY_WRITES; index += 1) {
+        const commandId = `agents:agent.updated:${randomUUID()}`;
+        legacyCommandIds.push(commandId);
+        appendLegacyRosterEvent(database, commandId, "agent.updated", { agents });
+      }
+      appendLegacyRosterEvent(database, `agents:agent.model-changed:${randomUUID()}`, "agent.model-changed", {
+        agents,
+        modelChange: {
+          initiatingAgentId: second.id,
+          targetAgentId: first.id,
+          previous: { provider: first.provider, model: first.model, reasoningEffort: first.reasoningEffort },
+          next: { provider: first.provider, model: first.model, reasoningEffort: first.reasoningEffort },
+        },
+      });
     });
-    database.connection.exec("COMMIT");
     report.legacy = summary(rosterEvents(database));
     assert.ok(report.legacy.total > LEGACY_WRITES, "The legacy roster events were not added.");
     return { first, second, legacyCommandIds };

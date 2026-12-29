@@ -10,13 +10,22 @@ export interface McpSignInDialogProps extends McpConnectBaseProps {
   onCancelSignIn?: (() => void) | undefined;
   onCopySignInLink?: (() => Promise<void>) | undefined;
   onPasteSignInAddress?: ((address: string) => Promise<void>) | undefined;
+  onConnectAgain?: (() => Promise<void>) | undefined;
 }
 
 export function McpSignInDialog(props: McpSignInDialogProps) {
   const { t } = useText();
   const { state, busy, attempt } = createConnectRun(props);
   const copyLink = () => (busy() && !props.hostName ? props.onCopySignInLink : undefined);
-  const connect = () => void attempt(async () => props.subject.config);
+  const connectAgain = () => (state.phase === "failed" ? props.onConnectAgain : undefined);
+  const failedLabel = () => (connectAgain() ? t("mcp.signIn.connectAgain") : t("common.tryAgain"));
+  const connect = () => {
+    const again = connectAgain();
+    void attempt(async () => {
+      await again?.();
+      return props.subject.config;
+    });
+  };
   onSettled(() => {
     connect();
   });
@@ -34,7 +43,7 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
           <Show when={state.phase !== "failed" && !props.hostName}>
             <ExternalLink size={14} aria-hidden="true" />
           </Show>
-          {state.phase === "failed" ? t("common.tryAgain") : t("mcp.signIn.continue", { name: props.subject.name })}
+          {state.phase === "failed" ? failedLabel() : t("mcp.signIn.continue", { name: props.subject.name })}
         </Button>
       }
     >

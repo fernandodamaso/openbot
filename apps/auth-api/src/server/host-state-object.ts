@@ -15,7 +15,7 @@ import { runApiEffect } from "./effect-runtime";
 import { HOST_AUTH_PUSH_TABLE, HostAuthPush, hostAuthPushOn } from "./host-auth-push";
 import { hostCopySinkName } from "./host-copy-sink-shard";
 import { sameHash } from "./host-credential-cache";
-import { hostD1WriteTruth, resolveHostD1Truth, withHostD1Truth } from "./host-d1";
+import { hostD1WriteTruth, noteSettledHostD1, resolveHostD1Truth, withHostD1Truth } from "./host-d1";
 import {
   announceHostPresence,
   HOST_LIVE_CREDENTIAL_HEADER,
@@ -101,7 +101,7 @@ export interface HostStateSession {
   signal_home: string | null;
 }
 
-export interface HostStateListing {
+interface HostStateListing {
   key_handovers: string;
   owner_licenses: string;
   custom_member_limit: number | null;
@@ -709,8 +709,9 @@ export class HostState extends DurableObject<WorkerBindings> {
     return this.#hostTables().truth.read();
   }
 
-  async readTruthSession(sessionId: string, now: number): Promise<HostTruthSessionAnswer> {
+  async readTruthSession(sessionId: string, now: number, hostD1SettledAt?: number): Promise<HostTruthSessionAnswer> {
     this.#countCall("readTruthSession");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     await this.#drainOnRead();
     return this.#hostTables().truth.readSession(sessionId, now);
   }
@@ -728,6 +729,11 @@ export class HostState extends DurableObject<WorkerBindings> {
   readTruthMembership(userId: string): HostTruthMembershipAnswer {
     this.#countCall("readTruthMembership");
     return this.#hostTables().truth.readMembership(userId);
+  }
+
+  readTruthMemberRows(userId: string): HostTruthMembershipAnswer {
+    this.#countCall("readTruthMemberRows");
+    return this.#hostTables().truth.readMemberRows(userId);
   }
 
   readTruthMembers(): HostTruthMembersAnswer {

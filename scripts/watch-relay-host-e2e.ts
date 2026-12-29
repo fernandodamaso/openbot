@@ -28,7 +28,7 @@ import {
   watchSealedDigest,
 } from "@openbot/contracts/signal-protocol/watch-relay";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { encodeTeamCapabilitiesV10, TEAM_CURRENT_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
+import { encodeTeamCapabilitiesV10, TEAM_WATCH_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
 import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
@@ -507,7 +507,7 @@ try {
     (value) => ({ port: value.port, hostId: value.hostId }),
   );
   const { port, hostId, signing, watcher, agents, channelId, ownerId } = setup;
-  const forwarded = encodeTeamCapabilitiesV10([...TEAM_CURRENT_CAPABILITIES]);
+  const forwarded = encodeTeamCapabilitiesV10([...TEAM_WATCH_CAPABILITIES]);
 
   async function wire(path: string, token?: string): Promise<{ status: number; body: unknown }> {
     const headers = new Headers({

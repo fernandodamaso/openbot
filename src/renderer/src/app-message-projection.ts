@@ -32,6 +32,7 @@ import {
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
+  routinePausedNotice,
   routineRunConversationEvent,
   settingLinkEvent,
   signInFailureProvider,
@@ -278,6 +279,8 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.allowAutomation === right.allowAutomation &&
     left.allowNewChat === right.allowNewChat &&
     left.quickAcknowledgement === right.quickAcknowledgement &&
+    left.autoContinue === right.autoContinue &&
+    left.compactChatsAt === right.compactChatsAt &&
     left.memory === right.memory &&
     left.fastMode === right.fastMode &&
     left.ultrafast === right.ultrafast &&
@@ -463,6 +466,9 @@ function chatActionMarker(
     };
   if (isNoAnswerNotice(message) || isTurnFailureNotice(message))
     return { kind: "no-answer", text: message.text, timestamp: message.createdAt };
+  const pausedRoutine = routinePausedNotice(message);
+  if (pausedRoutine)
+    return { kind: "routine-paused", ...pausedRoutine, text: message.text, timestamp: message.createdAt };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider)
     return { kind: "sign-in-failure", provider: signInProvider, text: message.text, timestamp: message.createdAt };

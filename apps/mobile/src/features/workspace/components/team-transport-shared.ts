@@ -11,6 +11,7 @@ import { PENDING_APPROVAL_ROUTES } from "@openbot/contracts/team-protocol/pendin
 import { PHONE_FEEDBACK_ROUTES } from "@openbot/contracts/team-protocol/phone-feedback-v1";
 import { isQueueEditRoute, QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
 import { type RemoteTeamDirectoryClient, runTeamEffect } from "@openbot/team-client";
 import type {
@@ -27,6 +28,7 @@ import { referenceFrom } from "@openbot/user-errors";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import { supportLog, supportLogUrl } from "@/features/support/model/support-log";
+import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal";
 import { InactiveRequestError, RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { uploadCancelled } from "@/features/workspace/model/upload-cancels";
@@ -230,13 +232,36 @@ function liveVoiceErrorText(path: string, status: number, body: unknown): string
   return isDynamicRecord(body) && isString(body.error) && body.error ? body.error : null;
 }
 
-function refusesMemberAction(path: string, status: number | undefined, body: unknown): boolean {
+function refusesMemberAction(path: string, status: number | undefined, message: unknown): boolean {
   return (
     status === 403 &&
     path === TEAM_API_ROUTES.respond.prompt &&
-    isDynamicRecord(body) &&
-    body.error === sourceText("error.backend.uiBlockActionNotAllowed")
+    message === sourceText("error.backend.uiBlockActionNotAllowed")
   );
+}
+
+function hostRefusal(result: RemoteTeamCommandResult): { status: number | undefined; message: unknown } {
+  if (result.ok)
+    return { status: result.status, message: isDynamicRecord(result.body) ? result.body.error : undefined };
+  const status = result.reference?.match(/^host\/(\d{3})\//u)?.[1];
+  return { status: status === undefined ? undefined : Number(status), message: result.error };
+}
+
+function inactiveRequestText(method: string, path: string, status: number | undefined): MobileTextKey | null {
+  if (status !== 409 || method !== "POST") return null;
+  switch (path) {
+    case TEAM_API_ROUTES.respond.approval:
+    case PENDING_APPROVAL_ROUTES.read:
+    case PHONE_FEEDBACK_ROUTES.send:
+      return "mobile.workspace.error.approvalInactive";
+    case TEAM_API_ROUTES.respond.prompt:
+      return "mobile.workspace.error.formUnavailable";
+    case BROWSER_SECRET_RESPONSE_PATH:
+    case BROWSER_SECRET_VAULT_ROUTES.respond:
+      return "mobile.chat.browserSecret.ended";
+    default:
+      return null;
+  }
 }
 
 function liveVoiceHostFailure(path: string, reference: string | undefined): string | null {
@@ -267,6 +292,17 @@ export function settleTeamRequest<T>(
       "connection",
       `${request} -> ${result.status ?? "no status"} ${time}`,
     );
+  if (!result.ok && result.refusedFile)
+    throw new LargeFileRefusal(
+      result.error ?? sourceText("error.remote.attachmentTooLarge"),
+      result.refusedFile,
+      result.reference,
+    );
+  const refusal = hostRefusal(result);
+  const inactive = inactiveRequestText(method, path, refusal.status);
+  if (inactive) throw new InactiveRequestError(currentText().t(inactive));
+  if (refusesMemberAction(path, refusal.status, refusal.message))
+    throw new RefusedActionError(currentText().t("error.backend.uiBlockActionNotAllowed"));
   if (!result.ok)
     throw referencedError(
       liveVoiceHostFailure(path, result.reference) ?? result.error ?? sourceText("error.remote.serverRequestFailed"),
@@ -274,24 +310,6 @@ export function settleTeamRequest<T>(
     );
   if (result.status === 409 && isQueueEditRoute(method, path))
     throw new QueueEditRejectedError(currentText().t("mobile.workspace.error.queueEditRejected"));
-  if (
-    result.status === 409 &&
-    method === "POST" &&
-    (path === TEAM_API_ROUTES.respond.approval ||
-      path === PENDING_APPROVAL_ROUTES.read ||
-      path === PHONE_FEEDBACK_ROUTES.send)
-  )
-    throw new InactiveRequestError(currentText().t("mobile.workspace.error.approvalInactive"));
-  if (result.status === 409 && method === "POST" && path === TEAM_API_ROUTES.respond.prompt)
-    throw new InactiveRequestError(currentText().t("mobile.workspace.error.formUnavailable"));
-  if (refusesMemberAction(path, result.status, result.body))
-    throw new RefusedActionError(currentText().t("error.backend.uiBlockActionNotAllowed"));
-  if (
-    result.status === 409 &&
-    method === "POST" &&
-    (path === BROWSER_SECRET_RESPONSE_PATH || path === BROWSER_SECRET_VAULT_ROUTES.respond)
-  )
-    throw new InactiveRequestError(currentText().t("mobile.chat.browserSecret.ended"));
   if (result.status !== undefined && result.status >= 400)
     throw referencedError(
       liveVoiceErrorText(path, result.status, result.body) ?? sourceText("error.remote.serverRequestFailed"),

@@ -16,7 +16,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro 的 dist/ 必須是真實的目錄。",
   "error.site.astroDistOutside": "Astro 的 dist/ 需要放在專案目錄裡。",
   "error.site.directoryOutsideRoot": "網站目錄必須位於源根目錄內。",
-  "error.site.siteTooLarge": "該網站超過 10 MB 的上限。",
+  "error.site.siteTooLarge": "該網站超過 25 MB 的上限。",
   "error.site.missingIndex": "網站根目錄必須包含 index.html。",
   "error.site.symlink": "不支援符號連結：{name}",
   "error.site.unsupportedEntry": "不支援的網站條目：{name}",
@@ -26,7 +26,7 @@ export const messages = {
   "error.site.secretFile": "不允許包含憑據、私鑰和伺服器原始碼：{path}",
   "error.site.fileType": "不允許使用此檔案型別：{path}",
   "error.site.fileOutsideRoot": "網站檔案必須位於源根目錄內：{path}",
-  "error.site.fileTooLarge": "有檔案超過 10 MB 的上限：{path}",
+  "error.site.fileTooLarge": "有檔案超過 25 MB 的上限：{path}",
   "error.site.uploadReleased": "OpenBot 已釋放網站名額。下次發布時將重新上傳。{reason}",
   "error.site.uploadUnconfirmed":
     "請檢查網站清單。如果找不到該網站，請勿重新啟動 OpenBot，嘗試在發起發布的裝置上繼續同一次發布。未完成的上傳最多可佔用一個名額 {minutes} 分鐘。其他發布操作可能會更早使用該名額。{reason}",

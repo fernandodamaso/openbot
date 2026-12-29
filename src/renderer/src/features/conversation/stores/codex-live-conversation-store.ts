@@ -20,6 +20,7 @@ import {
 } from "./live-voice-levels";
 
 const EVENTS_CHANNEL = "oai-events";
+const DISCONNECTED_WAIT_MS = 5_000;
 
 export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
 
@@ -59,6 +60,7 @@ export function createCodexLiveConversation(
   let microphoneMeter: AnalyserNode | undefined;
   let replyMeter: AnalyserNode | undefined;
   let meterTimer: ReturnType<typeof setInterval> | undefined;
+  let disconnectedTimer: ReturnType<typeof setTimeout> | undefined;
   const reply = new Audio();
   reply.autoplay = true;
   let step: LiveStep = "starting";
@@ -122,6 +124,22 @@ export function createCodexLiveConversation(
       error ? errorMessage(new Error(error), t("error.voice.live.disconnected")) : t("error.voice.live.disconnected"),
       { id: endedToastId },
     );
+  }
+
+  function stopDisconnectedWait(): void {
+    clearTimeout(disconnectedTimer);
+    disconnectedTimer = undefined;
+  }
+
+  function watchConnection(connection: RTCPeerConnection): void {
+    connection.addEventListener("connectionstatechange", () => {
+      if (peer !== connection) return;
+      stopDisconnectedWait();
+      const connectionLost = () => failEnded(currentText().t("error.voice.live.connectionLost"));
+      if (connection.connectionState === "failed") connectionLost();
+      else if (connection.connectionState === "disconnected")
+        disconnectedTimer = setTimeout(connectionLost, DISCONNECTED_WAIT_MS);
+    });
   }
 
   const stopEvents = port.onLiveEvent((event: VoiceLiveEvent) => {
@@ -239,6 +257,7 @@ export function createCodexLiveConversation(
       context = new AudioContext();
       microphoneMeter = meter(microphone);
       peer = new RTCPeerConnection();
+      watchConnection(peer);
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
       peer.addEventListener("track", (event) => {
         const [stream] = event.streams;
@@ -292,6 +311,7 @@ export function createCodexLiveConversation(
     ending = null;
     if (meterTimer) clearInterval(meterTimer);
     meterTimer = undefined;
+    stopDisconnectedWait();
     if (sessionId) stopCall(sessionId);
     sessionId = null;
     channel?.close();

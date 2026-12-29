@@ -1,19 +1,23 @@
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { matchingSourceKeys } from "@openbot/i18n/source";
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import type { RemoteFileUpload } from "@openbot/team-client/remote-peer";
+import { File } from "expo-file-system";
+import { useToast } from "heroui-native";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { showWarningAlert } from "@/features/analytics/failure-reports";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal";
 import { haptics } from "@/shared/lib/haptics";
-import { useText } from "@/shared/lib/text";
-import { Share } from "@/shared/ui/icons";
+import { showConfirmSheet } from "@/shared/lib/state-feedback";
+import { type MobileText, useText } from "@/shared/lib/text";
 import { attachmentPreviewKind } from "../model/attachment-file-preview";
 import { noteChatMediaWritten } from "../model/chat-media-folder";
-import { savedDownloadOf } from "../model/large-files";
+import { savedDownloadOf, useAutomaticDownload } from "../model/large-files";
 import type { MessageFileTarget } from "../model/message-file-target";
-import { attachmentTypeLabel, shareLocalAttachment, showFileFailure } from "./attachment-preview";
-import { AttachmentPreviewSheet } from "./attachment-preview-sheet";
+import { imageFileDimensions, shareLocalAttachment, showFileFailure } from "./attachment-preview";
+import { type LocalImage, LocalImageViewer } from "./chat-image-viewer";
 import { openFilePreview } from "./use-attachment-preview";
 import { mediaFile, messageFileCopy, writeMediaFile } from "./use-media-file";
 
@@ -38,6 +42,10 @@ interface LocalFile {
 
 type WorkspaceActions = ReturnType<typeof useMobileWorkspaceActions>;
 
+type DownloadLargeFile = (source: MessageFileTarget, refusal: LargeFileRefusal, ask?: boolean) => Promise<LocalFile>;
+
+class OpeningCancelled extends Error {}
+
 const FOLDER_REFUSALS = new Set<string>([
   "error.backend.pathIsFolder",
   "error.backend.sharedPathIsFolder",
@@ -53,25 +61,121 @@ function refusedFor(error: unknown, refusals: ReadonlySet<string>): boolean {
   return error instanceof Error && matchingSourceKeys(error.message).some((key) => refusals.has(key));
 }
 
+async function currentLargeFile(
+  source: MessageFileTarget,
+  refusal: LargeFileRefusal,
+  downloadLargeFile: DownloadLargeFile,
+  ask = false,
+): Promise<LocalFile> {
+  try {
+    return await downloadLargeFile(source, refusal, ask);
+  } catch (error) {
+    if (error instanceof LargeFileRefusal) return currentLargeFile(source, error, downloadLargeFile, true);
+    throw error;
+  }
+}
+
 async function localMessageFile(
   serverId: string,
   target: MessageFileTarget,
   written: MessageFileTarget | null,
   downloadMessageFile: WorkspaceActions["downloadMessageFile"],
+  downloadLargeFile: DownloadLargeFile,
 ): Promise<LocalFile> {
-  const [source, data] = await downloadMessageFile(serverId, target).then(
-    (found) => [target, found] as const,
-    async (error: unknown) => {
-      if (!written) throw error;
-      return [written, await downloadMessageFile(serverId, written)] as const;
-    },
-  );
+  const read = async (source: MessageFileTarget): Promise<[MessageFileTarget, RemoteFileUpload | LargeFileRefusal]> => {
+    try {
+      return [source, await downloadMessageFile(serverId, source)];
+    } catch (error) {
+      if (error instanceof LargeFileRefusal) return [source, error];
+      throw error;
+    }
+  };
+  const [source, data] = await read(target).catch((error: unknown) => {
+    if (!written) throw error;
+    return read(written);
+  });
+  if (data instanceof LargeFileRefusal) return currentLargeFile(source, data, downloadLargeFile);
   const mimeType = attachmentMimeTypeForName(data.name);
   const copy = messageFileCopy(serverId, JSON.stringify(source), data.name);
   copy.parentDirectory.create({ intermediates: true, idempotent: true });
   copy.writeSync(data.base64, { encoding: "base64" });
   noteChatMediaWritten(copy.size);
   return { uri: copy.uri, name: data.name, mimeType, size: copy.size };
+}
+
+function confirmLargeFile(name: string, size: string, t: MobileText["t"]): Promise<boolean> {
+  return new Promise((resolve) => {
+    showConfirmSheet(name, `${size}\n${t("mobile.chat.attachment.downloadLargeHint")}`, [
+      { text: t("common.cancel"), style: "cancel", onPress: () => resolve(false) },
+      { text: t("common.download"), onPress: () => resolve(true) },
+    ]);
+  });
+}
+
+function useLargeMessageFile(serverId: string) {
+  const { downloadMessageFile, cancelMessageFileDownload } = useMobileWorkspaceActions();
+  const { t, format } = useText();
+  const { toast } = useToast();
+  const automatic = useAutomaticDownload();
+  const shown = useRef(true);
+  const running = useRef(new Map<string, { stop: () => void; showNotice: () => void }>());
+  useEffect(() => {
+    const downloads = running.current;
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      for (const download of downloads.values()) download.stop();
+    };
+  }, []);
+
+  return useCallback(
+    async (
+      source: MessageFileTarget,
+      refusal: LargeFileRefusal,
+      ask: boolean,
+      onStart: () => void,
+    ): Promise<LocalFile> => {
+      const { name, size } = refusal.file;
+      const copy = messageFileCopy(serverId, JSON.stringify(source), name);
+      running.current.get(copy.uri)?.showNotice();
+      if (!shown.current || running.current.has(copy.uri)) throw new OpeningCancelled();
+      const wanted = (automatic && !ask) || (await confirmLargeFile(name, format.fileSize(size), t));
+      if (!wanted || !shown.current) throw new OpeningCancelled();
+      copy.parentDirectory.create({ intermediates: true, idempotent: true });
+      if (copy.exists) copy.delete();
+      let cancelled = false;
+      const stop = () => {
+        cancelled = true;
+        cancelMessageFileDownload(serverId, copy.uri);
+      };
+      const showNotice = () => {
+        toast.show({
+          id: copy.uri,
+          duration: "persistent",
+          label: t("mobile.chat.attachment.downloading"),
+          description: `${name} · ${format.fileSize(size)}`,
+          actionLabel: t("common.cancel"),
+          onActionPress: stop,
+        });
+      };
+      running.current.set(copy.uri, { stop, showNotice });
+      onStart();
+      showNotice();
+      try {
+        const data = await downloadMessageFile(serverId, source, { uri: copy.uri, size });
+        if (data.file) noteChatMediaWritten(size);
+        else await writeMediaFile(copy, data.base64);
+      } catch (error) {
+        throw cancelled ? new OpeningCancelled() : error;
+      } finally {
+        running.current.delete(copy.uri);
+        toast.hide(copy.uri);
+      }
+      if (cancelled) throw new OpeningCancelled();
+      return { uri: copy.uri, name, mimeType: attachmentMimeTypeForName(name), size: copy.size };
+    },
+    [automatic, cancelMessageFileDownload, downloadMessageFile, format, serverId, t, toast],
+  );
 }
 
 async function foundMessageFile(
@@ -112,9 +216,10 @@ async function localAttachment(
 export function useMessageFileOpener(serverId: string) {
   const { downloadMessageFile, downloadAttachment, findWorkspacePath } = useMobileWorkspaceActions();
   const remoteContent = useRemoteChatContent(serverId);
-  const { t, format, sourceText } = useText();
-  const [image, setImage] = useState<LocalFile | null>(null);
-  const opening = useRef(false);
+  const { t, sourceText } = useText();
+  const [image, setImage] = useState<LocalImage | null>(null);
+  const opening = useRef<symbol | null>(null);
+  const downloadLarge = useLargeMessageFile(serverId);
 
   const open = useCallback(
     async (
@@ -124,59 +229,48 @@ export function useMessageFileOpener(serverId: string) {
       missingFileAttachment?: AttachmentSummary,
     ) => {
       if (opening.current) return;
-      opening.current = true;
+      const own = Symbol("opening");
+      opening.current = own;
+      const release = () => {
+        if (opening.current === own) opening.current = null;
+      };
+      const downloadLargeFile: DownloadLargeFile = (source, refusal, ask = false) =>
+        downloadLarge(source, refusal, ask, release);
       void haptics.selection();
       try {
         const file = attachment
           ? await localAttachment(serverId, attachment, downloadAttachment)
-          : await localMessageFile(serverId, target, written, downloadMessageFile).catch(async (error: unknown) => {
-              if (!refusedFor(error, MISSING_FILE_REFUSALS)) throw error;
-              if (missingFileAttachment) return localAttachment(serverId, missingFileAttachment, downloadAttachment);
-              const found = await foundMessageFile(serverId, [target, written], findWorkspacePath);
-              if (!found) throw error;
-              return localMessageFile(serverId, found, null, downloadMessageFile);
-            });
+          : await localMessageFile(serverId, target, written, downloadMessageFile, downloadLargeFile).catch(
+              async (error: unknown) => {
+                if (!refusedFor(error, MISSING_FILE_REFUSALS)) throw error;
+                if (missingFileAttachment) return localAttachment(serverId, missingFileAttachment, downloadAttachment);
+                const found = await foundMessageFile(serverId, [target, written], findWorkspacePath);
+                if (!found) throw error;
+                return localMessageFile(serverId, found, null, downloadMessageFile, downloadLargeFile);
+              },
+            );
         const kind = attachmentPreviewKind(file);
-        if (file.mimeType.startsWith("image/")) setImage(file);
+        if (file.mimeType.startsWith("image/"))
+          setImage({ ...file, dimensions: await imageFileDimensions(new File(file.uri)) });
         else if (kind) await openFilePreview(kind, file, remoteContent);
         else await shareLocalAttachment(file);
       } catch (error) {
+        if (error instanceof OpeningCancelled) return;
         if (refusedFor(error, FOLDER_REFUSALS)) {
           showWarningAlert("turn", t("mobile.chat.markdown.openFileFailed"), t("mobile.chat.markdown.folderLink"));
         } else {
           showFileFailure(error, t("mobile.chat.markdown.openFileFailed"), { t, sourceText });
         }
       } finally {
-        opening.current = false;
+        release();
       }
     },
-    [downloadMessageFile, downloadAttachment, findWorkspacePath, serverId, sourceText, t, remoteContent],
+    [downloadMessageFile, downloadLarge, downloadAttachment, findWorkspacePath, serverId, sourceText, t, remoteContent],
   );
 
-  const sheet = (
-    <AttachmentPreviewSheet
-      index={image ? 0 : null}
-      previews={
-        image
-          ? [
-              {
-                key: image.name,
-                name: image.name,
-                uri: image.uri,
-                type: attachmentTypeLabel(image.name, image.mimeType, t),
-                size: format.fileSize(image.size),
-              },
-            ]
-          : []
-      }
-      actions={
-        image
-          ? [{ label: t("mobile.chat.preview.share"), icon: Share, onPress: () => void shareLocalAttachment(image) }]
-          : []
-      }
-      onClose={() => setImage(null)}
-    />
-  );
+  const viewer = image ? (
+    <LocalImageViewer serverId={serverId} image={image} onDismissed={() => setImage(null)} />
+  ) : null;
 
-  return { open, sheet };
+  return { open, viewer };
 }

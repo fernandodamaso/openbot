@@ -31,7 +31,7 @@ export interface CustomProviderChangeDependencies {
     "list" | "save" | "checkUpdate" | "update" | "remove" | "listUnreadable" | "removeUnreadable"
   >;
   providerRuntimes: Pick<ProviderRuntimeManager, "startCustomProviderHarness">;
-  refreshModelReasoning?: () => Effect.Effect<boolean>;
+  refreshModelReasoning?: () => Effect.Effect<readonly CustomProviderHarness[]>;
 }
 
 export interface CustomProviderChanges {
@@ -77,10 +77,11 @@ export function createCustomProviderChanges({
     previous: CustomProviderHarness | undefined,
   ) {
     const current = harnessOf(id);
-    const reasoningChanged = refreshModelReasoning ? yield* refreshModelReasoning() : false;
+    const reasoningChanged = refreshModelReasoning ? yield* refreshModelReasoning() : [];
     const outcome = yield* restart(current, previous);
-    if (reasoningChanged && (current ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) !== "opencode" && previous !== "opencode")
-      yield* service.reloadCustomProviderConfig("opencode");
+    for (const harness of reasoningChanged)
+      if (harness !== (current ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) && harness !== previous)
+        yield* service.reloadCustomProviderConfig(harness);
     yield* providerRuntimes.startCustomProviderHarness(current ?? DEFAULT_CUSTOM_PROVIDER_HARNESS);
     return outcome;
   });

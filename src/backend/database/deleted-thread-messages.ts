@@ -89,6 +89,19 @@ export function moveReadCursorsBeforeRemoval(db: DatabaseSync, threadId: string,
   ).run(previous, threadId, messageId);
 }
 
+export function moveReadCursorsBeforePostponed(
+  db: DatabaseSync,
+  threadId: string,
+  messageIds: readonly string[],
+): void {
+  const newestFirst = db.prepare(
+    `${ORDERED_THREAD_MESSAGES}
+     SELECT message_id FROM ordered WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY ${ORDER_KEY_DESC}`,
+  );
+  for (const row of databaseRows(newestFirst.all(threadId, JSON.stringify(messageIds))))
+    moveReadCursorsBeforeRemoval(db, threadId, requiredStringColumn(row, "message_id"));
+}
+
 function previousShownMessageId(db: DatabaseSync, threadId: string, messageId: string): string | null {
   const row = databaseRow(
     db

@@ -3,7 +3,17 @@ import { Button } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Portal } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createProjection,
+  createSignal,
+  createStore,
+  For,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 import type { DayMarkerOptions } from "./chat-day-markers";
 import type { ChatVirtualizer } from "./createChatVirtualizer";
 
@@ -12,6 +22,8 @@ const JUMP_MS = 450;
 const NEAR_PX = 80;
 
 const MIN_SECTIONS = 2;
+
+const MARKER_BUFFER = 5;
 
 const LABEL_LENGTH = 160;
 
@@ -130,7 +142,35 @@ interface RailState {
 export interface ChatScrollRailProps {
   scrollElement: () => HTMLElement | undefined;
   sections: () => readonly ChatScrollSection[];
+  totalSize?: () => number;
   onJump: (section: number) => void;
+}
+
+function sameScrollQuestions(left: readonly ChatScrollQuestion[], right: readonly ChatScrollQuestion[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (item, index) =>
+        item.key === right[index]?.key &&
+        item.index === right[index]?.index &&
+        item.label === right[index]?.label &&
+        item.reply === right[index]?.reply,
+    )
+  );
+}
+
+function sameScrollSections(left: readonly ChatScrollSection[], right: readonly ChatScrollSection[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (item, index) =>
+        item.key === right[index]?.key &&
+        item.label === right[index]?.label &&
+        item.reply === right[index]?.reply &&
+        item.row === right[index]?.row &&
+        item.start === right[index]?.start,
+    )
+  );
 }
 
 export function createChatScrollRail<Row extends ChatScrollRow>(options: {
@@ -146,23 +186,30 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
   const { t, format } = useText();
   const [scrollElement, setScrollElement] = createSignal<HTMLElement>();
   let labels = new Map<string, string>();
-  const questions = createMemo(() => {
-    const read = chatScrollQuestions(options.rows(), options.question, labels, options.reply);
-    labels = read.labels;
-    return read.questions;
-  });
-  const sections = createMemo(() => {
-    const rowCount = options.rows().length;
-    return chatScrollSections({
-      questions: questions(),
-      rowCount,
-      storedCount: options.storedCount?.() ?? rowCount,
-      itemStart: options.virtualizer.itemStart,
-      totalSize: options.virtualizer.getTotalSize(),
-      unloaded: options.unloaded(),
-      text: { t, format },
-    });
-  });
+  const questions = createMemo(
+    () => {
+      const read = chatScrollQuestions(options.rows(), options.question, labels, options.reply);
+      labels = read.labels;
+      return read.questions;
+    },
+    { equals: sameScrollQuestions },
+  );
+  const totalSize = () => options.virtualizer.getTotalSize();
+  const sections = createMemo(
+    () => {
+      const rowCount = options.rows().length;
+      return chatScrollSections({
+        questions: questions(),
+        rowCount,
+        storedCount: options.storedCount?.() ?? rowCount,
+        itemStart: options.virtualizer.itemStart,
+        totalSize: totalSize(),
+        unloaded: options.unloaded(),
+        text: { t, format },
+      });
+    },
+    { equals: sameScrollSections },
+  );
   const onJump = (index: number) => {
     const section = sections()[index];
     if (!section) return;
@@ -174,7 +221,7 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
     }
     options.virtualizer.scrollToIndex(section.row, { smooth: !prefersReducedMotion() });
   };
-  return { ref: setScrollElement, props: { scrollElement, sections, onJump } };
+  return { ref: setScrollElement, props: { scrollElement, sections, totalSize, onJump } };
 }
 
 export function ChatScrollRail(props: ChatScrollRailProps) {
@@ -188,10 +235,11 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   const [held, setHeld] = createSignal(false);
   const [near, setNear] = createSignal(false);
   const [card, setCard] = createSignal<CardPlace>();
+  const [focusedIndex, setFocusedIndex] = createSignal(-1);
+  const [viewport, setViewport] = createStore({ pitch: 0, height: 0, offset: 0 });
 
   let nav: HTMLElement | undefined;
   let track: HTMLElement | undefined;
-  let list: HTMLOListElement | undefined;
   let frame = 0;
   let relayout = true;
   let drawn: number | undefined;
@@ -342,14 +390,37 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
   );
 
   createEffect(
-    () => ({ shown: rail.shown, index: rail.active }),
-    ({ index }) => {
-      const item = list?.children[index];
-      if (!track || !(item instanceof HTMLElement)) return;
-      if (track.scrollHeight <= track.clientHeight) return;
-      if (item.offsetTop < track.scrollTop) track.scrollTop = item.offsetTop;
-      else if (item.offsetTop + item.offsetHeight > track.scrollTop + track.clientHeight)
-        track.scrollTop = item.offsetTop + item.offsetHeight - track.clientHeight;
+    () => props.totalSize?.(),
+    () => schedule(true),
+  );
+
+  createEffect(
+    () => (rail.shown ? rail.height : 0),
+    (height) => {
+      if (!height || !track) {
+        setFocusedIndex(-1);
+        return;
+      }
+      const pitch = Number.parseFloat(getComputedStyle(track).getPropertyValue("--chat-scroll-rail-pitch"));
+      if (!(pitch > 0)) return;
+      const trackHeight = track.clientHeight;
+      const offset = track.scrollTop;
+      setViewport(() => ({ pitch, height: trackHeight, offset }));
+    },
+  );
+
+  const count = createMemo(() => props.sections().length);
+  createEffect(
+    () => ({ shown: rail.shown, index: rail.active, pitch: viewport.pitch, height: viewport.height, size: count() }),
+    ({ shown, index, pitch, height, size }) => {
+      if (!shown || !track || !pitch || !height || index >= size) return;
+      const top = index * pitch;
+      const target = Math.max(top + pitch - height, Math.min(top, track.scrollTop));
+      if (track.scrollTop !== target) track.scrollTop = target;
+      const offset = track.scrollTop;
+      setViewport((state) => {
+        state.offset = offset;
+      });
     },
   );
 
@@ -359,27 +430,31 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
 
   const placeCard = (key: string) => {
     const index = props.sections().findIndex((section) => section.key === key);
-    const item = list?.children[index];
-    if (!nav || !(item instanceof HTMLElement)) {
+    if (!nav || !track || index < 0) {
       setCard(undefined);
       return;
     }
-    const tick = item.getBoundingClientRect();
     const box = nav.getBoundingClientRect();
-    setCard({ key, top: tick.top + tick.height / 2, left: box.left, right: box.right });
+    const padding = Math.max(0, (box.height - count() * viewport.pitch) / 2);
+    const top = box.top + padding + (index + 0.5) * viewport.pitch - track.scrollTop;
+    setCard({ key, top, left: box.left, right: box.right });
   };
   const closeCard = (key: string) => {
     if (card()?.key === key) setCard(undefined);
   };
-  const followCard = () => {
+  const onTrackScroll = () => {
+    if (!track) return;
+    const offset = track.scrollTop;
+    setViewport((state) => {
+      state.offset = offset;
+    });
     const open = card();
     if (open) placeCard(open.key);
   };
   const leaveRail = () => {
     setHeld(false);
-    const focused = list ? [...list.children].findIndex((item) => item.matches(":has(:focus-visible)")) : -1;
-    const key = props.sections()[focused]?.key;
-    if (key) placeCard(key);
+    const key = props.sections()[focusedIndex()]?.key;
+    if (key !== undefined && nav?.querySelector(":focus-visible")) placeCard(key);
     else setCard(undefined);
   };
   createEffect(
@@ -398,10 +473,6 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
     const section = open ? props.sections().find((item) => item.key === open.key) : undefined;
     return open && section ? { ...open, label: section.label, reply: section.reply } : last;
   });
-  const state = (index: number) => {
-    if (index === rail.active) return "active";
-    return index < rail.active ? "read" : "unread";
-  };
   const openIndex = createMemo(() => {
     const key = card()?.key;
     return key === undefined ? -1 : props.sections().findIndex((section) => section.key === key);
@@ -411,6 +482,21 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
     const distance = Math.abs(index - open);
     return open >= 0 && (distance === 1 || distance === 2) ? String(distance) : undefined;
   };
+  const state = (index: number) => {
+    if (index === rail.active) return "active";
+    return index < rail.active ? "read" : "unread";
+  };
+  const drawnMarkers = createProjection<Record<number, true>>(() => {
+    const focused = focusedIndex();
+    const drawnIndexes = new Set([0, count() - 1, rail.active, openIndex()]);
+    if (focused >= 0) for (const index of [focused - 1, focused, focused + 1]) drawnIndexes.add(index);
+    if (viewport.pitch) {
+      const start = Math.floor(viewport.offset / viewport.pitch) - MARKER_BUFFER;
+      const end = Math.ceil((viewport.offset + viewport.height) / viewport.pitch) + MARKER_BUFFER;
+      for (let index = start; index < end; index++) drawnIndexes.add(index);
+    }
+    return Object.fromEntries([...drawnIndexes].map((index) => [index, true]));
+  }, {});
 
   return (
     <Show when={rail.shown}>
@@ -437,43 +523,51 @@ export function ChatScrollRail(props: ChatScrollRailProps) {
               track = element;
             }}
             class="chat-scroll-rail-track"
-            onScroll={followCard}
+            onScroll={onTrackScroll}
           >
-            <ol
-              ref={(element) => {
-                list = element;
-              }}
-              class="chat-scroll-rail-list"
-            >
+            <ol class="chat-scroll-rail-list">
               <For each={props.sections()} keyed={false}>
                 {(section, index) => (
                   <li
                     class="chat-scroll-rail-item"
-                    data-state={state(index)}
+                    aria-hidden={drawnMarkers[index] ? undefined : "true"}
+                    aria-setsize={count()}
+                    aria-posinset={index + 1}
+                    data-state={drawnMarkers[index] ? state(index) : undefined}
                     data-open={card()?.key === section().key ? "" : undefined}
                     data-open-distance={openDistance(index)}
                   >
-                    <Button
-                      variant="link"
-                      type="button"
-                      class="chat-scroll-rail-link"
-                      aria-label={section().label}
-                      aria-current={index === rail.active ? "location" : undefined}
-                      onPointerEnter={() => placeCard(section().key)}
-                      onFocus={() => placeCard(section().key)}
-                      onBlur={() => closeCard(section().key)}
-                      onClick={() => {
-                        opened = section().key;
-                        jump =
-                          drawn === undefined || prefersReducedMotion()
-                            ? undefined
-                            : { from: drawn, startedAt: performance.now() };
-                        schedule(false);
-                        props.onJump(index);
-                      }}
-                    >
-                      <span class="chat-scroll-rail-tick" aria-hidden="true" />
-                    </Button>
+                    <Show when={drawnMarkers[index]}>
+                      <Button
+                        variant="link"
+                        type="button"
+                        class="chat-scroll-rail-link"
+                        aria-label={section().label}
+                        aria-current={index === rail.active ? "location" : undefined}
+                        onPointerEnter={() => placeCard(section().key)}
+                        onFocus={() => {
+                          setFocusedIndex(index);
+                          placeCard(section().key);
+                        }}
+                        onBlur={(event) => {
+                          const windowLeft = document.activeElement === event.currentTarget;
+                          const staysInRail = event.relatedTarget instanceof Node && nav?.contains(event.relatedTarget);
+                          if (!windowLeft && !staysInRail) setFocusedIndex(-1);
+                          closeCard(section().key);
+                        }}
+                        onClick={() => {
+                          opened = section().key;
+                          jump =
+                            drawn === undefined || prefersReducedMotion()
+                              ? undefined
+                              : { from: drawn, startedAt: performance.now() };
+                          schedule(false);
+                          props.onJump(index);
+                        }}
+                      >
+                        <span class="chat-scroll-rail-tick" aria-hidden="true" />
+                      </Button>
+                    </Show>
                   </li>
                 )}
               </For>

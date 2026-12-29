@@ -51,6 +51,7 @@ import { APP_FONT } from "@/shared/lib/app-font";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { currentLocale, useText } from "@/shared/lib/text";
 
 const NOTCH = INVITE_STUB_LAYOUT.notch;
@@ -59,7 +60,6 @@ const HOLE = INVITE_STUB_LAYOUT.hole;
 const HOLE_INSET = INVITE_STUB_LAYOUT.holeInset;
 const STUB_RADIUS = INVITE_STUB_LAYOUT.radius;
 const HOLES = Array.from({ length: INVITE_STUB_LAYOUT.holes }, (_, index) => `hole-${index}`);
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const GRAVITY = Easing.bezier(0.45, 0, 0.9, 0.55);
 const SHARE_AFTER_TEAR_MS = 260;
 const BEND = { tear: 1.75, fall: 0.9, flutter: 0.45 } as const;

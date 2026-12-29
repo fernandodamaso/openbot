@@ -17,7 +17,11 @@ export function subagentsFromNotification(params: unknown): ConversationSubagent
   return clampConversationSubagents(params.subagents);
 }
 
-function subagentToolStep(name: string, input: unknown): { kind: ConversationSubagentStepKind; text: string } {
+export function endedSubagentsFromNotification(params: unknown): ConversationSubagent[] | undefined {
+  return isRecord(params) && isConversationSubagents(params.ended) ? params.ended : undefined;
+}
+
+export function subagentToolStep(name: string, input: unknown): { kind: ConversationSubagentStepKind; text: string } {
   const fields = isRecord(input) ? input : {};
   const field = (key: string) => (isString(fields[key]) ? fields[key] : "");
   switch (name) {
@@ -94,6 +98,7 @@ export interface SubagentState {
   launches: Map<string, string>;
   runs: Map<string, string>;
   resumed: Set<string>;
+  ended: Set<string>;
 }
 
 export function newSubagentState(): SubagentState {
@@ -106,6 +111,7 @@ export function newSubagentState(): SubagentState {
     launches: new Map(),
     runs: new Map(),
     resumed: new Set(),
+    ended: new Set(),
   };
 }
 
@@ -114,6 +120,7 @@ const CLAUDE_SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 export interface SubagentChange {
   turnId: string;
   subagents: ConversationSubagent[];
+  ended: ConversationSubagent[];
   resumed: string[];
   detached: boolean;
 }
@@ -122,18 +129,29 @@ export function subagentChange(state: SubagentState, turnId: string | undefined)
   const turn = turnId ? state.turns.get(turnId) : undefined;
   if (!turnId || !turn) return null;
   const subagents = clampConversationSubagents(turn.subagents) ?? [];
-  const resumed = subagents.flatMap(({ id }) => (state.resumed.has(id) ? [id] : []));
+  const ended = turn.subagents.filter(({ id, status }) => status !== "running" && !state.ended.has(id));
+  for (const { id, status } of turn.subagents)
+    if (status === "running") state.ended.delete(id);
+    else state.ended.add(id);
+  const resumed = turn.subagents.flatMap(({ id }) => (state.resumed.has(id) ? [id] : []));
   if (turn.ended && turn.subagents.every((subagent) => subagent.status !== "running")) {
     state.turns.delete(turnId);
     for (const subagent of turn.subagents) {
       state.turnOf.delete(subagent.id);
       state.streams.delete(subagent.id);
       state.resumed.delete(subagent.id);
+      state.ended.delete(subagent.id);
       state.answers.delete(subagent.id);
     }
     for (const [alias, id] of state.aliases) if (!state.turnOf.has(id)) state.aliases.delete(alias);
   }
-  return { turnId, subagents, resumed, detached: turn.detached === true };
+  return {
+    turnId,
+    subagents,
+    ended: clampConversationSubagents(ended) ?? [],
+    resumed,
+    detached: turn.detached === true,
+  };
 }
 
 export function subagentFor(state: SubagentState, id: unknown): ConversationSubagent | undefined {
@@ -162,6 +180,7 @@ export function dropSubagent(state: SubagentState, id: string): SubagentChange |
   state.turnOf.delete(id);
   state.streams.delete(id);
   state.answers.delete(id);
+  state.ended.delete(id);
   return subagentChange(state, turnId);
 }
 
@@ -177,6 +196,7 @@ export function foldClaudeSubagentCall(
   return startSubagent(state, turnId, {
     id: call.id,
     title: isString(input.description) ? input.description : (agentType ?? ""),
+    provider: "claude",
     agentType,
     prompt: isString(input.prompt) ? input.prompt : null,
     status: "running",
@@ -278,6 +298,7 @@ function resumeClaudeSubagent(
   return startSubagent(state, id, {
     id,
     title: isString(message.description) ? message.description : "",
+    provider: "claude",
     agentType: null,
     prompt: null,
     steps: [],
@@ -296,8 +317,10 @@ export function mergeResumedSubagents(
     const runStepIds = new Set(run.steps.map(({ id }) => id));
     const earlier = subagent.status === "running" ? subagent.steps : earlierRunSteps(subagent);
     const steps = [...earlier.filter(({ id }) => !runStepIds.has(id)), ...run.steps];
+    const provider = subagent.provider ?? run.provider;
     return {
       ...subagent,
+      ...(provider ? { provider } : {}),
       status,
       startedAt,
       endedAt,
@@ -398,6 +421,7 @@ export function foldCodexSubagentItem(
       subagents.push({
         id: receiver,
         title: prompt?.trim().split("\n", 1)[0] ?? "",
+        provider: "codex",
         agentType: isString(item.model) ? item.model : null,
         prompt,
         status: "running",
@@ -440,6 +464,7 @@ export function foldCodexSubagentActivity(
     subagents.push({
       id,
       title: codexAgentName(item.agentPath) ?? id,
+      provider: "codex",
       agentType: isString(item.model) ? item.model : null,
       prompt: null,
       status: "running",

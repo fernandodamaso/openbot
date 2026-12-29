@@ -25,9 +25,9 @@ final class WatchSession: NSObject, ObservableObject {
   static let directRefreshInterval: TimeInterval = 5
   static let answerTimeout: TimeInterval = 25
   static let offlineGrace: TimeInterval = 4
-  static let backgroundLimit: TimeInterval = 10
-  static let launchDeliveryLimit: TimeInterval = 15
-  static let launchWindow: TimeInterval = 60
+  static let backgroundLimit: Duration = .seconds(10)
+  static let launchWorkLimit: Duration = .seconds(15)
+  static let launchWindow: Duration = .seconds(60)
   static let avatarBatch = WatchMerge.agentLimit
   static let avatarLoadLimit: TimeInterval = 10
   static let backgroundRefreshInterval: TimeInterval = 15 * 60
@@ -57,7 +57,8 @@ final class WatchSession: NSObject, ObservableObject {
 
   private let session: WCSession? = WCSession.isSupported() ? WCSession.default : nil
   private let defaults = UserDefaults(suiteName: watchAppGroup) ?? .standard
-  private let launchedAt = Date()
+  private let launchedAt = ContinuousClock.now - WatchProcess.age
+  private var launchEnded = false
   private var refreshing = false
   private var registeringWidgetPush = false
   private var feedbackTask: Task<Void, Never>?
@@ -221,18 +222,22 @@ final class WatchSession: NSObject, ObservableObject {
   }
 
   func finishBackgroundDelivery() async {
-    let deadline = deliveryDeadline(from: Date())
-    while Date() < deadline, let session, session.activationState != .activated || session.hasContentPending {
-      if (try? await Task.sleep(nanoseconds: 200_000_000)) == nil { break }
+    let deadline = backgroundDeadline
+    while ContinuousClock.now < deadline, let session,
+      session.activationState != .activated || session.hasContentPending
+    {
+      if (try? await Task.sleep(for: .milliseconds(200))) == nil { break }
     }
     await Task.yield()
     WidgetReload.flush()
+    launchEnded = true
   }
 
-  private func deliveryDeadline(from start: Date) -> Date {
-    let normal = start.addingTimeInterval(Self.backgroundLimit)
-    guard start.timeIntervalSince(launchedAt) < Self.launchWindow else { return normal }
-    return min(normal, launchedAt.addingTimeInterval(Self.launchDeliveryLimit))
+  private var backgroundDeadline: ContinuousClock.Instant {
+    let now = ContinuousClock.now
+    let normal = now + Self.backgroundLimit
+    guard !launchEnded, now - launchedAt < Self.launchWindow else { return normal }
+    return min(normal, launchedAt + Self.launchWorkLimit)
   }
 
   private var inForeground: Bool {
@@ -240,6 +245,7 @@ final class WatchSession: NSObject, ObservableObject {
   }
 
   func runWhileActive() async {
+    launchEnded = true
     scheduleBackgroundRefresh()
     if let session, session.activationState == .activated {
       linkChanged(reachable: session.isReachable, needsUnlock: session.iOSDeviceNeedsUnlockAfterRebootForReachability)
@@ -264,26 +270,26 @@ final class WatchSession: NSObject, ObservableObject {
   }
 
   func backgroundRefresh() async {
-    if usableCredentials != nil, snapshot != nil {
+    let deadline = backgroundDeadline
+    if usableCredentials != nil, snapshot != nil, ContinuousClock.now < deadline {
       let work = Task { await refresh(phoneAllowed: false) }
-      await wait(for: work, atMost: Self.backgroundLimit)
+      await wait(for: work, until: deadline)
     }
     WidgetReload.flush()
     scheduleBackgroundRefresh()
+    launchEnded = true
   }
 
-  private func wait(for work: Task<Void, Never>, atMost limit: TimeInterval) async {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      let once = ResumeOnce(continuation)
-      let timer = Task {
-        try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
-        once.resume(())
-      }
-      Task {
-        await work.value
-        timer.cancel()
-        once.resume(())
-      }
+  private func wait(for work: Task<Void, Never>, until deadline: ContinuousClock.Instant) async {
+    let timer = Task { try? await Task.sleep(until: deadline, clock: .continuous) }
+    Task {
+      await work.value
+      timer.cancel()
+    }
+    await withTaskCancellationHandler {
+      await timer.value
+    } onCancel: {
+      timer.cancel()
     }
   }
 
@@ -739,6 +745,20 @@ extension WatchSession: WCSessionDelegate {
   nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
     guard let json = Self.payload(userInfo) else { return }
     Task { @MainActor in self.apply(json: json, fresh: false, origin: .phone) }
+  }
+}
+
+private enum WatchProcess {
+  static let longestAge: Duration = .seconds(60)
+
+  static var age: Duration {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    guard sysctl(&name, u_int(name.count), &info, &size, nil, 0) == 0, size > 0 else { return .zero }
+    let start = info.kp_proc.p_starttime
+    let started = TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000
+    return min(max(.zero, .seconds(Date().timeIntervalSince1970 - started)), longestAge)
   }
 }
 

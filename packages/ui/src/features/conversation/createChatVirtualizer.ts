@@ -139,9 +139,27 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
 
   const unmeasuredRows = new Set<TItemElement>();
   let measureQueued = false;
+  let pruneQueued = false;
+
+  const pruneDisconnectedElements = (): void => {
+    if (virtualizer.elementsCache.size > 0) virtualizer.measureElement(null);
+    for (const element of unmeasuredRows) {
+      if (!element.isConnected) unmeasuredRows.delete(element);
+    }
+  };
+
+  const schedulePrune = (): void => {
+    if (pruneQueued) return;
+    pruneQueued = true;
+    queueMicrotask(() => {
+      pruneQueued = false;
+      pruneDisconnectedElements();
+    });
+  };
 
   const measureNewRows = (): void => {
     measureQueued = false;
+    pruneDisconnectedElements();
     for (const element of unmeasuredRows) if (element.isConnected) virtualizer.measureElement(element);
     unmeasuredRows.clear();
   };
@@ -207,6 +225,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   };
 
   const refresh = (): void => {
+    pruneDisconnectedElements();
     const measured = [...virtualizer.getVirtualItems()];
     const count = options.count();
     const isVirtualized = untrack(virtualized);
@@ -242,6 +261,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         : nextItems,
     );
     setTotalSize(virtualizer.getTotalSize() || count * options.estimateSize(0));
+    if (virtualizer.elementsCache.size > nextItems.length) schedulePrune();
   };
 
   const scheduleRefresh = (): void => {
@@ -260,14 +280,20 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const drawnIndexes = (range: Range): number[] =>
     withKeptIndexes(
       keptRows ? withSelectedRows(range, keptRows) : defaultRangeExtractor(range),
-      keptPageIndexes,
+      [...keptPageIndexes, ...focusedRow(range.count)],
       range.count,
     );
 
-  const keepRows = (rows: SelectedRows | undefined): void => {
-    if (rows?.[0] === keptRows?.[0] && rows?.[1] === keptRows?.[1]) return;
-    keptRows = rows;
-    keptKeys = rows && [options.getItemKey(rows[0]), options.getItemKey(rows[1])];
+  let focusKeepsRow = false;
+
+  const focusedRow = (count: number): readonly number[] => {
+    const focused = document.activeElement;
+    const kept = [...virtualizer.elementsCache].find(([, element]) => element.contains(focused));
+    focusKeepsRow = kept !== undefined;
+    return (kept && untrack(() => rowsWithKeys([kept[0], kept[0]], count))?.slice(0, 1)) ?? [];
+  };
+
+  const updateKeptRows = (): void => {
     virtualizer.setOptions({
       ...virtualizer.options,
       rangeExtractor: (range) => drawnIndexes(range),
@@ -275,18 +301,36 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     scheduleRefresh();
   };
 
+  const keepRows = (rows: SelectedRows | undefined): void => {
+    if (rows?.[0] === keptRows?.[0] && rows?.[1] === keptRows?.[1]) return;
+    keptRows = rows;
+    keptKeys = rows && [options.getItemKey(rows[0]), options.getItemKey(rows[1])];
+    updateKeptRows();
+  };
+
   const selectedRows = (): SelectedRows | undefined => {
+    if (!untrack(virtualized)) return undefined;
     const selection = document.getSelection();
-    if (!untrack(virtualized) || !selection?.rangeCount) return undefined;
+    if (!selection || selection.rangeCount === 0) return undefined;
+    const scrollElement = virtualizer.scrollElement ?? options.getScrollElement();
+    if (!scrollElement) return undefined;
     const range = selection.getRangeAt(0);
+    const ancestor = range.commonAncestorContainer;
+    if (!scrollElement.contains(ancestor) && !ancestor.contains(scrollElement)) return undefined;
     let first = Number.POSITIVE_INFINITY;
     let last = -1;
+    let hasDisconnected = false;
     for (const element of virtualizer.elementsCache.values()) {
-      if (!element.isConnected || !range.intersectsNode(element)) continue;
+      if (!element.isConnected) {
+        hasDisconnected = true;
+        continue;
+      }
+      if (!range.intersectsNode(element)) continue;
       const index = virtualizer.indexFromElement(element);
       first = Math.min(first, index);
       last = Math.max(last, index);
     }
+    if (hasDisconnected) virtualizer.measureElement(null);
     return last < 0 ? undefined : [first, last];
   };
 
@@ -317,7 +361,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       untrack(() => {
         keptPageIndexes = kept;
         const previousKeys = itemKeys;
-        if (keys !== itemKeys) {
+        const keysChanged = keys !== itemKeys;
+        if (keysChanged) {
           itemKeys = keys;
           itemKey = (index) => options.getItemKey(index);
         }
@@ -345,23 +390,55 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
             untrack(() => options.onChange?.(instance));
           },
         });
+        if (keysChanged && virtualizer.itemSizeCache.size > 0) {
+          if (count === 0) {
+            virtualizer.itemSizeCache.clear();
+          } else if (virtualizer.itemSizeCache.size > count) {
+            const currentKeys = new Set<VirtualItem["key"]>();
+            for (let index = 0; index < count; index += 1) currentKeys.add(options.getItemKey(index));
+            for (const key of virtualizer.itemSizeCache.keys()) {
+              if (!currentKeys.has(key)) virtualizer.itemSizeCache.delete(key);
+            }
+          } else {
+            let overlaps = false;
+            for (let index = 0; index < count; index += 1) {
+              if (virtualizer.itemSizeCache.has(options.getItemKey(index))) {
+                overlaps = true;
+                break;
+              }
+            }
+            if (!overlaps) virtualizer.itemSizeCache.clear();
+          }
+        }
         virtualizer._willUpdate();
       });
       scheduleRefresh();
     },
   );
 
-  onCleanup(stopDrawingEarlierRows);
+  onCleanup(() => {
+    stopDrawingEarlierRows();
+    unmeasuredRows.clear();
+  });
 
   onSettled(() => {
     const cleanup = virtualizer._didMount();
     virtualizer._willUpdate();
     scheduleRefresh();
     const keepSelectedRows = () => keepRows(selectedRows());
+    const releaseUnfocusedRow = () => {
+      if (focusKeepsRow) updateKeptRows();
+    };
     document.addEventListener("selectionchange", keepSelectedRows);
+    document.addEventListener("focusin", releaseUnfocusedRow);
     return () => {
       document.removeEventListener("selectionchange", keepSelectedRows);
+      document.removeEventListener("focusin", releaseUnfocusedRow);
       cleanup();
+      virtualizer.elementsCache.clear();
+      virtualizer.itemSizeCache.clear();
+      unmeasuredRows.clear();
+      stableItems.clear();
     };
   });
 
@@ -371,7 +448,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     isVirtualized: virtualized,
     measureElement: (element) => {
       if (!element) {
-        virtualizer.measureElement(null);
+        pruneDisconnectedElements();
         return;
       }
       unmeasuredRows.add(element);
@@ -420,8 +497,8 @@ export function calculateChatScrollMargin(
 }
 
 function withKeptIndexes(drawn: number[], kept: readonly number[], count: number): number[] {
-  const added = kept.filter((index) => index >= 0 && index < count && !drawn.includes(index));
-  return added.length === 0 ? drawn : [...drawn, ...added].sort((left, right) => left - right);
+  const added = new Set(kept.filter((index) => index >= 0 && index < count && !drawn.includes(index)));
+  return added.size === 0 ? drawn : [...drawn, ...added].sort((left, right) => left - right);
 }
 
 function virtualItemsEqual(left: VirtualItem, right: VirtualItem): boolean {

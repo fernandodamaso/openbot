@@ -18,8 +18,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { one: "Na {count} minuut", other: "Na {count} minuten" },
   "mobile.appLock.lockAfter.hours": { one: "Na {count} uur", other: "Na {count} uur" },
   "mobile.appLock.lockWithPhone": "Als de telefoon vergrendelt",
-  "mobile.appLock.lockAfter.footer":
-    "De tijd start als je OpenBot verlaat. OpenBot wordt altijd vergrendeld als de app opnieuw start.",
   "mobile.appLock.device.turnOnPrompt": "Zet {method} aan voor OpenBot",
   "mobile.appLock.device.failed": "{method} is niet bevestigd. Probeer opnieuw.",
   "mobile.appLock.device.unavailable": "Stel eerst een toegangscode in op je telefoon.",

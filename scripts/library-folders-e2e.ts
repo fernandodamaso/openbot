@@ -1020,6 +1020,58 @@ try {
     }),
   );
 
+  const latest = await runCauseEffect(
+    crowded.mailbox.storeGeneratedAttachment({
+      bytes: new TextEncoder().encode("n\n"),
+      name: "latest.txt",
+      mimeType: "text/plain",
+      ownerAgentId: keeper.id,
+    }),
+  );
+  crowded.storage.invalidate();
+  const readCrowded = async (filesOnly: boolean, visible?: (file: { id: string }) => boolean) =>
+    runCauseEffect(crowded.storage.usage({ scope: "host", ...(filesOnly ? { filesOnly } : {}) }, visible));
+  const crowdedStorage = await readCrowded(false);
+  const crowdedLibrary = await readCrowded(true);
+  const placedIds = Object.keys(crowded.stored().placement);
+  const holds = (usage: typeof crowdedLibrary, id: string) => usage.files.some((file) => file.id === id);
+  pass(
+    "The Library list has the newest small file and the files in folders, also from the cached Storage scan, and says that it is cut",
+    holds(crowdedLibrary, latest.id) &&
+      placedIds.length > 0 &&
+      placedIds.every((id) => holds(crowdedLibrary, id)) &&
+      crowdedLibrary.files.length === STORAGE_LIMITS.files &&
+      crowdedLibrary.truncated,
+    JSON.stringify({ rows: crowdedLibrary.files.length, placed: placedIds.length, cut: crowdedLibrary.truncated }),
+  );
+  pass(
+    "The Storage list still leaves out the smallest file",
+    !holds(crowdedStorage, latest.id) && crowdedStorage.files.length === STORAGE_LIMITS.files,
+    JSON.stringify({ rows: crowdedStorage.files.length }),
+  );
+  const fewVisible = await readCrowded(true, (file) => file.id === latest.id || placedIds.includes(file.id));
+  pass(
+    "The Library list of a member that can see all of its files does not say that it is cut",
+    fewVisible.files.length === placedIds.length + 1 && !fewVisible.truncated,
+    JSON.stringify({ rows: fewVisible.files.length, cut: fewVisible.truncated }),
+  );
+  const unplaced = crowded.mailbox
+    .listStoredFiles()
+    .filter((file) => file.attachment.id !== latest.id && !placedIds.includes(file.attachment.id));
+  const extra = crowded.mailbox.listStoredFiles().length - STORAGE_LIMITS.files;
+  const gone = unplaced.slice(0, extra);
+  for (const file of gone) await rm(file.path);
+  crowded.storage.invalidate();
+  const withoutGone = await readCrowded(true);
+  pass(
+    "The Library list shows each file that is on the disk before the files that are gone, and does not say that it is cut",
+    extra > 0 &&
+      withoutGone.files.length === STORAGE_LIMITS.files &&
+      withoutGone.files.every((file) => file.status === "available") &&
+      !withoutGone.truncated,
+    JSON.stringify({ rows: withoutGone.files.length, gone: gone.length, cut: withoutGone.truncated }),
+  );
+
   const bare = await startHost(join(root, "user-data-bare"), false);
   hosts.push(bare);
   const solo = await bare.create("Solo");

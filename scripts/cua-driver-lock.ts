@@ -21,7 +21,7 @@ interface CuaDriverTargetDescriptor {
 
 const MAC_FILES = [
   { path: "CuaDriver.app/Contents/MacOS/cua-driver", executable: true },
-  { path: "CuaDriver.app/Contents/MacOS/cua-cursor-theme", executable: true },
+  { path: "CuaDriver.app/Contents/Helpers/cua-launch-helper", executable: true },
   { path: "CuaDriver.app/Contents/Info.plist", executable: false },
   { path: "CuaDriver.app/Contents/CodeResources", executable: false },
   { path: "CuaDriver.app/Contents/_CodeSignature/CodeResources", executable: false },

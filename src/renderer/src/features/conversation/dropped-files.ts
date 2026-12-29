@@ -1,3 +1,6 @@
+import { composerCanTakeFocus } from "@openbot/ui/features/conversation/composer-focus";
+import { usesTouchLayout } from "@openbot/ui/utils";
+
 export function splitDroppedItems(transfer: DataTransfer | null): { files: File[]; folderNames: string[] } {
   const files: File[] = [];
   const folderNames: string[] = [];
@@ -14,4 +17,9 @@ export function splitDroppedItems(transfer: DataTransfer | null): { files: File[
 export function droppedFiles(transfer: DataTransfer | null): File[] {
   const { files, folderNames } = splitDroppedItems(transfer);
   return folderNames.length > 0 ? [] : files;
+}
+
+export function dropFocusesComposer(chat: HTMLElement | undefined): boolean {
+  const editor = chat?.querySelector<HTMLElement>(".composer-editor-surface[contenteditable]:not([inert] *)");
+  return !usesTouchLayout() && Boolean(editor && composerCanTakeFocus(editor));
 }

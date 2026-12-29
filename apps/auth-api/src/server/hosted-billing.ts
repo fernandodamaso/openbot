@@ -8,6 +8,7 @@ import { creditPurchaseAlertText, purchaseAlertText } from "./billing-purchase";
 import { BillingSales } from "./billing-sales";
 import { BillingService } from "./billing-service";
 import { vatAlertText } from "./billing-tax";
+import { parseCheckoutIntervalMode } from "./checkout-interval";
 import {
   createLicenseEmailDelivery,
   createWelcomeEmailDelivery,
@@ -39,6 +40,7 @@ export type HostedBillingBindings = HostedServerBindings &
       | "STRIPE_WEBHOOK_SECRET"
       | "VIES_REQUESTER_VAT_ID"
       | "LICENSE_TRIAL_END"
+      | "CHECKOUT_DEFAULT_INTERVAL"
       | "BILLING_COUNTRY_REQUIRED"
       | "OPENPANEL_CLIENT_ID"
       | "OPENPANEL_CLIENT_SECRET"
@@ -105,6 +107,7 @@ export function createHostedBilling(
         secretKey,
         webhookSecret: bindings.STRIPE_WEBHOOK_SECRET?.trim() || null,
         licenseTrialEnd: parseLicenseTrialEnd(bindings.LICENSE_TRIAL_END),
+        checkoutInterval: parseCheckoutIntervalMode(bindings.CHECKOUT_DEFAULT_INTERVAL),
         countryRequired: bindings.BILLING_COUNTRY_REQUIRED?.trim() === "true",
         fetch: send,
         analytics,

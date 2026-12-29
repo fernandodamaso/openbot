@@ -27,7 +27,17 @@ Native root view without a window and keeps it. When the phone scene connects la
 
 While CarPlay is connected, the server connections stay active, as they do for a voice call. When
 CarPlay connects before the phone screen, the app loads the settings (also the voice settings) at once
-if the protected data is readable, as it does for a voice shortcut.
+if the protected data is readable, as it does for a voice shortcut. On a locked phone it loads only
+the voice values (`load-voice.ts`): the voice settings, the ElevenLabs and Groq keys, the voice server
+and the dictation language. `voice-storage.ts` keeps them in Keychain items with access after the
+first unlock. A value from an older version has access only while the phone is unlocked, so the app
+gives it the new access each time it reads it. This needs `expo-secure-store` 58.0.0 or later: its
+`setItemAsync` sends `kSecAttrAccessible` to `SecItemUpdate` when `keychainAccessible` is set
+([expo/expo#49128](https://github.com/expo/expo/pull/49128)). Older versions change only the value and
+keep the old access. The key and the place of the item stay the same, so an
+older bundle can still read it after an update rollback. When a value is not readable, the app waits
+for the unlock and does not use the defaults. Until then, a tap on an agent tells the user to unlock
+the phone.
 
 ## Flows
 

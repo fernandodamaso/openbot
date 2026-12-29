@@ -3,14 +3,10 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
+import { MCP_OAUTH_RELAY_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { translateFor } from "@openbot/i18n";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  MCP_OAUTH_REDIRECT_PORT,
-  MCP_OAUTH_RELAY_URL,
-  McpOAuth,
-  type McpOAuthRecord,
-} from "../src/backend/mcp-oauth-provider";
+import { MCP_OAUTH_REDIRECT_PORT, McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { startMcpOAuthRedirectServer } from "../src/main/mcp-oauth-redirect-server";
 import { freePort } from "./free-port";
 import { json, parsedOAuthStorage } from "./mcp-e2e-support";
@@ -117,6 +113,7 @@ const listener = await startMcpOAuthRedirectServer({
     delivered.push({ state, code, result });
     return result;
   },
+  refuse: (state) => oauth.refuseAuthorization(state),
   relayRefusal: (state, query) => {
     refused.push({ state, query });
   },

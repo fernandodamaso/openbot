@@ -41,12 +41,12 @@ export const Route = createFileRoute("/v2/remote/route-wake")({
             });
             if (body instanceof Response) return body;
             const remote = requestRemoteControlPlane();
-            const hostId = yield* remote.routeHost(body.route);
-            const home = yield* remote.ingressHome(hostId);
-            const located = home ? { home } : {};
+            const target = yield* remote.routeTarget(body.route);
+            const { hostId } = target;
+            const located = target.home ? { home: target.home } : {};
             if (!hostId) return json({ hostId: null, state: "not_hosted", ...located });
             const hosting = requestHostedServerService();
-            const state = yield* hosting.routeState(hostId);
+            const state = target.state ?? (yield* hosting.routeState(hostId));
             if (!body.wake || (state !== "sleeping" && state !== "starting"))
               return json({ hostId, state, ...located });
             schedule(hosting.startForRoute(hostId));

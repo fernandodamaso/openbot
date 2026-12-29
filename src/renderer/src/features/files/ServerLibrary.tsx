@@ -7,6 +7,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-v1";
+import { leavesFilesOut } from "@openbot/team-client/stored-files";
 import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
@@ -14,17 +15,20 @@ import type { FileTransferProgress } from "@openbot/ui/features/conversation/Fil
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { LibraryPage } from "@openbot/ui/features/files/LibraryPage";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush, Loading, lazy, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
 import {
   attachmentFilePreview,
+  canPreviewCopyImage,
+  localAttachmentCopyUrl,
   openedAttachmentUrl,
   remoteAttachmentUrlWith,
 } from "../conversation/attachment-preview";
 import { type AgentLevelsSource, createAgentLevels } from "../conversation/message-delete-access";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import { FileViewer } from "./FileViewer";
 import type { FilesPort } from "./files-port";
 import { createLibraryFolders } from "./library-folders";
 import {
@@ -34,15 +38,11 @@ import {
   saveLibraryFavorites,
 } from "./library-rows-storage";
 import { canManageStorage, createServerAgents, createStorageUsage, LIBRARY_FILES_INPUT } from "./storage-usage";
-import { escapeClosesViewer } from "./viewer-escape";
-
-const FilePreviewPanel = lazy(() => import("../conversation/FilePreviewPanel"));
-
-const VIEWER_WIDTH = 4000;
 
 function thumbnailUrl(file: StoredFileRow): string | null {
   if (file.previewUrl === null || file.previewKind !== "image") return file.previewUrl;
-  return remoteAttachmentUrlWith(file.previewUrl, "preview");
+  if (!canPreviewCopyImage(file)) return file.previewUrl;
+  return localAttachmentCopyUrl(file.previewUrl) ?? remoteAttachmentUrlWith(file.previewUrl, "preview");
 }
 
 interface Viewing {
@@ -184,6 +184,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
           {(serverId) => (
             <LibraryPage
               files={storage.state.usage?.files ?? []}
+              leavesFilesOut={leavesFilesOut(storage.state.usage)}
               agents={agents()}
               loading={storage.scanState() === "scanning" && !storage.state.usage}
               error={storage.error()}
@@ -243,12 +244,6 @@ function LibraryViewer(props: {
   onOpenUrl: (url: string) => void;
   onClose: () => void;
 }) {
-  const platform = usePlatform();
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (escapeClosesViewer(event)) props.onClose();
-  };
-  document.addEventListener("keydown", onKeyDown);
-  onCleanup(() => document.removeEventListener("keydown", onKeyDown));
   const file = () => props.viewing.file;
   const act = (action: StoredFileAction) => {
     const request = props.onAction(file(), action);
@@ -257,31 +252,21 @@ function LibraryViewer(props: {
   const reveal = () => act("reveal");
   const onReveal = () => (props.opensFiles ? reveal : undefined);
   return (
-    <section
+    <FileViewer
       class="library-viewer"
-      aria-label={file().name}
-      tabindex="-1"
-      ref={(element) => requestAnimationFrame(() => element.focus({ preventScroll: true }))}
-    >
-      <Loading>
-        <FilePreviewPanel
-          macWindowControls={platform.appInfo()?.platform === "darwin"}
-          remoteContent={props.remoteContent}
-          preview={props.viewing.preview}
-          agents={props.agents}
-          sourceUrl={openedAttachmentUrl(file().previewUrl)}
-          maxWidth={() => VIEWER_WIDTH}
-          onWidthChange={() => undefined}
-          onOpenLink={props.onOpenUrl}
-          onOpenSharedFile={() => undefined}
-          allowExternalOpen={props.opensFiles}
-          onOpenExternally={() => act("open")}
-          onDownload={() => act("download")}
-          onReveal={onReveal()}
-          transfer={props.transfer}
-          onClose={props.onClose}
-        />
-      </Loading>
-    </section>
+      name={file().name}
+      remoteContent={props.remoteContent}
+      preview={props.viewing.preview}
+      agents={props.agents}
+      sourceUrl={openedAttachmentUrl(file().previewUrl)}
+      onOpenLink={props.onOpenUrl}
+      onOpenSharedFile={() => undefined}
+      allowExternalOpen={props.opensFiles}
+      onOpenExternally={() => act("open")}
+      onDownload={() => act("download")}
+      onReveal={onReveal()}
+      transfer={props.transfer}
+      onClose={props.onClose}
+    />
   );
 }

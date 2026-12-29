@@ -310,7 +310,14 @@ function generate(path: string): Generated {
       item_type: author === "assistant" && index % 3 === 0 ? "commentary" : null,
       created_at: time(index),
       ordinal: index,
-      message_json: payload(sizes.message, { exchange: { direction: index % 2 ? "incoming" : "outgoing" } }, index),
+      message_json: payload(
+        sizes.message,
+        {
+          exchange: { direction: index % 2 ? "incoming" : "outgoing" },
+          ...(author === "user" && index % 8 === 0 ? { steered: true } : {}),
+        },
+        index,
+      ),
       last_event_sequence: sequence,
     });
   }

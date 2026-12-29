@@ -120,7 +120,11 @@ export function ServerOpenBotMcpLinkConfirmScreen() {
         {t("mobile.server.incomingMcp.pair", { first: self.name, second: peer.name })}
       </Typography>
       {phase === "failed" ? (
-        <SettingsNote>{errorMessage(sides?.failure, t("mobile.server.incomingMcp.sideFailed"))}</SettingsNote>
+        <SettingsNote>
+          {sides?.unpublished
+            ? t("error.mcp.linkUnpublished", { name: sides.unpublished.name })
+            : errorMessage(sides?.failure, t("mobile.server.incomingMcp.sideFailed"))}
+        </SettingsNote>
       ) : null}
       {phase === "idle" ? (
         <SettingsSection

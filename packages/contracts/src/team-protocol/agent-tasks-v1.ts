@@ -17,6 +17,7 @@ import {
   string,
 } from "./admin-wire";
 import { modelChoiceWire } from "./agent-backup-models-v1";
+import { agentErrorLink } from "./agent-error-link-v1";
 import { withExchangeExpectsReply } from "./conversation-exchange-v7";
 import { withConversationPlans } from "./conversation-plan-v4";
 import { withConversationSenders } from "./conversation-sender-v5";
@@ -83,6 +84,7 @@ const agentTaskFields = fields(
     liveMeeting: boolean,
     startedByAgentId: identifier,
     continuedAnswerId: identifier,
+    errorLink: agentErrorLink,
     model: modelChoiceWire,
   },
 );

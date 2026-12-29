@@ -25,6 +25,7 @@ interface CaseOptions {
   others?: string;
   kind?: "chat" | "routine" | "teammate" | "channel";
   custom?: boolean;
+  copilot?: boolean;
   devin?: boolean;
   stop?: boolean;
   noRestart?: boolean;
@@ -130,12 +131,28 @@ const CASES: Record<string, CaseOptions> = {
     sharedProcessEnds: true,
   },
   "own-process-shared-ends-silent": { message: "HOLD-SILENT please", env: OWN_PROCESS, sharedProcessEnds: true },
+  copilot: { message: "CUT-PARTIAL please", custom: true, copilot: true },
+  "copilot-tools": { message: "CUT-TOOLS please", custom: true, copilot: true },
+  "copilot-four": {
+    message: "CUT-PARTIAL please",
+    env: { FAKE_CUTS: "9", FAKE_CONTINUES: "1" },
+    agents: 4,
+    custom: true,
+    copilot: true,
+  },
+  "copilot-shared-ends": {
+    message: "HOLD-PARTIAL please",
+    env: { FAKE_CUTS: "0" },
+    custom: true,
+    copilot: true,
+    sharedProcessEnds: true,
+  },
 };
 
 async function runCase(name: string, options: CaseOptions): Promise<CaseResult> {
   const root = await mkdtemp(join(tmpdir(), `openbot-acp-cut-${name}-`));
   const log = join(root, "requests.jsonl");
-  const executable = join(root, options.devin ? "devin" : "opencode");
+  const executable = join(root, options.devin ? "devin" : options.copilot ? "copilot" : "opencode");
   process.env.HOME = root;
   if (options.devin) process.env.OPENBOT_DEVIN_PATH = executable;
   else if (!options.custom) process.env.OPENBOT_OPENCODE_PATH = executable;
@@ -302,7 +319,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       await new Promise((done) => setTimeout(done, 300));
       const started = await records();
       const answering = new Set(started.filter(({ event }) => event === "prompt").map(({ pid }) => pid));
-      const shared = started.find(({ event, pid }) => event === "start" && !answering.has(pid))?.pid;
+      const shared = started.findLast(({ event, pid }) => event === "start" && !answering.has(pid))?.pid;
       assert.ok(shared, "A process with no chat runs.");
       process.kill(shared, "SIGKILL");
     } else await waitFor("the cut", async () => (await records()).some((record) => record.event === "cut"));
@@ -491,6 +508,15 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   "own-process-routine": failedRun,
   "own-process-shared-ends": { ...continued, next: "completed" },
   "own-process-shared-ends-silent": { ...refused, partialShown: 0, next: "completed" },
+  copilot: { ...continued, next: "completed" },
+  "copilot-tools": {
+    ...refused,
+    errors: ["Relay stopped before it answered. Send the message again."],
+    partialShown: 0,
+    next: "completed",
+  },
+  "copilot-four": together,
+  "copilot-shared-ends": { ...continued, next: "completed" },
 };
 const results: Record<string, CaseResult | string> = {};
 const failures: string[] = [];

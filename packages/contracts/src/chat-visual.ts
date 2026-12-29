@@ -3,14 +3,17 @@ import { INPUT_LIMITS } from "./input-limits";
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { SIGNED_OUT_CHANNEL_MEMBER_ID } from "./ipc-chat-channels";
+import { LIVE_PRACTICE_CLIENT } from "./live-app-client";
+import { isLiveKey } from "./live-apps";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
+import { type StudioAnswerFields, type StudioAppPatch, studioAnswerFields, studioAppPatch } from "./studio-apps";
 
 export const CHAT_VISUAL_MIN_HEIGHT = 80;
 export const CHAT_VISUAL_MAX_HEIGHT = 2000;
 export const CHAT_VISUAL_DEFAULT_HEIGHT = 240;
 
 export const CHAT_VISUAL_THEME_FRAGMENT = "openbot-theme=";
-export const CHAT_VISUAL_STANDALONE_FRAME = "openbot-standalone";
+const STANDALONE_FRAME = "openbot-standalone:";
 
 export const CHAT_VISUAL_SIZE_CHANGED = "ui/notifications/size-changed";
 export const CHAT_VISUAL_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
@@ -24,6 +27,14 @@ export const CHAT_VISUAL_OPEN_IMAGE = "openbot/notifications/open-image";
 export const CHAT_VISUAL_KEY_DOWN = "openbot/notifications/keydown";
 export const CHAT_VISUAL_SELECTION_CHANGED = "openbot/notifications/selection-changed";
 export const CHAT_VISUAL_FOCUSED = "openbot/notifications/focused";
+export const CHAT_VISUAL_SAVE_DATA = "openbot/notifications/save-data";
+export const CHAT_VISUAL_PAGE_ERROR = "openbot/notifications/page-error";
+export const CHAT_VISUAL_PICK = "openbot/pick";
+export const CHAT_VISUAL_PICKED = "openbot/notifications/picked";
+export const CHAT_VISUAL_LIVE = "openbot/live";
+export const CHAT_VISUAL_LIVE_ANSWER = "openbot/notifications/live-answer";
+export const CHAT_VISUAL_LIVE_PEOPLE = "openbot/notifications/live-people";
+const LIVE_TEXT_LIMIT = 4 * 1_024 * 1_024;
 
 export type ChatVisualDisplayMode = "inline" | "fullscreen";
 const DISPLAY_MODES: readonly ChatVisualDisplayMode[] = ["inline", "fullscreen"];
@@ -32,6 +43,7 @@ export const CHAT_VISUAL_CONTEXT_LIMIT = 2_000;
 const IMAGE_SOURCE_LIMIT = 8 * 1_024 * 1_024;
 const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/iu;
 const KEY_LIMIT = 32;
+export const CHAT_VISUAL_NOTE_LIMIT = 600;
 const CONTENT_BLOCK_LIMIT = 32;
 const NOT_FILE_LINK = /^(?:[a-z][a-z\d+.-]*:|[/\\?#~]|$)|[\0\r\n]/iu;
 const LINK_SPACE = /[\t\n\r]/gu;
@@ -39,7 +51,6 @@ const LINK_SPACE = /[\t\n\r]/gu;
 export const CHAT_VISUAL_ITEM_TYPE_PREFIX = "visual-reply:";
 export const CHAT_VISUAL_HTML_LIMIT = 512_000;
 export const CHAT_VISUAL_PAGE_LIMIT = 8 * 1_024 * 1_024;
-export const PAGE_FILE_LIMIT = 24 * 1_024 * 1_024;
 export const CHAT_VISUAL_FRAME_SANDBOX = "allow-scripts allow-forms";
 export const CHAT_VISUAL_TITLE_LIMIT = 200;
 
@@ -119,6 +130,10 @@ const REQUESTER_ID_PATTERN = /^[\w.:@-]+$/u;
 
 function isRequesterId(value: string): boolean {
   return isIdentifier(value) && REQUESTER_ID_PATTERN.test(value);
+}
+
+export function isAgentBackdropScene(html: string): boolean {
+  return new RegExp(REQUESTERS_META_SOURCE, "iu").test(html);
 }
 
 export function chatBackdropRequesters(html: string): string[] {
@@ -235,7 +250,13 @@ export type ChatVisualMessage =
   | { type: "open-image"; src: string; name: string }
   | { type: "key"; key: ChatVisualKey }
   | { type: "selection"; text: string; rect: ChatVisualRect }
-  | { type: "focused" };
+  | { type: "focused" }
+  | { type: "save"; patch: StudioAppPatch }
+  | { type: "page-error"; text: string }
+  | { type: "picked"; text: string }
+  | { type: "live"; text: string }
+  | { type: "live-answer"; form: string; fields: StudioAnswerFields }
+  | { type: "live-people" };
 
 export function chatVisualFrameHeight(reported?: number, requested?: number): number {
   const limit = requested !== undefined && Number.isFinite(requested) ? clampHeight(requested) : undefined;
@@ -251,6 +272,29 @@ function clampHeight(height: number): number {
 export function chatVisualFrameUrl(src: string, theme: ChatVisualTheme): string {
   const base = src.split("#", 1)[0] ?? src;
   return `${base}#${CHAT_VISUAL_THEME_FRAGMENT}${encodeURIComponent(JSON.stringify(theme))}`;
+}
+
+export interface ChatVisualSeed {
+  saved: Record<string, string>;
+  live?: { role: "host" | "guest" } | undefined;
+}
+
+export const LIVE_GUEST_LEFT = '{"do":"gone"}';
+
+export function chatVisualLiveMessage(text: string) {
+  return { jsonrpc: "2.0", method: CHAT_VISUAL_LIVE, params: { text } } as const;
+}
+
+export function chatVisualStandaloneUrl(src: string): string {
+  return `${src}${src.includes("?") ? "&" : "?"}${CHAT_VISUAL_STANDALONE_PARAMETER}=1`;
+}
+
+export function chatVisualStandaloneFrame(seed: ChatVisualSeed = { saved: {} }): string {
+  return `${STANDALONE_FRAME}${JSON.stringify(seed)}`;
+}
+
+export function chatVisualPickMessage(x: number, y: number) {
+  return { jsonrpc: "2.0", method: CHAT_VISUAL_PICK, params: { x, y } } as const;
 }
 
 export function chatVisualThemeMessage(theme: ChatVisualTheme) {
@@ -336,6 +380,22 @@ export function parseChatVisualMessage(data: unknown): ChatVisualMessage | null 
     }
     case CHAT_VISUAL_FOCUSED:
       return { type: "focused" };
+    case CHAT_VISUAL_SAVE_DATA: {
+      const patch = studioAppPatch(params);
+      return patch && { type: "save", patch };
+    }
+    case CHAT_VISUAL_PAGE_ERROR:
+      return pageNote("page-error", params.text);
+    case CHAT_VISUAL_PICKED:
+      return pageNote("picked", params.text);
+    case CHAT_VISUAL_LIVE:
+      return isBoundedString(params.text, LIVE_TEXT_LIMIT) ? { type: "live", text: params.text } : null;
+    case CHAT_VISUAL_LIVE_ANSWER: {
+      const fields = studioAnswerFields(params.fields);
+      return fields && isLiveKey(params.form) ? { type: "live-answer", form: params.form, fields } : null;
+    }
+    case CHAT_VISUAL_LIVE_PEOPLE:
+      return { type: "live-people" };
     case CHAT_VISUAL_SELECTION_CHANGED: {
       const { text, top, left, bottom, right } = params;
       if (!isBoundedString(text, CHAT_VISUAL_CONTEXT_LIMIT)) return null;
@@ -345,6 +405,11 @@ export function parseChatVisualMessage(data: unknown): ChatVisualMessage | null 
     default:
       return null;
   }
+}
+
+function pageNote(type: "page-error" | "picked", value: unknown): ChatVisualMessage | null {
+  const text = isBoundedString(value, CHAT_VISUAL_NOTE_LIMIT) ? value.trim() : "";
+  return text ? { type, text } : null;
 }
 
 function isEdge(value: unknown): value is number {
@@ -399,23 +464,25 @@ const BASE_STYLE = [
 ].join("");
 
 const STORAGE_STAND_IN_QUOTA = 5 * 1_024 * 1_024;
-export const CHAT_VISUAL_STORAGE_STAND_IN = `(()=>{
+const storageStandIn = (kept: string) => `((kept)=>{
 for(const name of ["localStorage","sessionStorage"]){
 try{if(window[name])continue;}catch{}
-const items=new Map();
+const keep=name==="localStorage"?kept:undefined;
+const items=new Map(Object.entries(keep?keep.items:{}));
 let used=0;
+for(const [key,value] of items)used+=key.length+value.length;
 const write=(key,value)=>{
 key=String(key);value=String(value);
 const next=used-(items.has(key)?key.length+items.get(key).length:0)+key.length+value.length;
 if(next>${STORAGE_STAND_IN_QUOTA})throw new DOMException("The quota has been exceeded.","QuotaExceededError");
-used=next;items.set(key,value);
+used=next;items.set(key,value);if(keep)keep.changed(key,value);
 };
-const forget=(key)=>{key=String(key);if(!items.has(key))return;used-=key.length+items.get(key).length;items.delete(key);};
+const forget=(key)=>{key=String(key);if(!items.has(key))return;used-=key.length+items.get(key).length;items.delete(key);if(keep)keep.changed(key,null);};
 const methods=Object.create(typeof Storage==="function"?Storage.prototype:Object.prototype,{
 getItem:{value:(key)=>{key=String(key);return items.has(key)?items.get(key):null;}},
 setItem:{value:write},
 removeItem:{value:forget},
-clear:{value:()=>{items.clear();used=0;}},
+clear:{value:()=>{items.clear();used=0;if(keep)keep.changed(null,null);}},
 key:{value:(index)=>{const keys=[...items.keys()];index=Math.trunc(Number(index))||0;return index>=0&&index<keys.length?keys[index]:null;}},
 length:{get:()=>items.size}
 });
@@ -430,12 +497,111 @@ ownKeys:()=>[...items.keys()],
 getOwnPropertyDescriptor:(target,key)=>own(key)&&items.has(key)?{value:items.get(key),writable:true,enumerable:true,configurable:true}:undefined
 });
 try{Object.defineProperty(window,name,{configurable:true,enumerable:true,get:()=>storage});}catch{}
+if(keep)keep.current=()=>Object.fromEntries(items);
 }
-})();`;
-const BOOTSTRAP = `(()=>{
+})(${kept});`;
+export const CHAT_VISUAL_STORAGE_STAND_IN = storageStandIn("undefined");
+
+const SAVE_INTERVAL = 200;
+const PAGE_ERRORS = 5;
+const STANDALONE_PAGE = `
+let cleared=false,changes=new Map(),saveTimer=0,savedAt=0;
+const save=()=>{
+clearTimeout(saveTimer);saveTimer=0;
+if(!cleared&&!changes.size)return;
+const params={clear:cleared,set:Object.create(null),remove:[]};
+for(const [key,value] of changes){if(value===null)params.remove.push(key);else params.set[key]=value;}
+cleared=false;changes=new Map();savedAt=performance.now();
+send({method:"${CHAT_VISUAL_SAVE_DATA}",params});
+};
+const kept={items:seed.saved||{},changed:(key,value)=>{
+if(key===null){cleared=true;changes.clear();}else changes.set(key,value);
+if(saveTimer)return;
+const wait=savedAt?${SAVE_INTERVAL}-(performance.now()-savedAt):0;
+if(wait>0)saveTimer=setTimeout(save,wait);else{saveTimer=-1;queueMicrotask(save);}
+}};
+${storageStandIn("kept")}
+const keepSeed=()=>{window.name=marker+JSON.stringify(Object.assign({},seed,{saved:kept.current?kept.current():kept.items}));};
+addEventListener("beforeunload",keepSeed);
+addEventListener("blur",save);
+addEventListener("pagehide",()=>{keepSeed();save();});
+const reported=new Set();
+const report=(value)=>{
+const text=String(value||"").trim().slice(0,${CHAT_VISUAL_NOTE_LIMIT});
+if(!text||text==="Script error."||text.startsWith("ResizeObserver loop")||reported.size>=${PAGE_ERRORS}||reported.has(text))return;
+reported.add(text);
+send({method:"${CHAT_VISUAL_PAGE_ERROR}",params:{text}});
+};
+const stackLine=(error)=>{const line=error&&typeof error.stack==="string"?error.stack.split("\\n").find((item)=>/:\\d+:\\d+/.test(item)):"";const place=line&&/(\\d+:\\d+)\\)?\\s*$/.exec(line);return place?" (line "+place[1]+")":"";};
+addEventListener("error",(event)=>{if(event.message)report(event.message+(event.lineno?" (line "+event.lineno+":"+event.colno+")":stackLine(event.error)));});
+addEventListener("unhandledrejection",(event)=>{const reason=event.reason;if(reason&&reason.name==="AbortError"||reason&&reason.name==="NotAllowedError")return;report((reason&&reason.message?reason.name+": "+reason.message:String(reason))+stackLine(reason));});
+const nativeError=console.error;
+let engineError="",engineTimer=0;
+console.error=(...values)=>{
+nativeError.apply(console,values);
+const text=typeof values[0]==="string"?values.join(" "):"";
+if(/^(?:USER )?(?:SCRIPT )?ERROR: /.test(text)&&/SCRIPT|USER/.test(text)){
+report(engineError);engineError=text;
+}else if(engineError&&/^\\s+(?:at|GDScript)/.test(text))engineError+="\\n"+text.trim();
+else return;
+clearTimeout(engineTimer);
+engineTimer=setTimeout(()=>{report(engineError);engineError="";},50);
+};
+const describe=(x,y)=>{
+const element=document.elementFromPoint(x,y);
+if(!element)return "";
+const box=element.getBoundingClientRect(),part=(value,from,size)=>Math.round(100*(value-from)/Math.max(1,size))+"%";
+const own=element.closest("button,a,input,select,textarea,label,[role],h1,h2,h3,li,p,img,canvas,svg")||element;
+const tag=own.tagName.toLowerCase(),name=(own.getAttribute("aria-label")||own.getAttribute("alt")||own.getAttribute("placeholder")||own.innerText||"").replace(/\\s+/g," ").trim().slice(0,120);
+const id=own.id?"#"+own.id:"",classes=typeof own.className==="string"&&own.className.trim()?"."+own.className.trim().split(/\\s+/).slice(0,3).join("."):"";
+const canvas=element.tagName==="CANVAS",place=canvas?part(x,box.left,box.width)+" from the left, "+part(y,box.top,box.height)+" from the top":part(x,0,innerWidth)+" from the left, "+part(y,0,innerHeight)+" from the top of the window";
+return (canvas?place:(name?'"'+name+'" ':"")+"("+tag+id+classes+", "+place+")").slice(0,${CHAT_VISUAL_NOTE_LIMIT});
+};
+addEventListener("message",(event)=>{
+const data=event.data;
+if(event.source!==parentWindow||!data||data.method!=="${CHAT_VISUAL_PICK}"||!data.params)return;
+send({method:"${CHAT_VISUAL_PICKED}",params:{text:describe(Number(data.params.x),Number(data.params.y))}});
+});
+`;
+const STANDALONE_LIVE = `
+const live=seed&&seed.live||null;
+const livePeople=()=>send({method:"${CHAT_VISUAL_LIVE_PEOPLE}",params:{}});
+const liveRelay=live&&{
+send:(message)=>send({method:"${CHAT_VISUAL_LIVE}",params:{text:JSON.stringify(message)}}),
+receive:(run)=>addEventListener("message",(event)=>{
+const data=event.data;
+if(event.source!==parentWindow||!data||data.method!=="${CHAT_VISUAL_LIVE}"||!data.params)return;
+run(JSON.parse(data.params.text));
+})
+};
+(${LIVE_PRACTICE_CLIENT})({practice:{role:live?live.role:"host",relay:liveRelay,answered:(answer)=>{if(live)send({method:"${CHAT_VISUAL_LIVE_ANSWER}",params:answer});}}});
+if(live&&live.role==="host"){
+const godot=window.openbotGodot;
+let told=false;
+const tell=()=>{if(!told){told=true;livePeople();}};
+try{Object.defineProperty(window,"openbotGodot",{configurable:true,get:()=>{tell();return godot;}});}catch{}
+addEventListener("DOMContentLoaded",()=>{
+const code=[...document.scripts].filter((script)=>script.id!=="openbot-visual-bootstrap").map((script)=>script.text).join("\\n");
+if(/\\bopenbot\\b/.test(code)&&/\\b(?:joinRoom|shared)\\b/.test(code))tell();
+});
+}
+`;
+const bootstrap = (standalone: boolean) => `(()=>{
+const parentWindow=window.parent,root=document.documentElement;
+const send=(message)=>parentWindow.postMessage(Object.assign({jsonrpc:"2.0"},message),"*");
+const standaloneFrame=window.name.startsWith("${STANDALONE_FRAME}");
+let seed=null;
+if(standaloneFrame){
+const marker="${STANDALONE_FRAME}";
+seed={};
+try{seed=JSON.parse(window.name.slice(marker.length))||{};}catch{}
+window.name=marker;
+${STANDALONE_PAGE}
+}else{
 ${CHAT_VISUAL_STORAGE_STAND_IN}
-const parentWindow=window.parent,root=document.documentElement,marker="#${CHAT_VISUAL_THEME_FRAGMENT}";
-const standaloneFrame=window.name==="${CHAT_VISUAL_STANDALONE_FRAME}";
+}
+${standalone ? STANDALONE_LIVE : ""}
+const marker="#${CHAT_VISUAL_THEME_FRAGMENT}";
 if(standaloneFrame)document.getElementById("openbot-visual-base")?.remove();
 const baseStyle=document.getElementById("openbot-visual-base"),baseSheet=baseStyle?.sheet;
 let themeRule;
@@ -445,7 +611,6 @@ if(location.hash.startsWith(marker)){
 try{apply(JSON.parse(decodeURIComponent(location.hash.slice(marker.length))));}catch{}
 try{history.replaceState(null,"",location.href.split("#")[0]);}catch{}
 }
-const send=(message)=>parentWindow.postMessage(Object.assign({jsonrpc:"2.0"},message),"*");
 let nextId=1,displayMode="inline";
 const pending=new Map();
 const request=(method,params)=>new Promise((resolve,reject)=>{const id=nextId++;pending.set(id,{resolve,reject});send({id,method,params});});
@@ -504,10 +669,11 @@ if(!event.defaultPrevented&&src)send({method:"${CHAT_VISUAL_OPEN_IMAGE}",params:
 });
 const framed=parentWindow!==window,nativeOpen=window.open;
 const resolved=(address)=>{try{return new URL(address,document.baseURI);}catch{return null;}};
+const pageFolder=location.protocol==="openbot-visual:"?location.pathname.split("/").slice(2,-1).map((name)=>name+"/").join(""):"";
 const isWeb=(url)=>url!==null&&(url.protocol==="http:"||url.protocol==="https:");
 const sendAddress=(url,path)=>{
 if(isWeb(url))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
-else if(!${NOT_FILE_LINK}.test(path))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path}});
+else if(!${NOT_FILE_LINK}.test(path))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:pageFolder+path}});
 };
 const jump=(fragment)=>{
 const target=document.getElementById(decodeURIComponent(fragment.slice(1)));
@@ -635,7 +801,9 @@ function preamble(options: ChatVisualDocumentOptions): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     options.standalone ? "" : `<style id="openbot-visual-base">${BASE_STYLE}${themeStyle(options)}</style>`,
     options.head ?? "",
-    options.bootstrap === false ? "" : `<script id="openbot-visual-bootstrap">${BOOTSTRAP}</script>`,
+    options.bootstrap === false
+      ? ""
+      : `<script id="openbot-visual-bootstrap">${bootstrap(options.standalone === true)}</script>`,
   ].join("");
 }
 
@@ -658,6 +826,8 @@ export function chatVisualDocument(html: string, options: ChatVisualDocumentOpti
 export const CHAT_VISUAL_STATIC_SANDBOX = "";
 
 export const CHAT_VISUAL_STATIC_PARAMETER = "static";
+
+export const CHAT_VISUAL_STANDALONE_PARAMETER = "standalone";
 
 export const CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER = "appearance";
 

@@ -28,6 +28,7 @@ export function MessagingStatusRow(
     connection: MessagingConnection;
     busy: boolean;
     noticeLanguage?: AppLanguage | undefined;
+    noticeLanguageForAll?: boolean | undefined;
     labelFor?: (action: string) => string;
   },
 ) {
@@ -38,17 +39,17 @@ export function MessagingStatusRow(
   const [failed, setFailed] = createSignal(false);
   const [noticeDefaults, setNoticeDefaults] = createSignal<Partial<MessagingStatusTexts>>({});
   createEffect(
-    () => props.noticeLanguage,
-    (language) => {
+    () => ({ language: props.noticeLanguage, forAll: props.noticeLanguageForAll }),
+    ({ language, forAll }) => {
       if (!language || language === "system" || localeLoaded(language)) {
-        setNoticeDefaults(messagingNoticeDefaults(language));
+        setNoticeDefaults(messagingNoticeDefaults(language, forAll));
         return;
       }
       setNoticeDefaults({});
       let active = true;
       void loadLocale(language).then(
         () => {
-          if (active) setNoticeDefaults(messagingNoticeDefaults(language));
+          if (active) setNoticeDefaults(messagingNoticeDefaults(language, forAll));
         },
         () => undefined,
       );

@@ -154,7 +154,7 @@ copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
 ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
-or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+a failed payment notice, a download link that you asked for on your phone, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -291,14 +291,21 @@ metadata, and no clinical record. **Save once** asks iOS for write access to the
 the entries in Apple Health on that phone; the server gets only whether each entry was saved. **Always
 allow** does the same and saves on that phone that the agent may read, or save, without a tap while
 the app is in use and the chat is open, when this person's own message started the request, until the
-person taps **Ask every time**. Automatic answers never open the Apple Health permission sheet.
+person taps **Ask every time**. This choice does not cover routines. On the card of a routine run,
+**Always allow this routine** saves on that phone that this one routine may read, or save, without a
+tap while the app is in use and the chat of the run is open, until the person taps **Ask every time**
+on a card of that routine. This choice stays when somebody changes the routine. A run that another
+person's message joined asks again. Automatic answers never open the Apple Health permission sheet.
 Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
 agent's provider as the result of the agent's request, so the provider gets the health values and can
 keep them in its session history. The server does not store the read values or a typed answer in the
-SQLite database: the card keeps only that the data was shared or saved. The agent's reply, which can
-name the values, is stored like any other message. The phone does not keep a copy of the values, read
-Apple Health in the background, or send health data to the account service or analytics. OpenBot can
-only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
+SQLite database: the card keeps only that the data was shared or saved. When the person answers after
+the agent stopped waiting, the chat gets a message that the data was shared, or which entry types were
+saved, with no values. The server then keeps the read values in memory only, until the agent asks for
+them again, for at most 30 minutes. A restart, a new chat, or the end of the thread or the agent
+deletes them. The agent's reply, which can name the values, is stored like any other message. The
+phone does not keep a copy of the values, read Apple Health in the background, or send health data to
+the account service or analytics. OpenBot can only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
 tell OpenBot which read types the person turned off.
 A page in the OpenBot browser can ask for the location. The browser asks the person first, and a page
 gets nothing until the person selects **Allow**. On the computer that runs the browser, Allow lets the
@@ -341,7 +348,9 @@ changes to data. API keys and peer credentials stay valid until the owner or an 
 Later requests for the connection list do not return the key.
 
 The host stores messages and attachments as it does for other agent tasks. The agent's provider
-processes the input. Depending on the grant, an app can get replies, files, chat messages,
+processes the input. When an app creates an agent through MCP, the host can select a different
+connected provider if the default cannot run with Workspace only. Check the returned provider
+and model before you share the agent. Depending on the grant, an app can get replies, files, chat messages,
 memories, channel history, records, agent settings and member information. It can keep or forward
 what it gets. A grant with delegation can also send work to another host. OpenBot masks known
 secrets in text responses. Only share files that you have checked. A file can contain private
@@ -470,7 +479,8 @@ and camera-permission outcomes, host connection attempts and losses, conversatio
 message and prompt-answer submissions, attachment operations, agent/routine/memory actions,
 server selection/join/leave, search result counts, pin/unpin, hide/unhide, Usage views and sign-out.
 It also records email sign-in steps, whether pairing started from a QR code or a link, hosted
-server plans views, setup steps, notification settings and the notification permission result,
+server plans views, setup steps, the actions on the computer setup step (link shared, copied or
+emailed, and whether a computer connected), notification settings and the notification permission result,
 Live Activity starts and ends, voice conversation and spoken turn outcomes, agent template
 installs, and Marketplace installs (agent, skill or app, and the result; no listing name).
 
@@ -541,7 +551,9 @@ When you sign in on the web, the web client sends the code to the account servic
 `localStorage`. On the desktop, on the web and on the phone, you can also type an invite link or code
 on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an openbot.run address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the OpenBot server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the OpenBot server, which finds the email. A chat link (an openbot.run address with `?chat=…&chatAgent=…` and sometimes `&chatThread=…`, made by "Copy link") has the ID of the OpenBot server, the ID of the agent and the ID of the thread. It has no name, title or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address. When you sign in through your company, the browser keeps them in the `sessionStorage` of the tab until you return, for at most 10 minutes. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
-pages open in that language. The browser sends this cookie only to openbot.run. OpenPanel can also derive
+pages open in that language. The browser sends this cookie only to openbot.run. The pricing page starts with monthly or yearly billing. When you are
+signed in, your account ID selects which one. When you are signed out, your IP address (for IPv6, only the network part) and
+the browser name select it in memory; the website does not store or log them for this. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
 request. The analytics service runs on OpenBot's self-hosted infrastructure and receives events
 through `analytics.openbot.run`.
@@ -561,7 +573,7 @@ The region check runs on the device and sends nothing. Desktop users can also tu
 under **Settings → General → Permissions → Link analytics to my account**. The preference is stored
 locally and applies to UI analytics and to lifecycle analytics emitted by the local host: when it is
 off, both send only the anonymous events that "Install ID" describes. Website analytics does not use the desktop preference.
-Mobile has its own phone-wide **Settings → Privacy → Link analytics to my account** preference,
+Mobile has its own phone-wide **Settings → Privacy and security → Link analytics to my account** preference,
 independent of desktop and host collection. With no saved choice, it uses the region default above. It is
 read before collection starts, and remains disabled if the stored preference cannot be read.
 A server (a hosted server or server mode) shows no box and starts with analytics off. To give it the region default of its owner, the desktop app, the
@@ -612,8 +624,9 @@ The local host also records how the agents are used:
   command of a server the user added, the tool arguments and the tool results are not sent. The
   host sends this only when analytics is on.
 - **Routine runs.** The host sends the outcome of a routine run, whether it was scheduled or manual,
-  and its schedule type (for example daily or weekly). The routine name and instruction are not
-  sent.
+  and its schedule type (for example daily or weekly). For a failed run it also sends a fixed cause
+  code (for example a usage limit) and if the run failed at the start, in the turn, or by the
+  report of the agent. The routine name, the instruction and the error text are not sent.
 - **Workflow runs.** When a workflow run ends, the host sends its outcome, how it started (for
   example manual, schedule or webhook), its duration, and the count of steps that ran, by kind
   (agent, model, approval, output). The workflow name, the step text and the IDs are not sent.
@@ -647,6 +660,7 @@ The local host also records how the agents are used:
   one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
   `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
+  app code was loaded and set up, with the time to read the system certificates; until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
   booted, a later one, or the first start of a new version. To know this, the app keeps the time and
@@ -840,6 +854,7 @@ The service stores:
 - hosted sites: the hostname, title, description, framework, state, owner account ID, lifecycle
   times, and for each deployment the file list, sizes and content types. The published site files
   are in R2. Anyone can read a published site. Deleting a site removes its files.
+- live data of a shared App Studio app: see [Live data of shared apps](#live-data-of-shared-apps).
 - marketplace skills: the owner account ID, name, description, category, review state, version
   records, install counts, and the skill bundle and icon in R2.
 - reports about a hosted site: the hostname, the reason, the optional details text, a keyed hash of
@@ -849,7 +864,10 @@ The service stores:
 The service does not store plaintext one-time codes, account session tokens, or team authentication
 tickets in D1. It returns a new plaintext secret only to the client that requested it. The desktop
 app encrypts its account session token with the operating-system storage protection before it writes
-the token to disk.
+the token to disk. When you add more accounts, it encrypts the session token, email address, name and
+picture address of each account in the same way. Sign-out removes only the account that you use at
+that time. The app also keeps the server list, the sidebar pins and the unsent drafts of joined
+servers for each account on this computer.
 
 On Linux, that protection is the system keyring (Secret Service or KWallet). When the keyring has no
 key, or gives a key that does not open a saved secret (for example a locked keyring, or one that
@@ -889,6 +907,22 @@ To disable reuse, turn off **Settings → General → Fast connection to servers
 immediately deletes the file, stops saving sessions to disk and ends each session when you
 quit. If you turn the setting on again, the app saves the sessions that are open at that time.
 The app stores this setting in `openbot-remote-session-reuse-preference-v1.json`.
+
+The desktop app and the web client keep each message that you send to a joined server until that
+server has it, for example while the server is offline or after the connection stopped. The copy has the
+text, the chat, the times, and the names and IDs of the attachments. It does not have the attachment
+files. They also keep the last time that each joined server was online. Both are in the app data folder of
+the desktop app or in the storage of the browser, not encrypted by OpenBot. Only the server of the chat gets
+the message. The copy is deleted when the message is sent, edited or removed, when you sign out, when you no
+longer have that server, and when another account signs in.
+
+After the first task with your first agent, OpenBot can offer to repeat the task each morning. For this
+offer, the desktop app and the web client keep the IDs of the account, server, agent and routine, the
+times, and the text of your task in the same local storage, not encrypted by OpenBot. The text is deleted when
+you accept or refuse the offer. An offer older than 7 days, and the record of a routine that you accepted
+more than 14 days ago, are deleted at the next start of the app. When you refuse, a record with no text
+stays, so that OpenBot does not ask again. All of it is deleted when you sign out or no longer have that
+server.
 
 The desktop app and the web client keep a copy of the agent and channel pictures that they loaded
 from a joined server, so that the agent pictures show while the server is offline, for example during its
@@ -1025,13 +1059,13 @@ maintenance run can keep them until a later successful run. The task logs only a
 counts. It does not log account IDs, email addresses, IP addresses, tokens, or ticket values.
 
 Once a day, OpenBot makes an encrypted copy of the account service databases (accounts, memberships,
-servers, billing and credit records) and keeps it on an OpenBot server at
-[Hetzner](https://www.hetzner.com) in Germany, outside Cloudflare, to restore the service after a loss
-of data. The copy is encrypted before it leaves the computer that makes it, and that server does not
-have the key. The copy has no sign-in sessions, sign-in codes, chats or files. Each copy is deleted
-after 14 days at most. Data that you delete, and the data of a deleted account, stays in the older
-copies until then. If OpenBot must restore a copy, it deletes again the accounts that were deleted
-after that copy was made.
+servers, billing and credit records) and keeps it in two places outside Cloudflare, to restore the
+service after a loss of data: on an OpenBot server at [Hetzner](https://www.hetzner.com) in Germany,
+and at [Backblaze B2](https://www.backblaze.com) in the EU (the Netherlands). The copy is encrypted
+before it leaves the computer that makes it, and neither place has the key. The copy has no sign-in
+sessions, sign-in codes, chats or files. Each copy is deleted after 14 days at most. Data that you
+delete, and the data of a deleted account, stays in the older copies until then. If OpenBot must
+restore a copy, it deletes again the accounts that were deleted after that copy was made.
 
 Replacing or deleting an account avatar or host logo removes the previous R2 object on a best-effort
 basis. Account/device sessions and logical remote sessions deliberately have no time-based expiration.
@@ -1059,10 +1093,10 @@ the sections, the server's capabilities, the latest page (up to 50 messages) of 
 loaded, the channel list with the latest 50 messages of each channel that it opened, and the last
 values of the drawer (the member count, the usage cost, the next routine runs,
 the thread and workflow counts, the name and last run of each pinned workflow, and the Signal
-servers of the server with their last latency and the chosen one), up to 4 MB for
-each server. It also keeps the last server list that the account service gave: for each server its
-ID, name, logo version, public key and the time of its last key change, membership ID, role, member
-limit, and hosted status. So after a start the app connects and shows them at once, while the
+servers of the server with their last latency and the chosen one), and the last "Load remote content
+in chats" setting, up to 4 MB for each server. It also keeps the last server list that the account
+service gave: for each server its ID, name, logo version, public key and the time of its last key
+change, membership ID, role, member limit, and hosted status. So after a start the app connects and shows them at once, while the
 account service and the server answer. The copy is in the phone's system cache (`Library/Caches` on
 iOS), which is not in a device backup and which the system can delete when the phone is low on
 storage. Each file is encrypted with AES-256-GCM and bound to the account and the server, or to the
@@ -1091,7 +1125,7 @@ codes, the types and counts of network candidates (such as "relay/udp", never an
 desktop app version and protocol support of each server, the method, address without query, status
 and time of its requests, including Team API requests to the desktop, and app warnings and errors. It
 does not record message text, files, request bodies or headers, and it masks tokens, keys and email
-addresses. **Settings → Support** shows it and lets you save the file or clear it. The app sends
+addresses. **Settings → Support → Support log** shows it and lets you save the file or clear it. The app sends
 lines of the log in one case only: when you select **Send** on a bug report about the phone app
 (see [bug reports](#bug-reports-about-the-phone-app)). It sends no other part of the log, and never
 without that Send.
@@ -1247,6 +1281,9 @@ sent to the agent as a message. The phone then reads the agent's reply aloud wit
   or an analytics event. Remove key in **Settings → Voice** deletes it.
 
 The chosen voice settings are kept on the phone. OpenBot does not store the reply audio.
+On iOS, the voice settings, these API keys and the voice server are in the keychain with access after
+the first unlock since the phone started, so a conversation in CarPlay can start while the phone is
+locked.
 
 **Only my voice** (in **Settings → Voice**) is off until you set it up. When you press Download, the
 phone downloads the pinned CAM++ speaker model (3D-Speaker, through
@@ -1319,7 +1356,24 @@ payment, the message contains the license tier, the number of users, the list pr
 applies, the currency, the billing period, and the date of the next payment. When a renewal payment fails, the message contains
 the license tier, the number of users, the amount due, the currency, the date of the next payment
 try, and the link to the Stripe page of the invoice. When a paid license ends, the message contains
-the license tier, the number of users, and whether it ended after a failed payment. The HTML version of a message loads the OpenBot logo from `openbot.run` when
+the license tier, the number of users, and whether it ended after a failed payment.
+
+When a renewal payment of a server plan fails, a message goes to the account address. It contains the plan
+name, the server name, the storage size when you bought more storage or a custom size, the amount due, the
+currency, the date of the next payment try, and a link to Billing in the web app. While the payment stays
+open, the service sends one reminder after 5 days and a last one after 11 days, for a server plan and for a
+license. A license reminder contains the license tier, the number of users, the amount due, the currency
+and the date of the next payment try. To send each message one time, the account service stores the Stripe
+subscription ID, the account ID, the Stripe invoice ID, the kind of product, the current reminder, the
+failure, read and next send times, the attempt count and whether the payment is open in D1. It deletes this
+record when you close your account.
+
+When you ask for it on your phone, the service emails the download link of the desktop app to your account
+address. The message contains the setup steps and no other data of yours. The service sends at most 3 of
+these messages to an address in each UTC day. To count them, it keeps a keyed hash of the address, the day
+and the number of messages, and deletes them after 7 days.
+
+The HTML version of a message loads the OpenBot logo from `openbot.run` when
 the mail client shows images. The image address is the same in every message and identifies no
 recipient.
 
@@ -1469,11 +1523,14 @@ That request can include redacted excerpts of up to 40 messages that you sent la
 Suggestions start in your private list. You can turn on messages from the primary agent.
 There is no daily message limit. The server uses alert hours, event times, recent suggestions,
 replies and ratings to decide when to contact you. This timing decision runs on the server
-without a model request. Only a chat that you alone can view can receive the suggestion text.
+without a model request. Only a chat that you alone can view can receive the suggestion text and its
+draft. They stay in the chat after the suggestion expires. If you share the chat later, other people
+in it can read them. Notifications do not include the draft.
 A shared chat gets no post. The server can record a clear “No thanks” to a specific suggestion
 as a negative rating. It keeps the draft in your list.
-A private alert contains no evidence. When you reply in a private chat, the agent can receive
-the redacted suggestion and draft to help with your reply. An existing check-in routine continues
+A private alert contains no evidence. With your next message in that private
+chat, your reply to a suggestion or a message that names a draft, the agent can receive the redacted
+suggestion and draft. An existing check-in routine continues
 to run separately until you pause it.
 
 Go to Settings > Proactivity > Servers to choose which servers can check in. All supported
@@ -1637,9 +1694,16 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   When you ask the assistant about an earlier version, it can read a temporary copy in the
   project. As with other project files, the model provider can receive the content it reads.
   Permanent deletion of the project removes them.
+- App Studio keeps what your apps save, such as a list or a high score, in `app-studio-data` in the
+  OpenBot data folder on the computer that hosts the project. It also keeps there the answers that
+  people send in an app that you share. On a joined server, each member who can view the project can
+  see this data in the app. **Erase saved data** removes the saved data, **Delete all** in **Answers** removes the
+  answers, and permanent deletion of the project removes both.
 - App Studio keeps a list of the apps that you share by link in `openbot-shared-games-v1.json`
-  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date and a
-  hash of the app files.
+  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date, a
+  hash of the app files, and the choice to let friends copy the app. For an app with live data it
+  also has the keys that read and delete that data. It also has the IDs of the projects that are a
+  copy of another person's app.
 - `~/OpenBot/Shared` contains managed transfers shared between agents, and
   `~/OpenBot/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
   Every agent on this computer can read and write every table in that file, and the user can delete any
@@ -1821,7 +1885,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   start. When an agent has a key folder from 0.69 or earlier, or from a save without a Vault, each key
   for that agent only is also readable in that folder, `agent-api-keys/<agentId>/<NAME>`: a link to the
   Vault file, or, where Windows does not allow links, a copy of the key that is readable only by the user
-  and follows the same rules. API keys are redacted from logs, exports and diagnostics. A password that the
+  and follows the same rules. API keys are redacted from logs, exports and diagnostics. The password of a
+  login is redacted there only after OpenBot fills it, or types it in a page and saves it, and until
+  OpenBot stops. The checks before you publish an agent or a game look for the password of every saved
+  login. A saved value of fewer than 4 characters is not redacted. A saved
+  value of 4 to 7 digits is redacted only next to a word such as "PIN" or "password". A password that the
   user types into the secure sign-in card goes to the Vault only while Save to Vault is checked. On a
   joined server, the box starts checked, any member can save, and the password goes to that server's
   Vault, not to the Vault of the computer where it was typed. All agents of that server can then sign
@@ -1929,7 +1997,10 @@ Google account requests also receive the OpenBot version for sign-in compatibili
 
 ## Remote Team API
 
-When the owner publishes OpenBot, the app starts an authenticated Team API on a localhost port. The
+When the owner publishes OpenBot, the app starts an authenticated Team API on a localhost port.
+OpenBot also publishes a computer that was never published, one time and without a question, when the
+account has a phone and no other server. It then shows a notice. To stop it, turn off "Publish this
+server" in Server settings > Members. The
 client and host use a separate OpenBot Signal service to establish WebRTC. Signal carries
 short-lived authentication, SDP, and ICE messages. If the WebRTC data channels are slow to open,
 the client and host can also connect through a WebSocket relay on Signal. Both devices encrypt the
@@ -2073,8 +2144,8 @@ open a new tab there, with your sign-ins, and use only the tabs that it opened; 
 the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. When an
-agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
+look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
 always asks again before an agent types into a password or payment field, downloads a file, or acts
@@ -2093,7 +2164,7 @@ display. It is off by default, and you turn it on for each server in Server Sett
 it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
 the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
 a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
-asks you before each action (Deny, Allow, Always allow this agent); "Always allow this agent" lasts until the app quits.
+asks you before each action (Deny, Allow, Allow this agent until you stop sharing). The last choice also ends when the app quits.
 In "Full access" mode, the app does not ask, so the people who control the server can control this
 computer. What an action returns goes to your server and to the model provider of the agent: command
 output, file contents, folder lists and screenshots. Text that an agent writes goes from your server
@@ -2106,6 +2177,10 @@ Network traffic can also occur when:
 
 - the local Codex App Server connects to OpenAI;
 - the local Claude Agent SDK connects to Anthropic through Claude CLI;
+- a provider reports that it cannot find or reach its server (such as `ENOTFOUND`) for an agent with
+  backup models. OpenBot looks up the addresses of `openbot.run` and `github.com` through the system's
+  DNS to learn whether this computer is offline, and does it again while it waits for the connection.
+  The lookups send only these two names. When a proxy is set, OpenBot does not wait for the connection;
 - a user or an agent visits a page in the embedded browser;
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a user clicks a web link in a chat of the desktop app or the web client, and it opens in the
@@ -2117,7 +2192,9 @@ Network traffic can also occur when:
   `code`, `token` or `X-Amz-Signature`;
 - a chat shows content from another web site. "Load remote content in chats" is on by default, and
   a server on a version before 0.81.0, which does not have the setting, counts as on. The
-  server owner or an admin can turn it off for everyone on the server. When the setting is on, the
+  server owner or an admin can turn it off for everyone on the server. While a device has no connection
+  to the server, it uses the last setting that it received since the app started. The mobile app also keeps
+  this setting over a restart, in its encrypted copy of the server. When the setting is on, the
   device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
   the link's site), diagram pictures, and the content that pages load, from the addresses in the
   message, as a browser does. While the setting is off, the app makes no such request until a user
@@ -2445,10 +2522,17 @@ Network traffic can also occur when:
 - a user selects **Share with friends** and **Make a link** or **Update** for an app in App Studio. OpenBot sends
   the finished app page to the account service, which publishes it as a hosted site on
   `openbot.site`. Anyone who has the link can open the app and read what is in it. The project
-  folder, the chat and earlier versions are not sent. OpenBot does not share an app when it finds
-  a known key format or a saved secret in it. The link stops after 30 days, or when the user selects
+  folder, the chat and earlier versions are not sent, except when the user turns on **Let friends make
+  their own version**: then OpenBot also publishes the source files of the app, and anyone who has the link
+  can copy them. OpenBot does not share an app when it finds
+  a known key format or a saved secret in it. The link stops after 30 days, or after one year on a paid
+  plan, or when the user selects
   **Stop sharing**. A person who opens the app loads it, and for a Godot game also the
   engine, from `openbot.site`;
+- a person uses a shared app that has a survey, shared values, a leaderboard or a room to play together.
+  Cloudflare gets what the person sends in the app. See [Live data of shared apps](#live-data-of-shared-apps);
+- a user makes their own version of a shared app from its link. OpenBot loads the source files of that app
+  from `openbot.site`. The request contains no account or conversation data;
 - a user plays a Godot game in the web client. The game page loads the engine from
   `play.openbot.site`. The request does not contain the game or an account;
 - App Studio tests an app. OpenBot runs a separate copy of the app on the
@@ -2460,6 +2544,27 @@ Network traffic can also occur when:
 - a Discord server is connected. See [Discord connections](#discord-connections);
 - a Telegram chat is connected. See [Telegram connections](#telegram-connections);
 - a WhatsApp number is linked. See [WhatsApp connections](#whatsapp-connections).
+
+## Live data of shared apps
+
+An app that a user makes in App Studio and shares by link can collect answers, keep values and scores that
+all visitors share, and connect players in a room. Cloudflare Durable Objects hold this data for the
+address of the app:
+
+- answers: the page encrypts them for the computer that hosts the app before it sends them. Cloudflare stores the encrypted
+  text, the name of the form and the time. OpenBot on that computer gets the answers and then
+  Cloudflare deletes them. The person who made the app and each person with access to the project can read
+  them. The agent of the project can also read them, so its model provider can receive them;
+- shared values and scores: Cloudflare stores them as plain text. Anyone who opens the app can read them. A
+  score has the name that the player typed;
+- rooms: Cloudflare keeps the names of the players and the state of the game until 10 minutes after the last
+  person leaves the room.
+
+The browser of a visitor keeps a random ID for scores. OpenBot uses a short hash of the network address in memory
+to limit how often one visitor can send, and does not store it. To limit the cost, Cloudflare also keeps
+the address of the app and a short hash of the account ID with the cost of the current day and month, and
+deletes these records when a shared app is used in a later month. **Stop sharing** deletes the live
+data. When a link ends, the data is deleted after 7 days.
 
 ## Webhook routines
 
@@ -3016,10 +3121,11 @@ that agent's provider, the same as any other message content.
 **Use signed-in browser profiles** in Settings > Computer Use is on by default.
 All agents with Computer Use on this computer can use your open Chrome profiles and other
 supported browsers. This includes agents you let control this computer from a joined server.
-The driver can enable remote debugging and approve the connection in Chrome. An agent can read
-private pages and act with your signed-in accounts. Page content the agent reads goes to its
-provider. OpenBot does not copy the profile into its own browser. Turn the switch off to close
-the driver's connections and prevent new profile connections. This does not sign you out of Chrome.
+The driver connects only after you turn on remote debugging in the browser. When Chrome asks, you
+approve the connection. Then an agent can read private pages and act with your signed-in accounts.
+Page content the agent reads goes to its provider. OpenBot does not copy the profile into its own
+browser. Turn the switch off to close the driver's connections and prevent new profile connections.
+This does not sign you out of Chrome.
 
 The driver is third-party software with its own product analytics, which its vendor turns on by
 default and which are not OpenBot's. They would send the driver version, the operating system, a
@@ -3375,12 +3481,13 @@ server is only listed; OpenBot saves nothing until you select Add.
 When you add or edit an endpoint, Load models sends the key and headers you typed to that address,
 also with the same `/api/version` and `/api/show` requests.
 For a saved endpoint, OpenBot sends the stored key and headers only to the same origin as the saved
-address. For each saved endpoint that OpenCode runs and that has a model with no saved efforts,
-OpenBot asks which reasoning efforts these models accept, when OpenBot starts and when you save an
-endpoint. At a start, it asks again at most 3 times in the first 90 seconds while the server does not
-answer. When the address ends in `/v1`, OpenBot first sends `GET <origin>/api/version` to learn if the
-server is an Ollama server. When it is, OpenBot sends `POST <origin>/api/show` with the model ID for
-each such model, to learn if the model can reason. For each other server, it sends
+address. For each saved endpoint, OpenBot asks which reasoning efforts its models accept, when OpenBot
+starts and when you save an endpoint. At a start, it asks again at most 3 times in the first
+90 seconds while the server does not answer. It does not ask about a model set to No reasoning, or
+about a model with no saved efforts on an endpoint that Pi runs. When the address ends in `/v1`,
+OpenBot first sends `GET <origin>/api/version` to learn if the server is an Ollama server. When it is,
+OpenBot sends `POST <origin>/api/show` with the model ID for each such model, to learn if the model can
+reason. For each other server of OpenCode that has a model with no saved efforts, it sends
 `GET <address>/models`.
 These requests contain the stored key and headers and no conversation or file data. OpenBot does not
 follow a redirect and does not save the answers. Local detection can be turned off in Settings. Its switch, addresses, folders and hidden

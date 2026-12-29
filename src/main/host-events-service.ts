@@ -164,7 +164,11 @@ function eventFailure(message: string): HostEventsFailure {
   return new HostEventsFailure({ cause: new Error(message) });
 }
 
-function eventRoutine(owner: EventRoutineOwner, record: OwnedRoutineRecord): EventRoutine {
+function eventRoutine(
+  owner: EventRoutineOwner,
+  record: OwnedRoutineRecord,
+  unreadableSecrets: ReadonlySet<string>,
+): EventRoutine {
   const { ownerId: _ownerId, checkScript: _checkScript, trigger, ...fields } = record;
   return {
     ...fields,
@@ -172,7 +176,13 @@ function eventRoutine(owner: EventRoutineOwner, record: OwnedRoutineRecord): Eve
     trigger:
       trigger.kind === "schedule"
         ? { kind: "schedule", schedule: trigger.schedule }
-        : { kind: "webhook", url: trigger.url, eventType: trigger.eventType, filters: trigger.filters },
+        : {
+            kind: "webhook",
+            url: trigger.url,
+            eventType: trigger.eventType,
+            filters: trigger.filters,
+            ...(unreadableSecrets.has(record.id) ? { secretUnreadable: true as const } : {}),
+          },
   };
 }
 
@@ -272,6 +282,7 @@ interface DecodedWebhookBody {
   occurredAt: string | null;
   data: EventJsonValue;
   deliveryId?: string | undefined;
+  record?: DynamicRecord | undefined;
 }
 
 function bodyText(body: Uint8Array): string | null {
@@ -301,14 +312,18 @@ function isEventType(value: unknown): value is string {
   return isString(value) && value.length >= 1 && value.length <= WEBHOOK_EVENT_TYPE_MAX_LENGTH;
 }
 
-function decodeWebhookBody(body: Uint8Array): DecodedWebhookBody | null {
+function decodeWebhookBody(body: Uint8Array, workflow: boolean): DecodedWebhookBody | null {
   const value = parseJsonObject(body);
-  if (!value || !isEventType(value.type)) return null;
-  if (value.occurredAt !== undefined && (!isString(value.occurredAt) || Number.isNaN(Date.parse(value.occurredAt))))
-    return null;
+  if (!value) return null;
+  const flat = workflow && !Object.hasOwn(value, "data");
+  const defaultType = flat || (workflow && value.type === undefined) ? SENDER_DEFAULT_EVENT_TYPE : null;
+  const type = isEventType(value.type) ? value.type : defaultType;
+  const occurredAt =
+    isString(value.occurredAt) && !Number.isNaN(Date.parse(value.occurredAt)) ? value.occurredAt : null;
+  if (type === null || (!flat && value.occurredAt !== undefined && occurredAt === null)) return null;
   const data = value.data ?? null;
   if (!isEventJsonValue(data)) return null;
-  return { type: value.type, occurredAt: value.occurredAt ?? null, data };
+  return { type, occurredAt, data, record: workflow ? value : undefined };
 }
 
 const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}T/u;
@@ -372,8 +387,8 @@ const WEBHOOK_VERIFIERS: Record<WebhookSignatureFormat, WebhookVerifier> = {
   [URL_TOKEN_WEBHOOK_FORMAT]: verifyWebhookUrlToken,
 };
 
-function decodeDeliveryBody(input: WebhookIngressDelivery): DecodedWebhookBody | null {
-  if (input.format === undefined) return decodeWebhookBody(input.body);
+function decodeDeliveryBody(input: WebhookIngressDelivery, workflow: boolean): DecodedWebhookBody | null {
+  if (input.format === undefined) return decodeWebhookBody(input.body, workflow);
   if (input.format === STANDARD_WEBHOOKS_FORMAT) return decodeStandardWebhookBody(input.body);
   return decodeSenderWebhookBody(input.body, input.bodyType);
 }
@@ -414,10 +429,24 @@ export class HostEventsService implements HostEventsApi {
     input: ListEventRoutinesInput,
   ) {
     yield* this.#requireOwner(input.owner);
-    return yield* eventStep(() =>
-      this.#options.routines.list(input.owner).map((record) => eventRoutine(input.owner, record)),
-    );
+    return yield* eventStep(() => {
+      const unreadable = this.#unreadableSecrets(input.owner);
+      return this.#options.routines.list(input.owner).map((record) => eventRoutine(input.owner, record, unreadable));
+    });
   }).bind(this);
+
+  #unreadableSecrets(owner: EventRoutineOwner): Set<string> {
+    const unreadable = new Set<string>();
+    for (const route of this.#options.routines.routes.list()) {
+      if (route.owner.kind !== owner.kind || route.owner.id !== owner.id) continue;
+      try {
+        this.#options.cipher.decrypt(Buffer.from(route.secretCiphertext, "base64"));
+      } catch {
+        unreadable.add(route.routineId);
+      }
+    }
+    return unreadable;
+  }
 
   readonly saveRoutine = Effect.fn("HostEvents.saveRoutine")(function* (
     this: HostEventsService,
@@ -427,8 +456,9 @@ export class HostEventsService implements HostEventsApi {
     const { saved, secret } = yield* this.#saveRecord(input, options?.legacyChat === true);
     yield* this.syncRoutes({ all: false });
     const current = yield* eventStep(() => this.#options.routines.get(input.owner, saved.id) ?? saved);
+    const unreadable = yield* eventStep(() => this.#unreadableSecrets(input.owner));
     return {
-      routine: eventRoutine(input.owner, current),
+      routine: eventRoutine(input.owner, current, unreadable),
       secret,
       ...(secret === null ? {} : { urlToken: webhookUrlToken(secret) }),
     };
@@ -490,7 +520,8 @@ export class HostEventsService implements HostEventsApi {
     const keep = keys !== undefined && (give || (yield* toHostEventsFailure(keys.has(input.owner.id, name))));
     const secretCiphertext = yield* this.#encrypt(secret);
     yield* eventStep(() => routes.rotateSecret(input.owner, input.id, secretCiphertext));
-    if (!keys || !keep) return;
+    const routinesChanged = Effect.sync(() => this.#options.routines.changed(input.owner));
+    if (!keys || !keep) return yield* routinesChanged;
     yield* toHostEventsFailure(keys.save(input.owner.id, name, secret)).pipe(
       Effect.tapError(() =>
         eventStep(() => routes.rotateSecret(input.owner, input.id, old.secretCiphertext)).pipe(
@@ -499,6 +530,7 @@ export class HostEventsService implements HostEventsApi {
           ),
         ),
       ),
+      Effect.ensuring(routinesChanged),
     );
   });
 
@@ -765,7 +797,7 @@ export class HostEventsService implements HostEventsApi {
     const verify = input.format === undefined ? verifyWebhookSignature : WEBHOOK_VERIFIERS[input.format];
     const authenticated = yield* Effect.result(eventStep(() => verify(secret.success, input, input.signature)));
     if (authenticated._tag === "Failure") return refused(401, "bad_signature", ownerKind);
-    const body = decodeDeliveryBody(input);
+    const body = decodeDeliveryBody(input, ownerKind === "workflow");
     if (!body) return refused(400, "bad_body", ownerKind, true);
     const receivedAt = new Date().toISOString();
     const event = {
@@ -779,7 +811,12 @@ export class HostEventsService implements HostEventsApi {
     const { owner } = route;
     const received: ReceivedDelivery =
       owner.kind === "workflow"
-        ? yield* this.#receiveWorkflow({ workflowId: owner.id, nodeId: route.routineId, event })
+        ? yield* this.#receiveWorkflow({
+            workflowId: owner.id,
+            nodeId: route.routineId,
+            event,
+            body: body.record ?? null,
+          })
         : yield* this.#receiveRoutine(owner, route.routineId, event);
     return { status: deliveryStatus(received), received, refusal: null, ownerKind, authenticated: true };
   });

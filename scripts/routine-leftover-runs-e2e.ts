@@ -12,6 +12,7 @@ import { openFixture } from "./routine-scheduler-fixture";
 
 const OUT = resolve(import.meta.dirname, "..", ".openbot-build", "routine-leftover-runs-e2e");
 const LEFTOVERS = 41;
+const FAILURES_BEFORE_SLOWER_RUNS = 3;
 const MINUTE = 60_000;
 
 interface CaseResult {
@@ -113,7 +114,7 @@ async function failedSendsDoNotPileUp(fixture: Fixture) {
   const errors = [...new Set(fixture.runs.listRuns(fixture.agentId, routine.id, 100).map((run) => run.error))];
   const result = { unsentQueued: unsentQueued(fixture, routine), statuses: statuses(fixture, routine), errors };
   assert.equal(result.unsentQueued, 0);
-  assert.equal(result.statuses.failed, 5);
+  assert.equal(result.statuses.failed, FAILURES_BEFORE_SLOWER_RUNS);
   assert.deepEqual(errors, [sourceText("error.backend.routineRunNotStarted")]);
   fixture.scheduler.update(
     { agentId: fixture.agentId, routineId: routine.id, active: false },

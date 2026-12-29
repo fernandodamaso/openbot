@@ -37,6 +37,9 @@ export const messages = {
   "mobile.car.voice.reading": "Leyendo",
   "mobile.car.voice.sending": "Enviando",
   "mobile.car.voice.unavailable": "Las conversaciones por voz no están configuradas en OpenBot.",
+  "mobile.car.voice.needsUnlock":
+    "OpenBot todavía no puede leer tus ajustes de voz. Desbloquea el teléfono e inténtalo de nuevo.",
+  "mobile.car.voice.needsUnlockShort": "Desbloquea el teléfono e inténtalo de nuevo",
   "mobile.car.voice.needsVoiceMatch":
     "Para hablar en el coche, abre OpenBot en tu teléfono y activa {setting} en Ajustes > {section} > {page}.",
   "mobile.car.voice.needsVoiceMatchShort": "Activa {setting} en OpenBot en tu teléfono",

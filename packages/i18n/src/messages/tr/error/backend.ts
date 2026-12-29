@@ -213,6 +213,8 @@ export const messages = {
   "error.backend.routineRunGone": "Bu rutin çalıştırması artık mevcut değil.",
   "error.backend.routineProviderFailures":
     "“{name}” için planlanan son üç çalıştırmada sağlayıcı istekleri başarısız oldu. Zamanlama hâlâ etkin. Çalıştırma geçmişini ve ajanın modelini kontrol edin.",
+  "error.backend.routineProviderFailuresSlowed":
+    "“{name}” için planlanan son üç çalıştırmada sağlayıcı istekleri başarısız oldu. Bir çalıştırma başarılı olana kadar OpenBot onu daha seyrek çalıştırır. Çalıştırma geçmişini ve ajanın modelini kontrol edin.",
   "error.backend.routineRunFailedNoReason":
     "Çalıştırma bir hatayla durdu, ancak bir neden gelmedi. Ajanın ne yaptığını görmek için çalıştırmayı açın.",
   "error.backend.routineRunNotStarted": "OpenBot ajanın klasörünü açamadı, bu yüzden bu çalıştırma başlamadı.",
@@ -324,6 +326,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Bu ajanın zaten {count} açık beklemesi var. Başka bir bekleme açmadan önce openbot.close_wait ile bir beklemeyi kapatın.",
   "error.backend.agentWaitGone": "Bu bekleme açık değil. Ajan onu kapattı veya biri iptal etti.",
+  "error.backend.agentWaitOtherAgent":
+    "Bu bekleme açık, ancak başka bir ajana ait. Kapatmak için openbot.close_wait aracını agentId {agentId} ile yeniden çağırın.",
+  "error.backend.agentWaitUnknown":
+    "Bu kimliğe sahip açık bir bekleme yok. Bekleme zaten kapatılmış veya kimlik yanlış. Sonuç, açık beklemeleri listeler.",
   "error.backend.agentWaitNoRequest": "Beklemenin devam etmesi için bir mesaj gerekir. Bu turda mesaj yok.",
   "error.backend.agentWaitOwnChatOnly":
     "Beklemeyi kendi sohbetinizde veya bir yan ileti dizisinde açın. Bir kanal veya mesajlaşma konuşması bekleyemez.",
@@ -364,6 +370,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Önce OpenBot hesabınıza oturum açın. OpenBot, Google oturum açmayı tamamlamak için buna ihtiyaç duyar.",
   "error.backend.googleSignInUnavailable": "OpenBot, Google oturum açmayı tamamlayamadı. Daha sonra yeniden deneyin.",
+  "error.backend.googleSignInHostRemoved":
+    "Bu OpenBot hesabınızdan kaldırıldı, bu yüzden Google oturum açmayı tamamlayamıyor. Devam etmek için yeniden bağlayın.",
+  "error.backend.googleSignInOtherAccount":
+    "Bu OpenBot başka bir OpenBot hesabına ait. Google uygulamalarını bağlamak için o hesapla oturum açın.",
+  "error.backend.googleSignInServerDeleted":
+    "Bu bilgisayardaki yerel sunucu silindi, bu yüzden Google oturum açmayı tamamlayamıyor. Devam etmek için sunucuyu geri yükleyin.",
   "error.backend.googleMcpDailyLimit":
     "{service}, bu Google hesabı için bugünkü OpenBot sınırına ulaştı. Yarın yeniden çalışır.",
   "error.backend.googleMcpLimited": "Google, {service} kullanımını şimdilik sınırladı. Daha sonra yeniden deneyin.",
@@ -439,6 +451,8 @@ export const messages = {
     "{provider}, {tool} araç adını kabul etmediği için {name} MCP sunucusunu kullanamıyor. Diğer sağlayıcılar {name} sunucusunu kullanmaya devam edebilir.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider}, {name} MCP sunucusunu kullanamıyor, çünkü {tool} aracının giriş biçimini {provider} desteklemiyor. {provider} ajanları {name} olmadan çalışır. Diğer sağlayıcılara sahip ajanlar onu kullanmaya devam edebilir.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider}, {name} MCP sunucusunun şu araçlarını kabul etmiyor: {tools}. {name} sunucusunun diğer araçları çalışır. Diğer sağlayıcılara sahip ajanlar tüm araçlarını kullanabilir.",
   "error.backend.mcpServerToolCheckPending":
     "{name} araç listesini zamanında göndermediği için {provider} ajanları bu sohbette {name} MCP sunucusunu kullanmıyor. OpenBot araçlarını kontrol ettikten sonra sonraki bir sohbet {name} sunucusunu kullanabilir.",
   "error.backend.mcpServerStartAbandoned":
@@ -464,6 +478,8 @@ export const messages = {
     "{provider}, {name} MCP sunucusunu başlatamadı, çünkü sunucu şu anda kullanılamıyor. Birkaç dakika bekleyin, ardından yeniden denemek için yeni bir sohbet başlatın.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider}, {name} MCP sunucusuna ulaşamadı. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve adresin doğru olduğunu ve sunucunun çalıştığını kontrol edin. Ardından yeniden denemek için yeni bir sohbet başlatın.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider}, {name} MCP sunucusuna ulaştı ancak kullanabileceği bir araç listesi alamadı. Sunucuyu çalıştıran uygulamanın açık, hazır ve güncel olduğunu kontrol edin. Bir dakika bekleyin, ardından yeni bir mesaj gönderin.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider}, {name} MCP sunucusunu başlatamadı, çünkü OpenBot sunucunun programını bulamadı. Tekrar denemek için yeni bir sohbet başlatın. Yine başlamazsa Pazaryeri, Uygulamalar bölümünde {name} öğesini açın, Düzenle'yi seçin ve komutunu kontrol edin.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -480,6 +496,8 @@ export const messages = {
     "{provider}, GitHub yanıt vermediği için GitHub araçlarını alamadı. Pazaryeri, Uygulamalar bölümünde GitHub öğesini açın ve isterse yeniden bağlayın. Ardından yeniden denemek için yeni bir sohbet başlatın.",
   "error.backend.computerUseNotStarted":
     "{provider}, Bilgisayar Kullanımı'nı başlatamadı, bu yüzden ajanlar şu anda başka uygulamaları kullanamıyor. Yeniden denemek için yeni bir sohbet başlatın. Yine başarısız olursa OpenBot'u yeniden başlatın ve Ayarlar, Bilgisayar Kullanımı bölümünde kurulumu kontrol edin.",
+  "error.backend.codexAutoReviewRequired":
+    "Kuruluşunun Codex ilkesi otomatik incelemeyi zorunlu kılıyor. Bu ajanın işlemlerini Codex onaylar veya reddeder, bu yüzden OpenBot önce sana sormaz.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot bu sunucu için yerel oturum açma bağlantısını başlatamadı. OpenBot'u yeniden başlatın ve tekrar deneyin.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -489,6 +507,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "MCP sunucusu bu istek için OpenBot Google oturum açmasının verebileceğinden daha fazla erişime ihtiyaç duyuyor. Oturum diğer araçlar için korunur ve yeni bir oturum açma bu erişimi veremez. Kullanıcı bu işlemi uygulamanın kendisinde, örneğin web sayfasında yapabilir veya OpenBot'ta bu sunucu için kendi oturum açma uygulamasını kaydedebilir.",
   "error.backend.mcpServerUnreachable": "OpenBot sunucuya ulaşamadı. URL'yi ve ağınızı kontrol edin.",
+  "error.backend.mcpServerUnreachableAt":
+    "OpenBot'u çalıştıran bilgisayar {host} adresine bağlanamadı. O bilgisayardaki bir güvenlik duvarının, VPN'in, proxy'nin veya DNS filtresinin bu adresi engellemediğinden emin olun.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot bu sunucunun güvenlik sertifikasına güvenmiyor. OpenBot'u çalıştıran bilgisayarın bu sertifikaya güvendiğinden emin olun. Sertifikaya OpenBot başladıktan sonra güvendiyseniz, o bilgisayarda OpenBot'tan çıkın ve yeniden açın.",
   "error.backend.mcpLocalServerOff":
@@ -499,6 +519,8 @@ export const messages = {
     "Bu sunucu, çerez ayarlayan bir tarayıcı denetimi istiyor. OpenBot bu çerezi saklayamadığı için bağlanamıyor. Sunucu sahibinden bu adres için denetimi kaldırmasını isteyin veya başka bir adres kullanın.",
   "error.backend.mcpServerIncompatible":
     "Bu adreste bir şey yanıt verdi, ancak Streamable HTTP üzerinden bir MCP sunucusu olarak değil. URL'yi kontrol edin ve sunucuyu çalıştıran uygulamayı güncelleyin.",
+  "error.backend.mcpServerNoToolList":
+    "Sunucu yanıt verdi ancak OpenBot'un kullanabileceği bir araç listesi vermedi. Sunucuyu çalıştıran uygulamanın açık, hazır ve güncel olduğunu kontrol edin, ardından yeniden deneyin.",
   "error.backend.mcpServerKeyNotAccepted": "Sunucu API anahtarını kabul etmedi. Anahtarı kontrol edip yeniden deneyin.",
   "error.backend.mcpRemoteBridge":
     "{reason} Bu komut mcp-remote köprüsünü çalıştırır. Bunun yerine {url} URL'siyle Streamable HTTP'yi seçin; OpenBot oturumunuzu açar.",
@@ -533,6 +555,10 @@ export const messages = {
   "error.backend.dashboardContent": "Kartın başlığı veya içeriği boş ya da çok uzun.",
   "error.backend.dashboardRefresh":
     "Otomatik güncelleme için bir komut ve 10 saniye ile 1 gün arasında bir aralık gerekir.",
+  "error.backend.dashboardTabLimit": "Pano yalnızca {limit} sekme içerebilir.",
+  "error.backend.dashboardTabGone": "Sekme yok veya zaten silinmiş.",
+  "error.backend.dashboardTabAccess":
+    "Bu sekmede kullanamadığınız ajanların kartları var. Değiştirmesi için bir yöneticiye sorun.",
   "error.backend.dashboardPageLimit": "Pano yalnızca {limit} sayfa tutabilir.",
   "error.backend.dashboardPageGone": "Sayfa yok veya zaten kaldırılmış.",
   "error.backend.dashboardPagePublishUnavailable": "Sayfa yayımlamak için OpenBot'ta oturum açın.",
@@ -627,8 +653,12 @@ export const messages = {
     "Sayfa açık kaldı: kaydedilmemiş değişiklikler var. Değişiklikleri kaydet veya silmek için sekmeyi kapat.",
   "error.backend.browserLowMemory":
     "Bu sunucunun belleği az, bu yüzden tarayıcı başka bir sekme açamıyor. Bir sekmeyi kapatın veya diğer ajanların bitmesini bekleyin.",
+  "error.backend.browserLowMemoryComputer":
+    "Bu bilgisayarın belleği az, bu yüzden tarayıcı başka bir sekme açamıyor. Bir sekmeyi kapatın veya diğer ajanların bitmesini bekleyin.",
   "error.backend.browserNoMemory":
     "Bu sunucunun belleği neredeyse doldu, bu nedenle tarayıcı şu anda sekme açamıyor. Diğer ajanların bitmesini bekleyin, sonra tekrar deneyin.",
+  "error.backend.browserNoMemoryComputer":
+    "Bu bilgisayarın belleği neredeyse doldu, bu nedenle tarayıcı şu anda sekme açamıyor. Diğer ajanların bitmesini bekleyin, sonra tekrar deneyin.",
   "error.backend.browserProcessLimit":
     "Tarayıcı bu sayfayı çalıştıramadı; büyük olasılıkla bu sunucu {limit} işlem ve iş parçacığı sınırına ulaştı. Sunucunun sahibinden bu sınırı, örneğin kapsayıcısının işlem sınırını, artırmasını isteyin ve ardından OpenBot'u yeniden başlatın. {detail}",
   "error.backend.browserOpenFailed": "{url} açılamadı. Neden: {reason}",
@@ -647,6 +677,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Kimlik doğrulama kodları 4–12 hane gerektirir.",
   "error.backend.authExpired": "Kimlik doğrulama isteği zaman aşımına uğradı.",
   "error.backend.authDigitsRequired": "İstenen sayıda hane girin.",
+  "error.backend.authCodeRequired": "Kodun tamamını girin.",
   "error.backend.browserViewProtected": "Kimlik doğrulama sürerken tarayıcı görünümü korumada.",
   "error.backend.browserPreviewPageChanged": "Tarayıcı sayfası önizleme sırasında değişti. Tekrar deneyin.",
   "error.backend.browserInputProtected": "Kimlik doğrulama sürerken tarayıcı girdisi korumada.",
@@ -702,6 +733,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Bu ajanın {count} açık görevi var. Bir görevi kapatın, ardından başka bir görev başlatın veya açın.",
   "error.backend.taskRemoteUnsupported": "Görevler yalnızca bu bilgisayardaki ajanlar için kullanılabilir.",
+  "error.backend.taskFollowUpFailed": "“{title}” içindeki {time} UTC tarihli takip mesajı işlenemedi. {reason}",
   "error.backend.taskMessageFailed": "OpenBot mesajı göreve gönderemedi. Daha sonra yeniden deneyin.",
   "error.backend.taskStartFailed": "OpenBot görevi başlatamadı. Bunun yerine işi bu turda yapın.",
   "error.backend.uiBlockActionRunning": "OpenBot bunu hâlâ yapıyor. Bitmesini bekle.",

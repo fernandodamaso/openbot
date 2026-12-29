@@ -1,4 +1,6 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { fetch } from "expo/fetch";
+import { bodyBytes } from "./pcm-stream";
 import type { ElevenLabsSpeechModelId, ElevenLabsVoice } from "./voice-settings";
 
 const API = "https://api.elevenlabs.io";
@@ -51,7 +53,7 @@ async function request(
   path: string,
   key: string,
   permission: ElevenLabsPermission,
-  init: RequestInit = {},
+  init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {},
 ): Promise<Response> {
   let response: Response;
   try {
@@ -71,26 +73,47 @@ async function request(
   throw new ElevenLabsError("failed", reason);
 }
 
-export async function listElevenLabsVoices(key: string): Promise<ElevenLabsVoice[]> {
-  const response = await request("/v2/voices?page_size=100", key, "voices_read");
+async function readVoicePage(
+  key: string,
+  token: string | null,
+): Promise<{ voices: ElevenLabsVoice[]; next: string | null }> {
+  const query = new URLSearchParams({ page_size: "100", include_total_count: "false" });
+  if (token) query.set("next_page_token", token);
+  const response = await request(`/v2/voices?${query.toString()}`, key, "voices_read");
   const body = await response.json().catch(() => null);
   if (!isDynamicRecord(body) || !Array.isArray(body.voices)) throw new ElevenLabsError("failed");
-  return body.voices.flatMap((voice) =>
-    isDynamicRecord(voice) && isString(voice.voice_id) && isString(voice.name)
-      ? [{ id: voice.voice_id, name: voice.name }]
-      : [],
-  );
+  return {
+    voices: body.voices.flatMap((voice) =>
+      isDynamicRecord(voice) && isString(voice.voice_id) && isString(voice.name)
+        ? [{ id: voice.voice_id, name: voice.name }]
+        : [],
+    ),
+    next: body.has_more === true && isString(body.next_page_token) ? body.next_page_token : null,
+  };
 }
 
-export async function elevenLabsSpeech(
+export async function listElevenLabsVoices(key: string): Promise<ElevenLabsVoice[]> {
+  const voices = new Map<string, ElevenLabsVoice>();
+  const readTokens = new Set<string>();
+  let token: string | null = null;
+  do {
+    if (token) readTokens.add(token);
+    const page = await readVoicePage(key, token);
+    for (const voice of page.voices) if (!voices.has(voice.id)) voices.set(voice.id, voice);
+    token = page.next;
+  } while (token && !readTokens.has(token));
+  return [...voices.values()];
+}
+
+export async function* elevenLabsSpeech(
   key: string,
   voiceId: string,
   model: ElevenLabsSpeechModelId,
   text: string,
   signal: AbortSignal,
-): Promise<Uint8Array> {
+): AsyncGenerator<Uint8Array, void, undefined> {
   const response = await request(
-    `/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_${ELEVENLABS_SAMPLE_RATE}`,
+    `/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=pcm_${ELEVENLABS_SAMPLE_RATE}`,
     key,
     "text_to_speech",
     {
@@ -100,7 +123,7 @@ export async function elevenLabsSpeech(
       signal,
     },
   );
-  return new Uint8Array(await response.arrayBuffer());
+  yield* bodyBytes(response);
 }
 
 export async function scribeToken(key: string, signal: AbortSignal): Promise<string> {

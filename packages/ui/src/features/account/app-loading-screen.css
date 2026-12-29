@@ -180,6 +180,17 @@
   font-variant-numeric: tabular-nums;
   text-wrap: pretty;
 }
+.server-connection-notice .server-connection-waiting,
+.server-connection-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--openbot-space-2);
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
 .server-connection-actions {
   display: flex;
   gap: var(--openbot-space-2);

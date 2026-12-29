@@ -177,9 +177,7 @@ export const messages = {
   "routine.card.updated": "已更新自動化任務",
   "routine.card.open": "檢視自動化任務 {name}",
   "routine.card.webhookCreated": "已建立 Webhook 自動化任務",
-  "routine.card.webhookSecretNote": "要取得簽名金鑰，請重新生成。助手拿不到該金鑰。",
 
-  "routine.card.webhookSecretAgentNote": "要取得簽名金鑰，請重新生成，或將其轉交給 {name}。",
   "routine.card.webhookUpdated": "已更新 Webhook 自動化任務",
   "routine.card.webhookChanged": "更改尚未儲存",
   "routine.card.webhookSaveFailed": "事件儲存失敗。",
@@ -226,6 +224,10 @@ export const messages = {
   "routine.calendar.upcoming": "接下來的執行",
   "routine.calendar.upcomingEmpty": "接下來沒有要執行的任務。",
   "routine.calendar.dayEmpty": "這天沒有執行。",
+  "routine.calendar.dayOnlyRepeating": "這天只有重複執行的自動化任務。",
+  "routine.calendar.repeating": "重複執行",
+  "routine.calendar.failedToday": { other: "今天失敗 {count} 次" },
+  "routine.calendar.less": "收起",
   "routine.calendar.emptyLead": "設定一次。",
   "routine.calendar.emptyTitle": "醒來就{done}。",
   "routine.calendar.emptyDone": "已完成",
@@ -270,6 +272,7 @@ export const messages = {
   "routine.settings.create": "新建自動化任務",
   "routine.settings.loading": "自動化任務載入中…",
   "routine.settings.empty": "尚無自動化任務。",
+  "routine.settings.webhooksForAdmins": "只有伺服器所有者或管理員可以檢視 Webhook 自動化任務。",
   "routine.settings.paused": "暫停中",
 
   "routine.settings.pausedByRun": "已被 {time} 的執行暫停",
@@ -313,6 +316,8 @@ export const messages = {
 
   "routine.webhook.hostRemoved":
     "本 OpenBot 已從你的帳戶中移除，因此該端點已失效。請重新連線以取得新端點，並將其提供給傳送方。",
+  "routine.webhook.secretUnreadable":
+    "OpenBot 無法讀取該自動化任務的簽名金鑰，因此會拒絕每個請求。請重新生成金鑰，並將新金鑰提供給傳送方。",
   "routine.webhook.connectAgain": "重新連線",
   "routine.webhook.connectAgainFailed": "無法重新連線本 OpenBot。請重試。",
   "routine.webhook.events": "觸發事件",
@@ -332,14 +337,16 @@ export const messages = {
   "routine.webhook.addFilter": "新增過濾條件",
   "routine.webhook.removeFilter": "刪除過濾條件",
   "routine.webhook.secretTitle": "簽名金鑰（Secret）",
-  "routine.webhook.secretWarning": "請立即複製此金鑰。它不會再次顯示。",
-  "routine.webhook.secretHidden": "已隱去",
+  "routine.webhook.newSecret": "新金鑰",
+  "routine.webhook.moreSecretActions": "設定金鑰的其他方式",
+  "routine.webhook.secretOnce": "僅顯示一次",
+  "routine.webhook.secretKeyRule": "請將包含 whsec_ 的完整文字用作 HMAC 金鑰。Standard Webhooks 庫會自動解碼。",
+  "routine.webhook.senderCannotSign": "傳送方無法簽名？",
   "routine.webhook.copySecret": "複製該金鑰",
   "routine.webhook.secretUrl": "帶金鑰的 URL",
   "routine.webhook.copySecretUrl": "複製帶金鑰的 URL",
   "routine.webhook.secretUrlHint":
     "請將此 URL 提供給無法生成 OpenBot 簽名的傳送方（如 Tally 或 Gumroad）。它接受任意 JSON 正文或表單正文。",
-  "routine.webhook.regenerateSecret": "重新生成簽名金鑰（Secret）",
   "routine.webhook.regenerateTitle": "要重新生成簽名金鑰嗎？",
   "routine.webhook.regenerateDescription": "目前金鑰會立即失效。在傳送方改用新金鑰之前，用舊金鑰簽名的請求會被拒絕。",
   "routine.webhook.regenerateConfirm": "確認重新生成",
@@ -388,6 +395,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "等待並在重置後執行",
   "routine.settings.limitPolicy.skip": "這次不執行",
   "routine.settings.missedPolicy": "OpenBot 在計劃時間處於關閉狀態時",
+  "routine.settings.missedPolicyBusy": "OpenBot 在計劃時間處於關閉或忙碌狀態時",
   "routine.settings.missedPolicy.skip": "這次不執行",
   "routine.settings.missedPolicy.runOnce": "OpenBot 開啟時執行一次",
 

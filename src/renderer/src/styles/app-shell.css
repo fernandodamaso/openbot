@@ -2182,6 +2182,11 @@ textarea {
   mask-composite: intersect;
 }
 
+:root[data-openbot-draws-on-cpu] .sidebar .agent-list:is(.scroll-fade-top, .scroll-fade-bottom) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .sidebar .agent-list.scroll-fade-top {
   --agent-list-fade-top: linear-gradient(
     to bottom,
@@ -2935,7 +2940,7 @@ textarea {
 }
 
 .agent-row-title:has(.agent-role-badge) {
-  --agent-role-badge-collapsed-width: calc(2ch + 9px);
+  --agent-role-badge-collapsed-width: calc(2 * var(--openbot-text-sm) + var(--openbot-space-3));
 
   display: grid;
   grid-template-columns:

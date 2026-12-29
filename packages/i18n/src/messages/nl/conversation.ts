@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
   "conversation.header.modelNextTurn": "Na deze beurt",
   "conversation.header.modelNextTurnDetail": "{running} maakt deze beurt af. {next} begint bij de volgende.",
-  "conversation.header.modelAfterThreads": "Na zijthreads",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} begint als de zijthreads klaar zijn. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterWork": "Na ander werk",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} begint als het andere werk van de agent klaar is, zoals een zijthread of een kanaaltaak. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterBackground": "Na achtergrondwerk",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} begint als het achtergrondwerk klaar is. Tot dan beantwoordt {running} nieuwe berichten.",
   "conversation.header.modelKeepRunning": "{running} houden",
   "conversation.header.modelSwitching": "Wisselen…",
   "conversation.sidePanel.label": "Zijpaneel",

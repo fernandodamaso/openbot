@@ -100,6 +100,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "当 {name} 开始工作后因用量上限而中断，{name} 会在顺序中第一个可用的模型上继续同一项工作。上限解除后，或服务商出错 10 分钟后，会切回 {model}。",
+  "agentSettings.backupModels.copy": "复制到使用 {model} 的智能体",
+  "agentSettings.backupModels.copyTitle": { other: "复制到 {count} 个智能体？" },
+  "agentSettings.backupModels.copyDescription":
+    "这会用 {name} 的列表替换这些智能体的备用模型。它们自己的模型不会改变。",
+  "agentSettings.backupModels.copyConfirm": "复制列表",
+  "agentSettings.backupModels.copyReading": "正在检查智能体…",
+  "agentSettings.backupModels.copyNone": "没有其他使用 {model} 的智能体需要此列表。",
+  "agentSettings.backupModels.copyUnread": "无法检查 {names}。",
+  "agentSettings.backupModels.copyFailed": "无法复制到 {names}：{reason}",
   "agentSettings.groups.brain": "大脑",
   "agentSettings.groups.knows": "知识",
   "agentSettings.groups.does": "行动",
@@ -254,6 +263,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "助手自行开启新对话",
   "agentSettings.agentNewChat.description":
     "当对话变长时，允许助手开启新对话。它会先保存笔记。其他助手也可以为它开启新对话。",
+  "agentSettings.autoContinue.title": "继续未完成的工作",
+  "agentSettings.autoContinue.description":
+    "回复后，OpenBot 会检查请求是否已完成，并可能再次启动助手。关闭后，助手会在回复后停止。",
+  "agentSettings.compactionSize.provider": "与服务商相同",
   "agentSettings.quickAcknowledgement.title": "长任务开始前先显示计划",
   "agentSettings.quickAcknowledgement.description": "长任务开始前，助手会先显示计划。",
   "agentSettings.emailSendWithoutAsking.title": "无需询问即可发送邮件",

@@ -11,6 +11,7 @@ export const messages = {
   "common.statusMessages.failed": "נכשל",
   "common.statusMessages.noAnswer": "אין תשובה כתובה",
   "common.statusMessages.hint": "כדי להשתמש בהודעת ברירת המחדל, יש להשאיר את השדה ריק.",
+  "common.statusMessages.languageHint": "OpenBot משתמש בשפה הזו להודעות האוטומטיות מהמספר הזה, כמו הקוד לאדם חדש.",
   "common.cancel": "ביטול",
   "common.save": "שמירה",
   "common.close": "סגירה",

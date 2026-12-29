@@ -1490,12 +1490,12 @@ async function measure() {
   const known = await routeWake("T-known");
   const knownHome = isDynamicRecord(known.body.home) ? known.body.home : {};
   check(
-    "a route wake for a linked route reads only a replica",
+    "a route wake for a linked route makes one read, on a replica",
     known.status === 200 &&
       known.body.hostId === HOST_ID &&
       known.body.state === "sleeping" &&
       knownHome.id === "b" &&
-      known.statements.length === 3 &&
+      known.statements.length === 1 &&
       known.statements.every((entry) => entry.instance === "replica"),
     { status: known.status, body: known.body, statements: known.statements.map(describe) },
   );

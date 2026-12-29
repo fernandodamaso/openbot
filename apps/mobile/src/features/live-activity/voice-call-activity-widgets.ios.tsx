@@ -118,6 +118,9 @@ function voiceCallLayout(props: VoiceCallLayoutProps, environment: LiveActivityE
       </HStack>
     );
   const state = props.muted ? "mic.slash.fill" : "waveform";
+  const compactState = () => (
+    <Image systemName={stale ? "phone.down.fill" : state} color={props.muted ? "#FF9F0A" : props.tint} size={14} />
+  );
   return {
     banner: (
       <HStack spacing={12} modifiers={[padding({ horizontal: 16, vertical: 14 }), activityBackgroundTint("#000000")]}>
@@ -141,11 +144,9 @@ function voiceCallLayout(props: VoiceCallLayoutProps, environment: LiveActivityE
       </HStack>
     ),
     compactLeading: <HStack modifiers={[padding({ leading: 4 })]}>{avatar(22)}</HStack>,
-    compactTrailing: (
-      <HStack modifiers={[padding({ trailing: 4 })]}>
-        <Image systemName={stale ? "phone.down.fill" : state} color={props.muted ? "#FF9F0A" : props.tint} size={14} />
-      </HStack>
-    ),
+    narrowCompactLeading: avatar(22),
+    compactTrailing: <HStack modifiers={[padding({ trailing: 4 })]}>{compactState()}</HStack>,
+    narrowCompactTrailing: compactState(),
     minimal: avatar(22),
     expandedLeading: (
       <HStack spacing={10} modifiers={[padding({ leading: 6, top: 4 })]}>

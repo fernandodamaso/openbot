@@ -63,6 +63,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "לא ניתן להעתיק מהדף.",
   "mobile.browser.notice.copyTooLarge": "הבחירה ארוכה מדי להעתקה.",
   "mobile.browser.notice.clipboardEmpty": "הלוח ריק.",
+  "mobile.browser.appLink.title": "האפליקציה לא נפתחה",
+  "mobile.browser.appLink.description":
+    "הדף הזה ניסה לפתוח אפליקציה, אבל הדפדפן של OpenBot לא יכול לפתוח אפליקציות. אם יש בדף אפשרות להמשיך בדפדפן, יש להשתמש בה. אחרת, יש להתחיל מחדש במכשיר שבו האפליקציה מותקנת.",
   "mobile.browser.notice.pasteFailed": "לא ניתן לקרוא את הלוח.",
   "mobile.browser.notice.handBackFailed": "לא ניתן להחזיר את הדפדפן. יש לנסות שוב.",
   "mobile.browser.notice.navigateFailed": "הדף לא הגיב. יש לנסות שוב.",
@@ -108,6 +111,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "לא ניתן להשיב לבקשת המיקום.",
   "mobile.browser.httpSignIn.title": "התחברות אל {site}",
   "mobile.browser.httpSignIn.description": "האתר הזה מבקש שם משתמש וסיסמה משלו.",
+  "mobile.browser.httpSignIn.notSecure":
+    "האתר הזה מבקש שם משתמש וסיסמה משלו דרך חיבור לא מאובטח. התחבר רק למכשיר ברשת שלך.",
   "mobile.browser.httpSignIn.refused": "האתר לא קיבל את שם המשתמש או את הסיסמה האלה.",
   "mobile.browser.httpSignIn.username": "שם משתמש",
   "mobile.browser.httpSignIn.password": "סיסמה",

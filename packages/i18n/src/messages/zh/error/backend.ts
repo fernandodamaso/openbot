@@ -177,6 +177,8 @@ export const messages = {
   "error.backend.routineRunGone": "该自动化任务的此次运行已不存在。",
   "error.backend.routineProviderFailures":
     "“{name}”最近三次定时运行时，向提供商发送的请求均失败。计划仍处于启用状态。请检查运行历史记录和智能体的模型。",
+  "error.backend.routineProviderFailuresSlowed":
+    "“{name}”最近三次定时运行时，向提供商发送的请求均失败。在有一次运行成功之前，OpenBot 会降低其运行频率。请检查运行历史记录和智能体的模型。",
   "error.backend.routineRunFailedNoReason": "运行因错误而停止，但没有收到原因。打开这次运行，查看智能体做了什么。",
   "error.backend.routineRunNotStarted": "OpenBot 无法打开智能体的文件夹，因此这次运行没有开始。",
   "error.backend.turnNotStarted": "服务商没有开始这一轮。",
@@ -281,6 +283,9 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "此智能体已有 {count} 个未结束的等待。请先用 openbot.close_wait 关闭一个等待，再开启新的。",
   "error.backend.agentWaitGone": "该等待未开启。助手已将其关闭，或有人取消了它。",
+  "error.backend.agentWaitOtherAgent":
+    "该等待仍未结束，但属于另一个助手。要关闭它，请使用 agentId {agentId} 再次调用 openbot.close_wait。",
+  "error.backend.agentWaitUnknown": "没有使用此 ID 的未结束等待。该等待已关闭，或 ID 有误。结果中列出了未结束的等待。",
   "error.backend.agentWaitNoRequest": "等待需要一条消息才能继续。这一轮没有消息。",
   "error.backend.agentWaitOwnChatOnly": "请在自己的对话或侧边线程中开启等待。频道或消息对话无法等待。",
   "error.backend.agentWaitNoteRequired": "请写一条简短的备注，说明该等待的用途。",
@@ -317,6 +322,11 @@ export const messages = {
     "完成登录时，登录服务器未接受 OpenBot。请重新登录，OpenBot 会重新向服务器注册。",
   "error.backend.googleSignInNeedsAccount": "请先登录你的 OpenBot 账户。OpenBot 需要它来完成 Google 登录。",
   "error.backend.googleSignInUnavailable": "OpenBot 无法完成 Google 登录。请稍后重试。",
+  "error.backend.googleSignInHostRemoved":
+    "本 OpenBot 已从你的账户中移除，因此无法完成 Google 登录。请重新连接以继续。",
+  "error.backend.googleSignInOtherAccount": "本 OpenBot 属于另一个 OpenBot 账户。请使用该账户登录以连接 Google 应用。",
+  "error.backend.googleSignInServerDeleted":
+    "这台电脑上的本地服务器已被删除，因此无法完成 Google 登录。请恢复该服务器以继续。",
   "error.backend.googleMcpDailyLimit": "{service} 已达到此 Google 账号今天的 OpenBot 限额。明天即可再次使用。",
   "error.backend.googleMcpLimited": "Google 暂时限制了 {service} 的使用。请稍后重试。",
   "error.backend.googleAppsLimitReached":
@@ -383,6 +393,8 @@ export const messages = {
     "{provider} 不接受工具名称 {tool}，因此无法使用 MCP 服务器 {name}。其他提供商仍可使用 {name}。",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} 无法使用 MCP 服务器 {name}，因为它的工具 {tool} 的输入格式不受 {provider} 支持。{provider} 智能体会在没有 {name} 的情况下工作。使用其他提供方的智能体仍可使用它。",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} 不接受 MCP 服务器 {name} 的这些工具：{tools}。{name} 的其他工具可以使用。使用其他提供方的智能体可以使用它的所有工具。",
   "error.backend.mcpServerToolCheckPending":
     "由于 {name} 没有及时发送工具列表，{provider} 智能体不会在此聊天中使用 MCP 服务器 {name}。OpenBot 检查完它的工具后，之后的聊天可以使用 {name}。",
   "error.backend.mcpServerStartAbandoned": "服务器启动前 {provider} 已停止等待，因此其智能体无法获得此服务器的工具。",
@@ -407,6 +419,8 @@ export const messages = {
     "{provider} 无法启动 MCP 服务器 {name}，因为服务器现在不可用。请等几分钟，然后开始新的聊天再试一次。",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} 无法连接到 MCP 服务器 {name}。请在 市场、应用 中打开 {name}，确认地址正确并且服务器正在运行。然后开始新的聊天再试一次。",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} 已连接到 MCP 服务器 {name}，但没有获得可用的工具列表。请确认运行该服务器的应用已打开、准备就绪并且是最新版本。请等待一分钟，然后发送一条新消息。",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} 无法启动 MCP 服务器 {name}，因为 OpenBot 找不到它的程序。请开始新的对话后重试。如果仍无法启动，请在 市场、应用 中打开 {name}，选择“编辑”，然后检查它的命令。",
   "error.backend.mcpServerNameConflictForProvider":
@@ -423,6 +437,8 @@ export const messages = {
     "{provider} 无法获取 GitHub 工具，因为 GitHub 没有响应。请在 市场、应用 中打开 GitHub，如果它提示，请重新连接。然后开始新的聊天再试一次。",
   "error.backend.computerUseNotStarted":
     "{provider} 无法启动 Computer Use，所以智能体现在无法使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并在 设置、Computer Use 中检查设置。",
+  "error.backend.codexAutoReviewRequired":
+    "你所在组织的 Codex 策略要求自动审核。该助手的操作由 Codex 批准或拒绝，因此 OpenBot 不会事先询问你。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 无法为该服务器启动本地登录连接。请重启 OpenBot 后重试。",
   "error.backend.mcpOAuthSignInNeeded": "该 MCP 服务器的登录已结束。用户必须在 OpenBot 中重新登录。",
   "error.backend.mcpOAuthRenewalFailed":
@@ -430,6 +446,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot Google 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
   "error.backend.mcpServerUnreachable": "OpenBot 无法连接该服务器。请检查 URL 和你的网络。",
+  "error.backend.mcpServerUnreachableAt":
+    "运行 OpenBot 的计算机无法连接到 {host}。请确认该计算机上的防火墙、VPN、代理或 DNS 过滤器没有阻止此地址。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任该服务器的安全证书。请确认运行 OpenBot 的电脑信任此证书。如果你是在 OpenBot 启动后才信任它的，请在那台电脑上退出 OpenBot，然后重新打开。",
   "error.backend.mcpLocalServerOff":
@@ -439,6 +457,8 @@ export const messages = {
     "该服务器要求进行会设置 Cookie 的浏览器检查。OpenBot 无法保留此 Cookie，因此无法连接。请让服务器所有者为此地址移除该检查，或使用其他地址。",
   "error.backend.mcpServerIncompatible":
     "该地址上有响应，但不是通过 Streamable HTTP 的 MCP 服务器。请检查 URL，并更新运行该服务器的应用。",
+  "error.backend.mcpServerNoToolList":
+    "服务器有响应，但没有提供 OpenBot 可以使用的工具列表。请确认运行该服务器的应用已打开、准备就绪并且是最新版本，然后重新测试。",
   "error.backend.mcpServerKeyNotAccepted": "服务器没有接受该 API 密钥。请检查密钥，然后重试。",
   "error.backend.mcpRemoteBridge":
     "{reason} 此命令运行的是 mcp-remote 桥接。请改为选择 Streamable HTTP 并使用 URL {url}，OpenBot 会帮你登录。",
@@ -471,6 +491,9 @@ export const messages = {
   "error.backend.dashboardChart": "卡片上的图表无效。",
   "error.backend.dashboardContent": "卡片标题或内容为空或过长。",
   "error.backend.dashboardRefresh": "自动更新需要一个命令，以及 10 秒到 1 天之间的间隔。",
+  "error.backend.dashboardTabLimit": "仪表板最多只能有 {limit} 个标签页。",
+  "error.backend.dashboardTabGone": "该标签页不存在或已被删除。",
+  "error.backend.dashboardTabAccess": "此标签页包含你无法使用的智能体的卡片。请让管理员更改它。",
   "error.backend.dashboardPageLimit": "仪表板最多只能有 {limit} 个页面。",
   "error.backend.dashboardPageGone": "页面不存在或已被移除。",
   "error.backend.dashboardPagePublishUnavailable": "请登录 OpenBot 以发布页面。",
@@ -562,7 +585,10 @@ export const messages = {
   "error.backend.browserPageKeptOpen": "页面保持打开：有未保存的更改。请保存更改，或关闭标签页以放弃更改。",
   "error.backend.browserLowMemory":
     "该服务器内存不足，因此浏览器无法再打开标签页。请关闭一个标签页，或等其他助手完成。",
+  "error.backend.browserLowMemoryComputer":
+    "这台电脑内存不足，因此浏览器无法再打开标签页。请关闭一个标签页，或等其他助手完成。",
   "error.backend.browserNoMemory": "该服务器内存几乎耗尽，浏览器现在无法打开标签页。请等其他助手结束后再试。",
+  "error.backend.browserNoMemoryComputer": "这台电脑内存几乎耗尽，浏览器现在无法打开标签页。请等其他助手结束后再试。",
   "error.backend.browserProcessLimit":
     "浏览器无法运行此页面，可能是因为该服务器已达到 {limit} 个进程和线程的上限。请让服务器所有者提高此上限，例如其容器的进程上限，然后重启 OpenBot。{detail}",
   "error.backend.browserOpenFailed": "打不开 {url}：{reason}",
@@ -577,6 +603,7 @@ export const messages = {
   "error.backend.authDigitsRange": "认证验证码需要 4–12 位数字。",
   "error.backend.authExpired": "认证请求已过期。",
   "error.backend.authDigitsRequired": "输入要求位数的数字。",
+  "error.backend.authCodeRequired": "输入完整的验证码。",
   "error.backend.browserViewProtected": "认证期间，浏览器视图受到保护。",
   "error.backend.browserPreviewPageChanged": "预览期间浏览器页面发生了变化。请重试。",
   "error.backend.browserInputProtected": "认证期间，浏览器输入受到保护。",
@@ -621,6 +648,7 @@ export const messages = {
   "error.backend.taskUnfinishedLimit": "该助手已有 {count} 个未完成的任务。请等其中一个结束后再启动新任务。",
   "error.backend.taskOpenLimitReached": "该助手已有 {count} 个未关闭的任务。请先关闭一个任务，再开始或打开另一个。",
   "error.backend.taskRemoteUnsupported": "任务仅适用于这台电脑上的助手。",
+  "error.backend.taskFollowUpFailed": "“{title}”中 UTC {time} 的后续消息处理失败。{reason}",
   "error.backend.taskMessageFailed": "OpenBot 无法将消息发送给该任务，请稍后重试。",
   "error.backend.taskStartFailed": "OpenBot 无法开始该任务。请改为在这一轮中完成这项工作。",
   "error.backend.uiBlockActionRunning": "OpenBot 仍在执行此操作。请等待完成。",

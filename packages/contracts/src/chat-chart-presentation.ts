@@ -23,6 +23,7 @@ export type ChatChartPresentation = Readonly<{
   labels?: true;
   brush?: true;
   curve?: "linear" | "step";
+  sync?: string;
 }>;
 
 type ChartData = Readonly<{
@@ -34,10 +35,11 @@ type ChartData = Readonly<{
 
 const MAX_MARKERS = 8;
 const MAX_LABEL = 60;
+const MAX_SYNC_ID = 48;
 const MAX_RINGS = 8;
 const MAX_RADIAL_BARS = 48;
 export const TRUE_VALUE = /^(true|yes|1)$/iu;
-const OPTION = /^(variant|marks|target|range|marker|forecastAfter|trend|labels|brush|curve)\s*:\s*([^,]*)$/iu;
+const OPTION = /^(variant|marks|target|range|marker|forecastAfter|trend|labels|brush|curve|sync)\s*:\s*([^,]*)$/iu;
 
 function waterfall(rows: readonly ChatChartRow[]): ChartPlot | undefined {
   const intervals: WaterfallStep[] = [];
@@ -148,6 +150,15 @@ function matchingRow(rows: readonly ChatChartRow[], at: string): number | undefi
   return index;
 }
 
+export function chatChartSyncOption(lines: readonly string[]): string | undefined {
+  let sync = "";
+  for (const line of lines) {
+    const match = OPTION.exec(line);
+    if (match?.[1]?.toLowerCase() === "sync") sync = (match[2] ?? "").trim().slice(0, MAX_SYNC_ID);
+  }
+  return sync.length > 0 ? sync : undefined;
+}
+
 export function chatChartPresentation(lines: readonly string[], data: ChartData): ChatChartPresentation {
   const timeSeries = data.type === "line" || data.type === "area";
   if (!timeSeries && data.type !== "bar") return {};
@@ -176,6 +187,7 @@ export function chatChartPresentation(lines: readonly string[], data: ChartData)
     timeSeries && options.has("forecastafter") ? matchingRow(data.rows, option("forecastafter")) : undefined;
   const forecastAfter = anchor !== undefined && anchor < data.rows.length - 1 ? anchor : undefined;
   const curve = option("curve").toLowerCase();
+  const sync = option("sync").trim().slice(0, MAX_SYNC_ID);
   const plain = !plot || plot.kind === "lollipop" || plot.kind === "profit-loss";
   return {
     ...(plot && { plot }),
@@ -187,5 +199,6 @@ export function chatChartPresentation(lines: readonly string[], data: ChartData)
     ...(plain && TRUE_VALUE.test(option("labels")) && { labels: true }),
     ...(timeSeries && data.rows.length > 2 && TRUE_VALUE.test(option("brush")) && { brush: true }),
     ...((timeSeries || plot?.kind === "composed") && (curve === "linear" || curve === "step") && { curve }),
+    ...(sync.length > 0 && { sync }),
   };
 }

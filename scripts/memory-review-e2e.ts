@@ -21,7 +21,7 @@ import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import { readJsonLines } from "./complete-lines";
 import { makeRunCheck } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
+import { idleAgentBrowser, providerExited, unusedInCheck } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/memory-review-e2e");
@@ -85,6 +85,7 @@ const FAKE_CODEX = fakeCodexProgram({
   models: CODEX_MODELS,
   setup: `
 const fs = require("node:fs");
+log({ method: "process", text: String(process.pid) });
 const CONTROL = ${JSON.stringify(controlPath)};
 let readOnlyProfile = false;
 const finishTurn = (turn, text) => finish(turn.threadId, turn.turnId, text);
@@ -160,12 +161,12 @@ const callNext = (turn) => {
       }
       if (text.includes(${JSON.stringify(REVIEW_MARKER)})) {
         const control = JSON.parse(fs.readFileSync(CONTROL, "utf8"));
-        log({ method: "review", text, model: params.model });
+        log({ method: "review", text, model: params.model, result: process.pid });
         return setTimeout(() => finishTurn(turn, control.answer), control.delayMs || 5);
       }
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text.split("--- current message ---").at(-1));
       turn.calls = named ? JSON.parse(named[1]) : [];
-      log({ method: "turn", text });
+      log({ method: "turn", text, result: process.pid });
       return callNext(turn);
     }`,
   onMessage: `if (!message.method && waiting.has(message.id)) {
@@ -188,6 +189,7 @@ const report: {
 } = { checks: [], passed: false };
 
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
+  managedSkillSlugs: new Set(),
   create: unusedInCheck,
   revise: () =>
     Effect.succeed({
@@ -209,6 +211,7 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
     }),
   staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
   separateFolders: () => Effect.succeed([]),
+  instructionsFile: () => Effect.succeed(undefined),
   list: unusedInCheck,
   get: unusedInCheck,
   install: unusedInCheck,
@@ -275,6 +278,7 @@ writer("Not JSON.");
 let reviewInterval = 20;
 let skillLearningMode: SkillLearningMode = "ask";
 let skillsFull = false;
+let stopsIdleProvider = false;
 const events: AgentEvent[] = [];
 const browsingFile = join(userData, "openbot-browsing-steps-v1.json");
 let browsingNow = Date.now();
@@ -306,8 +310,9 @@ function open() {
     },
     followUpIdleMs: IDLE_MS,
     promptSuggestions: () => !!followedAgent,
-    memoryReviewIdleMs: IDLE_MS,
+    memoryReviewIdleMs: stopsIdleProvider ? 2 * IDLE_MS : IDLE_MS,
     memoryReviewInterval: () => reviewInterval,
+    ...(stopsIdleProvider ? { providerIdleRelease: { afterMs: 300, checkMs: 50 } } : {}),
     reviewSkills: () => Effect.succeed(REVIEW_SKILLS),
     reviewSkillsFull: () => Effect.succeed(skillsFull),
     localSkillTools: () => LOCAL_SKILL_TOOLS,
@@ -1720,6 +1725,39 @@ try {
     );
     control({ operations: [] });
     return { memories: 3 };
+  });
+
+  await check("a review after the provider's idle stop runs without starting the provider again", async () => {
+    const interval = reviewInterval;
+    await restart(() => {
+      reviewInterval = 20;
+      stopsIdleProvider = true;
+    });
+    const rested = await createAgent("Rested");
+    const count = reviews().length;
+    control({ operations: [{ type: "add", text: "The user bakes bread.", inclusion: "searchable" }] });
+    await chat(rested.id, 2, "Rested");
+    const shared = Number(logged("turn").at(-1)?.result);
+    await waitFor("the idle stop", () => providerExited(shared));
+    assert.equal(reviews().length, count, "The provider stops before the review.");
+    const before = logged("process").length;
+    await reviewed(count + 1);
+    await waitFor("the memory of the review", () =>
+      service.listMemories(rested.id).find((memory) => memory.text === "The user bakes bread."),
+    );
+    const reviewer = Number(logged("review").at(-1)?.result);
+    await waitFor("the review's process to end", () => providerExited(reviewer));
+    const started = logged("process")
+      .slice(before)
+      .map((entry) => Number(entry.text));
+    assert.deepEqual(started, [reviewer], "Only the review's own process starts.");
+    await send(rested.id, "Good morning.");
+    control({ operations: [] });
+    await restart(() => {
+      reviewInterval = interval;
+      stopsIdleProvider = false;
+    });
+    return { started: started.length };
   });
 
   await check("a review learns from the user's browsing steps, redacted, and deletes them", async () => {

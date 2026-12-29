@@ -97,7 +97,10 @@ export function AccountUpdateIsland(props: AccountUpdateIslandProps) {
   const accessibleActionLabel = createMemo(() => {
     if (managed()) return t("account.update.managedByHostLabel");
     if (waiting()) return t("account.update.detailsLabel");
-    if (manualDownload()) return t("update.required.download");
+    if (manualDownload()) {
+      const reason = notInstalledMessage();
+      return reason ? t("account.update.manualDownloadLabel", { reason }) : t("update.required.download");
+    }
     if (actionPending() && failed()) return t("account.update.retryingLabel");
     const percent = progress();
     if (downloading() && percent !== null) return t("account.update.downloadingLabel", { percent });

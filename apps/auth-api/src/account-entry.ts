@@ -4,6 +4,7 @@ import "./router";
 import "./server/worker-runtime";
 import { accountRoute } from "./account-routes";
 import { passkeyWalletHostResponse } from "./lib/near-sign-csp";
+import type { PricingVisitor } from "./lib/pricing-page";
 import { OPENBOT_SITE_URL } from "./lib/site-metadata";
 import { canonicalHostRedirect } from "./server/canonical-redirect";
 import { withD1ReplicaReads } from "./server/d1-request-session";
@@ -70,7 +71,7 @@ export default class AccountWorker extends WorkerEntrypoint<WorkerBindings & { L
   credits() {
     return this.#read(siteData.credits);
   }
-  pricing(inEu: boolean) {
-    return this.#read(() => siteData.pricing(inEu));
+  pricing(inEu: boolean, visitor?: PricingVisitor) {
+    return this.#read(() => siteData.pricing(inEu, visitor));
   }
 }

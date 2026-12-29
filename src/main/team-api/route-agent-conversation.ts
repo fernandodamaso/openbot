@@ -20,6 +20,7 @@ import {
 } from "./request-context";
 import {
   type AgentListing,
+  attachmentIds,
   conversationForCapabilities,
   markerExclusionsForCapabilities,
   memberSender,
@@ -30,7 +31,6 @@ import {
   readJson,
   readListedAgentBody,
   requireListedAgent,
-  stringArray,
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
@@ -121,7 +121,7 @@ export async function routeAgentConversation(
       agentId,
       text: stringField(body, "text", true, INPUT_LIMITS.messageText),
       replyToMessageId: nullableString(body, "replyToMessageId"),
-      attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+      attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     });
   }
 

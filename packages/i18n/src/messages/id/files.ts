@@ -62,6 +62,7 @@ export const messages = {
   "files.library.otherFiles": "File lain",
   "files.library.searchIn": "Cari di {name}",
   "files.library.empty": "Tidak ada file di sini",
+  "files.library.leftOut": "Beberapa file tidak ditampilkan. Pustaka menampilkan hingga {limit} file.",
   "files.library.recent": "Terbaru",
   "files.library.unsorted": "Tidak di folder",
   "files.library.favorites": "Favorit",

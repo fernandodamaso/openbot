@@ -30,6 +30,7 @@ import {
 } from "./chart-scales";
 import { createSeriesState, type ShownSeries } from "./chart-series";
 import { createElementSize } from "./chart-size";
+import { createChartSync, xKey } from "./chart-sync";
 import type {
   ChartBarVariant,
   ChartFrameProps,
@@ -97,6 +98,8 @@ export type BarChartProps = ChartFrameProps &
     referenceLines?: readonly ChartReferenceLine[];
     referenceAreas?: readonly ChartReferenceArea[];
     trendLine?: ChartTrendLine | undefined;
+    syncId?: string | undefined;
+    onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
 type Bar = Readonly<{ band: number; key: string; color: string; d: string; style: JSX.CSSProperties }>;
@@ -396,8 +399,14 @@ export function BarChart(props: BarChartProps) {
     return barCategoryLabels(frame);
   });
 
+  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const followed = createChartSync(
+    () => props.syncId,
+    syncKeys,
+    () => hover.hover.index,
+  );
   const active = createMemo((): ActiveState | undefined => {
-    const band = hover.hover.index;
+    const band = hover.hover.index ?? followed();
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();
@@ -417,6 +426,7 @@ export function BarChart(props: BarChartProps) {
       title: formatRowX(row),
     };
   });
+  const ownHover = () => hover.hover.index !== null;
 
   const shown = createMemo<ActiveState | undefined>((previous) => active() ?? previous);
   const isActive = () => active() !== undefined;
@@ -450,7 +460,7 @@ export function BarChart(props: BarChartProps) {
     if (interval?.endLabel)
       rows.push({ key: "end", label: interval.endLabel, color: "var(--chart-1)", value: formatValue(interval.to) });
     return {
-      visible: isActive(),
+      visible: ownHover() && isActive(),
       x: tooltipX(),
       y: tooltipY(),
       width: layout().width,
@@ -490,7 +500,12 @@ export function BarChart(props: BarChartProps) {
         style={plotStyle(props)}
         role="img"
         aria-label={props.title}
+        data-interactive={props.onSelectPoint ? "" : undefined}
         tabindex="0"
+        onClick={() => {
+          const band = hover.hover.index;
+          if (band !== null) props.onSelectPoint?.(band);
+        }}
         onPointerDown={(event) => {
           if (event.button !== 0 || event.pointerType === "touch" || overBar(event.target)) return;
           hover.dismiss(pointerPosition(event).band);

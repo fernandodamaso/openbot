@@ -7,3 +7,11 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.usage-reading-left-out {
+  margin: var(--openbot-space-3) 0 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  overflow-wrap: anywhere;
+}

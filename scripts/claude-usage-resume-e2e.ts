@@ -270,6 +270,9 @@ async function runTurn(agentId: string, name: string, prompts: number[], shape: 
   assert.equal(metric?.provider, "claude");
   entry.modelRequests = metric.modelRequests;
   assert.equal(metric.modelRequests, prompts.length + (helper ? 1 : 0));
+  const threadId = database.listAgents().find((agent) => agent.id === agentId)?.threadId;
+  assert.ok(threadId);
+  assert.equal(database.readTurnTrace(threadId, turnId)?.modelRequests, metric.modelRequests);
   assert.equal(metric.costSource, estimated ? "estimate" : "provider-rate");
   const sideRecords = side ? records(turnId, SIDE_MODEL) : [];
   if (side) {

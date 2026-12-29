@@ -1,5 +1,6 @@
 import { CHAT_COLOR_PRESETS } from "@openbot/brand/chat-colors";
 import { type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -7,6 +8,12 @@ import { mixColor } from "@/shared/lib/mix-color";
 import { storedFields } from "./stored-fields";
 
 export type MessageColorMode = "none" | "agent" | "custom";
+
+export const MESSAGE_COLOR_MODE_KEYS = {
+  none: "mobile.settings.appearance.messageColorNone",
+  agent: "mobile.settings.appearance.messageColorAgent",
+  custom: "mobile.settings.appearance.messageColorCustom",
+} as const satisfies Record<MessageColorMode, MobileTextKey>;
 
 export type MessageColorStyle = "solid" | "tint";
 

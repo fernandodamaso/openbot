@@ -1,15 +1,15 @@
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
-import { Button } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
-import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
+import { Files } from "@/shared/ui/icons";
 import { FRAME_RADIUS } from "../model/attachment-frame";
 import { storeImageGallery } from "../model/image-gallery-store";
-import { type CardPoint, ChatCardStack, STACK_CARD_HEIGHT, STACK_SPREAD } from "./chat-card-stack";
+import { type CardPoint, ChatCardStack, STACK_CARD_HEIGHT } from "./chat-card-stack";
 import { FileCover, type PlayedVideo, touchesFileControl, useFileCover } from "./chat-file-cover";
+import { ChatStackCount } from "./chat-stack-count";
 import { chatVideo } from "./optional-chat-video";
 import { type FileTransferState, fileTransferLabel, isStackVideo, isUnsent } from "./use-file-transfer";
 import { useListSettled } from "./use-list-settled";
@@ -60,7 +60,7 @@ export function ChatFileStack({
   const total = attachments.reduce((bytes, attachment) => bytes + attachment.size, 0);
 
   return (
-    <View className={`gap-1 ${alignment === "right" ? "items-end" : "items-start"}`}>
+    <View className="gap-1">
       <ChatCardStack
         keys={attachments.map((attachment) => attachment.id)}
         alignment={alignment}
@@ -92,22 +92,16 @@ export function ChatFileStack({
           ) : null;
         }}
       </ChatCardStack>
-      <Button
-        variant="secondary"
-        size="sm"
-        className="h-auto min-h-10 py-2"
-        style={{ marginHorizontal: STACK_SPREAD }}
-        isDisabled={attachments.some(isUnsent)}
+      <ChatStackCount
+        icon={Files}
+        alignment={alignment}
+        disabled={attachments.some(isUnsent)}
+        label={`${t("mobile.chat.fileGallery.count", { count: attachments.length })} · ${format.fileSize(total)}`}
         onPress={() => {
-          void haptics.selection();
           const galleryId = storeImageGallery({ serverId, kind: "files", images: attachments });
           router.push({ pathname: "/image-gallery/[galleryId]", params: { galleryId } });
         }}
-      >
-        <Button.Label className="text-center font-sans font-semibold">
-          {`${t("mobile.chat.fileGallery.seeAll", { count: attachments.length })} · ${format.fileSize(total)}`}
-        </Button.Label>
-      </Button>
+      />
       {viewer}
     </View>
   );

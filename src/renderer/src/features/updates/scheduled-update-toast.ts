@@ -16,7 +16,7 @@ export function createScheduledUpdateToast(options: {
   createEffect(
     () => {
       const restart = options.status().scheduledRestart;
-      return restart && options.status().phase !== "installing"
+      return restart && restart.requestedBy !== null && options.status().phase !== "installing"
         ? { requestedBy: restart.requestedBy, mode: restart.mode }
         : null;
     },
@@ -27,16 +27,12 @@ export function createScheduledUpdateToast(options: {
         toast.dismiss(TOAST_ID);
         return;
       }
-      const schedule = `${restart.mode}:${restart.requestedBy ?? ""}`;
+      const schedule = `${restart.mode}:${restart.requestedBy}`;
       if (schedule === closedSchedule) return;
       closedSchedule = null;
       shownSchedule = schedule;
       const { t } = currentText();
-      const title =
-        restart.requestedBy === null
-          ? t("update.scheduled.automaticTitle")
-          : t("update.scheduled.title", { name: restart.requestedBy });
-      toast(title, {
+      toast(t("update.scheduled.title", { name: restart.requestedBy }), {
         id: TOAST_ID,
         description: restart.mode === "now" ? t("update.scheduled.now") : t("update.scheduled.whenIdle"),
         duration: Number.POSITIVE_INFINITY,

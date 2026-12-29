@@ -66,7 +66,7 @@ import {
   conversationSyncWindowStale,
 } from "./sync-pages";
 import { markRemoteSync } from "./sync-profile";
-import { type SyncWriteScope, WriteBarrierTracker } from "./sync-write-scope";
+import { CHAT_PAGE_BARRIER_LIMIT_MS, type SyncWriteScope, WriteBarrierTracker } from "./sync-write-scope";
 
 const PAIR_WINDOW_MS = 2_000;
 const CONVERSATION_PAGINATION_CAPABILITY = "conversation-pagination";
@@ -285,8 +285,12 @@ export function createClientSync(options: ClientSyncOptions): ClientSync | null 
     order[kind] = new Map(ids.map((id, index) => [id, index] as const));
   }
 
-  function settled(scope: SyncWriteScope | readonly SyncWriteScope[], reader: string): Promise<boolean> {
-    return writes.settle(scope, reader, () => client.barrier());
+  function settled(
+    scope: SyncWriteScope | readonly SyncWriteScope[],
+    reader: string,
+    limitMs?: number,
+  ): Promise<boolean> {
+    return writes.settle(scope, reader, () => client.barrier(), limitMs);
   }
 
   function watch<Entity>(
@@ -524,7 +528,7 @@ export function createClientSync(options: ClientSyncOptions): ClientSync | null 
   async function conversationPage(agentId: string): Promise<ConversationPage | null> {
     const scope = agentScopes.get(agentId);
     if (disposed || !scope || !ready(scope)) return null;
-    if (!(await settled("messages", "conversation"))) return null;
+    if (!(await settled("messages", "conversation", CHAT_PAGE_BARRIER_LIMIT_MS))) return null;
     const log = scope.messages?.handle;
     const meta = pageMeta(scope);
     if (agentScopes.get(agentId) !== scope || !log || !meta || !ready(scope)) return null;
@@ -539,7 +543,7 @@ export function createClientSync(options: ClientSyncOptions): ClientSync | null 
   async function channelPage(channelId: string): Promise<ChannelPage | null> {
     const scope = channelScope;
     if (disposed || scope?.channelId !== channelId || !ready(scope)) return null;
-    if (!(await settled(["channels", "messages"], "channel"))) return null;
+    if (!(await settled(["channels", "messages"], "channel", CHAT_PAGE_BARRIER_LIMIT_MS))) return null;
     const meta = pageMeta(scope);
     if (channelScope !== scope || !meta || !ready(scope)) return null;
     const log = scope.messages.handle;

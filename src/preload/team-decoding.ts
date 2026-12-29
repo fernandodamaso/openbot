@@ -72,6 +72,12 @@ export function decodeServers(value: unknown): ServerSummary[] {
   return decodeList(value, "server list", server);
 }
 
+export function decodeAccountServerIds(value: unknown): string[] | null {
+  if (value === null) return null;
+  if (!Array.isArray(value) || !value.every(isString)) throw new Error("Invalid account server IDs.");
+  return value;
+}
+
 export function decodeInvitePreview(value: unknown): InvitePreview {
   const preview = decodeRecord(value, "invite preview");
   if (!isOneOf(INVITE_ROLES, preview.role)) throw new Error("Invalid role.");

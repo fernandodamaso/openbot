@@ -31,10 +31,19 @@ import {
   NO_PROVIDER_CREDENTIALS,
   requireProviderDriver,
 } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  providerExited,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForProvider,
+} from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-service-failure-e2e");
-const WAIT_MS = 30_000;
+const WAIT_MS = 45_000;
 const VERSION = "2.1.3";
 const CUSTOM_MODEL = "cc/claude-sonnet-5-5";
 const LOADING_REFUSAL_MS = 4_500;
@@ -75,6 +84,8 @@ interface Report {
   oversizedEvent?: { error: string };
   workflowSteps?: Record<string, string>;
   usageLimits?: Record<string, string[]>;
+  freeLimitResets?: Record<string, number | null>;
+  goActive?: { error: string | null; causes: unknown[] };
   resetDelays?: Record<string, number | null>;
   storageFailure?: { error: string; diagnostics: string[] };
   providerLock?: { error: string | null };
@@ -87,6 +98,7 @@ interface Report {
   stuckModel?: ModelReport;
   effortGone?: Record<string, EffortGoneReport>;
   slowOtherProvider?: { otherProvider: string | undefined; models: string[] };
+  stuckHelper?: { helperStopped: boolean; commandKept: boolean };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-service-failure-e2e-"));
@@ -101,6 +113,29 @@ function openClient(executable: string, version: string, provider: AgentProvider
   );
   clients.push(client);
   return client;
+}
+
+async function stopStuckOpenCode(): Promise<NonNullable<Report["stuckHelper"]>> {
+  const log = join(root, "stuck-helper.jsonl");
+  const executable = join(root, "opencode-detached-helper", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-detached-helper", { FAKE_LOG: log });
+  const client = openClient(executable, "2.6.7");
+  client.start();
+  const { agent, helper, command } = await waitFor(
+    "OpenCode to start its helper",
+    async () => (await readJsonl<{ agent: number; helper: number; command: number }>(log))[0],
+  );
+  try {
+    process.kill(helper, "SIGSTOP");
+    process.kill(agent, "SIGSTOP");
+    await runCauseEffect(client.stop());
+    const helperStopped = await waitFor("the stuck helper to stop", () => providerExited(helper), 5_000).catch(
+      () => false,
+    );
+    return { helperStopped, commandKept: !providerExited(command) };
+  } finally {
+    for (const pid of [helper, command]) if (!providerExited(pid)) process.kill(pid, "SIGKILL");
+  }
 }
 
 async function turnWithModelRefusals(name: string, refusals: number, refusalMs: number): Promise<ModelReport> {
@@ -421,23 +456,27 @@ try {
     "A stopped Pi does not tell a workflow user to send a message.",
   );
 
+  const failingTurn = async (name: string, environment: Record<string, string>) => {
+    const failingExecutable = join(root, name, "bin", "opencode");
+    await installFakeAgent(failingExecutable, "opencode-service-failure", environment);
+    const failingClient = openClient(failingExecutable, VERSION);
+    const notifications: AppServerNotification[] = [];
+    failingClient.on("notification", (notification) => notifications.push(notification));
+    failingClient.start();
+    const { error } = await runTurn(failingClient, await startThread(failingClient, { cwd: workspace }));
+    return { error, notifications };
+  };
+
   const usageLimitSignals = async (errorName: string): Promise<[string, string[]]> => {
-    const limitExecutable = join(root, errorName, "bin", "opencode");
-    await installFakeAgent(limitExecutable, "opencode-service-failure", {
+    const { notifications } = await failingTurn(errorName, {
       FAKE_OPENCODE_ERROR_NAME: errorName,
       FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: This model is paused.",
     });
-    const limitClient = openClient(limitExecutable, VERSION);
-    const signals: string[] = [];
-    limitClient.on("notification", ({ method }) => {
-      if (method === USAGE_LIMIT_METHOD || method === "error") signals.push(method);
-    });
-    limitClient.start();
-    await runTurn(limitClient, await startThread(limitClient, { cwd: workspace }));
-    return [errorName, signals];
+    const methods = notifications.map(({ method }) => method);
+    return [errorName, methods.filter((method) => method === USAGE_LIMIT_METHOD || method === "error")];
   };
-  const heldLimits = ["provider.go-limit", "provider.budget-limit"];
-  const refusedLimits = ["provider.free-limit", "provider.model-budget-limit", "provider.quota"];
+  const heldLimits = ["provider.go-limit", "provider.budget-limit", "provider.free-limit", "provider.go-active"];
+  const refusedLimits = ["provider.model-budget-limit", "provider.quota"];
   report.usageLimits = Object.fromEntries(await Promise.all([...heldLimits, ...refusedLimits].map(usageLimitSignals)));
   assert.deepEqual(
     report.usageLimits,
@@ -445,24 +484,61 @@ try {
       ...heldLimits.map((errorName) => [errorName, [USAGE_LIMIT_METHOD, "error"]]),
       ...refusedLimits.map((errorName) => [errorName, ["error"]]),
     ]),
-    "Only an OpenCode Go or workspace limit asks to hold the message, whatever its text.",
+    "An OpenCode Go, workspace or free limit asks to hold the message, whatever its text.",
+  );
+
+  const freeLimitReset = async (name: string, retryAfterMs: string): Promise<[string, number | null]> => {
+    const { notifications } = await failingTurn(`free reset ${name}`, {
+      FAKE_OPENCODE_ERROR_NAME: "provider.free-limit",
+      FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: Free usage exceeded.",
+      FAKE_OPENCODE_ERROR_STATUS: "429",
+      ...(retryAfterMs ? { FAKE_OPENCODE_RETRY_AFTER_MS: retryAfterMs } : {}),
+    });
+    const [reset] = notifications.flatMap(({ method, params }) =>
+      method === USAGE_LIMIT_METHOD && isRecord(params) && typeof params.resetsAt === "number"
+        ? [Math.round((params.resetsAt * 1_000 - Date.now()) / 60_000)]
+        : [],
+    );
+    return [name, reset ?? null];
+  };
+  report.freeLimitResets = Object.fromEntries(
+    await Promise.all([
+      freeLimitReset("two hours", String(2 * 60 * 60_000)),
+      freeLimitReset("no time", ""),
+      freeLimitReset("months away", String(200 * 24 * 60 * 60_000)),
+    ]),
+  );
+  assert.deepEqual(
+    report.freeLimitResets,
+    { "two hours": 120, "no time": null, "months away": null },
+    "A used-up free limit holds the message until the time that the provider reports.",
+  );
+
+  const goActive = await failingTurn("opencode-go-active", {
+    FAKE_OPENCODE_ERROR_NAME: "provider.go-active",
+    FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: OpenCode Go is active. Switch to an OpenCode Go model to keep going.",
+    FAKE_OPENCODE_ERROR_STATUS: "429",
+  });
+  report.goActive = {
+    error: goActive.error,
+    causes: goActive.notifications.flatMap(({ method, params }) =>
+      method === "error" && isRecord(params) ? [params.causeCode] : [],
+    ),
+  };
+  assert.deepEqual(
+    report.goActive,
+    { error: sourceText("error.provider.opencodeFreeLimitWithGo"), causes: ["usage_limit"] },
+    "A used-up free limit in a workspace with OpenCode Go names the limit and the next step.",
   );
 
   const resetDelay = async (name: string, errorName: string, retryAfterMs: number, text = "This model is paused.") => {
-    const resetExecutable = join(root, `reset ${name}`, "bin", "opencode");
-    await installFakeAgent(resetExecutable, "opencode-service-failure", {
+    const { error, notifications } = await failingTurn(`reset ${name}`, {
       FAKE_OPENCODE_ERROR_NAME: errorName,
       FAKE_OPENCODE_ERROR_MESSAGE: `Internal error: ${text}`,
       FAKE_OPENCODE_ERROR_STATUS: "429",
       FAKE_OPENCODE_RETRY_AFTER_MS: String(retryAfterMs),
     });
-    const resetClient = openClient(resetExecutable, VERSION);
-    const errors: AppServerNotification[] = [];
-    resetClient.on("notification", (notification) => {
-      if (notification.method === "error") errors.push(notification);
-    });
-    resetClient.start();
-    const { error } = await runTurn(resetClient, await startThread(resetClient, { cwd: workspace }));
+    const errors = notifications.filter(({ method }) => method === "error");
     assert.equal(errors.length, 1, `The limit "${name}" reports one error.`);
     const { retryAfterMs: reported } = reportedRetryAfter(errors[0]?.params);
     return [name, providerResetDelayMs(error ?? "", reported)] as const;
@@ -667,6 +743,10 @@ try {
     "checking",
     "The models of a ready provider show while another provider still starts.",
   );
+
+  report.stuckHelper = await stopStuckOpenCode();
+  assert.ok(report.stuckHelper.helperStopped, "The helper of a stuck OpenCode stops with it.");
+  assert.ok(report.stuckHelper.commandKept, "Another process that OpenCode started keeps running.");
   report.passed = true;
 } finally {
   await stopClients(clients);

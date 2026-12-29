@@ -16,12 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.TransformationSpec
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,6 +34,9 @@ import kotlinx.coroutines.launch
 import run.openbot.mobile.wear.R
 import run.openbot.mobile.wear.core.TextKey
 
+private val NOTE_INSET = 14.dp
+private const val BRAND = "OpenBot"
+
 @Composable
 fun StartingScreen() {
   ScreenScaffold {
@@ -41,23 +46,21 @@ fun StartingScreen() {
 
 @Composable
 fun FirstRunScreen() {
-  ScreenScaffold {
-    Column(
-      Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      WatchIcon(R.drawable.ui_smartphone, tint = MaterialTheme.colorScheme.primary, size = 36.dp)
-      Text("OpenBot", style = MaterialTheme.typography.titleMedium)
-    }
-  }
+  val text = watchText
+  val lines = rememberTextLines()
+  WatchScreen { spec -> statusContent(spec, lines, R.drawable.ui_smartphone, BRAND, text(TextKey.SIGN_IN)) }
 }
 
-@Composable
-private fun StatusContent(@DrawableRes icon: Int, title: String, detail: String) {
-  WatchIcon(icon, tint = WatchTones.Secondary, size = 30.dp)
-  Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-  Note(detail)
+private fun TransformingLazyColumnScope.statusContent(
+  spec: TransformationSpec,
+  lines: TextLines,
+  @DrawableRes icon: Int,
+  title: String,
+  detail: String,
+) {
+  roundItem(spec) { WatchIcon(icon, tint = WatchTones.Secondary, size = 30.dp) }
+  longText(spec, lines, "title", title, LongTextKind.Title, align = TextAlign.Center)
+  note(spec, lines, "detail", detail)
 }
 
 @Composable
@@ -66,46 +69,33 @@ fun OfflineScreen() {
   val state = LocalWatchState.current
   val text = watchText
   val scope = LocalActionScope.current
+  val lines = rememberTextLines()
   WatchScreen(
     edgeButton = {
       EdgeButton(
         onClick = { scope.launch { store.refresh() } },
         buttonSize = EdgeButtonSize.Small,
-        enabled = state.connected,
       ) {
         Text(text(TextKey.RETRY))
       }
     },
   ) { spec ->
-    roundItem(spec) {
-      Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        StatusContent(
-          R.drawable.ui_mobile_off,
-          text(TextKey.OFFLINE_TITLE),
-          text(if (state.phoneNeedsUnlock) TextKey.OFFLINE_UNLOCK else TextKey.OFFLINE_DETAIL),
-        )
-      }
-    }
+    statusContent(
+      spec,
+      lines,
+      R.drawable.ui_mobile_off,
+      text(TextKey.OFFLINE_TITLE),
+      text(if (state.phoneNeedsUnlock) TextKey.OFFLINE_UNLOCK else TextKey.SIGN_IN),
+    )
   }
 }
 
 @Composable
 fun LockedScreen() {
   val text = watchText
+  val lines = rememberTextLines()
   WatchScreen { spec ->
-    roundItem(spec) {
-      Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        StatusContent(R.drawable.ui_lock, text(TextKey.LOCKED_TITLE), text(TextKey.LOCKED_DETAIL))
-      }
-    }
+    statusContent(spec, lines, R.drawable.ui_lock, text(TextKey.LOCKED_TITLE), text(TextKey.LOCKED_DETAIL))
   }
 }
 
@@ -151,7 +141,7 @@ fun ConnectionNote() {
       }
       Text(
         text(TextKey.DISCONNECTED_DETAIL),
-        style = MaterialTheme.typography.bodyExtraSmall,
+        style = MaterialTheme.typography.bodySmall,
         color = WatchTones.Secondary,
         textAlign = TextAlign.Center,
       )
@@ -161,18 +151,22 @@ fun ConnectionNote() {
   val updatedAt = state.updatedAtMs
   if (!state.showsAge || updatedAt == null) return
   Column(
-    Modifier.fillMaxWidth(),
+    Modifier.fillMaxWidth().padding(horizontal = NOTE_INSET),
     verticalArrangement = Arrangement.spacedBy(2.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      WatchIcon(
-        if (state.connected) R.drawable.ui_schedule else R.drawable.ui_mobile_off,
-        tint = WatchTones.Secondary,
-        size = 12.dp,
-      )
+      if (state.connected) WatchIcon(R.drawable.ui_schedule, tint = WatchTones.Secondary, size = 12.dp)
       Text(
-        ageText(updatedAt.toLong(), state.language, state.connected),
+        if (state.connected) updatedText(updatedAt.toLong(), state.language) else text(TextKey.OFFLINE_TITLE),
+        style = if (state.connected) MaterialTheme.typography.bodyExtraSmall else MaterialTheme.typography.bodySmall,
+        color = WatchTones.Secondary,
+        textAlign = TextAlign.Center,
+      )
+    }
+    if (!state.connected) {
+      Text(
+        updatedText(updatedAt.toLong(), state.language),
         style = MaterialTheme.typography.bodyExtraSmall,
         color = WatchTones.Secondary,
         textAlign = TextAlign.Center,
@@ -180,13 +174,13 @@ fun ConnectionNote() {
     }
     val error = state.refreshError
     if (state.connected && error != null) {
-      Text(error, style = MaterialTheme.typography.bodyExtraSmall, color = WatchTones.Orange, textAlign = TextAlign.Center)
+      Text(error, style = MaterialTheme.typography.bodySmall, color = WatchTones.Orange, textAlign = TextAlign.Center)
     }
   }
 }
 
 @Composable
-private fun ageText(updatedAtMs: Long, language: String, connected: Boolean): String {
+private fun updatedText(updatedAtMs: Long, language: String): String {
   val text = watchText
   val locale = Locale.forLanguageTag(language.replace('_', '-'))
   val zone = ZoneId.systemDefault()
@@ -197,7 +191,6 @@ private fun ageText(updatedAtMs: Long, language: String, connected: Boolean): St
     } else {
       DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
     }
-  val updated = text(TextKey.UPDATED, mapOf("time" to formatter.withLocale(locale).format(moment)))
-  return if (connected) updated else "${text(TextKey.OFFLINE_TITLE)} · $updated"
+  return text(TextKey.UPDATED, mapOf("time" to formatter.withLocale(locale).format(moment)))
 }
 

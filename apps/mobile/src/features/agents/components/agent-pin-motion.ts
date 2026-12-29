@@ -1,6 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
 import {
-  Easing,
   type ExitAnimationsValues,
   type LayoutAnimation,
   makeMutable,
@@ -9,12 +8,12 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { createListeners } from "@/shared/lib/listeners";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { END_X } from "@/shared/lib/text-direction";
 
 export type PinChange = "pin" | "unpin";
 
 const MOTION_WINDOW_MS = 600;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const SLIDE = { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 const SLIDE_OUT = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 const POP_SPRING = { damping: 14, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System };

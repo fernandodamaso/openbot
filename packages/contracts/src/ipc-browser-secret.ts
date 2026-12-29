@@ -8,6 +8,7 @@ export interface BrowserSecretRequest {
   method: "password" | "otp" | "authenticator";
   origin: string;
   digits: number;
+  letters?: true;
   requiresReload?: true;
 }
 
@@ -18,6 +19,7 @@ export type RespondToBrowserSecretInput = {
 
 export function isBrowserSecretRequest(value: unknown): value is BrowserSecretRequest {
   if (!isDynamicRecord(value) || (value.requiresReload !== undefined && value.requiresReload !== true)) return false;
+  if (value.letters !== undefined && value.letters !== true) return false;
   if (value.method !== "password" && value.method !== "otp" && value.method !== "authenticator") return false;
   if (!Number.isInteger(value.digits) || typeof value.digits !== "number" || value.digits < 4 || value.digits > 12)
     return false;

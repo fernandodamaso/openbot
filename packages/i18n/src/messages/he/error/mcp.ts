@@ -5,6 +5,9 @@ export const messages = {
   "error.mcp.publicAddressUnavailable": "כתובת ה-HTTPS הציבורית אינה מוכנה. נסה שוב בעוד דקה.",
   "error.mcp.linkOwner": "לא ניתן לקשר את השרתים. יש לבדוק ששניהם פורסמו באותו חשבון בעלים.",
   "error.mcp.linkCheckFailed": "לא ניתן היה לאמת את חשבונות השרתים ב־OpenBot. יש לנסות שוב מאוחר יותר.",
+  "error.mcp.linkUnavailable": "לא ניתן לקשר את השרת הזה לשרתים אחרים. יש לפרסם אותו קודם בחשבון שלך.",
+  "error.mcp.linkUnpublished":
+    "לא ניתן לקשר את {name} לשרתים אחרים. במחשב של השרת הזה יש לפתוח את הגדרות השרת > חברים ולהפעיל את פרסום השרת הזה.",
   "error.mcp.linkCallNotSent":
     "הקריאה לא בוצעה, כי השרת הזה לא הצליח להתחבר לשרת המקושר. אפשר לנסות שוב בבטחה. אם זה נמשך, יש לוודא שהשרת השני מחובר לרשת ועדיין מקושר תחת ”Server links“.",
   "error.mcp.linkCallUnconfirmed":

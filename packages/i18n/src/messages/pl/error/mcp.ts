@@ -6,6 +6,10 @@ export const messages = {
   "error.mcp.linkOwner":
     "Nie można połączyć tych serwerów. Sprawdź, czy oba opublikowano na tym samym koncie właściciela.",
   "error.mcp.linkCheckFailed": "OpenBot nie mógł sprawdzić kont serwerów. Spróbuj ponownie później.",
+  "error.mcp.linkUnavailable":
+    "Tego serwera nie można połączyć z innymi serwerami. Najpierw opublikuj go na swoim koncie.",
+  "error.mcp.linkUnpublished":
+    "Serwera {name} nie można połączyć z innymi serwerami. Na komputerze tego serwera otwórz Ustawienia serwera > Członkowie i włącz Opublikuj ten serwer.",
   "error.mcp.linkCallNotSent":
     "Wywołanie nie zostało wykonane, ponieważ ten serwer nie mógł połączyć się z powiązanym serwerem. Można bezpiecznie spróbować ponownie. Jeśli problem się powtarza, sprawdź, czy drugi serwer jest online i nadal jest powiązany w „Server links”.",
   "error.mcp.linkCallUnconfirmed":

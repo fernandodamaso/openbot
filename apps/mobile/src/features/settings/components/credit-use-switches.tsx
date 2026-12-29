@@ -6,14 +6,16 @@ import { HostSettingSection } from "@/features/servers/components/host-setting-s
 import { useHostSetting } from "@/features/servers/model/use-host-setting";
 import { CreditRowIcon } from "@/features/settings/components/credit-row-icon";
 import { CreditSwitch } from "@/features/settings/components/credit-switch";
-import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SETTINGS_GAP, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { useText } from "@/shared/lib/text";
-import { BellRing, Bot, ChevronUp, SlidersHorizontal } from "@/shared/ui/icons";
+import { BellRing, Bot, SlidersHorizontal } from "@/shared/ui/icons";
 
 export function CreditUseSwitches() {
   const { t } = useText();
@@ -32,17 +34,18 @@ export function CreditUseSwitches() {
           leading={<CreditRowIcon icon={SlidersHorizontal} />}
           expanded={expanded}
           onPress={() => setExpanded((open) => !open)}
-          trailing={expanded ? <ChevronUp size={18} color={muted} /> : null}
+          trailing={<DisclosureChevron open={expanded} size={18} color={muted} />}
         >
           <Typography.Paragraph>{t("mobile.settings.credits.settings")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {expanded &&
-        (administers ? (
+      <Disclosure open={expanded} gap={SETTINGS_GAP}>
+        {administers ? (
           <AdminCreditUseSwitches key={server.id} serverId={server.id} serverName={server.name} />
         ) : (
           <MemberCreditAskSwitch key={server.id} serverId={server.id} serverName={server.name} />
-        ))}
+        )}
+      </Disclosure>
     </>
   );
 }

@@ -1,14 +1,17 @@
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import type { EmailOverview } from "@openbot/contracts/ipc";
+import { EMAIL_SORTS } from "@openbot/team-client/email-tag-order";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Spinner } from "heroui-native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { View, type ViewInstance } from "react-native";
+import { useWindowDimensions, View, type ViewInstance } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeIn, LinearTransition, useAnimatedReaction } from "react-native-reanimated";
+import Animated, { LinearTransition, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
 import { scheduleOnRN } from "react-native-worklets";
+import { ArrivingRow } from "@/features/email/components/arriving-row";
 import {
   ANDROID_BOTTOM_BAR_HEIGHT,
   type EmailBarItem,
@@ -32,6 +35,7 @@ import {
   EMAIL_FILTER_NAMES,
   EMAIL_FILTERS,
   EMAIL_PLACE_NAMES,
+  EMAIL_SORT_NAMES,
   type EmailListItem,
   type EmailPlace,
   folderOf,
@@ -39,6 +43,7 @@ import {
   isDraftsFolder,
   placeSources,
   senderLabelIn,
+  sortedTags,
 } from "@/features/email/model/email-model";
 import {
   openConnect,
@@ -53,15 +58,16 @@ import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
+import { EASE_OUT, MOTION_MS } from "@/shared/lib/motion-values";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { CircleAlert, Ellipsis, Inbox, ListFilter, Mail, SquarePen } from "@/shared/ui/icons";
 
-const INITIAL_ROWS = 14;
+const ROW_HEIGHT = 102;
+const DRAW_DISTANCE = 600;
 const NO_KEYS: ReadonlySet<string> = new Set();
-const ROW_ENTERING = FadeIn.duration(260);
-const ROW_LAYOUT = LinearTransition.duration(260);
-const KEEP_POSITION = { minIndexForVisible: 0 };
+const ROW_LAYOUT = LinearTransition.duration(MOTION_MS.move).easing(EASE_OUT);
+const KEEP_POSITION = { data: true };
 const itemKey = (item: EmailListItem) => item.key;
 
 function newestAt(items: readonly EmailListItem[]): number {
@@ -69,16 +75,21 @@ function newestAt(items: readonly EmailListItem[]): number {
 }
 
 function useArrivedKeys(items: readonly EmailListItem[], scope: string): ReadonlySet<string> {
-  const last = useRef<{ scope: string; keys: ReadonlySet<string>; newest: number } | null>(null);
+  const last = useRef<{
+    scope: string;
+    keys: ReadonlySet<string>;
+    newest: number;
+    arrived: ReadonlySet<string>;
+  } | null>(null);
   const arrived = useMemo(() => {
     const previous = last.current;
     if (!previous || previous.scope !== scope || previous.keys.size === 0) return NO_KEYS;
     const fresh = items.filter((item) => !previous.keys.has(item.key) && Date.parse(item.at) >= previous.newest);
-    return fresh.length === 0 ? NO_KEYS : new Set(fresh.map(itemKey));
+    return fresh.length === 0 ? previous.arrived : new Set([...previous.arrived, ...fresh.map(itemKey)]);
   }, [items, scope]);
   useEffect(() => {
-    last.current = { scope, keys: new Set(items.map(itemKey)), newest: newestAt(items) };
-  }, [items, scope]);
+    last.current = { scope, keys: new Set(items.map(itemKey)), newest: newestAt(items), arrived };
+  }, [items, scope, arrived]);
   return arrived;
 }
 
@@ -99,18 +110,23 @@ export function EmailMailboxScreen() {
   const query = useMailboxState(mailbox, (state) => state.query);
   const filter = useMailboxState(mailbox, (state) => state.filter);
   const sender = useMailboxState(mailbox, (state) => state.sender);
+  const tag = useMailboxState(mailbox, (state) => state.tag);
+  const sort = useMailboxState(mailbox, (state) => state.sort);
   const threads = useMailboxState(mailbox, (state) => state.threads);
   const loading = useMailboxState(mailbox, (state) => state.loading);
   const failed = useMailboxState(mailbox, (state) => state.failed);
   const unsearchable = useMailboxState(mailbox, (state) => state.unsearchable);
   const more = useMailboxState(mailbox, (state) => state.more);
   const visible = useVisibleThreads(mailbox);
-  const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender]));
+  const listScope = JSON.stringify([place, query, filter, sender, tag, sort]);
+  const arrived = useArrivedKeys(visible, listScope);
+  const [entered] = useState(() => new Set<string>());
   const scroll = useLargeTitleScroll();
   const notice = useMailboxNotice(mailbox, serverId, scroll);
   const insets = useSafeAreaInsets();
   const blurTarget = useRef<ViewInstance>(null);
-  const [listWidth, setListWidth] = useState<number>();
+  const window = useWindowDimensions();
+  const [listWidth, setListWidth] = useState(window.width - insets.left - insets.right);
   const [atTop, setAtTop] = useState(true);
   const searchBar = useRef<SearchBarCommands>(null);
   const bottomSearch = isIOS && isLiquidGlassAvailable();
@@ -129,7 +145,10 @@ export function EmailMailboxScreen() {
   const viewedFolder =
     place.kind === "folder" && query === "" ? folderOf(overview, place.accountId, place.path) : undefined;
   const senderLabel = useCallback((address: string) => senderLabelIn(threads, address), [threads]);
-  const filtered = query !== "" || filter !== "all" || sender !== null;
+  const tags = sortedTags(overview);
+  const tagName = tags.find((entry) => entry.id === tag)?.name ?? null;
+  const narrowed = filter !== "all" || sender !== null || tag !== null;
+  const filtered = query !== "" || narrowed;
   const canMarkAllRead = !filtered && (place.kind === "inbox" || place.kind === "unread" || place.kind === "folder");
   const unreadSources =
     overview && canMarkAllRead ? placeSources(overview, place).filter((entry) => entry.unread > 0) : [];
@@ -191,13 +210,52 @@ export function EmailMailboxScreen() {
           image: "person.2",
           state: sender === null ? "off" : "on",
         },
+        ...(tags.length === 0 || place.kind === "tag"
+          ? []
+          : [
+              {
+                id: "tag-menu",
+                title: tagName ?? t("mobile.email.tag.title"),
+                image: "tag",
+                subactions: [
+                  { id: "tag:", title: t("mobile.email.filter.anyTag"), state: tag === null ? "on" : "off" },
+                  ...tags.map(
+                    (entry): MenuAction => ({
+                      id: `tag:${entry.id}`,
+                      title: entry.name,
+                      state: tag === entry.id ? "on" : "off",
+                    }),
+                  ),
+                ],
+              } satisfies MenuAction,
+            ]),
       ],
     },
+    ...(tags.length === 0
+      ? []
+      : [
+          {
+            id: "sort-menu",
+            title: t("mobile.email.sort.label"),
+            image: "arrow.up.arrow.down",
+            subactions: EMAIL_SORTS.map(
+              (value): MenuAction => ({
+                id: `sort:${value}`,
+                title: t(EMAIL_SORT_NAMES[value]),
+                state: sort === value ? "on" : "off",
+              }),
+            ),
+          } satisfies MenuAction,
+        ]),
   ];
   const onFilter = (id: string) => {
     if (id.startsWith("filter:")) {
       const value = EMAIL_FILTERS.find((entry) => `filter:${entry}` === id);
       if (value) mailbox.setFilter(value);
+    } else if (id.startsWith("tag:")) mailbox.setTagFilter(id === "tag:" ? null : id.slice("tag:".length));
+    else if (id.startsWith("sort:")) {
+      const value = EMAIL_SORTS.find((entry) => `sort:${entry}` === id);
+      if (value) mailbox.setSort(value);
     } else if (id === "from") openSenderFilter(serverId);
   };
 
@@ -222,7 +280,7 @@ export function EmailMailboxScreen() {
       id: "filter",
       icon: "line.3.horizontal.decrease",
       androidIcon: ListFilter,
-      label: filter !== "all" || sender !== null ? t("mobile.email.filter.on") : t("mobile.email.filter.label"),
+      label: narrowed ? t("mobile.email.filter.on") : t("mobile.email.filter.label"),
       actions: filterActions,
       onAction: onFilter,
     },
@@ -304,11 +362,19 @@ export function EmailMailboxScreen() {
   );
 
   const canArchive = place.kind !== "archive";
+  const contentStyle = isIOS ? refresh.listStyle : undefined;
   const twoAccounts = (overview?.accounts.length ?? 0) > 1;
   const renderItem = ({ item }: { item: EmailListItem }) => {
     const account = accountById(overview, item.accountId);
+    const isArrived = arrived.has(item.key);
     return (
-      <Animated.View entering={arrived.has(item.key) ? ROW_ENTERING : undefined}>
+      <ArrivingRow
+        key={isArrived ? item.key : undefined}
+        itemKey={item.key}
+        arrived={isArrived}
+        entered={entered}
+        style={contentStyle}
+      >
         <EmailThreadRow
           item={item}
           accountHue={twoAccounts && account ? account.hue : null}
@@ -321,7 +387,7 @@ export function EmailMailboxScreen() {
           onOpen={onOpen}
           onAction={onAction}
         />
-      </Animated.View>
+      </ArrivingRow>
     );
   };
 
@@ -348,7 +414,15 @@ export function EmailMailboxScreen() {
   );
 
   const shownThreads = ready ? visible : [];
-  const contentStyle = isIOS ? refresh.listStyle : undefined;
+  const filledScope = useRef<string | null>(null);
+  const emptyWithMore = ready && visible.length === 0 && more && !loading;
+  useEffect(() => {
+    if (visible.length > 0) filledScope.current = null;
+    else if (emptyWithMore && filledScope.current !== listScope) {
+      filledScope.current = listScope;
+      mailbox.loadMore();
+    }
+  }, [emptyWithMore, listScope, mailbox, visible.length]);
   const { scrolled, titleHeight } = scroll;
   useAnimatedReaction(
     () => titleHeight.get() === 0 || scrolled.get() <= titleHeight.get(),
@@ -405,17 +479,18 @@ export function EmailMailboxScreen() {
       <AndroidBlurTarget target={blurTarget} surface="sheet">
         <GestureDetector gesture={refresh.gesture}>
           <Animated.View className="flex-1" style={isAndroid ? refresh.listStyle : undefined}>
-            <Animated.FlatList
-              className="flex-1"
-              style={{ marginLeft: insets.left, marginRight: insets.right }}
+            <AnimatedLegendList
+              recycleItems
+              estimatedItemSize={ROW_HEIGHT}
+              drawDistance={DRAW_DISTANCE}
+              style={{ flex: 1, marginLeft: insets.left, marginRight: insets.right }}
               alwaysBounceVertical={ready}
               contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
-              contentContainerClassName="pb-safe-offset-5"
-              contentContainerStyle={[
-                { flexGrow: 1 },
-                scroll.ownsInset ? { paddingTop: scroll.headerHeight } : null,
-                isAndroid && ready ? { paddingBottom: insets.bottom + ANDROID_BOTTOM_BAR_HEIGHT + 16 } : null,
-              ]}
+              contentContainerStyle={{
+                flexGrow: 1,
+                paddingTop: scroll.ownsInset ? scroll.headerHeight : 0,
+                paddingBottom: insets.bottom + (isAndroid && ready ? ANDROID_BOTTOM_BAR_HEIGHT + 16 : 20),
+              }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               scrollEventThrottle={16}
@@ -424,14 +499,12 @@ export function EmailMailboxScreen() {
               maintainVisibleContentPosition={
                 !atTop && shownThreads.length > 0 && query === "" ? KEEP_POSITION : undefined
               }
-              CellRendererComponentStyle={contentStyle}
               itemLayoutAnimation={atTop ? ROW_LAYOUT : undefined}
-              removeClippedSubviews={false}
               onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
               data={shownThreads}
               keyExtractor={itemKey}
               renderItem={renderItem}
-              initialNumToRender={INITIAL_ROWS}
+              extraData={renderItem}
               onEndReachedThreshold={0.6}
               onEndReached={() => {
                 if (!refresh.active.current) mailbox.loadMore();
@@ -444,9 +517,11 @@ export function EmailMailboxScreen() {
                       {isIOS ? null : <EmailSearchField value={query} onChange={(value) => mailbox.setQuery(value)} />}
                       <EmailFilterChips
                         filter={filter}
+                        tagName={tagName}
                         looseSender={sender}
                         senderLabel={senderLabel}
                         onClearFilter={() => mailbox.setFilter("all")}
+                        onClearTag={() => mailbox.setTagFilter(null)}
                         onClearSender={() => mailbox.setSender(null)}
                       />
                     </>

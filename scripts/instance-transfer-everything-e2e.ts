@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { NO_GOOGLE_APP_CALLS } from "@openbot/contracts/google-apps-usage";
 import {
   AGENT_PROVIDERS,
@@ -29,8 +29,9 @@ import {
   type UpdateHostIdentityInput,
   WORKFLOW_UNLINKED_CONNECTION,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
-import { copiedTransferUpload } from "@openbot/team-client/team-api-requests";
+import { copiedTransferUpload, stageInstanceTransferWithoutMessages } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import type { GoogleAppsState } from "../src/main/google-apps-allowance";
@@ -796,9 +797,24 @@ try {
     version: 3,
     skillIds: ["writer-style"],
     routineIds: [routine.id, "routine-not-in-file"],
+    profile: {
+      name: "Published Writer",
+      title: "",
+      description: "",
+      avatarSeed: "published-writer",
+      avatarHue: null,
+      avatarSha256: "a".repeat(64),
+    },
   };
   source.agents.setMarketplaceSource(writer.id, catalogLink);
-  await runCauseEffect(source.agents.updateAgent({ agentId: editor.id, computerUse: false, allowAutomation: true }));
+  await runCauseEffect(
+    source.agents.updateAgent({
+      agentId: editor.id,
+      computerUse: false,
+      allowAutomation: true,
+      compactChatsAt: 150_000,
+    }),
+  );
   const archivist = await create("Archivist");
   const keeper = await create("Keeper");
   for (const agent of [archivist, keeper]) {
@@ -1531,6 +1547,7 @@ try {
     JSON.stringify(target.positions.get(newWriter.id)),
   );
   pass("a restriction moves: Computer Use off", newEditor.computerUse === false);
+  pass("the compaction size of an agent moves", newEditor.compactChatsAt === 150_000);
   pass("a permission does not move: Local scripts stay off", newEditor.allowAutomation !== true);
   pass(
     "the user is told to turn Local scripts on again",
@@ -1850,6 +1867,28 @@ try {
   assert.ok(phoneUpload, "The mobile copy could not read the file.");
   const phoneFile = join(root, "copy-on-phone.zip");
   await writeFile(phoneFile, Buffer.from(phoneUpload.base64, "base64"));
+  for (const [label, path, expected] of [
+    ["with chats", chatsOnly, true],
+    ["with chats and channel messages", file, true],
+    ["without messages", copyFile, false],
+  ] as const) {
+    const upload = {
+      name: basename(path),
+      mimeType: "application/zip",
+      base64: (await readFile(path)).toString("base64"),
+    };
+    const staged = await Effect.runPromise(
+      stageInstanceTransferWithoutMessages(
+        async (_method, _path, decode) => decode(await runCauseEffect(copied.transfer.stage(path))),
+        upload,
+      ),
+    );
+    pass(
+      `an import to a server without chat import ${expected ? "says first that messages stay behind" : "has no notice"}: file ${label}`,
+      (staged.warnings[0] === sourceText("error.import.transferMessagesHostUpdate")) === expected,
+      JSON.stringify(staged.warnings),
+    );
+  }
   await runCauseEffect(source.transfer.keepCopiedSettings(copyFile));
   const copiedBytes = new Uint8Array(await readFile(copyFile));
   pass("desktop and mobile make the same copy", sha(copiedBytes) === sha(new Uint8Array(await readFile(phoneFile))));
@@ -1913,6 +1952,48 @@ try {
       (destination.positions.get(copiedWriter.id)?.length ?? 0) > 0,
     );
     pass(`${label} copy: no shared skill is added`, (await runCauseEffect(destination.library.list())).length === 0);
+  }
+
+  const chatCopyFile = join(root, "copy-with-chats.zip");
+  const chatCopyExport = await runCauseEffect(
+    source.transfer.prepareExport(
+      { agentIds: [writer.id, editor.id], includeFiles: true, includeSettings: true, includeHistory: true },
+      undefined,
+      undefined,
+      { sharedSkills: false },
+    ),
+  );
+  await runCauseEffect(chatCopyExport.write(chatCopyFile));
+  await runCauseEffect(source.transfer.keepCopiedSettings(chatCopyFile));
+  for (const [label, destination, path, expected] of [
+    ["with chat history", profile("copied-with-chats"), chatCopyFile, true],
+    ["without chat history", copied, copyFile, false],
+  ] as const) {
+    if (expected) {
+      await runCauseEffect(destination.agents.initialize());
+      const copyPreview = await runCauseEffect(destination.transfer.stage(path));
+      await runCauseEffect(
+        destination.transfer.apply({
+          token: copyPreview.token,
+          keys: copyPreview.agents.map((agent) => agent.key),
+          includeSettings: true,
+        }),
+      );
+    }
+    const copiedWriter = destination.agents.listAgents().find((agent) => agent.name === "Writer");
+    const newsroom = destination.agents.channels.store.list("local").find((channel) => channel.name === "Newsroom");
+    assert.ok(copiedWriter && newsroom, `The copy ${label} has no Writer or no Newsroom.`);
+    const chats = destination.agents.readTransferHistory(copiedWriter.id).flatMap((thread) => thread.messages);
+    pass(
+      `copy ${label}: the chat ${expected ? "arrives" : "is empty"}`,
+      chats.some((message) => message.text === `Remember: ${HISTORY_MARK}.`) === expected,
+    );
+    pass(
+      `copy ${label}: the channel messages ${expected ? "arrive" : "stay behind"}`,
+      destination.agents.channels.store
+        .messages(newsroom.id)
+        .some((entry) => entry.message.text === "Plan the front page.") === expected,
+    );
   }
 
   report.passed = true;

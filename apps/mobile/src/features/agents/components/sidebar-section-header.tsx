@@ -11,23 +11,19 @@ import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
-import { useReducedMotion } from "@/shared/lib/motion";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
-import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
-import { ChevronRight, Ellipsis, Folder, FolderOpen } from "@/shared/ui/icons";
-
-const OPEN_ROTATION = `${90 * END_X}deg`;
+import { Ellipsis, Folder, FolderOpen } from "@/shared/ui/icons";
 
 export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   id,
@@ -67,7 +63,6 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   const [mutedColor, accentForegroundColor] = useThemeColor(["muted", "accent-foreground"]);
   const muted = String(mutedColor);
   const accentForeground = String(accentForegroundColor);
-  const reducedMotion = useReducedMotion();
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
   const index = layout?.order.indexOf(id) ?? -1;
@@ -184,16 +179,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
           {custom ? (
             <FolderIcon size={14} color={muted} />
           ) : (
-            <Animated.View
-              style={{
-                transform: [{ rotate: collapsed ? "0deg" : OPEN_ROTATION }],
-                transitionProperty: "transform",
-                transitionDuration: reducedMotion ? 0 : 120,
-                transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
-              }}
-            >
-              <ChevronRight size={14} color={muted} style={MIRROR_IN_RTL} />
-            </Animated.View>
+            <DisclosureChevron open={!collapsed} size={14} color={muted} />
           )}
         </Pressable>
         <MenuView

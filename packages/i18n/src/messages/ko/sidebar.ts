@@ -126,6 +126,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "확인 필요",
   "sidebar.waiting.label": { other: "확인 필요, 채팅 {count}개" },
+  "sidebar.openRequests.title": "대기 중인 요청",
+  "sidebar.openRequests.label": { other: "확인이 필요한 요청 {count}개" },
   "sidebar.unread.title": "읽지 않음",
   "sidebar.unread.label": { other: "읽지 않음, 채팅 {count}개" },
   "sidebar.unread.actions": "읽지 않음 작업",

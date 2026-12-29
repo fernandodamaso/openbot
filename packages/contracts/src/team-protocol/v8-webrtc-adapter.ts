@@ -8,7 +8,11 @@ import {
   encodeTeamProtocolV8CurrentHttpRequest,
   encodeTeamProtocolV8CurrentHttpResponse,
 } from "./v8-adapter";
-import { decodeTeamProtocolV8BaseCurrentEvent, encodeTeamProtocolV8BaseCurrentEvent } from "./v8-base-adapter";
+import {
+  decodeTeamProtocolV8BaseCurrentEvent,
+  encodeTeamProtocolV8BaseCurrentEventValue,
+  type TeamProtocolV8EventEncodeOptions,
+} from "./v8-base-adapter";
 import {
   isTeamWebRtcBodylessRoute,
   isTeamWebRtcRemoteViewerRoute,
@@ -63,7 +67,9 @@ export function encodeTeamProtocolV8WebRtcHttpResponse(
     turnStartedAt?: boolean;
     queueHold?: boolean;
     queueHoldSignIn?: boolean;
+    queueHoldWork?: boolean;
     queueWelcome?: boolean;
+    queueRequestOutcome?: boolean;
   } = {},
 ) {
   if (status === 204) return {};
@@ -80,42 +86,14 @@ export function decodeTeamProtocolV8WebRtcHttpResponse(method: string, path: str
 export function createTeamProtocolV8Event(
   sequence: number,
   value: unknown,
-  options: {
-    preserveSemanticTags?: boolean;
-    preserveBrowserSecrets?: boolean;
-    browserSignIn?: boolean;
-    browserVaultSkip?: boolean;
-    uiBlocks?: boolean;
-    subagents?: boolean;
-    promptMultiSelect?: boolean;
-    videoGeneration?: boolean;
-    contextUsage?: boolean;
-    backgroundWork?: boolean;
-    planSteps?: boolean;
-    workingAgents?: boolean;
-    usageTertiary?: boolean;
-    usageGroups?: boolean;
-    usageReadFailed?: boolean;
-    usageReadFailedReason?: boolean;
-    usageMoney?: boolean;
-    agentPendingRuntime?: boolean;
-    agentSetupGuide?: boolean;
-    memoryChanges?: boolean;
-    turnStartedAt?: boolean;
-    queueHold?: boolean;
-    queueHoldSignIn?: boolean;
-    queueWelcome?: boolean;
-    errorLink?: boolean;
-    turnRetry?: boolean;
-    deltaItemType?: boolean;
-  } = {},
+  options: TeamProtocolV8EventEncodeOptions = {},
 ): TeamProtocolV2EventFrame {
   const decoded = decodeTeamProtocolV8BaseCurrentEvent(value);
   if (decoded.kind !== "known") throw new Error("Invalid Team protocol v8 event.");
   const event = options.queueWelcome ? withQueueEventWelcome(decoded.event, value) : decoded.event;
-  const encoded = encodeTeamProtocolV8BaseCurrentEvent(event, options);
-  if (!encoded) throw new Error("Invalid Team protocol v8 event.");
-  return { version: 2, type: "event", sequence, payload: decodeTeamProtocolV2Json(JSON.parse(encoded)) };
+  const encoded = encodeTeamProtocolV8BaseCurrentEventValue(event, options);
+  if (encoded === null) throw new Error("Invalid Team protocol v8 event.");
+  return { version: 2, type: "event", sequence, payload: decodeTeamProtocolV2Json(encoded) };
 }
 export function decodeTeamProtocolV8CurrentEvent(frame: TeamProtocolV2EventFrame) {
   if (frame.type !== "event") return { status: "invalid" as const };

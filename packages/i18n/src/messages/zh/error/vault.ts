@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "OpenBot 无法读取保险库。请在“服务器设置 > 保险库”中查看处理方法。",
   "error.vault.unavailable": "这台电脑没有密钥存储，因此保险库无法保存条目。",
   "error.vault.unreadable": "无法读取保险库文件。请重置保险库后再使用。",
   "error.vault.tooLarge": "保险库已满。请删除一些条目后重试。",

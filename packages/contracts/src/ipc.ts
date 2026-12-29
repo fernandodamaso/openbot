@@ -100,6 +100,7 @@ export * from "./ipc-near-wallet";
 export * from "./ipc-notification-rules";
 export * from "./ipc-notifications";
 export * from "./ipc-onepassword-connector";
+export * from "./ipc-open-requests";
 export * from "./ipc-password-managers";
 export * from "./ipc-prompt-cache";
 export * from "./ipc-prompt-suggestions";

@@ -1,8 +1,15 @@
 .message-attachments {
   display: grid;
-  width: min(100%, 320px);
+  width: fit-content;
+  min-width: min(100%, 320px);
+  max-width: min(100%, 440px);
   gap: var(--openbot-space-1-5);
   margin-top: 10px;
+}
+
+.message-attachments:has(> :nth-child(11)) {
+  max-height: 480px;
+  overflow-y: auto;
 }
 
 .message-attachment {
@@ -16,6 +23,11 @@
   background: var(--openbot-bg-surface);
   padding: var(--openbot-space-2);
   transition: background-color var(--openbot-duration-hover) ease;
+}
+
+.message-attachment[data-actions="3"] {
+  grid-template-columns: minmax(0, 1fr) var(--openbot-control-md) var(--openbot-control-md) var(--openbot-control-md);
+  gap: var(--openbot-space-1);
 }
 
 [data-slot="bubble"]:not([data-variant="ghost"]) > [data-slot="bubble-content"] > .message-attachments:last-child {
@@ -38,7 +50,9 @@
 
 .message-attachments-group {
   display: grid;
-  width: min(100%, 320px);
+  width: fit-content;
+  min-width: min(100%, 320px);
+  max-width: min(100%, 440px);
   margin-top: var(--openbot-space-2);
   gap: var(--openbot-space-1-5);
 }
@@ -239,6 +253,20 @@
   white-space: nowrap;
 }
 
+.agent-queue-limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding-block-start: var(--queue-row-gutter);
+  padding-inline-end: var(--queue-row-inset-end);
+}
+
+.agent-queue-limit .agent-queue-hold {
+  min-width: 0;
+  padding-block-start: 0;
+}
+
 .virtual-chat-row > .agent-queue-hold {
   white-space: normal;
 }
@@ -256,10 +284,20 @@
   border-radius: var(--openbot-radius-md);
 }
 
+.message-attachment[data-actions="3"] .attachment-open-button,
+.message-attachment[data-actions="3"] .attachment-download-progress {
+  width: var(--openbot-control-md);
+  height: var(--openbot-control-md);
+}
+
 .message-attachment[data-media] {
   grid-template-columns: minmax(0, 1fr) var(--openbot-control-sm) var(--openbot-control-sm);
   gap: var(--openbot-space-2);
   padding: var(--openbot-space-3);
+}
+
+.message-attachment[data-media][data-actions="3"] {
+  grid-template-columns: minmax(0, 1fr) var(--openbot-control-sm) var(--openbot-control-sm) var(--openbot-control-sm);
 }
 
 .message-attachment[data-media] .attachment-file-visual {
@@ -291,6 +329,7 @@
 .message-attachments-group:has(.message-attachment[data-player="video"]),
 .message-attachments:has(.message-attachment[data-player="video"]) {
   width: min(100%, 480px);
+  max-width: 100%;
 }
 
 .message-entry .ui-bubble:has(.message-attachment[data-player="video"]) {
@@ -319,7 +358,18 @@
 }
 
 .message-attachment[data-player="video"] .attachment-media-player {
-  width: min(480px, calc(480px * (var(--media-generation-ratio))));
+  width: clamp(200px, calc(480px * (var(--media-generation-ratio))), 480px);
   max-width: 100%;
+  max-height: 480px;
   border-radius: var(--openbot-radius-bubble);
+}
+
+@container media-generation-bar (width < 280px) {
+  .attachment-media-player .media-generation-bar .ui-button {
+    flex: none;
+  }
+
+  .attachment-media-player .media-generation-time {
+    display: none;
+  }
 }

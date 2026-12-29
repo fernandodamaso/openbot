@@ -1,4 +1,5 @@
-import { chatVisualReply, isChatVisualMimeType, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import { chatVisualReply, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 

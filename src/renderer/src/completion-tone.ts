@@ -10,10 +10,23 @@ const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SAMPLE = 2;
 
 let toneUrl: string | undefined;
+let lastTone: HTMLAudioElement | undefined;
 
 export async function playCompletionTone(): Promise<void> {
   toneUrl ??= URL.createObjectURL(new Blob([completionToneWav()], { type: "audio/wav" }));
-  await new Audio(toneUrl).play();
+  if (lastTone && isPlaying(lastTone)) return;
+  const tone = new Audio(toneUrl);
+  lastTone = tone;
+  try {
+    await tone.play();
+  } catch (error) {
+    if (lastTone === tone) lastTone = undefined;
+    throw error;
+  }
+}
+
+function isPlaying(tone: HTMLAudioElement): boolean {
+  return !tone.paused && !tone.ended && !tone.error;
 }
 
 function exponentialRamp(from: number, to: number, progress: number): number {

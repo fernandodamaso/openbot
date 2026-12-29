@@ -3,6 +3,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/host";
 
 export const messages = {
+  "status.host.sessionRecovery":
+    "OpenBot 無法讀取已儲存的會話。原來的金鑰環可能已鎖定或丟失。請先恢復對原金鑰環的訪問並重新啟動伺服器，再重新登入或重置保險庫。",
   "status.host.registered": "已為此 OpenBot 註冊 WebRTC 訪問。",
   "status.host.keyRotated": "伺服器金鑰已更換。已配對的裝置仍保持配對。",
   "status.host.identityUpdated": "伺服器標識已更新。",
@@ -14,6 +16,13 @@ export const messages = {
   "status.host.readyEmailOpen": "前往 OpenBot",
   "status.host.readyEmailHelp": "需要幫助？請回復這封郵件。",
   "status.host.readyEmailFooter": "你收到這封郵件是因為你訂購了自定義伺服器。",
+  "status.host.computerLinkEmailSubject": "在電腦上設定 OpenBot",
+  "status.host.computerLinkEmailIntro": "請在電腦上開啟這封郵件。你的手機正在等待連線。",
+  "status.host.computerLinkEmailStepInstall": "下載並安裝 OpenBot。",
+  "status.host.computerLinkEmailStepSignIn": "用這個電子郵件地址登入。",
+  "status.host.computerLinkEmailStepPhone": "回到手機。它會自動連線。",
+  "status.host.computerLinkEmailDownload": "下載 OpenBot",
+  "status.host.computerLinkEmailFooter": "你收到這封郵件，是因為你在手機上的 OpenBot 應用中提出了請求。",
   "status.host.signalLost": "其他裝置目前無法連線到本 OpenBot。正在重新連線。",
   "status.host.stopping": "正在把此 OpenBot 設為私有…",
   "status.host.private": "此 OpenBot 是私有的。",

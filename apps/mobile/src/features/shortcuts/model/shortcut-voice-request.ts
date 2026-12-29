@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { registerPhoneAudioUse } from "@/features/voice/model/phone-audio";
 import type { ShortcutVoiceAnswer } from "../shortcuts-native";
 
 export interface ShortcutVoiceCallRequest {
@@ -11,6 +12,7 @@ export interface ShortcutVoiceCallRequest {
 }
 
 export const useShortcutVoiceCall = create<{ request: ShortcutVoiceCallRequest | null }>(() => ({ request: null }));
+registerPhoneAudioUse(() => useShortcutVoiceCall.getState().request !== null);
 
 export function useShortcutVoiceServerId(): string | null {
   return useShortcutVoiceCall((state) => (state.request?.background ? state.request.serverId : null));

@@ -30,7 +30,9 @@ import {
   Hand,
   Info,
   Languages,
+  LayoutGrid,
   LifeBuoy,
+  Lock,
   MessagesSquare,
   MonitorSmartphone,
   type OpenBotIcon,
@@ -134,6 +136,8 @@ const SETTING_ICON = {
   notifications: Bell,
   liveActivities: Radio,
   privacy: ShieldCheck,
+  appLock: Lock,
+  widgetsShortcuts: LayoutGrid,
   conversations: MessagesSquare,
   hiddenChats: EyeOff,
   deletedChannels: Trash2,
@@ -158,20 +162,23 @@ function openSetting(id: MobileSearchSettingId, serverId: string, pushFromAgentL
     case "lowPower":
       return router.push("/settings/low-power");
     case "gestures":
+    case "haptics":
       return router.push("/settings/gestures");
     case "language":
       return router.push("/settings/language");
-    case "haptics":
-      return router.push("/settings/haptics");
     case "notifications":
     case "liveActivities":
       return router.push("/settings/notifications");
     case "privacy":
       return router.push("/settings/privacy");
+    case "appLock":
+      return router.push("/settings/app-lock");
+    case "widgetsShortcuts":
+      return router.push("/settings/widgets-shortcuts");
     case "conversations":
       return router.push("/settings/conversations");
     case "hiddenChats":
-      return router.push("/settings/hidden-chats");
+      return router.push("/hidden-chats");
     case "deletedChannels":
       return router.push({ pathname: "/deleted-chats", params: { serverId } });
     case "support":

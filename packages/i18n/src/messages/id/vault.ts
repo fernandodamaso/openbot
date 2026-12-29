@@ -111,7 +111,7 @@ export const messages = {
     "OpenBot mengenkripsi Brankas dengan penyimpanan rahasia sistem. Siapkan keyring, lalu buka kembali halaman ini.",
   "vault.unreadableTitle": "OpenBot tidak dapat membaca Brankas",
   "vault.unreadableDescription":
-    "File Brankas ada di komputer ini, tetapi OpenBot tidak dapat mendekripsinya. Hal ini dapat terjadi jika rantai kunci sistem berubah. Reset Brankas untuk memulai kembali tanpa item.",
+    "File Brankas masih ada, tetapi OpenBot tidak dapat mendekripsinya. Hal ini dapat terjadi jika penyimpanan kunci sistem terkunci atau berubah. Di komputer yang menyimpan Brankas ini, buka kunci penyimpanan kunci sistem, lalu keluar dari OpenBot dan buka lagi. Reset Brankas hanya jika cara itu tidak berhasil.",
   "vault.link.group": "Akun pembayaran",
   "vault.link.name": "Link",
   "vault.link.connect": "Hubungkan",
@@ -125,7 +125,8 @@ export const messages = {
     "Agen tidak dapat lagi meminta pembayaran dengan Link. Akun Link dan kartu Anda tetap seperti semula.",
   "vault.reset": "Reset Brankas",
   "vault.resetTitle": "Reset Brankas?",
-  "vault.resetDescription": "OpenBot menghapus file Brankas dan seluruh isinya. Tindakan ini tidak dapat diurungkan.",
+  "vault.resetDescription":
+    "Sebelum mereset, buka kunci penyimpanan kunci sistem, lalu keluar dari OpenBot dan buka lagi. Reset menghapus file Brankas dan seluruh isinya. Tindakan ini tidak dapat diurungkan.",
   "vault.request.private": "Disimpan di Brankas Anda. {agent} tidak pernah melihatnya.",
   "vault.request.privateUnnamed": "Disimpan di Brankas Anda. Agen tidak pernah melihatnya.",
   "vault.request.addLogin": "Tambahkan data masuk",

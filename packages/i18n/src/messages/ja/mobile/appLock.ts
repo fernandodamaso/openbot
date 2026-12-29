@@ -18,8 +18,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { other: "{count} 分後" },
   "mobile.appLock.lockAfter.hours": { other: "{count} 時間後" },
   "mobile.appLock.lockWithPhone": "スマートフォンのロック時",
-  "mobile.appLock.lockAfter.footer":
-    "OpenBot を離れた時点から時間を計ります。OpenBot は再起動すると必ずロックされます。",
   "mobile.appLock.device.turnOnPrompt": "OpenBot で {method} をオンにする",
   "mobile.appLock.device.failed": "{method} で確認できませんでした。もう一度お試しください。",
   "mobile.appLock.device.unavailable": "先にスマートフォンでパスコードを設定してください。",

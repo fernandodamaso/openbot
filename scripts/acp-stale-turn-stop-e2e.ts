@@ -97,6 +97,10 @@ const clients: AntigravityStandIn[] = [];
 const toolAnswers = new Map<string, unknown>();
 const turnClients = new Map<string, AntigravityStandIn>();
 const turnSessions = new Map<string, string>();
+const startedTurns: { input: string; stopNote: string | null }[] = [];
+const decodeTurnStart = Schema.decodeUnknownSync(
+  Schema.Struct({ input: Schema.Unknown, openBotStopNote: Schema.optional(Schema.String) }),
+);
 
 class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly provider = "antigravity";
@@ -152,6 +156,10 @@ class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements Agen
   }
 
   request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    if (method === "turn/start") {
+      const { input, openBotStopNote } = decodeTurnStart(params);
+      startedTurns.push({ input: JSON.stringify(input), stopNote: openBotStopNote ?? null });
+    }
     return this.#real.request(method, params, decoder, timeoutMs);
   }
 
@@ -184,6 +192,8 @@ interface AccessCase {
   cardOpen: boolean;
   queued: string | undefined;
   nextTurnOnOwnProcess: boolean;
+  turnsAfterStop: number;
+  stopNote: string | null;
 }
 
 const report: {
@@ -343,6 +353,7 @@ try {
     const queuedId = receipt.deliveries[0]?.id;
     assert.ok(queuedId, `${name}: the new message has a delivery.`);
     assert.equal(deliveryStatus(queuedId), "queued", `${name}: the new message waits behind the turn.`);
+    const turnsBeforeStop = startedTurns.length;
     const answer = await stop(agentId, activeTurnId);
     await waitForProvider(
       `${name}: the queued message to run after Stop`,
@@ -351,12 +362,15 @@ try {
     ).catch(() => null);
     const nextTurnId = mailbox.getDelivery(queuedId)?.delivery.turnId;
     const nextClient = nextTurnId ? turnClients.get(nextTurnId) : undefined;
+    const turnsAfterStop = startedTurns.slice(turnsBeforeStop).filter(({ input }) => !input.includes("Side work."));
     const result: AccessCase = {
       answer,
       turnEnded: (await runCauseEffect(agents.readConversation(agentId))).activeTurnId !== activeTurnId,
       cardOpen: agents.pendingApproval(requestId) !== undefined,
       queued: deliveryStatus(queuedId),
       nextTurnOnOwnProcess: nextClient !== undefined && nextClient !== sharedClient,
+      turnsAfterStop: turnsAfterStop.length,
+      stopNote: turnsAfterStop.find(({ input }) => input.includes(QUEUED_MESSAGE))?.stopNote ?? null,
     };
     report.accessCases[name] = result;
     if (before === "own-process-gone") await runCauseEffect(turnClient.stopProcess());
@@ -383,6 +397,12 @@ try {
     assert.equal(result.cardOpen, false, `${name}: Stop closes the approval card.`);
     assert.equal(result.queued, "completed", `${name}: the waiting message runs.`);
     assert.equal(result.nextTurnOnOwnProcess, true, `${name}: the next turn uses Workspace only.`);
+    assert.equal(result.turnsAfterStop, 1, `${name}: only the waiting message starts a turn.`);
+    assert.equal(
+      result.stopNote?.includes("It waits.") ?? false,
+      name.endsWith("interrupt-agent"),
+      `${name}: only the stop of an agent gives its reason to the next turn.`,
+    );
   }
   report.passed = true;
 } catch (error) {

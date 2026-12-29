@@ -1,6 +1,7 @@
 import { parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
 import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
-import { parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
+import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
+import { parseBillingPaymentDue, parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
 import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type ChatLink, chatLinkFromParts } from "@openbot/contracts/chat-links";
 import { parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
@@ -20,6 +21,7 @@ import {
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
   type AgentMemoryLimitPreference,
+  type AgentPictureRequest,
   type AnalyticsPreference,
   type AppAppearancePreference,
   type AppBehaviorPreference,
@@ -31,6 +33,8 @@ import {
   type ApprovalAutomationPreference,
   type AppSetupState,
   type AppThemePalette,
+  AUTOMATIC_UPDATE_REFUSALS,
+  type AvatarImageInput,
   type BitwardenConnectorStatus,
   type BusyMessageModePreference,
   type CentralAuthIssue,
@@ -66,6 +70,8 @@ import {
   isAppThemePaletteId,
   isAutomationRunsPerHour,
   isAvatarColor,
+  isAvatarHue,
+  isAvatarSeed,
   isBusyMessageMode,
   isChatBackgroundColor,
   isCodexLiveModel,
@@ -111,6 +117,8 @@ import {
   QUIT_GUARDS,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  type SavedAccount,
+  type SavedAccountsState,
   SETUP_AGENT_LIMITS,
   SETUP_AGENT_ROLES,
   SETUP_HISTORY_LIMIT,
@@ -442,6 +450,28 @@ export function decodeCentralAuthState(value: unknown): CentralAuthState {
   }
 }
 
+export function decodeSavedAccountsState(value: unknown): SavedAccountsState {
+  const state = decodeRecord(value, "saved accounts");
+  if (!Array.isArray(state.accounts) || !isBoolean(state.complete)) throw new Error("Invalid saved accounts.");
+  return {
+    accounts: state.accounts.map(decodeSavedAccount),
+    complete: state.complete,
+    adding: state.adding === null ? null : decodeCentralAuthState(state.adding),
+  };
+}
+
+function decodeSavedAccount(value: unknown): SavedAccount {
+  const account = decodeRecord(value, "saved account");
+  if (!isBoolean(account.expired)) throw new Error("Invalid expired.");
+  return {
+    id: requiredString(account, "id"),
+    email: requiredString(account, "email"),
+    name: nullableString(account, "name"),
+    avatarUrl: nullableString(account, "avatarUrl"),
+    expired: account.expired,
+  };
+}
+
 function decodeCentralAuthUser(value: unknown): CentralAuthUser {
   const user = decodeRecord(value, "account user");
   return {
@@ -561,6 +591,7 @@ export function decodeAccountSessions(value: unknown): AccountSession[] {
 export function decodeUpdateStatus(value: unknown): UpdateStatus {
   const status = decodeRecord(value, "update status");
   const { phase, errorCode, managedByHost, scheduledRestart, idleRestart, stagedVersion, requiredVersion } = status;
+  const { installedAutomatically, installingAutomatically, automaticRefusal } = status;
   if (!isOneOf(UPDATE_PHASES, phase)) throw new Error("Invalid phase.");
   if (errorCode !== null && !isOneOf(["check_failed", "download_failed", "install_failed"] as const, errorCode)) {
     throw new Error("Invalid errorCode.");
@@ -568,6 +599,12 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
   if (managedByHost !== undefined && !isBoolean(managedByHost)) throw new Error("Invalid managedByHost.");
   if (stagedVersion !== undefined && !isString(stagedVersion)) throw new Error("Invalid stagedVersion.");
   if (requiredVersion !== undefined && !isString(requiredVersion)) throw new Error("Invalid requiredVersion.");
+  if (installedAutomatically !== undefined && !isBoolean(installedAutomatically))
+    throw new Error("Invalid installedAutomatically.");
+  if (installingAutomatically !== undefined && !isBoolean(installingAutomatically))
+    throw new Error("Invalid installingAutomatically.");
+  if (automaticRefusal !== undefined && !isOneOf(AUTOMATIC_UPDATE_REFUSALS, automaticRefusal))
+    throw new Error("Invalid automaticRefusal.");
   return {
     phase,
     currentVersion: requiredString(status, "currentVersion"),
@@ -581,6 +618,9 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
     ...(idleRestart === undefined ? {} : { idleRestart: decodeIdleRestart(idleRestart) }),
     ...(stagedVersion === undefined ? {} : { stagedVersion }),
     ...(requiredVersion === undefined ? {} : { requiredVersion }),
+    ...(installedAutomatically === undefined ? {} : { installedAutomatically }),
+    ...(installingAutomatically === undefined ? {} : { installingAutomatically }),
+    ...(automaticRefusal === undefined ? {} : { automaticRefusal }),
   };
 }
 
@@ -595,11 +635,15 @@ function decodeIdleRestart(value: unknown): IdleRestart {
 
 export function decodeUpdatePreference(value: unknown): UpdatePreference {
   const preference = decodeRecord(value, "update preference");
+  const { autoInstallIsDefault } = preference;
+  if (autoInstallIsDefault !== undefined && !isBoolean(autoInstallIsDefault))
+    throw new Error("Invalid autoInstallIsDefault.");
   return {
     autoDownload: requiredBoolean(preference, "autoDownload"),
     allowRemoteUpdates: requiredBoolean(preference, "allowRemoteUpdates"),
     autoInstall: requiredBoolean(preference, "autoInstall"),
     earlyAccess: requiredBoolean(preference, "earlyAccess"),
+    ...(autoInstallIsDefault === undefined ? {} : { autoInstallIsDefault }),
   };
 }
 
@@ -611,6 +655,7 @@ export function decodeAppBehaviorPreference(value: unknown): AppBehaviorPreferen
     showInDock: nullableBoolean(preference, "showInDock"),
     keepAwake: nullableBoolean(preference, "keepAwake"),
     keepAwakeOnBattery: nullableBoolean(preference, "keepAwakeOnBattery"),
+    keepAwakeOfferAnswered: nullableBoolean(preference, "keepAwakeOfferAnswered"),
     quitGuard: decodeQuitGuard(preference.quitGuard),
     useGpu: nullableBoolean(preference, "useGpu"),
     useGpuAtStart: nullableBoolean(preference, "useGpuAtStart"),
@@ -678,6 +723,31 @@ export function decodeNotificationOpenedEvent(value: unknown): NotificationOpene
     threadId: nullableString(opened, "threadId"),
     ...(opened.channelId === undefined ? {} : { channelId: requiredString(opened, "channelId") }),
   };
+}
+
+export function decodeAgentPictureRequest(value: unknown): AgentPictureRequest {
+  const request = decodeRecord(value, "agent picture request");
+  const { avatarSeed, avatarHue, avatarColor, photo } = request;
+  if (
+    !isAvatarSeed(avatarSeed) ||
+    (avatarHue !== null && !isAvatarHue(avatarHue)) ||
+    (avatarColor !== null && !isAvatarColor(avatarColor))
+  )
+    throw new Error("Invalid agent picture request.");
+  return {
+    requestId: requiredString(request, "requestId"),
+    avatarSeed,
+    avatarHue,
+    avatarColor,
+    photo: photo === null ? null : decodeAgentPhoto(photo),
+  };
+}
+
+function decodeAgentPhoto(value: unknown): AvatarImageInput {
+  const photo = decodeRecord(value, "agent photo");
+  const mimeType = requiredString(photo, "mimeType");
+  if (!isAvatarMimeType(mimeType) || !(photo.bytes instanceof Uint8Array)) throw new Error("Invalid agent photo.");
+  return { mimeType, bytes: photo.bytes };
 }
 
 export function decodeFollowUpsOpenedEvent(value: unknown): { serverId: string } {
@@ -900,6 +970,11 @@ export function decodeAgentImportSkill(value: unknown): string {
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 
+export function decodeAccountConfirmed(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new Error("Invalid account confirmation.");
+}
+
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   throw new Error("Invalid human check response.");
@@ -924,6 +999,7 @@ export const decodeOnePasswordConnectorStatus = parsedDecoder(
   "1Password connector response",
 );
 export const decodeBillingState = parsedDecoder(parseBillingState, "billing state response");
+export const decodeBillingPaymentDue = parsedDecoder(parseBillingPaymentDue, "payment status response");
 export const decodeBillingPlanChangePreview = parsedDecoder(parseBillingPlanChangePreview, "plan change response");
 export const decodeBillingDetails = parsedDecoder(parseBillingDetails, "billing details response");
 export const decodeAccountDeletionStatus = parsedDecoder(parseAccountDeletionStatus, "account deletion response");

@@ -59,6 +59,7 @@ export async function renderPlushPicture(spec: PlushPictureSpec): Promise<string
 
 const folder = () => new Directory(Paths.cache, FOLDER);
 const saved = new Map<string, string>();
+const drawnThisRun = new Set<string>();
 const pending = new Map<string, Promise<string | null>>();
 let queue: Promise<unknown> = Promise.resolve();
 let writtenSinceEvict: number | null = null;
@@ -77,13 +78,39 @@ function evict(directory: Directory) {
   }
 }
 
+const hasContent = (file: File) => file.exists && file.size > 0;
+
+export function discardFailedPlushPicture(spec: PlushPictureSpec) {
+  const name = plushPictureName(spec);
+  saved.delete(name);
+  try {
+    const file = new File(folder(), name);
+    if (drawnThisRun.has(name) && hasContent(file)) return;
+    if (file.exists) file.delete();
+  } catch {}
+}
+
+function writePicture(directory: Directory, name: string, data: string): File {
+  const file = new File(directory, name);
+  const staging = new File(directory, `${name}.tmp`);
+  try {
+    staging.writeSync(data, { encoding: "base64" });
+    staging.moveSync(file, { overwrite: true });
+  } catch (error) {
+    if (staging.exists) staging.delete();
+    throw error;
+  }
+  drawnThisRun.add(name);
+  return file;
+}
+
 export function savedPlushPicture(spec: PlushPictureSpec): string | null {
   const name = plushPictureName(spec);
   const known = saved.get(name);
   if (known) return known;
   try {
     const file = new File(folder(), name);
-    if (!file.exists) return null;
+    if (!hasContent(file)) return null;
     saved.set(name, file.uri);
     return file.uri;
   } catch {
@@ -107,8 +134,7 @@ export function loadPlushPicture(spec: PlushPictureSpec): Promise<string | null>
       directory.create({ intermediates: true, idempotent: true });
       if (writtenSinceEvict === null || writtenSinceEvict >= EVICT_EVERY) evict(directory);
       writtenSinceEvict = (writtenSinceEvict ?? 0) + 1;
-      const file = new File(directory, name);
-      file.writeSync(data, { encoding: "base64" });
+      const file = writePicture(directory, name, data);
       saved.set(name, file.uri);
       return file.uri;
     })

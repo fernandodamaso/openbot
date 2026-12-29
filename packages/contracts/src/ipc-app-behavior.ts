@@ -8,6 +8,7 @@ export interface AppBehaviorPreference {
   showInDock: boolean | null;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean | null;
+  keepAwakeOfferAnswered: boolean | null;
   quitGuard: QuitGuard | null;
   useGpu: boolean | null;
   useGpuAtStart: boolean | null;
@@ -19,6 +20,7 @@ export interface AppBehaviorPreferenceChange {
   showInDock?: boolean;
   keepAwake?: boolean;
   keepAwakeOnBattery?: boolean;
+  keepAwakeOfferAnswered?: boolean;
   quitGuard?: QuitGuard;
   useGpu?: boolean;
 }

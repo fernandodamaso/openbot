@@ -9,7 +9,7 @@ import { readJsonLines } from "./complete-lines";
 import { makePass } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
-import { recordToolCall, type ToolLog } from "./provider-fakes/tool-calls";
+import { recordToolCall, type ToolLog, toolCallHarness } from "./provider-fakes/tool-calls";
 import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-channel-manage-e2e");
@@ -54,6 +54,9 @@ const FAKE_CODEX = fakeCodexProgram({
 });
 
 interface ChannelToolArgs {
+  channelId?: string;
+  text?: string;
+  recipientAgentIds?: string[];
   agentId?: string;
   taskId?: string;
   recipientAgentId?: string;
@@ -187,6 +190,8 @@ async function callFromRoutine(
   return recordToolCall(report.calls, name, entry);
 }
 
+const { callFromChat } = toolCallHarness({ agents, calls: report.calls, toolLogs });
+
 function lastNote(channelId: string): ChannelMessage | undefined {
   return notes(channelId).at(-1);
 }
@@ -226,6 +231,27 @@ try {
       },
       PERSON,
     ),
+  );
+
+  const messagesBeforeMisaddressed = channels().store.messages(channelId).length;
+  const misaddressed = await callFromChat(
+    "send to a non-member",
+    lead.id,
+    callText("send_to_channel", {
+      channelId,
+      text: "Check the release notes.",
+      recipientAgentIds: [`${tester.id}-typo`],
+    }),
+    PERSON,
+  );
+  pass(
+    "A send_to_channel recipient that is not a member gives the reason as a failed tool result",
+    report.calls.at(-1)?.success === false && misaddressed.text.includes("Select an available member of this channel."),
+    misaddressed.text,
+  );
+  pass(
+    "A send_to_channel to a recipient that is not a member posts nothing",
+    channels().store.messages(channelId).length === messagesBeforeMisaddressed,
   );
 
   const added = await callTool("add member", channelId, lead.id, "channel_add_member", { agentId: writer.id });

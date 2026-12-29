@@ -64,8 +64,12 @@ export function sidePlacement(x: number, width: number): TooltipPlacement {
   return x > width * FLIP_FROM ? "left" : "right";
 }
 
+export function hasNamedSeries(series: ChartFrameProps["series"]): boolean {
+  return series.length > 1 && series.some((entry) => entry.label !== "");
+}
+
 export function showLegend(props: Pick<ChartFrameProps, "legend" | "series">): boolean {
-  return props.legend ?? props.series.length > 1;
+  return props.legend ?? hasNamedSeries(props.series);
 }
 
 export function xLabelTransform(roomBefore: number, roomAfter: number): string {

@@ -348,6 +348,7 @@ export interface HostedServerCatalogPlan {
 
 export interface HostedServerCatalog {
   plans: HostedServerCatalogPlan[];
+  defaultInterval?: BillingInterval;
 }
 
 export interface DeleteHostedServerInput {
@@ -458,7 +459,10 @@ export function parseHostedServerCatalog(value: unknown): HostedServerCatalog | 
     if (entry.soldOut === true) plan.soldOut = true;
     plans.push(plan);
   }
-  return { plans };
+  return {
+    plans,
+    ...(isOneOf(BILLING_INTERVALS, value.defaultInterval) ? { defaultInterval: value.defaultInterval } : {}),
+  };
 }
 
 export function parseDeleteHostedServerInput(value: unknown): DeleteHostedServerInput | null {

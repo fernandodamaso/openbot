@@ -166,6 +166,8 @@ export const messages = {
     "エージェントがコンテキストを圧縮している間に接続が切れたため、タスクが停止しました。インターネット接続を確認してから、メッセージを送って続けてください。",
   "error.agent.compactionConnectionLostAddress":
     "エージェントがコンテキストを圧縮している間に接続が切れたため、タスクが停止しました。インターネット接続を確認してください。{provider} の設定の「変数」にある {variable} が、モデルサービスの API アドレス（多くの場合 /v1 で終わります）であることも確認してください。その後、メッセージを送信してください。",
+  "error.agent.offlineRunsAgain":
+    "このコンピューターがインターネットに接続されていないため、{provider} は返信できませんでした。接続が戻ると、メッセージがもう一度実行されます。",
   "error.agent.compactionLoopStopped":
     "{provider} がコンテキストを何度も圧縮しましたが、毎回いっぱいのままで続行できなかったため、OpenBot はこのターンを停止しました。より大きなコンテキストウィンドウを持つモデルを選んでください。{provider} が圧縮するタイミングをあなたかエージェントが変更した場合は、その変更を元に戻してください。",
   "error.agent.compactionLoopFreshSession":
@@ -198,6 +200,8 @@ export const messages = {
     "別のプログラム（エージェントが起動したプログラムなど）がまだこのエージェントのフォルダを使っています。そのプログラムを閉じるか、このエージェントが動いているコンピューターを再起動してから、もう一度エージェントを削除してください。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。このエージェントが動いているコンピューターの管理者にそれらのファイルを削除してもらってから、もう一度エージェントを削除してください。",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。エージェントは削除されていませんが、一部のファイルはすでに削除されている可能性があります。このエージェントが動いているコンピューターの管理者に残りのファイルを削除してもらってから、もう一度エージェントを削除してください。",
   "error.agent.deletedFolderHeld":
     "削除されたエージェントのフォルダーを、別のプログラムがまだ使用しています。そのプログラムを閉じると、OpenBot がフォルダーを自動的に削除します。",
   "error.agent.deletedFolderRefused":
@@ -264,6 +268,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "ペイロードが {limit} 文字を超えています。",
   "error.agent.automationRateLimited":
     "過去 1 時間に、ローカルスクリプトがこのエージェントのルーティンを {limit} 回実行しました。後でもう一度お試しください。",
+  "error.agent.workspaceOnlyNeedsMac":
+    "このプロバイダーで「ワークスペースのみ」を使えるのは macOS だけです。エージェントの設定で「事前に確認」または「フルアクセス」を選んでください。",
   "error.agent.workspaceOnlyMacOnly":
     "このプロバイダーの「ワークスペースのみ」は macOS でのみ利用できます。エージェントの設定で「フルアクセス」を選んでください。",
   "error.agent.lowMemory":
@@ -327,6 +333,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "このエージェントのフォルダーはこのコンピューターにありません。",
   "error.agent.terminalFailed": "ターミナルを起動できませんでした。",
   "error.agent.retryUnavailable": "このターンは今は再試行できません。",
+  "error.agent.retryAfterWork":
+    "エージェントはこのターンですでに一部の作業を行いました。停止してから、メッセージをもう一度送信してください。",
+  "error.agent.retryWorksAgain": "エージェントが作業を再開しました。メッセージは再送信されていません。",
   "error.agent.retryModelUnavailable": "このモデルは今このエージェントで使用できません。",
   "error.agent.memorySourceAccount": "先にこのエージェントでメモリーアプリにサインインしてください。",
+  "error.agent.subagentTimedOut": "サブエージェントがタイムアウトしました。",
+  "error.agent.subagentStartFailed": "サブエージェントのスレッドを開始できませんでした。",
+  "error.agent.subagentDisconnected": "サブエージェントのプロバイダーが切断されました。",
+  "error.agent.subagentFailed": "サブエージェントに失敗しました。",
 } as const satisfies PartialTranslation<typeof source>;

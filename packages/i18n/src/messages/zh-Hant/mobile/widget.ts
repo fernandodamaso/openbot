@@ -25,11 +25,13 @@ export const messages = {
   "mobile.widget.routines.failed": "上次執行失敗：{name}",
   "mobile.widget.locked.title": "OpenBot 已鎖定",
   "mobile.widget.locked.detail": "開啟 OpenBot 並解鎖即可檢視你的助手。",
+  "mobile.widget.appLock.title": "應用鎖定已開啟",
+  "mobile.widget.appLock.detail": "在 OpenBot 設定中關閉後即可使用此小元件。",
   "mobile.widget.signedOut.title": "登入 OpenBot",
   "mobile.widget.signedOut.detail": "登入後即可在此檢視你的助手。",
   "mobile.widget.actions.ask": "問 {name}",
   "mobile.widget.actions.choose.title": "為快捷指令選擇一個助手",
-  "mobile.widget.actions.choose.detail": "請在 OpenBot 的設定 > 快捷指令中選擇。",
+  "mobile.widget.actions.choose.detail": "請在 OpenBot 的設定 > 小元件與快捷指令中選擇。",
   "mobile.widget.actions.camera": "拍照",
   "mobile.widget.actions.photos": "新增照片",
   "mobile.widget.actions.dictate": "聽寫",
@@ -89,6 +91,8 @@ export const messages = {
     "長按主螢幕，輕點「編輯」，再輕點「新增小元件」。找到 OpenBot 並新增「{widget}」。然後長按該小元件，輕點「編輯小元件」並選擇該小元件。",
   "mobile.widget.custom.settings.howAndroid":
     "長按主螢幕並點按「微件」。找到 OpenBot，把「Custom widget」拖到主螢幕，然後選擇該小元件。在 Android 12 或更高版本上，如需以後更改，請長按該小元件並開啟其設定。",
+  "mobile.widget.custom.settings.appLock":
+    "應用鎖定已開啟，因此主螢幕上的小元件不會顯示內容。如需使用，請在「設定 > 隱私與安全 > 應用鎖定」中關閉。",
   "mobile.widget.custom.refresh.title": "更新",
   "mobile.widget.custom.refresh.auto": "自動更新",
   "mobile.widget.custom.refresh.interval": "更新",

@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "Buka file",
   "attachment.preview": "Pratinjau {name}",
-  "attachment.notFound": "File tidak ditemukan",
   "attachment.download": "Unduh {name}",
   "attachment.downloadProgress": "{received} dari {total}",
   "attachment.stopDownload": "Hentikan unduhan {name}, {percent}%",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "Coba unduh {name} lagi",
   "attachment.open": "Buka {name}",
   "attachment.loadMedia": "Putar {name}",
+  "attachment.showPicture": "Tampilkan {name}",
   "attachment.previewUnavailable": "Pratinjau tidak tersedia.",
   "attachment.error.preview": "Gagal menampilkan pratinjau {name}. Coba lagi.",
   "attachment.error.download": "Gagal mengunduh lampiran. Coba lagi.",

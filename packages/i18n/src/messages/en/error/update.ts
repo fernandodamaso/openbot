@@ -6,10 +6,11 @@ export const messages = defineMessages("error.update", {
   "error.update.restartFailed": "OpenBot could not restart to install the update.",
   "error.update.downloadStalled": "The update download stopped responding. Try again.",
   "error.update.downloadStopped": "The update download stopped. Check the internet connection, then try again.",
+  "error.update.downloadNotChecked": "OpenBot downloaded the update, but could not finish checking it. Try again.",
   "error.update.installFailed": "Could not install the update. Quit and reopen OpenBot, then try again.",
   "error.update.notInstalled": "The last restart did not install the update. Restart to try again.",
   "error.update.notInstalledAgain":
-    "The update did not install again. Restart to open the download page, and install OpenBot from there.",
+    "The update did not install again. Download OpenBot from openbot.run/download and install it manually.",
   "error.update.needsAdministrator":
     "OpenBot could not install the update by itself, because macOS asks for an administrator password to replace OpenBot. Click Restart on this computer, then enter the password.",
   "error.update.downloadFailed": "Could not download the update. Try again.",
@@ -22,8 +23,12 @@ export const messages = defineMessages("error.update", {
   "error.update.checkOffline": "Could not reach the update service. Check your internet connection, then try again.",
   "error.update.checkUnavailable":
     "The update service did not answer. OpenBot tries again on its own in a few minutes.",
+  "error.update.checkUnavailableLater":
+    "The update service did not answer. OpenBot tries again on its own in about an hour.",
   "error.update.checkNoRelease":
     "No published update was found for this platform. OpenBot tries again on its own in a few minutes.",
+  "error.update.checkNoReleaseLater":
+    "No published update was found for this platform. OpenBot tries again on its own in about an hour.",
   "error.update.managedByNix": "Nix installs updates for this copy of OpenBot. Update it with Nix.",
   "error.update.managedByHost":
     "Updates on this Mac are installed by the host. The update stays ready until the host's maintenance runs.",

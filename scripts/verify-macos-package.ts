@@ -5,6 +5,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
+import koffi from "koffi";
+import {
+  macWebRtcSleepBlock,
+  preventMacAppNap,
+  WEBRTC_SLEEP_BLOCK_NAME,
+  WEBRTC_SLEEP_BLOCK_TYPE,
+} from "../src/main/mac-webrtc-sleep-block";
 import {
   assertAbsent,
   assertNoVoiceModels,
@@ -195,6 +202,7 @@ for (const name of ["Sunshine.app", "web-server", "streamer"]) {
 
 await verifyFuses(executablePath);
 
+await verifyWebRtcSleepBlockTurnsOff();
 await verifyLaunch({
   executable: executablePath,
   lockName: "SingletonLock",
@@ -211,6 +219,30 @@ logger.info(`Verified ${appPath}`);
 logger.info(
   `OpenBot ${String(packageJson.version)} · ${machOArchitecture} · icon · GPL remote runtime · WebRTC remote stack · ASAR integrity · hardened fuses · launch`,
 );
+
+async function verifyWebRtcSleepBlockTurnsOff(): Promise<void> {
+  const power = koffi.load("/System/Library/Frameworks/IOKit.framework/IOKit");
+  const cf = koffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+  const makeString = cf.func("void *CFStringCreateWithCString(void *, const char *, uint32_t)");
+  const create = power.func("int32_t IOPMAssertionCreateWithName(void *, uint32_t, void *, _Out_ uint32_t *)");
+  const release = power.func("int32_t IOPMAssertionRelease(uint32_t)");
+  const ownBlock = () =>
+    run("pmset", ["-g", "assertions"])
+      .split("\n")
+      .some((line) => line.includes(`pid ${process.pid}(`) && line.includes(WEBRTC_SLEEP_BLOCK_NAME));
+  const id = [0];
+  const [type, name] = [WEBRTC_SLEEP_BLOCK_TYPE, WEBRTC_SLEEP_BLOCK_NAME].map((text) =>
+    makeString(null, text, 0x08000100),
+  );
+  expectEqual(create(type, 255, name, id), 0, "Create a WebRTC sleep block");
+  expectEqual(ownBlock(), true, "WebRTC sleep block is active");
+  preventMacAppNap("Check the OpenBot package");
+  const block = macWebRtcSleepBlock();
+  expectEqual(await block.turnOff(), 1, "WebRTC sleep blocks turned off");
+  expectEqual(ownBlock(), false, "WebRTC sleep block is still active");
+  expectEqual(await block.turnOff(), 0, "WebRTC sleep blocks left");
+  expectEqual(release(id[0]), 0, "Release a WebRTC sleep block that is off");
+}
 
 async function verifyPackagedIcon(packagedPath: string, sourcePath: string): Promise<void> {
   const [packagedIcon, sourceIcon] = await Promise.all([readFile(packagedPath), readFile(sourcePath)]);

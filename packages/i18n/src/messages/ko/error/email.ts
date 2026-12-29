@@ -6,12 +6,19 @@ export const messages = {
     "이 서버는 이메일을 지원하지 않아요. 서버를 실행하는 컴퓨터에서 OpenBot을 업데이트하세요.",
   "error.email.tooLargeToSend": "이 이메일은 너무 커서 이 클라이언트로 보낼 수 없어요.",
   "error.email.auth": "메일 서버가 이 사용자 이름과 비밀번호를 받아들이지 않아요.",
+  "error.email.imapOff":
+    "이 메일함은 IMAP이 꺼져 있어서 OpenBot이 읽을 수 없어요. 메일 제공자의 설정에서 IMAP을 켜거나 메일 요금제에 IMAP이 포함되어 있는지 확인하세요.",
   "error.email.appPassword":
     "이 제공자는 일반 비밀번호가 아닌 앱 비밀번호가 필요해요. 계정 설정에서 앱 비밀번호를 만들어 여기에 사용하세요.",
   "error.email.appPasswordRefused":
     "제공자가 사용자 이름 또는 앱 비밀번호를 받아들이지 않았어요. 둘 다 확인하세요. 일반 비밀번호는 사용할 수 없고, ‘서버 설정’의 사용자 이름은 이메일 주소와 다를 수 있어요.",
   "error.email.oauthOnly":
     "이 제공자는 비밀번호가 아닌 자체 로그인만 받아들여요. OpenBot은 아직 이 제공자에 연결할 수 없어요.",
+  "error.email.signInAgain": "Microsoft가 이 메일함의 로그인을 종료했어요. 이메일 페이지에서 다시 로그인하세요.",
+  "error.email.microsoftRefused":
+    "Microsoft가 이 메일함을 열지 않았어요. 이 주소의 Microsoft 계정을 선택하고 Outlook 설정에서 IMAP이 켜져 있는지 확인하세요. 회사 또는 학교 계정이라면 관리자에게 IMAP을 켜 달라고 요청하세요.",
+  "error.email.microsoftDeclined":
+    "Microsoft 로그인이 완료되지 않았어요. 회사 또는 학교 계정이라면 관리자가 먼저 OpenBot을 승인해야 할 수 있어요.",
   "error.email.network": "OpenBot이 메일 서버에 연결할 수 없어요. 서버 이름, 포트, 인터넷 연결을 확인하세요.",
   "error.email.tls": "메일 서버가 유효한 보안 연결을 제공하지 않았어요. 서버 이름과 보안 설정을 확인하세요.",
   "error.email.timeout": "메일 서버가 제시간에 응답하지 않았어요. 다시 시도하세요.",

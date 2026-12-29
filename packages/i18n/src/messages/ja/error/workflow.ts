@@ -25,6 +25,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "エージェントが回答する前に、このステップのメッセージが削除されました。",
   "error.workflow.agentStepStopped":
     "エージェントはこのステップに回答する前に停止しました。ステップをもう一度実行してください。",
+  "error.workflow.questionClosed":
+    "このステップの質問は、回答される前に閉じられました。ステップをもう一度実行してください。",
   "error.workflow.conditionUnclear": "モデルが「はい」か「いいえ」で回答しませんでした。",
   "error.workflow.answerInvalid":
     "回答に、このステップが求めるフィールドがありませんでした: {fields}。ステップをもう一度実行してください。",

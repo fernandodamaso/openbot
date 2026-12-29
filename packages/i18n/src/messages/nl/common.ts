@@ -11,6 +11,8 @@ export const messages = {
   "common.statusMessages.failed": "Mislukt",
   "common.statusMessages.noAnswer": "Geen geschreven antwoord",
   "common.statusMessages.hint": "Laat een veld leeg om het standaardbericht te gebruiken.",
+  "common.statusMessages.languageHint":
+    "OpenBot gebruikt deze taal voor automatische berichten van dit nummer, zoals de code voor een nieuw persoon.",
   "common.cancel": "Annuleren",
   "common.save": "Opslaan",
   "common.close": "Sluiten",

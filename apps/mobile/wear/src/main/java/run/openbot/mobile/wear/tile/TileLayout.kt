@@ -94,7 +94,7 @@ class TileLayout(private val context: Context, private val scope: MaterialScope,
         buddy(content.mood, content.badge, BUDDY_FACE_RATIO * width),
         gap(GAP_DP),
         scope.text(LayoutString(TileContent.BRAND), typography = Typography.TITLE_MEDIUM, color = LayoutColor(Color.WHITE), maxLines = 1),
-        label?.let { scope.text(LayoutString(it), typography = Typography.BODY_SMALL, color = LayoutColor(SECONDARY), maxLines = 2) } ?: gap(0f),
+        label?.let { scope.text(LayoutString(it), typography = Typography.BODY_SMALL, color = LayoutColor(SECONDARY), maxLines = LABEL_LINES) } ?: gap(0f),
         width = DimensionBuilders.dp(width * WIDE_RATIO),
       )
     val layers = mutableListOf(background(null), centered(body))
@@ -166,7 +166,7 @@ class TileLayout(private val context: Context, private val scope: MaterialScope,
       items += scope.text(LayoutString(it), typography = Typography.BODY_SMALL, color = LayoutColor(BODY), maxLines = if (full) FULL_LINES else CUT_BODY_LINES)
     }
     approval.where?.let {
-      items += scope.text(LayoutString(it), typography = Typography.BODY_EXTRA_SMALL, color = LayoutColor(SECONDARY), maxLines = if (full) FULL_LINES else 1)
+      items += scope.text(LayoutString(it), typography = Typography.BODY_SMALL, color = LayoutColor(SECONDARY), maxLines = if (full) FULL_LINES else 1)
     }
     val middle =
       column(
@@ -474,6 +474,7 @@ class TileLayout(private val context: Context, private val scope: MaterialScope,
     const val WORKING = 0xFF8FC4FF.toInt()
     const val GREEN = 0xFF30D158.toInt()
     const val GREEN_DIM = 0xFF1C4A2A.toInt()
+    const val LABEL_LINES = 4
     const val TONAL = 0x33FFFFFF
     const val CHIP = 0x29FFFFFF
     val NAME_STYLE = TileTextStyle(16f, 18f, Typeface.BOLD)

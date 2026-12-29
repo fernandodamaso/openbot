@@ -118,6 +118,7 @@ export const messages = {
   "agent.error.adminOnly": "Alleen een serverbeheerder kan agentinstellingen wijzigen.",
   "agent.error.continueFailed": "De agent kan niet doorgaan. Probeer het opnieuw.",
   "agent.error.copyDetails": "Details kopiëren",
+  "agent.error.mcpToolsLeftOut": "Sommige MCP-tools weggelaten",
   "agent.error.mcpNotStarted": "MCP-server niet gestart",
   "agent.error.mcpNotStartedSeveral": "MCP-servers niet gestart",
   "agent.error.openMarketplace": "Marktplaats openen",

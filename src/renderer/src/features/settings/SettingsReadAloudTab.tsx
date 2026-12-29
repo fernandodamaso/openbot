@@ -80,6 +80,7 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
       props.store.state.settings?.preferredLanguages ??
       defaultPreferredLanguages([format.locale, ...navigator.languages]),
   );
+  const chosenLanguages = () => (props.store.languagesAreAutomatic() ? [] : languages());
   const voice = (): string | null => {
     const current = controls();
     return current && chosenSpeechVoice(current);
@@ -195,7 +196,8 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
       </Show>
       <Show when={panel() === "languages"}>
         <VoiceLanguagesDialog
-          chosen={languages()}
+          chosen={chosenLanguages()}
+          canBeAutomatic={props.store.canBeAutomatic()}
           onChange={(next) => props.store.setPreferredLanguages(next)}
           onClose={() => setPanel("models")}
         />

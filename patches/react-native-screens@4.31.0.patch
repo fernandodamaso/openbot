@@ -232,6 +232,26 @@ index 2372cac68d83deeb0a384d56c69b814c3bed9673..5f0063b5063c71a55294251b0ef21b2f
      // only top visible screen should be accessible
      internal fun updateA11yForVisibleScreens() {
          if (screenWrappers.size > 1 && currentVisibleBottom != null) {
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt b/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
+index b07ef1e1817fedca67b732154e612e3c97c524f0..116c85651938e38b89a7b497199bb71ddc75dfee 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
+@@ -144,7 +144,14 @@ class ScreensModule(
+     // LifecycleEventListener
+ 
+     override fun onHostResume() {
+-        setupFabric()
++        val uiManager = UIManagerHelper.getUIManager(reactContext, UIManagerType.FABRIC) ?: return
++        proxy?.apply {
++            uiManager.removeUIManagerEventListener(this)
++            uiManager.addUIManagerEventListener(this)
++        }
++        reactContext.runOnJSQueueThread {
++            proxy?.nativeAddMutationsListener(uiManager as FabricUIManager)
++        }
+     }
+ 
+     override fun onHostPause() = Unit
 diff --git a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
 index bc002d95cc94ea3c31a7eda9ed8dccce1444746b..fab555c9d6e59e5b25e381703526fa3254dc86b9 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetDelegate.kt
@@ -251,7 +271,7 @@ diff --git a/ios/RNSScreen.mm b/ios/RNSScreen.mm
 index 088fb6882a217ea903f75dfa8347c0e929cbe53d..387a65f852780d799f9b66bcddab6bc72411f0ce 100644
 --- a/ios/RNSScreen.mm
 +++ b/ios/RNSScreen.mm
-@@ -1059,6 +1059,11 @@
+@@ -1059,6 +1059,11 @@ RNS_IGNORE_SUPER_CALL_END
      return;
    }
    sheet.delegate = self;
@@ -384,7 +404,8 @@ diff --git a/ios/RNSScreenWindowTraits.mm b/ios/RNSScreenWindowTraits.mm
 index 6e96bd338c64e69afaa1a1f8fe00ef8c395cb1f7..7ac6932516fc3f26744fcc10588e6d71835124c8 100644
 --- a/ios/RNSScreenWindowTraits.mm
 +++ b/ios/RNSScreenWindowTraits.mm
-@@ -129,4 +129,11 @@
+@@ -128,6 +128,13 @@
+         // if the device orientation is not in the mask, but interface orientation is in the mask, do nothing
        }
      }
 +#if RNS_IPHONE_OS_VERSION_AVAILABLE(16_0)
@@ -396,3 +417,4 @@ index 6e96bd338c64e69afaa1a1f8fe00ef8c395cb1f7..7ac6932516fc3f26744fcc10588e6d71
 +#endif
      if (newOrientation != UIInterfaceOrientationUnknown) {
  #if RNS_IPHONE_OS_VERSION_AVAILABLE(16_0)
+       if (@available(iOS 16.0, *)) {

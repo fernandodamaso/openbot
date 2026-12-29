@@ -3,13 +3,18 @@ import {
   isStudioProject,
   isStudioShareResult,
   parseGameAppInput,
+  parseStudioCaptureArea,
   parseStudioHistoryInput,
+  parseStudioRemoteExportInput,
   parseStudioShareInput,
   type SaveGameAppResult,
   type StudioHistoryResult,
+  type StudioRemoteExportInput,
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
 import type { ChatWindowTarget } from "@openbot/contracts/ipc";
+import { isStudioAppResult, parseStudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
+import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -27,10 +32,16 @@ import { routeToServer } from "./route-to-server";
 const SHARE_TIMEOUT_MS = 180_000;
 
 interface GameStudioIpcDependencies {
-  service: Pick<AgentService, "studioHistory" | "studioShare" | "finishStudioGame" | "listAgents">;
+  service: Pick<
+    AgentService,
+    "copiedStudioApp" | "studioApp" | "studioHistory" | "studioShare" | "finishStudioGame" | "listAgents"
+  >;
   engineStatus: () => GameEngineStatus;
-  saveApp: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
-  remoteServers: Pick<RemoteServerManager, "supportsCapability" | "request" | "studioHistory">;
+  saveApp: (project: GameProject, title: string, copied: boolean) => Promise<SaveGameAppResult>;
+  exportWeb: (project: GameProject, title: string) => Promise<SaveGameAppResult>;
+  exportRemoteWeb: (agentId: string, title: string, html: string) => Promise<SaveGameAppResult>;
+  openExport: (agentId: string) => Promise<void>;
+  remoteServers: Pick<RemoteServerManager, "knowsCapabilities" | "supportsCapability" | "request" | "studioHistory">;
   isGameWindow: (contents: WebContents) => boolean;
   windows: {
     targets: () => ChatWindowTarget[];
@@ -44,6 +55,9 @@ export function gameStudioIpcHandlers({
   service,
   engineStatus,
   saveApp,
+  exportWeb,
+  exportRemoteWeb,
+  openExport,
   remoteServers,
   isGameWindow,
   windows,
@@ -56,6 +70,16 @@ export function gameStudioIpcHandlers({
       engine: eventHandler((event) => {
         authorize(event);
         return engineStatus();
+      }),
+      capture: authorizedHandler(authorize, parseStudioCaptureArea, async (event, area) => {
+        const zoom = event.sender.getZoomFactor();
+        const picture = await event.sender.capturePage({
+          x: Math.round(area.x * zoom),
+          y: Math.round(area.y * zoom),
+          width: Math.round(area.width * zoom),
+          height: Math.round(area.height * zoom),
+        });
+        return new Uint8Array(picture.toPNG());
       }),
       openWindow: authorizedHandler(authorize, parseChatWindowTarget, (_event, target) => windows.open(target)),
       closeWindow: authorizedHandler(authorize, parseChatWindowTarget, (_event, target) => windows.close(target)),
@@ -72,8 +96,20 @@ export function gameStudioIpcHandlers({
       ),
       saveApp: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => {
         const agent = service.listAgents().find((item) => item.id === agentId);
-        return agent && isStudioProject(agent) ? saveApp(gameProject(agent), agent.name) : { kind: "empty" };
+        return agent && isStudioProject(agent)
+          ? saveApp(gameProject(agent), agent.name, service.copiedStudioApp(agentId))
+          : { kind: "empty" };
       }),
+      exportWeb: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => {
+        const agent = service.listAgents().find((item) => item.id === agentId);
+        return agent && isStudioProject(agent) ? exportWeb(gameProject(agent), agent.name) : { kind: "empty" };
+      }),
+      exportRemoteWeb: authorizedHandler(
+        authorize,
+        parseStudioRemoteExportInput,
+        (_event, { agentId, title, html }: StudioRemoteExportInput) => exportRemoteWeb(agentId, title, html),
+      ),
+      openExport: authorizedHandler(authorize, parseGameAppInput, (_event, { agentId }) => openExport(agentId)),
       share: authorizedHandler(authorize, agentRequest(parseStudioShareInput), (_event, { payload, serverId }) =>
         routeToServer<StudioShareResult>(serverId, {
           local: () => runCauseEffect(service.studioShare(payload)),
@@ -88,6 +124,30 @@ export function gameStudioIpcHandlers({
                   return value;
                 },
                 { method: "POST", body: payload, timeoutMs: SHARE_TIMEOUT_MS },
+              ),
+            );
+          },
+        }),
+      ),
+      app: authorizedHandler(authorize, agentRequest(parseStudioAppInput), (_event, { payload, serverId }) =>
+        routeToServer<StudioAppResult>(serverId, {
+          local: () => runCauseEffect(service.studioApp(payload)),
+          remote: (id) => {
+            if (!remoteServers.knowsCapabilities(id)) throw new Error(sourceText("error.team.requestFailed"));
+            if (!remoteServers.supportsCapability(id, STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
+            return runCauseEffect(
+              remoteServers.request(
+                id,
+                STUDIO_APPS_ROUTE,
+                (value) => {
+                  if (!isStudioAppResult(value)) throw new Error(sourceText("error.team.requestFailed"));
+                  return value;
+                },
+                {
+                  method: "POST",
+                  body: payload,
+                  ...(payload.kind === "copy" ? { timeoutMs: SHARE_TIMEOUT_MS } : {}),
+                },
               ),
             );
           },

@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "Conectado a OpenBot",
   "extension.home.settings": "Ajustes",
   "extension.chat.queued": "En cola",
+  "extension.browserStep.title": "{name} te está esperando",
+  "extension.browserStep.body": "Abre este chat en openbot.run y completa allí el paso del navegador.",
+  "extension.browserStep.desktopBody":
+    "Este sitio no acepta un inicio de sesión desde el servidor. Abre este chat en la aplicación de escritorio de OpenBot en tu ordenador e inicia sesión allí.",
   "extension.chat.sendNowFailed": "No se pudo enviar el mensaje ahora. El agente lo recibirá cuando termine.",
   "extension.browser.shareTabs": "Compartir pestañas del navegador",
   "extension.browser.shareTabsDescription":

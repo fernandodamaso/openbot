@@ -10,8 +10,7 @@ interface SourceMatcher {
 
 interface Template {
   readonly key: string;
-  readonly pattern: RegExp;
-  readonly names: readonly string[];
+  match(text: string): readonly (readonly [name: string, value: string])[] | null;
 }
 
 const NESTED_PLACEHOLDERS = new Set(["reason", "detail"]);
@@ -36,7 +35,7 @@ function placeholderPattern(name: string) {
   return "([^\\n]+?)";
 }
 
-function compile(key: string, text: string): Template {
+function compile(text: string): { pattern: RegExp; names: readonly string[] } {
   const names: string[] = [];
   let pattern = "";
   let last = 0;
@@ -48,7 +47,23 @@ function compile(key: string, text: string): Template {
     last = match.index + match[0].length;
   }
   pattern += escapeRegExp(text.slice(last));
-  return { key, pattern: new RegExp(`^${pattern}$`), names };
+  return { pattern: new RegExp(`^${pattern}$`), names };
+}
+
+function createTemplate(key: string, source: string): Template {
+  const prefix = literalPrefix(source);
+  const suffix = source.slice(source.lastIndexOf("}") + 1);
+  let compiled: ReturnType<typeof compile> | undefined;
+  return {
+    key,
+    match(text) {
+      if (prefix === source) return text === source ? [] : null;
+      if (!text.startsWith(prefix) || !text.endsWith(suffix)) return null;
+      compiled ??= compile(source);
+      const found = compiled.pattern.exec(text);
+      return found && compiled.names.map((name, position) => [name, found[position + 1] ?? ""] as const);
+    },
+  };
 }
 
 function literalPrefix(text: string): string {
@@ -58,21 +73,34 @@ function literalPrefix(text: string): string {
 
 function createSourceMatcher(source: MessageCatalog): SourceMatcher {
   let byPrefix: Map<string, Template[]> | undefined;
+  const byKey = new Map<string, readonly Template[]>();
   const unbucketed: Template[] = [];
+
+  function templates(key: string): readonly Template[] {
+    let known = byKey.get(key);
+    if (!known) {
+      const message = Object.hasOwn(source, key) ? source[key] : undefined;
+      known = message === undefined ? [] : forms(message).map((text) => createTemplate(key, text));
+      byKey.set(key, known);
+    }
+    return known;
+  }
 
   function buckets(): ReadonlyMap<string, readonly Template[]> {
     if (byPrefix) return byPrefix;
     byPrefix = new Map();
     for (const [key, message] of Object.entries(source)) {
       for (const text of forms(message)) {
-        const template = compile(key, text);
+        const template = createTemplate(key, text);
         const prefix = literalPrefix(text);
         if (prefix.length < BUCKET_LENGTH) {
           unbucketed.push(template);
           continue;
         }
         const bucket = prefix.slice(0, BUCKET_LENGTH);
-        byPrefix.set(bucket, [...(byPrefix.get(bucket) ?? []), template]);
+        const known = byPrefix.get(bucket);
+        if (known) known.push(template);
+        else byPrefix.set(bucket, [template]);
       }
     }
     return byPrefix;
@@ -86,12 +114,12 @@ function createSourceMatcher(source: MessageCatalog): SourceMatcher {
     candidates,
     matchingKeys: (text) =>
       candidates(text)
-        .filter((template) => template.pattern.test(text))
+        .filter((template) => template.match(text) !== null)
         .map((template) => template.key),
     values: (text, key) => {
-      for (const template of candidates(text)) {
-        const match = template.key === key ? template.pattern.exec(text) : null;
-        if (match) return Object.fromEntries(template.names.map((name, position) => [name, match[position + 1] ?? ""]));
+      for (const template of templates(key)) {
+        const found = template.match(text);
+        if (found) return Object.fromEntries(found);
       }
       return null;
     },
@@ -107,16 +135,15 @@ export function createSourceLocalizer(
 
   function localize(text: string, locale: TranslatedLocale, depth: number): string {
     for (const template of sourceMatcher.candidates(text)) {
-      const match = template.pattern.exec(text);
-      if (!match) continue;
+      const found = template.match(text);
+      if (!found) continue;
       const values = new Map<string, string | number>();
-      template.names.forEach((name, position) => {
-        const value = match[position + 1] ?? "";
+      for (const [name, value] of found) {
         if (name === "count") values.set(name, Number(value));
         else if (NESTED_PLACEHOLDERS.has(name) && depth < MAX_NESTING)
           values.set(name, localize(value, locale, depth + 1));
         else values.set(name, value);
-      });
+      }
       return translatorFor(locale)(template.key, Object.fromEntries(values));
     }
     return text;

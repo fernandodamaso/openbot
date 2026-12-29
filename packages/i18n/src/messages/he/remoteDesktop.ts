@@ -77,6 +77,9 @@ export const messages = {
   "remoteDesktop.host.deny": "דחייה",
   "remoteDesktop.host.startedTitle": "השליטה מרחוק התחילה",
   "remoteDesktop.host.startedBody": "{name} שולט במחשב הזה כעת.",
+  "remoteDesktop.host.publishedForPhoneTitle": "הטלפון שלך יכול להשתמש במחשב הזה",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot פרסם את המחשב הזה עבור הטלפון שבחשבון שלך. כדי להפסיק, יש לכבות את פרסום השרת הזה בהגדרות השרת > חברים.",
   "remoteDesktop.host.trayTooltip": "OpenBot: שליטה מרחוק פעילה",
   "remoteDesktop.host.trayControlledBy": "{name} שולט במחשב הזה",
   "remoteDesktop.host.stopAll": "הפסקת כל השליטה מרחוק",

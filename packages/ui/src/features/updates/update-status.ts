@@ -13,8 +13,9 @@ export interface UpdateStatusPresentation {
 }
 
 export function needsManualDownload(status: UpdateStatus): boolean {
+  if (status.managedByHost) return false;
+  if (status.phase === "ready") return status.message === sourceText("error.update.notInstalledAgain");
   return (
-    !status.managedByHost &&
     status.phase === "error" &&
     status.errorCode === "install_failed" &&
     status.message === sourceText("error.update.macSignatureRejected")
@@ -47,7 +48,7 @@ export function presentUpdateStatus(
       actionLabel = "update.action.downloading";
       break;
     case "ready":
-      actionLabel = "update.action.restart";
+      actionLabel = needsManualDownload(status) ? "update.required.download" : "update.action.restart";
       break;
     case "installing":
       actionLabel = "update.action.restarting";

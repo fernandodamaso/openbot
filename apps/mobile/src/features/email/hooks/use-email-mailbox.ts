@@ -75,8 +75,10 @@ export function useVisibleThreads(mailbox: EmailMailbox): EmailListItem[] {
   const filter = useMailboxState(mailbox, (state) => state.filter);
   const sender = useMailboxState(mailbox, (state) => state.sender);
   const keptUnread = useMailboxState(mailbox, (state) => state.keptUnread);
+  const sort = useMailboxState(mailbox, (state) => state.sort);
+  const overview = useMailboxState(mailbox, (state) => state.overview);
   return useMemo(
-    () => visibleThreads({ ...mailbox.store.getState(), threads, filter, sender, keptUnread }),
-    [mailbox, threads, filter, sender, keptUnread],
+    () => visibleThreads({ threads, filter, sender, keptUnread, sort, overview }),
+    [threads, filter, sender, keptUnread, sort, overview],
   );
 }

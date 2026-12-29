@@ -154,6 +154,43 @@ Cart,49,65,84,108,136
 Pay,95,124,183,217,310
 ```
 
+## Chat KPIs, paired charts, scenarios and table sparklines
+
+Prefer these native blocks over `openbot.html_render` for KPIs, comparisons, scenarios, and metric tables.
+
+### Headline KPI strip (`stats`)
+
+Each line is `value | label | note | good/bad | n1, n2, n3` (tone and trailing sparkline numbers are optional). OpenBot syncs hover across tiles that share the same sparkline length.
+
+```stats
+$142.8K | Monthly revenue | +18% vs Oct | good | 98, 106, 114, 121, 134, 142.8
+184 ms | Median latency | +22 ms | bad | 145, 152, 158, 162, 174, 184
+```
+
+### Paired synchronized charts
+
+Place two consecutive `chart` blocks to show them side by side with synchronized hover across matching x values (dates or labels). Add `sync: <group>` to synchronize charts that are not adjacent.
+
+### Interactive scenario or range tabs (`views: true`)
+
+Add `views: true` (or `views: Base | Optimistic`) and put the tab name in column 0. OpenBot draws native tabs above the chart and includes a Chart / Table / Code switch.
+
+```chart
+type: bar
+title: Quarterly ARR forecast
+unit: USD
+views: true
+scenario,Quarter,ARR,Target
+Base,Q1,180000,175000
+Base,Q2,215000,205000
+Optimistic,Q1,195000,175000
+Optimistic,Q2,245000,205000
+```
+
+### Inline table sparklines (`spark:`)
+
+Put `spark: 12, 15, 14, 19, 24` (or `sparkbar: ...`) inside a Markdown table cell to draw a synced inline sparkline. Reply tables support column sorting and row filtering automatically.
+
 ## Dashboard layout
 
 The desktop grid has four columns. Plan each row before you add the cards. Lead with the main result and its comparison. Follow with the chart that explains it. Use short titles and keep the reporting period clear.

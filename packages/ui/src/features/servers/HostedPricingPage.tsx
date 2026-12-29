@@ -1,4 +1,9 @@
-import { BILLING_PLANS, type BillingCurrency, type BillingPlanId } from "@openbot/contracts/billing";
+import {
+  BILLING_PLANS,
+  type BillingCurrency,
+  type BillingInterval,
+  type BillingPlanId,
+} from "@openbot/contracts/billing";
 import { isWithdrawalConsumer } from "@openbot/contracts/billing-details";
 import type { HostedServerCatalogPlan } from "@openbot/contracts/hosted-servers";
 import { LICENSE_MAX_USERS, type LicenseTier, type PricingOrder } from "@openbot/contracts/license";
@@ -53,6 +58,8 @@ export interface HostedPricingPageProps {
   errorTitle?: string | undefined;
   billingDetails?: BillingDetailsDraft | undefined;
   initialOrder?: PricingOrder | undefined;
+  defaultInterval?: BillingInterval | undefined;
+  onIntervalChange?: ((interval: BillingInterval) => void) | undefined;
   onBillingDetailsChange?: ((details: BillingDetailsDraft) => void) | undefined;
   onSubmit: (order: PricingOrder, consent: OrderConsent) => void;
   onClose: () => void;
@@ -189,11 +196,13 @@ export function HostedPricingPage(props: HostedPricingPageProps) {
             initialServer={initialServer}
             initialLicense={initialLicense}
             initialInterval={initialOrder?.interval}
+            defaultInterval={props.defaultInterval}
             initialUsers={initialOrder?.license?.users}
             noServerTitle={noServerTitle()}
             controlsMount={controlsMount()}
             action={action}
             contact={contact}
+            onIntervalChange={props.onIntervalChange}
           />
 
           <Show when={props.onContactUs}>

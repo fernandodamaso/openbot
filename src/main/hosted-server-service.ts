@@ -34,6 +34,7 @@ import {
 
 const RUNNING_REFRESH_INTERVAL_MS = 15_000;
 const LIST_REUSE = "10 seconds";
+export const SERVER_CLAIMS_PATH = "/v2/server-claims";
 
 interface SharedHostedServerList {
   readonly accountId: string | null;
@@ -141,7 +142,7 @@ export class HostedServerDesktopService {
 
   createServerClaim(): Effect.Effect<ServerClaim, AccountServiceFailure> {
     return AccountServicePlatform.use((platform) =>
-      platform.request("/v2/server-claims", { method: "POST" }, decodeServerClaim),
+      platform.request(SERVER_CLAIMS_PATH, { method: "POST" }, decodeServerClaim),
     ).pipe(
       Effect.tap((claim) => Effect.sync(() => this.onClaim(claim.expiresAt))),
       Effect.provide(this.#platform),

@@ -5,6 +5,8 @@ import {
   showsAccountUsage,
 } from "@openbot/contracts/ipc";
 import {
+  type JoinedLoginRow,
+  joinSharedLoginRows,
   type PlanLimitListedWindow,
   type PlanLimitRow,
   type PlanLimits,
@@ -13,6 +15,7 @@ import {
   planLimitWindowKind,
   sharedLoginAccountId,
   USAGE_READ_FAILED_CAUSE_TEXT,
+  type UsageReadingAge,
 } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -53,7 +56,10 @@ export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolea
   useEffect(() => {
     if (account && reading) savePlanLimits(account, serverId, reading);
   }, [account, serverId, reading]);
-  const rows = useMemo(() => planLimitRows(limits.data?.usage), [limits.data]);
+  const rows = useMemo(
+    () => planLimitAccountRows(limits.data?.usage, limits.data?.accounts ?? null, { kind: "live", nowMs: Date.now() }),
+    [limits.data],
+  );
   const notReported = useMemo(
     () => (accounts ? planLimitsNotReported(limits.data?.accounts ?? null, rows) : []),
     [accounts, limits.data, rows],
@@ -68,6 +74,20 @@ export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolea
   };
 }
 
+function accountsOf(accounts: PlanLimits["accounts"], provider: AgentProviderId) {
+  return accounts?.find((entry) => entry.provider === provider)?.accounts ?? [];
+}
+
+export function planLimitAccountRows(
+  usage: PlanLimits["usage"] | undefined,
+  accounts: PlanLimits["accounts"],
+  age: UsageReadingAge,
+): JoinedLoginRow<PlanLimitRow>[] {
+  return joinSharedLoginRows(planLimitRows(usage), age, (provider) =>
+    sharedLoginAccountId(accountsOf(accounts, provider)),
+  );
+}
+
 function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly PlanLimitRow[]): AgentProviderId[] {
   return (accounts ?? []).flatMap(({ provider, accounts: list }) =>
     !showsAccountUsage(provider) &&
@@ -80,7 +100,7 @@ function planLimitsNotReported(accounts: PlanLimits["accounts"], rows: readonly 
 
 export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"], t: Translate): string {
   const provider = agentProviderName(row.provider);
-  const list = accounts?.find((entry) => entry.provider === row.provider)?.accounts ?? [];
+  const list = accountsOf(accounts, row.provider);
   if (list.length < 2) return provider;
   const index = row.accountId === null ? 0 : list.findIndex((account) => account.id === row.accountId);
   const account = list[index];
@@ -88,21 +108,27 @@ export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"
 }
 
 export function planLimitSameAccountText(
-  row: PlanLimitRow,
+  row: JoinedLoginRow<PlanLimitRow>,
   accounts: PlanLimits["accounts"],
   t: Translate,
 ): string | null {
-  const list = accounts?.find((entry) => entry.provider === row.provider)?.accounts ?? [];
-  const own = list[0];
-  if (!own || row.accountId === null || sharedLoginAccountId(list) !== row.accountId) return null;
-  return t("mobile.server.planLimits.sameAccount", { name: providerAccountName(t, own, 0, list) });
+  const list = accountsOf(accounts, row.provider);
+  const joined = row.joinedAccountId;
+  const index =
+    joined !== undefined
+      ? list.findIndex((account) => account.id === joined)
+      : row.accountId !== null && sharedLoginAccountId(list) === row.accountId
+        ? 0
+        : -1;
+  const other = list[index];
+  return other ? t("mobile.server.planLimits.sameAccount", { name: providerAccountName(t, other, index, list) }) : null;
 }
 
 function sortRemainingPercent(row: PlanLimitRow): number {
   return row.unavailable ? 101 : row.remainingPercent;
 }
 
-export function lowestPlanLimitsFirst(rows: readonly PlanLimitRow[]): PlanLimitRow[] {
+export function lowestPlanLimitsFirst<Row extends PlanLimitRow>(rows: readonly Row[]): Row[] {
   return [...rows].sort((left, right) => sortRemainingPercent(left) - sortRemainingPercent(right));
 }
 

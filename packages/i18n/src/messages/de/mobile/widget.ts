@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Letzter Lauf fehlgeschlagen: {name}",
   "mobile.widget.locked.title": "OpenBot ist gesperrt",
   "mobile.widget.locked.detail": "Öffne OpenBot und entsperre es, um deine Agenten zu sehen.",
+  "mobile.widget.appLock.title": "App-Sperre ist an",
+  "mobile.widget.appLock.detail": "Zum Nutzen des Widgets in den OpenBot-Einstellungen ausschalten.",
   "mobile.widget.signedOut.title": "Bei OpenBot anmelden",
   "mobile.widget.signedOut.detail": "Melde dich an, um deine Agenten hier zu sehen.",
   "mobile.widget.actions.ask": "{name} fragen",
   "mobile.widget.actions.choose.title": "Wähle einen Agenten für Kurzbefehle",
-  "mobile.widget.actions.choose.detail": "Wähle ihn in OpenBot unter Einstellungen > Kurzbefehle.",
+  "mobile.widget.actions.choose.detail": "Wähle ihn in OpenBot unter Einstellungen > Widgets und Kurzbefehle.",
   "mobile.widget.actions.camera": "Foto aufnehmen",
   "mobile.widget.actions.photos": "Fotos hinzufügen",
   "mobile.widget.actions.dictate": "Diktieren",
@@ -95,6 +97,8 @@ export const messages = {
     "Halte den Home-Bildschirm gedrückt, tippe auf „Bearbeiten“ und dann auf „Widget hinzufügen“. Suche OpenBot und füge „{widget}“ hinzu. Halte dann das Widget gedrückt, tippe auf „Widget bearbeiten“ und wähle dieses Widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Halte den Startbildschirm gedrückt und tippe auf „Widgets“. Suche OpenBot, ziehe „Custom widget“ auf den Startbildschirm und wähle dieses Widget. Um es ab Android 12 später zu ändern, halte das Widget gedrückt und öffne seine Einstellungen.",
+  "mobile.widget.custom.settings.appLock":
+    "Die App-Sperre ist an, daher bleiben deine Widgets auf dem Home-Bildschirm leer. Um sie zu nutzen, schalte sie unter Einstellungen > Datenschutz und Sicherheit > App-Sperre aus.",
   "mobile.widget.custom.refresh.title": "Aktualisierungen",
   "mobile.widget.custom.refresh.auto": "Automatisch aktualisieren",
   "mobile.widget.custom.refresh.interval": "Aktualisieren",

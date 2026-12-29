@@ -69,7 +69,7 @@ export function ServerTimezoneSetting(
   function choose(zone: string | null): void {
     const current = settings();
     if (zone === null || !current || zone === (current.timezone ?? AUTOMATIC)) return;
-    save("timezone", (serverId) => calls().setTimezone(zone === AUTOMATIC ? null : zone, serverId));
+    void save("timezone", (serverId) => calls().setTimezone(zone === AUTOMATIC ? null : zone, serverId));
   }
 
   return (

@@ -56,7 +56,6 @@ export function conversationPlanStep(
 export function clampConversationPlan(plan: ConversationPlan): ConversationPlan | null {
   const steps: ConversationPlanStep[] = [];
   for (const step of plan.steps) {
-    if (steps.length >= CONVERSATION_PLAN_STEP_LIMIT) break;
     const text = clampText(step.text);
     if (!text) continue;
     const activeText = step.activeText === undefined ? "" : clampText(step.activeText);
@@ -64,7 +63,13 @@ export function clampConversationPlan(plan: ConversationPlan): ConversationPlan 
   }
   if (!steps.length) return null;
   const explanation = plan.explanation === null ? "" : clampText(plan.explanation);
-  return { explanation: explanation || null, steps };
+  return { explanation: explanation || null, steps: withinStepLimit(steps) };
+}
+
+function withinStepLimit(steps: ConversationPlanStep[]): ConversationPlanStep[] {
+  let excess = steps.length - CONVERSATION_PLAN_STEP_LIMIT;
+  if (excess <= 0) return steps;
+  return steps.filter((step) => step.status !== "completed" || excess-- <= 0).slice(0, CONVERSATION_PLAN_STEP_LIMIT);
 }
 
 function clampText(value: string): string {

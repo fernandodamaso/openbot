@@ -232,3 +232,7 @@
 .browser-empty-state span {
   font-size: var(--openbot-text-sm);
 }
+
+.browser-page-stopped {
+  justify-items: center;
+}

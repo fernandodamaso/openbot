@@ -10,7 +10,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   indexDescription:
     "How OpenBot works and how to run a team of AI agents. Start with how to set up your first agent, then explore practical guides to models, agents, and the Marketplace.",
   indexSocialImage: {
-    path: "/social/guides.jpg",
+    path: "/social/guides.png",
     alt: "From idea to done. OpenBot agents on a folded paper path",
   },
   feedTitle: "OpenBot guides",
@@ -20,6 +20,15 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   imageBackgrounds: true,
   imageLayout: "headline",
   articles: publishedFirst([
+    {
+      slug: "server-links",
+      title: "Server Links: Let Agents on Different OpenBot Servers Work Together",
+      description:
+        "Link two of your OpenBot servers so their agents can send each other tasks and files. Set up Server Links, run a first task and control access.",
+      publishedAt: "2026-12-28",
+      author: NEWS_AUTHOR,
+      imageHeadline: { topic: "SERVER LINKS", lines: ["Agents across", "your servers."] },
+    },
     {
       slug: "ai-agents-for-content-creation",
       title: "Build a Content Research Team With Codex, Claude, and Grok",

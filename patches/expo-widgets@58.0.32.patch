@@ -298,7 +298,7 @@ index 05d6a9c3a3e0f2692ab8f38947441b5293120dad..d185f2f1390e1066378c6c89cbda827c
        Constructor { name: String, layout: String, initialProps: Map<String, Any?>? ->
          WidgetObject(context, name, layout, initialProps)
 diff --git a/build/Widgets.types.d.ts b/build/Widgets.types.d.ts
-index 4c474bb2730376c8e182159c096a6031da4864de..bee604cf42f88941680f195f761b35e62e8da6a2 100644
+index 4c474bb2730376c8e182159c096a6031da4864de..4b186fc81764bffc5bb4dd1461c902559a0850ed 100644
 --- a/build/Widgets.types.d.ts
 +++ b/build/Widgets.types.d.ts
 @@ -29,12 +29,13 @@ export type ActivityFamily = 'small' | 'medium';
@@ -327,6 +327,19 @@ index 4c474bb2730376c8e182159c096a6031da4864de..bee604cf42f88941680f195f761b35e6
  };
  /**
   * @platform ios
+@@ -182,10 +187,12 @@ export type LiveActivityLayout = {
+      * The leading content in the compact Dynamic Island presentation.
+      */
+     compactLeading?: ReactNode;
++    narrowCompactLeading?: ReactNode;
+     /**
+      * The trailing content in the compact Dynamic Island presentation.
+      */
+     compactTrailing?: ReactNode;
++    narrowCompactTrailing?: ReactNode;
+     /**
+      * The minimal content shown when the Dynamic Island is in its smallest form.
+      */
 diff --git a/ios/Widgets/Buttons.swift b/ios/Widgets/Buttons.swift
 index 55fb9b3d5fa04d38ab8c2a8b3de7f7656afc401e..91a16a66f90087b1cb0e9a5f283fee8bb229088b 100644
 --- a/ios/Widgets/Buttons.swift
@@ -413,6 +426,70 @@ index 76b2199c2d3f879463fed5d2bd49038b0428a2e7..70b6475fdb00eda1f25b986f242965cb
      env["isActivityUpdateReduced"] = environment.isActivityUpdateReduced
      env["activityFamily"] = "\(environment.activityFamily)"
    }
+diff --git a/ios/Widgets/WidgetLiveActivity.swift b/ios/Widgets/WidgetLiveActivity.swift
+index 4d135c4e4eb1f846315654ed9d835a935d120d42..3bcba587ce36d0ab5d43a8bb18edd558f977abcd 100644
+--- a/ios/Widgets/WidgetLiveActivity.swift
++++ b/ios/Widgets/WidgetLiveActivity.swift
+@@ -61,9 +61,19 @@ public struct WidgetLiveActivity: Widget {
+           LiveActivitySectionView(context: context, nodes: nodes, sectionName: "expandedBottom")
+         }
+       } compactLeading: {
+-        LiveActivitySectionView(context: context, nodes: nodes, sectionName: "compactLeading")
++        LiveActivityCompactView(
++          context: context,
++          nodes: nodes,
++          sectionName: "compactLeading",
++          narrowSectionName: "narrowCompactLeading"
++        )
+       } compactTrailing: {
+-        LiveActivitySectionView(context: context, nodes: nodes, sectionName: "compactTrailing")
++        LiveActivityCompactView(
++          context: context,
++          nodes: nodes,
++          sectionName: "compactTrailing",
++          narrowSectionName: "narrowCompactTrailing"
++        )
+       } minimal: {
+         LiveActivitySectionView(context: context, nodes: nodes, sectionName: "minimal")
+       }
+@@ -90,6 +100,37 @@ private struct LiveActivitySectionView: View {
+   }
+ }
+ 
++private struct LiveActivityCompactView: View {
++  let context: ActivityViewContext<LiveActivityAttributes>
++  let nodes: [String: Any]
++  let sectionName: String
++  let narrowSectionName: String
++
++  var body: some View {
++    if #available(iOS 27.0, *), nodes[narrowSectionName] is [String: Any] {
++      NarrowIslandReader { isNarrow in
++        LiveActivitySectionView(
++          context: context,
++          nodes: nodes,
++          sectionName: isNarrow ? narrowSectionName : sectionName
++        )
++      }
++    } else {
++      LiveActivitySectionView(context: context, nodes: nodes, sectionName: sectionName)
++    }
++  }
++}
++
++@available(iOS 27.0, *)
++private struct NarrowIslandReader<Content: View>: View {
++  @Environment(\.isDynamicIslandLimitedInWidth) private var isNarrow
++  @ViewBuilder let content: (Bool) -> Content
++
++  var body: some View {
++    content(isNarrow)
++  }
++}
++
+ private struct LiveActivityBannerView: View {
+   var context: ActivityViewContext<LiveActivityAttributes>
+   let nodes: [String: Any]
 diff --git a/plugin/build/android/withAndroidWidgetFiles.js b/plugin/build/android/withAndroidWidgetFiles.js
 index 0fcc4a9ece4fa35c507984d0c3bf0bc2e4d4617b..76f13b077ffd09f01139c8e58bba369cdf91df74 100644
 --- a/plugin/build/android/withAndroidWidgetFiles.js
@@ -639,7 +716,7 @@ index d5fc1c8c396d652be23256129978cbd9cb7355a5..e118edf2f0f4c2443de08a1a351bf5f0
    const defaultConfigPath =
      platform === 'android'
 diff --git a/src/Widgets.types.ts b/src/Widgets.types.ts
-index 690d0695c726dd4f260ba3aeb4edb82b9a72cd39..d3fa4e5813687e788229417cf0f5fa93dd99e152 100644
+index 690d0695c726dd4f260ba3aeb4edb82b9a72cd39..fb4debf028b420f43534809bdd0e4fc9cd48d533 100644
 --- a/src/Widgets.types.ts
 +++ b/src/Widgets.types.ts
 @@ -34,6 +34,7 @@ export type ActivityFamily = 'small' | 'medium';
@@ -669,3 +746,16 @@ index 690d0695c726dd4f260ba3aeb4edb82b9a72cd39..d3fa4e5813687e788229417cf0f5fa93
  };
  
  /**
+@@ -200,10 +206,12 @@ export type LiveActivityLayout = {
+    * The leading content in the compact Dynamic Island presentation.
+    */
+   compactLeading?: ReactNode;
++  narrowCompactLeading?: ReactNode;
+   /**
+    * The trailing content in the compact Dynamic Island presentation.
+    */
+   compactTrailing?: ReactNode;
++  narrowCompactTrailing?: ReactNode;
+   /**
+    * The minimal content shown when the Dynamic Island is in its smallest form.
+    */

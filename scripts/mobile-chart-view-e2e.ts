@@ -10,6 +10,9 @@ import { buildChartViewDocument, CHART_VIEW_MODULE, chartViewModule } from "./bu
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-chart-view-e2e");
 const PHONE_CARD_WIDTH = 334;
+const WIDE_CARD_WIDTH = 1400;
+const DAILY_ROWS = 164;
+const DAILY_EMPTY_ROWS = 63;
 const CHART_HEIGHT = 280;
 const STILL_FRAMES = 10;
 const NARROW_WIDTHS = [1, 10, 40];
@@ -53,6 +56,16 @@ async function check(name: string, run: () => Promise<unknown> | unknown): Promi
   } catch (error) {
     checks.push({ name, passed: false, detail: error instanceof Error ? error.message : String(error) });
   }
+}
+
+function dailyLineSource(): string {
+  const start = Date.UTC(2026, 4, 1);
+  const rows = Array.from({ length: DAILY_ROWS }, (_, index) => {
+    const day = new Date(start + index * 86_400_000).toISOString().slice(0, 10);
+    const second = index < DAILY_EMPTY_ROWS ? "" : String(40 + (index % 9));
+    return `${day},${100 + (index % 13)},${second}`;
+  });
+  return ["type: line", "day,Total,Second", ...rows].join("\n");
 }
 
 function chartType(source: string): string {
@@ -323,6 +336,61 @@ async function main(): Promise<void> {
       });
     }
 
+    for (const horizontal of [false, true]) {
+      await check(
+        `a ${horizontal ? "horizontal" : "vertical"} bar chart with no header draws its first row`,
+        async () => {
+          const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+          try {
+            await openDocument(page, document);
+            await showChart(page, {
+              source: `type: bar\nhorizontal: ${horizontal}\nQuerétaro,4.24\nCancún,3.33\nPachuca,2.89`,
+              title: "Rate by city",
+              height: CHART_HEIGHT,
+              scheme: "dark",
+            });
+            await waitForMessage(page, "shown");
+            await waitForStillChart(page);
+            const rows = await page.locator("table tbody tr").allInnerTexts();
+            assert.deepEqual(
+              rows.map((row) => row.trim().split(/\s+/u)),
+              [
+                ["Querétaro", "4.24"],
+                ["Cancún", "3.33"],
+                ["Pachuca", "2.89"],
+              ],
+            );
+            assert.equal(await page.locator("#chart svg path").count(), 3);
+          } finally {
+            await page.close();
+          }
+        },
+      );
+    }
+
+    await check("a chart shows a legend only when its series have names", async () => {
+      const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+      try {
+        await openDocument(page, document);
+        for (const [header, items] of [
+          ["", 0],
+          ["day,Open,Closed\n", 2],
+        ] as const) {
+          await showChart(page, {
+            source: `type: bar\n${header}Mon,10,12\nTue,11,15`,
+            title: "Tickets",
+            height: CHART_HEIGHT,
+            scheme: "dark",
+          });
+          await waitForMessage(page, "shown");
+          await waitForStillChart(page);
+          assert.equal(await page.locator(".openbot-chart-legend-item").count(), items);
+        }
+      } finally {
+        await page.close();
+      }
+    });
+
     await check("an invalid chart posts unavailable", async () => {
       const page = await browser.newPage();
       await openDocument(page, document);
@@ -401,6 +469,39 @@ async function main(): Promise<void> {
         assert.ok(cleared, "clear did not hide the tooltip");
       });
     }
+
+    await check("a long daily line chart draws solid lines and distinct date labels", async () => {
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+      await openDocument(page, document);
+      await showChart(page, {
+        source: dailyLineSource(),
+        title: "Daily totals",
+        height: CHART_HEIGHT,
+        locale: "en",
+        formatLocale: "en-US",
+        scheme: "dark",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      await page.evaluate(() =>
+        Promise.all(
+          (globalThis.document.querySelector(".openbot-chart-marks")?.getAnimations({ subtree: true }) ?? []).map(
+            (animation) => animation.finished,
+          ),
+        ),
+      );
+      const masked = await page.locator(".openbot-chart-marks[mask]").count();
+      const labels = await page
+        .locator(".openbot-chart-tick")
+        .allInnerTexts()
+        .then((texts) => texts.map((text) => text.trim()).filter((text) => /\p{L}/u.test(text)));
+      await page.screenshot({ path: join(OUT, "daily-line-wide.png") });
+      await page.close();
+      assert.equal(masked, 0, "the lines are drawn with a fade mask");
+      assert.ok(labels.length >= 2, "the date axis has no labels");
+      assert.equal(new Set(labels).size, labels.length, `the date axis repeats a label: ${labels.join(", ")}`);
+      return { labels };
+    });
 
     await check("the page reports the height of a chart with its legend below", async () => {
       const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === "pie");

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "openbot-site-router",
-  "main": "src/index.ts",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-08-18",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
@@ -17,8 +17,26 @@
     }
   ],
   "vars": {
-    "ACCOUNT_ORIGIN": "https://openbot.run"
+    "ACCOUNT_ORIGIN": "https://openbot.run",
+    "LIVE_ENABLED": "true",
+    "LIVE_BUDGET_ALL": "20/200",
+    "LIVE_BUDGET_ACCOUNT": "2/10",
+    "LIVE_BUDGET_APP": "1/5"
   },
+  "limits": { "cpu_ms": 2000 },
+  "ratelimits": [
+    { "name": "SITE_VISITOR_RATE", "namespace_id": "7301", "simple": { "limit": 3000, "period": 60 } },
+    { "name": "LIVE_VISITOR_RATE", "namespace_id": "7302", "simple": { "limit": 600, "period": 60 } },
+    { "name": "LIVE_APP_RATE", "namespace_id": "7303", "simple": { "limit": 6000, "period": 60 } }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "LIVE_SITES", "class_name": "LiveSite" },
+      { "name": "LIVE_ROOMS", "class_name": "LiveRoom" },
+      { "name": "LIVE_BUDGET", "class_name": "LiveBudget" }
+    ]
+  },
+  "migrations": [{ "tag": "live-v1", "new_sqlite_classes": ["LiveSite", "LiveRoom", "LiveBudget"] }],
   "r2_buckets": [
     {
       "binding": "SITES",

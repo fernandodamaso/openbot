@@ -1,6 +1,6 @@
 ---
 name: merge-as
-description: Select a GitHub account in gh for the current branch and use it for the later work in this thread - commits, pushes, issues and new pull requests. When the user asks for the merge, an account that did not open the pull request approves and merges it. The selected account is the developer's own when another person opened the pull request. If not, it is a second account, which also becomes the author of the developer's commits. Use only when the user types /merge-as, or when their personal instructions turn on its automatic mode.
+description: Select a GitHub account in gh for the current branch and use it for the later work in this thread - commits, pushes, issues and new pull requests. A second account uses a fine-grained token limited to selected repositories. When the user asks for the merge, an account that did not open the pull request approves and merges it. The selected account is the developer's own when another person opened the pull request. If not, it is a second account, which also becomes the author of the developer's commits. Use only when the user types /merge-as, or when their personal instructions turn on its automatic mode.
 disable-model-invocation: true
 ---
 
@@ -16,17 +16,19 @@ opener selects the accounts:
 | Who opened the pull request | `<account>` does the work | `<approver>` approves and merges | Commit author |
 | --- | --- | --- | --- |
 | Another person | the developer's own account (`<default>`) | `<default>` | does not change |
-| `<default>` | a second account in `gh` | the second account | changes to the second account |
-| Nobody: there is no pull request | a second account, which also opens it | `<default>` | changes to the second account |
-| A second account in `gh` | the second account | `<default>` | changes to the second account |
+| `<default>` | a second account with a restricted token | the second account | changes to the second account |
+| Nobody: there is no pull request | a second account with a restricted token, which also opens it | `<default>` | changes to the second account |
+| A second account with a restricted token | the second account | `<default>` | changes to the second account |
 
-The skill uses an account that is already signed in to `gh` on this computer. It
-never starts a sign-in and never asks for a code.
+The developer's default account uses the normal `gh` sign-in. A second account
+uses only a fine-grained token limited to selected repositories. The token stays in
+a separate `gh` configuration folder.
 
 | Command | Action |
 | --- | --- |
-| `/merge-as` | Use the account from the table above. |
-| `/merge-as <account>` | Use this account. Necessary with more than one second account, or to use a second account when another person opened the pull request. |
+| `/merge-as` | Use the saved account. When a second account is needed and no restricted account is saved, start restricted sign-in. |
+| `/merge-as <account>` | Use this saved account. When it is a second account with no restricted folder, start restricted sign-in for it. |
+| `/merge-as new restricted [<account>]` | Sign in a second account with a fine-grained token limited to repositories selected by its owner. |
 | `/merge-as logout [<account>]` | Do only "Sign out" below. |
 
 This skill never merges, and never opens a pull request or an issue by itself. The
@@ -42,10 +44,10 @@ and the end of auto-merge on its pull request. When `<account>` is `<default>`,
 there is no rewrite and no `--force-with-lease` push. When they later ask for the
 merge, they also permit the approval by `<approver>` immediately before it. Do not
 start this skill when the user did not type its command, unless "Automatic mode" is
-on: no sign-in stops you.
+on.
 
 When the second account belongs to a different person, that person must agree to
-these uses. Never ask for a password or a token, and never print a token.
+these uses. Never ask for a password or a token in chat, and never print a token.
 
 In the commands below, write the real values in place of `<...>`:
 
@@ -55,6 +57,8 @@ In the commands below, write the real values in place of `<...>`:
   at the same time. Never run `gh auth switch`, and never sign it out.
 - `<account>`: the account that does the work. Step 1 finds it. It can be
   `<default>`.
+- `<folder>`: `~/.config/gh-merge-as/<account>`. It holds the token of a second
+  account. `<default>` has no folder.
 - `<approver>`: the account that approves and merges. It is `<account>` when a
   different account opened the pull request. When `<account>` opened it, it is
   `<default>`. When `<account>` is `<default>` and opened it, `<approver>` is the
@@ -71,54 +75,121 @@ T="$(gh auth token --user <account>)" && GH_TOKEN="$T"
    error.
 - `<use-approver>`: the same text with `<approver>`.
 
+For a second account, always use this form of the text, with the folder of that
+account:
+
+```
+T="$(GH_CONFIG_DIR=<folder> gh auth token --hostname github.com)" && GH_TOKEN="$T"
+```
+
 ## Step 1: Find the account
 
 1. Write down `<default>`: `gh api user --jq .login`.
 2. Find who opened the pull request:
    `gh pr list --head <branch> --state open --json number,author --jq '.[] | "\(.number) \(.author.login)"'`.
    When it prints more than one line, ask the user which pull request to use.
-3. List the accounts: `gh auth status --hostname github.com`. Select `<account>`.
-   Use the first line that applies:
+3. Select `<account>`. Use the first line that applies:
+   - for `/merge-as new restricted`, the account of "Restricted sign-in" below;
    - the account in the command;
-   - the account in the account line of `TASKS.md` for `<branch>`, when it is in
-     the list and is not `<default>`;
-   - the account that opened the pull request, when it is in the list and is not
-     `<default>`;
+   - the account in the account line of `TASKS.md` for `<branch>`, when it has a
+     folder in `~/.config/gh-merge-as/`;
+   - the account that opened the pull request, when it has a folder there;
    - `<default>`, when there is an open pull request and `<default>` did not open
      it;
-   - the only other account in the list;
-   - with more than one other account, ask the user which one.
+   - the only account with a folder there;
+   - with more than one folder, ask the user which one.
 
    `<account>` can be `<default>` only when a different account opened the pull
    request. If not, stop: GitHub refuses the approval.
-4. `<use-account> gh api user --jq .login` must print `<account>`.
-5. `gh api repos/openbot-hub/openbot/collaborators/<account>/permission --jq .permission`
-   must print `write` or `admin`.
-6. When `git diff --name-only origin/main...HEAD` lists a file in
-   `.github/workflows/`, `gh auth status` must list the `workflow` scope for
-   `<account>`. GitHub refuses the push without it.
-7. Get `<email>`, the public address of the account. Do not use a private
+4. When no line applies, or the second account has no `<folder>`, do "Restricted
+   sign-in". In "Automatic mode", do not start it: obey item 6 of that section. Do
+   not use a second account from `gh auth status` in its place: that token is not
+   limited to selected repositories.
+5. For a second account, this command must succeed. An older version of this skill
+   kept a token with full access in the same folder. When the command fails, do
+   "Restricted sign-in" again, which replaces that token:
+
+```
+GH_CONFIG_DIR=<folder> gh auth token --hostname github.com | grep -q '^github_pat_'
+```
+
+6. `<use-account> gh api user --jq .login` must print `<account>`.
+7. `<use-account> gh api repos/openbot-hub/openbot --jq .permissions.push` must
+   print `true`. This is the role of the account. Step 2 tests the token.
+8. When `git diff --name-only origin/main...HEAD` lists a file in
+   `.github/workflows/`, GitHub refuses the push without workflow access. For
+   `<default>`, `gh auth status` must list the `workflow` scope. For a second
+   account, ask the user if the token has the `Workflows` permission.
+9. Get `<email>`, the public address of the account. Do not use a private
    address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
 
-When an item fails, stop and tell the user why. Change nothing, and do not start a
-sign-in. When the token or the scope of `<default>` is not good, give the user this
-command for their own terminal:
-`gh auth refresh --hostname github.com --scopes workflow`. The rest of this step is
-only for a second account.
+When item 6, 7, 8 or 9 fails, stop and tell the user why. Change nothing. When the
+token of a second account ended or does not have a permission, the user runs
+`/merge-as new restricted <account>`. When the token or the scope of `<default>` is
+not good, give the user this command for their own terminal:
+`gh auth refresh --hostname github.com --scopes workflow`.
 
-When the list has no second account, or its token or scope is not good, say that
-`gh` cannot use an account that is signed in only in the browser. When
-`~/.config/gh-merge-as/` exists, also say that an older version kept a token
-there, and that `/merge-as logout` deletes it. Give the user this command. They
-run it one time for each computer, in their own terminal, with the second account
-active in the browser. GitHub shows a one-time code for this step only:
+## Restricted sign-in
+
+Do this for `/merge-as new restricted`, and when Step 1 needs it. It is necessary one
+time for each account on each computer, until the token ends.
+
+1. Tell the user to sign in to GitHub in the browser with the second account, and to
+   create a token at `https://github.com/settings/personal-access-tokens/new`:
+
+| Field | Value |
+| --- | --- |
+| Resource owner | `openbot-hub` |
+| Repository access | `Only select repositories`, with only `openbot-hub/openbot` |
+| `Contents` | Read and write |
+| `Pull requests` | Read and write |
+| `Issues` | Read and write, only when the account creates issues |
+| `Workflows` | Read and write, only when the branch changes workflow files |
+
+2. Make an empty temporary folder:
 
 ```
-gh auth login --hostname github.com --git-protocol https --web --scopes workflow && gh auth switch --hostname github.com --user <default>
+rm -rf ~/.config/gh-merge-as/.new && mkdir -p ~/.config/gh-merge-as/.new && chmod 700 ~/.config/gh-merge-as ~/.config/gh-merge-as/.new
 ```
 
-The second part makes `<default>` active again. Until then, other sessions use the
-second account.
+3. Get the token with the `request_secret` tool and `delivery: "file"`. Give the file
+   that it returns to this command, and do not read it in a different command:
+
+```
+GH_CONFIG_DIR=~/.config/gh-merge-as/.new gh auth login --hostname github.com \
+  --git-protocol https --insecure-storage --with-token < "<file>"
+```
+
+   When there is no such tool, give the user the same command without `< "<file>"`
+   for their own terminal. They paste the token there, and press Enter and Ctrl+D.
+   Never ask for the token in chat.
+4. This command must succeed. If not, the token is not a fine-grained token:
+
+```
+GH_CONFIG_DIR=~/.config/gh-merge-as/.new gh auth token --hostname github.com | grep -q '^github_pat_'
+```
+
+5. `GH_CONFIG_DIR=~/.config/gh-merge-as/.new gh api user --jq .login` prints
+   `<account>`. It must not be `<default>`, and it must be the account in the
+   command when there is one.
+6. When item 3, 4 or 5 fails, delete the temporary folder, tell the user why and
+   stop. If not, save the token:
+
+```
+rm -rf ~/.config/gh-merge-as/<account> && mv ~/.config/gh-merge-as/.new ~/.config/gh-merge-as/<account>
+```
+
+7. When `gh auth status` also lists `<account>`, tell the user that a token with
+   access to all their repositories stays on this computer. They remove it with
+   `gh auth logout --hostname github.com --user <account>`.
+8. Continue with item 5 of Step 1.
+
+An organization can require an approval of the token. Until an owner approves it, the
+push test in Step 2 fails: tell the user.
+
+GitHub shows the list of selected repositories only to the owner of the token. Do not
+say that you read this list. The list does not stop a person who uses the same
+system user on this computer: they can use the token in those repositories.
 
 ## Step 2: Change the author
 
@@ -136,12 +207,21 @@ a commit has another person as its author, keep it and name it in the report.
    - When it succeeds, HEAD has commits that are not on GitHub. Continue only when
      the user asked to push them. If not, list them with
      `git log --oneline <remote-sha>..HEAD`, and ask before you push them.
-3. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
+3. When the branch is on GitHub, test the token before the rewrite. This command
+   changes nothing. Stop when it fails:
+
+```
+<use-account> git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+  push --dry-run --force-with-lease=refs/heads/<branch>:<remote-sha> \
+  https://github.com/openbot-hub/openbot.git HEAD:refs/heads/<branch>
+```
+
+4. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
    `<account>` is already the author of each commit of the developer, go to
    Step 3. The developer can have more than one address in this list: write down
    each one. When you are not sure that an address is theirs, ask.
-4. Write down `<old-sha>`: `git rev-parse HEAD`.
-5. Rewrite the author. The files, the messages and the committer do not change,
+5. Write down `<old-sha>`: `git rev-parse HEAD`.
+6. Rewrite the author. The files, the messages and the committer do not change,
    and merge commits stay:
 
 ```
@@ -152,7 +232,7 @@ FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
   esac' origin/main..HEAD
 ```
 
-6. List the commits again: no address of the developer remains. Then compare the
+7. List the commits again: no address of the developer remains. Then compare the
    two histories. This command must print nothing:
 
 ```
@@ -160,7 +240,7 @@ diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %
 ```
 
    If not, run `git reset --keep <old-sha>` and stop.
-7. When the branch is on GitHub, push it with a lease:
+8. When the branch is on GitHub, push it with a lease:
 
 ```
 <use-account> git -c credential.helper= -c credential.helper='!gh auth git-credential' \
@@ -183,9 +263,9 @@ Account for <branch>: <account> <email>, on the computer <uname -n>. Only for th
 2. When the branch has an open pull request with auto-merge on, turn it off:
    `<use-account> gh pr merge <pr> --disable-auto`. If not, GitHub can merge it
    before the approval.
-3. Older versions of this skill kept a token in `~/.config/gh-merge-as/<account>`
-   and `~/.config/gh-merge-as-<branch>`, with `-` for each `/` in the branch name.
-   Delete these two folders when they exist.
+3. An older version of this skill kept a token in `~/.config/gh-merge-as-<branch>`,
+   with `-` for each `/` in the branch name. Delete this folder when it exists. Keep
+   `<folder>`: it holds the token that is in use.
 
 Stop here and give the report. Do not approve the pull request and do not merge
 it.
@@ -213,7 +293,7 @@ nobody ran `/merge-as` in the new thread, do not obey that line.
    `<account>`, stop and ask the user to run `/merge-as` again. Do not use
    `<default>` in its place.
 3. Put `<use-account>` before each `gh` command that writes to GitHub. Push with
-   the command form of Step 2, item 7, without the lease option. A push to
+   the command form of Step 2, item 8, without the lease option. A push to
    `origin` can use `<default>`. For the same reason, do not open, approve or
    merge a pull request with a different tool than `gh`.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
@@ -395,8 +475,9 @@ open a pull request or to merge.
    merge again.
 5. When the branch has a commit of another person, ask before Step 2: the push can
    change the SHA of that commit.
-6. When Step 1 finds no account, tell the user why one time, and continue with
-   `<default>` and without this skill. Do not stop the work.
+6. When Step 1 finds no account with a fine-grained token, tell the user one time to
+   run `/merge-as new restricted`, and continue with `<default>` and without this
+   skill. Do not stop the work.
 7. For an issue on `main`, do Step 1 as if there is no pull request, and do not do
    Step 2 or Step 3.
 8. When the user says to use `<default>`, do not use this skill in that thread. A
@@ -410,23 +491,25 @@ Do this only for `/merge-as logout`, or when the user asks to sign out:
    other account in `gh` and in the folder names of `~/.config/gh-merge-as/`. When
    there is more than one, ask. When it is `<default>`, stop: other sessions use
    it.
-2. When `gh auth status` lists the account, run
+2. Delete `<folder>` when it exists. When `gh auth status` lists the account, also run
    `gh auth logout --hostname github.com --user <account>`. Always give `--user`.
-3. `gh api user --jq .login` must still print `<default>`, and
-   `gh auth token --user <account>` must fail. Do not print its output. If not,
-   tell the user.
+3. `gh api user --jq .login` must still print `<default>`, `gh auth status` must not
+   list the account, and `<folder>` must not exist. If not, tell the user.
 4. Delete the account line in `TASKS.md` when it names this account. Always delete
-   the two folders of Step 3, item 3, also when `gh` did not list the account.
-5. Tell the user that the next `/merge-as` needs the command of Step 1 again, and
-   that the token stays valid on GitHub. To end it there, the owner revokes
-   "GitHub CLI" at https://github.com/settings/applications. This also ends the
-   other `gh` sign-ins of that account.
+   the folder of Step 3, item 3.
+5. Tell the user that the next `/merge-as` needs "Restricted sign-in" again, and that
+   the token stays valid on GitHub. To end it there, the owner deletes it at
+   https://github.com/settings/personal-access-tokens. When item 2 also signed the
+   account out of `gh`, the owner revokes "GitHub CLI" at
+   https://github.com/settings/applications. This also ends the other `gh` sign-ins
+   of that account.
 
 ## Report format
 
 | Step | Result | Evidence |
 | --- | --- | --- |
 | Account | found / stopped, with the reason | `<account>`, `<default>`, the account that opened the pull request |
+| Token | fine-grained / `gh` sign-in of `<default>` | access to `openbot-hub/openbot`; the list of selected repositories was not read |
 | Author | changed / already correct / not applicable, with `<default>` | old SHA, new SHA |
 | Auto-merge | turned off / was off | pull request |
 

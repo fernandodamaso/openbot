@@ -69,6 +69,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "Не удалось скопировать со страницы.",
   "mobile.browser.notice.copyTooLarge": "Выделенный текст слишком длинный для копирования.",
   "mobile.browser.notice.clipboardEmpty": "Буфер обмена пуст.",
+  "mobile.browser.appLink.title": "Приложение не открыто",
+  "mobile.browser.appLink.description":
+    "Эта страница попыталась открыть приложение, но браузер OpenBot не может открывать приложения. Если на странице можно продолжить в браузере, выберите этот вариант. Если нет, начните заново на устройстве, где есть это приложение.",
   "mobile.browser.notice.pasteFailed": "Не удалось прочитать буфер обмена.",
   "mobile.browser.notice.handBackFailed": "Не удалось вернуть управление браузером. Повторите попытку.",
   "mobile.browser.notice.navigateFailed": "Страница не ответила. Повторите попытку.",
@@ -116,6 +119,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "Не удалось ответить на запрос местоположения.",
   "mobile.browser.httpSignIn.title": "Вход в {site}",
   "mobile.browser.httpSignIn.description": "Этот сайт запрашивает собственное имя пользователя и пароль.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Этот сайт запрашивает собственное имя пользователя и пароль по незащищённому соединению. Входите только на устройство в своей сети.",
   "mobile.browser.httpSignIn.refused": "Сайт не принял это имя пользователя или пароль.",
   "mobile.browser.httpSignIn.username": "Имя пользователя",
   "mobile.browser.httpSignIn.password": "Пароль",

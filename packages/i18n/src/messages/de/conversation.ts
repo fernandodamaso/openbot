@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modelle sind verfügbar, sobald eine Agenten-CLI verbunden ist.",
   "conversation.header.modelNextTurn": "Nach diesem Durchlauf",
   "conversation.header.modelNextTurnDetail": "{running} beendet diesen Durchlauf. {next} startet mit dem nächsten.",
-  "conversation.header.modelAfterThreads": "Nach Neben-Threads",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} startet, wenn die Neben-Threads fertig sind. Bis dahin warten neue Nachrichten.",
+  "conversation.header.modelAfterWork": "Nach anderer Arbeit",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} startet, wenn die andere Arbeit des Agenten endet, z. B. ein Neben-Thread oder eine Kanalaufgabe. Bis dahin warten neue Nachrichten.",
+  "conversation.header.modelAfterBackground": "Nach Hintergrundarbeit",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} startet, wenn die Hintergrundarbeit fertig ist. Bis dahin beantwortet {running} neue Nachrichten.",
   "conversation.header.modelKeepRunning": "{running} behalten",
   "conversation.header.modelSwitching": "Wird gewechselt…",
   "conversation.sidePanel.label": "Seitenleiste",

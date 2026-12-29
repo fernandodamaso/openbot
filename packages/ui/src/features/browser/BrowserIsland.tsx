@@ -116,6 +116,7 @@ export function BrowserIslandFace(props: BrowserIslandFaceProps) {
                 {(_attempt) => (
                   <QuestionPromptBubble
                     questions={current().questions}
+                    ignoresEarlyClicks
                     sendShortcut={props.sendShortcut}
                     onSubmit={(answers) => props.onAnswerPrompt(current().requestId, answers)}
                     onOpenLink={props.onOpenLink}

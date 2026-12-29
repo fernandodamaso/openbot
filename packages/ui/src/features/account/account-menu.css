@@ -1,0 +1,123 @@
+.account-avatar {
+  display: grid;
+  width: var(--openbot-space-6);
+  height: var(--openbot-space-6);
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-pill);
+  background: linear-gradient(var(--openbot-accent-soft), var(--openbot-accent-soft)) var(--openbot-bg-sheet);
+  color: var(--openbot-accent-hover);
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: 1;
+}
+
+.account-avatar > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account-row-email {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:dir(rtl) > .account-row-email {
+  text-align: right;
+}
+
+.account-row-status {
+  flex: none;
+}
+
+.server-menu.server-menu-accounts,
+.agent-context-menu.account-list {
+  width: 300px;
+  max-width: 300px;
+}
+
+.agent-context-menu.account-list {
+  max-height: min(480px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 480px));
+  overflow-y: auto;
+}
+
+.account-list .server-menu-add-circle {
+  width: var(--openbot-space-6);
+  height: var(--openbot-space-6);
+}
+
+.account-login-saved {
+  display: grid;
+  min-width: 0;
+  max-height: 300px;
+  gap: var(--openbot-space-2);
+  margin: var(--openbot-space-6) calc(var(--openbot-space-1) * -1) 0;
+  overflow-y: auto;
+  border: 0;
+  padding: var(--openbot-space-1);
+}
+
+.account-login-saved-title {
+  margin-bottom: var(--openbot-space-2);
+  padding: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  text-align: start;
+}
+
+.account-login-saved-account {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  justify-content: flex-start;
+  padding: 0 var(--openbot-space-2);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
+}
+
+.ui-dialog-content.add-account-screen {
+  position: fixed;
+  z-index: var(--openbot-layer-dialog);
+  inset: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.add-account-back {
+  position: absolute;
+  z-index: calc(var(--openbot-layer-dialog) + 1);
+  top: calc(var(--openbot-space-6) * 2);
+  inset-inline-start: var(--openbot-space-6);
+  width: auto;
+  -webkit-app-region: no-drag;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-dialog-content.add-account-screen {
+    animation: add-account-screen-in var(--openbot-duration-slow) var(--openbot-ease-out);
+  }
+
+  .ui-dialog-content.add-account-screen[data-closed] {
+    animation: add-account-screen-out var(--openbot-duration-overlay) var(--openbot-ease-out) forwards;
+    pointer-events: none;
+  }
+}
+
+@keyframes add-account-screen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes add-account-screen-out {
+  to {
+    opacity: 0;
+  }
+}

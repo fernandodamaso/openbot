@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/host";
 
 export const messages = {
+  "status.host.sessionRecovery":
+    "OpenBot не может прочитать сохранённый сеанс. Исходная связка ключей может быть заблокирована или отсутствовать. Восстановите доступ к ней и перезапустите сервер, прежде чем снова войти в аккаунт или сбросить хранилище.",
   "status.host.registered": "Этот OpenBot зарегистрирован, теперь к нему есть доступ через WebRTC.",
   "status.host.keyRotated": "Ключ сервера изменён. Связанные устройства остаются связанными.",
   "status.host.identityUpdated": "Идентификатор сервера изменён.",
@@ -14,6 +16,14 @@ export const messages = {
   "status.host.readyEmailOpen": "Перейти в OpenBot",
   "status.host.readyEmailHelp": "Нужна помощь? Ответьте на это письмо.",
   "status.host.readyEmailFooter": "Вы получили это письмо, потому что заказали сервер с индивидуальной конфигурацией.",
+  "status.host.computerLinkEmailSubject": "Настройте OpenBot на компьютере",
+  "status.host.computerLinkEmailIntro": "Откройте это письмо на компьютере. Телефон его ждёт.",
+  "status.host.computerLinkEmailStepInstall": "Скачайте и установите OpenBot.",
+  "status.host.computerLinkEmailStepSignIn": "Войдите с этим адресом эл. почты.",
+  "status.host.computerLinkEmailStepPhone": "Вернитесь к телефону. Он подключится сам.",
+  "status.host.computerLinkEmailDownload": "Скачать OpenBot",
+  "status.host.computerLinkEmailFooter":
+    "Вы получили это письмо, потому что запросили его в приложении OpenBot на телефоне.",
   "status.host.signalLost": "Другие устройства сейчас не могут подключиться к этому OpenBot. Он подключается снова.",
   "status.host.stopping": "Перевод этого OpenBot в приватный режим…",
   "status.host.private": "Этот OpenBot закрыт для подключений.",

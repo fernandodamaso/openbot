@@ -67,6 +67,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "Non è stato possibile copiare dalla pagina.",
   "mobile.browser.notice.copyTooLarge": "La selezione supera la lunghezza copiabile.",
   "mobile.browser.notice.clipboardEmpty": "Gli appunti sono vuoti.",
+  "mobile.browser.appLink.title": "App non aperta",
+  "mobile.browser.appLink.description":
+    "Questa pagina ha provato ad aprire un’app, ma il browser di OpenBot non può aprire app. Se la pagina permette di continuare nel browser, usa quell’opzione. Altrimenti, ricomincia su un dispositivo che ha l’app.",
   "mobile.browser.notice.pasteFailed": "Non è stato possibile leggere i tuoi appunti.",
   "mobile.browser.notice.handBackFailed": "Non è stato possibile restituire il browser. Riprova.",
   "mobile.browser.notice.navigateFailed": "La pagina non risponde. Riprova.",
@@ -114,6 +117,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "Impossibile rispondere alla richiesta di posizione.",
   "mobile.browser.httpSignIn.title": "Accedi a {site}",
   "mobile.browser.httpSignIn.description": "Questo sito chiede un proprio nome utente e una propria password.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Questo sito chiede un proprio nome utente e una propria password su una connessione non sicura. Accedi solo a un dispositivo della tua rete.",
   "mobile.browser.httpSignIn.refused": "Il sito non ha accettato questo nome utente o questa password.",
   "mobile.browser.httpSignIn.username": "Nome utente",
   "mobile.browser.httpSignIn.password": "Password",

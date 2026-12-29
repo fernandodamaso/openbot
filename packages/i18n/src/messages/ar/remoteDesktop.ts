@@ -79,6 +79,9 @@ export const messages = {
   "remoteDesktop.host.deny": "رفض",
   "remoteDesktop.host.startedTitle": "بدأ التحكم عن بُعد",
   "remoteDesktop.host.startedBody": "{name} يتحكم في هذا الحاسوب الآن.",
+  "remoteDesktop.host.publishedForPhoneTitle": "يمكن لهاتفك استخدام هذا الحاسوب",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "نشر OpenBot هذا الحاسوب للهاتف المرتبط بحسابك. لإيقاف ذلك، عطّل نشر هذا الخادم في إعدادات الخادم > الأعضاء.",
   "remoteDesktop.host.trayTooltip": "OpenBot: التحكم عن بُعد قيد التشغيل",
   "remoteDesktop.host.trayControlledBy": "{name} يتحكم في هذا الحاسوب",
   "remoteDesktop.host.stopAll": "إيقاف كل التحكم عن بُعد",

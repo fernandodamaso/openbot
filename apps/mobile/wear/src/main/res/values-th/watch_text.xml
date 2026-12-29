@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="watch_offline_title">เชื่อมต่อโทรศัพท์ไม่ได้</string>
+  <string name="watch_offline_unlock">โทรศัพท์ของคุณเพิ่งเริ่มระบบใหม่ ปลดล็อกหนึ่งครั้ง แล้วนาฬิกาจะเชื่อมต่อได้</string>
+  <string name="watch_sign_in">เปิด OpenBot บนโทรศัพท์แล้วลงชื่อเข้าใช้ เก็บโทรศัพท์ไว้ใกล้นาฬิกา</string>
+  <string name="watch_retry">ลองอีกครั้ง</string>
+</resources>

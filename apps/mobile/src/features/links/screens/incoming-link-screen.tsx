@@ -16,7 +16,7 @@ import { SignInScreen } from "@/features/auth/screens/sign-in-screen";
 import { BlockingSheet } from "@/shared/components/states/blocking-sheet";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Bot, Link2Off, Mail, PlugZap, UserPlus } from "@/shared/ui/icons";
+import { Bot, Link2Off, Mail, MessageCircle, PlugZap, UserPlus } from "@/shared/ui/icons";
 import { forgetIncomingLink, pendingSignInLinkId, readIncomingLink } from "../model/incoming-links";
 
 const MCP_INSTALL_REFUSAL_KEYS = {
@@ -33,6 +33,7 @@ const IN_APP_PAGES = {
   template: "/install-agent",
   mcpInstall: "/install-mcp-server",
   email: "/server-email/link",
+  chat: "/chat-link",
 } as const;
 
 export function IncomingLinkScreen() {
@@ -59,6 +60,7 @@ function IncomingLinkContent({ request }: { request?: string }) {
     link.kind === "template" ||
     link.kind === "invite" ||
     link.kind === "email" ||
+    link.kind === "chat" ||
     (link.kind === "mcpInstall" && link.request.status === "ready");
   useEffect(() => {
     if (!opensInApp || !signedIn || opened.current) return;
@@ -133,6 +135,21 @@ function IncomingLinkContent({ request }: { request?: string }) {
           icon: Bot,
           title: t("mobile.link.template.signInTitle"),
           description: t("mobile.link.template.signInDescription"),
+          cancelLabel: t("common.cancel"),
+          onCancel: close,
+        }}
+      />
+    );
+  }
+
+  if (link.kind === "chat") {
+    if (session) return null;
+    return (
+      <SignInScreen
+        notice={{
+          icon: MessageCircle,
+          title: t("mobile.link.chat.signInTitle"),
+          description: t("mobile.link.chat.signInDescription"),
           cancelLabel: t("common.cancel"),
           onCancel: close,
         }}

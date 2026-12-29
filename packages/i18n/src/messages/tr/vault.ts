@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot, Vault'u okuyamıyor",
+  "vault.unreadableDescription":
+    "Vault dosyası hâlâ duruyor, ancak OpenBot şifresini çözemiyor. Sistem anahtarlığı kilitliyken veya değiştiğinde bu olabilir. Bu Vault'u saklayan bilgisayarda anahtarlığın kilidini açın, ardından OpenBot'tan çıkıp yeniden açın. Vault'u yalnızca bu işe yaramazsa sıfırlayın.",
+  "vault.reset": "Vault'u sıfırla",
+  "vault.resetTitle": "Vault sıfırlansın mı?",
+  "vault.resetDescription":
+    "Sıfırlamadan önce sistem anahtarlığının kilidini açın, ardından OpenBot'tan çıkıp yeniden açın. Sıfırlama, Vault dosyasını ve içindeki tüm öğeleri siler. Bunu geri alamazsınız.",
   "vault.cardLimit.payment": "Ödeme başına limit (USD)",
   "vault.cardLimit.day": "Günlük limit (USD)",
   "vault.cardLimit.overDay": "Bu, günlük limitten fazla.",

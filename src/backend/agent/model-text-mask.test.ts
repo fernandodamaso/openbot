@@ -175,10 +175,13 @@ describe("the reply mask between two deltas", () => {
   });
 
   it("follows a second store on the same database and a write of another connection", () => {
+    let now = performance.now();
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     const saved = store.save(shop("magpie-77"));
     nextDelta("magpie-77");
     new McpServerStore(database).save(shop("heron-88", { id: saved.id }));
     expect(nextDelta("heron-88")).not.toContain("heron-88");
+    const keptMask = gateway.modelTextMask();
     const other = new DatabaseSync(join(folder, "openbot.db"));
     try {
       other
@@ -187,8 +190,26 @@ describe("the reply mask between two deltas", () => {
     } finally {
       other.close();
     }
+    expect(gateway.modelTextMask()).toBe(keptMask);
+    now += 2_001;
     expect(nextDelta("avocet-55")).not.toContain("avocet-55");
     expect(nextDelta("heron-88")).toContain("heron-88");
+  });
+
+  it("keeps the reply mask when another connection changes an unrelated table", () => {
+    let now = performance.now();
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    store.save(shop("magpie-77"));
+    const mask = gateway.modelTextMask();
+    const other = new DatabaseSync(join(folder, "openbot.db"));
+    try {
+      other.exec("CREATE TABLE IF NOT EXISTS external_probe (id INTEGER PRIMARY KEY)");
+      other.exec("INSERT INTO external_probe VALUES (1)");
+    } finally {
+      other.close();
+    }
+    now += 2_001;
+    expect(gateway.modelTextMask()).toBe(mask);
   });
 
   it("follows a registered secret and holds back its words with a kept mask", () => {

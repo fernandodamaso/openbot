@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed":
+    "OpenBot tidak dapat membaca Brankas. Pengaturan server > Brankas menunjukkan apa yang harus dilakukan.",
   "error.vault.unavailable":
     "Komputer ini tidak memiliki penyimpanan rahasia sehingga Brankas tidak dapat menyimpan item.",
   "error.vault.unreadable": "File Brankas tidak dapat dibaca. Reset Brankas agar dapat menggunakannya lagi.",

@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "מחובר ל-OpenBot",
   "extension.home.settings": "הגדרות",
   "extension.chat.queued": "בתור",
+  "extension.browserStep.title": "{name} בהמתנה לך",
+  "extension.browserStep.body": "יש לפתוח את הצ׳אט הזה ב-openbot.run ולהשלים שם את השלב בדפדפן.",
+  "extension.browserStep.desktopBody":
+    "האתר הזה לא מקבל התחברות מהשרת. יש לפתוח את הצ׳אט הזה באפליקציית OpenBot למחשב, ולהתחבר שם.",
   "extension.chat.sendNowFailed": "לא ניתן לשלוח את ההודעה עכשיו. הסוכן יקבל אותה כשיסיים.",
   "extension.browser.shareTabs": "שיתוף לשוניות דפדפן",
   "extension.browser.shareTabsDescription":

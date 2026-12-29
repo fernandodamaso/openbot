@@ -1,6 +1,5 @@
 import { validateProfileName } from "@openbot/contracts/validation";
 import { useFonts } from "@shopify/react-native-skia";
-import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { Typography } from "heroui-native";
 import { useRef, useState } from "react";
@@ -13,9 +12,8 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { ExtensionSignInSnoozeSection } from "@/features/settings/components/extension-sign-in-snooze-section";
 import { ProfileActivity } from "@/features/settings/components/profile-activity";
 import { ProfileHeaderActions } from "@/features/settings/components/profile-header-actions";
-import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SettingsContent } from "@/features/settings/components/settings-content";
 import { IDENTITY_PICTURE_SIZE, SettingsIdentityHeader } from "@/features/settings/components/settings-identity-header";
-import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { renderProfileShareImage } from "@/features/settings/model/profile-share-image";
 import { useProfileActivity } from "@/features/settings/model/use-profile-activity";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
@@ -27,7 +25,6 @@ import { useSaveFailure } from "@/shared/lib/save-failure";
 import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
-import { MonitorSmartphone } from "@/shared/ui/icons";
 
 type ProfileAction = "name" | "photo" | "share" | "sign-out";
 
@@ -142,15 +139,20 @@ export function ProfileSettingsScreen() {
       void perform("photo", choosePhoto);
       return;
     }
-    Alert.alert(t("mobile.settings.profile.photo"), undefined, [
-      { text: t("mobile.settings.profile.changePhoto"), onPress: () => void perform("photo", choosePhoto) },
-      {
-        text: t("mobile.settings.profile.removePhoto"),
-        style: "destructive",
-        onPress: () => void perform("photo", removePhoto),
-      },
-      { text: t("common.cancel"), style: "cancel" },
-    ]);
+    Alert.alert(
+      t("mobile.settings.profile.photo"),
+      undefined,
+      [
+        { text: t("mobile.settings.profile.changePhoto"), onPress: () => void perform("photo", choosePhoto) },
+        {
+          text: t("mobile.settings.profile.removePhoto"),
+          style: "destructive",
+          onPress: () => void perform("photo", removePhoto),
+        },
+        { text: t("common.cancel"), style: "cancel" },
+      ],
+      { cancelable: true },
+    );
   }
 
   return (
@@ -202,15 +204,6 @@ export function ProfileSettingsScreen() {
         <SaveError failure={failure} className="px-1" />
       )}
       <ProfileActivity activity={activity} />
-      <SettingsSection title={t("mobile.settings.profile.security")}>
-        <SettingsRow
-          leading={<RowIcon icon={MonitorSmartphone} />}
-          disabled={busy}
-          onPress={() => router.push("/settings/sessions")}
-        >
-          <Typography.Paragraph>{t("mobile.settings.profile.accountSessions")}</Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
       <ExtensionSignInSnoozeSection />
     </SettingsContent>
   );

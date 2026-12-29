@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import type { NearWalletDesktopApi } from "@openbot/contracts/ipc";
 import {
   type AgentEvent,
@@ -41,9 +41,14 @@ import {
   LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_THREADS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import { ROUTINE_FAILURE_HOLDS_ROUTES } from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { ROUTINE_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-models-v1";
 import {
   ROUTINE_PAUSE_REASONS_CAPABILITY,
@@ -73,6 +78,7 @@ import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   deleteSharedTable,
@@ -140,6 +146,7 @@ type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) =>
 const SHARED_ROUTINE_READS: ReadonlySet<string> = new Set([
   ROUTINE_RUN_PLACE_ROUTES.list,
   ROUTINE_PAUSE_REASONS_ROUTES.list,
+  ROUTINE_FAILURE_HOLDS_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
 ]);
 
@@ -185,21 +192,22 @@ function webHostAdmin(
   memorySourceSelfHostedEnabled: () => boolean,
   routineEndTimesEnabled: () => boolean,
   skillLimitSupported: () => boolean,
+  routineFailureHoldsEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
-  const eventRoutines = webEventRoutinesApi(
-    (...args) => request()(...args),
-    routineRecoveryEnabled,
-    webhookTestsEnabled,
-    webhookSenderSecretEnabled,
-    routineRunPlaceEnabled,
-    routinesOnceEnabled,
-    routinePauseReasonsEnabled,
-    webhookAgentSecretEnabled,
-    webhookDomainEnabled,
-    routineEndTimesEnabled,
-    routinesOnceTimezoneEnabled,
-  );
+  const eventRoutines = webEventRoutinesApi((...args) => request()(...args), {
+    recovery: routineRecoveryEnabled,
+    tests: webhookTestsEnabled,
+    senderSecret: webhookSenderSecretEnabled,
+    runPlaces: routineRunPlaceEnabled,
+    once: routinesOnceEnabled,
+    pauseReasons: routinePauseReasonsEnabled,
+    agentSecret: webhookAgentSecretEnabled,
+    domain: webhookDomainEnabled,
+    endTimes: routineEndTimesEnabled,
+    failureHolds: routineFailureHoldsEnabled,
+    onceTimezone: routinesOnceTimezoneEnabled,
+  });
   const memorySource = webMemorySourceApi(request, onHostEvent, signInReturnEnabled, memorySourceSelfHostedEnabled);
   const emailSend: AgentEmailSendCalls = {
     read: (agentId) => request()("POST", AGENT_EMAIL_SEND_ROUTES.settings, decodeAgentEmailSendSettings, { agentId }),
@@ -300,6 +308,7 @@ export function createWebConversationRuntime(
   const routinesOnceEnabled = () => hasCapability(ROUTINES_ONCE_CAPABILITY);
   const routinePauseReasonsEnabled = () => hasCapability(ROUTINE_PAUSE_REASONS_CAPABILITY);
   const routineCheckScriptsEnabled = () => canAdminister(ROUTINE_CHECK_SCRIPTS_CAPABILITY);
+  const routineFailureHoldsEnabled = () => hasCapability(WORK_RECOVERY_CAPABILITY);
   const routineEndTimesEnabled = () => hasCapability(ROUTINE_END_TIMES_CAPABILITY);
   const webLiveVoice = useWebLiveVoice();
   const webGeminiLive = useWebGeminiLive();
@@ -324,14 +333,14 @@ export function createWebConversationRuntime(
       await remote.cancelUpload();
     } catch {}
   }
-  async function uploadFiles(job: AttachmentImportJob, batch: readonly File[]) {
+  async function uploadFiles(job: AttachmentImportJob, batch: readonly File[], onProgress?: (sent: number) => void) {
     const uploaded: AttachmentSummary[] = [];
     const active = () => !job.cancelled && job.serverId === hostId();
     let complete = false;
     try {
       for (const file of batch) {
         if (!active()) return null;
-        const draft = await remote.upload(file);
+        const draft = await remote.upload(file, onProgress);
         uploaded.push(draft);
       }
       complete = active();
@@ -366,8 +375,9 @@ export function createWebConversationRuntime(
   async function importPick(files: readonly File[]) {
     const serverId = hostId();
     const { t } = currentText();
-    if (files.length > INPUT_LIMITS.attachments) {
-      refuseImport(serverId, files, t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+    const limit = messageAttachmentLimit(hasCapability(MESSAGE_ATTACHMENTS_CAPABILITY));
+    if (files.length > limit) {
+      refuseImport(serverId, files, t("webClient.error.attachmentLimit", { limit }));
       return;
     }
     const generation = cancelGeneration;
@@ -389,8 +399,11 @@ export function createWebConversationRuntime(
       return;
     }
     await runImport(serverId, async (job) => {
+      const total = files.reduce((size, file) => size + file.size, 0);
+      const reportProgress = (sent: number) => emit({ type: "progress", serverId, requestId, sent, total });
       try {
-        const attachments = (await uploadFiles(job, files)) ?? [];
+        reportProgress(0);
+        const attachments = (await uploadFiles(job, files, reportProgress)) ?? [];
         emit({ type: "completed", serverId, requestId, attachments });
       } catch (error) {
         if (job.cancelled) {
@@ -710,7 +723,7 @@ export function createWebConversationRuntime(
       mediaSource: attachmentMedia.withCopies,
       copyUrl: (image) => attachmentMedia.copyUrl(image.id),
       fullUrl: (image) => attachmentMedia.url(image.id),
-      loadFull: (image) => attachmentMedia.load(image, "generated"),
+      loadFull: (image) => attachmentMedia.load(image, "generated", { priority: true }),
       loadOriginal: files.original,
     },
     visualPage: files.visualPage,
@@ -727,6 +740,7 @@ export function createWebConversationRuntime(
             routinePauseReasonsEnabled,
             routineCheckScriptsEnabled,
             routineEndTimesEnabled,
+            routineFailureHoldsEnabled,
           ),
           onEvent: (listener) =>
             onHostEvent((event) => {
@@ -754,6 +768,7 @@ export function createWebConversationRuntime(
           () => canAdminister(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY),
           routineEndTimesEnabled,
           () => hasCapability(AGENT_SKILL_LIMIT_CAPABILITY),
+          routineFailureHoldsEnabled,
           () => hasCapability(ROUTINES_ONCE_TIMEZONE_CAPABILITY),
         )
       : undefined,

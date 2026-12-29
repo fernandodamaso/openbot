@@ -16,6 +16,7 @@ import { isSidebarPinsSnapshot, type SidebarPinsSnapshot } from "../ipc-sidebar-
 import { decodeWorkflowSummary, type WorkflowSummary } from "../ipc-workflows";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { toCurrentAgentKeys } from "./current-agent-keys";
+import { mergeMoreAttachments } from "./message-attachments-v1";
 import type { TeamProtocolV1JsonValue } from "./v1";
 
 export interface SyncCollectionSpec<Entity> {
@@ -65,7 +66,11 @@ export function wireDecoder<Entity>(
   label: string,
 ): (value: unknown) => Entity {
   const decode = guardedDecoder(guard, label);
-  return (value) => decode(currentKeys(value, label));
+  return (value) => {
+    const current = currentKeys(value, label);
+    mergeMoreAttachments(current, value);
+    return decode(current);
+  };
 }
 
 function snapshotCollection<Entity>(name: string, decode: (value: unknown) => Entity): SyncCollectionSpec<Entity> {

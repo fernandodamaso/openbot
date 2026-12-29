@@ -1,3 +1,4 @@
+import { INPUT_LIMITS } from "../input-limits";
 import { isDynamicRecord } from "../runtime-values";
 import { type AdminDecoder, fields, identifier, list, type OptionalRouteCodec, string } from "./admin-wire";
 import { AGENT_TASKS_CODECS, AGENT_TASKS_ROUTES } from "./agent-tasks-v1";
@@ -7,8 +8,6 @@ export const AGENT_THREAD_FILES_ROUTES = {
   start: "/v1/agent-threads/start-with-files",
   send: "/v1/agent-threads/send-with-files",
 } as const;
-
-export const AGENT_THREAD_FILES_LIMIT = 10;
 
 const exact =
   (names: string[], decode: AdminDecoder): AdminDecoder =>
@@ -27,7 +26,7 @@ const message =
     return value;
   };
 const text = string(100_000);
-const drafts = list(identifier, AGENT_THREAD_FILES_LIMIT);
+const drafts = list(identifier, INPUT_LIMITS.messageAttachments);
 const start = exact(
   ["agentId", "text", "attachmentDraftIds", "clientMessageId"],
   message(fields({ agentId: identifier, text, attachmentDraftIds: drafts }, { clientMessageId: identifier })),

@@ -1,8 +1,13 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
-import { activeDashboardPageId, DASHBOARD_CARDS_VIEW } from "@openbot/contracts/dashboard-page-document";
+import {
+  activeDashboardView,
+  dashboardActionSubject,
+  dashboardTabView,
+} from "@openbot/contracts/dashboard-page-document";
 import {
   DASHBOARD_LIMITS,
   DASHBOARD_SIZES,
+  type DashboardButtonPlace,
   type DashboardCard,
   type DashboardChangeDirection,
   type DashboardNumbersBody,
@@ -41,6 +46,7 @@ import {
   TriangleAlert,
 } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
+import type { AgentPickerAgent } from "@openbot/ui/features/agents/AgentPicker";
 import { useSparklineView } from "@openbot/ui/features/conversation/chat-chart-view";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
@@ -52,11 +58,29 @@ import {
   For,
   flush,
   Match,
+  merge,
   onCleanup,
   onSettled,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
+import {
+  createDashboardCardMessage,
+  type DashboardCardActions,
+  DashboardCardButtons,
+  DashboardCardMessagePopover,
+  type SendDashboardCardMessage,
+} from "./DashboardCardMessage";
+import {
+  type DashboardCardTabsControl,
+  DashboardSideList,
+  type DashboardSideProps,
+  DashboardTabEmpty,
+  dashboardTabOf,
+  dashboardTabUnder,
+  MoveToTabMenu,
+} from "./DashboardCardTabs";
 import { DashboardChart, DashboardChartToggle } from "./DashboardChart";
 import {
   createDashboardPageDraft,
@@ -64,12 +88,16 @@ import {
   type DashboardModelPicker,
   DashboardPageDocument,
   type DashboardPagePublishing,
+  type DashboardSharedFileOpener,
   isRtl,
 } from "./DashboardPageDocument";
+import { DashboardSearch, DashboardSearchButton } from "./DashboardSearch";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
+import { playViewEnter } from "./dashboard-motion";
+import { type DashboardSearchResult, dashboardSearchResults } from "./dashboard-search";
 import { createClock, relativeTime } from "./dashboard-time";
 
-export type { DashboardModelPicker, DashboardPageTabs };
+export type { DashboardCardTabsControl, DashboardModelPicker, DashboardPageTabs };
 
 export type DashboardViewProps = Readonly<{
   cards: readonly DashboardCard[];
@@ -84,8 +112,11 @@ export type DashboardViewProps = Readonly<{
   onRemove: (cardId: string) => void;
   onRefresh?: ((card: DashboardCard) => Promise<boolean>) | undefined;
   onAskUpdate?: ((card: DashboardCard) => void) | undefined;
+  agents?: readonly AgentPickerAgent[] | undefined;
+  onSendCardMessage?: SendDashboardCardMessage | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   onOpenWindow?: (() => void) | undefined;
   pages?: readonly DashboardPageSummary[] | undefined;
   selectedPageId?: string | null | undefined;
@@ -106,6 +137,8 @@ export type DashboardViewProps = Readonly<{
   onOpenAgentChat?: ((agentId: string) => void) | undefined;
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
   tabs?: DashboardPageTabs | undefined;
+  cardTabs?: DashboardCardTabsControl | undefined;
+  registerSearch?: ((open: () => void) => void) | undefined;
 }>;
 
 type GridSize = { cols: number; rows: number };
@@ -132,9 +165,12 @@ const CHANGE_LABELS = {
 const RING_RADIUS = 15;
 const MIN_VALUE_CHARS = 3;
 
+const FOUND_DURATION = 1_600;
+const LIST_HIDDEN_QUERY = "(max-width: 720px)";
 const GRID_ROW = 136;
 const GRID_GAP = 8;
 const CARD_CHROME = 60;
+const BUTTON_ROW = 32;
 const LAYOUT_DURATION = 160;
 const LAYOUT_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 const RESIZE_KEYS: Readonly<Record<string, GridSize>> = {
@@ -185,17 +221,21 @@ function beforeCardId(ids: readonly string[], id: string): string | null {
   return ids[ids.indexOf(id) + 1] ?? null;
 }
 
-function startPointerDrag(event: PointerEvent, move: (event: PointerEvent) => void, end: () => void): boolean {
+function startPointerDrag(
+  event: PointerEvent,
+  move: (event: PointerEvent) => void,
+  end: (event: PointerEvent) => void,
+): boolean {
   const handle = event.currentTarget;
   if (!(handle instanceof HTMLElement) || event.button !== 0) return false;
   event.preventDefault();
   event.stopPropagation();
   handle.setPointerCapture(event.pointerId);
-  const finish = () => {
+  const finish = (event: PointerEvent) => {
     handle.removeEventListener("pointermove", move);
     handle.removeEventListener("pointerup", finish);
     handle.removeEventListener("pointercancel", finish);
-    end();
+    end(event);
   };
   handle.addEventListener("pointermove", move);
   handle.addEventListener("pointerup", finish);
@@ -203,14 +243,14 @@ function startPointerDrag(event: PointerEvent, move: (event: PointerEvent) => vo
   return true;
 }
 
-function cardUnder(event: PointerEvent): string | undefined {
-  const element = document.elementFromPoint(event.clientX, event.clientY);
+function cardUnder(element: Element | null): string | undefined {
   return element?.closest<HTMLElement>("[data-dashboard-card]")?.dataset.dashboardCard;
 }
 
 function createDashboardGrid(props: DashboardViewProps) {
   const [dragOrder, setDragOrder] = createSignal<readonly string[] | null>(null);
   const [dragging, setDragging] = createSignal<string | null>(null);
+  const [dropTab, setDropTab] = createSignal<string | null>(null);
   const [span, setSpan] = createSignal<({ id: string } & GridSize) | null>(null);
   const [live, setLive] = createSignal<LiveSize | null>(null);
   let grid: HTMLDivElement | undefined;
@@ -277,17 +317,27 @@ function createDashboardGrid(props: DashboardViewProps) {
   };
 
   const startMove = (event: PointerEvent, id: string) => {
+    let tab: string | null = null;
     const started = startPointerDrag(
       event,
       (pointer) => {
+        const element = document.elementFromPoint(pointer.clientX, pointer.clientY);
+        tab = dashboardTabUnder(element) ?? null;
+        setDropTab(tab);
         if (animating > 0) return;
-        const target = cardUnder(pointer);
+        const target = cardUnder(element);
         if (!target || target === id) return;
         animateLayout(() => setDragOrder((order) => movedIds(order ?? cards().map((card) => card.id), id, target)));
       },
-      () => {
+      (pointer) => {
         const order = dragOrder();
         setDragging(null);
+        setDropTab(null);
+        if (tab !== null && pointer.type === "pointerup") {
+          setDragOrder(null);
+          props.cardTabs?.onPlace(id, dashboardTabOf(tab));
+          return;
+        }
         if (!order) return;
         const before = beforeCardId(order, id);
         const original = props.cards.map((card) => card.id);
@@ -375,6 +425,7 @@ function createDashboardGrid(props: DashboardViewProps) {
   return {
     cards,
     dragging,
+    dropTab,
     live,
     attach: (element: HTMLDivElement) => {
       grid = element;
@@ -414,6 +465,12 @@ function sizeName(card: DashboardCard): string {
   return DASHBOARD_SIZES.find((size) => size.cols === card.cols && size.rows === card.rows)?.name ?? "";
 }
 
+interface MoveCardToTab {
+  tabs: DashboardCardTabsControl["tabs"];
+  onPlace: DashboardCardTabsControl["onPlace"];
+  onNewTab: (cardId: string) => void;
+}
+
 function CardMenu(props: {
   card: DashboardCard;
   title: string;
@@ -421,6 +478,7 @@ function CardMenu(props: {
   onSize: (cols: number, rows: number) => void;
   onAskUpdate: (() => void) | undefined;
   onRemove: () => void;
+  moveToTab: MoveCardToTab | undefined;
 }) {
   const { t } = useText();
   const sizes = () => DASHBOARD_SIZES.filter((size) => dashboardSizeFits(props.card.body, size.cols, size.rows));
@@ -453,6 +511,16 @@ function CardMenu(props: {
             </For>
           </DropdownMenu.RadioGroup>
           <DropdownMenu.Separator />
+          <Show when={props.moveToTab}>
+            {(move) => (
+              <MoveToTabMenu
+                card={props.card}
+                tabs={move().tabs}
+                onPlace={(tabId) => move().onPlace(props.card.id, tabId)}
+                onNewTab={() => move().onNewTab(props.card.id)}
+              />
+            )}
+          </Show>
           <Show when={askUpdate()}>
             {(update) => (
               <DropdownMenu.Item onSelect={() => update().ask()}>
@@ -658,9 +726,12 @@ function CardBody(props: {
   chart: ChatChartSpec | null;
   showTable: boolean;
   height: number;
+  actions: DashboardCardActions | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
 }) {
+  const { t } = useText();
   const body = () => props.card.body;
   const stat = () => {
     const value = body();
@@ -675,6 +746,22 @@ function CardBody(props: {
     return value.kind === "text" ? value.text : null;
   };
   const plotAttribute = () => (body().kind === "text" ? undefined : "");
+  const actionKey = (action: string) => `action:${action}`;
+  const chooseAction = () => {
+    const actions = props.actions;
+    if (!actions) return undefined;
+    return (action: string, label: string, anchor: HTMLElement) => {
+      const links = [...(anchor.closest(".dashboard-text")?.querySelectorAll(".markdown-action") ?? [])];
+      const part = dashboardActionSubject(text() ?? "", action, links.indexOf(anchor));
+      actions.open({
+        card: props.card,
+        key: actionKey(action),
+        text: part === "" ? label : t("dashboard.doc.choice.row", { choice: label, part }),
+        choice: { label, action },
+        anchor,
+      });
+    };
+  };
   return (
     <div class="dashboard-card-body" data-plot={plotAttribute()} data-kind={body().kind}>
       <Show when={body().kind === "chart"}>
@@ -705,6 +792,9 @@ function CardBody(props: {
               onSelectAgent={() => undefined}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
+              onAction={chooseAction()}
+              actionState={(action) => (props.actions?.sent(props.card, actionKey(action)) ? "chosen" : undefined)}
             />
           </div>
         )}
@@ -743,8 +833,11 @@ function DashboardGridCard(props: {
   agentName: (agentId: string) => string | undefined;
   onRefresh: DashboardViewProps["onRefresh"];
   onAskUpdate: ((card: DashboardCard) => void) | undefined;
+  actions: DashboardCardActions | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile: DashboardSharedFileOpener | undefined;
+  moveToTab: MoveCardToTab | undefined;
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -768,9 +861,19 @@ function DashboardGridCard(props: {
     const size = liveSize();
     return size ? { width: `${size.width}px`, height: `${size.height}px` } : {};
   };
+  const buttonsAt = (place: DashboardButtonPlace) =>
+    props.actions ? (props.card.buttons ?? []).filter((button) => button.place === place) : [];
+  const buttonRow = (place: DashboardButtonPlace) => (
+    <Show when={buttonsAt(place).length > 0 ? props.actions : undefined}>
+      {(actions) => (
+        <DashboardCardButtons card={props.card} buttons={buttonsAt(place)} place={place} actions={actions()} />
+      )}
+    </Show>
+  );
   const height = () => {
     const size = liveSize();
-    return size && !size.settling ? size.height - CARD_CHROME : bodyHeight(props.card.rows);
+    const full = size && !size.settling ? size.height - CARD_CHROME : bodyHeight(props.card.rows);
+    return buttonsAt("bottom").length > 0 ? full - BUTTON_ROW : full;
   };
   const askUpdate = () => {
     const ask = props.onAskUpdate;
@@ -819,6 +922,7 @@ function DashboardGridCard(props: {
               </bdi>
             )}
           </Show>
+          {buttonRow("top")}
           <div class="dashboard-card-tools">
             <Show when={chart()}>
               <DashboardChartToggle inCard showTable={showTable()} onToggle={() => setShowTable((shown) => !shown)} />
@@ -842,6 +946,7 @@ function DashboardGridCard(props: {
                 onSize={(cols, rows) => props.grid.resize(props.card, cols, rows)}
                 onAskUpdate={askUpdate()}
                 onRemove={() => props.grid.remove(props.card.id)}
+                moveToTab={props.moveToTab}
               />
             </Show>
           </div>
@@ -862,9 +967,13 @@ function DashboardGridCard(props: {
           chart={chart()}
           showTable={showTable()}
           height={height()}
+          actions={props.actions}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
         />
+        {buttonRow("side")}
+        {buttonRow("bottom")}
         <Show when={props.canChange}>
           <Button
             variant="ghost"
@@ -989,14 +1098,21 @@ function DashboardEmpty(props: { pagesEnabled: boolean }) {
   );
 }
 
-function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
+function DashboardCards(
+  props: DashboardViewProps & { grid: DashboardGrid; moveToTab: MoveCardToTab | undefined; inTabs: boolean },
+) {
   const empty = () => props.loaded && props.cards.length === 0;
   const fades = createScrollFades();
   onSettled(() => fades.stop);
+  const message = createDashboardCardMessage();
+  const actionsFor = (card: DashboardCard) =>
+    props.onSendCardMessage && props.canChange?.(card.agentId) !== false ? message.actions : undefined;
   return (
     <div class={["dashboard-scroll", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
       <Show when={empty()}>
-        <DashboardEmpty pagesEnabled={props.pagesEnabled !== false} />
+        <Show when={props.inTabs} fallback={<DashboardEmpty pagesEnabled={props.pagesEnabled !== false} />}>
+          <DashboardTabEmpty />
+        </Show>
       </Show>
       <div
         class="dashboard-grid"
@@ -1014,12 +1130,25 @@ function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
               agentName={props.agentName}
               onRefresh={props.onRefresh}
               onAskUpdate={props.onAskUpdate}
+              actions={actionsFor(card())}
               onOpenLink={props.onOpenLink}
               chatLinkAgent={props.chatLinkAgent}
+              onOpenSharedFile={props.onOpenSharedFile}
+              moveToTab={props.moveToTab}
             />
           )}
         </For>
       </div>
+      <Show when={props.onSendCardMessage}>
+        {(send) => (
+          <DashboardCardMessagePopover
+            message={message}
+            agents={props.agents ?? []}
+            agentName={props.agentName}
+            onSend={(agentId, text) => send()(agentId, text)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -1087,6 +1216,7 @@ function DashboardPageArea(
           onOpenChat={openChat()}
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
+          onOpenSharedFile={props.onOpenSharedFile}
           publishing={publishing()}
           remoteContent={props.remoteContent}
           htmlSource={props.pageSource}
@@ -1100,7 +1230,6 @@ function DashboardPageArea(
 
 export function DashboardView(props: DashboardViewProps) {
   const { t } = useText();
-  const grid = createDashboardGrid(props);
   const pages = () => props.pages ?? [];
   const drafts = new Map<string, ReturnType<typeof createDashboardPageDraft>>();
   function draftFor(id: string) {
@@ -1132,67 +1261,210 @@ export function DashboardView(props: DashboardViewProps) {
   const hasCards = () => !props.loaded || props.cards.length > 0;
   const cardsTitle = createMemo(() => {
     const count = props.cards.length;
+    if (props.cardTabs?.tabs.length) return t("dashboard.cardTabs.overview");
     return count > 0 ? t("dashboard.page.cards", { count }) : undefined;
   });
   const mainPageId = () => props.mainPageId ?? null;
-  const activePage = () => activeDashboardPageId(pages(), hasCards(), props.selectedPageId ?? null, mainPageId());
+  const active = createMemo(() =>
+    activeDashboardView({
+      pages: pages(),
+      tabs: props.cardTabs?.tabs ?? [],
+      hasCards: hasCards(),
+      selected: props.selectedPageId ?? null,
+      mainPageId: mainPageId(),
+    }),
+  );
+  const activePage = () => active().pageId;
+  const shownCards = createMemo(() => {
+    if (!props.cardTabs?.tabs.length) return props.cards;
+    const tabId = active().tabId ?? undefined;
+    return props.cards.filter((card) => card.tabId === tabId);
+  });
+  const cardProps = merge(props, {
+    get cards() {
+      return shownCards();
+    },
+  });
+  const grid = createDashboardGrid(cardProps);
+  const [renaming, setRenaming] = createSignal<{ tabId: string; place: "list" | "row" } | null>(null);
+  const renamingIn = (place: "list" | "row") => {
+    const current = renaming();
+    return current?.place === place ? current.tabId : null;
+  };
+  const newTab = (cardId?: string) => {
+    const control = props.cardTabs;
+    if (!control) return;
+    const tabId = control.onAdd(t("dashboard.cardTabs.new"), cardId);
+    props.onSelectPage?.(dashboardTabView(tabId));
+    setRenaming({ tabId, place: window.matchMedia(LIST_HIDDEN_QUERY).matches ? "row" : "list" });
+  };
+  const inTabs = () => (props.cardTabs?.tabs.length ?? 0) > 0;
+  const sideControl = () => {
+    const control = props.cardTabs;
+    const ready = settled() || (props.loaded && props.onRetryPages !== undefined);
+    return control && ready && (control.tabs.length > 0 || pages().length > 0) ? control : undefined;
+  };
+  const orderedPages = createMemo(() => {
+    const main = pages().find((page) => page.id === mainPageId());
+    return main ? [main, ...pages().filter((page) => page !== main)] : pages();
+  });
+  const side = (control: DashboardCardTabsControl): DashboardSideProps => ({
+    control,
+    get cards() {
+      return props.cards;
+    },
+    get pages() {
+      return orderedPages();
+    },
+    get mainPageId() {
+      return mainPageId();
+    },
+    get activeView() {
+      return active().pageId ?? dashboardTabView(active().tabId);
+    },
+    get renaming() {
+      return renamingIn("list");
+    },
+    onRenaming: (tabId) => setRenaming(tabId === null ? null : { tabId, place: "list" }),
+    get dropTab() {
+      return grid.dropTab();
+    },
+    canChangeTab: (tabId) =>
+      props.cards.every((card) => card.tabId !== tabId || props.canChange?.(card.agentId) !== false),
+    onSelect: (view) => props.onSelectPage?.(view),
+    onNewTab: () => newTab(),
+    onSearch: () => openSearch(),
+  });
+  const [searching, setSearching] = createSignal(false);
+  const [found, setFound] = createSignal<{ cardId: string } | null>(null);
+  const searchable = () =>
+    props.loaded && (props.cards.length > 0 || pages().length > 0 || (props.cardTabs?.tabs.length ?? 0) > 0);
+  const openSearch = () => {
+    if (searchable()) setSearching(true);
+  };
+  untrack(() => props.registerSearch)?.(openSearch);
+  const searchResults = createMemo(() =>
+    searching()
+      ? dashboardSearchResults({
+          cards: props.cards,
+          tabs: props.cardTabs?.tabs ?? [],
+          pages: orderedPages(),
+          overview: t("dashboard.cardTabs.overview"),
+        })
+      : [],
+  );
+  const openResult = (result: DashboardSearchResult) => {
+    props.onSelectPage?.(result.view);
+    setFound(result.kind === "card" ? { cardId: result.card.id } : null);
+  };
+  const rowSide = createMemo(() => {
+    const control = sideControl();
+    return control && side(control);
+  });
+  const moveToTab = (): MoveCardToTab | undefined => {
+    const control = props.cardTabs;
+    return control && { tabs: control.tabs, onPlace: control.onPlace, onNewTab: newTab };
+  };
   const [actionsMount, setActionsMount] = createSignal<HTMLElement>();
   const shownPage = () => {
     const page = props.page;
     return page && page.id === activePage() ? page : null;
   };
+  let panel: HTMLDivElement | undefined;
+  let lastView: { id: string; index: number } | null = null;
+  const viewIndex = (view: string) =>
+    [
+      dashboardTabView(null),
+      ...(props.cardTabs?.tabs ?? []).map((tab) => dashboardTabView(tab.id)),
+      ...orderedPages().map((page) => page.id),
+    ].indexOf(view);
+  const readyView = () => {
+    if (!settled()) return null;
+    return activePage() === null ? dashboardTabView(active().tabId) : (shownPage()?.id ?? null);
+  };
+  createEffect(readyView, (view) => {
+    if (view === null) return;
+    const next = { id: view, index: untrack(() => viewIndex(view)) };
+    const previous = lastView;
+    lastView = next;
+    if (!panel || !previous || previous.id === view) return;
+    playViewEnter(panel, next.index < previous.index ? "up" : "down");
+  });
+  createEffect(found, (target) => {
+    if (!target) return;
+    const slot = panel?.querySelector(`[data-dashboard-card="${CSS.escape(target.cardId)}"]`);
+    slot?.setAttribute("data-found", "");
+    slot?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    const timer = window.setTimeout(() => slot?.removeAttribute("data-found"), FOUND_DURATION);
+    return () => {
+      window.clearTimeout(timer);
+      slot?.removeAttribute("data-found");
+    };
+  });
   return (
     <section class="dashboard-page" aria-label={t("dashboard.page.title")}>
       <PageHeader title={t("dashboard.page.title")} frame="window" class="dashboard-header">
-        <Show when={settled() && pages().length === 0 && cardsTitle()}>
+        <Show when={settled() && pages().length === 0 && !sideControl() && cardsTitle()}>
           {(count) => <span class="dashboard-title-count">{count()}</span>}
         </Show>
-        <Show when={settled() && pages().length > 0}>
+        <Show when={sideControl() || (settled() && pages().length > 0)}>
           <DashboardTabs
             pages={pages()}
             mainPageId={mainPageId()}
-            activeView={activePage() ?? DASHBOARD_CARDS_VIEW}
+            activeView={active().pageId ?? dashboardTabView(active().tabId)}
             cardsTitle={cardsTitle()}
             control={props.tabs}
+            side={rowSide()}
+            renameTab={renamingIn("row")}
+            onRenameStarted={() => setRenaming(null)}
             onSelect={(view) => props.onSelectPage?.(view)}
           />
         </Show>
         <div class="dashboard-header-actions" ref={setActionsMount} />
+        <Show when={searchable()}>
+          <DashboardSearchButton beside={sideControl() !== undefined} onSearch={openSearch} />
+        </Show>
         <OpenWindowButton onOpen={props.onOpenWindow} />
       </PageHeader>
-      <div class="dashboard-tab-panel">
-        <Show when={props.onRetryPages}>
-          {(retry) => (
-            <div class="dashboard-empty" role="alert">
-              <p class="dashboard-empty-text">{t("dashboard.error.load")}</p>
-              <Button variant="outline" onClick={() => retry()()}>
-                {t("common.retry")}
-              </Button>
-            </div>
-          )}
-        </Show>
-        <Show when={props.onRetryPages && props.loaded && props.pagesLoaded === false && props.cards.length > 0}>
-          <DashboardCards {...props} grid={grid} />
-        </Show>
-        <Show when={settled() && !props.onRetryPages}>
-          <Show
-            when={activePage() === null}
-            fallback={
-              <Show when={activePage()} keyed>
-                {(id) => (
-                  <Show when={shownPage()?.id === id && shownPage()}>
-                    {(page) => (
-                      <DashboardPageArea {...props} draftFor={draftFor} page={page()} actionsMount={actionsMount()} />
-                    )}
-                  </Show>
-                )}
-              </Show>
-            }
-          >
-            <DashboardCards {...props} grid={grid} />
+      <div class="dashboard-tab-panel" ref={panel}>
+        <Show when={sideControl()}>{(control) => <DashboardSideList {...side(control())} />}</Show>
+        <div class="dashboard-tab-content">
+          <Show when={props.onRetryPages}>
+            {(retry) => (
+              <div class="dashboard-empty" role="alert">
+                <p class="dashboard-empty-text">{t("dashboard.error.load")}</p>
+                <Button variant="outline" onClick={() => retry()()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
           </Show>
-        </Show>
+          <Show when={props.onRetryPages && props.loaded && props.pagesLoaded === false && props.cards.length > 0}>
+            <DashboardCards {...cardProps} grid={grid} moveToTab={moveToTab()} inTabs={inTabs()} />
+          </Show>
+          <Show when={settled() && !props.onRetryPages}>
+            <Show
+              when={activePage() === null}
+              fallback={
+                <Show when={activePage()} keyed>
+                  {(id) => (
+                    <Show when={shownPage()?.id === id && shownPage()}>
+                      {(page) => (
+                        <DashboardPageArea {...props} draftFor={draftFor} page={page()} actionsMount={actionsMount()} />
+                      )}
+                    </Show>
+                  )}
+                </Show>
+              }
+            >
+              <DashboardCards {...cardProps} grid={grid} moveToTab={moveToTab()} inTabs={inTabs()} />
+            </Show>
+          </Show>
+        </div>
       </div>
+      <Show when={searching()}>
+        <DashboardSearch results={searchResults()} onOpenChange={setSearching} onSelect={openResult} />
+      </Show>
     </section>
   );
 }

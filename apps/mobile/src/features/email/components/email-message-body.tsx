@@ -278,7 +278,7 @@ function FormattedBody({
           thirdPartyCookiesEnabled={false}
           domStorageEnabled={false}
           allowsLinkPreview={false}
-          dataDetectorTypes="none"
+          dataDetectorTypes={isIOS ? "none" : undefined}
           onShouldStartLoadWithRequest={({ url }) => url === "about:blank" || url === "about:srcdoc"}
           onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
           onError={fallback}

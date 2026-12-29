@@ -5,20 +5,32 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentTemplateDetail } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
+import { z } from "zod";
 import { marketplaceAgentText } from "../src/components/marketplace/marketplace-page-text";
 import { agentTemplateHead } from "../src/lib/agent-template-head";
+import { changelogHead } from "../src/lib/changelog";
+import { CONTACT_PAGE } from "../src/lib/contact";
 import { CONTENT_COLLECTIONS } from "../src/lib/content";
 import { articleOgImageUrl } from "../src/lib/content-collection";
-import { articleHead, pluginHead } from "../src/lib/content-metadata";
+import { articleHead, collectionIndexHead, pluginHead } from "../src/lib/content-metadata";
+import { downloadPageHead } from "../src/lib/download-pages";
 import type { MarketplaceAgentView } from "../src/lib/marketplace";
 import { SITE_PLUGINS } from "../src/lib/plugins";
-import { type PageSocialImage, pageSocialImageMeta } from "../src/lib/site-metadata";
+import {
+  OPENBOT_HOME_SOCIAL_IMAGE,
+  openBotNotFoundSocialMeta,
+  type PageSocialImage,
+  pageSocialImageMeta,
+} from "../src/lib/site-metadata";
 import {
   ARTICLE_SOCIAL_CARDS,
   CLA_SOCIAL_IMAGE,
   CREDITS_SOCIAL_IMAGE,
+  MARKETPLACE_AGENT_CARD_IDS,
   MARKETPLACE_AGENT_SOCIAL_IMAGE,
+  MARKETPLACE_SKILL_CARD_SLUGS,
   MARKETPLACE_SKILL_SOCIAL_IMAGE,
+  marketplaceListingImageMeta,
   PLUGIN_LOGO_CARD_SLUGS,
   PLUGIN_MARKETPLACE_CARD_COUNT,
   pluginMarketplaceCardNumber,
@@ -92,13 +104,81 @@ for (const collectionId of ["news", "providers"]) {
 for (const collectionId of ["guides", "compare"]) {
   const collection = CONTENT_COLLECTIONS.find((item) => item.id === collectionId);
   assert(collection);
+  const designed = ARTICLE_SOCIAL_CARDS[collectionId] ?? [];
+  for (const slug of designed) {
+    const article = collection.articles.find((item) => item.slug === slug);
+    assert(article, `${collectionId}/${slug} has a card but is not an article.`);
+    const { meta } = articleHead(collection, article, SITE_URL);
+    const pathname = checkedImage(meta, `/social/${collectionId}/${slug}.png`);
+    assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1200, height: 630 });
+    used.add(pathname);
+  }
   for (const article of collection.articles) {
+    if (designed.includes(article.slug)) continue;
     assert.equal(
       new URL(articleOgImageUrl(collection, article.slug, SITE_URL)).pathname,
       `/${collectionId}/og/${article.slug}.png`,
-      "Guides and comparisons keep their generated cards.",
+      "Articles without a designed card keep their generated cards.",
     );
   }
+  articleCards[collectionId] = designed.length;
+}
+
+const guides = CONTENT_COLLECTIONS.find((item) => item.id === "guides");
+assert(guides);
+const widePages: Record<string, readonly Meta[]> = {
+  home: staticImageMeta(OPENBOT_HOME_SOCIAL_IMAGE),
+  guides: collectionIndexHead(guides, SITE_URL).meta,
+  brand: staticImageMeta({ path: "/social/brand.png", alt: "Brand" }),
+  changelog: changelogHead(SITE_URL).meta,
+  contact: staticImageMeta({ path: CONTACT_PAGE.imagePath, alt: "Contact" }),
+  download: downloadPageHead("hub", SITE_URL).meta,
+  404: openBotNotFoundSocialMeta(SITE_URL),
+};
+for (const [name, meta] of Object.entries(widePages)) {
+  const pathname = checkedImage(meta, `/social/${name}.png`);
+  assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1600, height: 900 }, name);
+}
+
+const slugged = z.array(z.object({ slug: z.string() }));
+const catalog = z
+  .object({ skills: slugged, packs: slugged, agents: slugged })
+  .parse(JSON.parse(readFileSync(path.join(appRoot, "../../marketplace/production-catalog/catalog.json"), "utf8")));
+const listings = [
+  {
+    kind: "skill",
+    directory: "skills",
+    cards: MARKETPLACE_SKILL_CARD_SLUGS,
+    listed: [...catalog.skills, ...catalog.packs].map((skill) => skill.slug),
+    count: 42,
+    fallback: MARKETPLACE_SKILL_SOCIAL_IMAGE,
+  },
+  {
+    kind: "agent",
+    directory: "agents",
+    cards: MARKETPLACE_AGENT_CARD_IDS,
+    listed: catalog.agents.map((agent) => `openbot-curated-agent-${agent.slug}`),
+    count: 28,
+    fallback: MARKETPLACE_AGENT_SOCIAL_IMAGE,
+  },
+] as const;
+for (const listing of listings) {
+  const head = (id: string, cardUrl: string | null) =>
+    marketplaceListingImageMeta({ kind: listing.kind, id, alt: "A listing", cardUrl }, SITE_URL, {
+      width: 1200,
+      height: 630,
+    });
+  assert.equal(listing.cards.size, listing.count, `${listing.kind} card count differs.`);
+  for (const id of listing.cards) {
+    assert(listing.listed.includes(id), `${id} has a card but is not in the catalog.`);
+    const pathname = checkedImage(head(id, null), `/social/marketplace/${listing.directory}/${id}.png`);
+    assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1200, height: 630 });
+    used.add(pathname);
+    checkedImage(head(id, `/v1/marketplace/${listing.directory}/${id}/card`), pathname);
+  }
+  checkedImage(head("published-by-a-user", null), listing.fallback.path);
+  const uploaded = `/v1/marketplace/${listing.directory}/published-by-a-user/card`;
+  assert.equal(metaValue(head("published-by-a-user", uploaded), "og:image"), new URL(uploaded, SITE_URL).toString());
 }
 
 for (const [label, image] of Object.entries({
@@ -193,7 +273,7 @@ for (let number = 1; number <= PLUGIN_MARKETPLACE_CARD_COUNT; number += 1) {
 }
 
 const orphans: string[] = [];
-for (const directory of ["news", "providers"]) {
+for (const directory of ["guides", "news", "providers", "marketplace/agents", "marketplace/skills"]) {
   for (const file of readdirSync(path.join(publicDirectory, "social", directory))) {
     if (!used.has(`/social/${directory}/${file}`)) orphans.push(`/social/${directory}/${file}`);
   }
@@ -207,6 +287,9 @@ await writeFile(
     {
       status: "passed",
       articleCards,
+      marketplaceSkillCards: MARKETPLACE_SKILL_CARD_SLUGS.size,
+      marketplaceAgentCards: MARKETPLACE_AGENT_CARD_IDS.size,
+      wideCards: Object.keys(widePages),
       plugins: SITE_PLUGINS.length,
       pluginLogoCards: PLUGIN_LOGO_CARD_SLUGS.size,
       pluginMarketplaceCards: Object.fromEntries([...backgrounds.entries()].sort(([a], [b]) => a - b)),

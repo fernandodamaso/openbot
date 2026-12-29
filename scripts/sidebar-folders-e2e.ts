@@ -9,6 +9,7 @@ import {
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
+  sidebarFolderPinMove,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -546,6 +547,80 @@ try {
     const read = await folders(SIDEBAR_FOLDERS_ROUTES.read, setup.memberToken, {});
     assert.deepEqual(layoutOf(read.body), before);
     return { revision: before.revision };
+  });
+
+  await step("member: a folder pin dropped below the last folder pin stays there", async () => {
+    const names = new Map<string, string>();
+    for (const name of ["A", "B", "C", "D"]) {
+      const agent = await runCauseEffect(
+        current().agents.createAgentProfile({
+          name,
+          description: "Pin check.",
+          avatarSeed: `pin${name.toLowerCase()}`,
+          avatarHue: null,
+        }),
+      );
+      names.set(name, agent.id);
+      await act(setup.memberToken, { type: "assign", agentId: agent.id, sectionId: tree.internal });
+    }
+    const naturalOrder = () => [...current().agents.sidebarChatIds()];
+    const saved = () => {
+      const layout = current().sidebar.getSnapshot();
+      const order = [...new Set([...layout.agentOrder, ...naturalOrder()])];
+      return [...names.keys()].sort(
+        (left, right) => order.indexOf(names.get(left) ?? "") - order.indexOf(names.get(right) ?? ""),
+      );
+    };
+    const shown = (pins: string[]) => [
+      ...saved().filter((name) => pins.includes(name)),
+      ...saved().filter((name) => !pins.includes(name)),
+    ];
+    const row = (name: string) => ({ kind: "agent" as const, id: text(names.get(name), name) });
+    const dropBelowPins = async (name: string, pins: string[], unpinnedAbove = 0) => {
+      const rows = shown(pins);
+      const next = rows[pins.length + unpinnedAbove];
+      assert.ok(next);
+      const move = sidebarFolderPinMove(
+        current().sidebar.getSnapshot(),
+        { type: "move-agent", agentId: row(name).id, sectionId: tree.internal, beforeAgentId: row(next).id },
+        rows.map(row),
+        pins.map(row),
+        naturalOrder,
+      );
+      assert.ok(move, `The drop of ${name} gave no move.`);
+      await act(setup.memberToken, { ...move });
+      return { shown: shown(pins).join(" "), saved: saved().join(" ") };
+    };
+    const saveOrder = async (names: string[]) => {
+      for (const name of names)
+        await act(setup.memberToken, {
+          type: "move-agent",
+          agentId: row(name).id,
+          sectionId: tree.internal,
+          beforeAgentId: null,
+        });
+    };
+    const start = saved();
+    assert.ok(!current().sidebar.getSnapshot().agentOrder.includes(row("A").id), "The new chats already have a place.");
+    const [first, second, ...others] = start;
+    assert.ok(first && second);
+    const unranked = await dropBelowPins(first, [first, second]);
+    assert.equal(unranked.saved, [second, first, ...others].join(" "), "The first move changed other chats.");
+    await saveOrder(["A", "B", "C", "D"]);
+    const twoPins = await dropBelowPins("B", ["B", "D"]);
+    assert.deepEqual(twoPins, { shown: "D B A C", saved: "A C D B" });
+    const threePins = await dropBelowPins("A", ["A", "D", "B"]);
+    assert.deepEqual(threePins, { shown: "D B A C", saved: "C D B A" });
+    await saveOrder(["A", "B", "C", "D"]);
+    const belowUnpinned = await dropBelowPins("C", ["C", "D"], 1);
+    assert.deepEqual(belowUnpinned, { shown: "D C A B", saved: "A B D C" });
+    await saveOrder(["A", "B", "C", "D"]);
+    const lastPin = await dropBelowPins("D", ["C", "D"], 1);
+    assert.deepEqual(lastPin, { shown: "C D A B", saved: "A B C D" });
+    await stopHost();
+    host = await startHost();
+    assert.equal(shown(["C", "D"]).join(" "), lastPin.shown, "The order changed after a restart.");
+    return { start: start.join(" "), unranked, twoPins, threePins, belowUnpinned, lastPin };
   });
 
   report.passed = true;

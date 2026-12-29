@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "Sprache",
   "mobile.settings.language.row": "App-Sprache",
   "mobile.settings.language.system": "Systemstandard",
-  "mobile.settings.language.footer":
-    "Systemstandard verwendet die erste Sprache in den Telefoneinstellungen. Noch nicht übersetzter Text erscheint auf Englisch.",
   "mobile.settings.language.restartTitle": "OpenBot neu starten?",
   "mobile.settings.language.restartBody":
     "Diese Sprache liest sich in die andere Richtung. Die Ansichten wechseln die Richtung, wenn OpenBot neu startet. Wenn die Ansichten nach dem Neustart noch falsch aussehen, schließe OpenBot im App-Umschalter und öffne es erneut.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "Website",
   "mobile.settings.about.privacy": "Datenschutzerklärung",
   "mobile.settings.home.profile": "Profil",
-  "mobile.settings.home.preferences": "Einstellungen",
   "mobile.settings.home.about": "Über OpenBot",
   "mobile.settings.home.support": "Support",
-  "mobile.settings.home.supportHint": "Hilfe erhalten und ein Supportprotokoll speichern",
-  "mobile.settings.home.account": "Konto",
   "mobile.settings.billing.title": "Abrechnung",
   "mobile.settings.billing.planCount": { one: "{count} Tarif", other: "{count} Tarife" },
   "mobile.settings.billing.noPlans": "Keine Tarife",
@@ -59,9 +54,8 @@ export const messages = {
   "mobile.settings.support.message": "Schreib uns auf X",
   "mobile.settings.support.issues": "Problem auf GitHub melden",
   "mobile.settings.support.helpFooter":
-    "Beschreibe, was wann passiert ist. Hänge die Supportprotokolldatei an dein Discord-Ticket oder dein GitHub-Issue an.",
+    "Hänge die Supportprotokolldatei an dein Discord-Ticket oder dein GitHub-Issue an.",
   "mobile.settings.support.log": "Supportprotokoll",
-  "mobile.settings.support.show": "Protokoll anzeigen",
   "mobile.settings.support.save": "Protokolldatei speichern",
   "mobile.settings.support.events": {
     one: "{count} Ereignis",
@@ -94,15 +88,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "Trennen",
   "mobile.settings.sessions.disconnectFailed": "Das Gerät konnte nicht getrennt werden.",
   "mobile.settings.dictation.footer":
-    "Die Sprache, die du mit der Erkennung des Telefons sprichst, in einem Sprachgespräch und beim Diktieren. Automatisch verwendet die Sprache der Tastatur, mit der du schreibst, und sonst die erste Sprache in den Telefoneinstellungen, die sie unterstützt.",
-  "mobile.settings.dictation.serviceFooter":
-    "Die Sprache, die du sprichst, in einem Sprachgespräch und beim Diktieren. Bei Automatisch erkennt der Sprachdienst die Sprache selbst.",
+    "Automatisch verwendet die Sprache der Tastatur, mit der du schreibst, und sonst die erste Sprache in den Telefoneinstellungen, die sie unterstützt.",
+  "mobile.settings.dictation.serviceFooter": "Bei Automatisch erkennt der Sprachdienst die Sprache selbst.",
+  "mobile.settings.dictation.modelFooter":
+    "Bei Automatisch erkennt das Modell die Sprache selbst. Wenn du eine Sprache auswählst, kann auch Gesprochenes in anderen Sprachen in dieser Sprache geschrieben werden.",
   "mobile.settings.dictation.automatic": "Automatisch",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} wird für die Spracherkennung verwendet. Es verwendet die Diktiersprache nicht. Um in dieser Sprache zu diktieren, verwende die Erkennung des Telefons.",
   "mobile.settings.dictation.usePhoneRecognizer": "Erkennung des Telefons verwenden",
   "mobile.settings.appearance.title": "Darstellung",
-  "mobile.settings.appearance.footer": "System folgt der Darstellung deines Geräts.",
   "mobile.settings.appearance.saveFailed": "Die Darstellung konnte nicht gespeichert werden. Versuche es erneut.",
   "mobile.settings.appearance.system": "System",
   "mobile.settings.appearance.light": "Hell",
@@ -128,8 +122,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "Grau",
   "mobile.settings.appIcon.color.white": "Weiß",
   "mobile.settings.appearance.textSize": "Textgröße",
-  "mobile.settings.appearance.textSizeFooter":
-    "Ändert die Textgröße in der App, zusätzlich zur Textgröße in den Einstellungen deines Telefons. Teile, die das System zeichnet, wie Menüs, Tab-Leisten und Navigationsleisten, verwenden nur die Einstellung des Telefons.",
   "mobile.settings.appearance.messageColor": "Nachrichtenfarbe",
   "mobile.settings.appearance.messageColorNone": "Keine Farbe",
   "mobile.settings.appearance.messageColorAgent": "Agentenfarbe",
@@ -139,21 +131,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "Sättigung",
   "mobile.settings.appearance.messageColorLightness": "Helligkeit",
   "mobile.settings.appearance.messageColorFooter":
-    "Mit Agentenfarbe verwenden deine Nachrichten in einem Agentenchat die Farbe dieses Agenten. Mit eigener Farbe verwenden deine Nachrichten in allen Chats die gewählte Farbe. Die eigene Farbe ist die Chatfarbe deines Kontos: Deine anderen Geräte und die Personen auf deinen Servern sehen sie auch. Die Textfarbe passt sich an, damit der Text lesbar bleibt.",
+    "Die eigene Farbe ist die Chatfarbe deines Kontos: Deine anderen Geräte und die Personen auf deinen Servern sehen sie auch.",
   "mobile.settings.appearance.bubbleStyle": "Blasenstil",
   "mobile.settings.appearance.bubbleStyleSolid": "Voll",
   "mobile.settings.appearance.bubbleStyleTint": "Getönt",
   "mobile.settings.appearance.seeThroughBubbles": "Durchsichtige Blasen",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "Agentenblasen und Blasen ohne Farbe lassen den Hintergrund durchscheinen. Ohne Hintergrund sind Blasen immer deckend.",
-  "mobile.settings.appearance.tab.colors": "Farben",
-  "mobile.settings.appearance.tab.chat": "Chat",
-  "mobile.settings.appearance.preview.routines": "3 Routinenläufe",
-  "mobile.settings.appearance.preview.thinking": "4 Sekunden nachgedacht",
-  "mobile.settings.appearance.preview.memory": "1 Erinnerung gespeichert",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Ohne Hintergrund sind Blasen immer deckend.",
   "mobile.settings.appearance.backdrop.title": "Hintergrund",
-  "mobile.settings.appearance.backdrop.footer":
-    "Erscheint auf diesem Telefon hinter dem Startbildschirm und deinen Chats. Ein Agent kann ihn für dich festlegen; „Rückgängig“ im Chat stellt den alten wieder her.",
   "mobile.settings.appearance.backdrop.none": "Keiner",
   "mobile.settings.appearance.backdrop.pond": "Koi-Teich",
   "mobile.settings.appearance.backdrop.jellyfish": "Quallen",
@@ -164,28 +148,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "Agentenseite",
   "mobile.settings.appearance.backdrop.agentPageNote": "Von einem Agenten festgelegt",
   "mobile.settings.appearance.backdrop.photo": "Foto",
-  "mobile.settings.appearance.backdrop.photoChoose": "Aus deinen Fotos wählen",
   "mobile.settings.appearance.backdrop.photoChange": "Erneut tippen, um ein anderes Foto zu wählen",
   "mobile.settings.appearance.backdrop.strength": "Stärke des Hintergrunds",
   "mobile.settings.appearance.backdrop.calm": "Ruhig",
   "mobile.settings.appearance.backdrop.vivid": "Lebhaft",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "Ein ruhiger Hintergrund hält lange Antworten gut lesbar. Oben auf dem Startbildschirm ist am meisten davon zu sehen.",
   "mobile.settings.appearance.backdrop.previewQuestion": "Kannst du die Release Notes schreiben?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Hier ist ein Entwurf: Der Hintergrund, den ein Agent festlegt, erscheint jetzt auch auf deinem Telefon.",
   "mobile.settings.appearance.chatBackground": "Chathintergrund",
   "mobile.settings.appearance.chatBackgroundDefault": "Standard",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Jedes Design behält seine eigene Farbe. Eine Farbe, die Text schwer lesbar macht, wird dunkler oder heller.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "Der Hintergrund ersetzt den Chathintergrund. Wähle „Keiner“ als Hintergrund, um eine Farbe zu verwenden.",
   "mobile.settings.appearance.collapseRoutines": "Routine-Aktivität einklappen",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Aufeinanderfolgende Routine-Ereignisse in einem Chat erscheinen als eine eingeklappte Zeile. Tippe auf die Zeile, um sie anzuzeigen.",
   "mobile.settings.appearance.replyDetails": "Antwortdetails",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "Schalte ein Detail aus, um seine Zeile in Chats auszublenden. Der Agent denkt weiter, startet Subagenten und speichert Erinnerungen.",
   "mobile.settings.appearance.showThinking": "Denken des Agenten zeigen",
   "mobile.settings.appearance.showSubagents": "Subagenten zeigen",
   "mobile.settings.appearance.showMemoryChanges": "Gespeicherte Erinnerungen zeigen",
@@ -193,12 +168,8 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Zeigt die Notizen, die Gemini, Grok und andere ACP-Agenten zwischen den Schritten schreiben, als Chatnachrichten. Manche Notizen enthalten die Überlegungen des Agenten.",
   "mobile.settings.appearance.fullVisuals": "Ganze visuelle Vorschauen zeigen",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "Ein Visual, eine HTML-Vorschau oder ein Diagramm eines Agenten erscheint im Chat in voller Höhe. Wenn dies aus ist, wird ein hohes Element abgeschnitten. Tippe darauf, um alles zu sehen.",
-  "mobile.settings.gestures.title": "Gesten",
+  "mobile.settings.gestures.title": "Gesten und Haptik",
   "mobile.settings.gestures.drawerSwipe": "Zurückwischen öffnet die Seitenleiste",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "Ist diese Option aus, kommst du durch Zurückwischen in einem Haupttab zu „Agenten“ zurück.",
   "mobile.settings.lowPower.title": "Stromsparmodus",
   "mobile.settings.lowPower.on": "Ein",
   "mobile.settings.lowPower.automatic": "Auto",
@@ -206,17 +177,11 @@ export const messages = {
   "mobile.settings.lowPower.auto": "Automatischer Stromsparmodus",
   "mobile.settings.lowPower.startLevel": "Einschalten bei",
   "mobile.settings.lowPower.autoFooter":
-    "Er schaltet sich auch ein, solange der Energiesparmodus deines Telefons an ist. Nach einem niedrigen Akkustand schaltet er sich aus, wenn du das Telefon lädst.",
+    "Er schaltet sich auch ein, solange der Energiesparmodus deines Telefons an ist.",
   "mobile.settings.lowPower.reduceTitle": "Im Stromsparmodus reduzieren",
-  "mobile.settings.lowPower.motionText":
-    "Gesichter der Agenten, Arbeitspunkte, das Tippen der Antworten und Hintergründe stoppen. Wischen und Seitenwechsel bleiben.",
   "mobile.settings.lowPower.chats": "Chats im Voraus laden",
-  "mobile.settings.lowPower.chatsText": "Ein Chat lädt, wenn du ihn öffnest.",
   "mobile.settings.lowPower.files": "Große Dateien",
-  "mobile.settings.lowPower.filesText": "Dateien über {size} warten auf ein Tippen.",
   "mobile.settings.lowPower.refresh": "Hintergrundaktualisierung",
-  "mobile.settings.lowPower.refreshText": "Chats werden aktualisiert, wenn du die App öffnest.",
-  "mobile.settings.lowPower.hapticsText": "Keine Impulse, während eine Antwort erscheint.",
   "mobile.settings.lowPower.unchangedFooter":
     "Mitteilungen, Nachrichten und Anrufe funktionieren wie gewohnt. Deine Agenten arbeiten mit voller Geschwindigkeit weiter.",
   "mobile.settings.lowPower.notice.on": "Stromsparmodus ist an",
@@ -230,30 +195,17 @@ export const messages = {
   "mobile.settings.animations.fullMotion": "Volle Bewegung",
   "mobile.settings.animations.reduced": "Reduziert",
   "mobile.settings.animations.motionFooter":
-    "Reduziert verringert die Bewegung in der ganzen App und hält die Animationen unten aus. Wenn „Bewegung reduzieren“ in den Telefoneinstellungen an ist, reduziert die App die Bewegung ebenfalls.",
+    "Wenn „Bewegung reduzieren“ in den Telefoneinstellungen an ist, reduziert die App die Bewegung ebenfalls.",
   "mobile.settings.animations.agentFaces": "Animierte Agentengesichter",
-  "mobile.settings.animations.agentFacesFooter":
-    "Die Gesichter der Agenten-Avatare bewegen sich, während die Agenten arbeiten und ruhen. Wenn dies aus ist, bleiben die Gesichter still, und die Figuren auf dem Willkommensbildschirm und dem leeren Startbildschirm schweben nicht mehr.",
   "mobile.settings.animations.textReveal": "Antworten animieren",
-  "mobile.settings.animations.textRevealFooter":
-    "Eine Antwort erscheint Wort für Wort, und ihre Sprechblase wächst sanft mit. Wenn dies aus ist, wird der Text angezeigt, sobald er ankommt.",
   "mobile.settings.animations.searchTransitions": "Suchergebnisse animieren",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "Suchergebnisse und Suchhinweise blenden mit einer kurzen Unschärfe ein und aus, wenn sie sich ändern. Wenn Bewegungen reduziert sind, blenden sie nur ein und aus. Wenn dies aus ist, ändern sie sich sofort.",
-  "mobile.settings.feedback.footer": "Haptisches Feedback für Aktionen in der App auf diesem Gerät.",
   "mobile.settings.feedback.haptics": "Haptik",
   "mobile.settings.feedback.replies": "Antwort-Haptik",
-  "mobile.settings.feedback.repliesFooter":
-    "Vibration, während die Antwort eines Agenten im Chat erscheint. Die übrige Haptik bleibt an.",
   "mobile.settings.feedback.retry": "Haptikeinstellung erneut speichern",
   "mobile.settings.liveActivities.title": "Live-Aktivitäten",
-  "mobile.settings.liveActivities.footer":
-    "Zeigt Agentenarbeit, Nachrichten, Fragen und Genehmigungen auf dem Sperrbildschirm und in Dynamic Island an, während OpenBot läuft.",
   "mobile.settings.liveActivities.toggle": "Agentenaktivität anzeigen",
   "mobile.settings.liveActivities.retry": "Einstellung für Live-Aktivitäten erneut speichern",
   "mobile.settings.liveUpdates.title": "Live-Updates",
-  "mobile.settings.liveUpdates.footer":
-    "Zeigt Agentenarbeit, Nachrichten, Fragen und Genehmigungen in der Statusleiste und auf dem Sperrbildschirm an.",
   "mobile.settings.liveUpdates.retry": "Einstellung für Live-Updates erneut speichern",
   "mobile.settings.notifications.title": "Mitteilungen",
   "mobile.settings.notifications.toggle": "Mitteilungen erlauben",
@@ -311,34 +263,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "Agenten-Benachrichtigungen ({sound})",
   "mobile.settings.notifications.channelSilent": "Agenten-Benachrichtigungen (ohne Ton)",
   "mobile.settings.notificationRules.needsTitle": "Wenn ein Agent mich braucht",
-  "mobile.settings.notificationRules.needsFooter":
-    "Diese warten auf dich. Ein Agent bleibt blockiert, bis du antwortest.",
   "mobile.settings.notificationRules.updatesTitle": "Neuigkeiten",
   "mobile.settings.notificationRules.updatesFooter": "Deine Auswahl gilt auf allen deinen Geräten.",
   "mobile.settings.notificationRules.kind.input": "Fragen",
-  "mobile.settings.notificationRules.kind.inputHint": "Ein Agent fragt dich etwas und wartet.",
   "mobile.settings.notificationRules.kind.approval": "Freigaben",
-  "mobile.settings.notificationRules.kind.approvalHint": "Ein Agent wartet, bis du einen Befehl erlaubst.",
   "mobile.settings.notificationRules.kind.signIn": "Anmeldeanfragen",
-  "mobile.settings.notificationRules.kind.signInHint": "Ein Anbieter oder eine Website braucht deine Anmeldung.",
   "mobile.settings.notificationRules.kind.browser": "Browser-Übergaben",
-  "mobile.settings.notificationRules.kind.browserHint": "Ein Agent übergibt dir den Browser für einen Schritt.",
   "mobile.settings.notificationRules.kind.reply": "Antworten auf Aufgaben",
-  "mobile.settings.notificationRules.kind.replyHint": "Ein Agent beendet eine Aufgabe und antwortet.",
   "mobile.settings.notificationRules.kind.failed": "Fehler",
-  "mobile.settings.notificationRules.kind.failedHint": "Eine Aufgabe stoppt wegen eines Fehlers.",
   "mobile.settings.notificationRules.kind.workflow": "Ergebnisse von Routinen",
-  "mobile.settings.notificationRules.kind.workflowHint": "Eine Routine oder ein Workflow ist fertig.",
   "mobile.settings.notificationRules.kind.channel": "Kanalnachrichten",
-  "mobile.settings.notificationRules.kind.channelHint": "Eine neue Nachricht in einem Kanal, dem du beigetreten bist.",
   "mobile.settings.notificationRules.kind.thread": "Antworten in Threads",
-  "mobile.settings.notificationRules.kind.threadHint": "Eine Antwort in einem Neben-Thread, dem du folgst.",
   "mobile.settings.notificationRules.onlyMyAgents": "Nur meine Agenten",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "Agenten stummschalten, die eine Rolle nur anderen Mitgliedern gibt. Das schaltet auch ihre Fragen und Freigaben stumm.",
   "mobile.settings.notificationRules.exceptionsTitle": "Ausnahmen",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "Ein Agent, ein Server oder ein Kanal kann eigene Arten, Geräte und Stummschaltung haben.",
   "mobile.settings.notificationRules.add": "Ausnahme hinzufügen",
   "mobile.settings.notificationRules.agents": "Agenten",
   "mobile.settings.notificationRules.channels": "Kanäle",
@@ -347,9 +286,7 @@ export const messages = {
     "Die Mitteilungseinstellungen von {server} konnten nicht geladen werden.",
   "mobile.settings.notificationRules.devicesTitle": "Zwischen Geräten",
   "mobile.settings.notificationRules.awayOnly": "Nur ans Telefon senden, wenn ich weg bin",
-  "mobile.settings.notificationRules.awayOnlyHint": "Während du einen Computer benutzt, bleibt dein Telefon still.",
   "mobile.settings.notificationRules.awayAfter": "Weg nach",
-  "mobile.settings.notificationRules.awayFooter": "Die Zeit ohne Tastatur- oder Mauseingabe am Computer.",
   "mobile.settings.notificationRules.away.seconds30": "30 Sekunden",
   "mobile.settings.notificationRules.away.minutes1": "1 Minute",
   "mobile.settings.notificationRules.away.minutes2": "2 Minuten",
@@ -406,7 +343,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailedBody": "Prüfe die Verbindung zum Server und versuche es erneut.",
   "mobile.settings.notificationRules.unsupported":
     "Aktualisiere OpenBot auf diesem Server, um diese Mitteilungseinstellungen zu nutzen.",
-  "mobile.settings.privacy.title": "Datenschutz",
+  "mobile.settings.privacy.title": "Datenschutz und Sicherheit",
   "mobile.settings.privacy.footer":
     "Die Nutzung von Funktionen und Verbindungsergebnisse dieses Telefons gehen immer an die Analyse von OpenBot. An: mit deiner Konto-ID und E-Mail-Adresse. Aus: nur mit einer zufälligen Installations-ID. Nachrichteninhalte und Dateien werden nicht gesendet.",
   "mobile.settings.privacy.analytics": "Analysedaten mit meinem Konto verknüpfen",
@@ -415,12 +352,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "Ausgeblendete Chats",
   "mobile.settings.conversations.largeFiles": "Große Dateien automatisch laden",
   "mobile.settings.conversations.largeFilesFooter":
-    "Bilder, Videos und Audio über {small} werden erst geladen, wenn du darauf tippst. Schalte dies ein, um sie bis {large} sofort zu laden. Das kann viele mobile Daten verbrauchen.",
+    "Lädt Dateien von {small} bis {large} ohne Tippen. Das kann viele mobile Daten verbrauchen.",
   "mobile.settings.conversations.messageField": "Nachrichtenfeld",
   "mobile.settings.conversations.compact": "Kompakt",
   "mobile.settings.conversations.fullSize": "Volle Größe",
-  "mobile.settings.conversations.compactFooter":
-    "Kompakt macht das Nachrichtenfeld zu einer kleinen Leiste, solange die Tastatur geschlossen ist.",
   "mobile.settings.conversations.compactComposerReduced":
     "Bewegung ist unter Animationen oder in den Telefoneinstellungen reduziert, daher bleibt das Nachrichtenfeld in voller Größe.",
   "mobile.settings.conversations.media": "Fotos und Dateien",
@@ -430,14 +365,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "Threads",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Aus",
-  "mobile.settings.conversations.swipeFooter":
-    "Ein Wischen weg von Zurück im Chat eines Agenten öffnet dies. Dasselbe Wischen auf einer Nachricht zeigt die Uhrzeiten der Nachrichten.",
   "mobile.settings.conversations.pullInfo": "Nach oben ziehen für Info",
-  "mobile.settings.conversations.pullInfoFooter":
-    "Ziehe in einem Chat, Kanal oder Thread über die letzte Nachricht hinaus nach oben und lass los, um die Info zu öffnen.",
   "mobile.settings.conversations.fullQualityPhotos": "Fotos in voller Qualität senden",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "Wenn dies aus ist, sendet die App eine kleinere Kopie jedes Fotos, bis zu 2048 Pixel an der langen Seite. Sie kommt bei einer langsamen Verbindung schneller an. Schalte dies ein, um das Originalfoto zu senden.",
   "mobile.settings.profile.nameUnsafe": "Entferne Zeilenumbrüche und Steuerzeichen aus deinem Namen.",
   "mobile.settings.profile.nameLength": "Verwende 3–20 Zeichen für deinen Anzeigenamen.",
   "mobile.settings.profile.saveFailed": "Die Änderungen konnten nicht gespeichert werden. Versuche es erneut.",
@@ -450,7 +379,6 @@ export const messages = {
   "mobile.settings.profile.name": "Name",
   "mobile.settings.profile.namePlaceholder": "Deinen Namen eingeben",
   "mobile.settings.profile.email": "E-Mail",
-  "mobile.settings.profile.security": "Sicherheit",
   "mobile.settings.profile.accountSessions": "Kontositzungen",
   "mobile.settings.profile.signOutTitle": "Abmelden?",
   "mobile.settings.profile.signOutBody":
@@ -570,18 +498,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} s",
   "mobile.settings.voice.interruptions.title": "Durch Sprechen unterbrechen",
   "mobile.settings.voice.conversation": "Gespräch",
-  "mobile.settings.voice.interruptions.footer":
-    "Sprich in einem Sprachgespräch, während der Agent antwortet, um die Antwort zu stoppen. Der Agent hört dir dann zu. Bei einem kurzen Geräusch läuft die Antwort weiter. Das funktioniert mit Kopfhörern oder über den Lautsprecher, wenn das Telefon das Echo unterdrücken kann.",
   "mobile.settings.voice.languages.title": "Bevorzugte Sprachen",
-  "mobile.settings.voice.languages.rowFooter":
-    "Modelle, die diese Sprachen gut können, stehen auf den Modellseiten oben als Vorschlag. Auch GPT Live Voice rechnet mit diesen Sprachen.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "Modelle, die diese Sprachen gut können, stehen auf den Modellseiten oben als Vorschlag. Die Sprache, die du sprichst, legst du unter Diktiersprache fest. Auch GPT Live Voice rechnet mit diesen Sprachen.",
   "mobile.settings.voice.languages.search": "Sprachen suchen",
   "mobile.settings.voice.languages.chosen": "Deine Sprachen",
   "mobile.settings.voice.languages.all": "Alle Sprachen",
   "mobile.settings.voice.languages.footer":
-    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können.",
+    "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können. Auch GPT Live Voice rechnet mit diesen Sprachen.",
   "mobile.settings.voice.languages.noMatches": "Keine Sprache passt zur Suche.",
   "mobile.settings.voice.languages.two": "{first} und {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -661,7 +583,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "In einem Sprachgespräch mit einem Agenten hört und spricht GPT Live Voice anstelle dieses Telefons. Es verwendet die Codex-Anmeldung (ChatGPT) des Computers, auf dem der Server läuft. Deine Stimme geht zwischen diesem Telefon und OpenAI hin und her, und OpenAI spricht die Antworten des Agenten. Es braucht einen Server, der es unterstützt; andere Server verwenden die Stimme dieses Telefons.",
+    "In einem Sprachgespräch mit einem Agenten hört und spricht GPT Live Voice anstelle dieses Telefons. Es verwendet die Codex-Anmeldung (ChatGPT) des Computers, auf dem der Server läuft. Deine Stimme geht zwischen diesem Telefon und OpenAI hin und her, und OpenAI spricht die Antworten des Agenten.",
   "mobile.settings.voice.gptLive.automatic": "Automatisch",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI spricht im nächsten Sprachgespräch mit dieser Stimme. Bei „Automatisch“ wählt OpenAI die Stimme. Ein Agent mit eigener Stimme unter „Sprachgespräch“ verwendet diese Stimme.",
@@ -670,8 +592,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "Gilt ab dem nächsten Sprachgespräch. „Automatisch“ behält das Standardmodell bei. Ein Server mit einer älteren OpenBot-Version nutzt ebenfalls das Standardmodell.",
   "mobile.settings.voice.gptLive.serversTitle": "Server",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "Tippe auf einen Server, der eine Anmeldung braucht, um Codex mit einem ChatGPT-Konto zu verbinden. Nur ein Eigentümer oder Admin sieht die Anmeldung eines Servers.",
   "mobile.settings.voice.gptLive.account": "Konto für GPT-Live-Sprache",
   "mobile.settings.voice.gptLive.status.ready": "Bereit",
   "mobile.settings.voice.gptLive.status.supported": "Unterstützt",
@@ -752,6 +672,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "Der Prozess konnte nicht gestoppt werden.",
   "mobile.settings.agents.processes.stopTitle": "Dieses Programm stoppen?",
   "mobile.settings.agents.processes.stopLabel": "Prozess {pid} stoppen",
+  "mobile.settings.widgetsShortcuts.title": "Widgets und Kurzbefehle",
   "mobile.settings.quickActions.title": "App-Symbol-Menü",
   "mobile.settings.quickActions.footer":
     "Halte das OpenBot-Symbol gedrückt, um diese Aktionen zu sehen. Du kannst bis zu {count} aktivieren.",
@@ -860,8 +781,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "Einladungslink konnte nicht geladen werden.",
   "mobile.settings.invite.unavailable": "Einladungslinks sind auf diesem Kontoserver nicht verfügbar.",
   "mobile.settings.voice.cues.title": "Start- und Endtöne",
-  "mobile.settings.voice.cues.footer":
-    "Spielt einen kurzen Ton, wenn ein Sprachgespräch beginnt, wenn es endet und jedes Mal, wenn du an der Reihe bist.",
   "mobile.settings.voice.profile.title": "Nur meine Stimme",
   "mobile.settings.voice.profile.on": "Ein",
   "mobile.settings.voice.profile.off": "Aus",

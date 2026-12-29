@@ -409,7 +409,7 @@ export function providerRuntimeBusy(row: ProviderRow): boolean {
   return row.runtime?.phase === "downloading" || row.runtime?.phase === "finishing";
 }
 
-function decodeAgentStatus(value: unknown): AgentStatus {
+export function decodeAgentStatus(value: unknown): AgentStatus {
   if (!isAgentStatus(value)) throw new Error("The host returned an invalid status.");
   return value;
 }

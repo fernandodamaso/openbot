@@ -13,9 +13,11 @@ import {
   BrowserCommandError,
   installExecutor,
   isWebUrl,
+  releaseWhenIdle,
   runCommand,
   runOutsideHolds,
   TabHeld,
+  tabAddress,
 } from "./client-browser-executor";
 import {
   ASKS_KEY,
@@ -31,10 +33,12 @@ import {
   BROWSER_RUN_MESSAGE,
   type BrowserAsk,
   decodeAnswer,
+  decodeGroupedTabs,
   decodeRunRequest,
   decodeSharingEnabled,
   decodeSharingGroupId,
   decodeSites,
+  GROUPED_TABS_KEY,
   OFFSCREEN_PAGE,
   OPENBOT_GROUP_TITLE,
   SHARING_ENABLED_KEY,
@@ -116,7 +120,7 @@ async function readSharingGroupId(): Promise<number | null> {
   return decodeSharingGroupId((await chrome.storage.local.get(SHARING_KEY))[SHARING_KEY]);
 }
 
-async function writeSharingGroupId(groupId: number | null): Promise<void> {
+async function writeSharingGroupId(groupId: number): Promise<void> {
   await chrome.storage.local.set({ [SHARING_KEY]: { groupId } });
 }
 
@@ -129,15 +133,12 @@ async function findGroup(saved: number | null): Promise<number | null> {
 }
 
 async function sharedGroupId(): Promise<number | null> {
-  const saved = await readSharingGroupId();
-  const groupId = await findGroup(saved);
-  if (groupId !== saved) await writeSharingGroupId(groupId);
-  return groupId;
+  return findGroup(await readSharingGroupId());
 }
 
 function presenceTab(tab: chrome.tabs.Tab): ClientTab | null {
   if (tab.id === undefined) return null;
-  const url = sanitizePresenceUrl(tab.url ?? "");
+  const url = sanitizePresenceUrl(tabAddress(tab) ?? "");
   if (!url) return null;
   return {
     id: String(tab.id),
@@ -158,7 +159,7 @@ async function pagesOfSites(tabs: readonly chrome.tabs.Tab[]): Promise<chrome.ta
   const opened = blank.length ? await chrome.storage.session.get(blank.map((tab) => openedKey(tab.id))) : {};
   return tabs.filter(
     (tab) =>
-      siteOf(tab.url) !== null ||
+      siteOf(tabAddress(tab)) !== null ||
       (tab.url === BLANK_PAGE && (tab.openerTabId !== undefined || openedKey(tab.id) in opened)),
   );
 }
@@ -181,10 +182,73 @@ async function presence(): Promise<ClientBrowserPresence> {
   return buildBrowserPresence(await pagesOfSites(await chrome.tabs.query({})), current?.id);
 }
 
+let groupWork: Promise<void> = Promise.resolve();
+
+function inGroupOrder(work: () => Promise<void>): Promise<void> {
+  const result = groupWork.then(work);
+  groupWork = result.catch(() => undefined);
+  return result;
+}
+
+async function readGroupedTabs(): Promise<number[] | null> {
+  return decodeGroupedTabs((await chrome.storage.session.get(GROUPED_TABS_KEY))[GROUPED_TABS_KEY]);
+}
+
+async function writeGroupedTabs(tabIds: number[]): Promise<void> {
+  await chrome.storage.session.set({ [GROUPED_TABS_KEY]: tabIds });
+  if (!tabIds.length) await chrome.storage.local.remove(SHARING_KEY);
+}
+
+async function takeOutOfGroup(tabId: number): Promise<boolean> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || tab.groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return true;
+  const group = await chrome.tabGroups.get(tab.groupId).catch(() => null);
+  if (group?.title !== OPENBOT_GROUP_TITLE) return true;
+  return chrome.tabs.ungroup([tabId]).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function ungroupTabs(released: (tabId: number) => boolean): Promise<void> {
+  const tabIds = (await readGroupedTabs()) ?? [];
+  const kept: number[] = [];
+  for (const tabId of tabIds) {
+    if (released(tabId)) {
+      if (await takeOutOfGroup(tabId)) continue;
+      releaseWhenIdle(tabId);
+    }
+    kept.push(tabId);
+  }
+  if (kept.length !== tabIds.length) await writeGroupedTabs(kept);
+}
+
+async function ungroupLeftovers(): Promise<void> {
+  if (await readGroupedTabs()) return ungroupTabs(() => true);
+  if ((await readSharingGroupId()) === null) return;
+  const groups = (await chrome.tabGroups.query({ title: OPENBOT_GROUP_TITLE })).filter(
+    (group) => group.color === GROUP_COLOR,
+  );
+  if (!groups.length) return;
+  for (const group of groups) {
+    const tabIds = (await chrome.tabs.query({ groupId: group.id })).flatMap((tab) => tab.id ?? []);
+    if (tabIds.length) await chrome.tabs.ungroup(tabIds);
+  }
+  await chrome.storage.local.remove(SHARING_KEY);
+}
+
+async function followOpenedTab(tab: chrome.tabs.Tab): Promise<void> {
+  const tabIds = await readGroupedTabs();
+  if (tab.id === undefined || tab.openerTabId === undefined || !tabIds?.includes(tab.openerTabId)) return;
+  await writeGroupedTabs([...tabIds, tab.id]);
+  releaseWhenIdle(tab.id);
+}
+
 async function addToGroup(tabId: number): Promise<void> {
   const tab = await chrome.tabs.get(tabId);
   if (tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return;
   const [inWindow] = await chrome.tabGroups.query({ title: OPENBOT_GROUP_TITLE, windowId: tab.windowId });
+  await writeGroupedTabs([...((await readGroupedTabs()) ?? []), tabId]);
   const next = inWindow
     ? await chrome.tabs.group({ tabIds: [tabId], groupId: inWindow.id })
     : await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } });
@@ -208,10 +272,14 @@ async function writeAsks(asks: readonly BrowserAsk[]): Promise<void> {
 
 export function startClientBrowser(options: Options): ClientBrowserWorker {
   const madePageDownloads = new Map<string, string>();
-  installExecutor((url, site) => {
-    madePageDownloads.set(url, site);
-    setTimeout(() => madePageDownloads.delete(url), DOWNLOAD_GUARD_MS);
-  });
+  installExecutor(
+    (url, site) => {
+      madePageDownloads.set(url, site);
+      setTimeout(() => madePageDownloads.delete(url), DOWNLOAD_GUARD_MS);
+    },
+    (tabId) => inGroupOrder(() => ungroupTabs((grouped) => grouped === tabId)),
+  );
+  void inGroupOrder(ungroupLeftovers).catch(() => undefined);
   const waiting = new Map<string, WaitingAsk>();
   let asksWrite: Promise<void> = Promise.resolve();
   let queue: Promise<unknown> = Promise.resolve();
@@ -441,9 +509,10 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
         return fail("not-shared", "Tab sharing is turned off in the OpenBot extension settings.");
       }
       const result = await runCommand(event.command, {
+        agentId: event.agentId,
         groupId: await sharedGroupId(),
         allow: (kind, url, detail) => allow(event, labels, kind, url, detail),
-        addToGroup,
+        addToGroup: (tabId) => inGroupOrder(() => addToGroup(tabId)),
         watchDownloads: (url, allowed, action) => watchDownloads(event, labels, url, allowed, action),
         labels,
       });
@@ -530,9 +599,10 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   });
 
   chrome.tabs.onUpdated.addListener((_tabId, change) => {
-    if (change.groupId !== undefined || change.url || change.title) changed();
+    if (change.groupId !== undefined || change.url || change.title || change.status === "complete") changed();
   });
   chrome.tabs.onCreated.addListener((tab) => {
+    if (tab.openerTabId !== undefined) void inGroupOrder(() => followOpenedTab(tab)).catch(() => undefined);
     void rememberOpened(tab)
       .catch(() => undefined)
       .finally(changed);
@@ -582,7 +652,10 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       const enabled = decodeSharingEnabled(changes[SHARING_ENABLED_KEY]?.newValue);
       void chrome.runtime.sendMessage({ kind: BROWSER_CHANGED_MESSAGE }).catch(() => undefined);
       if (enabled) void hold().catch(() => undefined);
-      else setTimeout(() => void options.closeOffscreenIfIdle().catch(() => undefined), 2_000);
+      else {
+        void inGroupOrder(() => ungroupTabs(() => true)).catch(() => undefined);
+        setTimeout(() => void options.closeOffscreenIfIdle().catch(() => undefined), 2_000);
+      }
       return;
     }
     if (SESSION_KEY in changes) {

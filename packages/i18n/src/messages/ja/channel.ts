@@ -48,6 +48,8 @@ export const messages = {
   "channel.conversation.waitLimit": "待機中 - {name} は使用上限に達しています",
   "channel.conversation.waitLimitReset": "待機中 - {name} は {reset} まで使用上限に達しています",
   "channel.conversation.askSomeoneElse": "他のメンバーに頼む",
+  "channel.conversation.serviceSilent":
+    "{name} は {service} を待っています。数分間何も届いていません。待つか、作業を停止してください。",
   "channel.conversation.waitWork": "待機中 - 今の作業が終わると {name} が開始します",
   "channel.conversation.waitStart": "待機中 - {name} はまだ開始していません",
   "channel.conversation.waitRestart": "待機中 - {name} は実行中のタスクが終わると再起動します",
@@ -61,6 +63,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "実行中のタスクが終わると開始します",
   "channel.conversation.waitReasonFolder": "{holder} がフォルダー {folder} を先に使っています",
   "channel.conversation.waitReasonBrowser": "{holder} がブラウザーを先に使っています",
+  "channel.conversation.serviceSilentReason": "{service} から数分間何も届いていません",
   "channel.conversation.waitReasonWork": "今の作業が終わると開始します",
   "channel.conversation.waitReasonStart": "まだ開始していません",
   "channel.conversation.waitReasonRestart": "実行中のタスクが終わると再起動します",

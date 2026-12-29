@@ -73,6 +73,16 @@
   --openbot-chat-line-spacing: calc(25 / 22);
 }
 
+:root[data-openbot-chat-width="narrow"] {
+  --openbot-chat-column-width: 960px;
+}
+
+:root[data-openbot-chat-width="full"] {
+  --openbot-chat-column-width: 100%;
+  --message-wide-bubble-share: 85%;
+  --message-wide-bubble-limit: 100%;
+}
+
 :where(code, pre, kbd, samp, .xterm) {
   letter-spacing: 0;
 }

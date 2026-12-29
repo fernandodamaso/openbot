@@ -42,7 +42,7 @@ const CONFIG_CONFLICT_RETRIES = 2;
 
 const CONFIG_CONFLICT_RETRY_MS = 250;
 
-const MODEL_LOAD_WAIT_MS = 30_000;
+const MODEL_LOAD_WAIT_MS = 45_000;
 
 export interface AcpModel {
   id: string;
@@ -132,12 +132,15 @@ export class AcpConfiguration {
     this: AcpConfiguration,
     timeoutMs?: number,
     reload = false,
+    newProcess?: ClientSideConnection,
   ): Effect.fn.Return<AcpModel[], ProviderClientOperationError> {
     const requestTimeoutMs = timeoutMs ?? this.options.requestTimeoutMs;
-    const connection = yield* providerSync(() => this.options.connection());
+    const connection = newProcess ?? (yield* providerSync(() => this.options.connection()));
     const deadline = Date.now() + requestTimeoutMs - MODEL_DISCOVERY_RETURN_MS;
     const sweep = Effect.acquireUseRelease(
-      reload ? this.#openReloadedProbe(connection, deadline) : this.#openProbe(connection, deadline),
+      reload
+        ? this.#openReloadedProbe(connection, deadline)
+        : this.#openProbe(connection, deadline, newProcess !== undefined),
       (probe) =>
         this.#modelReasoningEffortsEffect(
           connection,
@@ -203,6 +206,7 @@ export class AcpConfiguration {
   #openProbe(
     connection: ClientSideConnection,
     deadline: number,
+    newProcess = false,
   ): Effect.Effect<SessionSetupResponse & { sessionId: string }, ProviderClientOperationError> {
     const cwd = this.options.discoveryCwd();
     const stillStarting = this.options.stillStarting;
@@ -221,9 +225,10 @@ export class AcpConfiguration {
           },
           schedule: Schedule.spaced(PROBE_START_RETRY_MS),
         }),
+        Effect.mapError((failure) => plainChatRefusal(failure, this.options.provider, this.options.label())),
       );
     });
-    const kept = this.#probe?.connection === connection ? this.#probe.sessionId : null;
+    const kept = this.#probe && (newProcess || this.#probe.connection === connection) ? this.#probe.sessionId : null;
     if (!kept || !this.options.keepProbeSession?.()) return opened;
     this.#probe = null;
     const replaced = Effect.sync(() => this.options.discarded?.(kept)).pipe(Effect.andThen(opened));
@@ -726,6 +731,18 @@ const METHOD_NOT_FOUND = -32601;
 
 export function isMethodNotFound(error: unknown): boolean {
   return error instanceof RequestError && error.code === METHOD_NOT_FOUND;
+}
+
+export function plainChatRefusal(
+  failure: ProviderClientOperationError,
+  provider: AgentProvider,
+  agent: string,
+): ProviderClientOperationError {
+  if (provider !== "acp" || !isMethodNotFound(failure.cause)) return failure;
+  logger.warn("A custom ACP agent has no method that opens a session.", { provider });
+  return providerFailure(
+    new RequestError(METHOD_NOT_FOUND, sourceText("error.provider.acpChatUnsupported", { provider: agent })),
+  );
 }
 
 function closeLater<A, E>(close: Effect.Effect<A, E>, delayMs: number | undefined): Effect.Effect<A, E> {

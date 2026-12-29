@@ -59,7 +59,8 @@ export const messages = {
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "ตอบใน Telegram และส่งงานให้ทีม",
   "status.messaging.whatsappGroupFailed": "ฉันดำเนินการตามคำขอของคุณไม่สำเร็จ",
-  "status.messaging.whatsappNoAgent": "ยังไม่มีเอเจนต์ที่ตอบที่นี่ได้ เพิ่ม WhatsApp Orchestrator ใน OpenBot",
+  "status.messaging.whatsappNoAgent":
+    "ยังไม่มีเอเจนต์ที่ตอบที่นี่ได้ ใน OpenBot ให้เปิด มาร์เก็ตเพลส > แอป > WhatsApp แล้วเพิ่ม WhatsApp Orchestrator",
   "status.messaging.whatsappApprovalMenu": "ตอบ 1 เพื่ออนุมัติ หรือ 2 เพื่อปฏิเสธ",
   "status.messaging.whatsappStopMenu": "ตอบ stop เพื่อหยุด",
   "status.messaging.whatsappQuotedMedia": "ไฟล์แนบ",

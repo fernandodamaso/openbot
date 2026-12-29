@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "前回の実行に失敗: {name}",
   "mobile.widget.locked.title": "OpenBot はロックされています",
   "mobile.widget.locked.detail": "エージェントを表示するには OpenBot を開いてロックを解除してください。",
+  "mobile.widget.appLock.title": "アプリロックがオンです",
+  "mobile.widget.appLock.detail": "このウィジェットを使うには、OpenBot の設定でオフにしてください。",
   "mobile.widget.signedOut.title": "OpenBot にサインイン",
   "mobile.widget.signedOut.detail": "サインインするとここにエージェントが表示されます。",
   "mobile.widget.actions.ask": "{name}に質問",
   "mobile.widget.actions.choose.title": "ショートカット用のエージェントを選んでください",
-  "mobile.widget.actions.choose.detail": "OpenBot の設定 > ショートカットで選択してください。",
+  "mobile.widget.actions.choose.detail": "OpenBot の設定 > ウィジェットとショートカットで選択してください。",
   "mobile.widget.actions.camera": "写真を撮る",
   "mobile.widget.actions.photos": "写真を追加",
   "mobile.widget.actions.dictate": "音声入力",
@@ -95,6 +97,8 @@ export const messages = {
     "ホーム画面を長押しして「編集」、「ウィジェットを追加」の順にタップします。OpenBot を探して「{widget}」を追加します。次にウィジェットを長押しして「ウィジェットを編集」をタップし、このウィジェットを選びます。",
   "mobile.widget.custom.settings.howAndroid":
     "ホーム画面を長押しして「ウィジェット」をタップします。OpenBot を探して「Custom widget」をホーム画面にドラッグし、このウィジェットを選びます。Android 12 以降で後から変更するには、ウィジェットを長押しして設定を開きます。",
+  "mobile.widget.custom.settings.appLock":
+    "アプリロックがオンのため、ホーム画面のウィジェットには何も表示されません。使うには、設定 > プライバシーとセキュリティ > アプリロックでオフにしてください。",
   "mobile.widget.custom.refresh.title": "アップデート",
   "mobile.widget.custom.refresh.auto": "自動で更新",
   "mobile.widget.custom.refresh.interval": "更新",

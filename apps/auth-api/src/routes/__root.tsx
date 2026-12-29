@@ -15,7 +15,7 @@ import { loadPageText, type PageText } from "../lib/page-text";
 import { requestLocale } from "../lib/request-locale";
 import { servingSiteUrl } from "../lib/serving-site-url";
 import { loadSiteChrome } from "../lib/site-locale";
-import { OPENBOT_SECURITY_HEADERS, openBotRootHead } from "../lib/site-metadata";
+import { OPENBOT_SECURITY_HEADERS, openBotNotFoundSocialMeta, openBotRootHead } from "../lib/site-metadata";
 import type { SiteChrome } from "../lib/site-text";
 
 const NOT_FOUND_TITLE = "Page not found · OpenBot";
@@ -27,10 +27,11 @@ export const Route = createRootRoute({
     return { ...page, site };
   },
   shouldReload: false,
-  head: ({ matches }) => {
+  head: ({ match, matches }) => {
     const head = openBotRootHead(interLatinFont);
-    if (!matches.some((match) => match._notFound)) return head;
-    return { ...head, meta: head.meta.map((tag) => ("title" in tag ? { title: NOT_FOUND_TITLE } : tag)) };
+    if (!matches.some((entry) => entry._notFound)) return head;
+    const meta = head.meta.map((tag) => ("title" in tag ? { title: NOT_FOUND_TITLE } : tag));
+    return { ...head, meta: [...meta, ...openBotNotFoundSocialMeta(match.context.siteUrl)] };
   },
   headers: () => ({ ...OPENBOT_SECURITY_HEADERS, Vary: "Accept-Language, Cookie" }),
   component: RootComponent,

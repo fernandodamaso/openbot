@@ -139,6 +139,14 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   Copilot lists a name after a bare `cd` as if the shell did not move, so OpenBot also
   reads the command. Each folder change must be a plain `cd <folder>` step at the start, into a folder
   of the agent or this chat. Any other folder change keeps the card.
+- On Windows, Codex has no sandbox until its config selects one, and then it asks before each command
+  and file change of a Workspace only agent. `codexWindowsSandboxConfig` asks Codex
+  (`windowsSandbox/readiness`) at each thread start and resume. When no sandbox is set, or `elevated` is
+  set but its administrator setup is not complete, the thread gets `windows.sandbox = "unelevated"`, which
+  needs no setup. A ready sandbox, `mxc` included, stays. Codex answers from the config that it read at its
+  start, so a mode that the user set later, or that the project of the agent sets (`config/read` with the
+  agent's folder), also stays. OpenBot does not write the mode to `config.toml`. A company rule in the Codex
+  requirements wins over it. When Codex gives no answer, the thread starts as before.
 - `browser-tabs.json` is the embedded browser's own durable state, outside `openbot.db` and outside the
   migration runner. It is versioned in the file (`v1` predates the per-tab `BrowserEnvironment`, `v2`
   carries it) and always rewritten as the current version. A downgrade that finds a newer version keeps

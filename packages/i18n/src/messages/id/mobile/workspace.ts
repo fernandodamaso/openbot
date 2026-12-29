@@ -26,7 +26,8 @@ export const messages = {
   "mobile.workspace.error.filesUnsupported": "Host ini tidak mendukung pengelolaan file. Perbarui OpenBot di host.",
   "mobile.workspace.error.agentUnavailableOnHost": "Agen tidak tersedia di host ini.",
   "mobile.workspace.error.agentUnavailable": "Agen tidak tersedia.",
-  "mobile.workspace.error.formUnavailable": "Formulir ini sudah tidak tersedia.",
+  "mobile.workspace.error.formUnavailable":
+    "Formulir ini sudah ditutup. Jika agen masih memerlukan jawaban Anda, kirimkan sebagai pesan.",
   "mobile.workspace.error.approvalInactive":
     "Permintaan ini sudah tidak menunggu jawaban. Perangkat lain sudah menjawabnya atau tugas telah berhenti.",
   "mobile.workspace.error.approvalOffline": "Hubungkan ke server untuk menjawab permintaan ini.",

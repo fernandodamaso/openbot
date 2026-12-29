@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "최신 OpenBot이 열리지 않았습니다",
   "startup.newerDataLoopBody":
     "더 새로운 버전의 OpenBot이 데이터를 저장했으며, 이 버전({version})으로는 열 수 없습니다. OpenBot {loopVersion}이 열리기 전에 여러 번 연속으로 멈췄으므로 다시 설치하지 않습니다.\n\n{loopVersion}보다 새로운 버전이 나오면 설치하세요. 도움이 필요하면 가이드를 여세요.\n\n로컬 데이터는 초기화되거나 덮어쓰이지 않았습니다.",
+  "startup.missingDataTitle": "에이전트와 채팅을 찾을 수 없습니다",
+  "startup.missingDataBody":
+    "이 컴퓨터에 이전에 사용한 OpenBot의 에이전트 폴더가 있지만 OpenBot 데이터 파일이 없습니다. 계속하면 OpenBot이 에이전트와 채팅 없이 시작됩니다. 에이전트 폴더는 유지됩니다.\n\n백업이 있으면 OpenBot을 종료하고 먼저 OpenBot 데이터 폴더를 복원하세요.",
+  "startup.missingDataStart": "빈 상태로 시작",
   "startup.newerDataReleases": "릴리스 보기",
   "startup.windowBlockedTitle": "OpenBot 창을 열지 못했습니다",
   "startup.windowBlockedBody":
@@ -51,7 +55,10 @@ export const messages = {
   "startup.recoveryQuit": "종료",
   "startup.recoveryDiagnosticsSaved": "진단 파일을 저장했습니다.",
   "startup.recoveryActionFailed": "OpenBot이 이 작업을 하지 못했습니다.",
-  "startup.databaseCheckTitle": "데이터베이스 확인 중",
-  "startup.databaseCheckBody":
-    "OpenBot이 열기 전에 데이터를 확인합니다. 데이터베이스가 크면 몇 분 정도 걸릴 수 있습니다.",
+  "startup.databaseTitle": "데이터 준비 중",
+  "startup.databaseBody": "완료되면 OpenBot이 자동으로 열립니다.",
+  "startup.databaseReading": "데이터를 읽는 중",
+  "startup.databaseReadAmount": "{total} 중 {read}",
+  "startup.databaseUpdating": "이 버전에 맞게 데이터를 업데이트하는 중",
+  "startup.databaseChecking": "데이터가 손상되었는지 확인하는 중",
 } as const satisfies PartialTranslation<typeof source>;

@@ -40,6 +40,7 @@ import {
   EMAIL_TOOL_NAMES,
   type EmailSendCard,
   emailSendCardSpec,
+  emailSendFailure,
 } from "../src/backend/agent/email-tool";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -165,6 +166,7 @@ for (let index = 0; index < 3; index += 1)
 interface Calls {
   list: number;
   thread: number;
+  tries: number;
   apply: EmailChange[];
   sent: EmailSendInput[];
   senderChecks: EmailLocateInput[];
@@ -172,10 +174,13 @@ interface Calls {
 }
 
 const SENT_ID = "<sent-e2e@acme.test>";
-const calls: Calls = { list: 0, thread: 0, apply: [], sent: [], senderChecks: [], drafts: [] };
+const calls: Calls = { list: 0, thread: 0, tries: 0, apply: [], sent: [], senderChecks: [], drafts: [] };
 const live: {
   enabled: boolean;
-  sendError: "auth" | null;
+  sendError: EmailErrorCode | null;
+  refusals: EmailErrorCode[];
+  lateAnswers: boolean;
+  stepId: string | null;
   shownSender: string | null | undefined;
   staleTotals: boolean;
   requestedByAdministrator: boolean;
@@ -188,6 +193,9 @@ const live: {
   listRecovers: false,
   unsearchable: new Set(),
   sendError: null,
+  refusals: [],
+  lateAnswers: false,
+  stepId: null,
   shownSender: undefined,
   staleTotals: false,
   requestedByAdministrator: true,
@@ -414,7 +422,9 @@ const mail: AgentEmail = {
     }),
   send: (input) =>
     Effect.sync(() => {
-      if (live.sendError) return { ok: false, error: live.sendError } as const;
+      calls.tries += 1;
+      const refusal = live.refusals.shift() ?? live.sendError;
+      if (refusal) return { ok: false, error: refusal } as const;
       calls.sent.push(input);
       return live.shownSender === undefined ? { ok: true } : { ok: true, sentId: SENT_ID };
     }),
@@ -587,6 +597,7 @@ interface TemplateArgs {
 const mailboxesSchema = z.object({
   mailboxes: z.array(
     z.object({
+      id: z.string(),
       address: z.string(),
       aliases: z.array(z.string()).optional(),
       default: z.boolean().optional(),
@@ -660,8 +671,24 @@ const snapshot: ConversationSnapshot = {
   revision: 0,
   messages: [],
 };
+const retryDelays = [20, 20, 20];
+const lateAnswers: string[] = [];
+const answeredSteps: (string | undefined)[] = [];
 const registry = new AttentionRegistry({
   ...idleAttentionOptions,
+  autoAnswerRetryDelaysMs: retryDelays,
+  userAnswerLimitMs: 50,
+  lateAnswerTarget: () => (live.lateAnswers ? {} : null),
+  routines: {
+    ...idleAttentionOptions.routines,
+    workflowStepOfTurn: () => live.stepId,
+    workflowStepRuns: (stepId) => stepId === live.stepId,
+  },
+  sendLateAnswer: (_agentId, target, text) => {
+    lateAnswers.push(text);
+    answeredSteps.push(target.workflowStepId);
+    changed();
+  },
   conversation: {
     agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
     publicThreadId: (_agentId, threadId) => threadId,
@@ -676,14 +703,25 @@ const registry = new AttentionRegistry({
 
 let nextRequest = 1;
 
-function showCard(card: EmailSendCard, letter: EmailSendInput, members: boolean, automaticAfterMs?: number) {
+function showCard(
+  card: EmailSendCard,
+  letter: EmailSendInput,
+  members: boolean,
+  automaticAfterMs?: number,
+  callLimitMs?: number,
+) {
   const automatic = automaticAfterMs !== undefined;
   const spec = emailSendCardSpec(card, automatic ? "automatic" : "ask");
   assert.ok(spec, "the contract refused the card");
   const id = nextRequest++;
   registry.surfaceUiBlock(
     client,
-    { id, method: "item/tool/call", params: { threadId: THREAD, turnId: `turn-${id}` } },
+    {
+      id,
+      method: "item/tool/call",
+      params: { threadId: THREAD, turnId: `turn-${id}` },
+      ...(callLimitMs === undefined ? {} : { detachAfterMs: callLimitMs }),
+    },
     {
       blockId: `block-${id}`,
       spec,
@@ -692,6 +730,7 @@ function showCard(card: EmailSendCard, letter: EmailSendInput, members: boolean,
         actionId: EMAIL_SEND_ACTION_ID,
         ...(members ? { members: true as const } : {}),
         run: (responder) => (responder?.automatic ? tools.sendWithoutAsking(AGENT, letter) : tools.send(letter)),
+        failure: emailSendFailure,
         ...(automatic
           ? {}
           : {
@@ -1009,6 +1048,10 @@ try {
       all.mailboxes.map((entry) => entry.address),
       [SUPPORT.address, BILLING.address],
     );
+    assert.deepEqual(
+      all.mailboxes.map((entry) => entry.id),
+      [SUPPORT.id, BILLING.id],
+    );
     const support = all.mailboxes[0];
     assert.ok(support);
     assert.deepEqual(support.aliases, ["help@acme.test"]);
@@ -1017,6 +1060,10 @@ try {
     assert.ok(inbox && inbox.total > 0 && (inbox.unread ?? 0) > 0, "the inbox counts are missing");
     assert.deepEqual(all.tags, [{ tag: "VIP", color: "red" }]);
     const one = mailboxesSchema.parse((await call("email_mailboxes", { mailbox: "Acme Billing" })).json);
+    assert.deepEqual(
+      one.mailboxes.map((entry) => entry.id),
+      [BILLING.id],
+    );
     assert.deepEqual(
       one.mailboxes.map((entry) => entry.address),
       [BILLING.address],
@@ -1372,6 +1419,25 @@ try {
     },
   );
 
+  await step("a workflow email that sends has the same consent rule, and knows the watched folders", async () => {
+    const access = (turnId: string) => tools.workflowAccess({ ...context, turnId });
+    assert.equal(access("turn-workflow").sendRefusal(), null);
+    const afterMail = access(context.turnId).sendRefusal();
+    assert.ok(afterMail?.includes("You read mail in this turn"), String(afterMail));
+    live.requestedByAdministrator = false;
+    const routine = access("turn-workflow").sendRefusal();
+    live.requestedByAdministrator = true;
+    assert.ok(routine?.includes("a message from an owner or admin"), String(routine));
+    const mailboxes = await Effect.runPromise(access("turn-workflow").mailboxes());
+    const support = mailboxes?.find((entry) => entry.accountId === SUPPORT.id);
+    assert.ok(support);
+    const watched = new Set(setup.rules.filter((rule) => rule.accountId === SUPPORT.id).map((rule) => rule.folderPath));
+    const paths = support.folders.map((folder) => folder.path);
+    assert.ok(paths.some((path) => path.toUpperCase() === "INBOX"));
+    assert.ok(paths.every((path) => path.toUpperCase() === "INBOX" || watched.has(path)));
+    return { afterMail, routine, paths };
+  });
+
   await step("the user turns automatic sending on in the chat, and off again", async () => {
     const on = await sendMode({ sendMode: "automatic" }, "turn-on");
     assert.equal(on.ok, true, on.text);
@@ -1466,8 +1532,16 @@ try {
     assert.equal(calls.sent.length, before);
     assert.ok(!client.answers.has(card.id), "the agent got an answer");
     await press(card.id, card.spec, "cancel", MEMBER);
+    live.lateAnswers = true;
+    const inChat = showCard(result.card, result.letter, true, 20);
+    const released = await waitFor("the end of the wait for a person", () => client.answers.get(inChat.id));
+    live.lateAnswers = false;
+    assert.ok(released.includes("waiting"), released);
+    assert.equal(cardState(inChat.id)?.status, "pending");
+    await press(inChat.id, inChat.spec, "cancel", MEMBER);
+    assert.equal(calls.sent.length, before);
     sendsWithoutAsking.add(AGENT);
-    return state;
+    return { state, released };
   });
 
   await step("with consent, the card sends by itself after the countdown and stays in the chat", async () => {
@@ -1513,24 +1587,162 @@ try {
     return cardState(card.id)?.status;
   });
 
-  await step("a failed automatic send leaves a normal card that a person can press", async () => {
-    const result = await plan({ to: ["dana@client.test"], subject: "Retry", text: "Second try." });
-    assert.equal(result.kind, "confirm");
-    if (result.kind !== "confirm") return;
-    const before = calls.sent.length;
-    live.sendError = "auth";
-    const card = showCard(result.card, result.letter, true, 20);
-    const state = await waitFor("the end of the countdown", () => {
-      const current = cardState(card.id);
-      return current && !current.autoAnswer ? current : undefined;
+  const automaticCard = async (subject: string, afterMs = 20, callLimitMs?: number) => {
+    const result = await plan({ to: ["dana@client.test"], subject, text: "News." });
+    assert.ok(result.kind === "confirm");
+    const { card, letter } = result;
+    return {
+      before: { sent: calls.sent.length, tries: calls.tries },
+      ...showCard(card, letter, true, afterMs, callLimitMs),
+    };
+  };
+  const closedCard = async (requestId: number) => {
+    const answer = await waitFor("the answer to the agent", () => client.answers.get(requestId));
+    const state = await waitFor("the closed card", () => {
+      const current = cardState(requestId);
+      return current?.status === "closed" ? current : undefined;
     });
-    live.sendError = null;
-    assert.equal(state.status, "pending");
-    assert.ok(!client.answers.has(card.id), "the agent got an answer");
-    await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, MEMBER);
-    assert.equal(calls.sent.length, before + 1);
-    sendsWithoutAsking.clear();
+    assert.ok(answer.includes('"success":false'), answer);
+    assert.equal(registry.requestWaits(requestId), false);
+    return { answer, outcome: state.outcome };
+  };
+
+  await step("a temporary refusal is tried again, and the email goes one time", async () => {
+    live.refusals = ["busy", "network"];
+    const card = await automaticCard("Retry");
+    const firstAt = cardState(card.id)?.autoAnswer?.at;
+    await waitFor("the automatic send", () => client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "countdown");
+    assert.equal(calls.sent.length, card.before.sent + 1);
+    assert.equal(calls.tries, card.before.tries + 3);
+    const state = cardState(card.id);
+    assert.equal(state?.autoAnswer?.done, true);
+    assert.notEqual(state?.autoAnswer?.at, firstAt);
     return state;
+  });
+
+  await step("a refusal that does not end closes the card and answers the agent", async () => {
+    live.sendError = "busy";
+    const card = await automaticCard("Busy");
+    const closed = await closedCard(card.id);
+    live.sendError = null;
+    assert.equal(calls.tries, card.before.tries + 1 + retryDelays.length);
+    assert.equal(calls.sent.length, card.before.sent);
+    assert.equal(closed.outcome, sourceText("error.email.busy"));
+    return closed;
+  });
+
+  await step("an agent with a call limit gets the tries that fit before the limit", async () => {
+    const callLimitMs = 12_000;
+    live.refusals = ["busy"];
+    const card = await automaticCard("Limit", 20, callLimitMs);
+    await waitFor("the automatic send", () => client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "countdown");
+    assert.equal(calls.tries, card.before.tries + 2);
+    retryDelays[1] = callLimitMs / 2;
+    live.sendError = "busy";
+    const busy = await automaticCard("Limit busy", 20, callLimitMs);
+    const closed = await closedCard(busy.id);
+    live.sendError = null;
+    retryDelays[1] = 20;
+    assert.equal(calls.tries, busy.before.tries + 2);
+    assert.equal(calls.sent.length, busy.before.sent);
+    return closed;
+  });
+
+  await step("a lasting refusal closes the card at the first try", async () => {
+    live.refusals = ["auth"];
+    const card = await automaticCard("Sign-in");
+    const closed = await closedCard(card.id);
+    assert.equal(calls.tries, card.before.tries + 1);
+    assert.equal(closed.outcome, sourceText("status.agent.emailNotSent", { reason: sourceText("error.email.auth") }));
+    return closed;
+  });
+
+  await step("a failed automatic send goes to the workflow step that waits for the card", async () => {
+    const result = await plan({ to: ["dana@client.test"], subject: "Step", text: "News." });
+    assert.ok(result.kind === "confirm");
+    live.lateAnswers = true;
+    live.stepId = "step-email";
+    live.sendError = "auth";
+    const answered = answeredSteps.length;
+    const card = showCard(result.card, result.letter, false, 100);
+    registry.releaseForUserMessage(AGENT, THREAD, `turn-${card.id}`, false);
+    assert.equal(registry.workflowStepCard("step-email"), "open");
+    await waitFor("the failure to reach the agent", () => answeredSteps.length > answered || undefined);
+    const sent = answeredSteps.at(-1);
+    const whileSent = registry.workflowStepCard("step-email");
+    registry.workflowStepAnswerEnded("step-email", true);
+    const afterwards = registry.workflowStepCard("step-email");
+    live.lateAnswers = false;
+    live.stepId = null;
+    live.sendError = null;
+    assert.deepEqual({ sent, whileSent, afterwards }, { sent: "step-email", whileSent: "open", afterwards: null });
+    return { sent, text: lateAnswers.at(-1) };
+  });
+
+  await step("an email that may be sent is never sent again", async () => {
+    live.refusals = ["maybe-sent"];
+    const card = await automaticCard("Unclear");
+    const closed = await closedCard(card.id);
+    assert.equal(calls.tries, card.before.tries + 1);
+    assert.equal(closed.outcome, sourceText("error.email.maybeSent"));
+    assert.ok(closed.answer.includes("Do not send it again."), closed.answer);
+    assert.ok(!closed.answer.includes("was not sent"), closed.answer);
+    live.refusals = ["maybe-sent"];
+    const pressed = await automaticCard("Unclear press", 60_000);
+    await refusalOf(press(pressed.id, pressed.spec, EMAIL_SEND_ACTION_ID, MEMBER));
+    assert.equal(cardState(pressed.id)?.autoAnswer, undefined);
+    assert.equal(cardState(pressed.id)?.status, "pending");
+    await press(pressed.id, pressed.spec, "cancel", MEMBER);
+    return closed;
+  });
+
+  await step("an agent that stopped waiting gets the failure as a late answer", async () => {
+    lateAnswers.length = 0;
+    const texts: string[] = [];
+    for (const refusal of ["busy", "maybe-sent"] as const) {
+      live.lateAnswers = true;
+      const card = await automaticCard("Late", 60);
+      registry.cancelRequest(client, card.id, true);
+      assert.ok(client.answers.get(card.id)?.includes("waiting"), client.answers.get(card.id));
+      live.sendError = refusal;
+      const text = await waitFor("the late answer", () => lateAnswers.shift());
+      live.sendError = null;
+      live.lateAnswers = false;
+      assert.ok(text.includes(sourceText(refusal === "busy" ? "error.email.busy" : "error.email.maybeSent")), text);
+      assert.equal(calls.tries, card.before.tries + (refusal === "busy" ? 1 + retryDelays.length : 1));
+      assert.equal(cardState(card.id)?.status, "closed");
+      texts.push(text);
+    }
+    return texts;
+  });
+
+  await step("between two tries, a person can stop the email, and the consent is read again", async () => {
+    const waitsForRetry = (requestId: number, tries: number) =>
+      waitFor("the wait for the next try", () => {
+        const at = cardState(requestId)?.autoAnswer?.at;
+        return calls.tries > tries && at && Date.parse(at) > Date.now() ? at : undefined;
+      });
+    retryDelays[0] = 60_000;
+    live.refusals = ["busy"];
+    const stopped = await automaticCard("Stop");
+    await waitsForRetry(stopped.id, stopped.before.tries);
+    assert.equal(registry.requestWaits(stopped.id), false);
+    await press(stopped.id, stopped.spec, "cancel", MEMBER);
+    assert.ok(client.answers.get(stopped.id)?.includes("cancel"));
+    retryDelays[0] = 500;
+    live.refusals = ["busy"];
+    const revoked = await automaticCard("Consent");
+    await waitsForRetry(revoked.id, revoked.before.tries);
+    sendsWithoutAsking.clear();
+    await waitFor("the wait for a person", () => (registry.requestWaits(revoked.id) ? true : undefined));
+    retryDelays[0] = 20;
+    assert.equal(calls.tries, revoked.before.tries + 1);
+    assert.equal(calls.sent.length, stopped.before.sent);
+    await press(revoked.id, revoked.spec, EMAIL_SEND_ACTION_ID, MEMBER);
+    assert.equal(sentBy(revoked.id), "person");
+    return cardState(revoked.id);
   });
 
   await step("email_read adds the HTML text when it says much more, and never loses the plain text", async () => {

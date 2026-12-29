@@ -8,6 +8,7 @@ import {
   libraryFolderBranch,
   libraryFolderPath,
   libraryFolderTree,
+  STORAGE_LIMITS,
   type StoredFileWorkflow,
 } from "@openbot/contracts/ipc";
 import {
@@ -92,6 +93,7 @@ export interface LibraryPageProps {
   macWindowControls?: boolean | undefined;
   onOpen: (file: StoredFileRow, origin: HTMLElement | undefined) => void;
   onAction: (file: StoredFileRow, action: StoredFileAction) => void | Promise<void>;
+  leavesFilesOut?: boolean | undefined;
   onDeleteFiles?: BatchFileAction | undefined;
   onSaveFiles?: BatchFileAction | undefined;
   folders?: LibraryFoldersSnapshot | null | undefined;
@@ -133,7 +135,7 @@ function isPicture(file: StoredFileRow): boolean {
 }
 
 export function LibraryPage(props: LibraryPageProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const [search, setSearch] = createSignal("");
   const [type, setType] = createSignal<FileTypeFilter>("all");
   const [view, setView] = createSignal<LibraryView>("mosaic");
@@ -346,6 +348,11 @@ export function LibraryPage(props: LibraryPageProps) {
     () => [place(), search(), type(), view()],
   );
   const tiles = createMemo(() => shown().slice(0, tileLimit()));
+  const placeLeavesFilesOut = createMemo(
+    () =>
+      props.leavesFilesOut === true &&
+      (place().kind !== "folder" || files().every((file) => folderOf(file) !== undefined)),
+  );
   const filtered = () => search().trim() !== "" || type() !== "all";
   const emptyHere = () => folderMode() && !filtered() && scope().length === 0;
   const [selection, setSelection] = createSignal<LibrarySelection | null>(null);
@@ -1289,6 +1296,9 @@ export function LibraryPage(props: LibraryPageProps) {
                 </For>
               </ul>
             </Show>
+          </Show>
+          <Show when={placeLeavesFilesOut()}>
+            <p class="library-left-out">{t("files.library.leftOut", { limit: format.number(STORAGE_LIMITS.files) })}</p>
           </Show>
         </FileListStatus>
         <Show when={marquee.box()}>

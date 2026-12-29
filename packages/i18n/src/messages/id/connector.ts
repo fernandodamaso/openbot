@@ -452,9 +452,9 @@ export const messages = {
   "connector.whatsapp.keep": "Tetap tertaut",
   "connector.whatsapp.close": "Tutup",
   "connector.whatsappAgent.description":
-    "Bicara dengan agen OpenBot di obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. WhatsApp memberikan kunci untuk tiap agen di Setelan > Agen.",
+    "Bicara dengan agen OpenBot di obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. Aplikasi WhatsApp di ponsel Anda memberikan kunci untuk tiap agen di Setelan > Agen.",
   "connector.whatsappAgent.descriptionHost":
-    "Bicara dengan agen di server ini melalui obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. WhatsApp memberikan kunci untuk tiap agen di Setelan > Agen.",
+    "Bicara dengan agen di server ini melalui obrolan WhatsApp Anda sendiri. Agen tidak dapat mengirim pesan di grup. Aplikasi WhatsApp di ponsel Anda memberikan kunci untuk tiap agen di Setelan > Agen.",
   "connector.whatsappAgent.summary": { other: "{count} agen di WhatsApp" },
   "connector.whatsappAgent.attentionTitle": { other: "{count} agen WhatsApp perlu perhatian" },
   "connector.whatsappAgent.connect": "Hubungkan WhatsApp",
@@ -471,6 +471,7 @@ export const messages = {
   "connector.whatsappAgent.dialogDescription":
     "Hanya Anda yang dapat mengirim pesan ke agen ini di WhatsApp. Agen tidak dapat mengirim pesan di grup. Pesan melewati server WhatsApp dan tidak dienkripsi secara end-to-end.",
   "connector.whatsappAgent.stepSettings": "Di WhatsApp pada ponsel Anda, buka Setelan, lalu Agen",
+  "connector.whatsappAgent.stepNoAgents": "Tidak ada Agen di WhatsApp?",
   "connector.whatsappAgent.stepAdd": "Ketuk Tambahkan agen, ketik nama, lalu salin kunci API",
   "connector.whatsappAgent.stepPaste": "Tempel kunci di sini dan pilih agen yang akan membalas",
   "connector.whatsappAgent.keyLabel": "Kunci API",
@@ -479,7 +480,7 @@ export const messages = {
   "connector.whatsappAgent.connectButton": "Hubungkan",
   "connector.whatsappAgent.disconnectTitle": "Putuskan koneksi {name}?",
   "connector.whatsappAgent.disconnectDescription":
-    "OpenBot menghapus kunci dan berhenti membaca obrolan WhatsApp ini. Untuk menghapus agen dari WhatsApp juga, hapus di Setelan > Agen.",
+    "OpenBot menghapus kunci dan berhenti membaca obrolan WhatsApp ini. Untuk menghapus agen dari WhatsApp juga, hapus di Setelan > Agen di aplikasi WhatsApp pada ponsel Anda.",
   "connector.whatsappAgent.disconnectEffect": "Anda tidak dapat lagi mengirim pesan ke {name} di WhatsApp.",
   "connector.whatsappAgent.disconnectKept": "Agen dan percakapannya tetap ada di OpenBot.",
   "connector.whatsappAgent.legacyLabel": "Tautkan nomor sebagai perangkat",

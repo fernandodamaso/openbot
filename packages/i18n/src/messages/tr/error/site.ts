@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/ gerçek bir dizin olmalı.",
   "error.site.astroDistOutside": "Astro dist/ proje dizininin içinde kalmalı.",
   "error.site.directoryOutsideRoot": "Site dizinleri kaynak kökünün içinde kalmalı.",
-  "error.site.siteTooLarge": "Sitenin boyutu 10 MB sınırını aşıyor.",
+  "error.site.siteTooLarge": "Sitenin boyutu 25 MB sınırını aşıyor.",
   "error.site.missingIndex": "Site kökü index.html içermeli.",
   "error.site.symlink": "Sembolik bağlantı kullanılamaz: {name}",
   "error.site.unsupportedEntry": "Site girdisi desteklenmiyor: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "Kimlik bilgilerine, özel anahtarlara ve sunucu kaynak koduna izin verilmez: {path}",
   "error.site.fileType": "Bu dosya türü kabul edilmez: {path}",
   "error.site.fileOutsideRoot": "Site dosyaları kaynak kökünün içinde kalmalı: {path}",
-  "error.site.fileTooLarge": "Bir dosyanın boyutu 10 MB sınırının üzerinde: {path}",
+  "error.site.fileTooLarge": "Bir dosyanın boyutu 25 MB sınırının üzerinde: {path}",
   "error.site.uploadReleased":
     "OpenBot site için ayrılan yeri boşalttı. Bir sonraki yayında yeni bir yükleme başlayacak. {reason}",
   "error.site.uploadUnconfirmed":

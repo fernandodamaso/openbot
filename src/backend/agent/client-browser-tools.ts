@@ -318,7 +318,12 @@ function readAfter(call: ChromeCall, tabId: string, memberId: string, chrome: st
 }
 
 function stepOutcome(error: ClientBrowserFailed, explain: ExplainFailure): BrowserStepOutcome {
-  return error.code === "not-found" ? { status: "tab_closed" } : { status: "error", error: explain(error) };
+  if (error.code === "not-found") return { status: "tab_closed" };
+  return {
+    status: "error",
+    error: explain(error),
+    ...(error.code === "timeout" ? { dispatched: true } : {}),
+  };
 }
 
 const runChromeScript = Effect.fn("runChromeScript")(function* (
@@ -369,6 +374,10 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     ...(run.value === undefined ? {} : { value: run.value }),
     ...(valueIsRead ? {} : boundedScriptValue(run.value)),
     ...(run.error === undefined ? {} : { error: redactText(run.error) }),
+    ...(run.writeStatus === undefined ? {} : { writeStatus: run.writeStatus }),
+    ...(run.possibleCommit === undefined ? {} : { possibleCommit: run.possibleCommit }),
+    ...(run.retry === undefined ? {} : { retry: run.retry }),
+    ...(run.commits === undefined ? {} : { commits: run.commits }),
     ...(run.log ? { log: run.log } : {}),
     ...(url === undefined ? {} : { url }),
   };

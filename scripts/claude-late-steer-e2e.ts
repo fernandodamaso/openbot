@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,14 @@ const holdMarker = join(root, "holding");
 const steerHoldMarker = join(root, "steer-holding");
 const steerRelease = join(root, "steer-release");
 const checkMarker = join(root, "checking");
+const exitMarker = join(root, "exited-");
+const EXIT_UNREAD = "exit-unread";
+const EXIT_READING = "exit-reading";
+const EXIT_BATCH = "exit-batch";
+const EXIT_POSTED = "exit-posted";
+const EXITS = [EXIT_UNREAD, EXIT_READING, EXIT_BATCH, EXIT_POSTED];
+const POSTED_ANSWER = "Answer in the posted result.";
+const RESENT_ANSWER = "Answer after the exit.";
 const CHECKED = "-checked";
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
@@ -51,9 +60,9 @@ const useTool = (message) => {
     stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } } }));
   write(frame({ type: "user", uuid: randomUUID(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } }));
 };
-const begin = (message, text) => {
+const begin = (message, text, taken = [message.uuid]) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
-  write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
+  write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: taken,
     event: { type: "message_start", message: { id: "msg_" + message.uuid, type: "message", role: "assistant", content: [] } } }));
   write(frame({ type: "stream_event", uuid: randomUUID(),
     event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } }));
@@ -64,13 +73,44 @@ const finish = (message, text) => {
     content: [{ type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
-  write(frame({ type: "result", subtype: "success", is_error: false, result: text, uuid: randomUUID(),
+  write(frame({ type: "result", subtype: "success", is_error: false, result: text, uuid: randomUUID(), user_message_uuids: [message.uuid],
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
 };
 let held = null;
+let afterTool = null;
+const joined = [];
 let suffix = "";
+const exitNow = (name) => {
+  fs.writeFileSync(${JSON.stringify(exitMarker)} + name, "");
+  setTimeout(() => process.exit(1), 100);
+};
 const turn = (message) => {
+  const exits = ${JSON.stringify(EXITS)}.find((name) => JSON.stringify(message.message).includes(name));
+  if (exits && fs.existsSync(${JSON.stringify(exitMarker)} + exits)) {
+    begin(message, ${JSON.stringify(RESENT_ANSWER)});
+    return finish(message, ${JSON.stringify(RESENT_ANSWER)});
+  }
+  if (held && exits) {
+    joined.push(message);
+    if (exits === ${JSON.stringify(EXIT_BATCH)} && joined.length < 2) return;
+    finish(held, ${JSON.stringify(OLD_ANSWER)});
+    held = null;
+    return setTimeout(() => {
+      if (exits !== ${JSON.stringify(EXIT_UNREAD)}) begin(message, "Part of the answer", joined.map((item) => item.uuid));
+      if (exits !== ${JSON.stringify(EXIT_POSTED)}) return exitNow(exits);
+      afterTool = () => exitNow(exits);
+      setTimeout(() => {
+        write({ type: "control_request", request_id: "req_result", request: { subtype: "mcp_message", server_name: "openbot",
+          message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "channel_result", arguments: { text: ${JSON.stringify(POSTED_ANSWER)} } } } } });
+      }, 300);
+    }, 500);
+  }
+  if (exits) {
+    begin(message, ${JSON.stringify(OLD_ANSWER)});
+    held = message;
+    return;
+  }
   if (JSON.stringify(message.message).includes("OpenBot finish check")) {
     fs.writeFileSync(${JSON.stringify(checkMarker)}, message.uuid);
     setTimeout(() => finish(message, JSON.stringify({ verdict: "continue", missing: "Run the job again." })), 20_000);
@@ -103,7 +143,20 @@ const turn = (message) => {
   begin(message, "Done.");
   finish(message, "Done.");
 };`,
+  onMessage: `if (message.type === "control_response" && message.response?.request_id === "req_result" && afterTool) {
+      const next = afterTool;
+      afterTool = null;
+      next();
+    }`,
 });
+
+interface ChannelExit {
+  states: string[];
+  errors: (string | null)[];
+  secondTaskAsksForMessage: boolean;
+  answers: string[];
+  afterContinue?: { state: string; answers: string[] };
+}
 
 interface StoredAnswer {
   messageId: string;
@@ -119,6 +172,7 @@ const report: {
   shownLive?: string[];
   shownAfterImport?: string[];
   steeredTurnDuringCheck?: { shownAfterMs: number; answers: number; status: string };
+  channelExits?: Record<string, Partial<ChannelExit>>;
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -167,6 +221,113 @@ function startService() {
     database.close();
   };
   return { database, store, mailbox, agents, messages, answers, shown, idle, stop };
+}
+
+async function startChannel({ agents, database }: ReturnType<typeof startService>, name: string) {
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const { channels } = agents;
+  const command = (input: Parameters<typeof channels.command>[0]) => runCauseEffect(channels.command(input, person));
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name: `Channel lead ${name}`,
+      description: "Leads a channel and gets a message at the end of its turn.",
+      avatarSeed: name,
+      avatarHue: null,
+      initialMessage: "Ready.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  await command({
+    type: "save",
+    operationId: randomUUID(),
+    channelId,
+    draft: { name, title: "", instructions: "", members: [{ agentId: agent.id }], leadAgentId: agent.id },
+  });
+  const send = (text: string) =>
+    command({
+      type: "send",
+      operationId: randomUUID(),
+      channelId,
+      text,
+      recipientAgentId: null,
+      replyToMessageId: null,
+      attachmentDraftIds: [],
+    });
+  const tasks = () => channels.store.tasks(channelId);
+  const answers = () =>
+    channels.store
+      .messages(channelId)
+      .filter((item) => item.author.kind === "agent" && item.message.status !== "streaming")
+      .map((item) => item.message.text);
+  await send(`Write the report. ${name}`);
+  await waitFor(`${name}: the channel turn`, () =>
+    channels.store.assignments(channelId).some((item) => item.state === "running" && item.turnId),
+  );
+  const ended = (count: number) =>
+    waitFor(`${name}: ${count} ended tasks`, () => {
+      const current = tasks();
+      return current.length === count && current.every((task) => task.state === "completed" || task.state === "failed")
+        ? current
+        : null;
+    });
+  const stoppedTurn = () => {
+    const { threadId } = channels.store.context(channelId, agent.id);
+    return waitFor(`${name}: the stopped follow-up turn`, () =>
+      database.connection
+        .prepare("SELECT 1 FROM projection_turns WHERE thread_id = ? AND status = 'failed'")
+        .get(threadId),
+    );
+  };
+  return { channels, channelId, command, send, tasks, answers, ended, stoppedTurn };
+}
+
+async function channelExit(service: ReturnType<typeof startService>, name: string): Promise<ChannelExit> {
+  const { channels, channelId, command, send, tasks, answers, ended } = await startChannel(service, name);
+  const question = `Which rivers are longest? ${name}`;
+  await send(question);
+  const [, second] = await ended(2);
+  assert.ok(second);
+  const asked = channels.store.messages(channelId).find((item) => item.message.text === question);
+  const result: ChannelExit = {
+    states: tasks().map((task) => task.state),
+    errors: tasks().map((task) => task.error),
+    secondTaskAsksForMessage: second.requestMessageId === asked?.id && asked?.taskId === second.id,
+    answers: answers(),
+  };
+  if (second.state !== "failed") return result;
+  await command({
+    type: "resume",
+    operationId: randomUUID(),
+    channelId,
+    taskId: second.id,
+    recipientAgentId: null,
+  });
+  await waitFor(`${name}: the answer after Continue`, () => tasks()[1]?.state === "completed");
+  return { ...result, afterContinue: { state: tasks()[1]?.state ?? "missing", answers: answers() } };
+}
+
+async function batchExit(service: ReturnType<typeof startService>): Promise<Pick<ChannelExit, "states">> {
+  const { channels, channelId, send, ended } = await startChannel(service, EXIT_BATCH);
+  const questions = ["Which river is longest?", "Which river is widest?"].map((text) => `${text} ${EXIT_BATCH}`);
+  for (const question of questions) await send(question);
+  const [, ...stopped] = await ended(3);
+  assert.deepEqual(
+    stopped.map((task) => channels.store.message(channelId, task.requestMessageId)?.message.text),
+    questions,
+    "Each message of a stopped follow-up turn has its own stopped task, in the order of the messages.",
+  );
+  return { states: ["completed", ...stopped.map((task) => task.state)] };
+}
+
+async function postedExit(service: ReturnType<typeof startService>): Promise<Pick<ChannelExit, "states" | "answers">> {
+  const { send, tasks, answers, ended, stoppedTurn } = await startChannel(service, EXIT_POSTED);
+  await send(`Which river is longest? ${EXIT_POSTED}`);
+  await stoppedTurn();
+  await send(`One more question. ${EXIT_POSTED}`);
+  await ended(2);
+  return { states: tasks().map((task) => task.state), answers: answers() };
 }
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
@@ -272,6 +433,25 @@ try {
   };
   assert.equal(report.steeredTurnDuringCheck.answers, 1, "The message runs one time.");
   assert.equal(report.steeredTurnDuringCheck.status, "completed", "The steered turn completes the message.");
+  const unread = await channelExit(first, EXIT_UNREAD);
+  const reading = await channelExit(first, EXIT_READING);
+  const batch = await batchExit(first);
+  const posted = await postedExit(first);
+  report.channelExits = { unread, reading, batch, posted };
+  assert.deepEqual(batch.states, ["completed", "failed", "failed"], "No message of a stopped follow-up gets lost.");
+  assert.deepEqual(
+    posted.states,
+    ["completed", "completed"],
+    "A follow-up that posted its result has no stopped task.",
+  );
+  assert.ok(posted.answers.includes(POSTED_ANSWER), "The channel shows the posted result.");
+  assert.deepEqual(unread.states, ["completed", "completed"], "An unread channel message is a new request.");
+  assert.ok(unread.secondTaskAsksForMessage, "The new request is the unread message.");
+  assert.ok(unread.answers.includes(RESENT_ANSWER), "The unread message gets its answer.");
+  assert.deepEqual(reading.states, ["completed", "failed"], "A stopped follow-up shows a stopped task.");
+  assert.ok(reading.secondTaskAsksForMessage, "The stopped task is the joined message.");
+  assert.ok(!reading.answers.includes(RESENT_ANSWER), "OpenBot does not repeat started work by itself.");
+  assert.ok(reading.afterContinue?.answers.includes(RESENT_ANSWER), "Continue gives the answer.");
   await first.stop();
   service = null;
 
@@ -309,3 +489,4 @@ try {
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);
 }
+process.exit();

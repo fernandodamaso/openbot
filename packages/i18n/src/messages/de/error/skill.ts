@@ -58,11 +58,15 @@ export const messages = {
     "Die eigene Fähigkeit {slug} dieses Agenten ist eine ältere Überarbeitung dieser Fähigkeit. Ersetze ihre Dateien durch diese Überarbeitung und füge die Fähigkeit dann erneut hinzu.",
   "error.skill.managedSlug":
     "OpenBot gibt jedem Agenten eine eigene Fähigkeit {slug}. Gib dieser Fähigkeit einen anderen Namen.",
+  "error.skill.managedReadOnly":
+    "Die integrierte Fähigkeit {slug} ist schreibgeschützt. Öffne in den Agenteneinstellungen „Anweisungen“, um persönliche Regeln hinzuzufügen.",
   "error.skill.templateMarkdownTooLarge":
     "{name}: SKILL.md ist größer als 64 KB. Kürze die Datei vor dem Veröffentlichen.",
   "error.skill.localNoRevisions": "Die lokale Fähigkeit hat keine veröffentlichten Überarbeitungen.",
   "error.skill.localNotFound":
     "Diese lokale Fähigkeit gibt es nicht. Prüfe ihre ID in der Liste der lokalen Fähigkeiten.",
+  "error.skill.localIdNear":
+    "Keine lokale Fähigkeit hat die ID {id}. Die Fähigkeit {name} hat die fast gleiche ID {nearId}. Wenn du diese Fähigkeit meinst, versuche es mit ihrer ID erneut.",
   "error.skill.localRevisionNotFound":
     "Diese lokale Fähigkeit hat keine Überarbeitung {revision}. Die neueste Überarbeitung ist {latest}.",
   "error.skill.localRevisionDamaged":

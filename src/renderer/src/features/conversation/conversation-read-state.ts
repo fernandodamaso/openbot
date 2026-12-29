@@ -86,6 +86,16 @@ export function readStateForMessages(
   };
 }
 
+export function withUnreadMessages(state: ConversationReadState, messageIds: readonly string[]): ConversationReadState {
+  const [first] = messageIds;
+  if (first === undefined) return state;
+  return {
+    ...state,
+    unreadCount: state.unreadCount + messageIds.length,
+    firstUnreadMessageId: state.firstUnreadMessageId ?? first,
+  };
+}
+
 export function preserveKnownAgentUnread(
   state: ConversationReadState,
   boundary: string | null,

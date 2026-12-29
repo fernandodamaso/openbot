@@ -152,11 +152,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
 
   function browserSignInHere(provider: AgentProviderId): boolean {
     const place = options.place();
-    return (
-      place?.kind !== "computer" ||
-      place.platform === undefined ||
-      browserSignInOnThisComputer(provider, place.platform)
-    );
+    return place?.kind !== "computer" || browserSignInOnThisComputer(provider, place.platform);
   }
 
   function connectInBrowser(provider: AgentProviderId, opener: ProviderCodeLoginOpener | null): Promise<void> {

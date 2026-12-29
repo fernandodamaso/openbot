@@ -63,8 +63,8 @@ export function serverStatusLabels(
 
 type ServerPlace = Pick<ServerSummary, "kind" | "thisComputer">;
 
-function runsOnThisComputer(server: ServerPlace): boolean {
-  return server.kind === "local" || server.thisComputer === true;
+export function runsOnThisComputer(server: ServerPlace | undefined): boolean {
+  return server?.kind === "local" || server?.thisComputer === true;
 }
 
 export function serverMarkedThisComputer(server: ServerPlace, listed: readonly ServerPlace[]): boolean {

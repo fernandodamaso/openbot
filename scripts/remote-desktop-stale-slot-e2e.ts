@@ -7,8 +7,11 @@ import https from "node:https";
 import { connect, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit } from "effect";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { RemoteScreenGateway } from "../src/main/remote-screen-gateway";
 import { SunshineMoonlightRuntime } from "../src/main/sunshine-moonlight-runtime";
 
 const logger = createOpenBotLogger("remote-desktop-stale-slot-e2e");
@@ -40,6 +43,12 @@ const CURRENT_PORT = await freePortPair([]);
 const FALLBACK_PORT = await freePortPair([CURRENT_PORT]);
 const MOONLIGHT_PORT = await freePortPair([CURRENT_PORT, FALLBACK_PORT]);
 const SLOT_USER_PREFIX = "openbot-remote-slot-";
+const CAPTURE_DENIED_LINE = "Error: DuplicateOutput() test failed [0x80070005]\n";
+const NO_OUTPUT_LINE = "Error: Failed to locate an output device\n";
+const DISPLAY_WAKE_MS = 500;
+const FAST_REFUSAL_MS = 10_000;
+
+type WindowsScreen = "off" | "locked";
 
 type PairStatus = "Paired" | "NotPaired";
 interface FakeHost {
@@ -107,8 +116,14 @@ function portAccepts(port: number): Promise<boolean> {
   });
 }
 
-function fakeChild(close: () => void): ChildProcess {
-  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 60_000)"], { stdio: ["ignore", "pipe", "pipe"] });
+function printAfter(delayMs: number, text: string): string {
+  return `setTimeout(() => process.stdout.write(${JSON.stringify(text)}), ${delayMs});`;
+}
+
+function fakeChild(close: () => void, output = ""): ChildProcess {
+  const child = spawn(process.execPath, ["-e", `${output}setInterval(() => {}, 60_000)`], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   child.once("exit", close);
   return child;
 }
@@ -118,6 +133,9 @@ class FakeRemoteDesktopHost {
   readonly #dataPath: string;
   readonly #certificate: { cert: Buffer; key: Buffer };
   failSlotPairing: string | null = null;
+  windowsScreen: WindowsScreen | null = null;
+  windowsMonitors = 1;
+  sunshineStarts = 0;
   #pendingPairing: (() => void) | null = null;
   #pairingName = "";
 
@@ -140,6 +158,30 @@ class FakeRemoteDesktopHost {
   }
 
   #startSunshine(configPath: string): ChildProcess {
+    this.sunshineStarts += 1;
+    if (!this.windowsScreen) return this.#serveSunshine(configPath);
+    const denied = CAPTURE_DENIED_LINE.repeat(this.windowsMonitors);
+    if (this.windowsScreen === "locked")
+      return fakeChild(() => {}, printAfter(0, denied) + printAfter(DISPLAY_WAKE_MS, `${denied}${NO_OUTPUT_LINE}`));
+    let closeServers = () => {};
+    const child = fakeChild(
+      () => {
+        clearTimeout(displayWake);
+        closeServers();
+      },
+      printAfter(0, denied),
+    );
+    const displayWake = setTimeout(() => {
+      closeServers = this.#listenAsSunshine(configPath);
+    }, DISPLAY_WAKE_MS * 2);
+    return child;
+  }
+
+  #serveSunshine(configPath: string): ChildProcess {
+    return fakeChild(this.#listenAsSunshine(configPath));
+  }
+
+  #listenAsSunshine(configPath: string): () => void {
     const basePort = Number(/^port = (\d+)$/m.exec(readFileSync(configPath, "utf8"))?.[1]);
     writeFileSync(join(this.#stateDirectory, "sunshine-cert.pem"), this.#certificate.cert);
     const http = createTcpServer((socket) => socket.end()).listen(basePort, "127.0.0.1");
@@ -163,10 +205,10 @@ class FakeRemoteDesktopHost {
         }
       })
       .listen(basePort + 1, "127.0.0.1");
-    return fakeChild(() => {
+    return () => {
       http.close();
       api.close();
-    });
+    };
   }
 
   #startMoonlight(): ChildProcess {
@@ -244,16 +286,16 @@ class FakeRemoteDesktopHost {
   }
 }
 
-async function startOnce(
+function createRuntime(
   host: FakeRemoteDesktopHost,
   stateDirectory: string,
-  label: string,
   basePort: number,
-): Promise<RunResult> {
-  const runtime = new SunshineMoonlightRuntime({
+  platform: "linux" | "win32",
+): SunshineMoonlightRuntime {
+  return new SunshineMoonlightRuntime({
     paths: { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web-server", moonlightStreamer: "/fake/streamer" },
     stateDirectory,
-    platform: "linux",
+    platform,
     credentials: { username: "openbot-e2e", password: "openbot-local-e2e-only" },
     getDisplays: () => [{ id: "1", label: "Display", width: 1920, height: 1080, primary: true }],
     getIceServers: () => Effect.succeed([]),
@@ -262,6 +304,15 @@ async function startOnce(
     allocateWebRtcPortRange: () => Effect.succeed({ min: 52_000, max: 52_010 }),
     spawnProcess: (executable, args) => host.spawn(executable, args),
   });
+}
+
+async function startOnce(
+  host: FakeRemoteDesktopHost,
+  stateDirectory: string,
+  label: string,
+  basePort: number,
+): Promise<RunResult> {
+  const runtime = createRuntime(host, stateDirectory, basePort, "linux");
   const exit = await Effect.runPromise(Effect.exit(runtime.start()));
   await Effect.runPromise(Effect.exit(runtime.stop()));
   const endpointPath = join(stateDirectory, "moonlight-endpoint.json");
@@ -315,11 +366,153 @@ async function scenario(name: string, failedSlot: string): Promise<RunResult[]> 
   }
 }
 
+async function startOnWindows(screen: WindowsScreen, monitors: number) {
+  const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-windows-screen-${screen}-`));
+  try {
+    const host = new FakeRemoteDesktopHost(stateDirectory, makeCertificate(stateDirectory));
+    host.windowsScreen = screen;
+    host.windowsMonitors = monitors;
+    const runtime = createRuntime(host, stateDirectory, CURRENT_PORT, "win32");
+    const startedAt = Date.now();
+    const exit = await Effect.runPromise(Effect.exit(runtime.start()));
+    const result = {
+      screen,
+      monitors,
+      started: Exit.isSuccess(exit),
+      captureDenied: runtime.windowsCaptureDenied(),
+      sunshineStarts: host.sunshineStarts,
+      durationMs: Date.now() - startedAt,
+    };
+    await Effect.runPromise(Effect.exit(runtime.stop()));
+    logger.info(`Windows screen ${screen}: ${JSON.stringify(result)}`);
+    assert.equal(result.started, screen === "off");
+    assert.equal(result.captureDenied, screen === "locked");
+    assert.equal(result.sunshineStarts, 1);
+    assert.ok(result.durationMs < FAST_REFUSAL_MS);
+    return result;
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+}
+
+async function openOnMac(screen: "asleep" | "locked") {
+  const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-mac-screen-${screen}-`));
+  const events: string[] = [];
+  const display = { id: "1", label: "Display", width: 1920, height: 1080, primary: true };
+  const gateway = new RemoteScreenGateway({
+    platform: "darwin",
+    unattended: false,
+    runtimePaths: { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web", moonlightStreamer: "/fake/streamer" },
+    runtimeStateDirectory: stateDirectory,
+    getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
+    getDisplays: () => [display],
+    getIceServers: () => Effect.succeed([]),
+    screenLocked: () => screen === "locked",
+    wakeScreen: () => void events.push("wake"),
+    holdDisplayAwake: () => {
+      events.push("hold");
+      return () => void events.push("release");
+    },
+    createRuntime: () => ({
+      start: () =>
+        Effect.sync(() => {
+          events.push("start");
+          return {
+            authHeader: "x-openbot-e2e",
+            baseUrl: `http://127.0.0.1:${MOONLIGHT_PORT}`,
+            hostId: 1,
+            hostIds: [1, 2, 3, 4],
+            desktopAppId: 1,
+            displays: [display],
+            selectedDisplayId: display.id,
+          };
+        }),
+      selectDisplay: () => Effect.void,
+      stop: () => Effect.void,
+    }),
+  });
+  const open = (member: string) =>
+    runCauseEffect(
+      gateway.createSession({
+        serverId: "mac-screen-e2e",
+        memberId: member,
+        teamSessionId: member,
+        teamSessionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        publicHttpBaseUrl: "http://127.0.0.1",
+      }),
+    );
+  try {
+    if (screen === "locked") {
+      await assert.rejects(open("first"), { message: sourceText("error.remote.macScreenLocked") });
+      assert.deepEqual(events, ["hold", "wake", "release"]);
+    } else {
+      const first = await open("first");
+      const second = await open("second");
+      await runCauseEffect(gateway.closeSession(first.id));
+      assert.deepEqual(events, ["hold", "wake", "start", "wake"]);
+      await runCauseEffect(gateway.closeSession(second.id));
+      assert.deepEqual(events, ["hold", "wake", "start", "wake", "release"]);
+    }
+    logger.info(`Mac screen ${screen}: ${events.join(", ")}`);
+    return { screen, events };
+  } finally {
+    await runCauseEffect(gateway.stop());
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+}
+
+async function refuseOnLinux(session: "x11" | "wayland", runtimeInstalled: boolean) {
+  const gateway = new RemoteScreenGateway({
+    platform: "linux",
+    sessionEnvironment:
+      session === "x11"
+        ? { XDG_SESSION_TYPE: "x11", DISPLAY: ":0" }
+        : { XDG_SESSION_TYPE: "wayland", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" },
+    unattended: false,
+    runtimePaths: runtimeInstalled
+      ? { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web", moonlightStreamer: "/fake/streamer" }
+      : null,
+    runtimeStateDirectory: join(tmpdir(), "openbot-linux-refusal-unused"),
+    getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
+    getIceServers: () => Effect.succeed([]),
+  });
+  try {
+    const reason = sourceText(runtimeInstalled ? "error.remote.linuxNeedsX11" : "error.remote.runtimeMissing");
+    await assert.rejects(
+      runCauseEffect(
+        gateway.createSession({
+          serverId: "linux-refusal-e2e",
+          memberId: "first",
+          teamSessionId: "first",
+          teamSessionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          publicHttpBaseUrl: "http://127.0.0.1",
+        }),
+      ),
+      { message: reason },
+    );
+    assert.equal(gateway.capabilities().ready, false);
+    assert.equal(gateway.needsX11Session(), runtimeInstalled);
+    logger.info(`Linux ${session}, runtime installed ${runtimeInstalled}: ${reason}`);
+    return { session, runtimeInstalled, reason };
+  } finally {
+    await runCauseEffect(gateway.stop());
+  }
+}
+
 await mkdir(OUT, { recursive: true });
 const report = {
   unpairedSlotOnOldPort: await scenario("unpaired", "openbot-remote-slot-1"),
   pairedSlotOnOldPort: await scenario("paired", "openbot-remote-slot-2"),
+  windowsScreenOff: await startOnWindows("off", 1),
+  windowsScreenOffTwoMonitors: await startOnWindows("off", 2),
+  windowsScreenLocked: await startOnWindows("locked", 1),
+  windowsScreenLockedTwoMonitors: await startOnWindows("locked", 2),
+  macScreenAsleep: await openOnMac("asleep"),
+  macScreenLocked: await openOnMac("locked"),
+  linuxWaylandWithoutRuntime: await refuseOnLinux("wayland", false),
+  linuxX11WithoutRuntime: await refuseOnLinux("x11", false),
+  linuxWaylandWithRuntime: await refuseOnLinux("wayland", true),
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-logger.info(`Remote desktop stale slot E2E passed. Report: ${join(OUT, "report.json")}`);
+logger.info(`Remote desktop start E2E passed. Report: ${join(OUT, "report.json")}`);
 process.exit(0);

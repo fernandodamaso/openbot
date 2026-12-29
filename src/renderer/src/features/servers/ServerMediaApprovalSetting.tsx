@@ -9,6 +9,8 @@ import {
   mediaApprovalCredits,
   saveMediaApprovalCredits,
 } from "./media-approval-credits-store";
+import { createSaveLock } from "./save-lock";
+import { createSwitchChoice } from "./switch-choice";
 
 export type { HostMediaApprovalCreditsCalls } from "./media-approval-credits-store";
 
@@ -36,6 +38,9 @@ export function ServerMediaApprovalSetting(
   const [draft, setDraft] = createSignal<string | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const shownCredits = () => draft() ?? String(settings()?.credits ?? "");
+  const agentsChoice = createSwitchChoice(() => props.serverId);
+  const askChoice = createSwitchChoice(() => props.serverId);
+  const creditsLock = createSaveLock(() => props.serverId);
 
   createEffect(
     () => props.serverId,
@@ -50,10 +55,11 @@ export function ServerMediaApprovalSetting(
     },
   );
 
-  function save(key: string, update: MediaApprovalCreditsUpdate): void {
+  function save(update: MediaApprovalCreditsUpdate): Promise<boolean> {
     const serverId = props.serverId;
-    void props.run(key, async () => {
-      await saveMediaApprovalCredits(serverId, update, calls());
+    const host = calls();
+    return props.run("mediaApproval", async () => {
+      await saveMediaApprovalCredits(serverId, update, host);
     });
   }
 
@@ -62,7 +68,7 @@ export function ServerMediaApprovalSetting(
     const credits = creditsOf(shownCredits());
     setDraft(null);
     if (!current || credits === null || credits === current.credits) return;
-    save("mediaApprovalCredits", { credits });
+    creditsLock.hold(save({ credits }));
   }
 
   return (
@@ -78,9 +84,9 @@ export function ServerMediaApprovalSetting(
           {(current) => (
             <ItemActions>
               <Switch
-                checked={current().agents}
+                checked={agentsChoice.shown(current().agents)}
                 disabled={props.disabled}
-                onChange={(agents: boolean) => save("mediaApprovalAgents", { agents })}
+                onChange={(agents: boolean) => agentsChoice.choose(agents, () => save({ agents }))}
                 aria-labelledby="server-settings-media-approval-agents-label"
               />
             </ItemActions>
@@ -103,9 +109,10 @@ export function ServerMediaApprovalSetting(
                 class="server-settings-credits-input"
                 aria-labelledby="server-settings-media-approval-credits-label"
                 invalid={creditsOf(shownCredits()) === null}
-                disabled={props.disabled}
+                disabled={props.disabled || creditsLock.locked()}
                 value={shownCredits()}
                 onValueChange={setDraft}
+                data-own-save="done"
                 onBlur={commit}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") event.currentTarget.blur();
@@ -124,9 +131,9 @@ export function ServerMediaApprovalSetting(
           {(current) => (
             <ItemActions>
               <Switch
-                checked={current().askWhenBlocked}
+                checked={askChoice.shown(current().askWhenBlocked)}
                 disabled={props.disabled}
-                onChange={(askWhenBlocked: boolean) => save("mediaApprovalAsk", { askWhenBlocked })}
+                onChange={(askWhenBlocked: boolean) => askChoice.choose(askWhenBlocked, () => save({ askWhenBlocked }))}
                 aria-labelledby="server-settings-media-approval-ask-label"
               />
             </ItemActions>

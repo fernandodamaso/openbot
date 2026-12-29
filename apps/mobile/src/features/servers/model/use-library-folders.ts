@@ -11,7 +11,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useMemo } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
-import { useServerStorage } from "@/features/servers/model/use-server-storage";
+import { useLibraryFiles } from "@/features/servers/model/use-server-storage";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -122,7 +122,7 @@ function useLibraryFolders(serverId: string, files: readonly StoredFileRow[] | u
 }
 
 export function useLibrary(serverId: string) {
-  const storage = useServerStorage(serverId);
+  const storage = useLibraryFiles(serverId);
   const folders = useLibraryFolders(serverId, storage.query.data?.files);
   const levels = useAgentAccessLevels(serverId);
   const canOrganize = (agentId: string | null): agentId is string => {

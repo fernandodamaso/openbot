@@ -428,6 +428,9 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot이 GitHub에서 {repository}을(를) 볼 수 없어요.",
   "workflow.github.alert.readOnly": "OpenBot이 {repository}의 이슈와 풀 리퀘스트를 변경할 수 없어요.",
   "workflow.github.alert.eventsOff": "GitHub가 아직 {repository}의 이벤트를 보내지 않아요.",
+  "workflow.github.alert.hostRemoved": "이 OpenBot이 계정에서 삭제되어 GitHub 이벤트를 받지 못해요.",
+  "workflow.github.alert.reconnecting":
+    "지금 {repository}의 이벤트가 오지 않아요. OpenBot이 자동으로 다시 연결을 시도하고 있어요.",
   "workflow.github.alert.notReceiving":
     "OpenBot이 지금 {repository}의 이벤트를 받지 못하고 있어요. 다시 연결될 때까지 새 이벤트로 실행이 시작되지 않아요.",
   "workflow.github.alert.noEvent": "트리거가 GitHub 이벤트가 아니에요. 저장소를 선택하고, 번호는 입력에서 가져오세요.",
@@ -540,6 +543,8 @@ export const messages = {
   "workflow.canvas.label": "워크플로 캔버스: {name}",
   "workflow.canvas.untitled": "제목 없는 워크플로",
   "workflow.canvas.opening": "워크플로 여는 중…",
+  "workflow.canvas.failed.title": "이 워크플로를 열 수 없어요",
+  "workflow.canvas.failed.open": "{name} 열기",
   "workflow.canvas.updating": "업데이트 중…",
   "workflow.canvas.copyOf": "{name} 사본",
   "workflow.canvas.step": "단계",

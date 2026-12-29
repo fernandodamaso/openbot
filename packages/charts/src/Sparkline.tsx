@@ -57,8 +57,8 @@ export type SparklineProps = Readonly<{
   hoverValue?: boolean;
   interactive?: boolean;
   animate?: boolean;
-  syncId?: string;
-  onHoverChange?: (index: number | null) => void;
+  syncId?: string | undefined;
+  onHoverChange?: ((index: number | null) => void) | undefined;
   formatValue?: ChartValueFormat;
   formatX?: ChartXFormat;
 }>;
@@ -116,6 +116,12 @@ export function Sparkline(props: SparklineProps) {
   });
   const followed = createChartSync(() => props.syncId, rowKeys, ownIndex);
   const activeIndex = () => ownIndex() ?? followed();
+  let reportedIndex: number | null = null;
+  createEffect(activeIndex, (index) => {
+    if (index === reportedIndex) return;
+    reportedIndex = index;
+    props.onHoverChange?.(index);
+  });
 
   const active = createMemo(() => {
     const index = activeIndex();
@@ -190,7 +196,6 @@ export function Sparkline(props: SparklineProps) {
     if (index === lastIndex) return;
     lastIndex = index;
     setOwnIndex(index);
-    props.onHoverChange?.(index);
   };
 
   const current = () => activeIndex() ?? props.data.length - 1;

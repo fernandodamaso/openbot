@@ -18,6 +18,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { Duration, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
+import type { EmailSignInFlow } from "./email/email-operations";
 import type { McpHostSignIns } from "./mcp-host-sign-ins";
 import type { ProviderAccountsHost } from "./provider-accounts-host";
 import type { ProviderHostSignIns } from "./provider-host-sign-ins";
@@ -178,6 +179,20 @@ export class SignInRelayHost {
       cancel: () => accounts.cancelSignIn(provider).pipe(Effect.ignore),
     });
   });
+
+  startEmail(memberId: string, address: string, signIn: EmailSignInFlow): { flowId: string; expiresAt: number } {
+    const receive = (query: URLSearchParams) => Effect.sync(() => signIn.receive(query));
+    return this.#open(memberId, {
+      key: `email\n${address.toLowerCase()}`,
+      status: () => {
+        const result = signIn.result();
+        return { pageUrl: signIn.pageUrl, result: result && { toolCount: 0, error: result.error } };
+      },
+      deliver: receive,
+      refuse: receive,
+      cancel: () => signIn.cancel,
+    });
+  }
 
   startReplay(memberId: string, signIn: RelaySignIn): { flowId: string; expiresAt: number } {
     return this.#open(memberId, { ...signIn, deliver: replaySignInCallback, refuse: replaySignInCallback });

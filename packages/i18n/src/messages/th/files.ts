@@ -62,6 +62,7 @@ export const messages = {
   "files.library.otherFiles": "ไฟล์อื่น",
   "files.library.searchIn": "ค้นหาใน {name}",
   "files.library.empty": "ไม่มีไฟล์ที่นี่",
+  "files.library.leftOut": "บางไฟล์ไม่แสดงที่นี่ คลังแสดงได้สูงสุด {limit} ไฟล์",
   "files.library.recent": "ล่าสุด",
   "files.library.unsorted": "ไม่อยู่ในโฟลเดอร์",
   "files.library.favorites": "รายการโปรด",

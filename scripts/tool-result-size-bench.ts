@@ -388,7 +388,13 @@ async function measureGitHubProxy(): Promise<Record<string, number>> {
       assert.ok(old.cursor);
       if (renew) expiredSession = "immediate";
       rejectCall = true;
-      await assert.rejects(read("list_issues", otherRepo));
+      const refused = await read("list_issues", otherRepo);
+      assert.ok(
+        refused.result.isError === true &&
+          !refused.cursor &&
+          refused.texts.some((text) => text.includes("refused the GitHub sign-in")),
+        "HTTP 401 must return a sign-in refusal error result.",
+      );
       assert.equal((await next(old.cursor)).result.isError, true, "HTTP 401 must invalidate the old pages.");
       assert.ok((await next(first.cursor)).cursor);
     }
@@ -451,7 +457,13 @@ async function measureGitHubProxy(): Promise<Record<string, number>> {
       assert.equal(fresh.texts.join(""), "Refreshed");
       if (write.scenario === "revoked") {
         rejectCall = true;
-        await assert.rejects(read("list_issues", otherRepo));
+        const refused = await read("list_issues", otherRepo);
+        assert.ok(
+          refused.result.isError === true &&
+            !refused.cursor &&
+            refused.texts.some((text) => text.includes("refused the GitHub sign-in")),
+          "HTTP 401 must return a sign-in refusal error result.",
+        );
       }
       write.release.resolve();
       const created = await writing;

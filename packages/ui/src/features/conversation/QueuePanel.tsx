@@ -2,11 +2,14 @@ import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import {
+  isQueueWorkHold,
   type QueueDelivery,
   type QueueHold,
   type QueueWait,
+  type QueueWorkHold,
   queuedMessageRunsInNewThread,
 } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Plus } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
@@ -22,13 +25,28 @@ import {
 } from "../../components/vertical-reorder";
 import type { ComposerAgent, ComposerSkill } from "../../data";
 import { useText } from "../../text";
+import { formatUsageReset } from "../account/account-usage-view";
 import { fileBadge } from "./AttachmentCards";
 import { EditIcon, QueueIcon, SteerIcon, TrashIcon } from "./ConversationIcons";
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
 
+const WORK_HOLD_TEXT = {
+  "server-busy": "conversation.threads.hold.serverBusy",
+  "turn-limit": "queue.hold.turnLimit",
+  "agent-busy": "conversation.threads.hold.agentBusy",
+  "one-turn": "conversation.threads.hold.oneTurn",
+} as const satisfies Record<QueueWorkHold, AppTextKey>;
+
+export interface QueueUsageLimitWait {
+  resetsAt: number | null;
+  nextModel?: string | undefined;
+  onChange?: (() => void) | undefined;
+}
+
 interface QueuePanelProps {
   deliveries: QueueDelivery[];
   hold?: QueueHold | null | undefined;
+  usageLimitWait?: QueueUsageLimitWait | undefined;
   agents?: ComposerAgent[];
   skills?: ComposerSkill[] | undefined;
   editingDeliveryId?: string | null | undefined;
@@ -58,7 +76,7 @@ function withoutIds(ids: readonly string[]) {
 }
 
 export function QueuePanel(props: QueuePanelProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const steerFailedReason = () =>
     t(
       props.wait?.cause === "routine"
@@ -279,10 +297,19 @@ export function QueuePanel(props: QueuePanelProps) {
     if (hold.reason === "provider-restart")
       return t("queue.hold.providerRestart", { provider: providerDisplayName(hold.provider) });
     if (hold.reason === "sign-in") return t("queue.hold.signIn", { provider: providerDisplayName(hold.provider) });
+    if (hold.reason !== "channel-task") return t(WORK_HOLD_TEXT[hold.reason]);
     const name = (props.agents ?? []).find((agent) => agent.id === hold.agentId)?.name;
     return name
       ? t("queue.hold.named", { name, channel: hold.channelName })
       : t("queue.hold.unnamed", { channel: hold.channelName });
+  }
+
+  const shownHold = () => (props.usageLimitWait && isQueueWorkHold(props.hold?.reason) ? null : props.hold);
+
+  function usageLimitText(wait: QueueUsageLimitWait): string {
+    if (wait.nextModel) return t("conversation.header.modelAfterWorkDetail", { next: wait.nextModel });
+    const reset = formatUsageReset(wait.resetsAt, { t, format });
+    return reset ? t("queue.hold.usageLimitReset", { reset }) : t("queue.hold.usageLimit");
   }
 
   return (
@@ -314,11 +341,27 @@ export function QueuePanel(props: QueuePanelProps) {
           dragPreview.stop();
         }}
       >
-        <Show when={props.hold}>
+        <Show when={shownHold()}>
           {(hold) => (
             <p class="agent-queue-hold" role="status">
               {holdText(hold())}
             </p>
+          )}
+        </Show>
+        <Show when={!shownHold() && props.usageLimitWait}>
+          {(wait) => (
+            <div class="agent-queue-limit">
+              <p class="agent-queue-hold" role="status">
+                {usageLimitText(wait())}
+              </p>
+              <Show when={wait().onChange}>
+                {(change) => (
+                  <Button variant="ghost" size="sm" type="button" onClick={() => change()()}>
+                    {t("queue.hold.usageLimitChange")}
+                  </Button>
+                )}
+              </Show>
+            </div>
           )}
         </Show>
         <div class="agent-queue-panel-resize" ref={(element) => (queueResizeContainer = element)}>

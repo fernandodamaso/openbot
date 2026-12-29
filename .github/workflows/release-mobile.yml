@@ -102,6 +102,23 @@ jobs:
           EXPECT_VERSION: ${{ inputs.expect_version }}
         run: bun scripts/mobile-release-check.ts version --platform "$PLATFORM" --expect-version "$EXPECT_VERSION"
 
+  keep-commit:
+    name: Keep the release commit on a branch
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Make the source branch of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: mobile-release-source/${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --silent ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA" --silent
+          echo "$BRANCH is at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
   source:
     name: Lint, types and unit checks
     needs: version
@@ -292,7 +309,7 @@ jobs:
 
   build-ios:
     name: Build iOS
-    needs: [version, source, core-flows, bundles, stores-android, stores-ios]
+    needs: [version, keep-commit, source, core-flows, bundles, stores-android, stores-ios]
     if: ${{ !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') && needs.version.result == 'success' && inputs.platform != 'android' }}
     runs-on: xcode-27
     timeout-minutes: 90
@@ -378,7 +395,7 @@ jobs:
 
   build-android:
     name: Build Android
-    needs: [version, source, core-flows, bundles, stores-android, stores-ios]
+    needs: [version, keep-commit, source, core-flows, bundles, stores-android, stores-ios]
     if: ${{ !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') && needs.version.result == 'success' && inputs.platform != 'ios' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90

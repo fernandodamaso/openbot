@@ -1,7 +1,8 @@
 import { INPUT_LIMITS } from "../input-limits";
-import { isDynamicRecord, isNumber, isString } from "../runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import {
   adminRoute,
+  boolean,
   count,
   empty,
   fields,
@@ -48,6 +49,8 @@ export interface AttentionQueueItem {
   summary: string;
   pictures: AttentionQueuePicture[];
   updatedAt: string | null;
+  askedAt?: string;
+  chatOnly?: boolean;
 }
 
 export interface AttentionQueueSnapshot {
@@ -63,17 +66,20 @@ const picture = fields({
   height: nullable(count),
 });
 
-const item = fields({
-  id: string(ATTENTION_QUEUE_ITEM_ID_LIMIT),
-  kind: string(ATTENTION_QUEUE_KIND_LIMIT),
-  agentId: identifier,
-  taskId: nullable(identifier),
-  messageId: nullable(identifier),
-  title: string(ATTENTION_QUEUE_TITLE_LIMIT),
-  summary: string(ATTENTION_QUEUE_SUMMARY_LIMIT),
-  pictures: list(picture, ATTENTION_QUEUE_PICTURE_LIMIT),
-  updatedAt: nullable(string(TIME_LIMIT)),
-});
+const item = fields(
+  {
+    id: string(ATTENTION_QUEUE_ITEM_ID_LIMIT),
+    kind: string(ATTENTION_QUEUE_KIND_LIMIT),
+    agentId: identifier,
+    taskId: nullable(identifier),
+    messageId: nullable(identifier),
+    title: string(ATTENTION_QUEUE_TITLE_LIMIT),
+    summary: string(ATTENTION_QUEUE_SUMMARY_LIMIT),
+    pictures: list(picture, ATTENTION_QUEUE_PICTURE_LIMIT),
+    updatedAt: nullable(string(TIME_LIMIT)),
+  },
+  { askedAt: string(TIME_LIMIT), chatOnly: boolean },
+);
 
 export const ATTENTION_QUEUE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [ATTENTION_QUEUE_ROUTES.list, adminRoute(empty, fields({ items: list(item, ATTENTION_QUEUE_ITEM_LIMIT) }))],
@@ -112,7 +118,9 @@ function isAttentionQueueItem(value: unknown): value is AttentionQueueItem {
     Array.isArray(value.pictures) &&
     value.pictures.length <= ATTENTION_QUEUE_PICTURE_LIMIT &&
     value.pictures.every(isAttentionQueuePicture) &&
-    (value.updatedAt === null || boundedText(value.updatedAt, TIME_LIMIT))
+    (value.updatedAt === null || boundedText(value.updatedAt, TIME_LIMIT)) &&
+    (value.askedAt === undefined || boundedText(value.askedAt, TIME_LIMIT)) &&
+    (value.chatOnly === undefined || isBoolean(value.chatOnly))
   );
 }
 

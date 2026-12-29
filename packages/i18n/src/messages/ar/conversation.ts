@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "تتوفر النماذج بعد اتصال واجهة CLI لوكيل.",
   "conversation.header.modelNextTurn": "بعد هذا الدور",
   "conversation.header.modelNextTurnDetail": "يُنهي {running} هذا الدور. يبدأ {next} مع الدور التالي.",
-  "conversation.header.modelAfterThreads": "بعد السلاسل الجانبية",
-  "conversation.header.modelAfterThreadsDetail":
-    "يبدأ {next} عندما تنتهي السلاسل الجانبية. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
+  "conversation.header.modelAfterWork": "بعد العمل الآخر",
+  "conversation.header.modelAfterWorkDetail":
+    "يبدأ {next} عندما ينتهي عمل الوكيل الآخر، مثل سلسلة جانبية أو مهمة في قناة. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
+  "conversation.header.modelAfterBackground": "بعد العمل في الخلفية",
+  "conversation.header.modelAfterBackgroundDetail":
+    "يبدأ {next} عندما ينتهي العمل في الخلفية. حتى ذلك الحين، يرد {running} على الرسائل الجديدة.",
   "conversation.header.modelKeepRunning": "الإبقاء على {running}",
   "conversation.header.modelSwitching": "جارٍ التبديل…",
   "conversation.sidePanel.label": "اللوحة الجانبية",

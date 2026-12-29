@@ -68,6 +68,7 @@ export const messages = {
   "files.library.otherFiles": "Overige bestanden",
   "files.library.searchIn": "Zoeken in {name}",
   "files.library.empty": "Geen bestanden hier",
+  "files.library.leftOut": "Sommige bestanden worden niet getoond. De bibliotheek toont maximaal {limit} bestanden.",
   "files.library.recent": "Recent",
   "files.library.unsorted": "Zonder map",
   "files.library.favorites": "Favorieten",

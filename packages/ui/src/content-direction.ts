@@ -62,6 +62,10 @@ export function plainTextDirectionOverride(text: string): "rtl" | undefined {
   return blockDirectionOverride(lines.join("\n"));
 }
 
+export function plainTextDirection(text: string): "rtl" | "auto" {
+  return plainTextDirectionOverride(text) ?? "auto";
+}
+
 export function hasRightToLeftLetter(text: string): boolean {
   for (const character of text) if (LETTER.test(character) && RTL_LETTER.test(character)) return true;
   return false;

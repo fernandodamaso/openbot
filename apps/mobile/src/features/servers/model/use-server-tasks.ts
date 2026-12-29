@@ -21,6 +21,8 @@ export interface ServerTasks {
 
 export type ServerTaskLists = Omit<ServerTasks, "agents">;
 
+export const TASK_LISTS_KEPT_BY_EVENTS_MS = 5 * 60_000;
+
 const NO_AGENT_IDS: readonly string[] = [];
 
 function serverAgentsOf(
@@ -37,9 +39,9 @@ function serverAgentsOf(
 
 export function useServerTaskLists(
   serverId: string,
-  options: { agentId?: string; enabled?: boolean } = {},
+  options: { agentId?: string; enabled?: boolean; staleTime?: number } = {},
 ): ServerTaskLists {
-  const { agentId, enabled = true } = options;
+  const { agentId, enabled = true, staleTime } = options;
   const queryScope = useQueryScope();
   const { loadAgentTasks } = useMobileWorkspaceActions();
   const online = useMobileWorkspaceSelector((current) =>
@@ -57,6 +59,7 @@ export function useServerTaskLists(
       queryKey: queryKeys.agentTasks(queryScope, serverId, id),
       enabled: enabled && online && supported,
       retry: false,
+      ...(staleTime === undefined ? {} : { staleTime }),
       queryFn: () => loadAgentTasks(id, serverId),
     })),
   });
@@ -82,7 +85,10 @@ function sameAgents(previous: readonly MobileAgent[], next: readonly MobileAgent
   return previous.length === next.length && previous.every((agent, index) => agent === next[index]);
 }
 
-export function useServerTasks(serverId: string, options: { agentId?: string; enabled?: boolean } = {}): ServerTasks {
+export function useServerTasks(
+  serverId: string,
+  options: { agentId?: string; enabled?: boolean; staleTime?: number } = {},
+): ServerTasks {
   const { agentId } = options;
   const serverAgents = useMobileWorkspaceSelector((current) => serverAgentsOf(current, serverId, agentId), sameAgents);
   return { agents: serverAgents, ...useServerTaskLists(serverId, options) };

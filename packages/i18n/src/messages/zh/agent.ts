@@ -108,6 +108,7 @@ export const messages = {
   "agent.error.adminOnly": "只有服务器管理员才能更改助手设置。",
   "agent.error.continueFailed": "助手无法继续。请重试。",
   "agent.error.copyDetails": "复制详情",
+  "agent.error.mcpToolsLeftOut": "部分 MCP 工具已排除",
   "agent.error.mcpNotStarted": "MCP 服务器没有启动",
   "agent.error.mcpNotStartedSeveral": "MCP 服务器未启动",
   "agent.error.openMarketplace": "打开市场",

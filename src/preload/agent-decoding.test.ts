@@ -1,4 +1,4 @@
-import type { AgentModelOption } from "@openbot/contracts/ipc";
+import { type AgentModelOption, decodeOpenRequestTimes } from "@openbot/contracts/ipc";
 import { defaultFollowUpSettings } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { defaultAssistanceSettings } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { describe, expect, it } from "vitest";
@@ -37,6 +37,26 @@ describe("Meet speech models at the desktop boundary", () => {
       { serverModelName: "a".repeat(129) },
     ])
       expect(() => decodeMeetModelSettingsFromMain({ ...settings, ...invalid })).toThrow();
+  });
+});
+
+describe("open request times at the desktop boundary", () => {
+  const time = { id: "prompt:agent:1", askedAt: "2026-12-24T10:00:00.000Z" };
+  it("passes valid times and drops malformed ones", () => {
+    expect(
+      decodeOpenRequestTimes([
+        time,
+        { ...time, chatOnly: true },
+        { ...time, chatOnly: "yes" },
+        { ...time, askedAt: "soon" },
+        { ...time, id: "" },
+        { id: "a".repeat(5_000) },
+        null,
+      ]),
+    ).toEqual([time, { ...time, chatOnly: true }]);
+  });
+  it("rejects a value that is not a list", () => {
+    for (const invalid of [null, {}, "times"]) expect(() => decodeOpenRequestTimes(invalid)).toThrow();
   });
 });
 

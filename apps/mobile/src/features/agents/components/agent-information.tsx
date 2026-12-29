@@ -1,6 +1,6 @@
 import { analyticsRange, canAdministerServer } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
-import { withRoutineEndTimes } from "@openbot/team-client/team-api-requests";
+import { withRoutineEndTimes, withRoutineFailureHolds } from "@openbot/team-client/team-api-requests";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -199,7 +199,20 @@ export function AgentInformation({
     queryFn: () => workspace.loadRoutineEndTimes(agent.id, agent.serverId),
   });
   const endTimeEntries = endTimesSupported ? (endTimes.data ?? []) : [];
-  const allRoutines = withRoutineEndTimes([...(routines.data ?? []), ...webhookRoutines], endTimeEntries);
+  const failureHoldsSupported = useMobileWorkspaceSelector((current) =>
+    current.canUseRoutineFailureHolds(agent.serverId),
+  );
+  const failureHolds = useQuery({
+    ...routineQueryOptions,
+    enabled: showsRoutines && failureHoldsSupported,
+    queryKey: queryKeys.agentRoutineFailureHolds(queryScope, agent.serverId, agent.id),
+    queryFn: () => workspace.loadRoutineFailureHolds(agent.id, agent.serverId),
+  });
+  const failureHoldEntries = failureHoldsSupported ? (failureHolds.data ?? []) : [];
+  const allRoutines = withRoutineFailureHolds(
+    withRoutineEndTimes([...(routines.data ?? []), ...webhookRoutines], endTimeEntries),
+    failureHoldEntries,
+  );
   const shownRoutines = [
     ...allRoutines,
     ...withRoutineEndTimes(onceRoutinesEnabled ? (onceRoutines.data ?? []) : [], endTimeEntries),
@@ -475,8 +488,10 @@ export function AgentInformation({
                 agent={agent}
                 available={available && !routines.isError && !(eventsEnabled && eventRoutines.isError)}
                 routine={
-                  withRoutineEndTimes(eventRoutines.data ?? [], endTimeEntries).find((item) => item.id === recordId) ??
-                  shownRoutines.find((item) => item.id === recordId)
+                  withRoutineFailureHolds(
+                    withRoutineEndTimes(eventRoutines.data ?? [], endTimeEntries),
+                    failureHoldEntries,
+                  ).find((item) => item.id === recordId) ?? shownRoutines.find((item) => item.id === recordId)
                 }
               />
             ) : (

@@ -53,12 +53,12 @@ function authorization({ servers }: LocalMcpSession) {
   return credential;
 }
 
-function rpc(
+async function rpc(
   session: LocalMcpSession,
   message: { id: number; method: string; params: DynamicRecord },
   { version = "2025-11-25", signal }: { version?: string | null; signal?: AbortSignal } = {},
 ) {
-  return fetch(session.servers[0]?.url ?? "", {
+  const response = await fetch(session.servers[0]?.url ?? "", {
     method: "POST",
     headers: {
       Authorization: authorization(session),
@@ -69,6 +69,9 @@ function rpc(
     body: JSON.stringify({ jsonrpc: "2.0", ...message }),
     ...(signal ? { signal } : {}),
   });
+  assert.equal(response.headers.get("content-length"), null, `The ${message.method} reply has no fixed length.`);
+  assert.equal(response.headers.get("transfer-encoding"), "chunked", `The ${message.method} reply is chunked.`);
+  return response;
 }
 
 const whoamiCall = (id: number, progressToken?: string) => ({

@@ -37,6 +37,9 @@ export const messages = {
   "mobile.car.voice.reading": "Membaca",
   "mobile.car.voice.sending": "Mengirim",
   "mobile.car.voice.unavailable": "Percakapan suara belum disiapkan di OpenBot.",
+  "mobile.car.voice.needsUnlock":
+    "OpenBot belum dapat membaca pengaturan suara Anda. Buka kunci ponsel Anda, lalu coba lagi.",
+  "mobile.car.voice.needsUnlockShort": "Buka kunci ponsel Anda, lalu coba lagi",
   "mobile.car.voice.needsVoiceMatch":
     "Untuk berbicara di mobil, buka OpenBot di ponsel Anda dan aktifkan “{setting}” di Pengaturan > {section} > {page}.",
   "mobile.car.voice.needsVoiceMatchShort": "Aktifkan “{setting}” di OpenBot di ponsel Anda",

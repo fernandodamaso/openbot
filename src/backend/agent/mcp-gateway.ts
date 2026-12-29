@@ -28,6 +28,7 @@ import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@o
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
+import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
@@ -80,7 +81,6 @@ import {
   mcpModelTextValues,
   mcpSecretValues,
   modelTextMask,
-  redactMcpModelText,
   redactMcpValues,
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
@@ -156,6 +156,19 @@ interface KeptModelTextMask {
   mask: ModelTextMask;
 }
 
+interface KeptMcpValues {
+  servers: readonly McpServerConfig[];
+  handoffRevision: number;
+  values: readonly string[];
+}
+
+interface KeptEnabledServers {
+  servers: readonly McpServerConfig[];
+  computerUse: McpServerConfig | null;
+  github: McpServerConfig | null;
+  configs: McpServerConfig[];
+}
+
 export class McpGateway {
   readonly #servers: McpServerStore;
   readonly #computerUseMcpServer: (agentId?: string) => McpServerConfig | null;
@@ -164,6 +177,8 @@ export class McpGateway {
   readonly #oauth: McpOAuthAuthority | null;
   readonly #handoff = new McpHandoffLog();
   #keptModelTextMask: KeptModelTextMask | null = null;
+  #keptSecretValues: KeptMcpValues | null = null;
+  #keptEnabled: KeptEnabledServers | null = null;
   readonly #reportedDrops = new Set<string>();
   readonly #reportedMissingCommands = new Map<string, string>();
   readonly #testedTools = new Map<string, string>();
@@ -225,7 +240,7 @@ export class McpGateway {
         const known = agent ? this.#hooks.mcpToolCallLimitMs?.(agent.id) : null;
         return known ?? heldCallLimitMs(agent?.provider, options.providerVersion?.("opencode") ?? null);
       },
-      resourceLinksAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
+      resultsAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
       hidesElicitation: (agentKey) =>
         agentOf(agentKey)?.provider === "opencode" &&
         openCodeHidesMcpForms(options.providerVersion?.("opencode") ?? null, sendsFormsSince),
@@ -267,7 +282,12 @@ export class McpGateway {
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
-    return { url: route.success.url, authorization: route.success.bearer, proxied: true };
+    return {
+      url: route.success.url,
+      authorization: route.success.bearer,
+      proxied: true,
+      signInEnded: () => this.#oauth?.signedIn(config.url) !== true,
+    };
   });
 
   readonly #githubAuthorization = Effect.fnUntraced(function* (this: McpGateway) {
@@ -948,8 +968,23 @@ export class McpGateway {
   }
 
   enabled(): McpServerConfig[] {
-    const configured = this.#servers.listEnabled();
-    return this.#handoff.record([...configured, ...this.#builtIn(configured)]);
+    const servers = this.#servers.listKept();
+    const computerUse = this.#computerUseMcpServer();
+    const github = this.#githubConnector?.mcpServer() ?? null;
+    const kept = this.#keptEnabled;
+    if (
+      kept?.servers === servers &&
+      isDeepStrictEqual(kept.computerUse, computerUse) &&
+      isDeepStrictEqual(kept.github, github)
+    )
+      return kept.configs;
+    const configured = servers.filter((config) => config.enabled);
+    const builtIn: McpServerConfig[] = [];
+    if (computerUse) builtIn.push(computerUse);
+    if (github && !configured.some((config) => config.name === github.name)) builtIn.push(github);
+    const configs = this.#handoff.record([...configured, ...builtIn]);
+    this.#keptEnabled = { servers, computerUse, github, configs };
+    return configs;
   }
 
   builtIn(): McpServerConfig[] {
@@ -978,11 +1013,9 @@ export class McpGateway {
         this.reportSignInFailure(provider, drop.name, drop.detail);
         continue;
       }
-      const alert = this.#builtInStartAlert(provider, drop) ?? {
-        code: "mcp_server_not_started",
-        text: dropText(provider, drop),
-      };
-      this.#hooks.emitError(alert.code, this.redact(alert.text));
+      const alert = this.#builtInStartAlert(provider, drop);
+      const texts = alert ? [alert.text] : dropTexts(provider, drop);
+      for (const text of texts) this.#hooks.emitError(alert?.code ?? "mcp_server_not_started", this.redact(text));
     }
   }
 
@@ -1051,7 +1084,7 @@ export class McpGateway {
   }
 
   redactModelText(text: string): string {
-    return redactMcpModelText(text, this.#modelTextValues());
+    return this.modelTextMask().mask(text);
   }
 
   modelTextMask(): ModelTextMask {
@@ -1064,17 +1097,31 @@ export class McpGateway {
     return mask;
   }
 
-  #secretValues(): string[] {
-    return [...mcpSecretValues(this.#servers.list()), ...this.#handoff.values()];
-  }
-
-  #modelTextValues(): string[] {
-    return [...mcpModelTextValues(this.#servers.list()), ...this.#handoff.modelTextValues()];
+  #secretValues(): readonly string[] {
+    const servers = this.#servers.listKept();
+    const handoffRevision = this.#handoff.valuesRevision();
+    const kept = this.#keptSecretValues;
+    if (kept?.servers === servers && kept.handoffRevision === handoffRevision) return kept.values;
+    const values = [...mcpSecretValues(servers), ...this.#handoff.values()];
+    this.#keptSecretValues = { servers, handoffRevision, values };
+    return values;
   }
 }
 
 function unsignedCheckKey(config: McpServerConfig): string {
   return JSON.stringify([config.id, ...mcpFingerprintValues([{ ...config, enabled: true }])]);
+}
+
+function dropTexts(provider: AgentProvider, drop: McpServerDrop): string[] {
+  if (drop.reason !== "tools_left_out") return [dropText(provider, drop)];
+  const room = USER_ERROR_MESSAGE_LIMIT - dropText(provider, { ...drop, detail: "" }).length;
+  const lists: string[] = [];
+  for (const tool of drop.detail.split(", ")) {
+    const longer = `${lists.at(-1)}, ${tool}`;
+    if (lists.length > 0 && longer.length <= room) lists[lists.length - 1] = longer;
+    else lists.push(tool);
+  }
+  return lists.map((detail) => dropText(provider, { ...drop, detail }));
 }
 
 function dropText(provider: AgentProvider, drop: McpServerDrop): string {
@@ -1090,6 +1137,12 @@ function dropText(provider: AgentProvider, drop: McpServerDrop): string {
       provider: agentProviderName(provider),
       name: drop.name,
       tool: drop.detail,
+    });
+  if (drop.reason === "tools_left_out")
+    return sourceText("error.backend.mcpServerToolsLeftOut", {
+      provider: agentProviderName(provider),
+      name: drop.name,
+      tools: drop.detail,
     });
   if (drop.reason === "schema_check_pending")
     return sourceText("error.backend.mcpServerToolCheckPending", {
@@ -1120,7 +1173,7 @@ const DROP_TEXT = {
 } as const satisfies Record<
   Exclude<
     McpServerDrop["reason"],
-    "failed_in_provider" | "unsupported_tool_name" | "unsupported_schema" | "schema_check_pending"
+    "failed_in_provider" | "unsupported_tool_name" | "unsupported_schema" | "tools_left_out" | "schema_check_pending"
   >,
   keyof SourceMessages
 >;

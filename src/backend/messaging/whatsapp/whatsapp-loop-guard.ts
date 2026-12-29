@@ -6,6 +6,26 @@ import { whatsAppText } from "./whatsapp-render";
 
 const OLD_SPACER = /\n⠀{8,}\s*$/u;
 const OLD_QUEUED = "Waiting: OpenBot is working on another request. The answer comes here.";
+const OLD_NO_AGENT = [
+  "No agent can answer here yet. Add the WhatsApp Orchestrator in OpenBot.",
+  "لا يوجد وكيل يستطيع الإجابة هنا بعد. أضف WhatsApp Orchestrator في OpenBot.",
+  "Hier kann noch kein Agent antworten. Füge den WhatsApp-Orchestrator in OpenBot hinzu.",
+  "Aún no hay ningún agente que pueda responder aquí. Añade el Orquestador de WhatsApp en OpenBot.",
+  "Aucun agent ne peut encore répondre ici. Ajoutez l’Orchestrateur WhatsApp dans OpenBot.",
+  "עדיין אין סוכן שיכול לענות כאן. יש להוסיף את WhatsApp Orchestrator ב-OpenBot.",
+  "Belum ada agen yang dapat menjawab di sini. Tambahkan WhatsApp Orchestrator di OpenBot.",
+  "Nessun agente può ancora rispondere qui. Aggiungi il WhatsApp Orchestrator in OpenBot.",
+  "ここで回答できるエージェントはまだいません。OpenBot で WhatsApp Orchestrator を追加してください。",
+  "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 WhatsApp Orchestrator를 추가하세요.",
+  "Er kan hier nog geen agent antwoorden. Voeg de WhatsApp-orchestrator toe in OpenBot.",
+  "Żaden agent nie może tu jeszcze odpowiadać. Dodaj WhatsApp Orchestrator w OpenBot.",
+  "Nenhum agente pode responder aqui ainda. Adicione o Orquestrador do WhatsApp no OpenBot.",
+  "Пока нет агента, который мог бы здесь ответить. Добавьте Оркестратора WhatsApp в OpenBot.",
+  "ยังไม่มีเอเจนต์ที่ตอบที่นี่ได้ เพิ่ม WhatsApp Orchestrator ใน OpenBot",
+  "Henüz burada yanıt verebilecek bir ajan yok. OpenBot'ta WhatsApp Düzenleyicisini ekleyin.",
+  "这里还没有助手能回答。请在 OpenBot 中添加 WhatsApp 调度助手。",
+  "這裡還沒有助手能回答。請在 OpenBot 中新增 WhatsApp 排程助手。",
+];
 export const WHATSAPP_HISTORY_KEEP_MS = 90 * 24 * 60 * 60_000;
 export const GROUP_FAILURE_PREFIX = "OpenBot · ";
 export const FAILURE_NOTICE_SUFFIX = Buffer.from("OB-Notice").toString("hex").toUpperCase();
@@ -46,7 +66,7 @@ export function isGroupPostId(messageId: string, groupJid: string): boolean {
 }
 
 function openBotPosts() {
-  const posts = new Set([OLD_QUEUED]);
+  const posts = new Set([OLD_QUEUED, ...OLD_NO_AGENT]);
   const menus = new Set<string>();
   const named: { start: string; end: string }[] = [];
   for (const locale of TRANSLATED_LOCALES) {

@@ -1,7 +1,10 @@
 import { withWhatsAppSettings } from "@openbot/contracts/ipc";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
@@ -85,6 +88,7 @@ export function webHostWhatsApp(
           Effect.map((settings) => ({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(WHATSAPP_UNLINK_CAPABILITY),
+            noticeLanguageForAll: has(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
           })),
         ),
       ),

@@ -36,7 +36,6 @@ import {
 import { AGENT_ACCESS_CODECS, AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
 import {
   decodeTeamProtocolSupportExpanded,
-  TEAM_CURRENT_CAPABILITIES,
   teamCapabilitiesForProtocol,
 } from "@openbot/contracts/team-protocol/current";
 import { LIBRARY_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/library-folders-v1";
@@ -135,6 +134,14 @@ import {
   decodeRemoteWorkflowVersions,
 } from "@openbot/team-client/workflow-decoding";
 import { Effect } from "effect";
+import {
+  adminRoute,
+  boolean,
+  empty,
+  fields,
+  list as listOf,
+  string,
+} from "../packages/contracts/src/team-protocol/admin-wire";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -175,6 +182,9 @@ const GITHUB_WATCHED = "e2e-owner/watched";
 const GITHUB_OTHER = "e2e-owner/other";
 let githubNow = 0;
 let githubReady = false;
+let githubSignedOut = false;
+let githubHostRemoved = false;
+let githubHostRefused = false;
 const githubRelay = new GitHubRelay({
   account: {
     issueGitHubRoute: (_hostId, _tokens, repositories) =>
@@ -194,10 +204,22 @@ const githubRelay = new GitHubRelay({
     reconnect: () => undefined,
     githubReady: () => githubReady,
     handleGitHub: () => undefined,
+    state: () => (githubSignedOut ? "signed_out" : githubReady ? "online" : "unavailable"),
   }),
+  host: { removed: () => githubHostRemoved, refused: () => githubHostRefused, hostConnected: () => undefined },
   held: { read: Effect.succeed(null), write: () => Effect.void, clear: Effect.void },
   now: () => githubNow,
 });
+const RELEASED_GITHUB_CATALOG = adminRoute(
+  empty,
+  fields({
+    connected: boolean,
+    repositories: listOf(
+      fields({ fullName: string(140), private: boolean, canWrite: boolean, events: boolean }, { receiving: boolean }),
+      1_000,
+    ),
+  }),
+);
 const githubCatalog: WorkflowGitHubCatalog = {
   connected: true,
   repositories: [GITHUB_WATCHED, GITHUB_OTHER].map((fullName) => ({
@@ -936,6 +958,45 @@ try {
     const lost = await read();
     assert.deepEqual(lost, { [GITHUB_WATCHED]: false, [GITHUB_OTHER]: "unknown" });
     return { starting, offline, unrouted, receiving, lost };
+  });
+
+  await step("github: the catalog says why events do not arrive, and an older client still reads it", async () => {
+    const codec = WORKFLOWS_GITHUB_CODECS.get(WORKFLOWS_GITHUB_ROUTES.catalog);
+    assert.ok(codec, "No codec for the GitHub catalog.");
+    const read = async () => {
+      const response = await call("POST", WORKFLOWS_GITHUB_ROUTES.catalog, {
+        token: ownerToken,
+        body: {},
+        protocol: TEAM_PROTOCOL_V9,
+      });
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      const { hostRemoved, hostRefused, reconnecting } = decodeRemoteWorkflowGitHubCatalog(
+        codec.response(response.status, response.body),
+      );
+      const older = record(RELEASED_GITHUB_CATALOG.response(response.status, response.body), "older catalog");
+      assert.deepEqual(Object.keys(older).sort(), ["connected", "repositories"]);
+      assert.deepEqual(record(list(older.repositories, "repositories")[0], "repository").receiving, githubReady);
+      return { hostRemoved, hostRefused, reconnecting };
+    };
+    const lost = await read();
+    assert.deepEqual(lost, { hostRemoved: undefined, hostRefused: undefined, reconnecting: true });
+    githubSignedOut = true;
+    const signedOut = await read();
+    assert.deepEqual(signedOut, { hostRemoved: undefined, hostRefused: undefined, reconnecting: undefined });
+    githubSignedOut = false;
+    githubHostRefused = true;
+    const refused = await read();
+    assert.deepEqual(refused, { hostRemoved: undefined, hostRefused: true, reconnecting: undefined });
+    githubHostRemoved = true;
+    const removed = await read();
+    assert.deepEqual(removed, { hostRemoved: true, hostRefused: undefined, reconnecting: undefined });
+    githubReady = true;
+    const connected = await read();
+    assert.deepEqual(connected, { hostRemoved: undefined, hostRefused: undefined, reconnecting: undefined });
+    githubReady = false;
+    githubHostRemoved = false;
+    githubHostRefused = false;
+    return { lost, signedOut, refused, removed, connected };
   });
 
   await step("old client: a client without workflows-v1 is told the server is too old", async () => {
@@ -2684,8 +2745,11 @@ try {
         assert.ok(found, `No codec for ${route}.`);
         return found;
       };
-      const raw = async (route: string, body: unknown, capabilities: readonly string[] = TEAM_CURRENT_CAPABILITIES) =>
-        call("POST", route, { token: member, body, protocol: TEAM_PROTOCOL_V10, capabilities });
+      const raw = async (
+        route: string,
+        body: unknown,
+        capabilities: readonly string[] = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+      ) => call("POST", route, { token: member, body, protocol: TEAM_PROTOCOL_V10, capabilities });
       const read = async (route: string, body: unknown) => {
         codec(route).request(body);
         const response = await raw(route, body);
@@ -2770,7 +2834,9 @@ try {
         const old = await raw(
           WORKFLOWS_MEDIA_CATALOG_V2_ROUTES.catalog,
           {},
-          TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY),
+          teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
+            (capability) => capability !== WORKFLOWS_MEDIA_CATALOG_V2_CAPABILITY,
+          ),
         );
         refusal(old, 400, "error.workflow.serverTooOld");
         return {
@@ -2802,8 +2868,10 @@ try {
         assert.ok(found, `No codec for ${route}.`);
         return found;
       };
-      const raw = async (route: string, capabilities: readonly string[] = TEAM_CURRENT_CAPABILITIES) =>
-        call("POST", route, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
+      const raw = async (
+        route: string,
+        capabilities: readonly string[] = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+      ) => call("POST", route, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
       const read = async (route: string) => {
         codec(route).request({});
         const response = await raw(route);
@@ -2827,7 +2895,9 @@ try {
         assert.deepEqual(signedOut, { openbot: null });
         const old = await raw(
           WORKFLOWS_CREDIT_MEDIA_ROUTES.catalog,
-          TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== WORKFLOWS_CREDIT_MEDIA_CAPABILITY),
+          teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
+            (capability) => capability !== WORKFLOWS_CREDIT_MEDIA_CAPABILITY,
+          ),
         );
         refusal(old, 400, "error.workflow.serverTooOld");
         return { catalog, credits, catalogV2, catalogV1, signedOut, old: old.status };
@@ -2851,8 +2921,10 @@ try {
       const route = WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES.list;
       const codec = WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CODECS.get(route);
       assert.ok(codec, `No codec for ${route}.`);
-      const raw = async (path: string, capabilities: readonly string[] = TEAM_CURRENT_CAPABILITIES) =>
-        call("POST", path, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
+      const raw = async (
+        path: string,
+        capabilities: readonly string[] = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+      ) => call("POST", path, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
       creditModels = [CREDIT_MODEL];
       creditUnavailable = [CREDIT_UNAVAILABLE];
       try {
@@ -2870,7 +2942,7 @@ try {
         assert.deepEqual(codec.response(empty.status, empty.body), { models: [] });
         const old = await raw(
           route,
-          TEAM_CURRENT_CAPABILITIES.filter(
+          teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
             (capability) => capability !== WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY,
           ),
         );

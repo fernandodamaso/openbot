@@ -161,31 +161,44 @@ export function useMarketplaceInstalled(serverId: string) {
     });
     return byAgent;
   }, [agents, skillLists]);
+  const holdersBySkill = useMemo(() => {
+    const holders = new Map<string, Map<string, InstalledSkill[]>>();
+    for (const [agentId, skills] of skillsByAgent)
+      for (const skill of skills) {
+        const byAgent = holders.get(skill.skillId) ?? new Map<string, InstalledSkill[]>();
+        holders.set(skill.skillId, byAgent.set(agentId, [...(byAgent.get(agentId) ?? []), skill]));
+      }
+    return holders;
+  }, [skillsByAgent]);
+  const pluginIsInstalled = useMemo(() => {
+    const servers = mcpServers.data ?? [];
+    const known = new Map<MobilePlugin, boolean>();
+    return (plugin: MobilePlugin): boolean => {
+      const installed = known.get(plugin) ?? pluginInstalled(plugin, servers);
+      known.set(plugin, installed);
+      return installed;
+    };
+  }, [mcpServers.data]);
   return useMemo(() => {
     const agentFor = (listingId: string) => agents.find((agent) => agent.marketplaceSource?.listingId === listingId);
-    const skillAgentIds = (skillId: string) =>
-      [...skillsByAgent].filter(([, skills]) => skills.some((skill) => skill.skillId === skillId)).map(([id]) => id);
+    const skillAgentIds = (skillId: string) => [...(holdersBySkill.get(skillId)?.keys() ?? [])];
     const usableSkillAgentIds = (skillId: string, version: number) =>
-      [...skillsByAgent]
+      [...(holdersBySkill.get(skillId) ?? [])]
         .filter(([, skills]) =>
           skills.some(
-            (skill) =>
-              skill.skillId === skillId &&
-              skill.enabled !== false &&
-              skill.state !== "needs-repair" &&
-              skill.installedVersion >= version,
+            (skill) => skill.enabled !== false && skill.state !== "needs-repair" && skill.installedVersion >= version,
           ),
         )
         .map(([id]) => id);
     const installed = (listing: MarketplaceListing): boolean => {
       if (listing.kind === "agent") return agentFor(listing.id) !== undefined;
-      if (listing.kind === "skill") return skillAgentIds(listing.id).length > 0;
+      if (listing.kind === "skill") return holdersBySkill.has(listing.id);
       if (listing.source === "connector") return listing.connected;
       if (listing.source === "custom") return true;
-      return pluginInstalled(listing.plugin, mcpServers.data ?? []);
+      return pluginIsInstalled(listing.plugin);
     };
     return { agents, agentFor, skillAgentIds, usableSkillAgentIds, installed, mcpServers: mcpServers.data ?? null };
-  }, [agents, skillsByAgent, mcpServers.data]);
+  }, [agents, holdersBySkill, pluginIsInstalled, mcpServers.data]);
 }
 
 export type MarketplaceCatalog = ReturnType<typeof useMarketplaceCatalog>;

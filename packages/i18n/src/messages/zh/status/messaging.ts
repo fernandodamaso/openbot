@@ -60,7 +60,8 @@ export const messages = {
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "在 Telegram 中回答并询问团队",
   "status.messaging.whatsappGroupFailed": "我未能完成你的请求。",
-  "status.messaging.whatsappNoAgent": "这里还没有助手能回答。请在 OpenBot 中添加 WhatsApp 调度助手。",
+  "status.messaging.whatsappNoAgent":
+    "这里还没有助手能回答。请在 OpenBot 中打开 市场 > 应用 > WhatsApp，然后添加 WhatsApp 调度助手。",
   "status.messaging.whatsappApprovalMenu": "回复 1 批准，回复 2 拒绝。",
   "status.messaging.whatsappStopMenu": "回复“stop”即可停止。",
   "status.messaging.whatsappQuotedMedia": "附件",

@@ -6,6 +6,10 @@ export const messages = {
   "error.mcp.linkOwner":
     "Impossible de lier ces serveurs. Vérifiez que les deux sont publiés sur le même compte propriétaire.",
   "error.mcp.linkCheckFailed": "OpenBot n’a pas pu vérifier les comptes des serveurs. Réessayez plus tard.",
+  "error.mcp.linkUnavailable":
+    "Ce serveur ne peut pas être lié à d’autres serveurs. Publiez-le d’abord sur votre compte.",
+  "error.mcp.linkUnpublished":
+    "{name} ne peut pas être lié à d’autres serveurs. Sur l’ordinateur de ce serveur, ouvrez Réglages du serveur > Membres et activez Publier ce serveur.",
   "error.mcp.linkCallNotSent":
     "L’appel n’a pas été exécuté, car ce serveur n’a pas pu se connecter au serveur lié. Vous pouvez réessayer sans risque. Si le problème persiste, vérifiez que l’autre serveur est en ligne et toujours lié dans « Server links ».",
   "error.mcp.linkCallUnconfirmed":

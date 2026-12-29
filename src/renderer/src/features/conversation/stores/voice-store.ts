@@ -22,7 +22,7 @@ import {
   samplesToWav,
   startVoiceMeter as startLevelMeter,
 } from "@openbot/ui/voice-recording";
-import { liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
+import { keepsHeardWords, liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
 import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
@@ -36,6 +36,7 @@ import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTra
 import {
   microphoneName,
   noSpeechText,
+  recordingNotUnderstoodError,
   silentMicrophoneText,
   type VoiceStop,
   type VoiceStopReason,
@@ -62,10 +63,23 @@ interface LiveSegments {
   text: string;
   heardText: string;
   shownText: string;
+  onePassSamples: number;
 }
 
-function noLiveSegments(): LiveSegments {
-  return { samples: 0, text: "", heardText: "", shownText: "" };
+function noLiveSegments(onePassSamples = 0): LiveSegments {
+  return { samples: 0, text: "", heardText: "", shownText: "", onePassSamples };
+}
+
+async function onePassText(
+  voice: ConversationRuntime["voice"],
+  samples: Float32Array,
+  segments: LiveSegments,
+  joinedText: string,
+): Promise<string> {
+  if (!joinedText || segments.samples === 0 || samples.length > segments.onePassSamples) return joinedText;
+  const whole = await voice.transcribe({ audio: samplesToWav(samples) }).catch(() => ({ text: "" }));
+  const wholeText = whole.text.trim();
+  return wholeText && keepsHeardWords(joinedText, wholeText) ? wholeText : joinedText;
 }
 
 export function usesUnsavedDefaultModel(settings: VoiceSettingsState, server: VoiceServerSettings | null): boolean {
@@ -130,6 +144,7 @@ export interface VoiceStoreDeps {
   voiceElapsedSeconds: () => number;
   setVoiceElapsedSeconds: (seconds: number) => void;
   setVoiceLiveTranscript: (transcript: VoiceLiveTranscript | null) => void;
+  setVoiceLivePreview?: (livePreview: boolean) => void;
   voiceThreadKey: () => string | undefined;
   setVoiceThreadKey: (key: string | undefined) => void;
   setVoiceLevels: (levels: number[]) => void;
@@ -219,6 +234,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     try {
       const voice = conversationRuntime(deps.props).voice;
       let livePreview = true;
+      let onePassSamples = 0;
       let streamed = false;
       const [, modelStatus] = await Promise.all([
         Promise.all([voice.getSettings(), voice.getServer()]).then(([settings, server]) => {
@@ -226,6 +242,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           const model = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
           const own = server?.routes.dictation === true;
           livePreview = !own && (model?.livePreview ?? true);
+          onePassSamples = (model?.onePassSeconds ?? 0) * VOICE_AUDIO_LIMITS.sampleRate;
           usesDefaultParakeet = usesUnsavedDefaultModel(settings, server);
           streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
           if (!own && model?.kind === "local") showRunningDownload(voice, generation);
@@ -233,6 +250,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         voice.prepareModel(),
       ]);
       if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      deps.setVoiceLivePreview?.(livePreview);
       if (modelStatus.phase !== "ready") {
         deps.setVoicePhase("idle");
         deps.setVoiceModelProgress(null);
@@ -272,7 +290,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       resources.voiceServerId = serverId;
       resources.voiceThreadSend = false;
       resources.voiceChunks = [];
-      const segments = noLiveSegments();
+      const segments = noLiveSegments(onePassSamples);
       liveSegments = segments;
       let nextLiveTranscriptAt = 0;
       deps.setVoiceLiveTranscript(null);
@@ -584,7 +602,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           earlierText: segments.text,
         };
         const rest = await voice.transcribe({ audio });
-        result = { text: joinTranscriptText(segments.text, rest.text.trim()) };
+        const joinedText = joinTranscriptText(segments.text, rest.text.trim());
+        result = { text: await onePassText(voice, samples, segments, joinedText) };
       }
       if (!result.text.trim()) {
         if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable) };
@@ -656,7 +675,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const message = stoppedHere
         ? `${voiceStopText(stoppedHere)} ${voiceTranscriptionError(error)}`
         : voiceTranscriptionError(error);
-      if (retryable) reportFailure(retryable, message, lasting);
+      if (retryable) reportFailure(withoutHeardText(retryable, error), message, lasting);
       else if (!resources.voiceDisposed && threadKey !== undefined) deps.thread?.reportError(message, { lasting });
       else if (!resources.voiceDisposed) {
         const target = { agentId: targetAgentId, serverId: targetServerId };
@@ -672,6 +691,33 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         deps.setVoicePhase("idle");
       }
     }
+  }
+
+  function withoutHeardText<Recording extends Omit<KeptVoiceRecording, "message">>(
+    recording: Recording,
+    error: unknown,
+  ): Recording {
+    if (!recording.earlierText || !recordingNotUnderstoodError(error) || resources.voiceDisposed) return recording;
+    insertTranscript(recording, recording.earlierText);
+    return { ...recording, earlierText: "" };
+  }
+
+  function insertTranscript(
+    { target, threadKey }: Pick<KeptVoiceRecording, "target" | "threadKey">,
+    text: string,
+  ): void {
+    if (threadKey !== undefined) {
+      deps.thread?.appendTranscript(threadKey, text);
+      return;
+    }
+    if (!deps.props.runtime) noteDictatedMessage(target, text, { channel: deps.props.channel?.id === target.agentId });
+    const key = composerDraftKey(target);
+    deps.setDrafts((current) => {
+      const draft = current[key] ?? EMPTY_DRAFT;
+      return { ...current, [key]: { ...draft, text: appendVoiceTranscript(draft.text, text) } };
+    });
+    if (conversationOwnerId(deps.props) === target.agentId && (deps.props.server?.id ?? "local") === target.serverId)
+      deps.setComposerFocusRequest((current) => current + 1);
   }
 
   function reportFailure(recording: Omit<KeptVoiceRecording, "message">, message: string, lasting = false): void {
@@ -808,7 +854,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoicePhase("transcribing");
     try {
       const rest = await kept.voice.transcribe({ audio: kept.audio }).catch((error: unknown) => {
-        reportFailure({ ...kept, otherLanguage: undefined }, voiceTranscriptionError(error));
+        reportFailure({ ...withoutHeardText(kept, error), otherLanguage: undefined }, voiceTranscriptionError(error));
         return null;
       });
       if (!rest || resources.voiceDisposed) return;
@@ -818,19 +864,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         reportFailure({ ...kept, otherLanguage }, currentText().t("composer.voice.noSpeechDetected"));
         return;
       }
-      if (threadKey !== undefined) {
-        deps.thread?.appendTranscript(threadKey, text);
-        return;
-      }
-      if (!deps.props.runtime)
-        noteDictatedMessage(target, text, { channel: deps.props.channel?.id === target.agentId });
-      const key = composerDraftKey(target);
-      deps.setDrafts((current) => {
-        const draft = current[key] ?? EMPTY_DRAFT;
-        return { ...current, [key]: { ...draft, text: appendVoiceTranscript(draft.text, text) } };
-      });
-      if (conversationOwnerId(deps.props) === target.agentId && (deps.props.server?.id ?? "local") === target.serverId)
-        deps.setComposerFocusRequest((current) => current + 1);
+      insertTranscript(kept, text);
     } finally {
       if (!resources.voiceDisposed) deps.setVoicePhase("idle");
     }

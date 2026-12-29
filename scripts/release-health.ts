@@ -1,34 +1,36 @@
 import { createHmac } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactText } from "@openbot/logging";
 import { Schema } from "effect";
 import { compareVersions } from "./compare-versions";
+import { publishedReleases, REPOSITORY, type Release, readGitHub, rolloutPercentage } from "./github-releases";
 import { connectClickHouse, credentials, type QueryResult, runQuery } from "./openpanel-sql";
 import { sendDiscord } from "./release-discord";
 import { OUTSIDE_CAUSES } from "./release-regression-report";
+import { isAutomaticStep, nextRolloutStep } from "./rollout-steps";
 import { readScriptArguments } from "./script-arguments";
-import { readStagingPercentage, readUpdateManifest } from "./update-rollout";
 
 const USAGE = `Usage:
   bun scripts/release-health.ts <version | latest> [options]
-Says if a staged desktop release can go to all installs: GO, HOLD or WAIT.
+Says if a staged desktop release can go to the next rollout step: GO, HOLD or WAIT.
 Exit codes: 0 GO, 1 HOLD, 3 WAIT, 2 the check failed.
 Options:
   --quiet            print one line with no data (for public CI logs)
   --discord          post GO, HOLD or a failed check to RELEASE_REGRESSION_WEBHOOK_URL
   --state <file>     with --discord: post the same decision or a repeated failure only once
+  --raise <file>     add tag=, from= and to= to the file when the next step is automatic
   --max-age <hours>  stop with code 0 when <version> is older than this (for the scheduled run)`;
 
-const REPOSITORY = "openbot-hub/openbot";
 const VERSION = /^v?(\d+\.\d+\.\d+)$/u;
-const NETWORK_TIMEOUT_MS = 30_000;
 const HOUR_MS = 3_600_000;
 
 const SLOT_HOURS = 2;
 const SLOTS = 3;
-const FOLLOW_HOURS = 4;
+const FIRST_STEP_FOLLOW_HOURS = 4;
+const LATER_STEP_FOLLOW_HOURS = 2;
+const MIN_HOURS_ALONE = SLOT_HOURS + FIRST_STEP_FOLLOW_HOURS;
 const SETTLE_MINUTES = 10;
 const BASELINE_RELEASES = 5;
 const MIN_COMPUTERS = 1000;
@@ -93,9 +95,15 @@ const SIGNALS: readonly Signal[] = [
   },
 ];
 
-interface Release {
+interface Step {
+  readonly startedAt: string;
+  readonly followHours: number;
+}
+
+interface Cohort {
   readonly version: string;
-  readonly publishedAt: string;
+  readonly from: number;
+  readonly followHours: number;
 }
 
 interface Row {
@@ -114,11 +122,13 @@ interface BugReport {
   readonly regression: boolean;
 }
 
-interface Report {
+export interface Report {
   readonly generatedAt: string;
   readonly release: Release;
   readonly baseline: readonly string[];
   readonly percentage: number;
+  readonly step: Step;
+  readonly held: boolean;
   readonly groupHours: number;
   readonly rows: readonly Row[];
   readonly bugReports: readonly BugReport[];
@@ -128,19 +138,6 @@ interface Report {
 }
 
 const EXIT_CODES = { GO: 0, HOLD: 1, WAIT: 3 } as const satisfies Record<Report["verdict"], number>;
-
-const decodeReleases = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Array(
-      Schema.Struct({
-        tag_name: Schema.String,
-        published_at: Schema.NullOr(Schema.String),
-        draft: Schema.Boolean,
-        prerelease: Schema.Boolean,
-      }),
-    ),
-  ),
-);
 
 const decodeIssues = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -157,39 +154,6 @@ const decodeIssues = Schema.decodeUnknownSync(
   ),
 );
 
-async function readGitHub(url: string, what: string): Promise<string> {
-  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  const api = url.startsWith("https://api.github.com/");
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      headers: {
-        "User-Agent": "openbot-release-health",
-        ...(api ? { Accept: "application/vnd.github+json" } : {}),
-        ...(api && token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
-    });
-  } catch {
-    throw new Error(`Cannot reach GitHub to read ${what}.`);
-  }
-  if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status} for ${what}.`);
-  return response.text();
-}
-
-async function publishedReleases(): Promise<Release[]> {
-  const text = await readGitHub(`https://api.github.com/repos/${REPOSITORY}/releases?per_page=50`, "the releases");
-  return decodeReleases(text)
-    .flatMap((item) => {
-      if (item.draft || item.prerelease) return [];
-      const version = /^v(\d+\.\d+\.\d+)$/u.exec(item.tag_name)?.[1];
-      const publishedAt = item.published_at ?? "";
-      if (!version || Number.isNaN(Date.parse(publishedAt))) return [];
-      return [{ version, publishedAt: new Date(publishedAt).toISOString() }];
-    })
-    .sort((a, b) => compareVersions(b.version, a.version));
-}
-
 function pickBaseline(releases: readonly Release[], release: Release): Release[] {
   return releases
     .filter((candidate, index) => {
@@ -197,14 +161,16 @@ function pickBaseline(releases: readonly Release[], release: Release): Release[]
       const follower = releases[index - 1];
       if (!follower) return true;
       const aloneHours = (Date.parse(follower.publishedAt) - Date.parse(candidate.publishedAt)) / HOUR_MS;
-      return aloneHours >= SLOT_HOURS + FOLLOW_HOURS;
+      return aloneHours >= MIN_HOURS_ALONE;
     })
     .slice(0, BASELINE_RELEASES);
 }
 
-async function rolloutPercentage(version: string): Promise<number> {
-  const url = `https://github.com/${REPOSITORY}/releases/download/v${version}/latest.yml`;
-  return readStagingPercentage(readUpdateManifest(await readGitHub(url, "the update manifest")));
+export function stepOf(release: Release, percentage: number): Step {
+  const raised = percentage > 0 && release.percentageSetAt > release.publishedAt;
+  return raised
+    ? { startedAt: release.percentageSetAt, followHours: LATER_STEP_FOLLOW_HOURS }
+    : { startedAt: release.publishedAt, followHours: FIRST_STEP_FOLLOW_HOURS };
 }
 
 async function bugReports(release: Release): Promise<BugReport[]> {
@@ -233,15 +199,14 @@ function at(milliseconds: number): string {
   return `toDateTime('${new Date(milliseconds).toISOString().slice(0, 19).replace("T", " ")}', 'UTC')`;
 }
 
-function slot(column: string, publishedAt: number): string {
-  return `intDiv(dateDiff('second', ${at(publishedAt)}, ${column}), ${SLOT_HOURS * 3600})`;
+function slot(column: string, from: number): string {
+  return `intDiv(dateDiff('second', ${at(from)}, ${column}), ${SLOT_HOURS * 3600})`;
 }
 
-function computersSql({ version, publishedAt }: Release): string {
-  const from = Date.parse(publishedAt);
+function computersSql({ version, from, followHours }: Cohort): string {
   const joinedBefore = from + SLOTS * SLOT_HOURS * HOUR_MS;
   const sameHost = "(later.host = '' OR later.host = joined.host)";
-  const beforeEnd = `${sameHost} AND later.created_at < joined.started_at + INTERVAL ${FOLLOW_HOURS} HOUR`;
+  const beforeEnd = `${sameHost} AND later.created_at < joined.started_at + INTERVAL ${followHours} HOUR`;
   const followed = `later.created_at >= joined.started_at AND ${beforeEnd}`;
   const updated = `name = 'system_startup' AND properties['app_version'] = '${version}'
         AND properties['start_kind'] = 'updated'`;
@@ -270,15 +235,15 @@ FROM (
   ),
   later AS (
     SELECT profile_id, created_at, properties['host_kind'] AS host,
-      name = 'system_turn_completed' AS turn,
-      name = 'system_turn_completed' AND properties['status'] = 'failed'
+      name = 'system_turn_completed' AND properties['origin'] != 'routine' AS turn,
+      turn AND properties['status'] = 'failed'
         AND properties['cause_code'] NOT IN (${causes}) AS failure,
       ${crashed} AS crash,
       name = 'system_window_gone' AS window
     FROM events
     WHERE name IN ('system_turn_completed', 'system_unclean_exit', 'system_window_gone') AND ${environment}
       AND properties['app_version'] = '${version}'
-      AND created_at >= ${at(from)} AND created_at < ${at(joinedBefore + FOLLOW_HOURS * HOUR_MS)}
+      AND created_at >= ${at(from)} AND created_at < ${at(joinedBefore + followHours * HOUR_MS)}
   )
   SELECT joined.profile_id AS profile_id, any(joined.grp) AS grp, any(joined.ready) AS ready,
     any(joined.generation) AS generation, ${slot("any(joined.started_at)", from)} AS slot,
@@ -290,20 +255,19 @@ FROM (
 GROUP BY grp, slot`;
 }
 
-function installsSql({ version, publishedAt }: Release): string {
-  const from = Date.parse(publishedAt);
+function installsSql({ version, from, followHours }: Cohort): string {
   const installedBefore = from + SLOTS * SLOT_HOURS * HOUR_MS;
   return `SELECT '${version}' AS version, grp, slot, count() AS installs, countIf(arrived = 0) AS lost
 FROM (
   SELECT installs.profile_id, any(installs.grp) AS grp, ${slot("any(installs.installed_at)", from)} AS slot,
     max(starts.started_at >= installs.installed_at
-      AND starts.started_at < installs.installed_at + INTERVAL ${FOLLOW_HOURS} HOUR
+      AND starts.started_at < installs.installed_at + INTERVAL ${followHours} HOUR
       AND starts.version != installs.from_version) AS arrived
   FROM (
     SELECT profile_id, any(properties['platform']) AS grp, min(created_at) AS installed_at,
       argMin(properties['app_version'], created_at) AS from_version
     FROM events
-    WHERE name = 'update_action' AND ${environment} AND properties['action'] = 'install'
+    WHERE name = 'update_action' AND ${environment} AND properties['action'] IN ('install', 'automatic_install')
       AND properties['result'] = 'succeeded' AND properties['app_version'] != '${version}'
       AND created_at >= ${at(from)} AND created_at < ${at(installedBefore)}
       AND created_at < now() - INTERVAL ${RESTART_MINUTES} MINUTE
@@ -313,7 +277,7 @@ FROM (
     SELECT profile_id, properties['app_version'] AS version, created_at AS started_at
     FROM events
     WHERE name = 'system_startup' AND ${environment}
-      AND created_at >= ${at(from)} AND created_at < ${at(installedBefore + FOLLOW_HOURS * HOUR_MS)}
+      AND created_at >= ${at(from)} AND created_at < ${at(installedBefore + followHours * HOUR_MS)}
   ) AS starts ON installs.profile_id = starts.profile_id
   GROUP BY installs.profile_id
 )
@@ -366,17 +330,18 @@ function judge(count: Count, release: string, baseline: readonly string[], slots
 
 type Decision = Pick<Report, "verdict" | "reasons" | "nextAt" | "rows" | "groupHours">;
 
-function decide(count: Count, release: Release, baseline: readonly string[], now: number): Decision {
+export function decide(count: Count, version: string, step: Step, baseline: readonly string[], now: number): Decision {
+  const startedAt = Date.parse(step.startedAt);
   const readyAt = (slots: number) =>
-    Date.parse(release.publishedAt) + (slots * SLOT_HOURS + FOLLOW_HOURS) * HOUR_MS + SETTLE_MINUTES * 60_000;
-  const only = [release.version];
+    startedAt + (slots * SLOT_HOURS + step.followHours) * HOUR_MS + SETTLE_MINUTES * 60_000;
+  const only = [version];
   const enough = (slots: number) =>
     count(only, "desktop", "computers", slots) >= MIN_COMPUTERS &&
     count(only, "desktop", "turn_computers", slots) >= MIN_TURN_COMPUTERS;
   const complete = Array.from({ length: SLOTS }, (_, index) => index + 1).filter((slots) => readyAt(slots) <= now);
   const chosen = complete.find(enough);
   const slots = chosen ?? Math.max(1, complete.length);
-  const rows = judge(count, release.version, baseline, slots);
+  const rows = judge(count, version, baseline, slots);
   const groupHours = slots * SLOT_HOURS;
   if (chosen !== undefined) {
     const reasons = rows
@@ -387,14 +352,14 @@ function decide(count: Count, release: Release, baseline: readonly string[], now
   const decision = { rows: rows.map((row) => ({ ...row, z: null, hold: false })), groupHours, nextAt: null };
   const installs = count(only, "desktop", "installs", SLOTS);
   const lost = count(only, "desktop", "lost", SLOTS);
-  const oldestInstallsAnswered = now >= Date.parse(release.publishedAt) + 2 * HOUR_MS;
+  const oldestInstallsAnswered = now >= startedAt + 2 * HOUR_MS;
   if (oldestInstallsAnswered && installs >= BROKEN_UPDATE.installs && lost / installs > BROKEN_UPDATE.share) {
     const reason = `${lost} of ${installs} update installs had no start of another version`;
     return { ...decision, verdict: "HOLD", reasons: [reason] };
   }
   if (complete.length === SLOTS) {
     const computers = count(only, "desktop", "computers", SLOTS);
-    const reason = `only ${computers} desktop computers started the release in ${SLOTS * SLOT_HOURS} h, fewer than ${MIN_COMPUTERS}, or fewer than ${MIN_TURN_COMPUTERS} of them had a turn`;
+    const reason = `only ${computers} desktop computers started the release in the ${SLOTS * SLOT_HOURS} h of this step, fewer than ${MIN_COMPUTERS}, or fewer than ${MIN_TURN_COMPUTERS} of them had a turn`;
     return { ...decision, verdict: "HOLD", reasons: [reason] };
   }
   return {
@@ -405,13 +370,13 @@ function decide(count: Count, release: Release, baseline: readonly string[], now
   };
 }
 
-async function readCounts(releases: readonly Release[]): Promise<Count> {
+async function readCounts(cohorts: readonly Cohort[]): Promise<Count> {
   const { user, password } = await credentials();
   const connection = await connectClickHouse();
   try {
     const data: ResultRow[] = [];
-    for (const releaseSql of [computersSql, installsSql]) {
-      const sql = releases.map(releaseSql).join("\nUNION ALL\n");
+    for (const cohortSql of [computersSql, installsSql]) {
+      const sql = cohorts.map(cohortSql).join("\nUNION ALL\n");
       data.push(...(await runQuery(connection, { user, password, sql, showIdentifiers: false })).data);
     }
     return counter(data);
@@ -420,13 +385,23 @@ async function readCounts(releases: readonly Release[]): Promise<Count> {
   }
 }
 
-async function buildReport(releases: readonly Release[], release: Release, now: number): Promise<Report> {
+async function buildReport(
+  releases: readonly Release[],
+  release: Release,
+  now: number,
+  heldStep: string,
+): Promise<Report> {
   const baseline = pickBaseline(releases, release);
   if (baseline.length === 0) throw new Error(`No published GitHub Release comes before ${release.version}.`);
-  const [percentage, reports, count] = await Promise.all([
-    rolloutPercentage(release.version),
+  const percentage = await rolloutPercentage(release.version);
+  const step = stepOf(release, percentage);
+  const { followHours } = step;
+  const [reports, count] = await Promise.all([
     bugReports(release),
-    readCounts([release, ...baseline]),
+    readCounts([
+      { version: release.version, from: Date.parse(step.startedAt), followHours },
+      ...baseline.map((item) => ({ version: item.version, from: Date.parse(item.publishedAt), followHours })),
+    ]),
   ]);
   const versions = baseline.map((item) => item.version);
   return {
@@ -434,8 +409,10 @@ async function buildReport(releases: readonly Release[], release: Release, now: 
     release,
     baseline: versions,
     percentage,
+    step,
+    held: heldStep === step.startedAt,
     bugReports: reports,
-    ...decide(count, release, versions, now),
+    ...decide(count, release.version, step, versions, now),
   };
 }
 
@@ -447,14 +424,27 @@ function rolloutCommand(version: string, percentage: number): string {
   return `gh workflow run release-rollout.yml --ref main -f tag=v${version} -f percentage=${percentage}`;
 }
 
-function nextStep({ verdict, release, percentage, nextAt }: Report): string {
+type Rollout = Pick<Report, "verdict" | "percentage" | "held">;
+
+export function automaticRaise({ verdict, percentage, held }: Rollout): number | null {
+  const next = nextRolloutStep(percentage);
+  return verdict === "GO" && !held && next !== null && isAutomaticStep(next) ? next : null;
+}
+
+function nextStep(report: Report): string {
+  const { verdict, release, percentage, nextAt, held } = report;
   if (verdict === "WAIT") return `Not enough data yet. The next decision is at ${nextAt}.`;
-  if (verdict === "HOLD") {
-    return `Do not raise the rollout. Find the cause. To pause the release:\n${rolloutCommand(release.version, 0)}`;
-  }
-  if (percentage === 100) return "The release is already at 100%.";
+  const pause = `To pause the release:\n${rolloutCommand(release.version, 0)}`;
+  if (verdict === "HOLD") return `The release stays at ${percentage}%. Find the cause. ${pause}`;
   if (percentage === 0) return "The release is paused. Raise it only when the reason for the pause is gone.";
-  return `Release to all installs:\n${rolloutCommand(release.version, 100)}`;
+  const next = nextRolloutStep(percentage);
+  if (next === null) return "The release is already at 100%.";
+  const raise = automaticRaise(report);
+  if (raise !== null) {
+    return `The scheduled check raises the release from ${percentage}% to ${raise}%. No action is necessary. ${pause}`;
+  }
+  const reason = held ? "This step had a HOLD before, so a person decides." : "A person decides this step.";
+  return `${reason} To release to ${next}% of the installs:\n${rolloutCommand(release.version, next)}`;
 }
 
 function bugReportLines(reports: readonly BugReport[], limit: number): string[] {
@@ -493,7 +483,7 @@ function fullText(report: Report): string {
     ...report.reasons.map((reason) => `- ${reason}`),
     nextStep(report),
     "",
-    `Computers that updated in the first ${report.groupHours} h, each followed for ${FOLLOW_HOURS} h, against ${report.baseline.join(", ")}.`,
+    `Computers that updated in the first ${report.groupHours} h of this step (from ${report.step.startedAt}), each followed for ${report.step.followHours} h, against ${report.baseline.join(", ")}.`,
     ...table(report),
     "",
     `In-app bug reports that name ${report.release.version}: ${report.bugReports.length}`,
@@ -533,24 +523,26 @@ function discordText(report: Report): string {
 function fingerprint(report: Report): string {
   const reasons = report.reasons.map((reason) => reason.replaceAll(/\d+/gu, ""));
   return createHmac("sha256", process.env.RELEASE_REGRESSION_WEBHOOK_URL ?? "")
-    .update([report.release.version, report.verdict, ...reasons].join("\n"))
+    .update([report.release.version, report.step.startedAt, report.verdict, ...reasons].join("\n"))
     .digest("hex");
 }
 
 interface PostedState {
   readonly decision: string;
   readonly failed: boolean;
+  readonly heldStep: string;
 }
 
 async function readState(path: string | undefined): Promise<PostedState> {
-  const [decision = "", failed] = path ? (await readFile(path, "utf8").catch(() => "")).split("\n") : [];
-  return { decision, failed: failed === FAILED };
+  const text = path ? await readFile(path, "utf8").catch(() => "") : "";
+  const [decision = "", failed, heldStep = ""] = text.split("\n");
+  return { decision, failed: failed === FAILED, heldStep };
 }
 
-async function writeState(path: string | undefined, { decision, failed }: PostedState): Promise<void> {
+async function writeState(path: string | undefined, { decision, failed, heldStep }: PostedState): Promise<void> {
   if (!path) return;
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${decision}\n${failed ? `${FAILED}\n` : ""}`);
+  await writeFile(path, `${decision}\n${failed ? FAILED : ""}\n${heldStep}\n`);
 }
 
 async function postFailureOnce(detail: string, statePath: string | undefined): Promise<void> {
@@ -560,19 +552,36 @@ async function postFailureOnce(detail: string, statePath: string | undefined): P
   await writeState(statePath, { ...state, failed: true });
 }
 
-async function postOnce(report: Report, statePath: string | undefined): Promise<boolean> {
-  const { decision: last } = await readState(statePath);
-  const actionable =
-    report.verdict === "HOLD" || (report.verdict === "GO" && report.percentage > 0 && report.percentage < 100);
-  const current = actionable ? fingerprint(report) : last;
-  const send = actionable && current !== last;
-  if (send) {
-    const { version } = report.release;
-    if (report.verdict === "GO") await postDecision(`🟢 GO: ${version} to 100%`, discordText(report), GREEN);
-    else await postDecision(`🔴 HOLD: ${version}`, discordText(report), RED);
+export async function postOnce(report: Report, statePath: string | undefined): Promise<boolean> {
+  const state = await readState(statePath);
+  const { version } = report.release;
+  const next = nextRolloutStep(report.percentage);
+  const raise = automaticRaise(report);
+  const actionable = (report.verdict === "HOLD" && report.percentage > 0) || (report.verdict === "GO" && next !== null);
+  const current = actionable ? fingerprint(report) : state.decision;
+  const send = actionable && current !== state.decision;
+  if (raise !== null && !send) {
+    const detail = `${version} is still at ${report.percentage}%: the raise to ${raise}% did not work. Each check tries again. Read the last run of release-rollout.yml.`;
+    await postFailureOnce(detail, statePath);
+    return !state.failed;
   }
-  await writeState(statePath, { decision: current, failed: false });
+  if (send && report.verdict === "HOLD") await postDecision(`🔴 HOLD: ${version}`, discordText(report), RED);
+  if (send && report.verdict === "GO") {
+    const title =
+      raise === null
+        ? `🟢 GO: ${version} can go to ${next}%`
+        : `🟢 GO: ${version} goes from ${report.percentage}% to ${raise}%`;
+    await postDecision(title, discordText(report), GREEN);
+  }
+  const heldStep = report.verdict === "HOLD" ? report.step.startedAt : state.heldStep;
+  await writeState(statePath, { decision: current, failed: false, heldStep });
   return send;
+}
+
+export async function requestRaise(report: Report, path: string | undefined): Promise<void> {
+  const raise = automaticRaise(report);
+  if (path && raise !== null)
+    await appendFile(path, `tag=v${report.release.version}\nfrom=${report.percentage}\nto=${raise}\n`);
 }
 
 async function main(): Promise<void> {
@@ -583,6 +592,7 @@ async function main(): Promise<void> {
       quiet: { type: "boolean" },
       discord: { type: "boolean" },
       state: { type: "string" },
+      raise: { type: "string" },
       "max-age": { type: "string" },
     },
   });
@@ -606,9 +616,11 @@ async function main(): Promise<void> {
       process.stdout.write(`The release is older than ${maxAge} h; nothing to check.\n`);
       return;
     }
-    const report = await buildReport(releases, release, now);
+    const { heldStep } = await readState(parsed.values.state);
+    const report = await buildReport(releases, release, now, heldStep);
     const path = await writeReport(report);
     const sent = discord && (await postOnce(report, parsed.values.state));
+    await requestRaise(report, parsed.values.raise);
     process.stdout.write(
       quiet
         ? `Release health: ${report.verdict}${sent ? "; sent to Discord" : ""}.\n`

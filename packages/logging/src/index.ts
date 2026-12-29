@@ -42,6 +42,25 @@ const MAX_PARAM_LENGTH = 2_000;
 const UNSERIALIZABLE = "[unserializable]";
 
 const MIN_REGISTERED_SECRET_LENGTH = 8;
+const MIN_SHORT_SECRET_LENGTH = 4;
+const SHORT_NUMBER = /^[0-9]{4,7}$/u;
+const NUMBER_LABEL = [
+  String.raw`(?<!\p{Script=Latin})pin(?:s|codes?)?(?!\p{Script=Latin})`,
+  String.raw`(?<!\p{L})пин(?:а|у|ом)?(?!\p{L})`,
+  String.raw`(?<!\p{L})(?:secret|clave|pwd|sandi)(?!\p{L})`,
+  "pass(?:word|wd|code|phrase|wort)|api[ _-]?key|kennwort|wachtwoord|contraseña|senha|mot de passe|code secret",
+  "hasł|haseł|şifre|parola|парол|كلمة (?:ال)?(?:مرور|سر)|סיסמ|パスワード|パスコード|暗証番号|비밀번호|암호|密码|密碼|รหัส",
+].join("|");
+const SAME_FIELD = String.raw`(?:[^\n.!?;,]|,(?!\s*["{[]))`;
+const LABEL_BEFORE_NUMBER = new RegExp(
+  String.raw`(?:${NUMBER_LABEL})${SAME_FIELD}{0,30}(?::[^\p{L}\p{N}]{0,16})?$`,
+  "iu",
+);
+const LABEL_AFTER_NUMBER = new RegExp(String.raw`^(?:(?!\p{N})${SAME_FIELD}){0,16}(?:${NUMBER_LABEL})`, "iu");
+const LABEL_NAME = new RegExp(NUMBER_LABEL, "iu");
+const LABEL_REACH = 80;
+const LABELED_NUMBER = "\uFDD0";
+const LABEL_AFTER_HOLD_BACK = 48;
 const RULE_WORD =
   /password|passwd|passphrase|secret|token|credential|authorization|cookie|api[_-]?key|private[_-]?key|signing[_-]?key|bearer|basic|digest|headers|keys?/iu;
 const TOKEN_CHARACTER = /[A-Za-z0-9._~+/@%-]/u;
@@ -50,8 +69,18 @@ const VALUE_MARKER = "__openbot_registered_value__";
 const LABEL_MARKER = "__openbot_registered_secret_authorization";
 const MARKERS = new RegExp(`${VALUE_MARKER}|${LABEL_MARKER}`, "gu");
 const registeredSecrets = new Set<string>();
-let registeredSecretPattern: RegExp | null = null;
-let registeredSecretValues: readonly string[] = [];
+const oneTimeCodes = new Set<string>();
+
+interface SavedValues {
+  pattern: RegExp | null;
+  tokenPattern: RegExp | null;
+  values: readonly string[];
+  labeledNumbers: RegExp | null;
+}
+
+const NO_SAVED_VALUES: SavedValues = { pattern: null, tokenPattern: null, values: [], labeledNumbers: null };
+let savedValues = NO_SAVED_VALUES;
+let publishCheckValues = NO_SAVED_VALUES;
 let longestSpacedSecret = 0;
 const publicValues = new Set<string>();
 
@@ -69,34 +98,50 @@ function isPublicToken(token: string, secret: string): boolean {
   return token.endsWith(".") && isPublicValueAround(token.replace(/\.+$/u, ""), secret);
 }
 
-export function registerSecretValue(value: string, options: { allowShort?: boolean } = {}): void {
+interface SecretValueOptions {
+  allowShort?: boolean;
+  oneTimeCode?: boolean;
+}
+
+export function registerSecretValue(value: string, options: SecretValueOptions = {}): void {
+  if (options.oneTimeCode) oneTimeCodes.add(value);
   registerSecretValues([value], options);
 }
 
 export function registerSecretValues(values: Iterable<string>, options: { allowShort?: boolean } = {}): void {
   const size = registeredSecrets.size;
   addSecretForms(registeredSecrets, values, options);
-  if (registeredSecrets.size !== size) rebuildRegisteredSecretPattern();
+  if (registeredSecrets.size !== size) rebuildSavedValues();
 }
 
 export interface SecretValueSet {
   values: Iterable<string>;
   allowShort?: boolean;
+  onlyBeforePublish?: boolean;
 }
 
 const secretGroups = new Map<string, Set<string>>();
+const publishCheckGroups = new Map<string, Set<string>>();
 
 export function replaceSecretValueGroup(group: string, sets: readonly SecretValueSet[]): void {
-  const forms = new Set<string>();
-  for (const set of sets) addSecretForms(forms, set.values, set);
-  if (forms.size > 0) secretGroups.set(group, forms);
-  else if (!secretGroups.delete(group)) return;
-  rebuildRegisteredSecretPattern();
+  const masked = new Set<string>();
+  const checked = new Set<string>();
+  for (const set of sets) addSecretForms(set.onlyBeforePublish ? checked : masked, set.values, set);
+  const maskedChanged = replaceForms(secretGroups, group, masked);
+  const checkedChanged = replaceForms(publishCheckGroups, group, checked);
+  if (maskedChanged || checkedChanged) rebuildSavedValues();
+}
+
+function replaceForms(groups: Map<string, Set<string>>, group: string, forms: Set<string>): boolean {
+  if (forms.size === 0) return groups.delete(group);
+  groups.set(group, forms);
+  return true;
 }
 
 function addSecretForms(forms: Set<string>, values: Iterable<string>, options: { allowShort?: boolean }): void {
+  const minimumLength = options.allowShort ? MIN_SHORT_SECRET_LENGTH : MIN_REGISTERED_SECRET_LENGTH;
   for (const value of values) {
-    if (!value || (!options.allowShort && value.length < MIN_REGISTERED_SECRET_LENGTH)) continue;
+    if (value.length < minimumLength) continue;
     for (const form of [value, JSON.stringify(value).slice(1, -1), uriEncoded(value), ...tokenLines(value)]) {
       if (form) forms.add(form);
     }
@@ -135,12 +180,82 @@ function neighborForms(lines: readonly string[], index: number): string[] {
   return [before === undefined ? "" : `${before}\n${line}`, after === undefined ? "" : `${line}\n${after}`];
 }
 
-function rebuildRegisteredSecretPattern(): void {
+function rebuildSavedValues(): void {
   const secrets = new Set(registeredSecrets);
   for (const forms of secretGroups.values()) for (const form of forms) secrets.add(form);
-  registeredSecretValues = longestFirst(secrets);
-  registeredSecretPattern = valuePattern(registeredSecretValues);
+  const numbers = [...secrets].filter((value) => SHORT_NUMBER.test(value) && !oneTimeCodes.has(value));
+  const labeledOnly = new Set(numbers);
+  const values = longestFirst([...secrets].filter((value) => !labeledOnly.has(value)));
+  savedValues = {
+    pattern: valuePattern(values),
+    tokenPattern: valuePattern(numbers.length > 0 ? [...values, LABELED_NUMBER] : values),
+    values,
+    labeledNumbers: numberPattern(numbers),
+  };
   longestSpacedSecret = longestSpacedValue(secrets);
+  for (const forms of publishCheckGroups.values()) for (const form of forms) secrets.add(form);
+  const checked = longestFirst(secrets);
+  const checkedPattern = valuePattern(checked);
+  publishCheckValues = {
+    pattern: checkedPattern,
+    tokenPattern: checkedPattern,
+    values: checked,
+    labeledNumbers: null,
+  };
+}
+
+function numberPattern(numbers: readonly string[]): RegExp | null {
+  if (numbers.length === 0) return null;
+  const edge = String.raw`[\p{Script=Latin}\p{N}]`;
+  return new RegExp(`(?<!${edge})(?:${numbers.join("|")})(?!${edge})`, "gu");
+}
+
+function markLabeledNumbers(
+  value: string,
+  longerValues: readonly string[],
+  masksLonger: (start: number, end: number) => boolean,
+): string {
+  const pattern = savedValues.labeledNumbers;
+  if (!pattern) return value;
+  return value.replace(pattern, (number: string, start: number) => {
+    const end = start + number.length;
+    const labeled =
+      LABEL_BEFORE_NUMBER.test(value.slice(Math.max(0, start - LABEL_REACH), start)) ||
+      LABEL_AFTER_NUMBER.test(value.slice(end, end + LABEL_REACH));
+    return labeled && !isInLongerValue(value, start, number, longerValues, masksLonger) ? LABELED_NUMBER : number;
+  });
+}
+
+function isInLongerValue(
+  text: string,
+  start: number,
+  number: string,
+  longerValues: readonly string[],
+  masksLonger: (start: number, end: number) => boolean,
+): boolean {
+  return longerValues.some((longer) => {
+    for (let offset = longer.indexOf(number); offset >= 0; offset = longer.indexOf(number, offset + 1)) {
+      const from = start - offset;
+      if (from >= 0 && text.startsWith(longer, from) && masksLonger(from, from + longer.length)) return true;
+    }
+    return false;
+  });
+}
+
+function isLabeledNumber(label: string, value: unknown): boolean {
+  if (!savedValues.labeledNumbers || (typeof value !== "string" && typeof value !== "number")) return false;
+  const number = String(value);
+  return SHORT_NUMBER.test(number) && LABEL_NAME.test(label) && number.replace(savedValues.labeledNumbers, "") === "";
+}
+
+function withSavedValues<T>(values: SavedValues, run: () => T): T {
+  const masked = savedValues;
+  savedValues = values;
+  try {
+    return run();
+  } finally {
+    savedValues = masked;
+  }
 }
 
 function longestFirst(values: Iterable<string>): string[] {
@@ -158,8 +273,8 @@ export function longestSpacedValue(values: Iterable<string>): number {
   return longest;
 }
 
-export function longestSpacedSecretLength(): number {
-  return longestSpacedSecret;
+export function secretHoldBackLength(): number {
+  return savedValues.labeledNumbers ? Math.max(longestSpacedSecret, LABEL_AFTER_HOLD_BACK) : longestSpacedSecret;
 }
 
 function uriEncoded(value: string): string | null {
@@ -191,30 +306,41 @@ export function redactSecretsKeepingUnscanned(value: string): string {
 }
 
 export function containsSecret(value: string): boolean {
-  return redact(value, true, "keep") !== value;
+  return withSavedValues(publishCheckValues, () => redact(value, true, "keep") !== value);
+}
+
+export function containsPostSecret(value: string): boolean {
+  return withSavedValues(publishCheckValues, () => redactPostText(value) !== value);
+}
+
+export function redactTextBeforePublish(value: string): string {
+  return withSavedValues(publishCheckValues, () => redactText(value));
 }
 
 export function containsSecretBesidesSavedValues(value: string): boolean {
-  const pattern = registeredSecretPattern;
-  registeredSecretPattern = null;
-  try {
-    return containsSecret(value);
-  } finally {
-    registeredSecretPattern = pattern;
-  }
+  return withSavedValues(NO_SAVED_VALUES, () => redact(value, true, "keep") !== value);
 }
 
-export function redactPostText(value: string): string {
-  return maskWholeRegisteredSecrets(applyKeyFormatRules(value));
+export function redactPostText(value: string, valuesMaskedLater: readonly string[] = []): string {
+  const text = applyKeyFormatRules(value);
+  const marked = savedValues.labeledNumbers
+    ? markLabeledNumbers(
+        text,
+        valuesMaskedLater.length === 0 ? savedValues.values : [...savedValues.values, ...valuesMaskedLater],
+        (start, end) => isWholeToken(text, start, end),
+      )
+    : text;
+  const masked = maskWholeRegisteredSecrets(marked);
+  return marked === text ? masked : masked.replaceAll(LABELED_NUMBER, "[redacted]");
 }
 
 const POST_TOKEN_CHARACTER = /[\p{L}\p{N}._~+@%-]/u;
-const POST_TOKEN_TAIL = /^[\p{L}\p{N}._~+@-]*/u;
+const POST_TOKEN_TAIL = /[\p{L}\p{N}._~+@-]*/uy;
 const PERCENT_ESCAPE_BEFORE = /%[0-9A-Fa-f]{2}$/u;
 const SENTENCE_DOTS = /^\.*$/u;
 
 function maskWholeRegisteredSecrets(value: string): string {
-  return maskWholeMatches(value, registeredSecretPattern, registeredSecretValues, "[redacted]");
+  return maskWholeMatches(value, savedValues.pattern, savedValues.values, "[redacted]");
 }
 
 export function wholeTokenMask(values: Iterable<string>, replacement: string): (text: string) => string {
@@ -272,20 +398,21 @@ function isWholeToken(value: string, start: number, end: number): boolean {
   if (isLinkUser(value, start, end)) return true;
   if (start > 0 && POST_TOKEN_CHARACTER.test(value.charAt(start - 1)) && !endsWithPercentEscape(value, start))
     return false;
-  return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value.slice(end))?.[0] ?? "");
+  POST_TOKEN_TAIL.lastIndex = end;
+  return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value)?.[0] ?? "");
 }
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
 function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(value);
+  const marked = markRegisteredSecrets(markLabeledNumbers(value, savedValues.values, () => true));
   const redacted =
     redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
 }
 
 function markRegisteredSecrets(value: string): string {
-  const pattern = registeredSecretPattern;
+  const { tokenPattern: pattern } = savedValues;
   if (!pattern) return value;
   pattern.lastIndex = 0;
   const ranges: Array<{ start: number; end: number }> = [];
@@ -448,7 +575,19 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
 
 const parseLogValue: (text: string) => LogValue = JSON.parse;
 
+const JSON_STRING_OR_VALUE_MARKER = new RegExp(String.raw`"(?:[^"\\]+|\\.)*"?|${VALUE_MARKER}`, "gsu");
+
+function quoteBareValueMarkers(json: string): string {
+  return json.replace(JSON_STRING_OR_VALUE_MARKER, (part) => (part === VALUE_MARKER ? `"${part}"` : part));
+}
+
 function parseRedacted(candidate: string, emails: boolean): string | null {
+  const redacted = redactParsedJson(candidate, emails);
+  if (redacted !== null || !candidate.includes(VALUE_MARKER)) return redacted;
+  return redactParsedJson(quoteBareValueMarkers(candidate), emails);
+}
+
+function redactParsedJson(candidate: string, emails: boolean): string | null {
   try {
     const parsed = parseLogValue(candidate);
     const converted = convertValue(parsed, new Set<object>(), { emails, unscanned: "drop" });
@@ -597,13 +736,15 @@ function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, de
     } catch {
       return UNSERIALIZABLE;
     }
-    const secretPair = entries.some(
-      ([key, entry]) => (key === "name" || key === "key") && typeof entry === "string" && SECRET_KEY.test(entry),
+    const pairNames = entries.flatMap(([key, entry]) =>
+      (key === "name" || key === "key") && typeof entry === "string" ? [entry] : [],
     );
     return Object.fromEntries(
       entries.map(([key, entry]): [string, LogValue] => [
         text(key),
-        secretPair && key === "value" ? "[redacted]" : convertEntry(key, entry, seen, rules, depth),
+        key === "value" && pairNames.some((name) => SECRET_KEY.test(name) || isLabeledNumber(name, entry))
+          ? "[redacted]"
+          : convertEntry(key, entry, seen, rules, depth),
       ]),
     );
   }
@@ -615,7 +756,7 @@ function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, de
 }
 
 function convertEntry(key: string, entry: unknown, seen: Set<object>, rules: ConversionRules, depth: number): LogValue {
-  if (SECRET_KEY.test(key)) return "[redacted]";
+  if (SECRET_KEY.test(key) || isLabeledNumber(key, entry)) return "[redacted]";
   const converted = convertValue(entry, seen, rules, depth + 1);
   if (!HEADER_KEY.test(key) || entry === null || typeof entry !== "object") return converted;
   return redactHeaderStrings(converted);

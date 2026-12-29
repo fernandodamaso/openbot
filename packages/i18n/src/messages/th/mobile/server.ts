@@ -8,7 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "ปลดล็อกเพื่อควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.connecting": "กำลังเชื่อมต่อกับคอมพิวเตอร์…",
   "mobile.server.remoteDesktop.unsupported": "เซิร์ฟเวอร์นี้แชร์หน้าจอไม่ได้ อัปเดต OpenBot บนคอมพิวเตอร์",
-  "mobile.server.remoteDesktop.notReady": "ยังไม่ได้ตั้งค่าเดสก์ท็อประยะไกลบนคอมพิวเตอร์นี้ ตั้งค่าได้ใน OpenBot บนคอมพิวเตอร์ ในการตั้งค่า",
   "mobile.server.remoteDesktop.offline": "เซิร์ฟเวอร์ไม่ได้เชื่อมต่ออยู่ ลองอีกครั้งเมื่อเซิร์ฟเวอร์ออนไลน์",
   "mobile.server.remoteDesktop.appUpdate": "อัปเดตแอปเพื่อควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.streamNotReady": "คอมพิวเตอร์ไม่ได้ส่งหน้าจอมา ลองอีกครั้ง",
@@ -343,6 +342,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "เลิกทำ",
   "mobile.server.threads.reopen": "กู้คืน",
   "mobile.server.threads.queued": "ข้อความที่รออยู่ในเธรดนี้",
+  "mobile.server.threads.queuedCount": { other: "{count} ข้อความรออยู่" },
   "mobile.server.threads.failedTitle": "เธรดไม่สำเร็จ",
   "mobile.server.threads.failedBody": "ผู้ให้บริการไม่ได้ระบุเหตุผล ส่งข้อความเพื่อลองอีกครั้ง",
   "mobile.server.threads.messagePlaceholder": "ส่งข้อความถึงเธรด",
@@ -493,6 +493,7 @@ export const messages = {
   "mobile.server.library.fileType": "ประเภทไฟล์",
   "mobile.server.library.emptyTitle": "ยังไม่มีไฟล์",
   "mobile.server.library.emptyBody": "ไฟล์ที่คุณแนบและไฟล์ที่เอเจนต์สร้างจะแสดงที่นี่",
+  "mobile.server.library.leftOut": "บางไฟล์ไม่แสดงที่นี่ คลังแสดงได้สูงสุด {limit} ไฟล์",
   "mobile.server.library.noMatches": "ไม่มีไฟล์ที่ตรงกัน",
   "mobile.server.library.showInChat": "แสดงในแชท",
   "mobile.server.library.share": "แชร์",
@@ -621,7 +622,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "ไม่สามารถบันทึกขีดจำกัดเธรดได้ ลองอีกครั้ง",
   "mobile.server.settings.turnLimitsUnsupported": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อเปลี่ยนขีดจำกัดเธรดจากที่นี่",
   "mobile.server.settings.agentTaskLimit": "เธรดคู่ขนานต่อเอเจนต์",
-  "mobile.server.settings.agentTaskLimitDescription": "จำนวนเธรดที่เอเจนต์แต่ละตัวรันพร้อมกันได้ เมื่อเอเจนต์ไม่มีขีดจำกัดของตัวเอง",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "จำนวนเธรดที่เอเจนต์แต่ละตัวรันพร้อมกันได้ เมื่อเอเจนต์ไม่มีขีดจำกัดของตัวเอง หากตั้งค่ามากกว่า 8 เอเจนต์จะเริ่มเธรดเองได้มากขึ้นด้วย",
   "mobile.server.settings.agentTaskLimitDefault": "ค่าเริ่มต้น ({count})",
   "mobile.server.settings.agentLimit": "เอเจนต์บนเซิร์ฟเวอร์นี้",
   "mobile.server.settings.agentLimitDescription": { other: "จำนวนเอเจนต์ที่เซิร์ฟเวอร์นี้มีได้ ขณะนี้มีเอเจนต์ {count} ตัว" },
@@ -776,7 +778,8 @@ export const messages = {
   "mobile.server.vault.loading": "กำลังโหลดห้องนิรภัย…",
   "mobile.server.vault.loadFailed": "ไม่สามารถอ่านห้องนิรภัยของเซิร์ฟเวอร์นี้ได้",
   "mobile.server.vault.statusUnavailable": "{host} ไม่มีที่เก็บข้อมูลลับ ห้องนิรภัยจึงบันทึกรายการไม่ได้",
-  "mobile.server.vault.statusUnreadable": "ไฟล์ห้องนิรภัยบน {host} อ่านไม่ได้ รีเซ็ตห้องนิรภัยใน OpenBot บน {host}",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot บน {host} อ่านไฟล์ห้องนิรภัยไม่ได้ บน {host} ให้ปลดล็อกพวงกุญแจของระบบ แล้วออกจาก OpenBot และเปิดใหม่ รีเซ็ตห้องนิรภัยที่นั่นเฉพาะเมื่อวิธีนี้ไม่ได้ผล",
   "mobile.server.vault.description":
     "เอเจนต์บน {host} ใช้รายการเหล่านี้เพื่อลงชื่อเข้าใช้ ชำระเงิน และกรอกแบบฟอร์ม รหัสผ่าน หมายเลขบัตร และรหัสความปลอดภัยจะอยู่บน {host} โทรศัพท์นี้แสดงข้อมูลเหล่านี้ไม่ได้",
   "mobile.server.vault.logins": "ข้อมูลเข้าสู่ระบบ",
@@ -1844,6 +1847,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "ไม่มีข้อมูลการใช้งาน",
   "mobile.server.planLimits.readFailed": "อ่านการใช้งานไม่สำเร็จ",
   "mobile.server.planLimits.sameAccount": "บัญชีเดียวกับ {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "คนอื่นเปิดแชทนี้ได้ จึงไม่แสดงบางบัญชีที่นี่ “ขีดจำกัดแพ็กเกจ” เหนือรายการเอเจนต์แสดงทุกบัญชีที่คุณดูได้",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "ขีดจำกัด",
   "mobile.server.planLimits.window.weekly": "รายสัปดาห์",

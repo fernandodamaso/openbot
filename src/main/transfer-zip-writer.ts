@@ -1,9 +1,12 @@
-import { type FileHandle, open } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { constants } from "node:os";
 import { crc32 } from "node:zlib";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { isMissingFileError } from "../backend/file-errors";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
+
+const { open } = fsPromisesWithoutAsarArchives;
 
 export type TransferZipEntry = { name: string; describe?: (path: string) => string; executable?: boolean } & (
   | { read: () => Promise<Uint8Array> }

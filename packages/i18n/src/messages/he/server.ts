@@ -27,6 +27,18 @@ export const messages = {
   "server.connection.planHint": "יש לפתוח את הגדרות החשבון כדי לבדוק את תוכנית השרת.",
   "server.connection.loadingHint": "אפשר לבחור שרת אחר בזמן שהשרת הזה נטען.",
   "server.connection.cachedHint": "תוכן שנטען וטיוטות נשמרים. פעולות השרת יתחדשו אחרי החיבור מחדש.",
+  "server.connection.waitingMessages": {
+    one: "הודעה אחת תישלח כאשר {name} יחזור.",
+    two: "שתי הודעות יישלחו כאשר {name} יחזור.",
+    other: "{count} הודעות יישלחו כאשר {name} יחזור.",
+  },
+  "server.connection.editWaiting": "העברה לטיוטות",
+  "server.connection.offlineReason":
+    "כנראה שהמחשב במצב שינה או כבוי, או ש-OpenBot סגור בו. OpenBot יתחבר שוב אוטומטית כשהמחשב יחזור.",
+  "server.connection.offlineOwnerStep":
+    "אם זה מחשב Mac או Windows, יש להפעיל את „{setting}” בהגדרות OpenBot שלו. כדאי גם לוודא שהאפשרות „{publish}” מופעלת.",
+  "server.connection.offlineMemberStep": "אם הוא נשאר לא מחובר, אפשר לבקש מהבעלים להפעיל אותו.",
+  "server.connection.lastOnline": "מחובר לאחרונה: {time}",
   "server.connection.computerOffline":
     "{name} לא מחובר. יש לוודא שהמחשב שלו פועל, ש-OpenBot פתוח, ושפרסום השרת הזה מופעל בהגדרות השרת > חברים.",
   "server.connection.conversationFailed": "לא ניתן לטעון את השיחה. אפשר לנסות שוב.",
@@ -515,7 +527,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "ללא הגבלה",
   "server.settings.turnLimitsLoadFailed": "לא ניתן לטעון את מגבלות השרשורים של השרת הזה.",
   "server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "server.settings.agentLimit": "סוכנים בשרת הזה",
   "server.settings.agentLimitDescription": {
@@ -920,6 +933,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "מקום פנוי לקבצים זמניים בשרת",
   "server.update.reason.initialization": "הפעלת OpenBot",
   "server.update.reason.openQuestion": "תשובה לשאלה של סוכן",
+  "server.update.reason.computerInUse": "סיום השימוש שלך במחשב",
+  "server.update.reason.unsavedWork": "טקסט או קבצים שלא נשמרו",
+  "server.update.reason.openWindow": "חלון פתוח של OpenBot",
+  "server.update.reason.openTerminal": "מסוף פתוח",
+  "server.update.reason.voiceCall": "שיחה קולית או הקלטה",
+  "server.update.reason.battery": "חיבור למטען",
+  "server.update.reason.routineDue": "שגרה שמתחילה בקרוב",
+  "server.update.reason.releaseCheck": "בדיקה של הגרסה",
+  "server.update.reason.clientUse": "אדם שמשתמש בשרת הזה",
   "server.update.reason.other": "עבודה אחרת",
   "server.restartNotice.waitingTitle": "{name} יופעל מחדש כדי להתקין עדכון",
   "server.restartNotice.waitingVersionTitle": "{name} יופעל מחדש כדי להתקין את OpenBot {version}",
@@ -1009,7 +1031,7 @@ export const messages = {
   "server.computer.approve.computerUse": "שימוש בעכבר, במקלדת ובמסך של המחשב הזה: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "דחייה",
   "server.computer.approve.allow": "אישור",
-  "server.computer.approve.always": "אישור תמיד לסוכן הזה",
+  "server.computer.approve.always": "לאשר את הסוכן הזה עד לכיבוי השיתוף",
   "server.settings.computerName": "שם המחשב",
   "server.settings.computerNameDescription":
     "הסוכנים משתמשים בשם הזה עבור המחשב הזה. כל השרתים שמשתפים איתם את המחשב רואים את אותו השם. אפשר להשאיר ריק כדי להשתמש בשם המערכת.",

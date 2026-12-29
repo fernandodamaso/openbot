@@ -1,13 +1,12 @@
-import { EMAIL_LIMITS, type EmailDetectResult, isEmailAddress } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, EMAIL_MICROSOFT_SIGN_IN, type EmailDetectResult, isEmailAddress } from "@openbot/contracts/ipc";
 import {
   DEFAULT_IMAP_DRAFT,
   DEFAULT_SMTP_DRAFT,
-  EMAIL_PROVIDER_NAMES,
   type EmailServerDraft,
   emailServerDraft,
   emailServerOf,
 } from "@openbot/team-client/email-server-draft";
-import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
+import { emailConnectErrorKey } from "@openbot/user-errors/email";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams } from "expo-router";
@@ -23,6 +22,7 @@ import {
   useBackWhenFinished,
 } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailToast } from "@/features/email/accounts/email-library";
+import { EmailMicrosoftFields, useEmailMicrosoftSignIn } from "@/features/email/accounts/email-microsoft-sign-in";
 import { ServerFields } from "@/features/email/accounts/email-server-fields";
 import { canConnectAccount, useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
@@ -34,8 +34,6 @@ import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { ChevronDown, ChevronUp } from "@/shared/ui/icons";
-
-const CONNECT_ERROR_KEYS = { ...EMAIL_ERROR_KEYS, "app-password": "error.email.appPasswordRefused" } as const;
 
 export function EmailConnectScreen() {
   const { t } = useText();
@@ -72,6 +70,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   const [serversOpen, setServersOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [finished, setFinished] = useState(false);
+  const signIn = useEmailMicrosoftSignIn(serverId, () => setFinished(true));
   const [error, setError] = useState<string | null>(null);
   const detectRun = useRef("");
   const pending = useRef(false);
@@ -79,24 +78,22 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   const typed = address.trim();
   const ready = detectedFor !== "" && detectedFor === typed && !detecting;
   const oauthOnly = ready && detected?.auth === "oauth-only";
+  const microsoft = oauthOnly && detected?.signIn === EMAIL_MICROSOFT_SIGN_IN;
   const appPassword = ready && detected?.auth === "app-password";
   const imapServer = emailServerOf(imap);
   const smtpServer = emailServerOf(smtp);
   const canConnect =
-    !blocked && host !== null && ready && !oauthOnly && password !== "" && imapServer !== null && smtpServer !== null;
-  const provider = detected?.providerId ? EMAIL_PROVIDER_NAMES[detected.providerId] : undefined;
-  const found =
-    ready && detected?.imap && detected.smtp
-      ? provider
-        ? t("mobile.emailAccounts.connect.found", { provider })
-        : t("mobile.emailAccounts.connect.foundServer")
-      : null;
+    !blocked &&
+    host !== null &&
+    ready &&
+    (microsoft || (!oauthOnly && password !== "" && imapServer !== null && smtpServer !== null));
+  const found = Boolean(detected?.imap && detected.smtp);
   const helpUrl = detected?.helpUrl ?? null;
 
   useDiscardGuard(!finished && (typed !== "" || password !== "" || checking), { busy: () => pending.current });
   useBackWhenFinished(finished);
 
-  if (blocked && !checking && !finished) return <EmailAccountsNote text={blocked} />;
+  if (blocked && !checking && !signIn.active && !finished) return <EmailAccountsNote text={blocked} />;
 
   async function detect() {
     if (!host || !isEmailAddress(typed) || typed === detectedFor) return;
@@ -114,6 +111,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   }
 
   async function connect() {
+    if (microsoft) return signIn.start(typed);
     if (!host || !canConnect || !imapServer || !smtpServer || pending.current) return;
     pending.current = true;
     setChecking(true);
@@ -132,7 +130,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
         setError(
           result.error === "duplicate"
             ? t("mobile.emailAccounts.connect.taken", { address: typed })
-            : t(CONNECT_ERROR_KEYS[result.error]),
+            : t(emailConnectErrorKey(result)),
         );
         return;
       }
@@ -165,10 +163,14 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
       <SheetSaveAction
         dirty={typed !== ""}
         canSave={ready ? canConnect && !finished : host !== null && isEmailAddress(typed) && !detecting}
-        pending={checking || detecting}
+        pending={checking || detecting || signIn.active}
         label={ready ? t("mobile.emailAccounts.connect.submit") : t("mobile.emailAccounts.connect.continue")}
         pendingLabel={
-          checking ? t("mobile.emailAccounts.connect.checking") : t("mobile.emailAccounts.connect.detecting")
+          signIn.active
+            ? t("mobile.emailAccounts.signIn.waiting")
+            : checking
+              ? t("mobile.emailAccounts.connect.checking")
+              : t("mobile.emailAccounts.connect.detecting")
         }
         onSave={submit}
       />
@@ -183,13 +185,14 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
           onChangeText={(value) => {
             setAddress(value);
             setError(null);
+            signIn.clearError();
             if (detecting && value.trim() !== detectRun.current) {
               detectRun.current = "";
               setDetecting(false);
               setDetectedFor("");
             }
           }}
-          editable={!checking}
+          editable={!checking && !signIn.active}
           maxLength={EMAIL_LIMITS.address}
           inputMode="email"
           autoCapitalize="none"
@@ -206,10 +209,10 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
             </Typography.Paragraph>
           </View>
         ) : null}
-        <FormHint text={found} />
-        <FormHint text={ready && !oauthOnly && found === null ? t("mobile.emailAccounts.connect.notFound") : null} />
-        <FormError error={oauthOnly ? t("error.email.oauthOnly") : null} />
+        <FormHint text={ready && !oauthOnly && !found ? t("mobile.emailAccounts.connect.notFound") : null} />
+        <FormError error={oauthOnly && !microsoft ? t("error.email.oauthOnly") : null} />
       </View>
+      {microsoft ? <EmailMicrosoftFields signIn={signIn} /> : null}
       {ready && !oauthOnly ? (
         <>
           <View className="gap-3">
@@ -296,7 +299,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
           </Typography.Paragraph>
         </View>
       ) : null}
-      <FormError error={error} />
+      <FormError error={error ?? (microsoft ? signIn.error : null)} />
     </SettingsContent>
   );
 }

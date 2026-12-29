@@ -15,6 +15,16 @@ export interface DashboardActionCards {
   before: DashboardCard | null;
 }
 
+export interface DashboardActionTarget {
+  cards: DashboardActionCards | null;
+  tabs: readonly DashboardActionTab[];
+}
+
+export interface DashboardActionTab {
+  cards: readonly DashboardCard[];
+  changed: boolean;
+}
+
 export interface DashboardSources {
   store: Pick<DashboardStore, "cardCount" | "getSnapshot" | "mutate" | "removeAgent">;
   refresher: Pick<DashboardRefresher, "runNow">;
@@ -31,6 +41,39 @@ function actionCards(
     return card;
   };
   return { card: find(cardId), before: beforeCardId === null ? null : find(beforeCardId) };
+}
+
+function actionTab(snapshot: DashboardSnapshot, tabId: string, changed: boolean): DashboardActionTab {
+  if (!snapshot.tabs?.some((tab) => tab.id === tabId)) throw new DashboardChangeRefused("unknown-tab");
+  return { cards: snapshot.cards.filter((card) => card.tabId === tabId), changed };
+}
+
+function actionTarget(snapshot: DashboardSnapshot, action: DashboardAction): DashboardActionTarget {
+  switch (action.type) {
+    case "move":
+      return { cards: actionCards(snapshot, action.cardId, action.beforeCardId), tabs: [] };
+    case "resize":
+    case "remove":
+      return { cards: actionCards(snapshot, action.cardId), tabs: [] };
+    case "place":
+      return {
+        cards: actionCards(snapshot, action.cardId),
+        tabs: action.tabId === null ? [] : [actionTab(snapshot, action.tabId, false)],
+      };
+    case "add-tab":
+      return { cards: null, tabs: [] };
+    case "rename-tab":
+    case "remove-tab":
+      return { cards: null, tabs: [actionTab(snapshot, action.tabId, true)] };
+    case "move-tab":
+      return {
+        cards: null,
+        tabs: [
+          actionTab(snapshot, action.tabId, true),
+          ...(action.beforeTabId === null ? [] : [actionTab(snapshot, action.beforeTabId, false)]),
+        ],
+      };
+  }
 }
 
 export class DashboardService {
@@ -51,12 +94,11 @@ export class DashboardService {
   readonly change = Effect.fn("Dashboard.change")(function* (
     this: DashboardService,
     action: DashboardAction,
-    authorize?: (cards: DashboardActionCards) => void,
+    authorize?: (target: DashboardActionTarget) => void,
   ) {
     if (authorize) {
       const snapshot = this.#sources.store.getSnapshot();
-      const before = action.type === "move" ? action.beforeCardId : null;
-      yield* storedSync(() => authorize(actionCards(snapshot, action.cardId, before)));
+      yield* storedSync(() => authorize(actionTarget(snapshot, action)));
     }
     return dashboardSnapshotView(yield* this.#sources.store.mutate(action));
   }).bind(this);

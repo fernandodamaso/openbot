@@ -1,5 +1,6 @@
 import releaseSyncVariant from "@jitl/quickjs-wasmfile-release-sync";
 import type { BrowserJsonValue, BrowserSnapshot } from "@openbot/contracts/ipc";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Result } from "effect";
 import {
   newQuickJSWASMModuleFromVariant,
@@ -10,6 +11,15 @@ import {
   type QuickJSWASMModule,
   shouldInterruptAfterDeadline,
 } from "quickjs-emscripten-core";
+import { readBackMatches } from "./browser-choice-match";
+import {
+  type CommitMark,
+  POSSIBLE_COMMIT_READ_BACK_ADVICE,
+  ScriptCommitJournal,
+  type ScriptRetryClass,
+  type WriteConfirmation,
+  type WriteStatus,
+} from "./browser-commit-journal";
 import { browserCall, browserSync } from "./browser-effects";
 import type { DialogTabResult } from "./browser-tab-operations";
 import { BROWSER_SCRIPT_MAX_SLEEP_MS, type BrowserStep, parseBrowserStep } from "./browser-tools";
@@ -25,7 +35,7 @@ const LOG_LIMIT_CHARS = 8_000;
 
 export type BrowserStepOutcome =
   | { status: "ok"; value?: BrowserJsonValue | BrowserSnapshot }
-  | { status: "error"; error: string }
+  | { status: "error"; error: string; dispatched?: boolean }
   | { status: "user_control" }
   | { status: "tab_closed" }
   | { status: "page_crashed" }
@@ -46,6 +56,10 @@ export interface BrowserScriptResult {
   dialog?: DialogTabResult["dialog"];
   steps: number;
   log?: string[];
+  writeStatus?: WriteStatus;
+  possibleCommit?: boolean;
+  retry?: ScriptRetryClass;
+  commits?: readonly CommitMark[];
 }
 
 interface BrowserScriptOptions {
@@ -110,8 +124,48 @@ globalThis.scroll = (deltaY, target, options) =>
   step(__with({ action: "scroll", deltaY, ...(target == null ? {} : { target }) }, options));
 globalThis.selectOption = (target, values, options) =>
   step(__with({ action: "select_option", target, values: [].concat(values) }, options));
+globalThis.fillDate = (target, date, format, options) => {
+  const resolvedFormat = typeof format === "string" ? format : undefined;
+  const resolvedOptions = typeof format === "object" && format !== null ? format : options;
+  return step(__with({ action: "fill_date", target, date: String(date), ...(resolvedFormat === undefined ? {} : { format: resolvedFormat }) }, resolvedOptions));
+};
 globalThis.setChecked = (target, checked = true, options) =>
   step(__with({ action: "set_checked", target, checked }, options));
+globalThis.declareCommits = (names, settings) => {
+  __journal("declare", JSON.stringify({ names: [].concat(names), settings: settings === undefined ? [] : [].concat(settings) }));
+};
+globalThis.enteringCommit = async (name) => {
+  __journal("enter", JSON.stringify({ name: String(name) }));
+};
+globalThis.notCommitted = async (name) => {
+  __journal("revert", JSON.stringify({ name: String(name) }));
+};
+globalThis.confirmCommit = async (kind = "readback") => {
+  __journal("confirm", JSON.stringify({ kind: String(kind) }));
+};
+globalThis.saveAndReadBack = async ({ save, read, wanted, freeText = [] }) => {
+  const fields = Object.keys(wanted ?? {});
+  const free = new Set(freeText);
+  const diff = async () => {
+    const shown = (await read()) ?? {};
+    const out = [];
+    for (const field of fields) {
+      const targetValue = String(wanted[field]);
+      const actual = shown[field];
+      if (actual === undefined || actual === null) {
+        out.push({ field, wanted: targetValue });
+      } else if (!__readBackMatches(String(actual), targetValue)) {
+        out.push({ field, wanted: targetValue, shown: String(actual) });
+      }
+    }
+    return out;
+  };
+  await save();
+  const first = await diff();
+  if (first.every((entry) => free.has(entry.field))) return first;
+  await save();
+  return diff();
+};
 globalThis.sleep = (ms) =>
   step({ action: "sleep", ms: Math.max(0, Math.min(Math.round(Number(ms) || 0), ${BROWSER_SCRIPT_MAX_SLEEP_MS})) });
 let __timer = 0;
@@ -302,6 +356,7 @@ class BrowserScriptSandbox {
   readonly #requests: { request: string; deferred: QuickJSDeferredPromise }[] = [];
   readonly #deferreds: QuickJSDeferredPromise[] = [];
   readonly log: string[] = [];
+  readonly journal = new ScriptCommitJournal();
   #logChars = 0;
   #promise: QuickJSHandle | undefined;
 
@@ -320,6 +375,31 @@ class BrowserScriptSandbox {
     });
     context.setProp(context.global, "__step", step);
     step.dispose();
+    const journalFn = context.newFunction("__journal", (actionHandle, payloadHandle) => {
+      const action = context.getString(actionHandle);
+      const parsed = JSON.parse(context.getString(payloadHandle));
+      const payload = isDynamicRecord(parsed) ? parsed : {};
+      const stringList = (value: unknown) => (Array.isArray(value) ? value.filter(isString) : []);
+      if (action === "declare") {
+        this.journal.declareCommits(stringList(payload.names), stringList(payload.settings));
+      } else if (action === "enter") {
+        this.journal.enteringCommit(isString(payload.name) ? payload.name : "");
+      } else if (action === "revert") {
+        this.journal.notCommitted(isString(payload.name) ? payload.name : "");
+      } else if (action === "confirm") {
+        const kind: WriteConfirmation = payload.kind === "message" ? "message" : "readback";
+        this.journal.confirmCommit(kind);
+      }
+      return context.undefined;
+    });
+    context.setProp(context.global, "__journal", journalFn);
+    journalFn.dispose();
+    const readBackFn = context.newFunction("__readBackMatches", (shownHandle, wantedHandle) => {
+      const matched = readBackMatches(context.getString(shownHandle), context.getString(wantedHandle));
+      return matched ? context.true : context.false;
+    });
+    context.setProp(context.global, "__readBackMatches", readBackFn);
+    readBackFn.dispose();
     const log = context.newFunction("__log", (line) => {
       this.#append(context.getString(line));
     });
@@ -456,6 +536,8 @@ function errorText(error: unknown): string {
   return `${text}${hint}`.slice(0, ERROR_LIMIT_CHARS);
 }
 
+const MUTATING_SCRIPT_STEPS = new Set(["click", "type", "press", "select_option", "set_checked", "fill_date"]);
+
 export const runBrowserScript = Effect.fn("BrowserScript.run")(function* (options: BrowserScriptOptions) {
   const module = yield* loadQuickJs();
   const deadline = Date.now() + options.timeoutMs;
@@ -467,12 +549,21 @@ export const runBrowserScript = Effect.fn("BrowserScript.run")(function* (option
         const result = (
           status: BrowserScriptResult["status"],
           detail: Pick<BrowserScriptResult, "value" | "error" | "dialog"> = {},
-        ): BrowserScriptResult => ({
-          status,
-          ...detail,
-          steps,
-          ...(sandbox.log.length > 0 ? { log: sandbox.log } : {}),
-        });
+        ): BrowserScriptResult => {
+          const commitOutcome = sandbox.journal.classifyOutcome(status);
+          const error =
+            detail.error !== undefined && commitOutcome.possibleCommit === true
+              ? `${detail.error} ${POSSIBLE_COMMIT_READ_BACK_ADVICE}`
+              : detail.error;
+          return {
+            status,
+            ...detail,
+            ...(error === undefined ? {} : { error }),
+            ...commitOutcome,
+            steps,
+            ...(sandbox.log.length > 0 ? { log: sandbox.log } : {}),
+          };
+        };
         const timedOut = () => result("timeout", { error: "The script ran past its timeout." });
         const startError = sandbox.start(options.script);
         if (startError !== undefined) return result("failed", { error: errorText(startError) });
@@ -522,9 +613,23 @@ export const runBrowserScript = Effect.fn("BrowserScript.run")(function* (option
           }
           const remaining = deadline - Date.now();
           if (remaining <= 0) return timedOut();
+          const mutating = MUTATING_SCRIPT_STEPS.has(parsed.success.action);
           const step = options.runStep(parsed.success);
           const outcome = yield* Effect.result(options.stepsRunToEnd ? step : withTimeout(step, remaining, "timeout"));
-          if (Result.isFailure(outcome)) return timedOut();
+          if (Result.isFailure(outcome)) {
+            if (mutating) sandbox.journal.noteMutatingStepDispatched();
+            return timedOut();
+          }
+          if (
+            mutating &&
+            (outcome.success.status === "ok" ||
+              outcome.success.status === "dialog" ||
+              outcome.success.status === "tab_closed" ||
+              outcome.success.status === "page_crashed" ||
+              (outcome.success.status === "error" && outcome.success.dispatched === true))
+          ) {
+            sandbox.journal.noteMutatingStepDispatched();
+          }
           switch (outcome.success.status) {
             case "ok":
               sandbox.resolve(state.deferred, outcome.success);

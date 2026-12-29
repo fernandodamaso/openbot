@@ -56,6 +56,8 @@ export const messages = {
   "channel.conversation.waitLimit": "In attesa - {name} ha raggiunto il limite di utilizzo",
   "channel.conversation.waitLimitReset": "In attesa - {name} ha raggiunto il limite di utilizzo fino a {reset}",
   "channel.conversation.askSomeoneElse": "Chiedi a un altro",
+  "channel.conversation.serviceSilent":
+    "{name} è in attesa di {service}, che non invia nulla da alcuni minuti. Attendi o interrompi il lavoro.",
   "channel.conversation.waitWork": "In attesa - {name} inizia quando termina il lavoro in corso",
   "channel.conversation.waitStart": "In attesa - {name} non ha ancora iniziato",
   "channel.conversation.waitRestart": "In attesa - {name} si riavvia quando le attività in corso sono finite",
@@ -73,6 +75,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Inizia quando termina un'attività in corso",
   "channel.conversation.waitReasonFolder": "{holder} usa prima la cartella {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} usa prima il browser",
+  "channel.conversation.serviceSilentReason": "{service} non invia nulla da alcuni minuti",
   "channel.conversation.waitReasonWork": "Inizia quando termina il lavoro in corso",
   "channel.conversation.waitReasonStart": "Non ha ancora iniziato",
   "channel.conversation.waitReasonRestart": "Si riavvia quando le attività in corso sono finite",

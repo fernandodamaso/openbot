@@ -28,6 +28,7 @@ export const TASK_SCENARIOS = [
   "file-input-pages",
   "styled-radio",
   "screenshot-format",
+  "undrawn-capture",
   "tool-boundary",
 ] as const;
 export type TaskScenario = (typeof TASK_SCENARIOS)[number];

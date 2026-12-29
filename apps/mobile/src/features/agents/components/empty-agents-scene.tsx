@@ -1,17 +1,15 @@
 import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
-import Animated, { cubicBezier, Easing, FadeOut, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, ReduceMotion } from "react-native-reanimated";
 import { AgentCrowd, CROWD_SHARE, TEXT_SHARE } from "@/features/agents/components/agent-crowd";
 import { OnboardingPrimaryButton } from "@/features/onboarding/components/onboarding-buttons";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
-const EXIT = FadeOut.duration(160)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
-  .reduceMotion(ReduceMotion.Never);
+const EXIT = FadeOut.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const RISE_IN = {
   from: { opacity: 0, transform: [{ translateY: 12 }] },
   to: { opacity: 1, transform: [{ translateY: 0 }] },
@@ -53,7 +51,7 @@ export function EmptyAgentsScene({
         animationDuration: RISE_MS,
         animationDelay: AFTER_WELCOME_MS,
         animationFillMode: "backwards",
-        animationTimingFunction: EASE_OUT,
+        animationTimingFunction: EASE_OUT_CSS,
       } as const)
     : null;
   return (
@@ -78,7 +76,7 @@ export function EmptyAgentsScene({
           paddingRight: settled || !welcome ? ACTION_INSET : windowWidth - welcome.x - welcome.width,
           transitionProperty: ["paddingLeft", "paddingRight"],
           transitionDuration: reducedMotion ? 0 : ACTION_SETTLE_MS,
-          transitionTimingFunction: EASE_OUT,
+          transitionTimingFunction: EASE_OUT_CSS,
         }}
       >
         <OnboardingPrimaryButton

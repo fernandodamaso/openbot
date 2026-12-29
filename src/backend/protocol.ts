@@ -567,9 +567,15 @@ export function bridgedToolName(item: ThreadItem): string | null {
   const tool = getString(item, "tool") ?? getString(item, "name");
   if (tool !== "tool_call" && tool !== "mcp__openbot__tool_call" && piOpenBotToolName(tool) !== "tool_call")
     return null;
-  const args = getRecord(item, "arguments");
-  const name = getString(args, "name") ?? getString(args, "tool");
+  const name = calledToolName(item.arguments);
   return name === null ? null : qualifiedToolName(name);
+}
+
+const OPENBOT_TOOL_NAME = /^openbot(?:_browser)?\./;
+
+export function calledToolName(call: unknown): string | null {
+  const given = [getString(call, "name"), getString(call, "tool")].filter((name) => name !== null);
+  return given.find((name) => OPENBOT_TOOL_NAME.test(qualifiedToolName(name))) ?? given[0] ?? null;
 }
 
 export function qualifiedToolName(name: string): string {

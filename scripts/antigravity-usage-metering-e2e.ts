@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type UsageTokens } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, decodeUsageTokens, type UsageTokens } from "@openbot/contracts/ipc";
 import { mcpServerConfig } from "./mcp-e2e-support";
 import { refuseGoogleRequests, writeGeminiSignIn } from "./provider-fakes/gemini-sign-in";
 import { idleAgentBrowser as browser, readJsonl } from "./provider-fakes/host";
@@ -60,7 +61,7 @@ function handle(message) {
     const text = params.prompt.map((block) => block.text ?? "").join("");
     log({ prompt: text });
     const match = /tokens=(\\d+),(\\d+),(\\d+),(\\d+)/.exec(text);
-    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
+    write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: text.includes("Select the channel members") ? JSON.stringify({ agentIds: ["m2"] }) : "Done." } } } });
     if (!match) return write({ id: message.id, result: { stopReason: "end_turn" } });
     const [input, cached, output, thought] = match.slice(1).map(Number);
     return write({ id: message.id, result: { stopReason: "end_turn", usage: {
@@ -103,6 +104,7 @@ const report: {
   model?: string;
   cases: CaseReport[];
   analytics?: { processedTokens: number; turns: number; missingUsageTurns: number };
+  channel?: { routing: UsageTokens[]; summary: UsageTokens[]; workerSideRecords: number };
   planUsage?: { windows: number; googleRequests: string[]; prompts: number };
   externalToolFallback?: boolean;
   passed: boolean;
@@ -131,7 +133,7 @@ const agents = new AgentService({
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
 });
-const { closeReader, tokensOf: records, turnsOf } = createUsageReader(database.path);
+const { closeReader, sqlite, tokensOf: records, turnsOf } = createUsageReader(database.path);
 
 const message = (turn: Turn) => `tokens=${turn.input},${turn.cached},${turn.output},${turn.thought}`;
 
@@ -166,6 +168,79 @@ async function send(agentId: string, turn: Turn, label: string): Promise<void> {
     return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
   });
   assert.equal(status, "completed", `${label}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
+}
+
+const channelRecords = (agentId: string, kind: "channel-routing" | "channel-summary"): UsageTokens[] =>
+  sqlite()
+    .prepare("SELECT tokens_json FROM agent_usage_records WHERE agent_id = ? AND session_id LIKE ? ORDER BY rowid")
+    .all(agentId, `${kind}:%`)
+    .map((row) => decodeUsageTokens(JSON.parse(String(row.tokens_json))));
+
+async function checkChannelUsage(leadId: string): Promise<void> {
+  const worker = await runCauseEffect(
+    agents.createAgent({
+      name: "Channel worker",
+      description: "Does the channel work.",
+      avatarSeed: "channel-worker",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the worker to be idle", () => isIdle(agents, worker.id));
+  const channelId = randomUUID();
+  const person = { id: "local", name: "Alex" };
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "metering",
+          title: "",
+          instructions: "",
+          members: [{ agentId: leadId }, { agentId: worker.id }],
+          leadAgentId: leadId,
+        },
+      },
+      person,
+    ),
+  );
+  const sent: Turn = { input: 900, cached: 400, output: 30, thought: 10 };
+  const requests = 2;
+  for (let index = 1; index <= requests; index++) {
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: `${message(sent)} ${"word ".repeat(3_000)}`,
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    await waitFor(`channel request ${index} to end`, () => {
+      const tasks = agents.channels.store.tasks(channelId);
+      return tasks.length === index && tasks.every((task) => task.state === "completed");
+    });
+  }
+  const summaries = async () =>
+    (await protocol()).filter((entry) => entry.prompt?.includes("Summarize shared facts")).length;
+  const routing = channelRecords(leadId, "channel-routing");
+  await waitFor("a channel summary", async () => (await summaries()) > 0);
+  await waitFor("the end of the channel summary", () => agents.channels.store.summary(channelId).text !== "");
+  const summary = channelRecords(leadId, "channel-summary");
+  const workerSideRecords =
+    channelRecords(worker.id, "channel-routing").length + channelRecords(worker.id, "channel-summary").length;
+  report.channel = { routing, summary, workerSideRecords };
+  const expected = { uncachedInput: sent.input, cachedInput: sent.cached, cacheCreation: 0, output: sent.output };
+  assert.deepEqual(routing, Array(requests).fill(expected), "Each routing request has one record under the lead.");
+  assert.deepEqual(summary, Array(await summaries()).fill(expected), "Each summary has one record under the lead.");
+  assert.equal(workerSideRecords, 0, "A member that did not route has no routing or summary record.");
 }
 
 try {
@@ -250,6 +325,7 @@ try {
   assert.equal(analytics.totals.turns, 5, "Analytics count every turn.");
   assert.equal(analytics.totals.missingUsageTurns, 0, "Every turn has usage.");
   assert.equal(analytics.totals.processedTokens, sent, "Analytics count every turn's tokens once.");
+  await checkChannelUsage(agent.id);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -13,7 +13,7 @@
 }
 
 .account-login-screen {
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr) auto;
   padding: 32px 24px var(--openbot-space-4);
   background: var(--openbot-bg-canvas);
 }

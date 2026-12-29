@@ -5,6 +5,7 @@ out-*/
 dist/
 apps/*/dist/
 apps/*/.wrangler/
+/.wrangler/
 apps/*/worker-configuration.d.ts
 coverage/
 .DS_Store

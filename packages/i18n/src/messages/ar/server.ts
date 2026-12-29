@@ -28,6 +28,21 @@ export const messages = {
   "server.connection.planHint": "افتح إعدادات الحساب للتحقق من خطة الخادم.",
   "server.connection.loadingHint": "يمكنك اختيار خادم آخر أثناء تحميل هذا الخادم.",
   "server.connection.cachedHint": "يُحتفظ بالمحتوى المحمّل والمسودات. ستُستأنف إجراءات الخادم بعد إعادة الاتصال.",
+  "server.connection.waitingMessages": {
+    zero: "لا توجد رسائل في انتظار {name}.",
+    one: "ستُرسل رسالة واحدة عند عودة {name}.",
+    two: "ستُرسل رسالتان عند عودة {name}.",
+    few: "ستُرسل {count} رسائل عند عودة {name}.",
+    many: "ستُرسل {count} رسالة عند عودة {name}.",
+    other: "ستُرسل {count} رسالة عند عودة {name}.",
+  },
+  "server.connection.editWaiting": "نقل إلى المسودات",
+  "server.connection.offlineReason":
+    "ربما يكون الحاسوب في وضع السكون أو متوقفًا عن التشغيل، أو أن OpenBot مغلق عليه. يتصل OpenBot تلقائيًا مرة أخرى عند عودته.",
+  "server.connection.offlineOwnerStep":
+    "إذا كان حاسوب Mac أو Windows، فشغّل «{setting}» في إعدادات OpenBot عليه. وتأكد أيضًا من تشغيل «{publish}».",
+  "server.connection.offlineMemberStep": "إذا بقي غير متصل، فاطلب من مالكه تشغيله.",
+  "server.connection.lastOnline": "آخر اتصال: {time}",
   "server.connection.computerOffline":
     "{name} غير متصل. تأكد من أن حاسوبه يعمل، وأن OpenBot مفتوح، وأن نشر هذا الخادم مفعّل في إعدادات الخادم > الأعضاء.",
   "server.connection.conversationFailed": "تعذّر تحميل المحادثة. أعد المحاولة.",
@@ -541,7 +556,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "بلا حد",
   "server.settings.turnLimitsLoadFailed": "تعذّر تحميل حدود السلاسل لهذا الخادم.",
   "server.settings.agentTaskLimit": "السلاسل المتوازية لكل وكيل",
-  "server.settings.agentTaskLimitDescription": "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه.",
+  "server.settings.agentTaskLimitDescription":
+    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه. إذا تجاوزت القيمة 8، يمكن للوكيل أيضًا بدء المزيد من السلاسل بنفسه.",
   "server.settings.agentTaskLimitDefault": "افتراضي ({count})",
   "server.settings.agentLimit": "الوكلاء على هذا الخادم",
   "server.settings.agentLimitDescription": {
@@ -1009,6 +1025,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "مساحة خالية للملفات المؤقتة على الخادم",
   "server.update.reason.initialization": "بدء OpenBot",
   "server.update.reason.openQuestion": "إجابة عن سؤال من وكيل",
+  "server.update.reason.computerInUse": "ابتعادك عن الكمبيوتر",
+  "server.update.reason.unsavedWork": "نص أو ملفات غير محفوظة",
+  "server.update.reason.openWindow": "نافذة OpenBot مفتوحة",
+  "server.update.reason.openTerminal": "طرفية مفتوحة",
+  "server.update.reason.voiceCall": "مكالمة صوتية أو تسجيل",
+  "server.update.reason.battery": "توصيل الشاحن",
+  "server.update.reason.routineDue": "مهمة دورية تبدأ قريبًا",
+  "server.update.reason.releaseCheck": "التحقق من الإصدار",
+  "server.update.reason.clientUse": "شخص يستخدم هذا الخادم",
   "server.update.reason.other": "عمل آخر",
   "server.restartNotice.waitingTitle": "يُعاد تشغيل {name} لتثبيت تحديث",
   "server.restartNotice.waitingVersionTitle": "يُعاد تشغيل {name} لتثبيت OpenBot {version}",
@@ -1099,7 +1124,7 @@ export const messages = {
   "server.computer.approve.computerUse": "استخدام الماوس ولوحة المفاتيح وشاشة هذا الكمبيوتر: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "رفض",
   "server.computer.approve.allow": "سماح",
-  "server.computer.approve.always": "السماح دائمًا لهذا الوكيل",
+  "server.computer.approve.always": "السماح لهذا الوكيل حتى توقف المشاركة",
   "server.settings.computerName": "اسم الكمبيوتر",
   "server.settings.computerNameDescription":
     "يستخدم الوكلاء هذا الاسم لهذا الكمبيوتر. ترى كل الخوادم التي تشاركه معها الاسم نفسه. اتركه فارغًا لاستخدام اسم النظام.",

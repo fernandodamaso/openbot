@@ -9,9 +9,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { SettingsRow } from "@/features/settings/components/settings-content";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureToggle } from "@/shared/components/disclosure-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { AlarmClock, Check, ChevronsDownUp, ChevronsUpDown, Webhook } from "@/shared/ui/icons";
+import { AlarmClock, Check, Webhook } from "@/shared/ui/icons";
 
 export type RoutineTriggerChoice = RoutineDraftKind | "webhook";
 
@@ -66,7 +68,6 @@ export function RoutineTriggerPicker({
   const accent = String(useCSSVariable("--openbot-accent"));
   const [open, setOpen] = useState(false);
   const shown = open && !disabled;
-  const Toggle = shown ? ChevronsDownUp : ChevronsUpDown;
 
   const option = (choice: RoutineTriggerChoice) => (
     <View key={choice}>
@@ -96,26 +97,24 @@ export function RoutineTriggerPicker({
         expanded={shown}
         leading={<TriggerIcon choice={value} color={muted} />}
         supportingText={t(TRIGGER_TEXT[value].description)}
-        trailing={<Toggle size={18} color={muted} />}
+        trailing={<DisclosureToggle open={shown} size={18} color={muted} />}
         onPress={() => setOpen((current) => !current)}
       >
         <Typography.Paragraph>{t(TRIGGER_TEXT[value].title)}</Typography.Paragraph>
       </SettingsRow>
-      {shown ? (
-        <>
-          <Divider />
-          <GroupLabel>{t("mobile.agent.record.schedule")}</GroupLabel>
-          {(once ? ROUTINE_DRAFT_KIND_VALUES : ROUTINE_SAVED_DRAFT_KIND_VALUES).map(option)}
-          {interval ? option("interval") : null}
-          {webhook ? (
-            <>
-              <Divider />
-              <GroupLabel>{t("mobile.agent.trigger.groupAdvanced")}</GroupLabel>
-              {option("webhook")}
-            </>
-          ) : null}
-        </>
-      ) : null}
+      <Disclosure open={shown}>
+        <Divider />
+        <GroupLabel>{t("mobile.agent.record.schedule")}</GroupLabel>
+        {(once ? ROUTINE_DRAFT_KIND_VALUES : ROUTINE_SAVED_DRAFT_KIND_VALUES).map(option)}
+        {interval ? option("interval") : null}
+        {webhook ? (
+          <>
+            <Divider />
+            <GroupLabel>{t("mobile.agent.trigger.groupAdvanced")}</GroupLabel>
+            {option("webhook")}
+          </>
+        ) : null}
+      </Disclosure>
     </View>
   );
 }

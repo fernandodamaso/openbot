@@ -20,7 +20,7 @@ function AppLanguageSection({ dark }: { dark: boolean }) {
   const { failure, fail, clear } = useSaveFailure();
   const offerRestart = () => offerLayoutRestart(colors.dark ? colors.dimBody : colors.body, fail);
   return (
-    <SettingsSection failure={failure} footer={t("mobile.settings.language.footer")}>
+    <SettingsSection failure={failure}>
       <SettingsRow
         trailing={
           <SettingsPicker

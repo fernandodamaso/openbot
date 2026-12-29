@@ -33,7 +33,7 @@ export const messages = {
     "Crea un server ospitato per chattare con i tuoi agenti da questo browser. Puoi anche eseguire OpenBot sul tuo computer o unirti a un server con un invito.",
   "webClient.connect.stepInstall": "Installa OpenBot sul tuo computer e aprilo.",
   "webClient.connect.stepSignIn": "Accedi con il tuo indirizzo email.",
-  "webClient.connect.stepRemote": "In OpenBot, apri Impostazioni server > Membri e attiva Pubblica questo server.",
+  "webClient.connect.stepRemote": "In OpenBot, apri Impostazioni server > Membri e attiva «Pubblica il server».",
   "webClient.notice.download": "Ottieni OpenBot",
   "webClient.notice.createServer": "Crea un server ospitato",
   "webClient.notice.join": "Entra con un invito",

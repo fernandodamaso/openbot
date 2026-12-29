@@ -17,8 +17,12 @@ export function ServerAppStudioSetting(props: ServerAppStudioOptions & { serverI
     serverId: () => props.serverId,
     status: () => null,
     read: async (serverId) => (await calls().getAppStudio(serverId)).enabled,
-    save: async (enabled, serverId) => (await calls().setAppStudio(enabled, serverId)).enabled,
+    save: (serverId) => {
+      const host = calls();
+      return async (enabled) => (await host.setAppStudio(enabled, serverId)).enabled;
+    },
     loadFailed: () => t("server.settings.appStudioLoadFailed"),
+    shows: (enabled) => enabled,
   });
   return (
     <Item>

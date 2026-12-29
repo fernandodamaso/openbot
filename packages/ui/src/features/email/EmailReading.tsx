@@ -1068,7 +1068,12 @@ export function ReadingPane(props: { view: EmailViewState; item: EmailListItem }
               >
                 <Show
                   when={editableDraft(newestDraft(list()) ?? list().at(-1))}
-                  fallback={<ThreadMessages messages={list()} pictureUrl={threadPictures(view)} rich={rich} />}
+                  fallback={
+                    <>
+                      <p class="email-message-note">{t("email.thread.draftNotEditable")}</p>
+                      <ThreadMessages messages={list()} pictureUrl={threadPictures(view)} rich={rich} />
+                    </>
+                  }
                 >
                   <For each={[props.item.key]} keyed>
                     {() => <DraftEditor view={view} item={props.item} messages={list()} />}

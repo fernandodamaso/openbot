@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "Bestand openen",
   "attachment.preview": "Voorvertoning van {name}",
-  "attachment.notFound": "Bestand niet gevonden",
   "attachment.download": "{name} downloaden",
   "attachment.downloadProgress": "{received} van {total}",
   "attachment.stopDownload": "Download van {name} stoppen, {percent}%",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "Download van {name} opnieuw proberen",
   "attachment.open": "{name} openen",
   "attachment.loadMedia": "{name} afspelen",
+  "attachment.showPicture": "{name} tonen",
   "attachment.previewUnavailable": "Voorvertoning is niet beschikbaar.",
   "attachment.error.preview": "Kan geen voorvertoning van {name} tonen. Probeer het opnieuw.",
   "attachment.error.download": "Kan bijlagen niet downloaden. Probeer het opnieuw.",

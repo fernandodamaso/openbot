@@ -17,7 +17,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { other: "หลังจาก {count} นาที" },
   "mobile.appLock.lockAfter.hours": { other: "หลังจาก {count} ชั่วโมง" },
   "mobile.appLock.lockWithPhone": "เมื่อโทรศัพท์ล็อก",
-  "mobile.appLock.lockAfter.footer": "เวลาจะเริ่มนับเมื่อคุณออกจาก OpenBot และ OpenBot จะล็อกทุกครั้งที่เริ่มทำงานใหม่",
   "mobile.appLock.device.turnOnPrompt": "เปิดใช้ {method} สำหรับ OpenBot",
   "mobile.appLock.device.failed": "{method} ยืนยันไม่สำเร็จ ลองอีกครั้ง",
   "mobile.appLock.device.unavailable": "ตั้งรหัสผ่านบนโทรศัพท์ของคุณก่อน",

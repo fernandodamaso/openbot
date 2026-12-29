@@ -12,6 +12,7 @@ import {
   calendarWeekStart,
   clockChangeDay,
 } from "@openbot/team-client/routine-calendar-dates";
+import { intervalMilliseconds } from "@openbot/team-client/routine-schedule";
 import {
   Alert,
   AlertActions,
@@ -24,12 +25,14 @@ import {
   CirclePause,
   IconButton,
   Plus,
+  Repeat,
   Skeleton,
   SlidingTabs,
   Workflow,
   X,
 } from "@openbot/ui";
 import { PageHeader, type PageHeaderFrame } from "@openbot/ui/features/window/PageHeader";
+import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createStore, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
@@ -51,6 +54,7 @@ export interface RoutineCalendarRoutine {
   name: string;
   agentIds: string[];
   schedule: RoutineSchedule;
+  paused?: boolean;
   kind?: "workflow";
 }
 
@@ -84,11 +88,57 @@ interface CalendarEntry {
   run: RoutineCalendarRun;
   routine: RoutineCalendarRoutine;
   agents: RoutineCalendarAgent[];
+  day: CalendarDay;
+}
+
+interface RepeatingRoutine {
+  routine: RoutineCalendarRoutine;
+  agents: RoutineCalendarAgent[];
+  failedToday: number;
+  paused: boolean;
 }
 
 const WEEK_STARTS_ON = 1;
 const DAY_CELL_LIMIT = { week: 4, month: 3 } as const;
 const UPCOMING_LIMIT = 6;
+const REPEATING_LIMIT = 5;
+const MOST_CALENDAR_RUNS_PER_DAY = 3;
+
+const ONE_DAY = intervalMilliseconds(1, "days");
+const ONE_TIME_CRON = /^\s*\d+\s+\d+\s/u;
+
+function runsAtMostOnceADay(schedule: RoutineSchedule): boolean {
+  switch (schedule.kind) {
+    case "hourly":
+      return false;
+    case "interval":
+      return intervalMilliseconds(schedule.amount, schedule.unit) >= ONE_DAY;
+    case "advanced":
+      return schedule.time.kind === "at-time" || (schedule.time.unit === "hours" && schedule.time.amount >= 24);
+    case "custom":
+      return ONE_TIME_CRON.test(schedule.expression);
+    default:
+      return true;
+  }
+}
+
+function repeatingRoutineIds(entries: readonly CalendarEntry[]): ReadonlySet<string> {
+  const repeating = new Set<string>();
+  const runsPerDay = new Map<string, number>();
+  for (const { routine, day } of entries) {
+    if (repeating.has(routine.id) || runsAtMostOnceADay(routine.schedule)) continue;
+    const key = `${routine.id}@${day}`;
+    const runs = (runsPerDay.get(key) ?? 0) + 1;
+    runsPerDay.set(key, runs);
+    if (runs > MOST_CALENDAR_RUNS_PER_DAY) repeating.add(routine.id);
+  }
+  return repeating;
+}
+
+function repeatingOrder(entry: RepeatingRoutine) {
+  if (entry.failedToday > 0) return 0;
+  return entry.paused ? 2 : 1;
+}
 
 const STATUS_LABEL = {
   active: "routine.settings.active",
@@ -141,16 +191,46 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
       const routine = routines.get(run.routineId);
       if (!routine) continue;
       const runAgents = routine.agentIds.flatMap((id) => agents.get(id) ?? []);
-      result.push({ run, routine, agents: runAgents });
+      const day = calendarDayOf(new Date(run.at), props.timeZone);
+      result.push({ run, routine, agents: runAgents, day });
     }
     return result.sort((left, right) => Date.parse(left.run.at) - Date.parse(right.run.at));
   });
+
+  const repeatingIds = createMemo(() => repeatingRoutineIds(entries()));
+
+  const failuresToday = createMemo<{ day: CalendarDay; counts: ReadonlyMap<string, number> }>((previous) => {
+    const day = today();
+    const todayEntries = entries().filter((entry) => entry.day === day);
+    if (todayEntries.length === 0 && previous?.day === day) return previous;
+    const counts = new Map<string, number>();
+    for (const { routine, run } of todayEntries) {
+      if (run.status === "failed") counts.set(routine.id, (counts.get(routine.id) ?? 0) + 1);
+    }
+    return { day, counts };
+  });
+  const repeating = createMemo(() => {
+    const found = new Map<string, RepeatingRoutine>();
+    for (const { routine, agents } of entries()) {
+      if (!repeatingIds().has(routine.id) || found.has(routine.id)) continue;
+      const failedToday = failuresToday().counts.get(routine.id) ?? 0;
+      found.set(routine.id, { routine, agents, failedToday, paused: routine.paused === true });
+    }
+    return [...found.values()].sort((left, right) => repeatingOrder(left) - repeatingOrder(right));
+  });
+  const repeatingDays = createMemo(
+    () => new Set(entries().flatMap((entry) => (repeatingIds().has(entry.routine.id) ? [entry.day] : []))),
+  );
+  const [allRepeatingShown, setAllRepeatingShown] = createSignal(false);
+  const shownRepeating = () => (allRepeatingShown() ? repeating() : repeating().slice(0, REPEATING_LIMIT));
+  const hiddenRepeating = () => repeating().length - REPEATING_LIMIT;
 
   const entriesByDay = createMemo(() => {
     const byDay = new Map<CalendarDay, CalendarEntry[]>();
     const pausedDays = new Set<string>();
     for (const entry of entries()) {
-      const day = calendarDayOf(new Date(entry.run.at), props.timeZone);
+      const { day } = entry;
+      if (repeatingIds().has(entry.routine.id) && entry.run.status !== "failed") continue;
       if (entry.run.status === "paused") {
         const pausedDay = `${entry.routine.id}@${day}`;
         if (pausedDays.has(pausedDay)) continue;
@@ -165,9 +245,19 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
 
   const upcoming = createMemo(() =>
     entries()
-      .filter((entry) => entry.run.status === "active" && Date.parse(entry.run.at) >= props.now.getTime())
+      .filter(
+        (entry) =>
+          entry.run.status === "active" &&
+          !repeatingIds().has(entry.routine.id) &&
+          Date.parse(entry.run.at) >= props.now.getTime(),
+      )
       .slice(0, UPCOMING_LIMIT),
   );
+
+  const showsUpcoming = () => upcoming().length > 0 || repeating().length === 0;
+  const sidePanelLabel = () => t(showsUpcoming() ? "routine.calendar.upcoming" : "routine.calendar.repeating");
+  const emptyDayText = () =>
+    t(repeatingDays().has(state.anchor) ? "routine.calendar.dayOnlyRepeating" : "routine.calendar.dayEmpty");
 
   const outsideMonth = (day: CalendarDay) =>
     state.view === "month" && calendarMonthStart(day) !== calendarMonthStart(state.anchor);
@@ -425,6 +515,7 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
               fallback={
                 <RoutineCalendarDay
                   entries={entriesByDay().get(state.anchor) ?? []}
+                  emptyText={emptyDayText()}
                   opens={opensDay(state.anchor)}
                   onAdd={(x, y) => openSlot(state.anchor, x, y)}
                   timeZone={props.timeZone}
@@ -534,25 +625,54 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
               </div>
             </Show>
 
-            <aside class="routine-planner-upcoming" aria-labelledby="routine-planner-upcoming-heading">
-              <h3 id="routine-planner-upcoming-heading">{t("routine.calendar.upcoming")}</h3>
-              <Show
-                when={upcoming().length > 0}
-                fallback={<p class="routine-planner-note">{t("routine.calendar.upcomingEmpty")}</p>}
-              >
+            <aside class="routine-planner-upcoming" aria-label={sidePanelLabel()}>
+              <Show when={showsUpcoming()}>
+                <h3>{t("routine.calendar.upcoming")}</h3>
+                <Show
+                  when={upcoming().length > 0}
+                  fallback={<p class="routine-planner-note">{t("routine.calendar.upcomingEmpty")}</p>}
+                >
+                  <ul class="routine-planner-entries">
+                    <For each={upcoming()}>
+                      {(entry) => (
+                        <RoutineCalendarEntry
+                          entry={entry}
+                          when={upcomingWhen(entry.run.at)}
+                          statusText={statusText}
+                          onOpenRoutine={props.onOpenRoutine}
+                          onOpenAgent={props.onOpenAgent}
+                        />
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </Show>
+              <Show when={repeating().length > 0}>
+                <h3 class="routine-planner-repeating-heading">{t("routine.calendar.repeating")}</h3>
                 <ul class="routine-planner-entries">
-                  <For each={upcoming()}>
+                  <For each={shownRepeating()} keyed={(entry) => entry.routine.id}>
                     {(entry) => (
-                      <RoutineCalendarEntry
-                        entry={entry}
-                        when={upcomingWhen(entry.run.at)}
-                        statusText={statusText}
+                      <RoutineCalendarRepeating
+                        entry={entry()}
                         onOpenRoutine={props.onOpenRoutine}
                         onOpenAgent={props.onOpenAgent}
                       />
                     )}
                   </For>
                 </ul>
+                <Show when={hiddenRepeating() > 0}>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    class="routine-planner-more"
+                    aria-expanded={allRepeatingShown() ? "true" : "false"}
+                    onClick={() => setAllRepeatingShown((shown) => !shown)}
+                  >
+                    {allRepeatingShown()
+                      ? t("routine.calendar.less")
+                      : t("routine.calendar.more", { count: hiddenRepeating() })}
+                  </Button>
+                </Show>
               </Show>
             </aside>
           </div>
@@ -575,6 +695,7 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
 
 interface RoutineCalendarDayProps {
   entries: CalendarEntry[];
+  emptyText: string;
   opens: boolean;
   onAdd: (x: number, y: number) => void;
   timeZone: string;
@@ -598,7 +719,7 @@ function RoutineCalendarDay(props: RoutineCalendarDayProps) {
   });
   return (
     <div class="routine-planner-day-view" data-opens={props.opens ? "" : undefined}>
-      <Show when={hours().length > 0} fallback={<p class="routine-planner-note">{t("routine.calendar.dayEmpty")}</p>}>
+      <Show when={hours().length > 0} fallback={<p class="routine-planner-note">{props.emptyText}</p>}>
         <For each={hours()}>
           {(group) => (
             <section
@@ -654,29 +775,85 @@ function RoutineCalendarEntry(props: RoutineCalendarEntryProps) {
   const { t } = text;
   const workflow = () => props.entry.routine.kind === "workflow";
   return (
-    <li class="routine-planner-entry" data-status={props.entry.run.status}>
+    <RoutineCalendarRow
+      routine={props.entry.routine}
+      agents={props.entry.agents}
+      status={props.entry.run.status}
+      mark={<RoutineCalendarStatusMark status={props.entry.run.status} kind={props.entry.routine.kind} />}
+      onOpenRoutine={props.onOpenRoutine}
+      onOpenAgent={props.onOpenAgent}
+    >
+      {t(workflow() ? "routine.calendar.workflowEntryMeta" : "routine.calendar.entryMeta", {
+        when: props.when,
+        schedule: routineScheduleSummary(props.entry.routine.schedule, false, text),
+        status: props.statusText(props.entry.run.status),
+      })}
+    </RoutineCalendarRow>
+  );
+}
+
+function RoutineCalendarRepeating(props: {
+  entry: RepeatingRoutine;
+  onOpenRoutine: (routineId: string) => void;
+  onOpenAgent: (agentId: string) => void;
+}) {
+  const text = useText();
+  const { t } = text;
+  const status = () => (props.entry.paused ? "paused" : "active");
+  return (
+    <RoutineCalendarRow
+      routine={props.entry.routine}
+      agents={props.entry.agents}
+      status={status()}
+      mark={
+        <span class="routine-planner-status" data-kind="repeating" aria-hidden="true">
+          <Show when={props.entry.routine.kind === "workflow"} fallback={<Repeat />}>
+            <Workflow />
+          </Show>
+        </span>
+      }
+      onOpenRoutine={props.onOpenRoutine}
+      onOpenAgent={props.onOpenAgent}
+    >
+      <Show when={props.entry.failedToday > 0}>
+        <span class="routine-planner-failed">
+          {t("routine.calendar.failedToday", { count: props.entry.failedToday })} ·{" "}
+        </span>
+      </Show>
+      {routineScheduleSummary(props.entry.routine.schedule, false, text)}
+      <Show when={props.entry.paused}> · {t("routine.settings.paused")}</Show>
+    </RoutineCalendarRow>
+  );
+}
+
+function RoutineCalendarRow(props: {
+  routine: RoutineCalendarRoutine;
+  agents: RoutineCalendarAgent[];
+  status: RoutineCalendarStatus;
+  mark: JSX.Element;
+  children: JSX.Element;
+  onOpenRoutine: (routineId: string) => void;
+  onOpenAgent: (agentId: string) => void;
+}) {
+  const { t } = useText();
+  return (
+    <li class="routine-planner-entry" data-status={props.status}>
       <Button
         variant="ghost"
         class="routine-planner-entry-main"
-        aria-label={t(workflow() ? "routine.calendar.openWorkflow" : "routine.card.open", {
-          name: props.entry.routine.name,
+        aria-label={t(props.routine.kind === "workflow" ? "routine.calendar.openWorkflow" : "routine.card.open", {
+          name: props.routine.name,
         })}
-        onClick={() => props.onOpenRoutine(props.entry.routine.id)}
+        onClick={() => props.onOpenRoutine(props.routine.id)}
       >
-        <RoutineCalendarStatusMark status={props.entry.run.status} kind={props.entry.routine.kind} />
+        {props.mark}
         <span class="routine-planner-entry-text">
-          <span class="routine-planner-entry-name">{props.entry.routine.name}</span>
-          <span class="routine-planner-entry-meta">
-            {t(workflow() ? "routine.calendar.workflowEntryMeta" : "routine.calendar.entryMeta", {
-              when: props.when,
-              schedule: routineScheduleSummary(props.entry.routine.schedule, false, text),
-              status: props.statusText(props.entry.run.status),
-            })}
-          </span>
+          <span class="routine-planner-entry-name">{props.routine.name}</span>
+          <span class="routine-planner-entry-meta">{props.children}</span>
         </span>
       </Button>
       <span class="routine-planner-entry-agents">
-        <For each={props.entry.agents}>
+        <For each={props.agents}>
           {(agent) => (
             <IconButton
               variant="ghost"

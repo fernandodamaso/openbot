@@ -49,6 +49,13 @@ for (const type of ["beforeinput", "input", "textInput", "keydown", "keyup", "ke
 const GUARDED_PAGE = `<!doctype html><meta charset="utf-8"><title>guarded</title>
 <style>body{margin:0;font:16px sans-serif} header{height:48px} #panel{margin-left:300px;height:240px}</style>
 <header>Board</header><section id="panel">Right panel</section>
+<main style="position:relative;height:260px">
+  <article>${"Background text ".repeat(45)}</article>
+  <form id="overlay" style="position:absolute;left:100px;top:20px;width:300px;height:160px;background:white">
+    <label>Delivery address <input></label>
+    <button type="button">Save address</button>
+  </form>
+</main>
 <script>
 window.pageClicks = 0;
 window.addEventListener("click", (event) => event.stopPropagation(), true);
@@ -324,6 +331,72 @@ async function main(): Promise<void> {
     );
     recordCases("pin-opens-note-on-page-that-stops-clicks");
 
+    const outsideForm = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        window.addEventListener("click", () => window.pageClicks++, true);
+        const box = document.querySelector("#overlay").getBoundingClientRect();
+        return { x: box.right + 1, y: box.bottom - 8 };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#overlay", "Check the form", outsideForm);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    const formNote = notesOf(guarded.id)[1];
+    assert.equal(formNote?.selector, "#overlay");
+    assert.equal(formNote.elementText, "Delivery address Save address");
+    assert.equal(await guardedContents.executeJavaScript("window.pageClicks"), 0, "The page got the drag click.");
+    recordCases("drag-one-pixel-past-form-keeps-form-text");
+
+    await runCauseEffect(host.changeElementNotes({ tabId: guarded.id, kind: "remove", noteId: formNote.id }));
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
+    const saveButton = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        const box = document.querySelector("#overlay button").getBoundingClientRect();
+        return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#overlay input", "Check the whole form", saveButton);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    assert.equal(notesOf(guarded.id)[1]?.selector, "#overlay");
+    assert.equal(notesOf(guarded.id)[1]?.elementText, "Delivery address Save address");
+    recordCases("drag-inside-form-selects-the-form");
+
+    await runCauseEffect(
+      host.changeElementNotes({ tabId: guarded.id, kind: "remove", noteId: notesOf(guarded.id)[1]?.id ?? "" }),
+    );
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
+    const outsideStackedForm = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        const form = document.querySelector("#overlay");
+        form.style.cssText = "position:relative;z-index:1;margin-top:-50px;width:300px;height:160px;background:white";
+        const box = form.getBoundingClientRect();
+        return { x: Math.round(box.right) + 1, y: Math.round(box.top) + 20 };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#overlay", "Check the stacked form", outsideStackedForm);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    assert.equal(notesOf(guarded.id)[1]?.selector, "#overlay");
+    recordCases("drag-past-stacked-form-keeps-the-form");
+
+    await runCauseEffect(
+      host.changeElementNotes({ tabId: guarded.id, kind: "remove", noteId: notesOf(guarded.id)[1]?.id ?? "" }),
+    );
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
+    const lastRow = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        const rows = document.createElement("div");
+        rows.id = "rows";
+        rows.style.cssText = "position:absolute;left:0;top:50px;width:800px;height:500px;background:white";
+        rows.innerHTML = [0, 1, 2].map((row) => '<div style="position:absolute;top:' + row * 40 + 'px;height:40px;width:280px"><input type="checkbox"><span id="row' + row + '">Customer ' + row + "</span></div>").join("");
+        document.body.append(rows);
+        const box = document.querySelector("#row2").getBoundingClientRect();
+        return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#row0", "Check these rows", lastRow);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    assert.equal(notesOf(guarded.id)[1]?.selector, "#rows");
+    recordCases("drag-across-table-rows-selects-the-table");
+
     await writeFixtureReport(
       reportPath,
       passedReport({
@@ -406,14 +479,24 @@ function hasPinColor(image: Electron.NativeImage): boolean {
   return false;
 }
 
-async function pickAndNote(contents: WebContents, selector: string, text: string): Promise<void> {
-  await clickIn(contents, selector, "{ x: box.left + box.width / 2, y: box.top + box.height / 2 }");
+async function pickAndNote(
+  contents: WebContents,
+  selector: string,
+  text: string,
+  dragTo?: { x: number; y: number },
+): Promise<void> {
+  await clickIn(contents, selector, "{ x: box.left + box.width / 2, y: box.top + box.height / 2 }", dragTo);
   await contents.insertText(text);
   contents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
   contents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
 }
 
-async function clickIn(contents: WebContents, selector: string, place: string): Promise<void> {
+async function clickIn(
+  contents: WebContents,
+  selector: string,
+  place: string,
+  dragTo?: { x: number; y: number },
+): Promise<void> {
   await waitForPaintedFrame(contents);
   const point = decodePoint(
     await contents.executeJavaScript(
@@ -422,7 +505,8 @@ async function clickIn(contents: WebContents, selector: string, place: string): 
   );
   contents.sendInputEvent({ type: "mouseMove", x: point.x, y: point.y });
   contents.sendInputEvent({ type: "mouseDown", x: point.x, y: point.y, button: "left", clickCount: 1 });
-  contents.sendInputEvent({ type: "mouseUp", x: point.x, y: point.y, button: "left", clickCount: 1 });
+  if (dragTo) contents.sendInputEvent({ type: "mouseMove", ...dragTo, modifiers: ["leftbuttondown"] });
+  contents.sendInputEvent({ type: "mouseUp", ...(dragTo ?? point), button: "left", clickCount: 1 });
   await contents.executeJavaScript(
     `new Promise((resolve) => { const seen = () => (document.activeElement && document.activeElement !== document.body ? resolve() : requestAnimationFrame(seen)); seen(); })`,
   );

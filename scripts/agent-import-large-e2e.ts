@@ -47,6 +47,7 @@ interface Report {
     descriptions: Record<string, string>;
     savedFrontmatter: string[];
   };
+  missingItems?: { reviewed: string[]; imported: string[]; longNames: string };
   skillFolderNames?: { skillCounts: number[]; warnings: string[]; published: boolean; refused: Record<string, string> };
   reason?: string;
 }
@@ -392,6 +393,7 @@ with open(sys.argv[1], "r+b") as f:
   const brokenResult = await run(local.apply({ token: brokenPreview.token, keys: ["broken"], channelKeys: [] }));
   report.brokenDeflate = brokenResult.warnings;
   assert.deepEqual(brokenResult.warnings, [
+    sourceText("error.import.agentsWithoutItems", { count: 1, names: "Agent broken" }),
     sourceText("error.import.fileSkipped", {
       name: "Agent broken",
       file: "text.txt",
@@ -504,6 +506,102 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
       otherAgent: invalidSkillPath,
     },
   });
+
+  const missing = join(root, "export-missing-items.zip");
+  interface ExportedLists {
+    skills?: string[];
+    skillPaths?: string[];
+    routines?: { name: string; instruction: string; schedule: string }[];
+  }
+  const missingAgent = (key: string, lists: ExportedLists = {}) => ({
+    key,
+    name: `Agent ${key}`,
+    description: "You test lists.",
+    ...lists,
+  });
+  const invalidRoutine = { name: "Digest", instruction: "Summarize the news.", schedule: "0 9 * * *" };
+  const skillFile = (name: string) => strToU8(`---\nname: ${name}\ndescription: Test ${name}.\n---\nUse ${name}.\n`);
+  const missingExport = (exported: ReturnType<typeof missingAgent>[], skillFolders: string[]) =>
+    zipSync({
+      "openbot-import.json": strToU8(JSON.stringify({ ...JSON.parse(manifest("none")), agents: exported })),
+      ...Object.fromEntries(
+        skillFolders.map((folder) => [`agents/${folder}/SKILL.md`, skillFile(folder.replaceAll("/", "-"))]),
+      ),
+    });
+  await writeFile(
+    missing,
+    missingExport(
+      [
+        missingAgent("listed", { skills: ["agents/listed/skills/one"] }),
+        missingAgent("partly", { skills: ["agents/partly/skills/one"] }),
+        missingAgent("unlisted", { skillPaths: ["agents/unlisted/skills/one"] }),
+        missingAgent("nolists"),
+        missingAgent("emptylists", { skills: [], routines: [] }),
+        missingAgent("exporter"),
+        missingAgent("last"),
+        missingAgent("whole", { skills: ["agents/whole/skills"] }),
+        missingAgent("invalid", { routines: [invalidRoutine] }),
+        missingAgent("fullpath", { skills: ["agents/fullpath/skills/C:/Users/someone/plan"] }),
+      ],
+      [
+        "listed/skills/one",
+        "listed/skills/one/skills/child",
+        "partly/skills/one",
+        "partly/skills/two",
+        "unlisted/skills/one",
+        "unlisted/skills/two",
+        "unlisted/skills/two/skills/child",
+        "exporter/skills/openbot-export",
+        "exporter/skills/tools/openbot-export",
+        "whole/skills",
+        "whole/skills/child",
+      ],
+    ),
+  );
+  const missingPreview = await run(local.stage(missing));
+  const missingResult = await run(
+    local.apply({ token: missingPreview.token, keys: ["partly", "unlisted", "nolists", "invalid"], channelKeys: [] }),
+  );
+  const longNames = join(root, "export-long-names.zip");
+  const longName = (index: number) => `Agent ${index} `.padEnd(80, "x");
+  await writeFile(
+    longNames,
+    missingExport(
+      Array.from({ length: 90 }, (_, index) => ({ ...missingAgent(`long-${index}`), name: longName(index) })),
+      [],
+    ),
+  );
+  const longPreview = await run(local.stage(longNames));
+  report.missingItems = {
+    reviewed: missingPreview.warnings,
+    imported: missingResult.warnings,
+    longNames: longPreview.warnings.join("\n"),
+  };
+  const unlistedSkills = [
+    sourceText("error.import.unlistedSkillsSkipped", { count: 3, names: "Agent partly, Agent unlisted" }),
+  ];
+  assert.deepEqual(report.missingItems.reviewed, [
+    sourceText("error.import.agentsWithoutItems", {
+      count: 4,
+      names: "Agent nolists, Agent emptylists, Agent exporter, …",
+    }),
+    ...unlistedSkills,
+    sourceText("error.import.routineInvalid", { name: "Agent invalid", routine: "Digest" }),
+    sourceText("error.import.fullPathSkillsSkipped", { name: "Agent fullpath", count: 1 }),
+  ]);
+  assert.deepEqual(
+    report.missingItems.imported,
+    [sourceText("error.import.agentsWithoutItems", { count: 1, names: "Agent nolists" }), ...unlistedSkills],
+    "The result names only the imported agents.",
+  );
+  assert.equal(
+    report.missingItems.longNames,
+    sourceText("error.import.agentsWithoutItems", {
+      count: 90,
+      names: `${[0, 1, 2].map((index) => longName(index).trim()).join(", ")}, …`,
+    }),
+    "Long names do not cut the notice.",
+  );
 
   const colonSkills = {
     colon:

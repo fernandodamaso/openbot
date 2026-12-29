@@ -30,6 +30,7 @@ import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowExtent, windowShape } from "../../window-shape";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { openScreenAsk } from "../screen-ask/screen-ask-preference";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import {
   AGENT_DOCK_STRIP_FEEL,
   AGENT_DOCK_STRIP_REST,
@@ -42,7 +43,7 @@ import { createAgentDockVoice } from "./agent-dock-voice";
 const TUCK_DELAY_MS = 900;
 const EDGE_STRIP = 4;
 const SHAPED_WINDOW = currentDevicePlatform() === "linux" || currentDevicePlatform() === "win32";
-const FITTED_WINDOW = currentDevicePlatform() === "darwin";
+const FITTED_WINDOW = new URLSearchParams(window.location.search).get("fit-window") === "true";
 const POINTER_ZONE_WHILE_MOVING = currentDevicePlatform() === "win32";
 const WIDEN_WAIT_MS = 250;
 const EXTENT_SETTLE_MS = 700;
@@ -89,6 +90,8 @@ function nextGrowth(): Promise<void> {
 }
 
 export function AgentDockSurface() {
+  const [unsavedDraft, setUnsavedDraft] = createSignal(false);
+  reportUnsavedWork("agent-dock", () => (unsavedDraft() ? ["draft"] : []));
   const { t, errorMessage } = useText();
   const [presentation, setPresentation] = createSignal<AgentDockPresentation | null>(null);
   const [closeRequest, setCloseRequest] = createSignal(0);
@@ -242,7 +245,16 @@ export function AgentDockSurface() {
 
   function syncShape(offScreen = false) {
     if (FITTED_WINDOW) syncExtent(offScreen);
+    syncInputRegion();
+  }
+
+  function syncInputRegion() {
     if (!SHAPED_WINDOW) return;
+    const growth = widening;
+    if (growth && (dockShape === null || menuOpen())) {
+      void growth.then(syncInputRegion);
+      return;
+    }
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const parts = dockShape === null || menuOpen() ? [whole] : [...dockShape];
     if (isTucked) {
@@ -516,7 +528,8 @@ export function AgentDockSurface() {
     if (server && presentation()?.canAskScreen) return (agentId: string) => openScreenAsk(server, agentId);
   };
   const voice = createAgentDockVoice(() => serverId() ?? "");
-  createEffect(serverId, () => {
+  createEffect(serverId, (server) => {
+    if (server === null) setUnsavedDraft(false);
     untrack(voice.onCancel);
     setScreenChat(null);
     chatOpen = false;
@@ -546,9 +559,9 @@ export function AgentDockSurface() {
                     dockMoving = parts === null;
                     if (dockMoving && slide === "due") slide = "moving";
                     const keepExtent = slide === "due" || (dockMoving && slide === "moving");
-                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return;
-                    if (!dockMoving && slide === "moving") slide = "none";
                     dockShape = parts;
+                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return syncInputRegion();
+                    if (!dockMoving && slide === "moving") slide = "none";
                     dockExtent = parts && windowExtent(parts, presentation()?.edge ?? "right");
                     if (dockExtent && !isTucked && !chatOpen && !shelfShown) restInward = dockExtent.inward;
                     syncShape();
@@ -585,6 +598,9 @@ export function AgentDockSurface() {
               });
             }}
             files={filesFor(server)}
+            onUnsavedDraftChange={(unsaved) => {
+              setUnsavedDraft(unsaved);
+            }}
             onSend={async (seat, text, attachmentDraftIds) => {
               const seatKey = agentDockSeatKey(seat);
               const shown = presentation()?.chats.find((chat) => agentDockSeatKey(chat.seat) === seatKey);

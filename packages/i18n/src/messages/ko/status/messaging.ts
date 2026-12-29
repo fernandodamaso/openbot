@@ -66,7 +66,7 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Telegram에서 답변하고 팀에 요청해요",
   "status.messaging.whatsappGroupFailed": "요청을 완료하지 못했습니다.",
   "status.messaging.whatsappNoAgent":
-    "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 WhatsApp Orchestrator를 추가하세요.",
+    "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 마켓플레이스 > 앱 > WhatsApp을 열고 WhatsApp 오케스트레이터를 추가하세요.",
   "status.messaging.whatsappApprovalMenu": "승인하려면 1, 거부하려면 2로 답장하세요.",
   "status.messaging.whatsappStopMenu": "중지하려면 “stop”으로 답장하세요.",
   "status.messaging.whatsappQuotedMedia": "첨부 파일",

@@ -163,10 +163,6 @@ export const messages = {
   "routine.card.updated": "Memperbarui rutinitas",
   "routine.card.open": "Buka rutinitas {name}",
   "routine.card.webhookCreated": "Rutinitas webhook dibuat",
-  "routine.card.webhookSecretNote":
-    "Untuk mendapatkan rahasia penandatanganan, buat ulang rahasia tersebut. Agen tidak menerima rahasia ini.",
-  "routine.card.webhookSecretAgentNote":
-    "Untuk mendapatkan rahasia penandatanganan, buat ulang rahasia tersebut atau berikan kepada {name}.",
   "routine.card.webhookUpdated": "Rutinitas webhook diperbarui",
   "routine.card.webhookChanged": "Perubahan belum disimpan",
   "routine.card.webhookSaveFailed": "Gagal menyimpan peristiwa.",
@@ -205,6 +201,10 @@ export const messages = {
   "routine.calendar.upcoming": "Pelaksanaan mendatang",
   "routine.calendar.upcomingEmpty": "Tidak ada jadwal mendatang.",
   "routine.calendar.dayEmpty": "Tidak ada jadwal pada hari ini.",
+  "routine.calendar.dayOnlyRepeating": "Hanya rutinitas berulang yang berjalan pada hari ini.",
+  "routine.calendar.repeating": "Berulang",
+  "routine.calendar.failedToday": { other: "{count} gagal hari ini" },
+  "routine.calendar.less": "Tampilkan lebih sedikit",
   "routine.calendar.emptyLead": "Atur sekali saja.",
   "routine.calendar.emptyTitle": "Saat Anda bangun, semua sudah {done}.",
   "routine.calendar.emptyDone": "selesai",
@@ -249,6 +249,7 @@ export const messages = {
   "routine.settings.create": "Buat rutinitas",
   "routine.settings.loading": "Memuat rutinitas…",
   "routine.settings.empty": "Belum ada rutinitas.",
+  "routine.settings.webhooksForAdmins": "Hanya pemilik server atau admin yang melihat rutinitas webhook.",
   "routine.settings.paused": "Dijeda",
   "routine.settings.pausedByRun": "Dijeda oleh pelaksanaan pukul {time}",
   "routine.settings.completed": "Selesai · {schedule}",
@@ -290,6 +291,8 @@ export const messages = {
   "routine.webhook.relayOffline": "Host sedang offline. Permintaan ke endpoint ini akan gagal hingga host terhubung.",
   "routine.webhook.hostRemoved":
     "OpenBot ini telah dihapus dari akun Anda sehingga endpoint ini tidak lagi berfungsi. Hubungkan kembali untuk mendapatkan endpoint baru, lalu berikan kepada pengirim.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot tidak dapat membaca rahasia penandatanganan rutinitas ini sehingga menolak setiap permintaan. Buat rahasia baru, lalu berikan kepada pengirim.",
   "routine.webhook.connectAgain": "Hubungkan kembali",
   "routine.webhook.connectAgainFailed": "OpenBot ini gagal terhubung kembali. Coba lagi.",
   "routine.webhook.events": "Peristiwa",
@@ -308,14 +311,17 @@ export const messages = {
   "routine.webhook.addFilter": "Tambah filter",
   "routine.webhook.removeFilter": "Hapus filter",
   "routine.webhook.secretTitle": "Rahasia penandatanganan",
-  "routine.webhook.secretWarning": "Salin rahasia ini sekarang. Rahasia tidak akan ditampilkan lagi.",
-  "routine.webhook.secretHidden": "Tersembunyi",
+  "routine.webhook.newSecret": "Buat baru",
+  "routine.webhook.moreSecretActions": "Cara lain untuk mengatur rahasia",
+  "routine.webhook.secretOnce": "Ditampilkan sekali",
+  "routine.webhook.secretKeyRule":
+    "Gunakan seluruh teks, termasuk whsec_, sebagai kunci HMAC. Pustaka Standard Webhooks mendekodekannya untuk Anda.",
+  "routine.webhook.senderCannotSign": "Pengirim tidak bisa menandatangani?",
   "routine.webhook.copySecret": "Salin rahasia",
   "routine.webhook.secretUrl": "URL dengan rahasia",
   "routine.webhook.copySecretUrl": "Salin URL dengan rahasia",
   "routine.webhook.secretUrlHint":
     "Berikan URL ini kepada pengirim yang tidak dapat membuat tanda tangan OpenBot, seperti Tally atau Gumroad. URL ini menerima isi permintaan berupa JSON apa pun atau data formulir.",
-  "routine.webhook.regenerateSecret": "Buat ulang rahasia penandatanganan",
   "routine.webhook.regenerateTitle": "Buat ulang rahasia penandatanganan?",
   "routine.webhook.regenerateDescription":
     "Rahasia saat ini langsung berhenti berfungsi. Permintaan yang ditandatangani dengan rahasia tersebut akan ditolak hingga pengirim menggunakan rahasia baru.",
@@ -370,6 +376,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Tunggu dan jalankan setelah reset",
   "routine.settings.limitPolicy.skip": "Lewati pelaksanaan ini",
   "routine.settings.missedPolicy": "Jika OpenBot ditutup pada waktu yang dijadwalkan",
+  "routine.settings.missedPolicyBusy": "Jika OpenBot ditutup atau sibuk pada waktu yang dijadwalkan",
   "routine.settings.missedPolicy.skip": "Lewati pelaksanaan ini",
   "routine.settings.missedPolicy.runOnce": "Jalankan sekali saat OpenBot dibuka",
   "routine.settings.runInThread": "Jalankan di utas terpisah",

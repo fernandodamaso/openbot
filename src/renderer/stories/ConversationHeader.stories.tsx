@@ -108,7 +108,27 @@ export const ProviderAfterSideThreads: Story = {
     pendingModel: {
       running: "Codex · GPT-5.6 Luna",
       next: "Grok · Grok 4.6",
-      waitsForThreads: true,
+      waitsFor: "otherWork",
+      onKeepRunning: fn(),
+    },
+    modelPicker: {
+      provider: "grok",
+      value: "grok-4.6",
+      reasoningEffort: STORY_AGENT.reasoningEffort,
+      modelOptions: STORY_MODELS,
+      agentStatus: STORY_AGENT_STATUS,
+      accountChoice: true,
+      onChange: fn(),
+      onReasoningEffortChange: fn(),
+    },
+  },
+};
+export const ProviderAfterBackgroundWork: Story = {
+  args: {
+    pendingModel: {
+      running: "Codex · GPT-5.6 Luna",
+      next: "Grok · Grok 4.6",
+      waitsFor: "backgroundWork",
       onKeepRunning: fn(),
     },
     modelPicker: { ...STORY_MODEL_PICKER, provider: "grok", value: "grok-4.6", accountChoice: true },

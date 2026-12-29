@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "마지막 실행 실패: {name}",
   "mobile.widget.locked.title": "OpenBot이 잠겨 있습니다",
   "mobile.widget.locked.detail": "에이전트를 보려면 OpenBot을 열고 잠금을 해제하세요.",
+  "mobile.widget.appLock.title": "앱 잠금이 켜져 있습니다",
+  "mobile.widget.appLock.detail": "이 위젯을 사용하려면 OpenBot 설정에서 끄세요.",
   "mobile.widget.signedOut.title": "OpenBot에 로그인",
   "mobile.widget.signedOut.detail": "로그인하면 여기에서 에이전트를 볼 수 있습니다.",
   "mobile.widget.actions.ask": "{name}에게 질문",
   "mobile.widget.actions.choose.title": "단축어에 사용할 에이전트를 선택하세요",
-  "mobile.widget.actions.choose.detail": "OpenBot 설정 > 단축어에서 선택하세요.",
+  "mobile.widget.actions.choose.detail": "OpenBot 설정 > 위젯 및 단축어에서 선택하세요.",
   "mobile.widget.actions.camera": "사진 찍기",
   "mobile.widget.actions.photos": "사진 추가",
   "mobile.widget.actions.dictate": "받아쓰기",
@@ -91,6 +93,8 @@ export const messages = {
     "홈 화면을 길게 누르고 편집, 위젯 추가를 차례로 탭하세요. OpenBot을 찾아 “{widget}” 항목을 추가하세요. 그다음 위젯을 길게 누르고 위젯 편집을 탭해 이 위젯을 고르세요.",
   "mobile.widget.custom.settings.howAndroid":
     "홈 화면을 길게 누르고 위젯을 탭하세요. OpenBot을 찾아 Custom widget을 홈 화면으로 끌어 놓고 이 위젯을 고르세요. Android 12 이상에서 나중에 바꾸려면 위젯을 길게 누르고 설정을 여세요.",
+  "mobile.widget.custom.settings.appLock":
+    "앱 잠금이 켜져 있어 홈 화면의 위젯이 비어 있습니다. 위젯을 사용하려면 설정 > 개인정보 보호 및 보안 > 앱 잠금에서 끄세요.",
   "mobile.widget.custom.refresh.title": "업데이트",
   "mobile.widget.custom.refresh.auto": "자동으로 업데이트",
   "mobile.widget.custom.refresh.interval": "업데이트",

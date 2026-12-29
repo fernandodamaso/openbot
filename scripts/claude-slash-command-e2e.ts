@@ -465,7 +465,18 @@ try {
     await windowAfterTurn(name, size);
   }
   assert.notEqual(defaultWindow, 300_000, "The default size differs from the size before it.");
+  const setOwnSize = (compactChatsAt: number | null) =>
+    runCauseEffect(agents.updateAgent({ agentId: agent.id, compactChatsAt }));
+  await setOwnSize(150_000);
+  await windowAfterTurn("the agent's own size", 150_000);
+  compactWindow = 400_000;
+  await windowAfterTurn("the agent's own size after a change of the provider size", 150_000);
+  await setOwnSize(null);
+  await windowAfterTurn("the provider size again", 400_000);
   compactWindow = null;
+  await setOwnSize(300_000);
+  await windowAfterTurn("the agent's own size with no provider size", 300_000);
+  await setOwnSize(null);
   await windowAfterTurn("the default size", defaultWindow);
 
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages

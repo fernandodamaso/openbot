@@ -33,7 +33,14 @@ const index = join(workspacePath, WEB_GAME_FILE);
 const testAgent = { workspacePath, id: "studio", description: GAME_STUDIO_PROFILE };
 const secret = "private-playtest-value-794260";
 const state = z.object({
-  states: z.array(z.object({ text: z.string(), canvases: z.array(z.string()) })),
+  states: z.array(
+    z.object({
+      text: z.string(),
+      canvases: z.array(z.string()),
+      printed: z.array(z.string()).optional(),
+      player2: z.object({ text: z.string(), printed: z.array(z.string()).optional() }).optional(),
+    }),
+  ),
   issues: z.array(z.string()),
 });
 
@@ -65,6 +72,30 @@ function game(broken: boolean) {
     canvas.onpointermove=event=>{if(event.clientX===90)moved=true;draw()};
     canvas.onclick=()=>{${broken ? 'throw new Error("Cannot collect the star")' : "score++;draw()"}};
     draw();
+  </script>`;
+}
+
+function sharedGame() {
+  return `<!doctype html><style>body{margin:0;height:100vh}</style><body><script>
+    let room, pressed="nothing", votes=0;
+    const draw=()=>{document.body.innerText=room.players.map(({name})=>name).join(" and ")+": "+(room.state.points||0)+" points, votes "+votes+", pressed "+pressed};
+    openbot.shared.on((values)=>{votes=values.votes||0;if(room)draw()});
+    const enter=async()=>{
+      const count=await openbot.shared.add("arrived");
+      return openbot.joinRoom({name:count===1?"Ada":"Bo",code:"PLAY"});
+    };
+    enter().then((joined)=>{
+      room=joined;
+      console.log("I am "+room.me.name);
+      room.on("state",draw);room.on("players",draw);
+      draw();
+    });
+    onclick=()=>{
+      room.set("points",(room.state.points||0)+(room.isHost?2:100));openbot.shared.add("votes");
+      if(!room.isHost)
+        throw new Error("Second player failed");
+    };
+    onkeydown=(event)=>{pressed=event.code==="Space"?"Space":event.key;draw()};
   </script>`;
 }
 
@@ -106,6 +137,8 @@ void launchFixture(fixtureRoot, async () => {
       { steps: Array.from({ length: 3 }, () => ({ action: "wait", ms: 3000 })) },
       { steps: Array.from({ length: 21 }, () => click) },
       { steps: [{ action: "eval", script: "1" }] },
+      { steps: [{ ...click, player: 2 }] },
+      { players: 3 },
     ])
       assert.equal((await run(input)).success, false);
     recordCases("Extra fields, OS keys, invalid coordinates and excessive inputs fail before launch.");
@@ -226,19 +259,61 @@ void launchFixture(fixtureRoot, async () => {
     const [firstFrame = 0, lastFrame = 0] = moving.data.states.map((item) => Number(item.text));
     assert.ok(lastFrame - firstFrame > 30, `${lastFrame - firstFrame} frames in 2 seconds`);
     recordCases("A game that draws all the time keeps its speed in the hidden window.");
+    phase("players");
+    await writeFile(index, sharedGame());
+    const point = { action: "click", x: 100, y: 60 };
+    const together = decode(
+      await run({
+        players: 2,
+        width: 400,
+        height: 300,
+        steps: [
+          { action: "wait", ms: 400 },
+          { ...point, player: 2 },
+          point,
+          { action: "press", key: "Space", player: 2 },
+          { action: "press", key: "x", player: 1 },
+          { action: "wait", ms: 200 },
+        ],
+      }),
+    );
+    const last = together.data.states.at(-1);
+    assert.equal(last?.text, "Ada and Bo: 102 points, votes 2, pressed x");
+    assert.equal(last?.player2?.text, "Ada and Bo: 102 points, votes 2, pressed Space");
+    const { states } = together.data;
+    assert.deepEqual(
+      states.flatMap(({ printed }) => printed ?? []),
+      ["I am Ada"],
+    );
+    assert.deepEqual(
+      states.flatMap(({ player2 }) => player2?.printed ?? []),
+      ["I am Bo"],
+    );
+    const crash = sharedGame()
+      .split("\n")
+      .findIndex((text) => text.includes("Second player failed"));
+    assert.deepEqual(together.data.issues, [
+      `error at step 2 for player 2 in index.html:${crash + 1}: Uncaught Error: Second player failed`,
+    ]);
+    for (const frame of together.frames)
+      assert.deepEqual(nativeImage.createFromDataURL(frame).getSize(), { width: 800, height: 300 });
+    recordCases("Two players meet in one room, act on their own screens, and each error names its player.");
     phase("isolation");
     registerSecretValue(secret);
     const url = `http://127.0.0.1:${port}/private`;
     await writeFile(
       index,
       `<!doctype html><body><img src="${url}"><script>
-      document.body.append("Bridge "+typeof window.openbot+" Node "+typeof require+" Popup "+String(open("${url}")));
+      document.body.append("Bridge "+Object.keys(window.openbot).join()+" Node "+typeof require+" Popup "+String(open("${url}")));
       fetch("${url}").catch(()=>{});
       console.error("Game diagnostic ${secret} mcp-fixture-token");
     </script>`,
     );
     const isolated = decode(await run({ width: 420, height: 320, steps: [{ action: "wait", ms: 160 }] }));
-    assert.match(isolated.data.states[0]?.text ?? "", /Bridge undefined Node undefined Popup null/u);
+    assert.match(
+      isolated.data.states[0]?.text ?? "",
+      /Bridge invitedRoom,practice,joinRoom,sendAnswer,shared,scores Node undefined Popup null/u,
+    );
     assert.equal(requests, 0);
     assert.equal(BrowserWindow.getAllWindows().length, original);
     recordCases("The test cannot open a popup, request a server, access Node or call the app.");

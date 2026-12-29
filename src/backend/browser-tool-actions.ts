@@ -3,8 +3,10 @@ import { Effect, type Fiber } from "effect";
 import type { BrowserCdpEngine } from "./browser-cdp";
 import { type BrowserOperationError, browserSync } from "./browser-effects";
 import type { BrowserToolCall } from "./browser-tools";
-import type { DynamicToolResult } from "./protocol";
+import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
 import type { VaultCardSecret } from "./vault-items";
+
+export type BrowserToolTurn = Pick<DynamicToolCallParams, "threadId" | "turnId">;
 
 export interface BrowserDynamicToolHooks {
   onUploadTargetResolved?: (inputId: string, documentId: string) => void;

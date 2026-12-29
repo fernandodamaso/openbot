@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "OpenBot kan de kluis niet lezen. In Serverinstellingen > Kluis staat wat je kunt doen.",
   "error.vault.unavailable": "Deze computer heeft geen opslag voor geheimen, dus de Kluis kan geen items opslaan.",
   "error.vault.unreadable": "Het bestand van de Kluis is onleesbaar. Zet de Kluis terug om hem weer te gebruiken.",
   "error.vault.tooLarge": "De Kluis is vol. Verwijder een paar items en probeer het opnieuw.",

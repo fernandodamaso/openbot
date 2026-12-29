@@ -36,42 +36,26 @@ function fitsStoredLength(limit: number) {
 }
 
 const channelFields = {
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(INPUT_LIMITS.agentName)
-    .superRefine(fitsStoredLength(INPUT_LIMITS.agentName))
-    .describe("The channel name the sidebar shows."),
-  title: z
-    .string()
-    .trim()
-    .max(INPUT_LIMITS.agentTitle)
-    .superRefine(fitsStoredLength(INPUT_LIMITS.agentTitle))
-    .describe("A short line under the name."),
-  instructions: z
-    .string()
-    .trim()
-    .max(INPUT_LIMITS.agentDescription)
-    .describe("What the channel is for and how its members work. Every member reads it."),
-  isolated: z.boolean().describe("true: memories made in the channel stay in the channel."),
+  name: z.string().trim().min(1).max(INPUT_LIMITS.agentName).superRefine(fitsStoredLength(INPUT_LIMITS.agentName)),
+  title: z.string().trim().max(INPUT_LIMITS.agentTitle).superRefine(fitsStoredLength(INPUT_LIMITS.agentTitle)),
+  instructions: z.string().trim().max(INPUT_LIMITS.agentDescription).describe("Channel purpose and rules."),
+  isolated: z.boolean().describe("Keep channel memories isolated."),
   icon: z.strictObject({
     name: z.enum(CHANNEL_ICON_NAMES),
     hue: z
       .number()
       .int()
       .refine(isAvatarHue, "Invalid hue.")
-      .describe(`One of ${AVATAR_HUES.join(", ")}.`),
+      .describe(`Hue: ${AVATAR_HUES.join("/")}.`),
   }),
   imagePath: z.string().trim().min(1).max(INPUT_LIMITS.path),
 };
 
-const ICON_TEXT = "The channel picture: an icon on a colour. It replaces an image.";
-const IMAGE_TEXT =
-  "The channel picture: a PNG, JPEG, or WebP file up to 512 KB, absolute or relative to your workspace.";
+const ICON_TEXT = "Icon picture (replaces image).";
+const IMAGE_TEXT = "PNG/JPEG/WebP <=512 KB.";
 
 export const listChannelsToolSchema = z.object({
-  archived: z.boolean().describe("true lists the archived channels instead of the open ones.").optional(),
+  archived: z.boolean().describe("true lists archived channels.").optional(),
 });
 
 export const createChannelToolSchema = z
@@ -79,10 +63,8 @@ export const createChannelToolSchema = z
     name: channelFields.name,
     title: channelFields.title.optional(),
     instructions: channelFields.instructions.optional(),
-    memberAgentIds: agentIds.min(1).describe("Ids from openbot.list_agents of the agents in the channel."),
-    leadAgentId: agentId
-      .describe("The member that routes requests that name no member. Omit it for the first member.")
-      .optional(),
+    memberAgentIds: agentIds.min(1).describe("Member ids from list_agents."),
+    leadAgentId: agentId.describe("Routing lead (default: first member).").optional(),
     isolated: channelFields.isolated.optional(),
     icon: channelFields.icon.describe(ICON_TEXT).optional(),
     imagePath: channelFields.imagePath.describe(IMAGE_TEXT).optional(),
@@ -91,22 +73,17 @@ export const createChannelToolSchema = z
 
 export const updateChannelToolSchema = z
   .strictObject({
-    channelId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).describe("Id from openbot.list_channels."),
+    channelId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).describe("Id from list_channels."),
     name: channelFields.name.optional(),
     title: channelFields.title.optional(),
     instructions: channelFields.instructions.optional(),
-    addMemberAgentIds: agentIds.describe("Ids from openbot.list_agents of the agents to add.").optional(),
-    removeMemberAgentIds: agentIds
-      .describe("Ids of the members to remove. Their open tasks in the channel stop.")
-      .optional(),
-    leadAgentId: agentId.nullable().describe("A member to make the lead, or null for no lead.").optional(),
+    addMemberAgentIds: agentIds.optional(),
+    removeMemberAgentIds: agentIds.describe("Stops their open tasks.").optional(),
+    leadAgentId: agentId.nullable().describe("Lead member id, or null.").optional(),
     isolated: channelFields.isolated.optional(),
-    icon: channelFields.icon.nullable().describe(`${ICON_TEXT} null removes it.`).optional(),
-    imagePath: channelFields.imagePath.nullable().describe(`${IMAGE_TEXT} null removes it.`).optional(),
-    archived: z
-      .boolean()
-      .describe("true archives the channel; it fails while a task runs there. false brings it back.")
-      .optional(),
+    icon: channelFields.icon.nullable().describe(`${ICON_TEXT} null clears.`).optional(),
+    imagePath: channelFields.imagePath.nullable().describe(`${IMAGE_TEXT} null clears.`).optional(),
+    archived: z.boolean().describe("true archives (fails if running); false restores.").optional(),
   })
   .refine(
     (args) => args.icon === undefined || args.icon === null || args.imagePath === undefined,

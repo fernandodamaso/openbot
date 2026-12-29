@@ -19,6 +19,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot 无法把该步骤发送给它的助手。",
   "error.workflow.agentStepEnded": "该步骤的助手消息在助手回答之前已被移除。",
   "error.workflow.agentStepStopped": "助手在回答该步骤之前已停止，请再次运行该步骤。",
+  "error.workflow.questionClosed": "该步骤的问题在有人回答之前已关闭，请再次运行该步骤。",
   "error.workflow.conditionUnclear": "模型没有回答“是”或“否”。",
   "error.workflow.answerInvalid": "回答缺少此步骤要求的字段：{fields}。请再次运行该步骤。",
   "error.workflow.answerSetup": "此工作流的回答字段在这里有问题：{fields}。请修正工作流，然后重新运行此步骤。",

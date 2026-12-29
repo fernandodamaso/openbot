@@ -32,15 +32,10 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
       case "error":
         return { kind: "error", text: props.errorText ?? t("routine.card.webhookSaveFailed") };
       case "idle":
-        if (props.secret) return undefined;
-        return {
-          kind: "note",
-          text: props.agentSecret
-            ? t("routine.card.webhookSecretAgentNote", { name: props.agentSecret.agentName })
-            : t("routine.card.webhookSecretNote"),
-        };
+        return undefined;
     }
   };
+  const saved = () => !["changed", "saving", "error"].includes(props.state ?? "idle");
   return (
     <ChatActionCard
       class="routine-webhook-card"
@@ -51,7 +46,7 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
       openLabel={t("routine.card.open", { name: props.routineName })}
       status={status()}
     >
-      <div class="routine-webhook-card-endpoint">
+      <div class="routine-webhook-card-endpoint" data-own-save={saved() ? "done" : "pending"}>
         <RoutineWebhookEndpoint
           url={props.url}
           connected={props.connected}
@@ -61,6 +56,7 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
           onRegenerateSecret={props.onRegenerateSecret}
           onUseSenderSecret={props.onUseSenderSecret}
           agentSecret={props.agentSecret}
+          secretUnreadable={props.secretUnreadable}
         />
         <RoutineWebhookEvents
           eventType={props.eventType}

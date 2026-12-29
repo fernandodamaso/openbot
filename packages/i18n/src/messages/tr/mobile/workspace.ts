@@ -27,7 +27,8 @@ export const messages = {
     "Bu ana makinede dosya yönetimi desteklenmiyor. Ana makinede OpenBot'u güncelleyin.",
   "mobile.workspace.error.agentUnavailableOnHost": "Bu ajana bu ana makinede ulaşılamıyor.",
   "mobile.workspace.error.agentUnavailable": "Ajana ulaşılamıyor.",
-  "mobile.workspace.error.formUnavailable": "Bu form artık geçerli değil.",
+  "mobile.workspace.error.formUnavailable":
+    "Bu form kapandı. Ajanın yanıtınıza hâlâ ihtiyacı varsa yanıtı mesaj olarak gönderin.",
   "mobile.workspace.error.approvalInactive": "Bu istek artık beklemiyor. Başka bir cihaz yanıtladı veya görev durdu.",
   "mobile.workspace.error.approvalOffline": "Bu isteği yanıtlamak için sunucuya bağlanın.",
   "mobile.workspace.alert.preferencesTitle": "Sohbet tercihleri saklanamadı",

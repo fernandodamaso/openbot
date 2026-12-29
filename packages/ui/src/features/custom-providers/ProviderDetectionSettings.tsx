@@ -15,6 +15,7 @@ interface ProviderDetectionSettingsProps {
   value: ProviderDetectionSettingsValue;
   onChange: (value: ProviderDetectionSettingsValue) => void;
   error?: string | null | undefined;
+  saved?: boolean | undefined;
   onServer?: boolean | undefined;
 }
 
@@ -62,6 +63,12 @@ export function ProviderDetectionSettings(props: ProviderDetectionSettingsProps)
       : undefined;
   };
 
+  const ownSave = () => {
+    const invalid =
+      lists.addresses.some((_, index) => addressError(index)) || lists.folders.some((_, index) => folderError(index));
+    return props.saved && !invalid ? "done" : "pending";
+  };
+
   const setRow = (list: ListName, index: number, value: string) =>
     edit(list, (rows) => {
       const row = rows[index];
@@ -101,7 +108,7 @@ export function ProviderDetectionSettings(props: ProviderDetectionSettingsProps)
         )}
       </Show>
       <Show when={props.value.enabled}>
-        <div class="detected-providers-settings">
+        <div class="detected-providers-settings" data-own-save={ownSave()}>
           <RepeatableRows<ListRow>
             label={t("customProvider.detection.addresses")}
             removeLabel={(number) => t("customProvider.detection.address.remove", { number })}

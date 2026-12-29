@@ -705,8 +705,8 @@ rules for new modules.
 ## Chat attachments
 
 Attach MP3 audio and MOV video through the file picker or drag and drop. The limits are 100 MB per
-file, 250 MB per message, and 10 files per message. OpenBot gives the agent the original file; it does
-not play, decode, transcribe, or validate the recording during import. Damaged recordings can be
+file, 250 MB per message, and 50 files per message (10 on a server with an older version). OpenBot
+gives the agent the original file; it does not play, decode, transcribe, or validate the recording during import. Damaged recordings can be
 attached for inspection. Analysis depends on the tools available to the agent. Other audio or video
 formats attach as files of other types do (see below). Remote hosts must advertise the
 `media-attachments` capability; update the host if this feature is unavailable.
@@ -780,7 +780,7 @@ over stdio. When the owner publishes OpenBot, its authenticated Team API stays o
 protocol v3 carries RPC, events, and binary files to desktop and mobile clients. Expo Go hosts the
 mobile `RTCPeerConnection` in a hidden Expo DOM component, so mobile uses the same encrypted transport
 without a custom native development build. The account flow connects to
-the configured HTTPS Cloudflare API. The client stores only an encrypted OpenBot session token. One-time codes expire after
+the configured HTTPS Cloudflare API. The client stores only encrypted OpenBot session tokens, one for each account that the user added. One-time codes expire after
 10 minutes and are stored only as hashes. A daily maintenance task removes expired or consumed
 authentication records from D1. The embedded browser uses a separate sandboxed Electron session and
 cannot access `window.openbot` or managed local attachments.

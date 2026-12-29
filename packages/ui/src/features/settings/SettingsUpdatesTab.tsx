@@ -53,8 +53,15 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
                   : t("update.scheduled.title", { name: restart().requestedBy ?? "" })}
               </AlertTitle>
               <AlertDescription>
-                {restart().mode === "now" ? t("update.scheduled.now") : t("update.scheduled.whenIdle")}
+                {restart().mode === "now"
+                  ? t("update.scheduled.now")
+                  : restart().requestedBy === null
+                    ? t("update.scheduled.whenAway")
+                    : t("update.scheduled.whenIdle")}
               </AlertDescription>
+              <Show when={restart().waitingFor.length > 0}>
+                <AlertDescription>{idleRestartWaitingFor(restart().waitingFor)}</AlertDescription>
+              </Show>
             </AlertContent>
             <AlertActions>
               <Button

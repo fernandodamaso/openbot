@@ -67,6 +67,25 @@ export function useCustomWidgetServers(enabled = true): CustomWidgetServer[] {
   });
 }
 
+export function useServersWithoutCustomWidgets(): MobileServer[] {
+  const servers = useMobileWorkspaceSelector((workspace) => workspace.servers);
+  const outdatedKey = useMobileWorkspaceSelector((workspace) => {
+    const support = workspace.servers.map((server) => ({
+      id: server.id,
+      supported: workspace.knownServerChecks(server.id)?.canUseCustomWidgets(server.id),
+    }));
+    if (support.some((server) => server.supported)) return "";
+    return support
+      .filter((server) => server.supported === false)
+      .map((server) => server.id)
+      .join("\n");
+  });
+  return useMemo(() => {
+    const outdated = new Set(outdatedKey ? outdatedKey.split("\n") : []);
+    return servers.filter((server) => outdated.has(server.id));
+  }, [servers, outdatedKey]);
+}
+
 export function useCustomWidgetChange(serverId: string) {
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();

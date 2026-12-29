@@ -150,8 +150,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   out of the account service. Do not open a public port automatically.
 
 Test both the installed SDK's `2025-11-25` handshake and the `2026-07-28` per-request protocol.
-The private bridge returns method-not-found for `server/discover`. Verify SDK support before
-claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
+The private bridge returns method-not-found for `server/discover`. The local MCP servers for agents
+send every reply chunked (`src/backend/chunked-server-response.ts`): the web protection of Norton 360
+and Avast on Windows breaks a reply with `Content-Length` on a path that ends in `/mcp`. Verify SDK
+support before claiming both versions. See [MCP compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning).
 
 ## First working flow
 

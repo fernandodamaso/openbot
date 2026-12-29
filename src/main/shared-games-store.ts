@@ -1,11 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { type StoredStateFailure, storedIO, toStoredStateFailure } from "../backend/stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "../backend/versioned-json-store";
+import { isLiveKeys, type LiveKeys } from "./studio-live-link";
 
 export const SHARED_GAMES_FILE = "openbot-shared-games-v1.json";
 const STORED_VERSION = 1;
@@ -15,11 +16,17 @@ export interface SharedGame {
   url: string;
   expiresAt: number;
   contentHash: string;
+  live?: LiveKeys | undefined;
+  remix?: boolean | undefined;
+  remixHash?: string | undefined;
+  stopped?: boolean | undefined;
 }
 
 interface SharedGames {
   games: ReadonlyMap<string, SharedGame>;
   deletes: ReadonlyMap<string, number>;
+  remixable: ReadonlySet<string>;
+  copied: ReadonlySet<string>;
 }
 
 function isSharedGame(value: unknown): value is SharedGame {
@@ -28,18 +35,31 @@ function isSharedGame(value: unknown): value is SharedGame {
     isString(value.siteId) &&
     isString(value.url) &&
     isNumber(value.expiresAt) &&
-    isString(value.contentHash)
+    isString(value.contentHash) &&
+    (value.live === undefined || isLiveKeys(value.live)) &&
+    (value.remix === undefined || isBoolean(value.remix)) &&
+    (value.remixHash === undefined || isString(value.remixHash)) &&
+    (value.stopped === undefined || isBoolean(value.stopped))
   );
 }
 
-function decodeSharedGames({ games, deletes }: DynamicRecord): SharedGames {
+function decodeAgentIds(value: unknown): ReadonlySet<string> {
+  return new Set(Array.isArray(value) ? value.filter((id): id is string => isIdentifier(id)) : []);
+}
+
+function decodeSharedGames({ games, deletes, remixable, copied }: DynamicRecord): SharedGames {
   if (!isDynamicRecord(games) || !isDynamicRecord(deletes)) throw new Error("Invalid shared games file.");
   const decoded = new Map<string, SharedGame>();
   for (const [agentId, game] of Object.entries(games))
     if (isIdentifier(agentId) && isSharedGame(game)) decoded.set(agentId, game);
   const pending = new Map<string, number>();
   for (const [siteId, expiresAt] of Object.entries(deletes)) if (isNumber(expiresAt)) pending.set(siteId, expiresAt);
-  return { games: decoded, deletes: pending };
+  return {
+    games: decoded,
+    deletes: pending,
+    remixable: decodeAgentIds(remixable),
+    copied: decodeAgentIds(copied),
+  };
 }
 
 const FORMAT: VersionedJsonFormat<SharedGames> = {
@@ -51,7 +71,7 @@ export class SharedGamesStore {
   readonly #path: string;
   readonly #writes = Semaphore.makeUnsafe(1);
   #writePath: string;
-  #state: SharedGames = { games: new Map(), deletes: new Map() };
+  #state: SharedGames = { games: new Map(), deletes: new Map(), remixable: new Set(), copied: new Set() };
 
   constructor(path: string) {
     this.#path = path;
@@ -69,12 +89,55 @@ export class SharedGamesStore {
     return this.#state.games.get(agentId);
   }
 
+  liveGames(): [agentId: string, game: SharedGame][] {
+    return [...this.#state.games].filter(([, game]) => game.live);
+  }
+
+  endingGames(before: number): string[] {
+    const now = Date.now();
+    return [...this.#state.games]
+      .filter(([, { expiresAt, stopped }]) => !stopped && expiresAt > now && expiresAt < before)
+      .map(([agentId]) => agentId);
+  }
+
   pendingDeletes(): Pick<SharedGame, "siteId" | "expiresAt">[] {
     return [...this.#state.deletes].map(([siteId, expiresAt]) => ({ siteId, expiresAt }));
   }
 
   set(agentId: string, game: SharedGame) {
-    return this.#change(({ games, deletes }) => ({ games: new Map(games).set(agentId, game), deletes }));
+    return this.#change((state) => ({ ...state, games: new Map(state.games).set(agentId, game) }));
+  }
+
+  allowsRemix(agentId: string): boolean {
+    return this.#state.remixable.has(agentId);
+  }
+
+  allowRemix(agentId: string, allow: boolean) {
+    return this.#change((state) => {
+      const remixable = new Set(state.remixable);
+      if (allow) remixable.add(agentId);
+      else remixable.delete(agentId);
+      return { ...state, remixable };
+    });
+  }
+
+  isCopied(agentId: string): boolean {
+    return this.#state.copied.has(agentId);
+  }
+
+  markCopied(agentId: string) {
+    return this.#change((state) => ({ ...state, copied: new Set(state.copied).add(agentId) }));
+  }
+
+  forgetAgent(agentId: string) {
+    const { remixable, copied } = this.#state;
+    if (!remixable.has(agentId) && !copied.has(agentId)) return Effect.void;
+    const without = (ids: ReadonlySet<string>) => new Set([...ids].filter((id) => id !== agentId));
+    return this.#change((state) => ({
+      ...state,
+      remixable: without(state.remixable),
+      copied: without(state.copied),
+    }));
   }
 
   requestDelete({ siteId, expiresAt }: SharedGame) {
@@ -82,6 +145,10 @@ export class SharedGamesStore {
       ...withoutSite(state, siteId),
       deletes: new Map(state.deletes).set(siteId, expiresAt),
     }));
+  }
+
+  findSite(siteId: string): [agentId: string, game: SharedGame] | undefined {
+    return [...this.#state.games].find(([, game]) => game.siteId === siteId);
   }
 
   forgetSite(siteId: string) {
@@ -93,7 +160,7 @@ export class SharedGamesStore {
   }
 
   forgetAll() {
-    return this.#change(() => ({ games: new Map(), deletes: new Map() }));
+    return this.#change((state) => ({ ...state, games: new Map(), deletes: new Map() }));
   }
 
   #change(change: (state: SharedGames) => SharedGames): Effect.Effect<void, StoredStateFailure> {
@@ -104,6 +171,8 @@ export class SharedGamesStore {
           version: STORED_VERSION,
           games: Object.fromEntries(next.games),
           deletes: Object.fromEntries(next.deletes),
+          remixable: [...next.remixable],
+          copied: [...next.copied],
         };
         return writeFileAtomically(this.#writePath, `${JSON.stringify(file)}\n`).pipe(
           toStoredStateFailure,

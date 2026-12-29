@@ -90,6 +90,7 @@ export async function routeFollowUps(
   if (url.pathname === FOLLOW_UP_ROUTES.server) {
     if (!isDynamicRecord(body) || (body.change !== null && !isFollowUpInclusion(body.change)))
       throw new HttpError(400, sourceText("error.agent.followUpsChange"));
+    if (body.change !== null) context.clientUsed?.();
     return json(200, service.serverStatus(member.id, body.change));
   }
   if (url.pathname === FOLLOW_UP_ROUTES.status) {

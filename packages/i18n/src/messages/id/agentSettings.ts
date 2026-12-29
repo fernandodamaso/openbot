@@ -99,6 +99,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Jika batas penggunaan menghentikan {name} setelah mulai bekerja, {name} melanjutkan pekerjaan yang sama dengan model pertama yang tersedia sesuai urutan. Agen kembali ke {model} saat batas direset atau 10 menit setelah kesalahan penyedia.",
+  "agentSettings.backupModels.copy": "Salin ke agen dengan {model}",
+  "agentSettings.backupModels.copyTitle": { other: "Salin ke {count} agen?" },
+  "agentSettings.backupModels.copyDescription":
+    "Ini mengganti model cadangan agen-agen ini dengan daftar {name}. Model utama mereka tidak berubah.",
+  "agentSettings.backupModels.copyConfirm": "Salin daftar",
+  "agentSettings.backupModels.copyReading": "Memeriksa agen…",
+  "agentSettings.backupModels.copyNone": "Tidak ada agen lain dengan {model} yang memerlukan daftar ini.",
+  "agentSettings.backupModels.copyUnread": "Tidak dapat memeriksa {names}.",
+  "agentSettings.backupModels.copyFailed": "Tidak dapat menyalin ke {names}: {reason}",
   "agentSettings.groups.brain": "Otak",
   "agentSettings.groups.knows": "Pengetahuan",
   "agentSettings.groups.does": "Tindakan",
@@ -250,6 +259,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Agen memulai obrolan baru",
   "agentSettings.agentNewChat.description":
     "Izinkan agen ini memulai obrolan baru saat obrolannya sudah panjang. Agen ini menyimpan catatan terlebih dahulu. Agen lain juga dapat memulai obrolan baru untuk agen ini.",
+  "agentSettings.autoContinue.title": "Lanjutkan pekerjaan yang belum selesai",
+  "agentSettings.autoContinue.description":
+    "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
+  "agentSettings.compactionSize.provider": "Sama dengan penyedia",
   "agentSettings.quickAcknowledgement.title": "Tampilkan rencana sebelum tugas panjang",
   "agentSettings.quickAcknowledgement.description": "Sebelum memulai tugas panjang, agen menampilkan rencananya.",
   "agentSettings.emailSendWithoutAsking.title": "Kirim email tanpa bertanya",

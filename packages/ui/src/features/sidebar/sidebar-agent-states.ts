@@ -54,12 +54,12 @@ function runsTurn(
 export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Record<string, SidebarAgentState> {
   const states: Record<string, SidebarAgentState> = {};
   for (const agentId of input.agentIds) {
+    const working = isAgentWorking(agentId, input.activeTurns, input.queues, input.workingAgentIds);
     const marked =
       sidebarAgentWait(agentId, input, runsTurn(agentId, input.activeTurns, input.queues, input.workingAgentIds)) ??
-      routineBadge(agentId, input);
+      routineBadge(agentId, input, working);
     if (marked) states[agentId] = marked;
-    else if (isAgentWorking(agentId, input.activeTurns, input.queues, input.workingAgentIds))
-      states[agentId] = { kind: "working" };
+    else if (working) states[agentId] = { kind: "working" };
     else if (input.mutedAgentIds?.has(agentId)) continue;
     else {
       const own = input.unreadReplies[agentId] ?? 0;
@@ -103,7 +103,11 @@ export function sidebarAgentWaits(
   return waits;
 }
 
-function routineBadge(agentId: string, input: SidebarAgentStatesInput): SidebarAgentState | undefined {
+function routineBadge(
+  agentId: string,
+  input: SidebarAgentStatesInput,
+  working: boolean,
+): SidebarAgentState | undefined {
   const deliveries = (input.queues[agentId]?.deliveries ?? []).filter((delivery) => delivery.sender.kind === "routine");
   if (deliveries.length === 0) return undefined;
 
@@ -114,6 +118,7 @@ function routineBadge(agentId: string, input: SidebarAgentStatesInput): SidebarA
   const failed = deliveries.filter((delivery) => delivery.status === "failed" && delivery.turnId === failedTurnId);
   if (failedTurnId && failed.length > 0) return routineState("failed", failed.length);
 
+  if (working) return undefined;
   const queued = deliveries.filter((delivery) => delivery.status === "queued");
   if (queued.length > 0) return routineState("queued", queued.length);
   return undefined;
@@ -143,11 +148,13 @@ function waitingState(
 
 const TAKEOVER_WAIT: SidebarChannelWait = { kind: "waiting", reason: "takeover", detail: null };
 
-function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
+export function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
   return { kind: "waiting", reason: "question", detail: questions?.[0]?.question.trim() || null };
 }
 
-function approvalWait(approval: Pick<SidebarApproval, "command" | "reason" | "permissions">): SidebarChannelWait {
+export function approvalWait(
+  approval: Pick<SidebarApproval, "command" | "reason" | "permissions">,
+): SidebarChannelWait {
   const command = approval.command?.trim() || null;
   const reason = approval.reason?.trim() || null;
   return { kind: "waiting", reason: "approval", detail: approval.permissions ? reason || command : command || reason };
@@ -186,6 +193,15 @@ export function sidebarChannelWaits(input: SidebarChannelWaitsInput): Record<str
 
 function threadKey(agentId: string, threadId: string): string {
   return `${agentId}\n${threadId}`;
+}
+
+const CHANNEL_WORKING: SidebarAgentState = { kind: "working" };
+
+export function sidebarChannelBadge(
+  channel: Pick<ChannelSummary, "activeTasks" | "unreadCount">,
+  wait?: SidebarChannelWait,
+): SidebarAgentState | undefined {
+  return wait ?? (channel.activeTasks > 0 ? CHANNEL_WORKING : sidebarUnreadBadge(channel.unreadCount));
 }
 
 export function sidebarUnreadBadge(unreadCount: number, wait?: SidebarAgentState): SidebarAgentState | undefined {

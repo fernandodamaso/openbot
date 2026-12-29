@@ -99,6 +99,7 @@ interface Scenarios {
   revokedRoute?: unknown;
   movedTelegramGroup?: unknown;
   coldStart?: unknown;
+  stuckProxy?: Awaited<ReturnType<typeof deliver>>;
 }
 
 const hmac = (secret: string, text: string) => createHmac("sha256", secret).update(text).digest("hex");
@@ -265,7 +266,12 @@ interface Probe {
   release: () => void;
 }
 
-async function probe(hostId: string, platforms: readonly MessagingPlatform[], webhooks: boolean): Promise<Probe> {
+async function probe(
+  hostId: string,
+  platforms: readonly MessagingPlatform[],
+  webhooks: boolean,
+  resolveProxy: () => Effect.Effect<string> = () => Effect.succeed("DIRECT"),
+): Promise<Probe> {
   const machineToken = randomBytes(24).toString("base64url");
   const centralAuth = new CentralAuthManager({
     apiUrl: accountUrl,
@@ -286,6 +292,7 @@ async function probe(hostId: string, platforms: readonly MessagingPlatform[], we
     issueIngressTickets: (id, routes, ingressHome) =>
       centralAuth.issueIngressTickets(id, routes, ingressHome).pipe(toRemoteWorkflowError),
     issueGitHubRoute: () => Effect.fail(new RemoteWorkflowError({ cause: new Error("GitHub is not used.") })),
+    resolveProxy,
   });
   const states: string[] = [];
   const delivered: string[] = [];
@@ -712,6 +719,20 @@ try {
     "Cold start: the desktop drops the refused token, asks the account service for tickets and delivers again",
     coldRequests.some((path) => path.includes(`/${partial.hostId}/ingress-tickets`)) && coldDeliveries.passed,
     scenarios.coldStart,
+  );
+
+  const stuckProxy = await probe("host-stuck-proxy", ["slack", "telegram"], true, () => Effect.never);
+  probes.push(stuckProxy);
+  await until(
+    () => stuckProxy.ingress.state() === "online" && stuckProxy.ingress.webhookReady(),
+    "a desktop online with no answer from its proxy settings",
+    MOVE_WAIT_MS,
+  );
+  scenarios.stuckProxy = await deliver(stuckProxy);
+  check(
+    "Proxy settings that never answer: the desktop connects directly and gets webhook events",
+    scenarios.stuckProxy.passed,
+    scenarios.stuckProxy,
   );
 } catch (error) {
   check("the scenarios ran to the end", false, error instanceof Error ? error.message : String(error));

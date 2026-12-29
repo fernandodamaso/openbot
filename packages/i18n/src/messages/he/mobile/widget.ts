@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "ההרצה האחרונה נכשלה: {name}",
   "mobile.widget.locked.title": "OpenBot נעול",
   "mobile.widget.locked.detail": "פתחו את OpenBot ובטלו את הנעילה כדי לראות את הסוכנים.",
+  "mobile.widget.appLock.title": "נעילת האפליקציה פועלת",
+  "mobile.widget.appLock.detail": "יש לכבות אותה בהגדרות OpenBot כדי להשתמש בווידג׳ט.",
   "mobile.widget.signedOut.title": "התחברו ל־OpenBot",
   "mobile.widget.signedOut.detail": "התחברו כדי לראות כאן את הסוכנים שלכם.",
   "mobile.widget.actions.ask": "לשאול את {name}",
   "mobile.widget.actions.choose.title": "יש לבחור סוכן לקיצורים",
-  "mobile.widget.actions.choose.detail": "אפשר לבחור אותו ב-OpenBot בהגדרות > קיצורים.",
+  "mobile.widget.actions.choose.detail": "אפשר לבחור אותו ב-OpenBot בהגדרות > ווידג׳טים וקיצורים.",
   "mobile.widget.actions.camera": "צילום תמונה",
   "mobile.widget.actions.photos": "הוספת תמונות",
   "mobile.widget.actions.dictate": "הכתבה",
@@ -90,6 +92,8 @@ export const messages = {
     "יש ללחוץ לחיצה ארוכה על מסך הבית, להקיש על ״עריכה״ ואז על ״הוספת וידג׳ט״. יש למצוא את OpenBot ולהוסיף ״{widget}״. אחר כך יש ללחוץ לחיצה ארוכה על הווידג׳ט, להקיש על ״עריכת וידג׳ט״ ולבחור את הווידג׳ט הזה.",
   "mobile.widget.custom.settings.howAndroid":
     "יש ללחוץ לחיצה ארוכה על מסך הבית ולהקיש על ״ווידג׳טים״. יש למצוא את OpenBot, לגרור את ״Custom widget״ למסך הבית ולבחור את הווידג׳ט הזה. כדי לשנות אותו אחר כך ב-Android 12 ואילך, יש ללחוץ לחיצה ארוכה על הווידג׳ט ולפתוח את ההגדרות שלו.",
+  "mobile.widget.custom.settings.appLock":
+    "נעילת האפליקציה פועלת, ולכן הווידג׳טים נשארים ריקים במסך הבית. כדי להשתמש בהם, יש לכבות אותה בהגדרות > פרטיות ואבטחה > נעילת אפליקציה.",
   "mobile.widget.custom.refresh.title": "עדכונים",
   "mobile.widget.custom.refresh.auto": "עדכון אוטומטי",
   "mobile.widget.custom.refresh.interval": "עדכון",

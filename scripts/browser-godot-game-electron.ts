@@ -5,20 +5,21 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { CHAT_VISUAL_PAGE_LIMIT, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
+import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   GAME_STUDIO_PROFILE,
   type GameEngineStatus,
   IDLE_GAME_ENGINE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { translateFor } from "@openbot/i18n";
 import { redactText } from "@openbot/logging";
-import { Effect } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import { app, protocol } from "electron";
 import { z } from "zod";
 import { gameProject } from "../src/backend/agent/game-build";
-import { playtestGame } from "../src/backend/agent/game-playtest";
+import { GamePlaytests, playtestGame } from "../src/backend/agent/game-playtest";
 import { GameBuilder } from "../src/main/game-builder";
 import { GameEngine } from "../src/main/game-engine";
 import { GAME_TEMPLATES_URL, GAME_WEB_TEMPLATES, gameEngineTarget } from "../src/main/game-engine-files";
@@ -292,13 +293,64 @@ void launchFixture(fixtureRoot, async () => {
     assert.notDeepEqual(fixed.frames[0], fixed.frames[1]);
     recordCases("After a fix, a key press changes the printed state and the picture.");
 
+    phase("agent with a time limit");
+    let builds = 0;
+    const scope = Scope.makeUnsafe();
+    const playtests = new GamePlaytests({
+      play: runner.run,
+      build: {
+        godot: true,
+        ready: (item) => builder.ready(item),
+        prepare: builder.prepare,
+        build: (item) => {
+          builds += 1;
+          return builder.build(item);
+        },
+      },
+      scope: () => scope,
+    });
+    const limited = async (answerBeforeMs?: number) => {
+      const result = await Effect.runPromise(playtests.run(agent, { steps }, (text) => text, answerBeforeMs));
+      const [text, ...images] = result.contentItems;
+      assert.ok(text?.type === "inputText" && result.success, JSON.stringify(text));
+      return { text: text.text, pictures: images.length };
+    };
+    const printing = (line: string) =>
+      writeFile(join(workspacePath, "main.gd"), script(false).replace('print("stars 0")', `print("${line}")`));
+    await printing("first version");
+    for (const wait of [1, 1]) assert.match((await limited(wait)).text, /"status":"waiting".*same arguments/u);
+    const ideas = join(workspacePath, "ideas.json");
+    await writeFile(ideas, "[]");
+    const late = await limited(60_000);
+    await rm(ideas);
+    assert.match(late.text, /first version/u);
+    assert.equal(late.pictures, 2);
+    assert.equal(builds, 1);
+    recordCases(
+      "An agent with a time limit gets an answer in time. The same call later gets the result of the same test.",
+    );
+    await printing("second version");
+    assert.match((await limited(1)).text, /"status":"waiting"/u);
+    await printing("third version");
+    const latest = await limited(60_000);
+    assert.match(latest.text, /third version/u);
+    assert.doesNotMatch(latest.text, /second version/u);
+    await printing("fourth version");
+    assert.match((await limited()).text, /fourth version/u);
+    recordCases("A file change during the wait starts a new test. An agent with no time limit waits for the result.");
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    await writeFile(join(workspacePath, "main.gd"), script(false));
+    assert.deepEqual(await build(), []);
+
     phase("no graphics");
     const built = await readFile(page, "utf8");
     const html = built.replace(
       "<canvas",
       "<script>HTMLCanvasElement.prototype.getContext = () => null</script><canvas",
     );
-    const refused = await Effect.runPromise(Effect.flip(runner.run({ html, width: 1280, height: 720, steps: [] })));
+    const refused = await Effect.runPromise(
+      Effect.flip(runner.run({ html, width: 1280, height: 720, players: 1, steps: [] })),
+    );
     assert.match(refused.reason, /WebGL 2 is off\. Do not change the game/u);
     recordCases("On a computer without graphics, the agent learns that the game itself is not broken.");
 

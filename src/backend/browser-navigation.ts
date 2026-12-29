@@ -38,6 +38,14 @@ export function isCommittedNavigationTimeout(failure: BrowserOperationError): bo
   return failure.cause instanceof NavigationTimeoutError && failure.cause.committed;
 }
 
+export function navigationTimeoutBeforeCommit(): BrowserOperationError {
+  return browserFailure(new NavigationTimeoutError(false, false));
+}
+
+export function isUncommittedNavigationTimeout(error: Error): boolean {
+  return error instanceof NavigationTimeoutError && !error.committed;
+}
+
 export function isSlowShownPage(failure: BrowserOperationError): boolean {
   return (
     failure.cause instanceof NavigationTimeoutError && failure.cause.committed && !failure.cause.nextDocumentPending

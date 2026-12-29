@@ -5,12 +5,19 @@ export const messages = {
   "error.email.serverTooOld": "Ten serwer nie obsługuje poczty. Zaktualizuj OpenBot na komputerze, na którym działa.",
   "error.email.tooLargeToSend": "Ten e-mail jest za duży, aby wysłać go do tego klienta.",
   "error.email.auth": "Serwer poczty nie akceptuje tej nazwy użytkownika i hasła.",
+  "error.email.imapOff":
+    "IMAP jest wyłączony dla tej skrzynki, więc OpenBot nie może jej odczytać. Włącz IMAP w ustawieniach dostawcy poczty lub sprawdź, czy Twój plan pocztowy go obejmuje.",
   "error.email.appPassword":
     "Ten dostawca wymaga hasła aplikacji, a nie zwykłego hasła. Utwórz hasło aplikacji w ustawieniach konta i użyj go tutaj.",
   "error.email.appPasswordRefused":
     "Dostawca nie przyjął nazwy użytkownika lub hasła aplikacji. Sprawdź jedno i drugie: zwykłe hasło nie działa, a nazwa użytkownika w sekcji „Ustawienia serwera” może się różnić od adresu e-mail.",
   "error.email.oauthOnly":
     "Ten dostawca akceptuje tylko własne logowanie, a nie hasło. OpenBot nie może się z nim jeszcze połączyć.",
+  "error.email.signInAgain": "Microsoft zakończył logowanie do tej skrzynki. Zaloguj się ponownie na stronie E-mail.",
+  "error.email.microsoftRefused":
+    "Microsoft nie otworzył tej skrzynki. Wybierz konto Microsoft tego adresu i sprawdź, czy IMAP jest włączony w ustawieniach Outlooka. W przypadku konta służbowego lub szkolnego poproś administratora o włączenie IMAP.",
+  "error.email.microsoftDeclined":
+    "Logowanie przez Microsoft nie zostało dokończone. W przypadku konta służbowego lub szkolnego administrator może musieć najpierw zatwierdzić OpenBot.",
   "error.email.network":
     "OpenBot nie może połączyć się z serwerem poczty. Sprawdź nazwę serwera, port i połączenie z internetem.",
   "error.email.tls":

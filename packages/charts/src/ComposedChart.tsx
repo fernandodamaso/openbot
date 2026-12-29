@@ -29,6 +29,7 @@ import {
 } from "./chart-scales";
 import { createSeriesState } from "./chart-series";
 import { createElementSize } from "./chart-size";
+import { createChartSync, xKey } from "./chart-sync";
 import type { ChartCurve, ChartFrameProps, ChartReferenceArea, ChartReferenceLine, ChartSeries } from "./chart-types";
 import { type BarShape, barPath, groupSegments, mixBars } from "./trend-bars";
 import {
@@ -73,6 +74,8 @@ export type ComposedChartProps = Omit<ChartFrameProps, "series"> &
     curve?: ChartCurve | undefined;
     referenceLines?: readonly ChartReferenceLine[];
     referenceAreas?: readonly ChartReferenceArea[];
+    syncId?: string | undefined;
+    onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
 type Point = Readonly<{ x: number; y: number | null }>;
@@ -266,8 +269,15 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const categoryLabels = createMemo(() => barCategoryLabels(layout()));
 
+  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const followed = createChartSync(
+    () => props.syncId,
+    syncKeys,
+    () => hover.hover.index,
+  );
+  const ownHover = () => hover.hover.index !== null;
   const active = createMemo(() => {
-    const band = hover.hover.index;
+    const band = hover.hover.index ?? followed();
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();
@@ -308,7 +318,7 @@ export function ComposedChart(props: ComposedChartProps) {
     const state = shown();
     const row = state === undefined ? undefined : props.data[state.band];
     return {
-      visible: isActive(),
+      visible: ownHover() && isActive(),
       x: tooltipX(),
       y: tooltipY(),
       width: layout().width,
@@ -334,7 +344,12 @@ export function ComposedChart(props: ComposedChartProps) {
         style={plotStyle(props)}
         role="img"
         aria-label={props.title}
+        data-interactive={props.onSelectPoint ? "" : undefined}
         tabindex="0"
+        onClick={() => {
+          const band = hover.hover.index;
+          if (band !== null) props.onSelectPoint?.(band);
+        }}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           hover.select(nearestIndex(layout().centers, event.clientX - bounds.left), event.clientY - bounds.top);

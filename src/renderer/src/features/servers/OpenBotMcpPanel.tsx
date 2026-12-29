@@ -272,6 +272,7 @@ export function OpenBotMcpPanel(props: {
             serverId={props.serverId}
             hostId={hostId}
             issues={panel.state?.linkIssues}
+            registrationRefused={panel.state?.registrationRefused ?? false}
             links={panel.state?.links?.map((link) => link.hostId) ?? []}
             servers={props.servers ?? []}
             calls={props.calls}

@@ -1,15 +1,14 @@
 import { execFile } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
-import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
-import { BrowserWindow, session as electronSession, net, type Session } from "electron";
+import { net, type WebContents } from "electron";
 import {
   type VideoReaderHost,
   VideoReadFailed,
@@ -17,10 +16,12 @@ import {
   type VideoReadRequest,
 } from "../backend/agent/video-reader";
 import { agentLaunchPath } from "../backend/cli";
-import { runCauseEffect } from "../backend/effect-boundary";
-import { fileResponse } from "./file-response";
+import type { PreviewFile } from "./attachment-previews";
 import { downloadArchive } from "./onepassword-cli-installer";
 import type { RuntimeTarget } from "./provider-runtime-descriptors";
+import { VideoDecoderWindow } from "./video-decoder-window";
+import { isNotUnderstood } from "./voice-model-service";
+import type { HeardTranscript } from "./voice-transcription-protocol";
 
 const logger = createOpenBotLogger("video-reader");
 const execFileAsync = promisify(execFile);
@@ -37,8 +38,6 @@ const YT_DLP_RELEASES: Record<RuntimeTarget, { name: string; sha256: string }> =
   "win32-x64": { name: "yt-dlp.exe", sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6" },
 };
 
-const VIDEO_PARTITION = "openbot-video-reader";
-const VIDEO_SCHEME = "openbot-video";
 const READ_TIMEOUT = "15 minutes";
 const INFO_TIMEOUT_MS = 2 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 8 * 60_000;
@@ -54,7 +53,7 @@ const MAX_DESCRIPTION_LENGTH = 4_000;
 const MAX_REASON_LENGTH = 300;
 const SAMPLE_RATE = VOICE_AUDIO_LIMITS.sampleRate;
 
-const DECODER_SCRIPT = `window.openbotVideo = {
+export const DECODER_SCRIPT = `window.openbotVideo = {
   async frames(url, count, knownDuration, longSide) {
     const response = await fetch(url);
     if (!response.ok) throw new Error("The video file did not load.");
@@ -318,6 +317,10 @@ const MEDIA_TYPES: Record<string, string> = {
   opus: "audio/ogg",
 };
 
+function mediaType(path: string): string {
+  return MEDIA_TYPES[path.split(".").at(-1) ?? ""] ?? "application/octet-stream";
+}
+
 interface Media {
   video: string | null;
   audio: string | null;
@@ -341,14 +344,13 @@ interface VideoReaderOptions {
   target: RuntimeTarget | null;
   server: boolean;
   systemCertificatesFile?: string;
-  transcribe: (wav: Uint8Array) => Effect.Effect<{ text: string }, { readonly cause: unknown }>;
+  transcribe: (wav: Uint8Array) => Effect.Effect<HeardTranscript, { readonly cause: unknown }>;
 }
 
 export class VideoReader implements VideoReaderHost {
   readonly #options: VideoReaderOptions;
   readonly #lock = Semaphore.makeUnsafe(1);
-  readonly #media = new Map<string, Media>();
-  #session: Session | null = null;
+  readonly #decoder = new VideoDecoderWindow("openbot-video-reader");
 
   constructor(options: VideoReaderOptions) {
     this.#options = options;
@@ -569,89 +571,32 @@ export class VideoReader implements VideoReaderHost {
     return { ...process.env, ...(path ? { PATH: path } : {}) };
   });
 
-  #decoderSession(): Session {
-    if (this.#session) return this.#session;
-    const session = electronSession.fromPartition(VIDEO_PARTITION);
-    session.protocol.handle(VIDEO_SCHEME, async (request) => {
-      const url = new URL(request.url);
-      const media = this.#media.get(url.hostname);
-      const name = url.pathname.slice(1);
-      if (!media) return new Response("Not found", { status: 404 });
-      if (name === "page")
-        return new Response("<!doctype html><meta charset=utf-8><title>Video</title>", {
-          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-        });
-      const path = name === "video" ? media.video : name === "audio" ? media.audio : null;
-      if (!path) return new Response("Not found", { status: 404 });
-      const extension = path.split(".").at(-1) ?? "";
-      try {
-        return await runCauseEffect(
-          fileResponse(path, {
-            "Content-Type": MEDIA_TYPES[extension] ?? "application/octet-stream",
-            "Cache-Control": "no-store",
-          }),
-        );
-      } catch {
-        return new Response("Not found", { status: 404 });
-      }
-    });
-    session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    session.setPermissionCheckHandler(() => false);
-    session.on("will-download", (event) => event.preventDefault());
-    this.#session = session;
-    return session;
-  }
-
   readonly #decode = Effect.fn("VideoReader.decode")(function* (
     this: VideoReader,
     media: Media,
     frameCount: number,
     knownDuration: number | null,
   ) {
-    return yield* Effect.acquireUseRelease(
-      Effect.try({
-        try: () => {
-          this.#decoderSession();
-          const window = new BrowserWindow({
-            show: false,
-            width: 320,
-            height: 240,
-            webPreferences: {
-              sandbox: true,
-              contextIsolation: true,
-              nodeIntegration: false,
-              backgroundThrottling: false,
-              partition: VIDEO_PARTITION,
-            },
-          });
-          const token = randomUUID().replaceAll("-", "");
-          this.#media.set(token, media);
-          return { token, window };
-        },
-        catch: () => failure("OpenBot could not open a window to decode the video."),
-      }),
-      ({ token, window }) => this.#decodeIn(window, token, media, frameCount, knownDuration),
-      ({ token, window }) =>
-        Effect.sync(() => {
-          this.#media.delete(token);
-          if (!window.isDestroyed()) window.destroy();
-        }),
-    );
+    const files = new Map<string, PreviewFile>();
+    if (media.video) files.set("video", { path: media.video, mimeType: mediaType(media.video) });
+    if (media.audio) files.set("audio", { path: media.audio, mimeType: mediaType(media.audio) });
+    return yield* this.#decoder
+      .use(files, (contents, origin) => this.#decodeIn(contents, origin, media, frameCount, knownDuration))
+      .pipe(
+        Effect.catchTag("VideoDecoderFailed", () =>
+          Effect.fail(failure("OpenBot could not open a window to decode the video.")),
+        ),
+      );
   });
 
   readonly #decodeIn = Effect.fn("VideoReader.decodeIn")(function* (
     this: VideoReader,
-    window: BrowserWindow,
-    token: string,
+    contents: WebContents,
+    origin: string,
     media: Media,
     frameCount: number,
     knownDuration: number | null,
   ) {
-    const contents = window.webContents;
-    contents.setWindowOpenHandler(() => ({ action: "deny" }));
-    contents.on("will-navigate", (event) => event.preventDefault());
-    contents.on("will-redirect", (event) => event.preventDefault());
-    const origin = `${VIDEO_SCHEME}://${token}`;
     const script = <A>(code: string, schema: Schema.Decoder<A>, reason: string) =>
       Effect.tryPromise({
         try: () => contents.executeJavaScript(code),
@@ -719,10 +664,14 @@ export class VideoReader implements VideoReaderHost {
         const heardPart = yield* this.#options
           .transcribe(encodeVoiceServerWav(Buffer.from(encoded, "base64"), SAMPLE_RATE))
           .pipe(
-            Effect.map(({ text }) => ({ text: text.trim(), note: null, speechNotUnderstood: false })),
+            Effect.map(({ text, skippedRepeatLoop }) => ({
+              text: text.trim(),
+              note: null,
+              speechNotUnderstood: skippedRepeatLoop === true,
+            })),
             Effect.catch((error) =>
               Effect.succeed(
-                notUnderstood(error.cause)
+                isNotUnderstood(error.cause)
                   ? { text: "", note: null, speechNotUnderstood: true }
                   : {
                       text: "",
@@ -755,8 +704,4 @@ export class VideoReader implements VideoReaderHost {
     }
     return { duration, frames, framesNote, transcript, transcriptNote };
   });
-}
-
-function notUnderstood(cause: unknown): boolean {
-  return cause instanceof Error && cause.message === sourceText("error.voice.notUnderstood");
 }

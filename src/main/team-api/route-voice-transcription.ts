@@ -26,7 +26,8 @@ export async function routeVoiceTranscription(
   });
   validInput(parseVoiceTranscription, { audio }, sourceText("error.voice.host.invalidRecording"));
   try {
-    return json(200, await runCauseEffect(voice.transcribe(audio)));
+    const { text } = await runCauseEffect(voice.transcribe(audio));
+    return json(200, { text });
   } catch (error) {
     if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);
     throw error;

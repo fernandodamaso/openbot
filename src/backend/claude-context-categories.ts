@@ -10,6 +10,7 @@ const ClaudeContextUsage = Schema.Struct({
   ),
   messageBreakdown: Schema.optional(Schema.Struct({ toolCallTokens: Count, toolResultTokens: Count })),
 });
+const decodeClaudeContextUsage = Schema.decodeUnknownOption(ClaudeContextUsage);
 
 const CATEGORY_BY_NAME: Readonly<Record<string, AgentContextCategory>> = {
   "System prompt": "systemPrompt",
@@ -22,7 +23,7 @@ const CATEGORY_BY_NAME: Readonly<Record<string, AgentContextCategory>> = {
 };
 
 export function claudeContextCategories(usage: unknown): AgentContextCategoryUsage[] | undefined {
-  const decoded = Schema.decodeUnknownOption(ClaudeContextUsage)(usage);
+  const decoded = decodeClaudeContextUsage(usage);
   if (Option.isNone(decoded)) return undefined;
   const { totalTokens, categories, messageBreakdown } = decoded.value;
   const tokens = new Map<AgentContextCategory, number>();

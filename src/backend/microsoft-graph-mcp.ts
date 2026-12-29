@@ -4,7 +4,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
-import { htmlToText } from "./html-text";
+import { htmlToText, htmlToTextWithLinks } from "./html-text";
 import { readLimitedBody } from "./limited-body";
 import { type McpOperationError, mcpFailure } from "./mcp-effects";
 import { microsoftProtectedResourceMetadataUrl, withMicrosoftProtectedResourceMetadata } from "./microsoft-mcp-sign-in";
@@ -14,6 +14,7 @@ export const MICROSOFT_GRAPH_API_URL = "https://graph.microsoft.com/v1.0";
 const GRAPH_BODY_LIMIT = 4 * 1024 * 1024;
 const GRAPH_TIMEOUT_MS = 25_000;
 const MAX_BODY_CHARS = 24_000;
+const MAX_LINK_ADDRESS_CHARS = 24_000;
 const PROTOCOL_VERSION = "2025-06-18";
 const FOLDER_PAGE_SIZE = 100;
 const FOLDER_PARALLEL_REQUESTS = 3;
@@ -933,7 +934,7 @@ const executeMailTool = Effect.fn("MicrosoftGraphMcp.executeMailTool")(function*
       { method: "GET", signal },
       options,
     );
-    return { text: JSON.stringify(formatMessageDetail(data), null, 2) };
+    return { text: JSON.stringify(formatMessageDetail(data, newLinkAddressBudget()), null, 2) };
   }
 
   if (name === "get_conversation") {
@@ -945,9 +946,14 @@ const executeMailTool = Effect.fn("MicrosoftGraphMcp.executeMailTool")(function*
         "id,conversationId,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,body,bodyPreview",
     });
     const data = yield* graphJson(token, `/me/messages?${params.toString()}`, { method: "GET", signal }, options);
+    const budget = newLinkAddressBudget();
     const messages = arrayField(data, "value")
-      .map(formatMessageDetail)
-      .sort((a, b) => (a.receivedDateTime ?? "").localeCompare(b.receivedDateTime ?? ""));
+      .sort((a, b) =>
+        (stringField(a, "receivedDateTime") ?? "").localeCompare(stringField(b, "receivedDateTime") ?? ""),
+      )
+      .reverse()
+      .map((message) => formatMessageDetail(message, budget))
+      .reverse();
     return { text: JSON.stringify({ conversationId: args.conversationId, messages }, null, 2) };
   }
 
@@ -1427,12 +1433,52 @@ function formatMessageSummary(raw: unknown) {
   };
 }
 
-function formatMessageDetail(raw: unknown) {
+interface LinkAddressBudget {
+  chars: number;
+}
+
+function newLinkAddressBudget(): LinkAddressBudget {
+  return { chars: MAX_LINK_ADDRESS_CHARS };
+}
+
+function limitedBody(text: string): string {
+  return text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}\n…[truncated]` : text;
+}
+
+function htmlBodyWithLinkAddresses(html: string, budget: LinkAddressBudget): string {
+  const { text, links } = htmlToTextWithLinks(html);
+  const kept = links
+    .filter((link) => link.at <= MAX_BODY_CHARS)
+    .reverse()
+    .filter(({ address }) => {
+      if (address.length > budget.chars) return false;
+      budget.chars -= address.length;
+      return true;
+    })
+    .reverse();
+  const body = limitedBody(text);
+  let shown = "";
+  let at = 0;
+  for (const link of kept) {
+    shown += body.slice(at, link.at);
+    at = link.at;
+    const before = /\S/u.test(shown.slice(-1)) ? " " : "";
+    const after = /^[\p{L}\p{N}(]/u.test(body.slice(at, at + 2)) ? " " : "";
+    shown += `${before}(${link.hasText ? "" : "link with no text: "}${link.address})${after}`;
+  }
+  shown += body.slice(at);
+  const leftOut = links.length - kept.length;
+  return leftOut > 0 ? `${shown}\n…[link addresses left out: ${leftOut}]` : shown;
+}
+
+function formatMessageDetail(raw: unknown, budget: LinkAddressBudget) {
   const bodyObj = isDynamicRecord(raw) && isDynamicRecord(raw.body) ? raw.body : null;
   const contentType = bodyObj ? (stringField(bodyObj, "contentType") ?? "").toLowerCase() : "";
   const rawContent = bodyObj ? (stringField(bodyObj, "content") ?? "") : (stringField(raw, "bodyPreview") ?? "");
-  const text = contentType === "html" ? htmlToText(rawContent) : rawContent.replace(/\r\n/gu, "\n").trim();
-  const truncated = text.length > MAX_BODY_CHARS;
+  const body =
+    contentType === "html"
+      ? htmlBodyWithLinkAddresses(rawContent, budget)
+      : limitedBody(rawContent.replace(/\r\n/gu, "\n").trim());
   const attachments = arrayField(raw, "attachments").map((item) => ({
     id: stringField(item, "id"),
     name: stringField(item, "name"),
@@ -1460,7 +1506,7 @@ function formatMessageDetail(raw: unknown) {
     categories: stringArrayField(raw, "categories"),
     webLink: stringField(raw, "webLink"),
     attachments,
-    body: truncated ? `${text.slice(0, MAX_BODY_CHARS)}\n…[truncated]` : text,
+    body,
   };
 }
 
@@ -1505,7 +1551,7 @@ function formatEvent(raw: unknown, includeBody = false) {
   const text = contentType === "html" ? htmlToText(content) : content.replace(/\r\n/gu, "\n").trim();
   return {
     ...base,
-    body: text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}\n…[truncated]` : text,
+    body: limitedBody(text),
   };
 }
 

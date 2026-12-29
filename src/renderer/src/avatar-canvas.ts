@@ -8,9 +8,14 @@ export function loadSvg(svg: SVGSVGElement, size: number): Promise<HTMLImageElem
 }
 
 export async function loadImage(blob: Blob): Promise<HTMLImageElement> {
-  const url = await blobDataUrl(blob);
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
+  return loadImageUrl(await blobDataUrl(blob));
+}
+
+export function loadImageUrl(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("The image cannot be loaded."));
+    image.src = url;
+  });
 }

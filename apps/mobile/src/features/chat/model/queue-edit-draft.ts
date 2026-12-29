@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { isQueueSnapshot, type QueueDelivery } from "@openbot/contracts/ipc";
+import { isQueueSnapshot, type QueueDelivery, type QueueSnapshot } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { decodeQueueEditRequest, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import type { ChatMessage } from "./chat-messages";
@@ -65,7 +65,7 @@ function parseQueueEditDraft(value: unknown): QueueEditDraft {
   const addedAttachments = value.addedAttachments ?? [];
   if (
     !Array.isArray(addedAttachments) ||
-    addedAttachments.length > INPUT_LIMITS.attachments ||
+    addedAttachments.length > INPUT_LIMITS.messageAttachments ||
     !addedAttachments.every(isStoredQueueAttachment)
   )
     throw new QueueEditDraftError("attachments", "Could not read the saved edit attachments.");
@@ -100,9 +100,40 @@ export function orderedQueue(deliveries: QueueDelivery[]): QueueDelivery[] {
     );
 }
 
-export function queueRowsWithHeldEdit(queued: QueueDelivery[], held: QueueDelivery | null): QueueDelivery[] {
-  if (!held) return queued;
-  return orderedQueue([held, ...queued.filter((item) => item.id !== held.id)]);
+export function awaitsSteerAnswer(delivery: QueueDelivery): boolean {
+  return delivery.status === "starting" && delivery.turnId !== null && delivery.sender.kind === "user";
+}
+
+export function leftQueue(deliveryId: string, { deliveries }: QueueSnapshot): boolean {
+  return !deliveries.some((item) => item.id === deliveryId && item.status === "queued");
+}
+
+export function queueEditEnded(
+  { delivery, pendingSave }: Pick<QueueEditDraft, "delivery" | "pendingSave">,
+  snapshot: QueueSnapshot | undefined,
+): boolean {
+  if (snapshot?.agentId !== delivery.recipientAgentId || !leftQueue(delivery.id, snapshot)) return false;
+  return !pendingSave || snapshot.deliveries.some((item) => item.id === delivery.id && item.status === "cancelled");
+}
+
+export function unsentEditText(
+  { delivery, text }: Pick<QueueEditDraft, "delivery" | "text">,
+  snapshot: QueueSnapshot | undefined,
+): string | null {
+  const hostText = snapshot?.deliveries.find((item) => item.id === delivery.id)?.text;
+  return text.trim() && text !== delivery.text && text !== hostText ? text : null;
+}
+
+export function queueRowsWithHeldEdit(
+  queued: QueueDelivery[],
+  held: QueueDelivery | null,
+  steering: QueueDelivery[],
+): QueueDelivery[] {
+  if (!held) return steering.length > 0 ? [...steering, ...queued] : queued;
+  return [
+    ...steering.filter((item) => item.id !== held.id),
+    ...orderedQueue([held, ...queued.filter((item) => item.id !== held.id)]),
+  ];
 }
 
 export function queueReceiptMessages(deliveries: QueueDelivery[]): ChatMessage[] {

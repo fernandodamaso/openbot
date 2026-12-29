@@ -48,6 +48,7 @@ import type {
   TeamApiSidebarPins,
   TeamApiWorkflows,
 } from "./dependencies";
+import { peerAgent } from "./peer-instructions";
 import { visibleSnapshot } from "./route-agent-hidden";
 import { channelRequestViewFor, queueResponse } from "./route-agent-queue";
 import { isReleasedRoutine } from "./route-agent-routines";
@@ -204,7 +205,12 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
         const rows = () =>
           listRows(
             encodedList(
-              encode(viewer, "GET", TEAM_API_ROUTES.agents.all, withoutWorkflowBuilder(sources.agents().listAgents())),
+              encode(
+                viewer,
+                "GET",
+                TEAM_API_ROUTES.agents.all,
+                withoutWorkflowBuilder(sources.agents().listAgents()).map(peerAgent),
+              ),
               null,
             ),
           );
@@ -218,7 +224,7 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
             .agents()
             .listAgents()
             .filter((agent) => wanted.has(agent.id) && !isWorkflowBuilderAgentId(agent.id));
-          return listRows(encodedList(encode(viewer, "GET", TEAM_API_ROUTES.agents.all, agents), null));
+          return listRows(encodedList(encode(viewer, "GET", TEAM_API_ROUTES.agents.all, agents.map(peerAgent)), null));
         };
         const ready = sources.agentsReady();
         return ready ? ready.then(rows) : rows();

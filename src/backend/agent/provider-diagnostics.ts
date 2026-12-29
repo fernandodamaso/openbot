@@ -44,6 +44,11 @@ export function isMcpSessionClosingDiagnostic(message: string): boolean {
 
 export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
 
+export function codexMcpFailureKind(message: string): McpProviderFailureKind | "no_tool_list" {
+  const kind = mcpProviderFailureKind(message);
+  return kind === "failed" && isCodexToolListDiagnostic(message) ? "no_tool_list" : kind;
+}
+
 export function mcpProviderFailureKind(message: string): McpProviderFailureKind {
   if (isMcpSignInDiagnostic(message)) return "sign_in";
   if (isMcpRateLimitDiagnostic(message)) return "rate_limit";
@@ -58,8 +63,15 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   timeout: "error.backend.mcpServerTimedOutInProvider",
   unavailable: "error.backend.mcpServerUnavailableInProvider",
   unreachable: "error.backend.mcpServerUnreachableInProvider",
+  no_tool_list: "error.backend.mcpServerNoToolListInProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
+
+function isCodexToolListDiagnostic(message: string): boolean {
+  return /\bMCP startup failed: (?:Unexpected response type\b|invalid tools\/list result\b|Mcp error: -?\d+)/i.test(
+    message,
+  );
+}
 
 function isMcpRateLimitDiagnostic(message: string): boolean {
   return /\b(?:HTTP|status(?:\s+code)?)\W{0,3}429\b|\btoo many requests\b|\brate[- ]?limits? (?:exceeded|reached)\b|\brate[- ]?limited\b/i.test(
@@ -370,6 +382,13 @@ export const GEMINI_INVALID_CREDENTIALS = /\bRequest had invalid authentication 
 
 export const GEMINI_LICENSE_REFUSED = /\b(?:do(?:es)? not|don't) have a valid license\b/iu;
 
+export const GEMINI_CREDITS_DEPLETED = /\bError 402, Message: |\bprepayment credits are depleted\b/iu;
+
+export function isGeminiKeyCreditsDepleted(provider: string | undefined, message: string): boolean {
+  if (provider !== "antigravity") return false;
+  return message.startsWith(sourceText("error.provider.geminiKeyCreditsDepleted", { detail: "" }).trimEnd());
+}
+
 function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
   if (provider !== "antigravity") return false;
   const shownRefusal = sourceText("error.provider.antigravityLicenseRefused", { detail: "" }).trimEnd();
@@ -396,6 +415,12 @@ export function isGeminiAccountDisabled(provider: string | undefined, message: s
     (GEMINI_ACCOUNT_DISABLED.test(message) ||
       sourceTextValues(message, "error.provider.geminiAccountDisabled") !== null)
   );
+}
+
+export const GEMINI_LOCATION_UNSUPPORTED = /\bUser location is not supported\b/iu;
+
+export function isGeminiLocationRefusal(provider: string | undefined, message: string): boolean {
+  return provider === "antigravity" && GEMINI_LOCATION_UNSUPPORTED.test(message);
 }
 
 export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {

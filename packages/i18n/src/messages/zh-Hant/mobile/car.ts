@@ -38,6 +38,8 @@ export const messages = {
   "mobile.car.voice.reading": "朗讀中",
   "mobile.car.voice.sending": "傳送中",
   "mobile.car.voice.unavailable": "OpenBot 中尚未設定語音對話。",
+  "mobile.car.voice.needsUnlock": "OpenBot 暫時無法讀取語音設定。請解鎖手機，然後重試。",
+  "mobile.car.voice.needsUnlockShort": "請解鎖手機，然後重試",
   "mobile.car.voice.needsVoiceMatch":
     "要在車內對話，請在手機上開啟 OpenBot，在設定 > {section} > {page} 中開啟{setting}。",
   "mobile.car.voice.needsVoiceMatchShort": "請在手機上的 OpenBot 中開啟{setting}",

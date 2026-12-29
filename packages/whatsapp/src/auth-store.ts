@@ -7,6 +7,7 @@ import {
   type AuthenticationState,
   BufferJSON,
   initAuthCreds,
+  isCodeLinkPending,
   proto,
   type SignalDataSet,
   type SignalDataTypeMap,
@@ -111,7 +112,7 @@ export class WhatsAppAuthStore {
   }
 
   get linked(): boolean {
-    return Boolean(this.#creds.me?.id);
+    return Boolean(this.#creds.me?.id) && !isCodeLinkPending(this.#creds);
   }
 
   get creds(): AuthenticationCreds {

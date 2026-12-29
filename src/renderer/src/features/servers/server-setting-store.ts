@@ -8,7 +8,7 @@ export interface ServerSettingStore<Value> {
   loadError: Accessor<string | null>;
   loaded: Accessor<boolean>;
   changed: Accessor<boolean>;
-  save: (key: string, write: (serverId: string) => Promise<Value>) => void;
+  save: (key: string, write: (serverId: string) => Promise<Value>) => Promise<boolean>;
 }
 
 export function defineServerSettingStore<Value extends object>() {
@@ -49,13 +49,13 @@ export function defineServerSettingStore<Value extends object>() {
       );
     });
 
-    function save(key: string, write: (serverId: string) => Promise<Value>): void {
+    function save(key: string, write: (serverId: string) => Promise<Value>): Promise<boolean> {
       const serverId = options.serverId();
-      const request = ++generation;
-      void options.run(key, async () => {
+      generation += 1;
+      return options.run(key, async () => {
         const next = await write(serverId);
         lastSettings.set(serverId, next);
-        if (request !== generation) return;
+        if (untrack(options.serverId) !== serverId) return;
         setSettings(() => next);
         setChanged(true);
       });

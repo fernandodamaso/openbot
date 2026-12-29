@@ -3,9 +3,11 @@ import { AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-acce
 import { AGENT_ACTIVE_QUEUES_ROUTES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import { AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
+import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_EMAIL_SEND_ROUTES } from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import { AGENT_FAST_MODE_ROUTES } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -46,6 +48,7 @@ import { ATTENTION_QUEUE_ROUTES } from "@openbot/contracts/team-protocol/attenti
 import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_ROUTES } from "@openbot/contracts/team-protocol/background-processes-v1";
 import { BITWARDEN_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
+import { BROWSER_APP_LINKS_ROUTES } from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import { BROWSER_ELEMENT_NOTES_ROUTES } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import { BROWSER_PAGE_STATE_ROUTES } from "@openbot/contracts/team-protocol/browser-page-state-v1";
@@ -81,7 +84,10 @@ import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-m
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EMAIL_LINK_ROUTES, EMAIL_ROUTES, EMAIL_SENT_FROM_ROUTE } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
+import { FILE_INFO_ROUTE } from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { GEMINI_LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_ROUTES } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/hermes-import-v1";
@@ -119,6 +125,7 @@ import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/o
 import { PASSWORD_MANAGERS_ROUTES } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_ROUTES } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROMPT_CACHE_TTL_ROUTES } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
 import { PROMPT_SUGGESTION_ROUTES } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-models-v1";
@@ -144,6 +151,7 @@ import { ROUTINE_CALENDAR_ROUTES } from "@openbot/contracts/team-protocol/routin
 import { ROUTINE_CALENDAR_WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-workflows-v1";
 import { ROUTINE_CHECK_SCRIPTS_ROUTES } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import { ROUTINE_FAILURE_HOLDS_ROUTES } from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { ROUTINE_FLOW_STOP_ROUTES } from "@openbot/contracts/team-protocol/routine-flow-stop-v1";
 import { ROUTINE_FLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-flows-v1";
 import { ROUTINE_MODELS_ROUTES } from "@openbot/contracts/team-protocol/routine-models-v1";
@@ -213,6 +221,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   ROUTINE_RESULTS_ROUTES.destination,
   ROUTINE_RUN_PLACE_ROUTES.list,
   ROUTINE_PAUSE_REASONS_ROUTES.list,
+  ROUTINE_FAILURE_HOLDS_ROUTES.list,
   ROUTINE_CHECK_SCRIPTS_ROUTES.list,
   ROUTINE_END_TIMES_ROUTES.list,
   ROUTINE_MODELS_ROUTES.list,
@@ -295,6 +304,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   STORAGE_DISK_ROUTES.disk,
   STORAGE_USER_FILES_ROUTES.disk,
   WORKSPACE_PATH_FIND_ROUTE,
+  FILE_INFO_ROUTE,
   LIBRARY_FOLDERS_ROUTES.read,
   DASHBOARD_ROUTES.read,
   DASHBOARD_PAGES_ROUTES.list,
@@ -314,6 +324,8 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   AGENT_TASK_LIMIT_ROUTES.settings,
   AGENT_NEW_CHAT_ROUTES.settings,
   AGENT_PLAN_CARD_ROUTES.settings,
+  AGENT_AUTO_CONTINUE_ROUTES.settings,
+  AGENT_COMPACTION_SIZE_ROUTES.settings,
   AGENT_EMAIL_SEND_ROUTES.settings,
   AGENT_BUILTIN_MEMORY_ROUTES.settings,
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
@@ -414,6 +426,9 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CONNECTORS_ROUTES.githubStatus,
   CONNECTORS_ROUTES.githubRepositories,
   CONNECTORS_ROUTES.messagingOverview,
+  FOLLOW_UP_ROUTES.list,
+  FOLLOW_UP_CONTROLS_ROUTES.list,
+  ASSISTANCE_ROUTES.list,
   ONEPASSWORD_CONNECTOR_ROUTES.status,
   BITWARDEN_CONNECTOR_ROUTES.status,
   PASSWORD_MANAGERS_ROUTES.list,
@@ -423,6 +438,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   MCP_SIGN_IN_ROUTES.list,
   MCP_SIGN_IN_ROUTES.status,
   BROWSER_HTTP_SIGN_IN_ROUTES.state,
+  BROWSER_APP_LINKS_ROUTES.state,
   BROWSER_ELEMENT_NOTES_ROUTES.state,
 ];
 
@@ -451,6 +467,8 @@ const UNSYNCED_POSTS: ReadonlySet<string> = new Set([
   CLIENT_BROWSER_ROUTES.result,
   CLIENT_COMPUTER_ROUTES.presence,
   CLIENT_COMPUTER_ROUTES.result,
+  FOLLOW_UP_ROUTES.status,
+  FOLLOW_UP_ROUTES.server,
   LIVE_ACTIVITY_PUSH_ROUTES.register,
   LIVE_ACTIVITY_PUSH_ROUTES.remove,
   PUSH_NOTIFICATIONS_ROUTES.register,
@@ -572,6 +590,18 @@ function scopeList(scope: SyncWriteScope | readonly SyncWriteScope[]): readonly 
   return typeof scope === "string" ? [scope] : scope;
 }
 
+export const CHAT_PAGE_BARRIER_LIMIT_MS = 1_500;
+
+function settledWithin(done: Promise<boolean>, limitMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), limitMs);
+    void done.then((settled) => {
+      clearTimeout(timer);
+      resolve(settled);
+    });
+  });
+}
+
 export class WriteBarrierTracker {
   readonly #writes = new Map<SyncWriteScope, number>();
   readonly #settled = new Map<string, number>();
@@ -593,6 +623,16 @@ export class WriteBarrierTracker {
   }
 
   async settle(
+    scope: SyncWriteScope | readonly SyncWriteScope[],
+    reader: string,
+    barrier: () => Promise<boolean>,
+    limitMs?: number,
+  ): Promise<boolean> {
+    const done = this.#settling(scope, reader, barrier);
+    return limitMs === undefined ? done : settledWithin(done, limitMs);
+  }
+
+  async #settling(
     scope: SyncWriteScope | readonly SyncWriteScope[],
     reader: string,
     barrier: () => Promise<boolean>,

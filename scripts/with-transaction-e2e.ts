@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { withDatabaseTransaction } from "../src/backend/agent/conversation-runtime";
 import { databaseRows, requiredNumberColumn, requiredStringColumn } from "../src/backend/database/database-rows";
 import { withTransaction, withTransactionAsync } from "../src/backend/database/sqlite-transaction";
@@ -38,14 +39,16 @@ const rowsOf = (target: OpenBotDatabase) =>
 const pragma = (name: string) => databaseRows(db().prepare(`PRAGMA ${name}`).all())[0] ?? {};
 
 async function check(name: string, run: () => unknown, rows: string[], error?: RegExp): Promise<CaseResult> {
-  db().exec("DELETE FROM probe");
+  const connection = db();
+  connection.exec("DELETE FROM probe");
   let message: string | undefined;
   try {
     await run();
   } catch (cause) {
     message = cause instanceof Error ? cause.message : String(cause);
   }
-  const result: CaseResult = { name, rows: rowsOf(database), inTransactionAfter: db().isTransaction };
+  const inTransactionAfter = connection.isTransaction;
+  const result: CaseResult = { name, rows: rowsOf(database), inTransactionAfter };
   if (message !== undefined) result.error = message;
   report.cases.push(result);
   assert.deepEqual(result.rows, rows, name);
@@ -171,6 +174,33 @@ try {
   );
   queue.effects = effects;
   assert.deepEqual(effects, ["inner:rollback", "middle:rollback", "kept:commit", "outer:commit"]);
+
+  await check("a failed rollback loses only its own writes", () => {
+    const connection = db();
+    connection.exec = (sql) => {
+      if (sql !== "ROLLBACK") return DatabaseSync.prototype.exec.call(connection, sql);
+      Reflect.deleteProperty(connection, "exec");
+      throw new ForcedFailure("forced rollback failure");
+    };
+    try {
+      withTransaction(connection, () => {
+        write("abandoned");
+        throw new ForcedFailure("forced failure");
+      });
+    } catch (error) {
+      if (!(error instanceof ForcedFailure)) throw error;
+    }
+    assert.equal(connection.isTransaction, true, "The failed rollback did not leave the transaction open.");
+    write("after-without-helper");
+    withTransaction(connection, () => write("after-with-helper"));
+    const reader = new DatabaseSync(join(userData, "openbot.db"), { readOnly: true });
+    const committed = databaseRows(reader.prepare("SELECT label FROM probe ORDER BY id").all());
+    reader.close();
+    assert.deepEqual(
+      committed.map((row) => requiredStringColumn(row, "label")),
+      ["after-without-helper", "after-with-helper"],
+    );
+  }, ["after-without-helper", "after-with-helper"]);
 
   await check("connection is usable after the failures", () => withTransaction(db(), () => write("after")), ["after"]);
   assert.equal(requiredStringColumn(pragma("integrity_check"), "integrity_check"), "ok");

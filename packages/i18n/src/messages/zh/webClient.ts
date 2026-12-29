@@ -32,7 +32,7 @@ export const messages = {
     "创建托管服务器，即可在此浏览器中与助手对话。你也可以在自己的电脑上运行 OpenBot，或通过邀请加入服务器。",
   "webClient.connect.stepInstall": "在电脑上安装并打开 OpenBot。",
   "webClient.connect.stepSignIn": "使用邮箱登录。",
-  "webClient.connect.stepRemote": "在 OpenBot 中打开服务器设置 > 成员，然后打开发布该服务器。",
+  "webClient.connect.stepRemote": "在 OpenBot 中打开服务器选项 > 成员管理，然后打开“发布此服务器”。",
   "webClient.notice.download": "获取 OpenBot",
   "webClient.notice.createServer": "创建托管服务器",
   "webClient.notice.join": "通过邀请加入",

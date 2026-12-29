@@ -3,7 +3,9 @@ import {
   BILLING_METADATA,
   type BillingCurrency,
   type BillingInterval,
+  type BillingPlanId,
   type BillingStorageTier,
+  parseBillingLookupKey,
   parseStorageTierPrice,
 } from "@openbot/contracts/billing";
 import { type BillingAddress, type BillingBusiness, parseBillingAddress } from "@openbot/contracts/billing-details";
@@ -197,6 +199,8 @@ const subscriptionSchema = Schema.Struct({
           id: Schema.String,
           status: Schema.optional(Schema.NullOr(Schema.String)),
           billing_reason: Schema.optional(Schema.NullOr(Schema.String)),
+          amount_due: Schema.optional(Schema.NullOr(Schema.Int)),
+          next_payment_attempt: Schema.optional(Schema.NullOr(Schema.Int)),
         }),
       ]),
     ),
@@ -1202,6 +1206,16 @@ export function subscriptionLicenseItem(subscription: StripeSubscription): Strip
   return subscription.items.data.find((item) => isLicensePrice(item.price)) ?? null;
 }
 
+export function planLookupKey(price: {
+  lookup_key: string | null;
+  metadata: Readonly<Record<string, string>>;
+}): { plan: BillingPlanId; interval: BillingInterval } | null {
+  return (
+    parseBillingLookupKey(price.lookup_key) ??
+    parseBillingLookupKey(`openbot_${price.metadata.openbot_plan}_${price.metadata.openbot_interval}`)
+  );
+}
+
 function isStoragePrice(price: { lookup_key: string | null; metadata: Readonly<Record<string, string>> }) {
   return parseStorageTierPrice(price) !== null;
 }
@@ -1287,6 +1301,37 @@ export function subscriptionLatestCycleInvoiceStatus(subscription: StripeSubscri
   return invoice && typeof invoice !== "string" && invoice.billing_reason === "subscription_cycle"
     ? (invoice.status ?? null)
     : null;
+}
+
+export interface FailedRenewal {
+  invoiceId: string;
+  amountDue: number | null;
+  nextAttemptAt: number | null;
+}
+
+export function subscriptionFailedRenewal(subscription: StripeSubscription): FailedRenewal | null {
+  const invoice = subscription.latest_invoice;
+  if (
+    subscription.status !== "past_due" ||
+    subscriptionCancelling(subscription) ||
+    !invoice ||
+    typeof invoice === "string"
+  )
+    return null;
+  if (subscriptionLatestCycleInvoiceStatus(subscription) !== "open") return null;
+  return {
+    invoiceId: invoice.id,
+    amountDue: invoice.amount_due ?? null,
+    nextAttemptAt: typeof invoice.next_payment_attempt === "number" ? invoice.next_payment_attempt * 1_000 : null,
+  };
+}
+
+export function subscriptionUnpaid(subscription: StripeSubscription): boolean {
+  return subscription.status === "unpaid" && !subscriptionCancelling(subscription);
+}
+
+function subscriptionCancelling(subscription: StripeSubscription): boolean {
+  return subscription.cancel_at_period_end || typeof subscription.cancel_at === "number";
 }
 
 export function subscriptionCustomerId(subscription: StripeSubscription): string {

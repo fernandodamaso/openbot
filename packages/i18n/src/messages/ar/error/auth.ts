@@ -9,6 +9,7 @@ export const messages = {
     "منع جدار حماية أو وكيل شبكة في هذه الشبكة OpenBot من الوصول إلى {host}. اطلب من مسؤول الشبكة السماح بـ {host}، ثم أعد المحاولة.",
   "error.auth.signInFirst": "سجّل الدخول إلى OpenBot أولًا.",
   "error.auth.signInRequired": "تسجيل الدخول مطلوب.",
+  "error.auth.accountNotSaved": "تعذّر على OpenBot حفظ هذا الحساب. حاول تسجيل الدخول مرة أخرى.",
   "error.auth.chatColorUnavailable": "خدمة الحساب لا تدعم ألوان الدردشة بعد. حاول مرة أخرى لاحقًا.",
   "error.auth.accountChangedDuringRegister": "تغيّر الحساب المسجّل الدخول أثناء تسجيل هذا الخادم.",
   "error.auth.hostCredentialUnavailable": "بيانات اعتماد المضيف البعيد غير متاحة. سجّل المضيف مرة أخرى.",
@@ -22,6 +23,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "أعادت خدمة الحساب رمز خادم غير صالح.",
   "error.auth.invalidAccountDeletion": "أعادت خدمة الحساب حالة حذف حساب غير صالحة.",
   "error.auth.codeNotSent": "تعذّر على OpenBot إرسال رمز تسجيل الدخول.",
+  "error.auth.computerLinkLimit": "طلبت هذه الرسالة مرات كثيرة جدًا. حاول مرة أخرى لاحقًا.",
+  "error.auth.computerLinkUnavailable": "لا يمكن لخدمة الحسابات هذه إرسال رسائل بريد إلكتروني.",
+  "error.auth.computerLinkFailed": "تعذّر على OpenBot إرسال الرسالة. حاول مرة أخرى لاحقًا.",
   "error.auth.emailUndeliverable": "ارتدّ البريد المرسل إلى هذا العنوان. تحقّق من العنوان أو استخدم بريدًا إلكترونيًا آخر.",
   "error.auth.hostedServerSessionProtected": "لا يمكن قطع اتصال جلسة هذا الخادم. لحذف الخادم، افتح الفوترة.",
   "error.auth.deliveryTimeout":

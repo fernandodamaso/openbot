@@ -25,6 +25,7 @@ export const messages = defineMessages("mcp", {
     "Sign in to your {name} account. OpenBot gets the tools that account can reach, and no password.",
   "mcp.signIn.waiting": "Waiting for the browser…",
   "mcp.signIn.continue": "Continue to {name}",
+  "mcp.signIn.connectAgain": "Connect again",
   "mcp.signIn.pageDescription": "This page is open in the browser on {host}. Sign in here.",
   "mcp.signIn.copyHint": "If the page does not load, copy the link and open it in another browser.",
   "mcp.signIn.copyLink": "Copy link",
@@ -158,6 +159,10 @@ export const messages = defineMessages("mcp", {
     "If the browser does not come back to OpenBot, copy the address that it shows and paste it here.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot cannot get the sign-in from the browser by itself. When you finish, copy the address that the browser shows and paste it here.",
+  "mcp.signIn.relayStepAllow": "Sign in and allow access.",
+  "mcp.signIn.relayStepNotLoaded": "The last page does not load. This is correct.",
+  "mcp.signIn.relayStepCopy": "Click the address bar and copy the full address.",
+  "mcp.signIn.relayStepPaste": "Come back to OpenBot and paste the address below.",
   "mcp.signIn.relayAddress": "Browser address",
   "mcp.signIn.relaySend": "Send",
   "mcp.panel.callbackUrlRelayed":

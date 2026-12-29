@@ -383,6 +383,10 @@ export class TeamStore {
     return this.#state !== null;
   }
 
+  get anyHostSaved(): boolean {
+    return this.#file.hosts.length > 0;
+  }
+
   getIdentity(): TeamIdentity | null {
     return this.#state ? identityOf(this.#state) : null;
   }
@@ -520,7 +524,7 @@ export class TeamStore {
       serverName: string,
       user: CentralAuthUser,
       logo?: AvatarImageInput | null,
-      options: { serverId?: string } = {},
+      options: { serverId?: string; enabledOnLaunch?: boolean } = {},
     ): Effect.fn.Return<TeamIdentity, RemoteWorkflowError, TeamStoreFiles> {
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
       yield* remoteDecode(() => this.#assertNoHostFor(user.id, email));
@@ -549,7 +553,7 @@ export class TeamStore {
         version: 1,
         serverId: options.serverId ?? randomUUID(),
         serverName: serverName.trim(),
-        enabledOnLaunch: false,
+        enabledOnLaunch: options.enabledOnLaunch ?? false,
         publicKey,
         privateKey,
         ...(serverLogo ? { serverLogo } : {}),
@@ -1590,14 +1594,17 @@ export class TeamStore {
     this: TeamStore,
   ): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
     if (!this.#state) return;
-    this.#dropExpired(this.#state);
+    if (!this.#dropExpired(this.#state)) return;
     yield* this.#persistEffect();
   });
 
-  #dropExpired(host: StoredTeam): void {
+  #dropExpired(host: StoredTeam): boolean {
     const now = Date.now();
+    const sessionsBefore = host.sessions.length;
+    const invitesBefore = host.invites.length;
     host.sessions = host.sessions.filter((session) => Date.parse(session.expiresAt) > now);
     host.invites = host.invites.filter((invite) => invite.usedAt !== null || Date.parse(invite.expiresAt) > now);
+    return host.sessions.length !== sessionsBefore || host.invites.length !== invitesBefore;
   }
 
   readonly #persistEffect = Effect.fn("TeamStore.persist")(function* (

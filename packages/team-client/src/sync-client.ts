@@ -745,8 +745,9 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
         references.delete(key);
       }
       for (const entry of batch.rows.values()) {
-        if (references.has(entry.key)) references.set(entry.key, entry.entity);
-        if (oldest === null || base.has(entry.key) || entry.order >= oldest) base.set(entry.key, entry);
+        const inWindow = oldest === null || base.has(entry.key) || entry.order >= oldest;
+        if (inWindow) base.set(entry.key, entry);
+        if (!inWindow || references.has(entry.key)) references.set(entry.key, entry.entity);
       }
       for (const [key, entity] of batch.references) references.set(key, entity);
       if (batch.meta) meta = batch.meta.value;

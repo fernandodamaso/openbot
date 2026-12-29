@@ -2,4 +2,6 @@
 import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/watch";
 
-export const messages = {} as const satisfies PartialTranslation<typeof source>;
+export const messages = {
+  "mobile.watch.android.question.next": "下一步",
+} as const satisfies PartialTranslation<typeof source>;

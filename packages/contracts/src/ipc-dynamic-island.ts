@@ -4,6 +4,20 @@ import type { AgentApprovalKind, AgentApprovalPermissions } from "./ipc-approval
 import type { AgentPromptQuestion } from "./ipc-conversation-messages";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
+export interface DynamicIslandDisplayBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DynamicIslandDisplayPosition {
+  displayId: number;
+  x: number;
+  y: number;
+  bounds?: DynamicIslandDisplayBounds | undefined;
+}
+
 export interface DynamicIslandPreference {
   enabled: boolean;
   hapticsEnabled: boolean;
@@ -13,9 +27,38 @@ export interface DynamicIslandPreference {
   heightPercent: number;
   serverVisibility: Record<string, boolean>;
   newServersVisible: boolean;
+  positions: DynamicIslandDisplayPosition[];
 }
 
 export const DYNAMIC_ISLAND_SERVER_CHOICES_LIMIT = 256;
+export const DYNAMIC_ISLAND_POSITIONS_LIMIT = 16;
+
+const DYNAMIC_ISLAND_DRAG_PHASES = ["start", "move", "end"] as const;
+export type DynamicIslandDragPhase = (typeof DYNAMIC_ISLAND_DRAG_PHASES)[number];
+
+const DYNAMIC_ISLAND_EXPAND_DIRECTIONS = ["down", "up"] as const;
+export type DynamicIslandExpandDirection = (typeof DYNAMIC_ISLAND_EXPAND_DIRECTIONS)[number];
+
+export interface DynamicIslandLayout {
+  detached: boolean;
+  alignX: number;
+  expandDirection: DynamicIslandExpandDirection;
+}
+
+export const DEFAULT_DYNAMIC_ISLAND_LAYOUT: DynamicIslandLayout = {
+  detached: false,
+  alignX: 0.5,
+  expandDirection: "down",
+};
+
+export function sameDynamicIslandDisplayBounds(
+  a: DynamicIslandDisplayBounds | undefined,
+  b: DynamicIslandDisplayBounds | undefined,
+): boolean {
+  return (
+    a !== undefined && b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+  );
+}
 
 export const DYNAMIC_ISLAND_SIZE_LIMITS = {
   widthPercent: { min: 20, max: 130, step: 5 },
@@ -33,6 +76,8 @@ export function dynamicIslandCompactHeight(notchHeight: number | undefined, heig
 
 export type SetDynamicIslandPreferenceInput = DynamicIslandPreference;
 
+const EMPTY_DYNAMIC_ISLAND_POSITIONS: DynamicIslandDisplayPosition[] = [];
+
 export const DEFAULT_DYNAMIC_ISLAND_PREFERENCE = {
   enabled: true,
   hapticsEnabled: true,
@@ -42,6 +87,7 @@ export const DEFAULT_DYNAMIC_ISLAND_PREFERENCE = {
   heightPercent: 100,
   serverVisibility: {},
   newServersVisible: true,
+  positions: EMPTY_DYNAMIC_ISLAND_POSITIONS,
 } as const satisfies DynamicIslandPreference;
 
 export function isDynamicIslandServerVisible(
@@ -196,7 +242,50 @@ export function isDynamicIslandPreference(value: unknown): value is DynamicIslan
     isDynamicIslandSizePercent(value.widthPercent, DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent) &&
     isDynamicIslandSizePercent(value.heightPercent, DYNAMIC_ISLAND_SIZE_LIMITS.heightPercent) &&
     isDynamicIslandServerVisibility(value.serverVisibility) &&
-    isBoolean(value.newServersVisible)
+    isBoolean(value.newServersVisible) &&
+    isDynamicIslandPositions(value.positions)
+  );
+}
+
+function isDynamicIslandDisplayBounds(value: unknown): value is DynamicIslandDisplayBounds {
+  return (
+    isDynamicRecord(value) &&
+    isSafeBoundCoord(value.x) &&
+    isSafeBoundCoord(value.y) &&
+    isPositiveSafeBoundExtent(value.width) &&
+    isPositiveSafeBoundExtent(value.height)
+  );
+}
+
+function isDynamicIslandDisplayPosition(value: unknown): value is DynamicIslandDisplayPosition {
+  return (
+    isDynamicRecord(value) &&
+    isNumber(value.displayId) &&
+    Number.isInteger(value.displayId) &&
+    isUnitInterval(value.x) &&
+    isUnitInterval(value.y) &&
+    (value.bounds === undefined || isDynamicIslandDisplayBounds(value.bounds))
+  );
+}
+
+export function isDynamicIslandPositions(value: unknown): value is DynamicIslandDisplayPosition[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= DYNAMIC_ISLAND_POSITIONS_LIMIT &&
+    value.every(isDynamicIslandDisplayPosition)
+  );
+}
+
+export function isDynamicIslandDragPhase(value: unknown): value is DynamicIslandDragPhase {
+  return value === "start" || value === "move" || value === "end";
+}
+
+export function isDynamicIslandLayout(value: unknown): value is DynamicIslandLayout {
+  return (
+    isDynamicRecord(value) &&
+    isBoolean(value.detached) &&
+    isUnitInterval(value.alignX) &&
+    (value.expandDirection === "down" || value.expandDirection === "up")
   );
 }
 
@@ -303,6 +392,18 @@ export function isBrowserTakeoverPage(value: unknown): value is BrowserTakeoverP
 
 function isPositiveFiniteNumber(value: unknown): value is number {
   return isNumber(value) && Number.isFinite(value) && value > 0;
+}
+
+function isUnitInterval(value: unknown): value is number {
+  return isNumber(value) && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+function isSafeBoundCoord(value: unknown): value is number {
+  return isNumber(value) && Number.isSafeInteger(value) && value >= -100_000 && value <= 100_000;
+}
+
+function isPositiveSafeBoundExtent(value: unknown): value is number {
+  return isNumber(value) && Number.isSafeInteger(value) && value > 0 && value <= 100_000;
 }
 
 function isSafeCount(value: unknown): value is number {

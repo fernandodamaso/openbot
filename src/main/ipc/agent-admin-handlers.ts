@@ -5,9 +5,11 @@ import {
   agentFastModeSettings,
   agentSpeed,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBrowserProfile,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentMemorySourceSettings,
@@ -33,9 +35,11 @@ import {
   parseSetAgentDefaultChoiceInput,
   parseSetBrowserProfileProxyInput,
   parseUpdateAgentAdminSettingsInput,
+  parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBrowserProfileInput,
   parseUpdateAgentBuiltinMemoryInput,
+  parseUpdateAgentCompactionSizeInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -48,6 +52,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
+import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
@@ -55,6 +63,10 @@ import {
   AGENT_BUILTIN_MEMORY_CAPABILITY,
   AGENT_BUILTIN_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -225,6 +237,8 @@ export function agentAdminIpcHandlers({
   const remoteBackupModels = agentSetting(AGENT_BACKUP_MODELS_CAPABILITY, decodeAgentBackupModelSettings);
   const remoteAgentDefaults = agentSetting(AGENT_DEFAULTS_CAPABILITY, decodeAgentDefaultsOverview);
   const remotePlanCard = agentSetting(AGENT_PLAN_CARD_CAPABILITY, decodeAgentPlanCardSettings);
+  const remoteAutoContinue = agentSetting(AGENT_AUTO_CONTINUE_CAPABILITY, decodeAgentAutoContinueSettings);
+  const remoteCompactionSize = agentSetting(AGENT_COMPACTION_SIZE_CAPABILITY, decodeAgentCompactionSizeSettings);
   const remoteEmailSend = agentSetting(AGENT_EMAIL_SEND_CAPABILITY, decodeAgentEmailSendSettings);
   const remoteBuiltinMemory = agentSetting(AGENT_BUILTIN_MEMORY_CAPABILITY, decodeAgentBuiltinMemorySettings);
   const remoteMemorySource = agentSetting(AGENT_MEMORY_SOURCE_CAPABILITY, decodeAgentMemorySourceSettings);
@@ -263,6 +277,23 @@ export function agentAdminIpcHandlers({
       updateAgentPlanCard: scopedHandler(parseUpdateAgentPlanCardInput, {
         local: (input) => runCauseEffect(hostSettings.updatePlanCard(input)),
         remote: (input, serverId) => remotePlanCard(serverId, AGENT_PLAN_CARD_ROUTES.update, input),
+      }),
+      getAgentAutoContinue: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readAutoContinue(agentId),
+        remote: (agentId, serverId) => remoteAutoContinue(serverId, AGENT_AUTO_CONTINUE_ROUTES.settings, { agentId }),
+      }),
+      updateAgentAutoContinue: scopedHandler(parseUpdateAgentAutoContinueInput, {
+        local: (input) => runCauseEffect(hostSettings.updateAutoContinue(input)),
+        remote: (input, serverId) => remoteAutoContinue(serverId, AGENT_AUTO_CONTINUE_ROUTES.update, input),
+      }),
+      getAgentCompactionSize: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readCompactionSize(agentId),
+        remote: (agentId, serverId) =>
+          remoteCompactionSize(serverId, AGENT_COMPACTION_SIZE_ROUTES.settings, { agentId }),
+      }),
+      updateAgentCompactionSize: scopedHandler(parseUpdateAgentCompactionSizeInput, {
+        local: (input) => runCauseEffect(hostSettings.updateCompactionSize(input)),
+        remote: (input, serverId) => remoteCompactionSize(serverId, AGENT_COMPACTION_SIZE_ROUTES.update, input),
       }),
       getAgentEmailSend: scopedHandler((value) => requireString(value, "agentId"), {
         local: (agentId) => runCauseEffect(hostSettings.readEmailSend(agentId)),

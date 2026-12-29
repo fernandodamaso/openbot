@@ -1,4 +1,10 @@
-import { BILLING_PLANS, type BillingPlanId, billingListPrices, storageTierGb } from "@openbot/contracts/billing";
+import {
+  BILLING_PLANS,
+  type BillingInterval,
+  type BillingPlanId,
+  billingListPrices,
+  storageTierGb,
+} from "@openbot/contracts/billing";
 import type { HostedServerCatalogPlan } from "@openbot/contracts/hosted-servers";
 
 export const PRICING_ROUTE = "/pricing";
@@ -13,6 +19,12 @@ export interface PricingOffer {
   plans: readonly HostedServerCatalogPlan[];
   inEu: boolean;
   licenseTrialEnd?: number;
+  defaultInterval?: BillingInterval;
+}
+
+export interface PricingVisitor {
+  sessionToken: string | null;
+  visitorKey: string;
 }
 
 export const LIST_PRICE_PLANS: readonly HostedServerCatalogPlan[] = BILLING_PLANS.map((plan) => {

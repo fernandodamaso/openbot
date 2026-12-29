@@ -16,6 +16,7 @@ export interface TurnRetryOffer {
   turnId: string;
   attempts: number;
   models: AgentModelChoice[];
+  cause?: "sign-in";
 }
 
 export interface RetryTurnInput {
@@ -48,6 +49,7 @@ export function isTurnRetryOffer(value: unknown): value is TurnRetryOffer {
     isDynamicRecord(value) &&
     isIdentifier(value.turnId) &&
     isAttemptCount(value.attempts) &&
+    (value.cause === undefined || value.cause === "sign-in") &&
     Array.isArray(value.models) &&
     value.models.length <= TURN_RETRY_MODEL_LIMIT &&
     value.models.every(isAgentModelChoice)

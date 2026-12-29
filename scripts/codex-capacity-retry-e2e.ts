@@ -38,6 +38,8 @@ const PROVIDER = agentProviderName("codex");
 const RECOVERED = sourceText("status.provider.retryRecovered", { provider: PROVIDER });
 const COMMAND_RUNS = sourceText("status.agent.commandRunning", { program: "npm" });
 const REVIEWING = sourceText("status.agent.toolResultReviewing");
+const TIMED_WAIT = sourceText("status.agent.nextStepWaiting");
+const THINKING_AGAIN = sourceText("status.agent.thinkingAgain");
 const UNREACHABLE_AGAIN = sourceText("status.provider.retryUnreachableAgain", { provider: PROVIDER });
 const CYBER_WARNING =
   "Your account was flagged for potentially high-risk cyber activity and this request was routed to gpt-5.2 as a fallback. To regain access to gpt-5.3-codex, apply for trusted access: https://chatgpt.com/cyber or learn more: https://developers.openai.com/codex/concepts/cyber-safety";
@@ -67,7 +69,7 @@ const failed = (details: string | null, status?: number): Retry => ({
 const thrice = (retry: Retry): Retry[] => [retry, retry, retry];
 const capacity: Retry = { info: "disconnected", details: AT_CAPACITY };
 const reset: Retry = { info: "disconnected", details: DISCONNECTED };
-type Work = "output" | "image" | "command" | "commandOutput" | "commandEnds" | "poll";
+type Work = "output" | "image" | "command" | "commandOutput" | "commandEnds" | "poll" | "timedWait" | "timedWaitEnds";
 type Step = Retry | "waiting" | Work;
 const WORK: ReadonlySet<unknown> = new Set<Work>([
   "output",
@@ -76,6 +78,8 @@ const WORK: ReadonlySet<unknown> = new Set<Work>([
   "commandOutput",
   "commandEnds",
   "poll",
+  "timedWait",
+  "timedWaitEnds",
 ]);
 const isRetry = (step: Step): step is Retry | "waiting" => !WORK.has(step);
 
@@ -146,6 +150,11 @@ const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_
         }
         if (retry === "commandEnds") {
           write({ method: "item/completed", params: { threadId, turnId, item: { ...commandItem, status: "completed", aggregatedOutput: "built", exitCode: 0 } } });
+          continue;
+        }
+        if (retry === "timedWait" || retry === "timedWaitEnds") {
+          const method = retry === "timedWait" ? "item/started" : "item/completed";
+          write({ method, params: { threadId, turnId, item: { type: "sleep", id: "sleep-" + turnId, durationMs: 60000 } } });
           continue;
         }
         if (retry === "poll") {
@@ -428,6 +437,20 @@ try {
       notices: [],
       causes: [],
       activity: [COMMAND_RUNS, UNREACHABLE_AGAIN, REVIEWING, UNREACHABLE_AGAIN, "recovered"],
+    },
+    {
+      name: "a timed wait has its own status",
+      retries: ["timedWait", "timedWaitEnds"],
+      notices: [],
+      causes: [],
+      activity: [TIMED_WAIT, THINKING_AGAIN],
+    },
+    {
+      name: "a timed wait that ends keeps the retry status",
+      retries: ["timedWait", reset, "timedWaitEnds", "output"],
+      notices: [],
+      causes: [],
+      activity: [TIMED_WAIT, "retry 3/5 unreachable", "recovered"],
     },
     { name: "waiting for the network, with no count", retries: ["waiting", "output"], notices: [], causes: [] },
     {

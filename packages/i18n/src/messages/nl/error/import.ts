@@ -57,6 +57,16 @@ export const messages = {
     one: "{name}: {count} vaardigheid wordt overgeslagen, omdat de mapnaam een volledig computerpad is.",
     other: "{name}: {count} vaardigheden worden overgeslagen, omdat hun mapnamen volledige computerpaden zijn.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agent heeft geen vaardigheden en geen routines in de export ({names}). Had die er wel, maak dan een nieuwe export en importeer dat bestand in plaats van dit. Elke import voegt een nieuwe kopie van een agent toe.",
+    other:
+      "{count} agents hebben geen vaardigheden en geen routines in de export ({names}). Hadden ze die wel, maak dan een nieuwe export en importeer dat bestand in plaats van dit. Elke import voegt een nieuwe kopie van een agent toe.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "{count} vaardigheid wordt overgeslagen, omdat die niet in de lijst van de export staat (agents: {names}). Maak een nieuwe export en importeer dat bestand in plaats van dit om die te krijgen.",
+    other:
+      "{count} vaardigheden worden overgeslagen, omdat ze niet in de lijst van de export staan (agents: {names}). Maak een nieuwe export en importeer dat bestand in plaats van dit om ze te krijgen.",
+  },
   "error.import.onlyFullPaths":
     "Alle bestandsnamen in de export zijn volledige computerpaden, dus er kan niets worden geïmporteerd. Maak de export opnieuw met de OpenBot-exportagent.",
   "error.import.transferChannelThreadsLeftOut": "De threads van {name} worden niet overgezet, alleen de hoofdchat.",
@@ -97,6 +107,10 @@ export const messages = {
     "Een overdrachtsbestand moet kleiner zijn dan 64 GB en 500.000 bestanden. Zet werkruimtebestanden uit, of exporteer minder agents.",
   "error.import.transferHostUpdate":
     "Deze server accepteert overdrachtsbestanden kleiner dan 2 GB en 50.000 bestanden. Werk de server bij om een groter bestand te sturen.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Een van deze servers kan geen chatgeschiedenis kopiëren. Werk OpenBot daar bij of zet ‘Chatgeschiedenis’ uit.",
+  "error.import.transferMessagesHostUpdate":
+    "Op deze server draait een oudere OpenBot-versie die geen chat- en kanaalberichten kan importeren. Werk de server bij voordat je dit bestand importeert om ze te behouden.",
   "error.import.transferAgentInvalid": "Agent {number} in het bestand is ongeldig, dus deze is overgeslagen.",
   "error.import.transferSettingsInvalid":
     "De app-instellingen in het bestand zijn ongeldig, dus ze zijn niet geïmporteerd.",

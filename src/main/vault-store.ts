@@ -89,7 +89,7 @@ const MAX_VAULT_ENVELOPE_BYTES = 4 * 1024 * 1024;
 const logger = createOpenBotLogger("vault");
 
 function unreadable() {
-  return new PasswordVaultError({ cause: new Error(sourceText("error.vault.unreadable")) });
+  return new PasswordVaultError({ cause: new Error(sourceText("error.vault.closed")) });
 }
 
 function errorKind(cause: unknown): string {

@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Keine Internetverbindung",
   "composer.providerWait.offline": "{provider} kann erst antworten, wenn dieser Computer wieder online ist.",
   "composer.providerWait.silent": "{provider} hat seit {duration} nichts gesendet.",
+  "composer.providerWait.noAnswerTitle": "Noch keine Antwort",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} hat seit einigen Minuten nichts gesendet. „Erneut versuchen“ stoppt diesen Durchlauf und sendet deine Nachricht noch einmal.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} hat seit einigen Minuten nichts gesendet. Ein neuer Versuch ist nicht möglich, weil der Agent vielleicht schon etwas erledigt hat. Warte oder stoppe ihn.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fehler ausblenden",
   "composer.signIn.title": "Anmeldung erforderlich",
   "composer.signIn.body": "Melde dich bei {provider} an, um Nachrichten zu senden.",
@@ -81,6 +87,8 @@ export const messages = {
   "composer.voice.starting": "Sprachaufnahme wird gestartet",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",
   "composer.voice.transcribing": "Sprachanweisung wird transkribiert",
+  "composer.voice.transcribingPlaceholder": "Aufnahme wird transkribiert…",
+  "composer.voice.textAfterStop": "Der Text erscheint hier, wenn du die Aufnahme beendest.",
   "composer.voice.start": "Anweisung per Sprache erstellen",
   "composer.voice.blocked":
     "Der Mikrofonzugriff ist gesperrt. Erlaube OpenBot in den Systemeinstellungen den Zugriff auf das Mikrofon.",
@@ -99,6 +107,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} erneut anhängen",
   "composer.placeholder.hostSetup": "Schließe die Einrichtung des Anbieters auf deinem Host ab, um zu beginnen",
   "composer.placeholder.connectHost": "Verbinde dich mit deinem Host, um zu beginnen",
+  "composer.placeholder.sendLater": "Schreibe eine Nachricht. Sie wird gesendet, wenn {server} wieder da ist",
   "composer.placeholder.hostSleeping": "Dieser Server ruht. Drücke eine Taste oder klicke, um ihn aufzuwecken",
   "composer.placeholder.hostWaking": "Server wird aufgeweckt…",
   "composer.placeholder.cliSetup": "Schließe die Einrichtung der Agenten-CLI ab, um zu beginnen",

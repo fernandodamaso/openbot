@@ -21,6 +21,7 @@ import {
   eventMailbox,
   waitForEvent,
 } from "./provider-fakes/team-api-events";
+import { maskedTextFrame } from "./websocket-frames";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-backpressure-e2e");
 const BURST = 300;
@@ -82,20 +83,6 @@ function receive(received: Received, text: string): void {
     if (step !== undefined) received.steps.push(Number(step));
   }
   received.wake?.();
-}
-
-function maskedTextFrame(text: string): Buffer {
-  const payload = Buffer.from(text);
-  const mask = randomBytes(4);
-  const header =
-    payload.length < 126
-      ? Buffer.from([0x81, 0x80 | payload.length])
-      : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
-  const masked = Buffer.alloc(payload.length);
-  for (let index = 0; index < payload.length; index += 1) {
-    masked[index] = (payload[index] ?? 0) ^ (mask[index % 4] ?? 0);
-  }
-  return Buffer.concat([header, mask, masked]);
 }
 
 function scopeMessage(): string {

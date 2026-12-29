@@ -164,6 +164,15 @@ therefore holds a nonblocking exclusive lock for its shortcut in the user’s te
 The empty file name contains a hash of the accelerator. The system releases the lock when the
 file closes or the process exits. Other apps can still use the same shortcut on macOS.
 
+macOS does not say when another app takes the shortcut after OpenBot. So on each press on a Mac that opens the
+selection, `DesktopShortcut` releases its own shortcut, checks for another app, and registers the shortcut
+again. When another app holds it, OpenBot keeps it released, sends `screen-ask:shortcut-taken`, and the
+main window shows the notice that lets the user choose another shortcut. The press is handled after the
+native callback returns, because Electron must not lose a shortcut inside its own callback.
+
+Without Screen Recording access, a press of the shortcut opens System Settings and the help window only
+once in each app run. Later presses do nothing until macOS reports access. The menus always open the help.
+
 To check the crop and delivery, start `bun run dev:test-client` and select a test agent on the
 local host. Run `bun scripts/screen-ask-e2e.ts --agent=<id> --allow-mutations` for the host.
 Add `--service=test-client` to run it from the joined desktop. Each run sends two questions about
@@ -218,7 +227,11 @@ Startup calls `warmUp()`, which reads the state once and keeps the daemon only w
 there. A user who granted them keeps the tools after a restart, and a remote request or a scheduled
 task — neither of which opens a window — reaches them too. A user who granted nothing keeps no
 process, and no prompt is raised either way: only using the driver asks for a grant. Every other
-start is lazy, on a state read from the panel.
+start is lazy, on a state read from the panel. On macOS there is one more: while a grant is missing and
+an agent has Computer Use on, `recheckMissingPermissions()` reads the state again when an OpenBot window
+gets focus, at most once in 5 s (#29438). An extra server on the same Mac has its own driver state and
+no visible window, so the desktop app passes each focus on to it with the control pipe command
+`recheck-computer-use`, also when no agent of the desktop app has Computer Use on (#44065).
 
 The control socket lives in the private per-user runtime directory, mode `0o700`, not in `/tmp`:
 whoever reaches it can drive the whole desktop. It cannot live under `userData`, because
@@ -256,8 +269,8 @@ service of macOS itself is blocked.
 On Windows the driver sends one input action at a time. When the window in front does not respond, the
 driver can wait for it with no limit, and then all later input waits too (#41320, trycua/cua#8363). So
 `InputWatch` (`src/main/cua-driver-input-watch.ts`) limits each input call that the driver holds: 30 s,
-60 s for `invoke_menu`, 120 s for `run_steps`, the time limit of the script plus 15 s for `run_script`,
-and more for long `type_text`, always below the 150 s limit of the `mcp` proxy. Only the call
+60 s for `invoke_menu`, 120 s for `run_steps`, and more for long `type_text`, always below the 150 s
+limit of the `mcp` proxy. Only the call
 that became first on its connection the longest time ago counts, because the others can wait behind it. The clock counts ticks, so computer sleep
 does not use up the limit. Calls to `browser_*` tools have no limit, because they can wait for the user.
 At the limit the tap answers the call: the result is unknown, look at the window first. OpenBot never
@@ -305,17 +318,15 @@ OpenBot draws the agent cursor in its own per-display overlays for every display
 runtime starts `serve` with `--no-overlay`. The driver's overlay covers only the main display and
 cannot follow a display connected after startup. Keeping cursor ownership in OpenBot lets the
 highlight controller add, resize, and remove display overlays without restarting the daemon or
-changing provider sessions. The tap removes the driver's own cursor tools (`move_cursor`,
-`set_agent_cursor_*` and `get_agent_cursor_state`) from the tool list: with `--no-overlay` they
-change nothing on the screen, and on macOS they refuse. `move_cursor` also offers several driver
-cursors (`cursor_id`), which OpenBot does not draw, and a desktop scope that moves the user's real
-pointer. An agent that the user asked to show more cursors used both and took the user's pointer
-(#19198). OpenBot draws its one cursor at each `click` and `scroll`. A `click` or a `scroll` aimed at a window names a pixel of that window's last
+changing provider sessions. The tap removes the driver's own cursor tools (`set_agent_cursor` and
+`get_agent_cursor_state`) from the tool list: with `--no-overlay` they change nothing on the screen, and
+on macOS they refuse. An agent that the user asked to show more cursors used such tools and took the
+user's pointer (#19198). `hover` stays in the list. OpenBot draws its one cursor at each `click` and `scroll`. A `click` or a `scroll` aimed at a window names a pixel of that window's last
 `get_window_state` screenshot, not a desktop point. The tap keeps the `screenshot_width` of each
 window from that answer and saves it with the point when the click passes. The cursor goes to the
 window's top-left corner plus the point times the window width divided by that screenshot width,
-as the driver computes it. A click that OpenBot cannot place (no `window_id`, a point in a `zoom`
-image, or no screenshot width yet) removes the cursor. A window that is not in `list_windows` gets
+as the driver computes it. A click that OpenBot cannot place (no `window_id`,
+or no screenshot width yet) removes the cursor. A window that is not in `list_windows` gets
 no cursor.
 The driver tells agents to act through `run_steps`, which runs its steps inside the daemon, so the
 tap reads the steps of that call in order, each as its own call. A step without a window gets the
@@ -332,7 +343,7 @@ compositor for `zwlr_layer_shell_v1` at startup. When the compositor has it (Hyp
 and the driver draws the cursor on a layer-shell surface on each output (#20933). The driver never
 starts its X11 overlay while `WAYLAND_DISPLAY` is set. This cursor has the driver's look, and no rim
 marks the window. The compositor draws it into the outputs, so desktop captures show it. The cursor
-tools, `move_cursor` included, stay hidden: the driver draws the cursor at each `click` and
+tools stay hidden: the driver draws the cursor at each `click` and
 `scroll`. When the compositor does not have it, as on GNOME, or the request fails, `serve` keeps
 `--no-overlay`, and the agent instructions say that no cursor shows, so that the agent tells the
 user in one plain sentence. The driver's GNOME Shell helper is not used, so the instructions always
@@ -411,6 +422,9 @@ shows. The test checks the app list, project selection, separate drafts, voice i
 project creation, version previews, restore, undo, rename, delete
 and the controls in a narrow window.
 
+The agent can write `ideas.json` with up to three next changes. App Studio shows them as buttons above
+the composer.
+
 An App Studio agent can call `openbot.playtest_game` in response to a user in its project.
 A channel, a linked chat app or a scheduled run cannot start a test. The tool uses the current
 agent's workspace. The caller cannot supply a path, a URL, a script or a command.
@@ -419,13 +433,45 @@ The host builds a Godot project first, then reads `index.html`. Each test uses a
 session. The window has no preload. It blocks external requests, navigation, downloads,
 popups and permission requests. The tool sends input only to that window. It returns the
 app image before and after the inputs, the visible text and canvas labels at each step,
-and up to 12 warnings or errors. A cancelled test releases the window.
+and up to 12 warnings or errors. A cancelled test releases the window. With `players: 2` the tool
+opens two windows of the same session, one as the host of a room and one as a guest, and each step
+names the player that does it.
+
+Some agents stop waiting for a tool after a fixed time, but the first Godot test must download the
+engine. When the call has a time limit (`detachAfterMs` or `answerBeforeMs`), `GamePlaytests` answers
+`waiting` before that limit and keeps the test running. The same call again waits for the same test, unless
+the project files changed. Run `bun scripts/browser-godot-game-e2e.ts` to check this path.
 
 Chromium draws a hidden window that changes all the time about one time each second, also with
 `backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
 that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
 full frame rate. Do not stop it or start a second screencast in this window. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
+
+### App Studio saved data and errors
+
+An app saves with `localStorage`. The app frame has an opaque origin, so the browser gives it no
+storage. `chatVisualDocument` puts a stand-in in the page: it starts with the saved values from
+`window.name` and sends each change to OpenBot as a message. The app can use at most 5 MB. A Godot game
+saves in `user://`; its page keeps those files in the same storage.
+
+The host of the project keeps the data in `<userData>/app-studio-data/<agentId>` (`StudioAppData`).
+`data.json` is the full copy and `data.json.journal` has the changes after it, one line for each change.
+Thus a save writes only the change. When the journal is larger than 64 KB and larger than the data, the
+host writes a new full copy and empties the journal. **Erase saved data** does this at once. After a
+crash, the host uses each complete line and ignores a half-written one.
+Thus an app shows the same data on each client of a server. All users of one server share the data of
+an app. **Erase saved data** and permanent deletion of the project remove it. A new version of the app
+keeps it, and a restore of an old version does not change it. In a shared app, each visitor has their
+own data, in their own browser.
+
+The desktop uses `game-studio:app`. Joined clients use `POST /v1/studio-app` when the host offers
+`studio-apps-v1`. Data larger than 256 KB goes in pieces.
+
+The frame also reports script errors. App Studio then shows that something broke, and **Fix it** sends
+the error to the agent. **Point at something to change** highlights the parts of the app. The
+composer then has the description of the part that the user selected, and on the desktop also a picture
+of it (`game-studio:capture`).
 
 ### App Studio app window
 
@@ -443,17 +489,20 @@ closes, or when its project or joined server is removed. The web client has no a
 
 ### App Studio games with Godot
 
-On a desktop host, a new App Studio game is a Godot 4.8 project (`project.godot`, scenes and
-GDScript). A hosted server, a server in headless mode and an unsupported processor make browser games:
-a 2D game is one `index.html`, and a 3D game uses Three.js (see
-[3D browser games](#3d-browser-games)). An existing web game stays a web game.
+Each host makes a new App Studio game as a browser game: a 2D game is one `index.html`, and a 3D game
+uses Three.js (see [3D browser games](#3d-browser-games)). A shared browser game opens at once, also on
+a phone, and a server can change it. On a desktop host, the agent makes a Godot 4.8 project
+(`project.godot`, scenes and GDScript) only when the person asks for Godot or when the idea is clearly
+a large game. The person gets no engine question. A hosted server, a server in headless mode and an
+unsupported processor have no Godot engine. A project keeps its engine: an existing Godot game stays a
+Godot game, and an existing web game stays a web game.
 An app that is not a game, such as a timer or a quiz, is one `index.html` on every host.
 
 `GameEngine` (`src/main/game-engine.ts`) downloads the editor and the web templates from the Godot
 release on GitHub into `<userData>/game-engine/<version>` and compares each file with a pinned
 checksum. The templates are one 1.3 GB archive, so it requests only the byte range of the part that
 it needs. During a turn, the host looks every 2 seconds for `project.godot` and starts the download
-in the background when it is there, so an app that is not a game never gets the engine. A stopped download
+in the background when it is there, so a browser app or game never gets the engine. A stopped download
 keeps its partial file and continues from the same byte. Storage > Clean up removes the engine, and
 the next game downloads it again. To change the engine version, update the
 addresses, offsets and checksums in `game-engine-files.ts`.
@@ -481,7 +530,7 @@ changes the engine address in the page to `https://play.openbot.site/_openbot/ga
 the phone, the page shows a message.
 
 A game page can be at most 24 MB (`PAGE_FILE_LIMIT`), which is about 16 MB of pictures, sounds and
-3D models. A shared game can be at most 10 MB, about 6 MB of them. Each saved version of a Godot game
+3D models. A shared game can be at most 25 MB. Each saved version of a Godot game
 keeps its whole page. On a joined server, the page of an old version crosses the Team API as a file,
 so a client can preview each version up to the 24 MB limit.
 
@@ -493,8 +542,7 @@ Run `bun scripts/browser-godot-game-e2e.ts` to check the download, the build, th
 
 ### 3D browser games
 
-A host without the Godot engine makes 3D games with Three.js r187, and each host uses it for the 3D
-starter apps. The agent writes `game.html`, its
+Each host makes 3D games with Three.js r187, and uses it for the 3D starter apps. The agent writes `game.html`, its
 scripts in `parts/` and its files in `art/`. The page has the tag
 `<script src="openbot-three.js"></script>`. `threeGameBuild` (`src/main/three-game-builder.ts`) replaces
 this tag with the library and with `ART`, an object that has the data address of each file in `art/`,
@@ -525,8 +573,9 @@ On Linux, `OPENBOT_THREE_TEST_SOFTWARE=1` runs it with the graphics switches of 
 **Share with friends** publishes the app with the hosted sites of the account service
 (`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the app name and a random
 part, and search engines are told not to list it. Anyone who has the link can open it. The limits, the
-30-day period, the report page and the operator block are those of a hosted site. **Update**
-publishes the app again and starts a new period. **Stop sharing** deletes the site.
+report page and the operator block are those of a hosted site. The link works for 30 days, or for one
+year when the account has a paid plan at that time. The account service sets the date
+(`siteLifetime`). **Update** publishes the app again and starts a new period. **Stop sharing** deletes the site.
 
 Only the finished page is published, never the project folder or the chat. Before that, the host
 checks the page, with the files that are embedded in it, for a known key format or a saved secret, and
@@ -545,6 +594,86 @@ The desktop uses `game-studio:share`. Joined clients use `POST /v1/studio-share`
 `bun scripts/studio-share-e2e.ts --api=<url> --godot-game=<folder>` against a local account service to
 check them.
 
+### Copy a shared App Studio app
+
+**Let friends make their own version** is off by default. When it is on, a share also publishes
+`openbot-remix.json` with the source files of the app. The secret check covers these files. The
+person pastes the link in App Studio, and `writeRemix` (`src/main/studio-remix.ts`) writes the files
+in a new project. The address must be an `*.openbot.site` host name.
+
+The files come from another person, so the host accepts only source, picture, sound and model files
+in normal project folders. It refuses hidden files, Godot editor scripts (`@tool`), instruction files
+for agents, and each path outside the project. The game runs only in the app sandbox. On macOS and
+Linux, the engine builds a copied game with write access only to its temporary folder.
+**Save to my computer** refuses a copied Godot game, because a saved app runs without the sandbox.
+
+### Live App Studio apps
+
+A shared app can have data and people in common: survey answers, shared values, leaderboards and
+rooms for a game. The page gets the client `openbot` (`packages/contracts/src/live-app-client.ts`)
+with `sendAnswer`, `shared`, `scores` and `joinRoom`. The agent does not set up a server. In App Studio, the
+same client works with practice data in the app frame. **Try it with a second person** opens a second
+copy of the app next to the first one, in the same practice room.
+
+When the page uses `openbot`, a share makes two keys and publishes `openbot-live.json` with the hash
+of the owner key and the public key for the answers. The site router sends
+`/_openbot/live/v1/*` to two Durable Object classes (`apps/site-router/src/live-*.ts`): `LiveSite` has the
+data of one site, and `LiveRoom` has the players and the state of one room. A visitor call must
+come from the page itself (`Origin`). The owner calls use the owner key. `LIVE_LIMITS`
+(`packages/contracts/src/live-apps.ts`) has the limits: 16 players in a room, 50 on a site, and 500
+hours of play for each site and month.
+
+| Data | Where | Who can read it |
+| --- | --- | --- |
+| Survey answers | Encrypted in the page for the host key, in `LiveSite` until the host gets them, then in `app-studio-data` | People with access to the project |
+| Shared values and scores | `LiveSite` | Each visitor of the page |
+| Room state | `LiveRoom`, until 10 minutes after the last player leaves | The players of the room |
+
+A room with a made code (4 letters) is open: a visitor who opens the app link with no code goes to an
+open room that has a free place. A room with an own code of 5 to 12 letters is private, and only a
+visitor with the code joins it. When an invited room is full, the visitor goes to an open room. A code that
+the visitor types gets `full` or `missing`.
+
+A quiet room costs nothing: `LiveRoom` keeps the players in the socket attachments, sleeps between
+messages, and stores the room state only after a change (at once, or 5 seconds after the first of many
+changes). It reports its players and play time to `LiveSite` each 5 minutes and when a player leaves. A
+room with up to 4 players sends each change at once. A larger room sends one frame to each player each
+33 ms. The page sends its first change at once, and then at most one batch each 50 ms.
+
+Each live call has a price (`LIVE_COST` in `apps/site-router/src/live-budget.ts`), which is not lower than
+the Cloudflare price of its requests, rows and awake time. `LiveSite` pays from a small purse, and gets
+more from one `LiveBudget` object that counts the spending of the app, of the account that shares it and
+of all apps. At a limit, live calls stop until the next day or month (UTC), and the page still opens. A
+room that is open at that moment closes at its next report, not more than 5 minutes later. A page that only follows shared values stops in 10
+minutes or less. The owner can still
+read the answers. **Stop sharing** does not reset the count. When `LiveBudget` does not answer, live calls stop
+also. The limits are in the [site router README](../../apps/site-router/README.md#cost-limits).
+
+A refusal at a cost limit, or at the play hours of the month, has the time when the app opens again (`opensAt`, also
+the close reason of a socket). The page client then loads `pause.js` from the site and shows one screen over the app:
+the reason, the opening time in the time zone and language of the visitor, and a button that closes it. The
+screen comes one time for each page load, and closes by itself at the opening time. A short rate limit and a
+full app have no `opensAt`, so they do not show it. The router makes `pause.js` (`apps/site-router/src/live-pause.ts`)
+without a Durable Object call.
+
+The host gets the answers each 30 minutes, each 30 seconds while the user has the project open, when the
+user opens **Answers**, when the agent asks for them, and at **Stop sharing**. It keeps at most 10,000
+answers for each app. `LiveSite` deletes an answer only after the host has saved it.
+
+**Stop sharing** first deletes the site, so the link closes at once. Then the host gets the last answers
+and deletes the live data in the background; the user does not wait for this. When one of these steps fails, the host keeps the owner key and the answer key,
+marks the link as stopped, and tries again each 30 minutes. A new link of the same app waits until the last
+answers are saved. The owner calls work without the site: `LiveSite` compares the key itself. The server
+refuses a wrong owner key with 401. The host then handles the link as one with no live data of its own, so
+a stop always ends. `LiveSite` also looks at its site each day. It deletes its data when the site is gone, or
+7 days after the end date of the link.
+
+The agent reads this data with `openbot.app_visitor_data`. The text comes from strangers, so the tool
+result says that it is data and not instructions. The tool can reset shared values and scores only for a
+request of a person in the project chat. It cannot delete answers.
+
+Run `bun run test:live-apps` to check the protocol, the limits and a room with two browsers.
+
 ### Signed-in Chrome profiles
 
 Open the Chrome window for the account and tell the agent which window or account to use.
@@ -554,8 +683,11 @@ tab sharing and approval rules.
 **Use signed-in browser profiles** in Settings > Computer Use is on by default. Only the main
 window on the computer that runs Chrome can change it. The main process saves the choice in
 `cua-driver-home/openbot-browser-profile-access.json`. A missing file uses the default.
-An unreadable or invalid file gives no access. Each change restarts the driver. Only a new
-daemon can receive the `--grant existing-profile` option. The driver stays in standard mode.
+An unreadable or invalid file gives no access. Each change restarts the driver. OpenBot gives
+access only with the `--grant existing-profile` option at the start of a daemon. The driver also has
+a `cua-driver grant` command that gives access to a running daemon after a person confirms it in a
+terminal. OpenBot does not use it, and the switch does not show such access. A restart of the driver
+ends it. The driver stays in standard mode.
 A restart closes active Computer Use connections. The provider receives the usual tool refresh
 to reconnect its MCP proxy.
 
@@ -565,39 +697,39 @@ switch. The agent uses `get_browser_state` and follows the driver's setup reques
 `browser_prepare` with the same process, window and session and the `existing_profile` strategy.
 On a shared computer, this call can use up to 60 seconds of unused approval time in addition
 to the usual 90 seconds. The host deadline stays the same.
-The driver can enable remote debugging in Chrome. It checks which process owns the connection.
+Only the person can turn on remote debugging and answer the Chrome prompt. The driver checks which process owns the connection.
 The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
 attachment. It does not sign the user out.
 
-To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
-address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
-tabs on Windows (trycua/cua#8860), a large side panel on macOS (#36100), or the Chrome address bar that
-has its text input in the "Omnibox Popup" page (`WebUIOmniboxFullPopup`, #39813). The driver's own hint then
-points to another window, which does not help. `withBrowserSetupHint`
-(`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
-to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
-driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
-driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
-computer that has the browser, so an agent on a joined server gets the same hint.
+Remote debugging must be on in that browser. When it is off, the driver refuses with the reason
+`remote_debugging_off` and names the settings page. It does not change the setting. `withBrowserSetupHint`
+(`src/main/cua-driver-browser-setup.ts`) puts the next step in the answer: the agent asks the person to
+turn on the option at `chrome://inspect/#remote-debugging`, never selects it itself, and then tries one
+more time. The driver also does not turn it off at the end, so the hint says how the person can. The tap
+runs on the computer that has the browser, so an agent on a joined server gets the same hint.
 
-The same refusal after the person turned remote debugging on means that the driver found no connection to
-that browser. For example, the option is off there, or the driver looked in a different profile folder: it
-knows only the folder of the normal edition, not Chrome Beta, Dev or Canary. The tap keeps no record of the first
-try, so the hint covers both cases: after a failed retry, the agent asks the person to check "Server
-running at:" and the edition, and does not try again by itself (#39813).
+The same refusal after the person turned the option on means that the driver found no connection to that
+browser. For example, the driver looked in a different profile folder: it knows only the folder of the
+normal edition, not Chrome Beta, Dev or Canary. The tap keeps no record of the first try, so the hint
+covers both cases: after a failed retry, the agent asks the person to check "Server running at:" and the
+edition, and does not try again by itself (#39813).
 
 Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
-uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
-Windows looks for the prompt only in the window of the agent. When nobody answers in 2 minutes, the
-driver always says that it closed the prompt, also when `abandoned_consent_prompt.closed` in the detail
-is `false` (#36324). `withBrowserSetupHint` then corrects the text and removes the automatic retry: the
-agent finds the prompts with `list_windows`, and asks the person to cancel them before one more try.
-The detail can be inside `cause` when the driver also turned remote debugging on.
+uses. It keeps the prompt open after the connection closes, so each try can add one more. When nobody
+answers, the driver refuses with the reason `browser_consent_unanswered`. The hint then tells the agent to
+find the prompts with `list_windows`, to ask the person to answer or cancel them, and never to answer one
+itself (#36324).
+
+On Windows, the driver finds the page of a window by its position. Its calculation differs from Chromium when
+displays have a different scale and align at the bottom or right edge. No position matches then, so the driver
+compares titles. It refuses with `browser_binding_ambiguous` when more than one browser window has a tab with a
+matching title (#42993). The position is correct on the main display. `withBrowserSetupHint` tells the agent to move
+the window there, to connect one more time and to tell the person. If the window still does not connect, the agent
+uses the window tools.
 
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
-persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
-in the test window. The report is `.openbot-build/computer-use-chrome/report.json`.
+persistence and revocation. The test window starts with remote debugging on. The report is `.openbot-build/computer-use-chrome/report.json`.
 
 ### One session for each agent
 
@@ -642,7 +774,7 @@ during a move, the next move starts with the current speed and direction, so the
 does not stop. The overlay draws the cursor relative to its window rim, so it moves with a window
 that the user drags and does not start a new move. When the cursor goes, it fades out at its last
 place. When it comes back, it moves from that place. A small ring in the agent color shows a press:
-a `click` or an element action, not `move_cursor` or `scroll`. The tap time of the press goes to the
+a `click` or an element action, not `hover` or `scroll`. The tap time of the press goes to the
 overlay as `pressedAt`, so a second click at the same point shows a second ring, and a ring after a
 move shows only when the cursor arrives. With reduced motion, the cursor jumps and shows no ring.
 
@@ -654,17 +786,17 @@ rule already limits `delivery_mode foreground`. Element actions also reach cover
 windows. The rule is short because `check:agent-context` holds the instruction bytes at their
 baseline.
 
+The driver's `launch_app` starts any program with arguments, also a terminal app with a command in it
+(#8880). Nothing closes that window: a server keeps running in it, and a short command can leave an
+interactive prompt. So the agent instructions say to run commands and servers with the shell tool, and to
+open a terminal app only when the user asks for one. OpenBot does not refuse the launch, because the user
+can ask for a terminal window.
+
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
-worked (#9666, upstream trycua/cua#2681). Driver 0.86.0 still does this. `withClickSentLead`
-(`src/main/cua-driver-structured-text.ts`) puts the facts before this one driver message: the click was
-sent, the new window is often what the click opened, and `get_window_state` of the target cannot show
-it, so the agent must call `get_desktop_state` before it clicks again. The facts come first, because
-agents read the driver message as a refusal and trusted the unchanged picture of the target. The result
-stays an error: the click can land on a window that covers the target, and `type_text`, `press_key` and
-`hotkey` can give the same error from their focus click, with nothing typed. The errors that come before
-the input do not change. Remove the text when the pinned driver accepts these windows.
+worked (#9666, upstream trycua/cua#2681). Driver 0.87.0 says in that message that the click was sent, so
+OpenBot adds no text of its own.
 
 On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
 A window of another app can still cover it (#8153). Drivers from 0.69.1 name that window
@@ -749,7 +881,7 @@ name on a separate connection when a named call starts, each 20 s while it runs,
 session thus never ends before a named session of the same connection. `get_session` and
 `list_sessions` do not keep a session in use, and `start_session` starts one again that a stop ended. The tap does not add a name to
 the agent's calls: a recording that starts with no name keeps the actions of all sessions of its
-connection, and with a name it keeps only its own. The pinned driver, 0.84.1, no longer needs
+connection, and with a name it keeps only its own. The pinned driver, 0.87.0, no longer needs
 `#keepConnectionSession`. It does no harm there, and can go in a change of its own.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
@@ -761,7 +893,7 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-The pinned driver is 0.84.1. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+The pinned driver is 0.87.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
 a click on an element. An app that does not answer holds the driver's one input lane, so each later
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
 `invoke_menu` still has no limit (#19136).
@@ -769,8 +901,8 @@ click or key also times out after 150 s (#35846). Since trycua/cua#9434 the clic
 On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
 in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
 and no error (#36294): drivers 0.52.9 to 0.84.1 try another capture only when almost the whole picture is
-black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The page
-picture of `get_browser_state` is correct also while the window is covered. After `bring_to_front`, the
+black. `launch_app` turns this Chromium behavior off, but not in a browser that the user started. The
+`screenshot` action of the OpenBot browser is correct for a shared tab also while the window is covered. After `bring_to_front`, the
 window picture stays blank until Chromium draws again, which took up to 1 s on Windows Server 2025. So the
 Windows agent instructions, and the turn note for a shared Windows computer, tell the agent to look at the
 picture first, to use these two ways, to try the last one twice, and never to send a blank picture. From
@@ -800,21 +932,23 @@ leave it to the user. Input works again when the window closes. The driver canno
 of GNOME Shell.
 
 On KDE Wayland, the driver lists windows from the accessibility bus. A program with no window gets a
-placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its password
-helper, `polkit-kde-authentication-agent-1`, so the driver counts the idle helper as an open prompt and
-refuses each click and key press (#42036, drivers 0.84.0 to 0.86.0). Agents then told the user that a
-password prompt was open. `withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text
-before such a refusal, only on KDE Wayland: the agent reads the helper's entry in `list_windows`. A width and
-a height mean a real prompt, and the user answers it. For 0x0 the agent says that it sees no open prompt, and
-asks the user to look at the screen and to do the step by hand. A real window can also be 0x0 in that list,
-so the text does not say that no prompt is open. The refusal is the same for the idle helper and for a real
-prompt, so the text asks for a new `list_windows` after each refusal and when the user asks later. With "once"
-in the text, agents used the 0x0 of an earlier turn when a real prompt had opened in the same chat. The input
-stays refused, and the refusal of the driver does not change. Do not turn on the KWin window list of the
-driver (`cua-driver kwin-capture on`) as a way around this: with it, a window or screen picture crashed
-KWin 6.8.4 on a computer with no GPU, and other apps with the same driver share the setting.
-`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the text when the pinned driver
-does not count a helper with no window.
+placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its
+password helper, `polkit-kde-authentication-agent-1`, and often its wallet service, `ksecretd` or
+`kwalletd6`. The driver counts such an idle helper as an open prompt and refuses each click and key press
+(#42036, #42863, drivers 0.84.0 to 0.87.0). Agents then told the user that a password prompt was open.
+`withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text before such a refusal, only
+on KDE Wayland: the agent reads the entry of every password helper in `list_windows`. The driver names only
+the first helper in its list: with an idle `ksecretd` and a real polkit prompt, it names `ksecretd`. A
+width and a height of one of them mean a real prompt, and the user answers it. When all are 0x0, the agent
+says that it sees no open prompt, and asks the user to look at the screen and to do the step by hand. A
+real window can also be 0x0 in that list, so the text does not say that no prompt is open. The refusal is
+the same for the idle helper and for a real prompt, so the text asks for a new `list_windows` after each
+refusal and when the user asks later. With "once" in the text, agents used the 0x0 of an earlier turn when
+a real prompt had opened in the same chat. The input stays refused, and the refusal of the driver does not
+change. Do not turn on the KWin window list of the driver (`cua-driver kwin-capture on`) as a way around
+this: with it, a window or screen picture crashed KWin 6.8.4 on a computer with no GPU, and other apps with
+the same driver share the setting. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+Remove the text when the pinned driver does not count a helper with no window.
 
 Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
 JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
@@ -832,8 +966,8 @@ On macOS, drivers 0.52.9 to 0.84.1 keep no screenshot frame after a read that en
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
 foreground, and a new full read does the same again (#14480, upstream trycua/cua#6755). A
 screenshot-only read (`include_accessibility_tree: false`, `include_screenshot: true`) has no
-accessibility result to fail, so the driver keeps its frame. The macOS agent instructions, and the turn
-note for a shared Mac, name that read (`MACOS_UNRESOLVED_WINDOW_RULE`). When a driver release with
+accessibility result to fail, so the driver keeps its frame. `MACOS_COMPUTER_USE_TURN_NOTE`
+(`src/backend/agent/client-computer-tools.ts`) names that read for a shared Mac. When a driver release with
 trycua/cua#8117 is pinned, the rule can go.
 
 Drivers 0.52.9 to 0.84.1 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
@@ -865,8 +999,7 @@ thread never runs that queue, so `launch_app` for Finder with a folder in `urls`
 `/usr/bin/open -g -b com.apple.finder` and sends the call to the driver without `urls`
 (`src/main/cua-driver-finder-folders.ts`). `-g` keeps Finder in the background, as `launch_app` does. The
 driver then answers with the Finder pid and windows. The call goes to the driver unchanged when a
-target is not a folder, is an app bundle, or `open` fails. A launch inside `run_script` runs in the driver,
-so the tap cannot repair it. When a pinned driver runs its main queue with `--no-overlay`, the repair can
+target is not a folder, is an app bundle, or `open` fails. When a pinned driver runs its main queue with `--no-overlay`, the repair can
 go.
 
 On macOS, the driver sends no press and no `set_value` to a control that reports `AXEnabled=false`, and
@@ -905,18 +1038,30 @@ click with no `x,y`, or for a failed `click` step that names its element.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target app opens a menu, the driver refuses all later input of the same request with `input
-interrupted: target opened a menu` (#41401, drivers 0.84.1 and 0.86.0, not 0.78.0). One `run_script` or
-`run_steps` is one request, so a new window read in the script does not help, and `invoke_menu` is not
-available there. When the window was already in front, the menu stays open and a separate call can choose
-the item. When it was not, Windows can close the menu, and the text also covers that. `withMenuStoppedLead`
-(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of these two tools: what
-happened, do not run the script again, read the same window, then choose the item in a separate call with
+interrupted: target opened a menu` (#41401, drivers 0.84.1 to 0.87.0, not 0.78.0). One `run_steps` is one
+request, and `invoke_menu` is not available there. When the window was already in front, the menu stays open
+and a separate call can choose the item. When it was not, Windows can close the menu, and the text also covers
+that. `withStoppedInputLead` (`src/main/cua-driver-structured-text.ts`) puts text before the driver message:
+what happened, do not send the steps again, read the same window, then choose the item in a separate call with
 the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is
-scaled, and an agent that used it first missed the item. The code reads the report of each step or script
-call, not the text, so a page that shows the same words does not match. The driver can put text before the
-reason, or the click position after it. A script that catches the error keeps its success answer and gets
-the text too. OpenBot does not send the remaining steps itself, because a click that was planned before the
-menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
+scaled, and an agent that used it first missed the item. The code reads the report of each step, not the
+text, so a page that shows the same words does not match. The driver can put text before the reason, or the
+click position after it. OpenBot does not send the remaining steps itself, because a click that was planned
+before the menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+When the target window was not in front, the driver only borrows the focus for a foreground `run_steps`
+(#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
+or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
+`delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
+already in front has no such limit. `WINDOWS_COMPUTER_USE_TURN_NOTE` (`src/backend/agent/client-computer-tools.ts`)
+tells agents the limits on a shared Windows computer: short foreground `run_steps` lists with short waits
+(`<=5`, `delay_ms <=100`), or `bring_to_front` first. After a stop, `withStoppedInputLead` puts text before the driver message on every
+platform: do not run the list again, read the window, then call `bring_to_front` and send only what is
+missing. The failed step can be partly done, because the 2 s limit also applies while the driver types. Other
+`input interrupted` reasons, such as a user who changed the window, keep the driver message. OpenBot does not
+bring the window forward by itself, because the window of the user does not come back after that. Remove both
+texts when the pinned driver keeps the focus during `delay_ms`.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then
@@ -927,8 +1072,7 @@ after 12 s and says `the standard-user launch helper did not finish within 12s`,
 started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
 both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
 prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
-and `retryable: false`. A `run_script` with such a launch gets the text too, also when it catches the error
-or does not wait for the launch: the code reads the report of each script call. When the tap changed a bare
+and `retryable: false`. When the tap changed a bare
 `.exe` name to another target, it sends the first call again only when the driver started nothing
 (`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
 starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
@@ -967,19 +1111,14 @@ OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
 it cannot parse, or that is too long, unchanged. It also removes `parallel_mouse_drag` from the
-tool list, because that tool has no foreground route on X11. The `run_script` tool takes no
-`delivery_mode`, so its actions go in the background and add the same pair (#38206). On that desktop
-the runtime sets `CUA_DRIVER_DISABLE_RUN_SCRIPT=1`, so the driver does not offer the tool, and agents
-use `run_steps`. The daemon and the `mcp` process of each agent both get the setting: the `mcp`
-process writes its own instructions, which name `run_script` without it. A hover ignores
-`delivery_mode`: `move_cursor` with a window target adds the pair also in the foreground, and needs no
-`/dev/uinput`. The tool is hidden, but `run_steps` also takes it as a step, with the names `hover` and
-`mouse_move`. So the tap refuses such a call before anything runs, and tells the agent to read the
+tool list, because that tool has no foreground route on X11. A `hover` with a
+window target can add the pair also in the foreground, and needs no `/dev/uinput`. So the tap refuses such
+a call, and a `run_steps` call with such a step, before anything runs, and tells the agent to read the
 control with `get_window_state` instead. The agent instructions on that desktop say that the app comes
 to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind
 the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
-that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
-release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
+and that no extra master device appears. When a driver
+release fixes trycua/cua#7930, the rewrite and the refusal can go.
 
 Some X11 apps, such as RustDesk and Remmina, hold the keyboard (an active grab). While an app does that,
 the driver refuses each key when another app shows an override-redirect window, because that window can be
@@ -1050,8 +1189,7 @@ So on Windows the tap keeps, for each driver session, the windows whose last rea
 It adds `observe: { include_accessibility_tree: false, include_screenshot: true }` to a `run_steps`
 call that points at another window by `window_id`. The driver then returns only the picture that the
 step needs. The tap does not change a call that has its own `observe`, or a step that is not input or
-that finds or checks an element. When the tap is wrong, as after a `run_script` that took the
-picture, the agent gets one more picture. A read that the agent asks for does not change. When a
+that finds or checks an element. When the tap is wrong, the agent gets one more picture. A read that the agent asks for does not change. When a
 pinned driver takes only a picture here, the rewrite can go. Check it with
 `bun scripts/computer-use-locked-screen-e2e.ts`.
 
@@ -1061,8 +1199,7 @@ On Windows, the driver copies the area of a window from the screen when it canno
 itself. It marks that picture with `screenshot_composited`. While Windows is locked, the copy can show
 the lock screen (#36280). No driver release checks the lock for a window picture, up to 0.84.1.
 
-Five driver tools can return a window picture: `get_window_state`, `run_steps`, `zoom`, `run_script`
-and `verify_state`. The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`)
+Two driver tools can return a window picture: `get_window_state` and `run_steps`. The tap reads the lock state from Electron (`powerMonitor.getSystemIdleState`)
 before a call to one of them and again at its answer. Electron also reports `locked` while the screen
 saver runs. When Windows is locked at one of the two times,
 `withoutLockedScreenPicture` (`src/main/cua-driver-locked-screen.ts`) does this:
@@ -1070,8 +1207,6 @@ saver runs. When Windows is locked at one of the two times,
 - It removes a marked picture with its size and file fields, and tells the agent that the computer is
   locked. The window text and the snapshot stay. A read that has only the picture becomes an error.
 - It says that a file from `screenshot_out_file` has the same problem. It does not delete the file.
-- It removes each picture of `zoom`, `run_script` and `verify_state`, because the driver gives these
-  no mark. The text and the result of a script or a check stay.
 
 Another picture with no mark shows the app's own pixels and stays. `get_desktop_state` and input do not
 change, so a scheduled check that reads window text continues on a locked computer. The tap runs on
@@ -1214,11 +1349,10 @@ Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
 a user chose, and OpenBot pins the version, so a release check could only offer an update OpenBot
 would refuse.
 
-The tap also hides `install_extension` and `parse_visual_regions` from the tool list (#22739). The
-driver offers them in every build, but the perception extension installs only from a catalog that
-Cua signs, and Cua publishes none. OpenBot ships no catalog, so both tools always fail, and an agent
-that saw them used a step on them. When OpenBot ships a signed catalog with the pinned driver, the
-two tools can show again.
+The tap also hides `parse_visual_regions` from the tool list (#22739). The driver offers it in every
+build, but it needs the perception extension, which installs only from a catalog that Cua signs, and Cua
+publishes none. OpenBot ships no catalog, so the tool always fails, and an agent that saw it used a step on
+it. When OpenBot ships a signed catalog with the pinned driver, the tool can show again.
 
 ## Remote desktop permission checks and live tests
 
@@ -1233,6 +1367,19 @@ input is restricted to that panel and tagged for the test. The panel requires bo
 Sunshine process ID before recording a click or keyboard result. The gateway rejects additional sessions
 and display switches during a test and closes the panel when its owning stream disconnects. It does not
 interrupt another member's session to start a test.
+
+On a macOS host, each remote desktop session request first starts one shared display hold,
+`/usr/bin/caffeinate -d -w <OpenBot pid>` (`caffeinateDisplayHold`, the same hold as Computer Use),
+and runs `/usr/bin/caffeinate -u -t 5` to turn on a display that sleeps. `-d` keeps the display on
+until no session is open or starting: the gateway ends it after the last session closes, after a
+refused or failed start, and at shutdown, also while a setup check runs. A runtime exit while another
+request still starts keeps the hold. Before, the host woke the display only when macOS reported the
+session as locked, and only for 5 seconds. A display that idle-sleeps with no screen lock is not
+locked, and Sunshine then stalls in the VideoToolbox encoder probe and does not start (#33327). Upstream
+Sunshine holds the same assertions while it captures (LizardByte/Sunshine#5338), but the pinned build
+is older. The lock check still runs after the wake, so a Mac that asks for a password still gets
+"The Mac is locked". `scripts/remote-desktop-stale-slot-e2e.ts` checks a sleeping and a locked Mac with a
+stand-in for the runtime.
 
 Local tests use a temporary HTTP listener bound to `127.0.0.1`, without publishing the host or requiring an account. The same single-use viewer grant and cookie checks protect it. The gateway owns the listener and closes it with the test session; its lease expires after three minutes. Local test IPC can address only sessions created for this purpose.
 
@@ -1306,6 +1453,13 @@ gives Sunshine another path to the same state folder: the Windows short name whe
 letters. `src/backend/windows-link-folder.ts` makes that private folder in the home folder and moves it, as for the
 Gemini CLI, so it keeps the permissions of the home folder. The keys and the pairing data stay in the state folder. When
 the junction cannot be made, OpenBot logs a warning with no path and uses the original path.
+
+Windows refuses the screen copy with `DuplicateOutput() test failed [0x80070005]` when it is locked or
+shows an administrator prompt, but also when the screen is only off (#39950). Sunshine then turns the
+screen on, waits 500 ms and tries again. It prints `Failed to locate an output device` only when that
+try fails too. So the host stops Sunshine and tells the user to unlock Windows only after both lines, in
+that order. A locked computer still gets this answer in about 2 s, not after three starts of 20 s.
+`scripts/remote-desktop-stale-slot-e2e.ts` checks both cases with a stand-in for Sunshine.
 
 A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can

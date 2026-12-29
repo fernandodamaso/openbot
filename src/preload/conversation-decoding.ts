@@ -28,6 +28,7 @@ import {
   isPinnedMessagesSnapshot,
   isQueuedMessageReceipt,
   isQueueSnapshot,
+  isRemoteFileMediaUrl,
   WITHDRAW_FEEDBACK_STATUSES,
   type WithdrawFeedbackResult,
 } from "@openbot/contracts/ipc";
@@ -83,7 +84,7 @@ export function decodeFilePreview(value: unknown): FilePreview {
   ) {
     throw new Error("Invalid file preview response.");
   }
-  const { bytes, pageUrl } = preview;
+  const { bytes, pageUrl, mediaUrl } = preview;
   if (!(bytes instanceof Uint8Array) && bytes !== null) throw new Error("Invalid file preview response.");
   const result: FilePreview = {
     name: preview.name,
@@ -92,6 +93,10 @@ export function decodeFilePreview(value: unknown): FilePreview {
     previewKind: preview.previewKind,
     bytes,
   };
+  if (mediaUrl !== undefined) {
+    if (!isRemoteFileMediaUrl(mediaUrl)) throw new Error("Invalid file preview response.");
+    result.mediaUrl = mediaUrl;
+  }
   if (pageUrl === undefined) return result;
   if (!isFilePreviewPageUrl(pageUrl)) throw new Error("Invalid file preview response.");
   return { ...result, pageUrl };

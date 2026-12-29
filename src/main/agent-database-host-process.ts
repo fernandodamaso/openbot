@@ -8,6 +8,7 @@ import {
   type AgentDatabaseHostMessage,
   type AgentDatabaseHostProcess,
   type AgentDatabaseResponse,
+  type DatabaseReadProgress,
 } from "../backend/agent-data/agent-database-protocol";
 import { checkDatabaseIntegrityInWorker, isDamagedDatabaseCode } from "../backend/database/database-check-worker";
 import type { DamagedIndexes } from "../backend/database/index-repair";
@@ -40,16 +41,28 @@ export function spawnAgentDatabaseHost(): AgentDatabaseHostProcess {
   };
 }
 
-export function checkDatabaseIntegrityOffMainThread(databasePath: string): Effect.Effect<readonly unknown[] | null> {
-  return checkDatabaseIntegrityInHost(databasePath).pipe(
+type OnReadProgress = (progress: DatabaseReadProgress) => void;
+
+export function checkDatabaseIntegrityOffMainThread(
+  databasePath: string,
+  onReadProgress?: OnReadProgress,
+): Effect.Effect<readonly unknown[] | null> {
+  return checkDatabaseIntegrityInHost(databasePath, onReadProgress).pipe(
     Effect.flatMap((problems) =>
       problems === null ? checkDatabaseIntegrityInWorker(databasePath) : Effect.succeed(problems),
     ),
   );
 }
 
-function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effect<readonly unknown[] | null> {
-  return askDatabaseHost("integrity-check", databasePath).pipe(
+export function readDatabaseAheadInHost(databasePath: string, onReadProgress?: OnReadProgress): Effect.Effect<void> {
+  return askDatabaseHost("read-ahead", databasePath, { onReadProgress }).pipe(Effect.asVoid);
+}
+
+function checkDatabaseIntegrityInHost(
+  databasePath: string,
+  onReadProgress: OnReadProgress | undefined,
+): Effect.Effect<readonly unknown[] | null> {
+  return askDatabaseHost("integrity-check", databasePath, { onReadProgress }).pipe(
     Effect.map((response) => {
       if (response === null) return null;
       if (response.ok) return response.result.rows.map((row) => row[0]);
@@ -61,7 +74,9 @@ function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effect<reado
 }
 
 export function findDamagedIndexesInHost(databasePath: string): Effect.Effect<DamagedIndexes | null> {
-  return Effect.suspend(() => askDatabaseHost("index-check", databasePath, indexCheckDeadlineMs(databasePath))).pipe(
+  return Effect.suspend(() =>
+    askDatabaseHost("index-check", databasePath, { answerDeadlineMs: indexCheckDeadlineMs(databasePath) }),
+  ).pipe(
     Effect.map((response) => {
       if (response === null) return null;
       if (response.ok) {
@@ -88,9 +103,9 @@ function indexCheckDeadlineMs(databasePath: string): number {
 }
 
 function askDatabaseHost(
-  kind: "integrity-check" | "index-check",
+  kind: "integrity-check" | "index-check" | "read-ahead",
   databasePath: string,
-  answerDeadlineMs?: number,
+  { answerDeadlineMs, onReadProgress }: { answerDeadlineMs?: number; onReadProgress?: OnReadProgress | undefined },
 ): Effect.Effect<AgentDatabaseResponse | null> {
   return Effect.callback<AgentDatabaseResponse | null>((resume) => {
     let host: AgentDatabaseHostProcess;
@@ -116,6 +131,10 @@ function askDatabaseHost(
     host.onMessage((message) => {
       if (!("kind" in message)) {
         settle(message);
+        return;
+      }
+      if (message.kind === "read-progress") {
+        onReadProgress?.(message);
         return;
       }
       clearTimeout(deadline);

@@ -59,6 +59,7 @@ type SendSync = (message: SyncClientMessage) => void;
 export type ConfirmSync = (serverId: string) => Promise<readonly string[]>;
 
 const MAX_REFUSED_MESSAGES = 3;
+const SETTLE_WAIT_MS = 1_500;
 
 type ScopeCounts = Record<SyncWriteScope, number>;
 
@@ -262,11 +263,18 @@ export class MobileServerSync {
     const client = server?.client;
     if (!server || !client || server.settled[scope] >= server.writes[scope]) return true;
     const target = { ...server.writes };
-    const answered = await client.barrier();
-    if (!answered) return false;
-    for (const settled of SYNC_WRITE_SCOPES)
-      server.settled[settled] = Math.max(server.settled[settled], target[settled]);
-    return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), SETTLE_WAIT_MS);
+    });
+    const barrier = client.barrier().then((settled) => {
+      if (settled)
+        for (const name of SYNC_WRITE_SCOPES) server.settled[name] = Math.max(server.settled[name], target[name]);
+      return settled;
+    });
+    const answered = await Promise.race([barrier, late]);
+    clearTimeout(timer);
+    return answered;
   }
 
   configure(serverId: string, capabilities: readonly string[], send: SendSync): void {

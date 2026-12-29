@@ -17,10 +17,11 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { formatTimer } from "@/shared/lib/countdown";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { Mic, Square } from "@/shared/ui/icons";
 
 export const LONG_PRESS_MS = 400;
-const PRESS_IN = { duration: 100, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.System };
+const PRESS_IN = { duration: 100, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 const WAVE_BAR = 3;
 const WAVE_PITCH = 5;
 const WAVE_HEIGHT = 22;

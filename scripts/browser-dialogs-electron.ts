@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { setTimeout as setTimeoutPromise } from "node:timers/promises";
 import {
   BROWSER_VIEW_DIALOG_QUERY,
   BROWSER_VIEW_FILE_CHOOSER_QUERY,
@@ -24,6 +25,7 @@ import {
 } from "electron";
 import { z } from "zod";
 import { BrowserUploads } from "../src/backend/agent/browser-uploads";
+import { SIGN_IN_QUESTION_CANCELLED, secureInputFailure } from "../src/backend/browser-effects";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
@@ -82,13 +84,37 @@ const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>sign-in</title
 <input id="pw" type="password" autocomplete="current-password">
 <button id="go" type="button" onclick="alert('Wrong password ' + document.getElementById('pw').value); document.title = 'refused'">Sign in</button></form>`;
 
+const SIGN_IN_DIALOG_SCRIPTS = {
+  unanswered: "if (confirm('unanswered?')) form.submit(); else document.title = 'cancelled';",
+  answered:
+    "if (confirm('answered first?') && confirm('answered second?')) form.submit(); else document.title = 'cancelled';",
+  optional: "confirm('optional?'); form.submit();",
+  inPage:
+    "confirm('in page?'); fetch('/done').then(() => { history.pushState(null, '', '/home'); document.body.textContent = 'Home'; document.title = 'home'; });",
+  pressed: "alert('pressed ' + document.getElementById('pw').value); document.title = 'refused';",
+} as const;
+type SignInDialogKind = keyof typeof SIGN_IN_DIALOG_SCRIPTS;
+const signInDialogPage = (kind: SignInDialogKind) => `<!doctype html><meta charset="utf-8"><title>sign-in</title>
+<form method="post" action="/done"><input id="user" autocomplete="username" value="fixture">
+<input id="pw" type="password" autocomplete="current-password">
+<button id="go" type="button">Sign in</button></form>
+<script>window.clicks = 0; const form = document.querySelector('form');
+document.getElementById('user').onclick = () => { window.clicks += 1; };
+document.getElementById('go').onclick = () => { ${SIGN_IN_DIALOG_SCRIPTS[kind]} };</script>`;
+const signInDialogKind = (url: string | undefined) =>
+  z
+    .enum(["unanswered", "answered", "optional", "inPage", "pressed"])
+    .safeParse(url?.startsWith("/sign-in-dialog/") ? url.slice("/sign-in-dialog/".length) : undefined).data;
+
 let passwordChecks = 0;
 let gateLoads = 0;
 let statusSaves = 0;
 
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (request.url === "/sign-in") response.end(SIGN_IN_PAGE);
+  const signInDialog = signInDialogKind(request.url);
+  if (signInDialog) response.end(signInDialogPage(signInDialog));
+  else if (request.url === "/sign-in") response.end(SIGN_IN_PAGE);
   else if (request.url === "/check") {
     passwordChecks += 1;
     response.statusCode = 403;
@@ -468,6 +494,113 @@ async function main(): Promise<void> {
       recordCases("secure-submit-tab-usable-after-alert");
     }
 
+    phase("sign-in-dialogs");
+    {
+      const signIn = async (kind: SignInDialogKind) => {
+        const { tabId, contents } = await open(`/sign-in-dialog/${kind}`);
+        if (kind === "pressed") {
+          const pressed = new Promise<void>((resolve) => contents.once("before-input-event", () => resolve()));
+          contents.sendInputEvent({ type: "keyDown", keyCode: "A" });
+          await pressed;
+        }
+        const secret = await runCauseEffect(
+          host.prepareSecret(
+            toolParams("submit_secret", {
+              tabId,
+              method: "password",
+              targets: [{ kind: "css", selector: "#pw" }],
+              submission: "click",
+              submitTarget: { kind: "css", selector: "#go" },
+            }),
+          ),
+        );
+        const outcome = await Effect.runPromise(Effect.result(secret.submit(SIGN_IN_PASSWORD, true)));
+        return { tabId, contents, secret, outcome };
+      };
+      const submitted = (outcome: Awaited<ReturnType<typeof signIn>>["outcome"]) =>
+        outcome._tag === "Success" ? outcome.success : outcome.failure.message;
+
+      const unanswered = async () => {
+        const box = boxShowing("unanswered?");
+        const { tabId, contents, outcome } = await signIn("unanswered");
+        assert(outcome._tag === "Failure", "A cancelled sign-in question counted as sent.");
+        assert.equal(secureInputFailure(outcome.failure)?.reason, SIGN_IN_QUESTION_CANCELLED);
+        recordCases("sign-in-question-cancel-reported");
+        assert.equal((await box).aborted, true, "Electron's box stayed open after Cancel.");
+        assert.equal(await title(contents), "cancelled");
+        recordCases("sign-in-question-cancelled");
+        await runCauseEffect(host.beginTakeover(tabId));
+        await runCauseEffect(
+          host.dispatchViewInput(tabId, {
+            type: "key",
+            action: "down",
+            key: "a",
+            code: "KeyA",
+            text: "a",
+            modifiers: 0,
+          }),
+        );
+        host.endTakeover(tabId, true);
+        recordCases("sign-in-question-person-can-type");
+        const snapshot = await runCauseEffect(host.snapshot(tabId));
+        assert(!JSON.stringify(snapshot).includes(SIGN_IN_PASSWORD), "The snapshot kept the password.");
+        const user = snapshot.elements.find((element) => element.value === "fixture" || element.role === "textbox");
+        assert(user, "The sign-in snapshot has no user field.");
+        const clicked = await call("click", {
+          tabId,
+          target: { kind: "ref", ref: user.ref, revision: snapshot.revision },
+        });
+        assert.equal(clicked.success, true, toolText(clicked));
+        assert.equal(await contents.executeJavaScript("window.clicks"), 1);
+        recordCases("sign-in-question-agent-can-click");
+      };
+
+      const answered = async () => {
+        const firstBox = boxShowing("answered first?");
+        const secondBox = boxShowing("answered second?");
+        const result = signIn("answered");
+        const first = await firstBox;
+        const firstTimerEnds = setTimeoutPromise(5_500);
+        await setTimeoutPromise(2_000);
+        first.answer(0);
+        const second = await secondBox;
+        await firstTimerEnds;
+        assert.equal(second.aborted, false, "The wait for the first question closed the second question.");
+        second.answer(0);
+        const { contents, outcome } = await result;
+        assert.equal(submitted(outcome), "submitted");
+        await waitUntil(async () => (await title(contents)) === "done");
+        recordCases("sign-in-question-person-answer-kept", "sign-in-question-next-question-gets-its-own-wait");
+      };
+
+      const optional = async () => {
+        const { contents, outcome } = await signIn("optional");
+        assert.equal(submitted(outcome), "submitted");
+        await waitUntil(async () => (await title(contents)) === "done");
+        recordCases("sign-in-question-optional-still-signs-in");
+      };
+
+      const inPage = async () => {
+        const { contents, outcome } = await signIn("inPage");
+        assert.equal(await title(contents), "home");
+        assert.equal(submitted(outcome), "submitted");
+        recordCases("sign-in-question-single-page-still-signs-in");
+      };
+
+      const pressed = async () => {
+        const box = boxShowing(`pressed ${SIGN_IN_PASSWORD}`);
+        const { contents, secret, outcome } = await signIn("pressed");
+        assert.equal(submitted(outcome), "submitted");
+        assert.equal((await box).aborted, true, "Electron's box stayed open after OK.");
+        assert.equal(await title(contents), "refused");
+        assert.match(secret.pageAlert() ?? "", /^pressed /);
+        assert(!secret.pageAlert()?.includes(SIGN_IN_PASSWORD), "The sign-in alert text kept the password.");
+        recordCases("sign-in-alert-after-person-key-closed");
+      };
+
+      await Promise.all([unanswered(), answered(), optional(), inPage(), pressed()]);
+    }
+
     {
       const { tabId, contents } = await open();
       await runCauseEffect(host.activate(tabId));
@@ -559,7 +692,7 @@ async function main(): Promise<void> {
         browser: host,
         attachments: { openSources: () => Effect.succeed([]) },
         isStopping: () => false,
-        hasTakeover: () => false,
+        takeoverBlock: () => undefined,
       });
       const discarded: string[] = [];
       const gateway = new BrowserViewGateway({
@@ -869,9 +1002,17 @@ async function pressElement(socket: WebSocket, contents: WebContents, id: string
 
 function nextBox(): Promise<NativeBox> {
   const index = boxes.length;
+  return boxWhen(() => boxes[index]);
+}
+
+function boxShowing(message: string): Promise<NativeBox> {
+  return boxWhen(() => boxes.find((box) => box.message === message));
+}
+
+function boxWhen(find: () => NativeBox | undefined): Promise<NativeBox> {
   return new Promise((resolve) => {
     const check = () => {
-      const box = boxes[index];
+      const box = find();
       if (!box) return;
       boxListeners.delete(check);
       resolve(box);

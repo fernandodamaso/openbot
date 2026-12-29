@@ -1,4 +1,4 @@
-import type { AttachmentSummary, StoredFileRow } from "@openbot/contracts/ipc";
+import { type AttachmentSummary, STORAGE_LIMITS, type StorageUsage, type StoredFileRow } from "@openbot/contracts/ipc";
 
 export type FileType = "images" | "documents" | "code" | "spreadsheets" | "media" | "other";
 export type FileTypeFilter = "all" | FileType;
@@ -77,6 +77,10 @@ export function queryFiles(files: readonly StoredFileRow[], query: FileQuery): S
     .map((file) => ({ file, time: Date.parse(file.createdAt) }))
     .sort((left, right) => right.time - left.time)
     .map((entry) => entry.file);
+}
+
+export function leavesFilesOut(usage: StorageUsage | null | undefined): boolean {
+  return usage?.truncated === true && usage.files.length >= STORAGE_LIMITS.files;
 }
 
 export function fileTypeCounts(files: readonly StoredFileRow[]): Record<FileTypeFilter, number> {

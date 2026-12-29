@@ -19,21 +19,21 @@ Each webhook routine has its own URL and secret. A host can have at most 64 webh
 
 You can also ask an agent in chat to make a webhook routine. The agent calls
 `openbot.create_webhook_routine` and tells you the URL and the request format. It does not get the
-secret. A card in the chat shows the URL; press the regenerate button on the card to make the
+secret. A card in the chat shows the URL; press **New secret** on the card to make the
 secret, then copy it. Only a person who can manage the host's webhook routines sees the card. When
 the agent makes the routine for another agent, get the secret in that agent's routine editor.
 
 The agent can also add the secret to the sender itself, for example when it sets up the sender
-through an API. Press **Give the signing secret to <agent>** (the agent button next to the
-regenerate button) on the card or in the routine editor, and confirm. The host makes a new secret
+through an API. On the card or in the routine editor, open the menu next to **New secret**, select
+**Give a new secret to <agent>**, and confirm. The host makes a new secret
 and saves it as an API key of that agent only, with a name such as `WEBHOOK_SECRET_3F2A…` (the routine ID in upper case, with no dashes). The old
 secret stops working immediately. Nobody copies the secret, and it does not show in the chat. The
-agent reads it from the key file (`openbot.list_api_keys` gives the path). When you regenerate the
+agent reads it from the key file (`openbot.list_api_keys` gives the path). When you make a new
 secret or use the sender's secret later, the host also updates the key. When you delete the
-routine or change its trigger to a schedule, the host deletes the key. A channel routine has no single agent, so it does not show the
-button. While a new secret shows, the button is hidden until you press **Done**, because giving makes
+routine or change its trigger to a schedule, the host deletes the key. A channel routine has no single agent, so it does not show this
+item. While a new secret shows, the menu is hidden until you press **Done**, because giving makes
 another secret and the shown one stops working. When both the agent and you need the same secret,
-give it to the agent first, then regenerate it and copy the new secret.
+give it to the agent first, then press **New secret** and copy the new secret.
 
 To change the event type or the filters from the chat, ask the agent: it calls
 `openbot.update_webhook_routine`. You can also change them on the card and press **Save**. The URL
@@ -42,6 +42,11 @@ another agent's message cannot make or change a webhook routine. On a server, th
 from the owner or an admin, as in the routine settings; a member's message cannot. A message in a
 thread that the agent started, in a channel or in a chat app cannot start them either. The agent
 gets the cause and the next step for the person, and does not try again.
+
+The desktop app and the web client show the card in the main chat and in a side thread, where you
+asked for the routine. In the phone app, tap the routine in the chat, or open it in the agent's
+**Routines** list. Its settings have **New secret**. A member of a server does not see webhook routines
+in the list.
 
 To replace the secret, make a new one in the routine editor and update the sender. The old secret
 stops working immediately. A secret has the format `whsec_<44 base64 characters>`, as the
@@ -100,6 +105,19 @@ The body must be UTF-8 and at most 512 KiB. A server on a version before this li
 64 KiB. When the JSON of `data` is longer than 60,000 characters, the agent gets the start of the data
 and the path of a file on the server that has all of it. Filters still read all of the data.
 
+### Workflow webhook triggers
+
+A workflow webhook trigger uses the same URL, headers and signature. When the trigger has fields,
+`type` is optional (without it, the event type is `webhook`), and the body can give the fields in
+`data`, or at the top level when the body has no `data` key, the same as a run started from the app:
+
+```json
+{ "name": "Ada", "question": "When?" }
+```
+
+Each required field must have a value of its type, or the response is `400`. A field named `data`
+must be inside `data`.
+
 ### Event type and filters
 
 In the routine editor, select **Filter events** to add an event type or a filter. With no event type
@@ -119,7 +137,7 @@ pointer selects all of `data`. A routine can have at most 128 filters.
 | `X-OpenBot-Delivery-Id` | A unique ID for this event. Use 1 to 256 ASCII letters, digits, `.`, `_`, `:`, or `-`. The first character is a letter or a digit. |
 | `X-OpenBot-Signature` | `sha256=` and the lowercase hexadecimal HMAC-SHA256 |
 
-The HMAC key is the routine secret. The signed bytes are `<timestamp>.<deliveryId>.<body>`. Use the
+The HMAC key is the routine secret: its whole text, with `whsec_`. The signed bytes are `<timestamp>.<deliveryId>.<body>`. Use the
 exact body bytes that you send. Do not parse and serialize the body again after you sign it. The
 timestamp must be within 5 minutes of the host clock.
 
@@ -191,8 +209,8 @@ you cannot give them the OpenBot secret:
 
 1. Copy the URL of the routine into the sender.
 2. Copy the signing secret that the sender shows.
-3. In the routine editor or on the chat card, select **Use the sender's secret** (the key button
-   next to the regenerate button), paste the secret, and select **Use secret**. The previous secret
+3. In the routine editor or on the chat card, open the menu next to **New secret**, select **Use the
+   sender's secret**, paste the secret, and select **Use secret**. The previous secret
    stops working immediately.
 
 | Header | Value |
@@ -204,6 +222,7 @@ you cannot give them the OpenBot secret:
 Svix also sends these headers with the `svix-` prefix. OpenBot accepts both names. The signed bytes
 are `<webhook-id>.<webhook-timestamp>.<body>`. The HMAC key is the base64 data after `whsec_` in the
 secret, as the specification says, or the complete secret as UTF-8 text, as Composio uses it.
+The data after `whsec_` can be base64 or base64url, with or without the `=` padding.
 A secret that an older OpenBot version made is base64url (`-` and `_`, no `=`). Standard Webhooks
 senders need base64, so make a new secret in the routine editor and copy it into the sender.
 
@@ -229,8 +248,8 @@ older OpenBot version cannot check this format, and the relay answers `401`.
 
 Some senders cannot make the OpenBot signature, for example Tally and Gumroad. Give these senders the
 **URL with secret**.
-OpenBot shows it next to the signing secret, at the same time as the secret: when you make the routine
-or make a new secret. The URL with secret is the routine URL followed by `/<token>`. The token comes
+OpenBot shows it at the same time as the signing secret, when you make the routine or make a new
+secret: press **Sender cannot sign?** below the secret. The URL with secret is the routine URL followed by `/<token>`. The token comes
 from the signing secret, so a new secret makes a new token and the old token stops working. A sender
 secret that you paste does not show a URL with secret; make a new secret to get one.
 

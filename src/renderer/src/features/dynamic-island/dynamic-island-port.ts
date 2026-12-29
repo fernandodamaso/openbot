@@ -4,10 +4,13 @@ export interface DynamicIslandPort {
   agent: Pick<OpenBotDesktopApi["agent"], "acknowledgeFailedTurn" | "onScopedEvent">;
   dynamicIsland: Pick<
     OpenBotDesktopApi["dynamicIsland"],
+    | "drag"
+    | "getLayout"
     | "getPreference"
     | "getPresentation"
     | "onAction"
     | "onGeometry"
+    | "onLayout"
     | "onPreference"
     | "onPresentation"
     | "onPublishWake"

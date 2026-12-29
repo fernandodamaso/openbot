@@ -38,11 +38,14 @@ import {
   validateMobileSession,
 } from "@/features/auth/api/mobile-auth";
 import { startMobileAccountLive } from "@/features/auth/model/mobile-account-live";
+import { deleteAudioWaveforms } from "@/features/chat/model/audio-waveforms";
 import { deleteChatMedia } from "@/features/chat/model/chat-media-folder";
 import { deleteSavedComposerDrafts, openAccountComposerDrafts } from "@/features/chat/model/composer-drafts";
 import { deleteHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
+import { deleteImageDimensionCache } from "@/features/chat/model/image-dimension-cache";
 import { deleteLocationAlwaysAllowed } from "@/features/chat/model/location-always-allowed";
 import { deleteAllQuestionProgress } from "@/features/chat/model/question-progress";
+import { clearQueueEditCache } from "@/features/chat/model/queue-edit-storage";
 import { deleteSideQuestions } from "@/features/chat/model/side-questions";
 import { clearSkillSuggestionPresses } from "@/features/chat/model/skill-suggestion-presses";
 import { deleteDashboardViews } from "@/features/dashboard/model/dashboard-selection";
@@ -114,13 +117,16 @@ function deletePhoneCopy() {
     clearPushNotificationInbox,
     deleteAgentBackdrops,
     deleteAgentAvatars,
+    deleteAudioWaveforms,
     deleteChatMedia,
+    deleteImageDimensionCache,
     deleteLocationAlwaysAllowed,
     deleteHealthAlwaysAllowed,
     deleteSignalHomes,
     deleteMcpSignInReturns,
     deleteSavedPlanLimits,
     deleteDashboardViews,
+    clearQueueEditCache,
     clearSkillSuggestionPresses,
   ])
     clear();

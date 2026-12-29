@@ -70,6 +70,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "تعذّر النسخ من الصفحة.",
   "mobile.browser.notice.copyTooLarge": "التحديد أطول من أن يُنسخ.",
   "mobile.browser.notice.clipboardEmpty": "الحافظة فارغة.",
+  "mobile.browser.appLink.title": "لم يُفتح التطبيق",
+  "mobile.browser.appLink.description":
+    "حاولت هذه الصفحة فتح تطبيق، لكن متصفح OpenBot لا يمكنه فتح التطبيقات. إذا كان في الصفحة خيار للمتابعة في المتصفح، فاستخدمه. وإلا فابدأ من جديد على جهاز يوجد عليه التطبيق.",
   "mobile.browser.notice.pasteFailed": "تعذّرت قراءة الحافظة.",
   "mobile.browser.notice.handBackFailed": "تعذّرت إعادة المتصفح. أعد المحاولة.",
   "mobile.browser.notice.navigateFailed": "لم تستجب الصفحة. أعد المحاولة.",
@@ -116,6 +119,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "تعذر الرد على طلب الموقع.",
   "mobile.browser.httpSignIn.title": "تسجيل الدخول إلى {site}",
   "mobile.browser.httpSignIn.description": "يطلب هذا الموقع اسم المستخدم وكلمة المرور الخاصين به.",
+  "mobile.browser.httpSignIn.notSecure":
+    "يطلب هذا الموقع اسم المستخدم وكلمة المرور الخاصين به عبر اتصال غير آمن. سجّل الدخول فقط إلى جهاز على شبكتك الخاصة.",
   "mobile.browser.httpSignIn.refused": "لم يقبل الموقع اسم المستخدم أو كلمة المرور هذه.",
   "mobile.browser.httpSignIn.username": "اسم المستخدم",
   "mobile.browser.httpSignIn.password": "كلمة المرور",

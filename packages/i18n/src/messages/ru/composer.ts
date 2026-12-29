@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Нет подключения к интернету",
   "composer.providerWait.offline": "{provider} не сможет ответить, пока этот компьютер не подключится к сети.",
   "composer.providerWait.silent": "Время без обновлений от {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ответа пока нет",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} ничего не присылает уже несколько минут. Повтор остановит этот ход и отправит ваше сообщение ещё раз.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} ничего не присылает уже несколько минут. Повтор невозможен: агент мог уже выполнить часть работы. Подождите или остановите его.",
+  "composer.providerWait.stop": "Остановить",
   "composer.notice.dismiss": "Закрыть сообщение об ошибке",
   "composer.signIn.title": "Требуется вход",
   "composer.signIn.body": "Чтобы отправлять сообщения, войдите в {provider}.",
@@ -78,6 +84,8 @@ export const messages = {
   "composer.voice.starting": "Запуск голосовой записи",
   "composer.voice.requesting": "Запрашиваем доступ к микрофону",
   "composer.voice.transcribing": "Расшифровываем голосовой запрос",
+  "composer.voice.transcribingPlaceholder": "Расшифровываем запись…",
+  "composer.voice.textAfterStop": "Текст появится здесь, когда вы остановите запись.",
   "composer.voice.start": "Надиктовать запрос",
   "composer.voice.blocked":
     "Доступ к микрофону заблокирован. Разрешите OpenBot пользоваться микрофоном в системных настройках.",
@@ -96,6 +104,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Прикрепить {name} снова",
   "composer.placeholder.hostSetup": "Чтобы начать, завершите настройку провайдера на хосте",
   "composer.placeholder.connectHost": "Чтобы начать, подключитесь к хосту",
+  "composer.placeholder.sendLater": "Напишите сообщение. Оно отправится, когда {server} вернётся",
   "composer.placeholder.hostSleeping": "Этот сервер спит. Нажмите клавишу или щёлкните, чтобы разбудить его",
   "composer.placeholder.hostWaking": "Будим сервер…",
   "composer.placeholder.cliSetup": "Чтобы начать, завершите настройку CLI агента",

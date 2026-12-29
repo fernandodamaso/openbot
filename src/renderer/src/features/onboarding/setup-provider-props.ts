@@ -108,6 +108,9 @@ export function useHostProviderSettings(): () => HostProviderSettings | undefine
     get onUpdateProvider() {
       return downloads() ? providers.startProviderUpdate : undefined;
     },
+    get offProviders() {
+      return providers.hostOffProviders();
+    },
     get customProviders() {
       return providers.hostCustomProviders.customProviders();
     },

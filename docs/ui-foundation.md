@@ -51,7 +51,7 @@ Each card in the chat that asks for an answer or shows a result uses `UiBlockCar
 - Notes about a field, such as "This value is not added to chat.", are under the field, not beside the buttons.
 - Report: a card that only tells what happened (`report`) has a grey icon. When it opens a page, the full top line is the button and shows a chevron.
 - Closed: a card becomes a record of one line, only as wide as its text: a check, an X or a clock, the muted title, then the answer. A chevron opens the details. Do not show a disabled control.
-- Other surfaces: files, the task list, subagents, routine runs, Meet transcripts and failed or interrupted media are not `UiBlockCard`, but use the same surface, width, corners, mark column and text styles. They have no border.
+- Other surfaces: files, the task list, subagents, routine runs, Meet transcripts and failed or interrupted media are not `UiBlockCard`, but use the same surface, width, corners, mark column and text styles. They have no border. A task list with more than 7 steps shows about 7 rows, scrolls, and follows the current step until the user scrolls away from it (`TaskListWindow`; `PlanWindow` on the phone).
 - Channels: a card starts in line with the bubbles, after the avatar column. `data-authors` on `.virtual-chat-list` and `.conversation-live` sets this in `timeline.css`; a new kind of card must be in that rule.
 - Buy credits: `CreditsBuyButton` is the only button with its own look. Use it only to buy OpenBot credits, as the one main action of the card. All other buttons, also an approval that shows a price, are normal buttons.
 - Words: "Skip" continues without an answer, "Deny" refuses a permission, "Not now" closes an offer. A question has no X: "Skip" does that work.

@@ -15,7 +15,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Linking, View } from "react-native";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
-import { setHealthAlwaysAllowed, useHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
+import {
+  type HealthAccess,
+  setHealthAlwaysAllowed,
+  useHealthAlwaysAllowed,
+} from "@/features/chat/model/health-always-allowed";
 import { answerHealthRequest, healthAvailable, writtenHealthAnswer } from "@/features/chat/model/health-request";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -81,6 +85,16 @@ const UNIT_LABEL = {
   g: "mobile.chat.healthRequest.unit.g",
   min: "mobile.chat.healthRequest.unit.min",
 } as const satisfies Record<HealthUnit, string>;
+
+const AGENT_CHOICE_LABEL = {
+  read: "mobile.chat.healthRequest.alwaysAllowedRead",
+  write: "mobile.chat.healthRequest.alwaysAllowedWrite",
+} as const satisfies Record<HealthAccess, MobileTextKey>;
+
+const ROUTINE_CHOICE_LABEL = {
+  read: "mobile.chat.healthRequest.alwaysAllowedRoutineRead",
+  write: "mobile.chat.healthRequest.alwaysAllowedRoutineWrite",
+} as const satisfies Record<HealthAccess, MobileTextKey>;
 
 const DAY = { month: "short", day: "numeric" } as const;
 const MOMENT = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } as const;
@@ -252,6 +266,8 @@ export function ChatHealthRequest({
   prompt,
   uiBlock,
   request,
+  agentId: chatAgentId,
+  routineId,
   controller,
   canSend,
   onActivate,
@@ -260,6 +276,8 @@ export function ChatHealthRequest({
   prompt: ConversationQuestionPrompt;
   uiBlock: ConversationUiBlock;
   request: UiBlockHealthRequest;
+  agentId: string | undefined;
+  routineId: string | undefined;
   controller?: QuestionPromptController | undefined;
   canSend: boolean;
   onActivate?: (() => void) | undefined;
@@ -267,10 +285,10 @@ export function ChatHealthRequest({
   const { t } = useText();
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
-  const agentId = controller?.agentId;
+  const agentId = controller?.agentId ?? chatAgentId;
   const access = request.action;
   const reads = access === "read";
-  const alwaysAllowed = useHealthAlwaysAllowed(serverId, agentId, access);
+  const alwaysAllowed = useHealthAlwaysAllowed(serverId, agentId, access, routineId);
   const appActive = useAppActive();
   const [available] = useState(healthAvailable);
   const [working, setWorking] = useState(false);
@@ -279,6 +297,7 @@ export function ChatHealthRequest({
   const resolution =
     prompt.resolution ?? controller?.resolution ?? (controller || onActivate ? null : { status: "expired" as const });
   const open = !resolution && Boolean(controller?.question);
+  const showsSavedChoice = routineId ? resolution?.status === "answered" : Boolean(controller?.resolution);
   const busy = working || Boolean(controller?.disabled);
   const savedAny = writtenHealthAnswer(serverId, controller?.messageId)?.saved ?? Boolean(uiBlock.state.outcome);
   const detail = resolution
@@ -312,7 +331,7 @@ export function ChatHealthRequest({
     if (!current || current.messageId !== messageId || current.disabled) return;
     if (outcome.status === "answered") {
       const sent = await current.submit({ [UI_HEALTH_FIELD_ID]: [outcome.text] });
-      if (sent && mode === "always") setHealthAlwaysAllowed(serverId, agentId, access, true);
+      if (sent && mode === "always") setHealthAlwaysAllowed(serverId, agentId, access, routineId, true);
       if (sent && outcome.denied && mode !== "automatic") showDenied();
       return;
     }
@@ -329,7 +348,7 @@ export function ChatHealthRequest({
     alwaysAllowed &&
     appActive &&
     canSend &&
-    Boolean(controller?.automaticAnswer) &&
+    (Boolean(routineId) || Boolean(controller?.automaticAnswer)) &&
     !controller?.disabled;
   useEffect(() => {
     if (!canAnswerAutomatically || automaticTried.current) return;
@@ -373,7 +392,9 @@ export function ChatHealthRequest({
               onPress={() => void answer("always")}
             >
               <Button.Label className="font-sans font-semibold">
-                {t("mobile.chat.healthRequest.alwaysAllow")}
+                {t(
+                  routineId ? "mobile.chat.healthRequest.alwaysAllowRoutine" : "mobile.chat.healthRequest.alwaysAllow",
+                )}
               </Button.Label>
             </Button>
           ) : null}
@@ -415,10 +436,10 @@ export function ChatHealthRequest({
           </Button>
         </View>
       ) : null}
-      {alwaysAllowed && agentId && controller?.resolution ? (
+      {alwaysAllowed && agentId && showsSavedChoice ? (
         <View className="flex-row flex-wrap items-center gap-2">
           <Typography type="body-xs" className="text-text-secondary">
-            {t(reads ? "mobile.chat.healthRequest.alwaysAllowedRead" : "mobile.chat.healthRequest.alwaysAllowedWrite")}
+            {t((routineId ? ROUTINE_CHOICE_LABEL : AGENT_CHOICE_LABEL)[access])}
           </Typography>
           <Button
             size="sm"
@@ -426,7 +447,7 @@ export function ChatHealthRequest({
             className="rounded-full"
             onPress={() => {
               void haptics.selection();
-              setHealthAlwaysAllowed(serverId, agentId, access, false);
+              setHealthAlwaysAllowed(serverId, agentId, access, routineId, false);
             }}
           >
             <Button.Label>{t("mobile.chat.healthRequest.askEveryTime")}</Button.Label>

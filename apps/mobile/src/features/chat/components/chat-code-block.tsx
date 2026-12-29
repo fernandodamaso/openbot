@@ -246,25 +246,81 @@ function useCodeRuns(
   return { runs, foreground };
 }
 
-function CodeText({ runs, foreground, selectable }: { runs: CodeRun[]; foreground: ColorValue; selectable: boolean }) {
+const CODE_CHUNK_LINES = 24;
+
+function codeChunks(runs: readonly CodeRun[]): CodeRun[][] {
+  const chunks: CodeRun[][] = [];
+  let chunk: CodeRun[] = [];
+  let lines = 0;
+  for (const run of runs) {
+    let start = 0;
+    for (let end = run.text.indexOf("\n"); end >= 0; end = run.text.indexOf("\n", end + 1)) {
+      lines += 1;
+      const before = end > 0 ? run.text[end - 1] : chunk.at(-1)?.text.at(-1);
+      if (lines < CODE_CHUNK_LINES || before === "\n" || before === undefined) continue;
+      if (end > start) chunk.push({ offset: run.offset + start, text: run.text.slice(start, end), color: run.color });
+      chunks.push(chunk);
+      chunk = [];
+      lines = 0;
+      start = end + 1;
+    }
+    if (start === 0) chunk.push(run);
+    else if (start < run.text.length)
+      chunk.push({ offset: run.offset + start, text: run.text.slice(start), color: run.color });
+  }
+  if (chunk.length > 0 || chunks.length === 0) chunks.push(chunk);
+  return chunks;
+}
+
+function sameRuns(left: readonly CodeRun[], right: readonly CodeRun[]): boolean {
   return (
-    <Typography.Code
-      selectable={selectable}
-      className="bg-transparent p-0"
-      style={[CODE_TEXT_STYLE, { color: foreground, fontSize: 14, lineHeight: CODE_LINE_HEIGHT }]}
-    >
-      {runs.map((run) =>
-        run.color === undefined ? (
-          run.text
-        ) : (
-          <Text key={run.offset} style={{ color: run.color }}>
-            {run.text}
-          </Text>
-        ),
-      )}
-    </Typography.Code>
+    left.length === right.length &&
+    left.every((run, index) => {
+      const other = right[index];
+      return other !== undefined && run.offset === other.offset && run.color === other.color && run.text === other.text;
+    })
   );
 }
+
+interface CodeTextProps {
+  runs: CodeRun[];
+  foreground: ColorValue;
+  selectable: boolean;
+}
+
+function CodeText({ runs, foreground, selectable }: CodeTextProps) {
+  if (selectable || isAndroid) return <CodeChunk runs={runs} foreground={foreground} selectable={selectable} />;
+  return codeChunks(runs).map((chunk) => (
+    <CodeChunk key={chunk[0]?.offset ?? 0} runs={chunk} foreground={foreground} selectable={false} />
+  ));
+}
+
+const CodeChunk = memo(
+  function CodeChunk({ runs, foreground, selectable }: CodeTextProps) {
+    return (
+      <Typography.Code
+        selectable={selectable}
+        textBreakStrategy="simple"
+        className="bg-transparent p-0"
+        style={[CODE_TEXT_STYLE, { color: foreground, fontSize: 14, lineHeight: CODE_LINE_HEIGHT }]}
+      >
+        {runs.map((run) =>
+          run.color === undefined ? (
+            run.text
+          ) : (
+            <Text key={run.offset} style={{ color: run.color }}>
+              {run.text}
+            </Text>
+          ),
+        )}
+      </Typography.Code>
+    );
+  },
+  (before, after) =>
+    before.foreground === after.foreground &&
+    before.selectable === after.selectable &&
+    sameRuns(before.runs, after.runs),
+);
 
 export function useCodeTokenColors() {
   const [foreground, muted, keyword] = useThemeColor(["foreground", "muted", "link"]);

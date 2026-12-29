@@ -6,12 +6,20 @@ export const messages = {
     "Ce serveur ne prend pas en charge l’e-mail. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
   "error.email.tooLargeToSend": "Cet e-mail est trop volumineux pour être envoyé à ce client.",
   "error.email.auth": "Le serveur de messagerie n’accepte pas ce nom d’utilisateur et ce mot de passe.",
+  "error.email.imapOff":
+    "IMAP est désactivé pour cette boîte aux lettres, OpenBot ne peut donc pas la lire. Activez IMAP dans les réglages de votre fournisseur de messagerie ou vérifiez que votre offre l’inclut.",
   "error.email.appPassword":
     "Ce fournisseur exige un mot de passe d’application, pas votre mot de passe habituel. Créez un mot de passe d’application dans les réglages de votre compte et utilisez-le ici.",
   "error.email.appPasswordRefused":
     "Le fournisseur n’a pas accepté le nom d’utilisateur ou le mot de passe d’application. Vérifiez les deux : un mot de passe habituel ne fonctionne pas, et le nom d’utilisateur dans « Réglages du serveur » peut être différent de votre adresse e-mail.",
   "error.email.oauthOnly":
     "Ce fournisseur accepte uniquement sa propre connexion, pas un mot de passe. OpenBot ne peut pas encore s’y connecter.",
+  "error.email.signInAgain":
+    "Microsoft a mis fin à la connexion à cette boîte mail. Reconnectez-vous sur la page E-mail.",
+  "error.email.microsoftRefused":
+    "Microsoft n’a pas ouvert cette boîte mail. Choisissez le compte Microsoft de cette adresse et vérifiez qu’IMAP est activé dans les paramètres Outlook. Pour un compte professionnel ou scolaire, demandez à votre administrateur d’activer IMAP.",
+  "error.email.microsoftDeclined":
+    "La connexion avec Microsoft n’est pas terminée. Pour un compte professionnel ou scolaire, un administrateur doit peut-être d’abord approuver OpenBot.",
   "error.email.network":
     "OpenBot ne peut pas se connecter au serveur de messagerie. Vérifiez le nom du serveur, le port et la connexion internet.",
   "error.email.tls":

@@ -26,6 +26,7 @@ export const messages = {
     "יש להתחבר לחשבון {name} שלך. OpenBot מקבל את הכלים שהחשבון הזה יכול להגיע אליהם, ולא סיסמה.",
   "mcp.signIn.waiting": "ממתין לדפדפן…",
   "mcp.signIn.continue": "המשך אל {name}",
+  "mcp.signIn.connectAgain": "חיבור מחדש",
   "mcp.signIn.pageDescription": "הדף הזה פתוח בדפדפן ב-{host}. יש להתחבר כאן.",
   "mcp.signIn.copyHint": "אם הדף לא נטען, יש להעתיק את הקישור ולפתוח אותו בדפדפן אחר.",
   "mcp.signIn.copyLink": "העתקת קישור",
@@ -154,6 +155,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "אם הדפדפן לא חוזר ל-OpenBot, יש להעתיק את הכתובת שהוא מציג ולהדביק אותה כאן.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot לא יכול לקבל את ההתחברות מהדפדפן בעצמו. כשמסיימים, יש להעתיק את הכתובת שהדפדפן מציג ולהדביק אותה כאן.",
+  "mcp.signIn.relayStepAllow": "יש להתחבר ולאשר גישה.",
+  "mcp.signIn.relayStepNotLoaded": "הדף האחרון לא נטען. זה תקין.",
+  "mcp.signIn.relayStepCopy": "יש ללחוץ על שורת הכתובת ולהעתיק את הכתובת המלאה.",
+  "mcp.signIn.relayStepPaste": "יש לחזור ל-OpenBot ולהדביק את הכתובת למטה.",
   "mcp.signIn.relayAddress": "כתובת הדפדפן",
   "mcp.signIn.relaySend": "שליחה",
   "mcp.panel.callbackUrlRelayed":

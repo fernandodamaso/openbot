@@ -1,5 +1,6 @@
 import { isDynamicRecord } from "../runtime-values";
 import { TEAM_API_ROUTES } from "../team-api-routes";
+import { splitAttachmentIds } from "./message-attachments-v1";
 import { withQueueResponseWelcome } from "./queue-welcome-v1";
 import {
   decodeTeamProtocolV9WebRtcHttpRequest,
@@ -28,9 +29,10 @@ type RequestOptions = { preserveSemanticTags?: boolean; agentCreateModel?: boole
 export function encodeTeamProtocolV10WebRtcHttpRequest(
   method: string,
   path: string,
-  value: unknown,
+  input: unknown,
   options: RequestOptions = {},
 ) {
+  const value = splitAttachmentIds(method, path, input);
   const encoded = encodeTeamProtocolV9WebRtcHttpRequest(method, path, value, options);
   const fields = requestFieldsV10(method, path, value);
   if (!fields || !isDynamicRecord(encoded)) return encoded;

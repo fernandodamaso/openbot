@@ -4,7 +4,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "파일 열기",
   "attachment.preview": "{name} 미리 보기",
-  "attachment.notFound": "파일을 찾을 수 없어요",
   "attachment.download": "{name} 다운로드",
   "attachment.downloadProgress": "{received} / {total}",
   "attachment.stopDownload": "{name} 다운로드 중지, {percent}%",
@@ -12,6 +11,7 @@ export const messages = {
   "attachment.retryDownload": "{name} 다운로드 다시 시도",
   "attachment.open": "{name} 열기",
   "attachment.loadMedia": "{name} 재생",
+  "attachment.showPicture": "{name} 표시",
   "attachment.previewUnavailable": "미리 볼 수 없어요.",
   "attachment.error.preview": "{name}을(를) 미리 보지 못했어요. 다시 시도해 주세요.",
   "attachment.error.download": "첨부 파일을 다운로드하지 못했어요. 다시 시도해 주세요.",

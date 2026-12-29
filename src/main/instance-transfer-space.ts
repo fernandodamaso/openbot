@@ -1,8 +1,8 @@
-import { lstat, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { ApplyInstanceTransferInput } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { isPathInside } from "../backend/path-containment";
 import { diskSpace } from "../backend/storage-usage";
 import { type ArchiveFile, isUnsafeEntry } from "./agent-archive";
@@ -15,6 +15,8 @@ import {
   SHARED_FOLDER,
   type TransferManifest,
 } from "./instance-transfer-manifest";
+
+const { lstat, stat } = fsPromisesWithoutAsarArchives;
 
 export interface TransferStorage {
   sharedRoot: string;

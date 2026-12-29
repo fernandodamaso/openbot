@@ -1,5 +1,6 @@
 import type { EmailSyncStatus } from "@openbot/contracts/ipc";
 import type { RemoteTeamEvent } from "@openbot/team-client/remote-peer";
+import { createGappedRuns } from "@/shared/lib/gapped-runs";
 import { createListeners } from "@/shared/lib/listeners";
 
 type EmailHostEvent =
@@ -18,9 +19,16 @@ function emailHostEvent(event: RemoteTeamEvent): EmailHostEvent | null {
   return null;
 }
 
+const RESYNC_GAP_MS = 30_000;
+const resyncs = createGappedRuns(RESYNC_GAP_MS);
+
 export function publishEmailEvent(serverId: string, event: RemoteTeamEvent): void {
   const emailEvent = emailHostEvent(event);
-  if (emailEvent) notify(serverId, emailEvent);
+  if (!emailEvent) return;
+  if (emailEvent.type === "resync") resyncs.run(serverId, () => notify(serverId, emailEvent));
+  else notify(serverId, emailEvent);
 }
+
+export const expectEmailResync = resyncs.reset;
 
 export const subscribeEmailEvents = subscribe;

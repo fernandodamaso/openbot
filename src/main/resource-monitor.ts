@@ -96,6 +96,7 @@ export interface ResourceMonitorOptions {
   tabProcessIds: () => number[];
   appWindowContents: () => readonly WebContents[];
   turnRunning: () => boolean;
+  computerIdleSeconds: () => number;
   localServerProcessIds: () => ReadonlySet<number>;
   appPath: string;
 }
@@ -355,10 +356,16 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     if (!this.#closed && this.#loop.enable()) this.#loop.reset();
   };
 
-  #restLoop(): void {
-    if (this.#profiler.running) return;
-    if (this.#options.server || this.#options.turnRunning() || BrowserWindow.getFocusedWindow() !== null) return;
-    this.#loop.disable();
+  #measureLoopInUse(): void {
+    if (this.#profiler.running || this.#options.server || this.#options.turnRunning()) return;
+    if (this.#windowInUse()) this.#measureLoop();
+    else this.#loop.disable();
+  }
+
+  #windowInUse(): boolean {
+    return (
+      BrowserWindow.getFocusedWindow() !== null && this.#options.computerIdleSeconds() * 1_000 < SAMPLE_INTERVAL_MS
+    );
   }
 
   #startLoopWindow(): void {
@@ -575,7 +582,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
         : null;
     const turnInLoopWindow = this.#turnInLoopWindow;
     this.#loop.reset();
-    this.#restLoop();
+    this.#measureLoopInUse();
     this.#startLoopWindow();
     if (mainLoopMs) {
       if (mainLoopMs.max > (day.peaks[METRIC.mainLoop] ?? 0)) {

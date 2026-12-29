@@ -15,6 +15,7 @@ import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { showConfirmSheet, showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { Download, Mic, Square, Trash2 } from "@/shared/ui/icons";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "../model/phone-audio";
 import { speechNative } from "../model/speech-native";
 import {
   deleteVoiceProfile,
@@ -47,6 +48,9 @@ export interface VoiceProfileError {
   text: string;
   cause?: unknown;
 }
+
+let microphoneOpen = false;
+registerPhoneAudioUse(() => microphoneOpen);
 
 export function useVoiceRecording(
   onError: (error: VoiceProfileError | null) => void,
@@ -137,6 +141,8 @@ export function useVoiceRecording(
       ended.remove();
       native.cancelCapture();
       native.setConversation(false, false);
+      microphoneOpen = false;
+      returnPhoneAudioSoon();
     };
     const finish = (keep: boolean) => {
       close();
@@ -146,6 +152,7 @@ export function useVoiceRecording(
     stopper.current = finish;
     setRecording({ phase: "recording", seconds: 0 });
     void haptics.impact("light");
+    microphoneOpen = true;
     native.setVoiceProfile(null, 0);
     native.setConversation(true, isIOS || useVoiceSettings.getState().interruptions);
     try {

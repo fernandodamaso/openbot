@@ -352,6 +352,7 @@ const Agents = createSimpleContext({
 
     return {
       agentList,
+      allProfiles,
       studioProjects,
       rememberStudioProject(stored: ClientAgentSummary) {
         if (!scopeIsCurrent() || !isStudioProject(stored)) return;

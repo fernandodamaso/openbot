@@ -20,6 +20,8 @@ import {
   isEmailSignatureCardInput,
   isEmailSignatureDefault,
   isEmailSignatureInput,
+  isEmailSignInInput,
+  isEmailSignInPasteInput,
   isEmailSuggestInput,
   isEmailTemplateInput,
   isEmailTemplateRef,
@@ -43,6 +45,8 @@ export function parseEmailAccountPatch(value: unknown): EmailAccountPatch {
   return value;
 }
 
+export const parseEmailSignIn = guardedPayload(isEmailSignInInput, "Invalid email sign-in request.");
+export const parseEmailSignInPaste = guardedPayload(isEmailSignInPasteInput, "Invalid email sign-in address.");
 export const parseEmailAccountRef = guardedPayload(isEmailAccountRef, "Invalid email account request.");
 export const parseEmailList = guardedPayload(isEmailListInput, "Invalid email list request.");
 export const parseEmailThread = guardedPayload(isEmailThreadInput, "Invalid email thread request.");

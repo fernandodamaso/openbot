@@ -22,6 +22,8 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.allowAutomation === undefined ? {} : { allowAutomation: stored.allowAutomation }),
     ...(stored.allowNewChat === undefined ? {} : { allowNewChat: stored.allowNewChat }),
     ...(stored.quickAcknowledgement === undefined ? {} : { quickAcknowledgement: stored.quickAcknowledgement }),
+    ...(stored.autoContinue === undefined ? {} : { autoContinue: stored.autoContinue }),
+    ...(stored.compactChatsAt === undefined ? {} : { compactChatsAt: stored.compactChatsAt }),
     ...(stored.memory === undefined ? {} : { memory: stored.memory }),
     ...(stored.fastMode === undefined ? {} : { fastMode: stored.fastMode }),
     ...(stored.ultrafast === undefined ? {} : { ultrafast: stored.ultrafast }),

@@ -72,6 +72,8 @@ export interface ThreadHeaderProps {
   olderArchived?: { loading: boolean } | undefined;
   onShowOlderArchived?: (() => void) | undefined;
   onRename?: ((id: string, title: string) => void) | undefined;
+  renameRequest?: string | undefined;
+  onRenameStarted?: (() => void) | undefined;
   onDelete?: ((id: string) => void) | undefined;
   onMoveToSide?: ((id: string) => void) | undefined;
   agentId?: string | undefined;

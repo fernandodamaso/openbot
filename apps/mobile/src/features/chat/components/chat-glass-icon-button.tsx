@@ -1,12 +1,13 @@
 import { type GlassColorScheme, GlassView } from "expo-glass-effect";
 import type { PropsWithChildren } from "react";
 import { type AccessibilityValue, Pressable, type ViewStyle } from "react-native";
-import Animated, { type CSSTransitionProperties, cubicBezier } from "react-native-reanimated";
+import Animated, { type CSSTransitionProperties } from "react-native-reanimated";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 
 const FADE: CSSTransitionProperties = {
   transitionProperty: "opacity",
   transitionDuration: 200,
-  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+  transitionTimingFunction: EASE_OUT_CSS,
 };
 
 interface ChatGlassButtonProps extends PropsWithChildren {

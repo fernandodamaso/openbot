@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { RepeatedReportsConversation } from "./repeated-reports-story-support";
 import { RoutineConversation, type RoutinePhase } from "./routine-run-story-support";
 
 const meta = {
@@ -45,3 +46,7 @@ export const Question: Story = { args: { phase: "question" } };
 export const PinnedQuestion: Story = { args: { phase: "question", showLaterMessages: true } };
 export const Report: Story = { args: { phase: "succeeded" } };
 export const InThread: Story = { args: { phase: "thread" } };
+export const RepeatedReports: Story = { render: () => <RepeatedReportsConversation /> };
+export const RepeatedReportsUnread: Story = {
+  render: () => <RepeatedReportsConversation firstUnreadMessageId="routine-card:inbox-4" />,
+};

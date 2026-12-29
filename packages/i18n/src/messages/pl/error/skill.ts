@@ -54,9 +54,13 @@ export const messages = {
     "Własna umiejętność {slug} tego agenta to starsza wersja tej umiejętności. Zastąp jej pliki tą wersją, a potem dodaj umiejętność ponownie.",
   "error.skill.managedSlug":
     "OpenBot daje każdemu agentowi własną umiejętność {slug}. Nadaj tej umiejętności inną nazwę.",
+  "error.skill.managedReadOnly":
+    "Wbudowana umiejętność {slug} jest tylko do odczytu. Aby dodać własne reguły, otwórz Instrukcje w ustawieniach agenta.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md jest większy niż 64 KB. Skróć go przed publikacją.",
   "error.skill.localNoRevisions": "Lokalna umiejętność nie ma opublikowanych wersji.",
   "error.skill.localNotFound": "Ta lokalna umiejętność nie istnieje. Sprawdź jej ID na liście lokalnych umiejętności.",
+  "error.skill.localIdNear":
+    "Żadna lokalna umiejętność nie ma ID {id}. Umiejętność {name} ma prawie takie samo ID {nearId}. Jeśli chodzi o tę umiejętność, spróbuj ponownie z jej ID.",
   "error.skill.localRevisionNotFound":
     "Ta lokalna umiejętność nie ma wersji {revision}. Jej najnowsza wersja to {latest}.",
   "error.skill.localRevisionDamaged":

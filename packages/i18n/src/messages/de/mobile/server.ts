@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Verbindung zum Computer wird hergestellt…",
   "mobile.server.remoteDesktop.unsupported":
     "Dieser Server kann seinen Bildschirm nicht teilen. Aktualisiere OpenBot auf dem Computer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Remotedesktop ist auf diesem Computer nicht eingerichtet. Richte ihn in OpenBot auf dem Computer unter „Einstellungen“ ein.",
   "mobile.server.remoteDesktop.offline": "Der Server ist nicht verbunden. Versuche es erneut, wenn er online ist.",
   "mobile.server.remoteDesktop.appUpdate": "Aktualisiere die App, um einen Computer zu steuern.",
   "mobile.server.remoteDesktop.streamNotReady":
@@ -367,6 +365,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Rückgängig",
   "mobile.server.threads.reopen": "Wiederherstellen",
   "mobile.server.threads.queued": "Nachrichten, die in diesem Thread warten",
+  "mobile.server.threads.queuedCount": { one: "{count} Nachricht wartet", other: "{count} Nachrichten warten" },
   "mobile.server.threads.failedTitle": "Der Thread ist fehlgeschlagen",
   "mobile.server.threads.failedBody":
     "Der Anbieter hat keinen Grund genannt. Sende eine Nachricht, um es erneut zu versuchen.",
@@ -531,6 +530,8 @@ export const messages = {
   "mobile.server.library.fileType": "Dateityp",
   "mobile.server.library.emptyTitle": "Noch keine Dateien",
   "mobile.server.library.emptyBody": "Hier erscheinen deine Anhänge und Dateien, die Agenten erstellen.",
+  "mobile.server.library.leftOut":
+    "Einige Dateien werden nicht angezeigt. Die Bibliothek zeigt bis zu {limit} Dateien.",
   "mobile.server.library.noMatches": "Keine passenden Dateien",
   "mobile.server.library.showInChat": "Im Chat anzeigen",
   "mobile.server.library.share": "Teilen",
@@ -681,7 +682,7 @@ export const messages = {
     "Aktualisiere OpenBot auf diesem Server, um sein Thread-Limit hier zu ändern.",
   "mobile.server.settings.agentTaskLimit": "Parallele Threads pro Agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
+    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat. Bei mehr als 8 kann ein Agent auch selbst mehr Threads starten.",
   "mobile.server.settings.agentTaskLimitDefault": "Standard ({count})",
   "mobile.server.settings.agentLimit": "Agenten auf diesem Server",
   "mobile.server.settings.agentLimitDescription": {
@@ -869,6 +870,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "„Automatisch“ verwendet die Proxy-Einstellungen des Computers, auf dem der Server läuft. Eine Änderung schließt die offenen Tabs des Profils.",
   "mobile.server.browserProxies.shareHint": "Teile deinen Computer in der OpenBot-Desktop-App, um ihn zu verwenden.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot auf {host} kann die Vault-Datei nicht lesen. Entsperre auf {host} den Schlüsselbund des Systems, beende dann OpenBot und öffne es erneut. Setze den Vault dort nur zurück, wenn das nicht hilft.",
   "mobile.server.vault.importFailedTitle": "Die Passwörter konnten nicht importiert werden",
   "mobile.server.vault.payWithoutAsking": "Ohne Nachfrage zahlen",
   "mobile.server.vault.cardLimitPayment": "Limit pro Zahlung (USD)",
@@ -1741,6 +1744,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Keine Nutzungsdaten",
   "mobile.server.planLimits.readFailed": "Nutzung nicht lesbar",
   "mobile.server.planLimits.sameAccount": "Gleiches Konto wie {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Andere Personen können diesen Chat öffnen, daher werden hier einige Konten nicht angezeigt. „Tariflimits“ über der Agentenliste zeigt alle Konten, die du sehen kannst.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Wöchentlich",

@@ -2,7 +2,6 @@ import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { type TextStyle, View } from "react-native";
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -12,6 +11,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 
 const START_DELAY_MS = 320;
@@ -22,7 +22,6 @@ const TINT_OUT_MS = 520;
 const POP_SCALE = 1.08;
 const POP_IN_MS = 180;
 const POP_OUT_MS = 340;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const TENTHS_FORMAT = {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,

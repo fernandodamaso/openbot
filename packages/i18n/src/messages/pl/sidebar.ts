@@ -176,6 +176,13 @@ export const messages = {
     many: "Potrzebuje cię {count} czatów",
     other: "Potrzebuje cię {count} czatu",
   },
+  "sidebar.openRequests.title": "Otwarte prośby",
+  "sidebar.openRequests.label": {
+    one: "Czeka na ciebie {count} otwarta prośba",
+    few: "Czekają na ciebie {count} otwarte prośby",
+    many: "Czeka na ciebie {count} otwartych próśb",
+    other: "Czeka na ciebie {count} otwartej prośby",
+  },
   "sidebar.unread.title": "Nieprzeczytane",
   "sidebar.unread.label": {
     one: "Nieprzeczytane, {count} czat",

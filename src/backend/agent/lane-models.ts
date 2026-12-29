@@ -14,11 +14,13 @@ import { sourceText } from "@openbot/i18n/source";
 import { databaseRow, databaseRows } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
+import { workspaceOnlyRefusedText } from "../process-confinement";
 
 export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
-  offered(choice: AgentModelChoice): boolean;
+  backupOrder(agent: AgentSummary): readonly AgentBackupModelChoice[];
+  offeredAccount(choice: AgentModelChoice): string | undefined;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
@@ -74,11 +76,10 @@ export class LaneModels {
   ): AgentBackupModelChoice {
     const model = withAccount(requested, agent);
     if (isSame(saved, model)) return model;
-    if (!this.#hooks.allowed(agent, model))
-      throw new this.#tables.error(sourceText("error.agent.workspaceOnlyMacOnly"));
-    if (!this.#hooks.offered(withoutDefaultAccount(model)))
-      throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
-    return model;
+    if (!this.#hooks.allowed(agent, model)) throw new this.#tables.error(workspaceOnlyRefusedText(agent.provider));
+    const providerAccountId = this.#hooks.offeredAccount(withoutDefaultAccount(model));
+    if (providerAccountId === undefined) throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
+    return { ...model, providerAccountId };
   }
 
   write(key: string, model: AgentBackupModelChoice | null, now: string): void {
@@ -232,10 +233,12 @@ export class LaneModels {
   }
 
   #backup(agent: AgentSummary, left: AgentModelChoice): AgentBackupModelChoice | undefined {
-    return agent.backupModels?.order.find(
-      (choice) =>
-        !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
-    );
+    return this.#hooks
+      .backupOrder(agent)
+      .find(
+        (choice) =>
+          !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
+      );
   }
 
   #owns(agentId: string, key: string): boolean {

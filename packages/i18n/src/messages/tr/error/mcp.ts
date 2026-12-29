@@ -5,6 +5,9 @@ export const messages = {
   "error.mcp.publicAddressUnavailable": "Herkese açık HTTPS adresi hazır değil. Bir dakika sonra tekrar deneyin.",
   "error.mcp.linkOwner": "Bu sunucular bağlanamıyor. İkisinin de aynı sahip hesabında yayımlandığını kontrol edin.",
   "error.mcp.linkCheckFailed": "OpenBot sunucu hesaplarını doğrulayamadı. Daha sonra tekrar deneyin.",
+  "error.mcp.linkUnavailable": "Bu sunucu diğer sunucularla bağlanamıyor. Önce hesabınızda yayınlayın.",
+  "error.mcp.linkUnpublished":
+    "{name} diğer sunucularla bağlanamıyor. O sunucunun bilgisayarında Sunucunun ayarları > Katılımcılar bölümünü açın ve “Bu sunucuyu yayınla” seçeneğini etkinleştirin.",
   "error.mcp.linkCallNotSent":
     "Bu sunucu bağlantılı sunucuya bağlanamadığı için çağrı çalışmadı. Tekrar denemek güvenlidir. Sorun devam ederse diğer sunucunun çevrimiçi olduğunu ve “Server links” bölümünde hâlâ bağlantılı göründüğünü kontrol edin.",
   "error.mcp.linkCallUnconfirmed":

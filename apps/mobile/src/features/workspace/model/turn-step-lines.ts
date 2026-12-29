@@ -1,6 +1,6 @@
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import type { RunningTurnStepsEvent } from "@openbot/contracts/team-protocol/running-turn-steps-v1";
-import { nextLineNumber, withCallLine, withEarlierCalls } from "@openbot/team-client/turn-progress";
+import { isStepLine, nextLineNumber, withCallLine, withEarlierCalls } from "@openbot/team-client/turn-progress";
 
 export interface TurnStepLine {
   id: string;
@@ -27,7 +27,7 @@ export function appendTurnStepLine(
 ): TurnStepLines {
   const turn = lines[turnId] ?? [];
   const last = turn.at(-1);
-  if (!text.trim()) return lines;
+  if (!isStepLine(text)) return lines;
   const updated = callId ? withCallLine(turn, callId, text) : null;
   if (updated) return updated === turn ? lines : { ...lines, [turnId]: updated };
   if (!callId && last?.text === text && last.error === error) return lines;

@@ -203,6 +203,15 @@ export const messages = {
     many: "يحتاج إليك، {count} دردشة",
     other: "يحتاج إليك، {count} دردشة",
   },
+  "sidebar.openRequests.title": "الطلبات المفتوحة",
+  "sidebar.openRequests.label": {
+    zero: "يحتاج إليك، لا طلبات مفتوحة",
+    one: "يحتاج إليك، طلب مفتوح واحد",
+    two: "يحتاج إليك، طلبان مفتوحان",
+    few: "يحتاج إليك، {count} طلبات مفتوحة",
+    many: "يحتاج إليك، {count} طلبًا مفتوحًا",
+    other: "يحتاج إليك، {count} طلب مفتوح",
+  },
   "sidebar.unread.title": "غير مقروءة",
   "sidebar.unread.label": {
     zero: "غير مقروءة، لا دردشات",

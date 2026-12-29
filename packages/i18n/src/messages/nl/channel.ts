@@ -51,6 +51,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Wachten - {name} heeft zijn gebruikslimiet bereikt",
   "channel.conversation.waitLimitReset": "Wachten - {name} heeft zijn gebruikslimiet bereikt tot {reset}",
   "channel.conversation.askSomeoneElse": "Iemand anders vragen",
+  "channel.conversation.serviceSilent":
+    "{name} wacht op {service}, dat al enkele minuten niets heeft gestuurd. Wacht, of stop het werk.",
   "channel.conversation.waitWork": "Wachten - {name} begint als het huidige werk klaar is",
   "channel.conversation.waitStart": "Wachten - {name} is nog niet begonnen",
   "channel.conversation.waitRestart": "Wachten - {name} herstart wanneer de lopende taken klaar zijn",
@@ -63,6 +65,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Begint als een lopende taak klaar is",
   "channel.conversation.waitReasonFolder": "{holder} gebruikt eerst de map {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} gebruikt eerst de browser",
+  "channel.conversation.serviceSilentReason": "{service} heeft al enkele minuten niets gestuurd",
   "channel.conversation.waitReasonWork": "Begint als het huidige werk klaar is",
   "channel.conversation.waitReasonStart": "Nog niet begonnen",
   "channel.conversation.waitReasonRestart": "Herstart wanneer de lopende taken klaar zijn",

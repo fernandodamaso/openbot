@@ -35,11 +35,14 @@ export type RemoteFileUploadSource = RemoteFileUpload & { bytes?: Uint8Array<Arr
 
 export type RemoteFileReader = {
   digest: (ref: string) => Effect.Effect<string, FileTransferError>;
+  digestBytes?: ((bytes: Uint8Array) => Effect.Effect<string, FileTransferError>) | undefined;
   read: (ref: string, offset: number, length: number) => Effect.Effect<Uint8Array, FileTransferError>;
 };
 
 const CHUNK_BYTES = 60 * 1024;
 const FILE_PART_BYTES = 16 * CHUNK_BYTES;
+const MAX_IN_FLIGHT_BYTES = 12 * 1024 * 1024;
+const WINDOW_RECHECK_MS = 250;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 const UPLOAD_IDLE_MS = 60_000;
@@ -55,6 +58,7 @@ export function createRemoteFileSender<E, R>(
   send: (data: string | ArrayBuffer) => Effect.Effect<void, E, R>,
   createId: () => string,
   reader?: RemoteFileReader,
+  hasParallelLanes: () => boolean = () => false,
 ) {
   const pending = new Map<string, PendingUpload>();
   let generation = 0;
@@ -72,9 +76,14 @@ export function createRemoteFileSender<E, R>(
     const transferId = createId();
     const opened = Deferred.makeUnsafe<void, FileTransferError>();
     const delivered = Deferred.makeUnsafe<void, FileTransferError>();
+    const windowWaiters = new Set<() => void>();
+    const wakeWindow = () => {
+      for (const wake of [...windowWaiters]) wake();
+    };
     const reject = (error: Error) => {
       Deferred.doneUnsafe(opened, Effect.fail(fileTransferError(error)));
       Deferred.doneUnsafe(delivered, Effect.fail(fileTransferError(error)));
+      wakeWindow();
     };
     const stall = () => {
       transfer.error = new Error(sourceText("error.remote.uploadTimeout"));
@@ -93,12 +102,42 @@ export function createRemoteFileSender<E, R>(
         if (receivedThrough <= receivedByHost || transfer.error) return;
         receivedByHost = receivedThrough;
         restartStall();
+        wakeWindow();
         if (receivedThrough >= source.size) Deferred.doneUnsafe(delivered, Effect.void);
       },
       reject,
       restartStall,
       error: null,
     };
+    const waitForWindow = (partOffset: number) =>
+      Effect.callback<void, FileTransferError>((resume) => {
+        let recheck: ClientTimer | undefined;
+        let settled = false;
+        const cleanup = () => {
+          if (settled) return;
+          settled = true;
+          windowWaiters.delete(check);
+          clientRuntime.clearTimeout(recheck);
+        };
+        const check = () => {
+          if (settled) return;
+          if (transfer.error) {
+            cleanup();
+            resume(Effect.fail(fileTransferError(transfer.error)));
+            return;
+          }
+          if (!hasParallelLanes() || partOffset - Math.max(0, receivedByHost) < MAX_IN_FLIGHT_BYTES) {
+            cleanup();
+            resume(Effect.void);
+            return;
+          }
+          clientRuntime.clearTimeout(recheck);
+          recheck = clientRuntime.setTimeout(check, WINDOW_RECHECK_MS);
+        };
+        windowWaiters.add(check);
+        check();
+        return Effect.sync(cleanup);
+      });
     pending.set(transferId, transfer);
     return yield* Effect.gen(function* () {
       yield* Effect.all(
@@ -120,6 +159,9 @@ export function createRemoteFileSender<E, R>(
       );
       for (let partOffset = 0; partOffset < source.size; partOffset += FILE_PART_BYTES) {
         if (transfer.error) return yield* fileTransferError(transfer.error);
+        if (hasParallelLanes() && partOffset - Math.max(0, receivedByHost) >= MAX_IN_FLIGHT_BYTES) {
+          yield* waitForWindow(partOffset);
+        }
         const part = yield* source.read(partOffset, Math.min(FILE_PART_BYTES, source.size - partOffset));
         for (let index = 0; index < part.length; index += CHUNK_BYTES) {
           if (transfer.error) return yield* fileTransferError(transfer.error);
@@ -152,6 +194,18 @@ export function createRemoteFileSender<E, R>(
   ) {
     return yield* uploadTurn.withPermits(1)(transfer(input, onProgress));
   });
+  const bytesDigest = Effect.fnUntraced(function* (bytes: Uint8Array<ArrayBuffer>) {
+    if (reader?.digestBytes) {
+      const digest = yield* reader.digestBytes(bytes);
+      if (SHA256_HEX.test(digest)) return digest;
+    }
+    const digest = globalThis.crypto?.subtle
+      ? new Uint8Array(
+          yield* Effect.tryPromise({ try: () => crypto.subtle.digest("SHA-256", bytes), catch: fileTransferError }),
+        )
+      : sha256(bytes);
+    return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  });
   const uploadSource = Effect.fn("RemoteFileSender.source")(function* (input: RemoteFileUploadSource) {
     const tooLarge = () => new FileTransferError({ message: sourceText("error.remote.attachmentTooLarge") });
     const unavailable = () => new FileTransferError({ message: sourceText("error.remote.attachmentChanged") });
@@ -177,15 +231,10 @@ export function createRemoteFileSender<E, R>(
     const bytes =
       input.bytes ?? (yield* Effect.try({ try: () => base64ToBytes(input.base64), catch: fileTransferError }));
     if (bytes.length > maxBytes) return yield* tooLarge();
-    const digest =
-      input.bytes && globalThis.crypto?.subtle
-        ? new Uint8Array(
-            yield* Effect.tryPromise({ try: () => crypto.subtle.digest("SHA-256", bytes), catch: fileTransferError }),
-          )
-        : sha256(bytes);
+    const digest = yield* bytesDigest(bytes);
     return {
       size: bytes.length,
-      sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""),
+      sha256: digest,
       read: (offset: number, length: number) => Effect.succeed(bytes.subarray(offset, offset + length)),
     };
   });

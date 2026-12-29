@@ -5,7 +5,6 @@ import type { messages as source } from "../en/attachment";
 export const messages = {
   "attachment.openFile": "開啟該檔案",
   "attachment.preview": "預覽「{name}」",
-  "attachment.notFound": "找不到該檔案",
   "attachment.download": "下載「{name}」",
   "attachment.downloadProgress": "{received} / {total}",
   "attachment.stopDownload": "停止下載 {name}，{percent}%",
@@ -13,6 +12,7 @@ export const messages = {
   "attachment.retryDownload": "重試下載 {name}",
   "attachment.open": "開啟「{name}」",
   "attachment.loadMedia": "播放「{name}」",
+  "attachment.showPicture": "顯示「{name}」",
   "attachment.previewUnavailable": "無法預覽。",
   "attachment.error.preview": "無法預覽 {name}。請重試。",
   "attachment.error.download": "無法下載附件。請重試。",

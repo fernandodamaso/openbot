@@ -55,10 +55,13 @@ export const messages = {
     "OpenBot parola veya kodu girmeyi tamamlayamadı. Alanlar yeniden boş olabilir. Tüm değerleri yeniden yazın ve sayfadaki doğrulamaları tamamlayın. Oturum açmayı bitirin, ardından “Bitirdim” seçeneğini seçmeden önce tarayıcı sayfasını yeniden yükleyin. Sayfa yeniden yüklenene kadar sayfa incelemesi engelli kalır.",
   "prompt.browser.continuing": "{name} sürdürüyor.",
   "prompt.browser.cancelledBody": "Tarayıcıdaki adımdan vazgeçildi.",
+  "prompt.browser.pageStopped": "Sayfa durdu. Devam etmek için yeniden yükleyin.",
   "prompt.browser.pendingBody":
     "Oturum açma, doğrulama veya onay adımını bitirmek için sayfayı açın. Sonra {name} devam etsin.",
   "prompt.browser.openPage": "{title} aç",
   "prompt.browser.openFailed": "Sayfa ana pencerede açılamadı. Yeniden deneyin.",
+  "prompt.browser.inTask.title": "“{task}” tarayıcıda seni bekliyor",
+  "prompt.browser.inTask.open": "Görevi aç",
   "prompt.browser.done": "Bitirdim",
   "prompt.browser.pageFallback": "Tarayıcıdaki sayfa",
   "prompt.browser.hostFallback": "tarayıcı",

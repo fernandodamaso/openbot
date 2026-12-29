@@ -1,4 +1,4 @@
-import type { TeamMemberSummary } from "@openbot/contracts/ipc";
+import { EMAIL_MICROSOFT_SIGN_IN, type TeamMemberSummary } from "@openbot/contracts/ipc";
 import { Toaster } from "@openbot/ui";
 import { EmailRulesDialog } from "@openbot/ui/features/email/EmailRules";
 import { createEmailView } from "@openbot/ui/features/email/email-state";
@@ -155,5 +155,16 @@ function syncSeed(): MockEmailSeed {
 export const SyncStatus: Story = { render: () => <EmailStory seed={syncSeed()} /> };
 export const Rules: Story = { render: () => <RulesStory domainRules /> };
 export const RulesOnOlderServer: Story = { render: () => <RulesStory domainRules={false} /> };
+function signInEndedSeed(): MockEmailSeed {
+  const demo = mockEmailTwoAccounts();
+  const accounts = (demo.accounts ?? []).map((account, index) =>
+    index === 0
+      ? { ...account, state: "error" as const, errorCode: "oauth-only" as const, signIn: EMAIL_MICROSOFT_SIGN_IN }
+      : account,
+  );
+  return { ...demo, accounts };
+}
+
+export const SignInEnded: Story = { render: () => <EmailStory seed={signInEndedSeed()} /> };
 export const Connect: Story = { render: () => <EmailStory seed={{}} /> };
 export const MemberWithoutAccount: Story = { render: () => <EmailStory seed={{}} canManage={false} /> };

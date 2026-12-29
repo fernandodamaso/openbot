@@ -115,6 +115,7 @@ export const messages = {
   "agent.error.adminOnly": "에이전트 설정은 서버 관리자만 변경할 수 있어요.",
   "agent.error.continueFailed": "에이전트가 계속 진행하지 못했어요. 다시 시도해 주세요.",
   "agent.error.copyDetails": "세부 정보 복사",
+  "agent.error.mcpToolsLeftOut": "일부 MCP 도구 제외됨",
   "agent.error.mcpNotStarted": "MCP 서버가 시작되지 않았어요",
   "agent.error.mcpNotStartedSeveral": "MCP 서버가 시작되지 않았어요",
   "agent.error.openMarketplace": "마켓플레이스 열기",

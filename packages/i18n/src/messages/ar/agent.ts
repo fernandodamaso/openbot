@@ -118,6 +118,7 @@ export const messages = {
   "agent.error.adminOnly": "لا يغيّر إعدادات الوكيل إلا مسؤول الخادم.",
   "agent.error.continueFailed": "تعذّر على الوكيل المتابعة. أعد المحاولة.",
   "agent.error.copyDetails": "نسخ التفاصيل",
+  "agent.error.mcpToolsLeftOut": "تم استبعاد بعض أدوات MCP",
   "agent.error.mcpNotStarted": "لم يبدأ خادم MCP",
   "agent.error.mcpNotStartedSeveral": "لم تبدأ خوادم MCP",
   "agent.error.openMarketplace": "فتح المتجر",

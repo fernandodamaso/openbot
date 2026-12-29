@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { rmSync, truncateSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator } from "playwright-core";
+import { waitFor } from "./wait-for";
 import { checkWorktreeApp } from "./worktree-app-check";
 
 function hash(bytes: number[]) {
@@ -152,6 +153,44 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   }
 
   const source = await freshDraft("Chief");
+  const droppedPath = resolve(out, "image.png");
+  writeFileSync(droppedPath, new Uint8Array(png));
+  const mouse = await page.context().newCDPSession(page);
+  async function dropImage(editor: Locator) {
+    const box = await editor.boundingBox();
+    assert(box);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const data = { items: [], files: [droppedPath], dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "drop"] as const) {
+      await mouse.send("Input.dispatchDragEvent", { type, x, y, data });
+    }
+    await page.getByRole("button", { name: "Remove image.png", exact: true }).waitFor();
+  }
+  const isFocused = (editor: Locator) => editor.evaluate((host) => host.ownerDocument.activeElement === host);
+  await source.blur();
+  await dropImage(source);
+  assert.equal(await isFocused(source), true);
+  await clearTestDraft(source);
+  await source.fill("ab");
+  await caretAtEnd(source);
+  await source.press("ArrowLeft");
+  await dropImage(source);
+  await page.keyboard.type("x");
+  assert.equal(await layout(source), "axb");
+  await clearTestDraft(source);
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const thread = page.getByRole("textbox", { name: "New thread with Chief", exact: true });
+  await thread.waitFor();
+  await thread.blur();
+  await dropImage(thread);
+  assert.equal(await isFocused(thread), true);
+  await clearTestDraft(thread);
+  await page.getByRole("tab", { name: "New thread", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await source.waitFor();
+  results.push("A dropped image puts the cursor in the message box of its chat and keeps a cursor that is there.");
+
   const draft = "Before  after";
   await source.fill(draft);
   const textCopy = await copy(source);
@@ -363,14 +402,31 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await caretAtEnd(longTarget);
   await pasteImages(
     longTarget,
-    Array.from({ length: 9 }, (_, index) => [...png, index]),
+    Array.from({ length: 49 }, (_, index) => [...png, index]),
   );
-  await waitCount(longTarget, 10);
+  await waitCount(longTarget, 50);
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
+  await page.getByText("You can attach at most 50 files.", { exact: true }).waitFor();
   assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
   results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
   await capture("long-paste-limit");
+  const { result: limitInput } = await picker.send("Runtime.evaluate", {
+    expression: 'document.querySelector("input[data-openbot-attachment-picker]")',
+  });
+  assert(limitInput.objectId);
+  await picker.send("DOM.setFileInputFiles", { files: [pickedPath], objectId: limitInput.objectId });
+  const limitCard = page.locator(".composer-attachment[data-refused]");
+  await limitCard.waitFor();
+  const cardShown = () =>
+    limitCard.evaluate((card) => {
+      const list = card.parentElement?.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      return list !== undefined && box.top >= list.top && box.bottom <= list.bottom;
+    });
+  await waitFor("the refused file to show in the list", cardShown);
+  await capture("refused-over-limit");
+  results.push("With 50 files in the message, the card of a refused file scrolls into view.");
+  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await clearTestDraft(longTarget);
 });

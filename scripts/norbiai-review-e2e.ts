@@ -612,7 +612,7 @@ function main(): void {
         {
           id: 203,
           user: { login: "maintainer", type: "User" },
-          author_association: "MEMBER",
+          author_association: "CONTRIBUTOR",
           created_at: "2026-12-18T11:06:00Z",
           body: "missing-guard. The value cannot be null at src/feature/app.ts:1. /norbiai review",
         },

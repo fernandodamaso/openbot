@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { SKILL_DESCRIPTION_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -8,6 +7,9 @@ import { Effect, Schema } from "effect";
 import { strFromU8, type UnzipFileFilter, unzipSync, type Zippable, zipSync } from "fflate";
 import { parseDocument, parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
+
+const { lstat, readdir, readFile } = fsPromisesWithoutAsarArchives;
 
 export const SKILL_FRONTMATTER = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u;
 
@@ -41,6 +43,18 @@ export function isRuntimeCacheFolder(name: string): boolean {
 }
 export function isRuntimeCacheFile(path: string): boolean {
   return path.split("/").slice(0, -1).some(isRuntimeCacheFolder);
+}
+
+export function isSkippedSkillFile(path: string): boolean {
+  return path.split("/").at(-1) === FINDER_METADATA_FILE || isRuntimeCacheFile(path);
+}
+
+export class SkillLimitError extends Error {}
+
+export function skillLimitError(fileCount: number, expandedSize: number): SkillLimitError | null {
+  if (fileCount > MAX_FILES) return new SkillLimitError(tooManyFilesText());
+  if (expandedSize > MAX_BYTES) return new SkillLimitError(expandedTooLargeText());
+  return null;
 }
 
 export const archiveDirectory = Effect.fn("SkillPackage.archiveDirectory")(function* (root: string) {
@@ -139,7 +153,7 @@ interface SkillArchive {
 }
 
 export function readSkillArchive(bytes: Uint8Array, isWanted: (name: string) => boolean = () => true): SkillArchive {
-  if (bytes.byteLength > MAX_BYTES) throw new Error(packageTooLargeText());
+  if (bytes.byteLength > MAX_BYTES) throw new SkillLimitError(packageTooLargeText());
   const names = archiveFileNames(bytes);
   const raw = unzipSkill(bytes, ({ name: rawName }) => {
     const name = names.get(rawName);
@@ -165,8 +179,8 @@ function archiveFileNames(bytes: Uint8Array): Map<string, string> {
     return false;
   });
   if (!rawNames.length) throw new Error(sourceText("error.skill.fileCountInvalid"));
-  if (rawNames.length > MAX_FILES) throw new Error(tooManyFilesText());
-  if (expandedSize > MAX_BYTES) throw new Error(expandedTooLargeText());
+  const limit = skillLimitError(rawNames.length, expandedSize);
+  if (limit) throw limit;
   const roots = new Set(rawNames.map((name) => name.replaceAll("\\", "/").split("/")[0]));
   const wrapper = roots.size === 1 && rawNames.every((name) => name.includes("/")) ? [...roots][0] : null;
   const names = new Map<string, string>();

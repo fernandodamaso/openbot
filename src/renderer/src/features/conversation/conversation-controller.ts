@@ -1,11 +1,12 @@
-import type {
-  AgentModelId,
-  AgentProviderId,
-  AgentReasoningEffort,
-  BrowserBounds,
-  BrowserTab,
-  MarketplaceSkillDetail,
-  TurnRetryOffer,
+import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
+  type BrowserBounds,
+  type BrowserTab,
+  LOCAL_SERVER_ID,
+  type MarketplaceSkillDetail,
+  type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
@@ -15,6 +16,7 @@ import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
 import { saveLocalStorageToDisk } from "../../local-storage-save";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -26,6 +28,8 @@ import {
   appendDraftText,
   appendSkillCreationRequest,
   appendSkillExample,
+  clearStoredQueueEdit,
+  clearStoredThreadQueueEdit,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
   type QueueEditBackup,
@@ -35,7 +39,12 @@ import {
   type StoredThreadQueueEdit,
   storeThreadQueueEdit,
 } from "./composer-draft";
-import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
+import {
+  draftsOfAccount,
+  isServerDraftKey,
+  type StoredComposerDrafts,
+  writeComposerDraftsOnChange,
+} from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
 import { conversationPort, previewPageOwner } from "./conversation-port";
 import { discardDraft } from "./conversation-runtime";
@@ -47,6 +56,7 @@ import type {
   SidebarFilePreview,
   VoiceLiveTranscript,
 } from "./conversation-types";
+import { createPromptSubmissions } from "./prompt-submissions";
 import type { PromptSuggestion } from "./prompt-suggestions";
 import { restoredAttachmentKeys } from "./restored-draft-attachments";
 import { readStoredSidePanels, writeSidePanelsOnChange } from "./side-panel-storage";
@@ -136,6 +146,10 @@ interface ConversationResources {
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
 
+function hasDraftContent(draft: Pick<ComposerDraft, "text" | "attachments">): boolean {
+  return draft.text.trim() !== "" || draft.attachments.length > 0;
+}
+
 export function createStableConversationState(
   props: Pick<ConversationProps, "onTypingChange">,
   persistDrafts = true,
@@ -182,10 +196,18 @@ export function createStableConversationState(
       );
     },
   );
-  const pendingSends = createPendingSendStore();
+  const pendingSends = createPendingSendStore(persistDrafts ? "restore" : "window");
   const attachmentUploads = createAttachmentUploadStore();
+  const promptSubmissions = createPromptSubmissions();
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
   const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
+  const [unsentPromptAnswers, setUnsentPromptAnswers] = createSignal<ReadonlySet<string>>(new Set());
+  function settleTypedPromptAnswers(settled: (answersKey: string) => boolean): void {
+    setUnsentPromptAnswers((unsent) => {
+      const waiting = [...unsent].filter((key) => !settled(key));
+      return waiting.length === unsent.size ? unsent : new Set(waiting);
+    });
+  }
   const restoredAttachmentDraftKeys = restoredAttachmentKeys(storedDrafts?.agents);
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
@@ -277,8 +299,10 @@ export function createStableConversationState(
       persist();
     };
   });
+  const [draftsAccountId, setDraftsAccountId] = createSignal(storedDrafts?.accountId ?? null);
   if (storedDrafts && persistDrafts)
     writeComposerDraftsOnChange({
+      accountId: draftsAccountId,
       drafts,
       channelDrafts,
       threadDrafts,
@@ -296,6 +320,7 @@ export function createStableConversationState(
   const [voiceModelProgress, setVoiceModelProgress] = createSignal<number | null>(null);
   const [voiceElapsedSeconds, setVoiceElapsedSeconds] = createSignal(0);
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
+  const [voiceLivePreview, setVoiceLivePreview] = createSignal(true);
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
   const [voiceStopNotice, setVoiceStopNotice] = createSignal<VoiceStop | null>(null);
@@ -343,6 +368,24 @@ export function createStableConversationState(
     version: keptVoiceRecordingsVersion,
     changed: () => setKeptVoiceRecordingsVersion((version) => version + 1),
   };
+  const hasUnsavedDraft = () => {
+    const agents = Object.values(drafts());
+    const channelsAndThreads = [...Object.values(channelDrafts()), ...Object.values(threadDrafts())];
+    const all = [...agents, ...channelsAndThreads];
+    return (
+      attachmentUploads.any() ||
+      Object.values(pendingSends.unsentDrafts())
+        .flat()
+        .some((unsent) => !persistDrafts || unsent.channel) ||
+      channelsAndThreads.some((draft) => draft.attachments.length > 0) ||
+      all.some((draft) => hasDraftContent(draft) && (!persistDrafts || draft.replyToMessageId !== null))
+    );
+  };
+  reportUnsavedWork("conversation", () => {
+    keptVoiceRecordingsVersion();
+    const unsaved = keptVoiceRecordings.entries.size > 0 || unsentPromptAnswers().size > 0 || hasUnsavedDraft();
+    return [...(unsaved ? (["draft"] as const) : []), ...(voicePhase() === "idle" ? [] : (["voice"] as const))];
+  });
   createEffect(conversationErrors, (errors) => {
     const restored: Record<string, string> = {};
     for (const [key, kept] of keptVoiceRecordings.entries) {
@@ -406,7 +449,42 @@ export function createStableConversationState(
     stopComposerTyping();
   });
 
+  function closeServerQueueEdits(): void {
+    const agentId = editingAgentId();
+    const serverId = editingServerId();
+    if (agentId && serverId && serverId !== LOCAL_SERVER_ID) {
+      const backup = editingDraftBackup() ?? EMPTY_DRAFT;
+      setDrafts((current) => ({ ...current, [composerDraftKey({ agentId, serverId })]: backup }));
+      setEditingAgentId(null);
+      setEditingServerId(null);
+      setEditingEditId(null);
+      setEditingDeliveryId(null);
+      setEditingDraftBackup(null);
+      setEditingOriginalAttachmentIds([]);
+      setEditingPendingSave(null);
+      if (persistDrafts) clearStoredQueueEdit();
+    }
+    const threadEdit = threadQueueEdit();
+    if (threadEdit && isServerDraftKey(threadEdit.draftKey)) {
+      setThreadDrafts((current) => ({ ...current, [threadEdit.draftKey]: threadEdit.backup }));
+      setThreadQueueEdit(null);
+      if (persistDrafts) clearStoredThreadQueueEdit();
+    }
+  }
+
+  function openAccountDrafts(accountId: string): void {
+    const previous = draftsAccountId();
+    if (previous === accountId) return;
+    setDraftsAccountId(accountId);
+    if (!previous) return;
+    closeServerQueueEdits();
+    setDrafts((current) => draftsOfAccount(current, accountId, previous));
+    setChannelDrafts((current) => draftsOfAccount(current, accountId, previous));
+    setThreadDrafts((current) => draftsOfAccount(current, accountId, previous));
+  }
+
   return {
+    openAccountDrafts,
     startSkillCreation(target: { serverId: string; agentId: string }) {
       const key = composerDraftKey(target);
       setDrafts((current) => ({ ...current, [key]: appendSkillCreationRequest(current[key] ?? EMPTY_DRAFT) }));
@@ -460,6 +538,7 @@ export function createStableConversationState(
         delete current[key];
       });
     },
+    ...promptSubmissions,
     typedPromptAnswers,
     keepTypedPromptAnswers(key: string, answers: Record<string, string> | undefined) {
       setTypedPromptAnswers((kept) => {
@@ -470,11 +549,20 @@ export function createStableConversationState(
         kept[key] = answers;
         for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
       });
+      setUnsentPromptAnswers((unsent) => {
+        if (unsent.has(key) === (answers !== undefined)) return unsent;
+        const next = new Set(unsent);
+        if (answers) next.add(key);
+        else next.delete(key);
+        return next;
+      });
     },
+    settleTypedPromptAnswers,
     clearTypedPromptAnswers() {
       setTypedPromptAnswers((kept) => {
         for (const key of Object.keys(kept)) delete kept[key];
       });
+      settleTypedPromptAnswers(() => true);
     },
     appendChannelText(target: { serverId: string; channelId: string }, text: string) {
       const key = composerDraftKey({ serverId: target.serverId, agentId: target.channelId });
@@ -527,6 +615,8 @@ export function createStableConversationState(
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceLivePreview,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
@@ -608,6 +698,17 @@ export function createServerConversationState(keepSidePanelFiles = false, deskto
   const [sideQuestions, setSideQuestions] = createStore<Record<string, SideQuestionState>>({});
   const [chatBrowserWindowBridges, setChatBrowserWindowBridges] = createSignal(0);
   const voiceSessions = createVoiceSessions();
+  reportUnsavedWork("voice-sessions", () => (voiceSessions.activeChat() === null ? [] : ["voice"]));
+  reportUnsavedWork("tasks-page", () =>
+    Object.values(tasksPageDrafts)
+      .flatMap((drafts) => Object.values(drafts))
+      .some(hasDraftContent)
+      ? ["draft"]
+      : [],
+  );
+  reportUnsavedWork("side-questions", () =>
+    Object.values(sideQuestions).some((question) => question.draft.trim() !== "") ? ["draft"] : [],
+  );
 
   return {
     tasksPageDrafts,

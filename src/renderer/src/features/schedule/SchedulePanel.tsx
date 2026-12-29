@@ -226,6 +226,7 @@ export function ScheduleView(props: ScheduleViewProps) {
         agentIds:
           routine.owner.kind === "agent" ? [routine.owner.agentId] : (members.get(routine.owner.channelId) ?? []),
         schedule: routine.schedule,
+        paused: !routine.active,
       })),
       ...[...workflows()].map(([id, workflow]) => ({
         id,

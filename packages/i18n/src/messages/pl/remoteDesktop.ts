@@ -80,6 +80,9 @@ export const messages = {
   "remoteDesktop.host.deny": "Odrzuć",
   "remoteDesktop.host.startedTitle": "Rozpoczęto zdalne sterowanie",
   "remoteDesktop.host.startedBody": "{name} steruje teraz tym komputerem.",
+  "remoteDesktop.host.publishedForPhoneTitle": "Twój telefon może używać tego komputera",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot opublikował ten komputer dla telefonu na Twoim koncie. Aby to zatrzymać, wyłącz Opublikuj ten serwer w Ustawieniach serwera > Członkowie.",
   "remoteDesktop.host.trayTooltip": "OpenBot: zdalne sterowanie jest włączone",
   "remoteDesktop.host.trayControlledBy": "{name} steruje tym komputerem",
   "remoteDesktop.host.stopAll": "Zatrzymaj całe zdalne sterowanie",

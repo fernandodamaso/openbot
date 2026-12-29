@@ -1,6 +1,11 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import {
+  browserSignInCookieFitsHost,
+  isBrowserSignInCookieDomain,
+} from "@openbot/contracts/team-protocol/browser-sign-in-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { app } from "electron";
+import { getDomain } from "tldts";
 import { browserClientHints, browserHighEntropyClientHints, browserRequestUserAgent } from "./browser-identity";
 import { isPersistableBrowserUrl } from "./browser-state";
 
@@ -100,6 +105,30 @@ export function isAllowedMainUrl(value: string): boolean {
   return value === "about:blank" || isPersistableBrowserUrl(value);
 }
 
+const PAGE_SCHEMES: ReadonlySet<string> = new Set([
+  "about:",
+  "blob:",
+  "chrome:",
+  "chrome-error:",
+  "chrome-extension:",
+  "data:",
+  "devtools:",
+  "file:",
+  "filesystem:",
+  "ftp:",
+  "http:",
+  "https:",
+  "javascript:",
+  "view-source:",
+  "ws:",
+  "wss:",
+]);
+
+export function appLinkScheme(value: string): string | null {
+  const scheme = URL.parse(value)?.protocol;
+  return scheme && !PAGE_SCHEMES.has(scheme) ? scheme : null;
+}
+
 export function isAllowedBrowserPermission(permission: string): boolean {
   return permission === "clipboard-sanitized-write" || permission === "storage-access";
 }
@@ -128,4 +157,11 @@ export function diagnosticUrl(value: string): string | undefined {
 export function withoutFragment(url: string): string {
   const fragment = url.indexOf("#");
   return fragment === -1 ? url : url.slice(0, fragment);
+}
+
+export function browserSignInCookieFitsSite(cookieDomain: string, host: string): boolean {
+  if (browserSignInCookieFitsHost(cookieDomain, host)) return true;
+  if (!isBrowserSignInCookieDomain(cookieDomain)) return false;
+  const site = getDomain(host, { allowPrivateDomains: true });
+  return site !== null && getDomain(cookieDomain.replace(/^\./u, ""), { allowPrivateDomains: true }) === site;
 }

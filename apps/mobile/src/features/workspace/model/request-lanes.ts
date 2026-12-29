@@ -62,19 +62,26 @@ interface WaitingDownload {
 }
 
 export const SMALL_DOWNLOADS_IN_FLIGHT = 3;
+export const COPY_DOWNLOADS_IN_FLIGHT = 6;
 
-export function createDownloadQueue(inFlight = 1): DownloadQueue {
+export function createDownloadQueue(
+  inFlight = 1,
+  otherLimit = inFlight > 1 ? inFlight - 1 : inFlight,
+  newestFirst = false,
+): DownloadQueue {
   let running = 0;
   const tappedTasks: WaitingDownload[] = [];
   const otherTasks: WaitingDownload[] = [];
-  const otherLimit = inFlight > 1 ? inFlight - 1 : inFlight;
+  const backgroundLimit = Math.min(otherLimit, inFlight);
   function startWaiting() {
     for (;;) {
       const next =
         running < inFlight && tappedTasks.length
           ? tappedTasks.shift()
-          : running < otherLimit
-            ? otherTasks.shift()
+          : running < backgroundLimit
+            ? newestFirst
+              ? otherTasks.pop()
+              : otherTasks.shift()
             : undefined;
       if (!next) return;
       running += 1;
@@ -83,7 +90,7 @@ export function createDownloadQueue(inFlight = 1): DownloadQueue {
   }
   return {
     async run(key, task, tapped = false) {
-      if (running >= (tapped ? inFlight : otherLimit))
+      if (running >= (tapped ? inFlight : backgroundLimit))
         await new Promise<void>((start) => (tapped ? tappedTasks : otherTasks).push({ key, start }));
       else running += 1;
       try {

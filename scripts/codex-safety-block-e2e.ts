@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { localizeSourceText, TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
 import { getString, isRecord } from "../src/backend/protocol";
@@ -118,8 +120,17 @@ const COMPACTION_UNINTENDED = `Error running remote compact task: ${UNINTENDED}`
 const USAGE_POLICY = "Invalid prompt: your prompt was flagged as potentially violating our usage policy.";
 const USAGE_POLICY_WITH_LINK = `${USAGE_POLICY} Please try again with a different prompt: https://platform.openai.com/docs/guides/reasoning#advice-on-prompting`;
 const REJECTED_REPLAY = "Request blocked.";
-const REFUSAL_REMOVED = sourceText("error.provider.codexSafetyBlocked", { provider: "ChatGPT", reason: USAGE_POLICY });
-const REFUSAL_KEPT = sourceText("error.provider.codexSafetyBlockedKept", { provider: "ChatGPT", reason: USAGE_POLICY });
+const BANNER_LIMIT = 300;
+const LONGEST_REASON = `${"w".repeat(84)}.`;
+const blockNotices = (reason: string) => ({
+  mainChat: sourceText("error.provider.codexSafetyBlockedAdvice", { provider: "ChatGPT", reason }),
+  channel: sourceText("error.provider.codexSafetyBlockedChannelAdvice", { provider: "ChatGPT", reason }),
+  thread: sourceText("error.provider.codexSafetyBlockedThreadAdvice", { provider: "ChatGPT", reason }),
+  linkedChat: sourceText("error.provider.codexSafetyBlockedLinkedChatAdvice", { provider: "ChatGPT", reason }),
+});
+const BLOCKED = blockNotices(SHORT);
+const REFUSAL = blockNotices(USAGE_POLICY).mainChat;
+const ENGLISH_ADVICE = ["blocked this message", "Send your request again", "keeps blocking your messages"];
 const STOPPED_CHAT = sourceText("error.provider.codexChatStopped", { provider: "ChatGPT", reason: UNINTENDED });
 const STOPPED_SIDE_THREAD = sourceText("error.provider.codexConversationStopped", {
   provider: "ChatGPT",
@@ -143,6 +154,18 @@ const STOPPED_LINKED_CHAT = sourceText("error.provider.codexLinkedChatStopped", 
 });
 
 try {
+  for (const locale of TRANSLATED_LOCALES)
+    for (const [name, notice] of Object.entries(blockNotices(LONGEST_REASON))) {
+      const { length } = localizeSourceText(notice, locale);
+      assert.ok(length <= BANNER_LIMIT, `${name} in ${locale}: ${length} characters do not fit in the error banner`);
+    }
+  for (const locale of TRANSLATED_LOCALES.filter((entry) => entry !== "en"))
+    for (const [name, notice] of Object.entries(BLOCKED)) {
+      const shown = localizeSourceText(notice, locale);
+      assert.ok(shown.includes(SHORT), `${name} in ${locale}: the reason is missing`);
+      for (const advice of ENGLISH_ADVICE)
+        assert.ok(!shown.includes(advice), `${name} in ${locale}: a part stays in English: ${shown}`);
+    }
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -223,19 +246,19 @@ try {
   }
   const refused = { block: USAGE_POLICY, info: "other" };
   const refusals: Array<[string, Control, string, number]> = [
-    ["a removed usage policy refusal", { ...refused, revert: true }, REFUSAL_REMOVED, 1],
+    ["a removed usage policy refusal", { ...refused, revert: true }, REFUSAL, 1],
     [
       "a removed usage policy refusal with a link",
       { ...refused, block: USAGE_POLICY_WITH_LINK, revert: true },
-      REFUSAL_REMOVED,
+      REFUSAL,
       1,
     ],
-    ["a usage policy refusal that Codex kept", refused, REFUSAL_KEPT, 1],
-    ["a usage policy refusal after a step", { ...refused, tool: true, revert: true }, REFUSAL_KEPT, 0],
+    ["a usage policy refusal that Codex kept", refused, REFUSAL, 1],
+    ["a usage policy refusal after a step", { ...refused, tool: true, revert: true }, REFUSAL, 0],
     [
       "a usage policy refusal reported only when the turn ends",
       { ...refused, onlyCompleted: true, revert: true },
-      REFUSAL_REMOVED,
+      REFUSAL,
       1,
     ],
   ];
@@ -294,6 +317,16 @@ try {
   await waitFor("the second side thread to answer", () =>
     agents.readTask(agent.id, sideTask.id).messages.some((message) => message.text === "Done."),
   );
+  const threadBlocks: Array<[string, Control, number]> = [
+    ["a blocked side thread that keeps the message", { block: LONG, tool: true, revert: true }, 0],
+    ["a blocked follow-up in that side thread", { block: SHORT, revert: true }, 1],
+  ];
+  for (const [name, control, reverts] of threadBlocks) {
+    const result = await step(name, "Why did it fail?", control, sideTask.id);
+    expectDeliveryText(result, BLOCKED.thread);
+    assert.equal(result.reverts, reverts, `${name}: OpenBot sent ${result.reverts} reverts`);
+    result.passed = true;
+  }
   const turnsBefore = requestCount("turn/start");
   const sideBlock = await step(
     "a side thread with a blocked compaction",
@@ -333,6 +366,51 @@ try {
   assert.equal((await runCauseEffect(receive("client-message-2"))).status, "queued");
   await waitFor("the linked chat to stop in a compaction", () => errors.includes(STOPPED_LINKED_CHAT_COMPACTION));
   assert.equal(requestCount("thread/revert"), linkedReverts, "OpenBot removed the message of the linked chat");
+
+  await writeFile(controlPath, JSON.stringify({ block: SHORT, revert: true }));
+  assert.equal((await runCauseEffect(receive("client-message-3"))).status, "queued");
+  await waitFor("the linked chat to show the block", () => errors.includes(BLOCKED.linkedChat));
+
+  const channelId = randomUUID();
+  const owner = { id: "local", name: "Alex" };
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "reviews",
+          title: "",
+          instructions: "Answer each request.",
+          members: [{ agentId: agent.id }],
+          leadAgentId: agent.id,
+        },
+      },
+      owner,
+    ),
+  );
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Hello.",
+        recipientAgentId: agent.id,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      owner,
+    ),
+  );
+  await waitFor("the channel to show the block", () => errors.includes(BLOCKED.channel));
+
+  const mainBlocks: Array<[string, Control]> = [
+    ["a kept block in the main chat", { block: SHORT, tool: true }],
+    ["a removed block in the main chat", { block: SHORT, revert: true }],
+  ];
+  for (const [name, control] of mainBlocks) expectSafetyText(await step(name, "Hi.", control), BLOCKED.mainChat);
 
   const after = await step("the chat continues after that", "Something else.", {});
   assert.equal(after.deliveryStatus, "completed", `${after.name}: ${after.deliveryError}`);

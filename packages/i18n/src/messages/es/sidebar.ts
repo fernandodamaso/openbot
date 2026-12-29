@@ -141,6 +141,11 @@ export const messages = {
     one: "Te necesita, {count} chat",
     other: "Te necesitan, {count} chats",
   },
+  "sidebar.openRequests.title": "Solicitudes abiertas",
+  "sidebar.openRequests.label": {
+    one: "Te necesita, {count} solicitud abierta",
+    other: "Te necesitan, {count} solicitudes abiertas",
+  },
   "sidebar.unread.title": "No leídos",
   "sidebar.unread.label": { one: "No leídos, {count} chat", other: "No leídos, {count} chats" },
   "sidebar.unread.actions": "Acciones de No leídos",

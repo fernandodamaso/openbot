@@ -836,7 +836,57 @@ async function failedRunWrite(boundary: "insert" | "advance"): Promise<void> {
     assert.equal(deliveryCount(fixture, saved.last), 1);
     fixture.database.connection.exec("DROP TRIGGER reject_first");
     await runCauseEffect(fixture.scheduler.processDue(saved.now));
+    assert.equal(deliveryCount(fixture, saved.first), 0);
+    await runCauseEffect(fixture.scheduler.processDue(new Date(saved.now.getTime() + 2_000)));
     for (const routine of [saved.first, saved.changed, saved.last]) assert.equal(deliveryCount(fixture, routine), 1);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function changedAfterFailedRunWrite(change: "update" | "save" | "delete"): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId, database } = fixture;
+    const minute = Math.ceil(Date.now() / 60_000);
+    const at = (offset: number) => new Date((minute + offset) * 60_000);
+    const fields = { name: "Changed", instruction: "Check the build.", active: true, timezone: "UTC" };
+    const routine = runs.create({ ...fields, agentId, schedule: schedule("cron", at(20)) });
+    const target = { agentId, routineId: routine.id };
+    database.connection.exec(
+      "CREATE TEMP TRIGGER reject_run BEFORE INSERT ON projection_routine_runs BEGIN SELECT RAISE(ABORT, 'The fixture rejected one run.'); END",
+    );
+    await runCauseEffect(scheduler.processDue(at(30)));
+    assert.deepEqual(fixture.errors, ["routine_scheduler_failed"]);
+    database.connection.exec("DROP TRIGGER reject_run");
+    const next = schedule("cron", at(10));
+    if (change === "delete") await runCauseEffect(scheduler.delete(target, silent));
+    else if (change === "update") scheduler.update({ ...target, schedule: next }, silent);
+    else scheduler.saveRecord(agentId, routine.id, { ...fields, trigger: { kind: "schedule", schedule: next } });
+    assert.equal(scheduler.nextDueAt(), change === "delete" ? null : at(10).toISOString());
+    await runCauseEffect(scheduler.processDue(at(10)));
+    assert.equal(deliveryCount(fixture, routine), change === "delete" ? 0 : 1);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function failedRunWriteUnderWrongClock(): Promise<void> {
+  const fixture = await openFixture(await newRoot());
+  try {
+    const { runs, scheduler, agentId, database } = fixture;
+    const created = new Date("2026-12-15T15:00:00Z");
+    const routine = runs.create({ ...weekly, agentId, missedPolicy: "run-once" }, created);
+    database.connection.exec(
+      "CREATE TEMP TRIGGER reject_run BEFORE INSERT ON projection_routine_runs BEGIN SELECT RAISE(ABORT, 'The fixture rejected one run.'); END",
+    );
+    await runCauseEffect(scheduler.processDue(WRONG_CLOCK));
+    assert.deepEqual(fixture.errors, ["routine_scheduler_failed"]);
+    database.connection.exec("DROP TRIGGER reject_run");
+    scheduler.clockMovedBack(new Date("2026-12-21T11:00:00Z"));
+    assert.equal(scheduler.nextDueAt(), WEEKLY_DUE, "The retry of a wrong clock moved the next check.");
+    await runCauseEffect(scheduler.processDue(new Date("2026-12-21T12:00:30Z")));
+    assert.equal(deliveryCount(fixture, routine), 1, "The run starts at its real time after the correction.");
   } finally {
     fixture.close();
   }
@@ -1203,6 +1253,11 @@ async function verify() {
     await runCase("one catch-up run after grouped skips", () => groupedSkips("run-once"));
     await runCase("a failed run write does not block later routines", () => failedRunWrite("insert"));
     await runCase("a failed trigger completion leaves the run ready to retry", () => failedRunWrite("advance"));
+    for (const change of ["update", "save", "delete"] as const)
+      await runCase(`a failed run write does not hold a changed routine, ${change}`, () =>
+        changedAfterFailedRunWrite(change),
+      );
+    await runCase("a failed run write under a wrong clock does not hold the routine", failedRunWriteUnderWrongClock);
     await runCase("a blocked delivery allows another agent, a channel and a workflow to start", () =>
       blockedDelivery(false),
     );
@@ -1222,7 +1277,7 @@ async function verify() {
     }
   } finally {
     for (const path of ownedRoots) await rm(path, { force: true, recursive: true });
-    const passed = cases.length === 46 && cases.every(({ passed }) => passed);
+    const passed = cases.length === 50 && cases.every(({ passed }) => passed);
     const path = join(OUT, "report.json");
     await mkdir(OUT, { recursive: true });
     const json = fixtureText(JSON.stringify({ passed, cases }, null, 2), ownedRoots);

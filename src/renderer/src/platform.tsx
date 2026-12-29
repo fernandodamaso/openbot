@@ -10,16 +10,18 @@ const Platform = createSimpleContext({
   name: "Platform",
   init: (props: AppProps & { appInfo?: AppInfo }) => {
     const [appInfo, setAppInfo] = createSignal<AppInfo | null>(props.appInfo ?? null);
-    const [appFocused, setAppFocused] = createSignal(document.hasFocus());
+    const readFocused = () => document.hasFocus() && document.visibilityState !== "hidden";
+    const [appFocused, setAppFocused] = createSignal(readFocused());
     let infoFromHost = false;
     let appFrame: HTMLDivElement | undefined;
 
     onSettled(() => getHotkeyManager().activateScope("workspace"));
     onSettled(() => {
       const handleBlur = () => flush(() => setAppFocused(false));
-      const handleFocus = () => flush(() => setAppFocused(true));
+      const handleFocus = () => flush(() => setAppFocused(readFocused()));
       window.addEventListener("blur", handleBlur);
       window.addEventListener("focus", handleFocus);
+      document.addEventListener("visibilitychange", handleFocus);
       if (!props.appInfo)
         void appPort()
           .getAppInfo()
@@ -39,6 +41,7 @@ const Platform = createSimpleContext({
       return () => {
         window.removeEventListener("blur", handleBlur);
         window.removeEventListener("focus", handleFocus);
+        document.removeEventListener("visibilitychange", handleFocus);
       };
     });
 

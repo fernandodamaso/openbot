@@ -1,13 +1,12 @@
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { CHAT_VISUAL_PAGE_LIMIT, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
 import { type AttachmentSummary, type FilePreview, filePreviewKindForFile } from "@openbot/contracts/ipc";
-import { base64ToBytes } from "@openbot/team-client/base64";
 import type { RemoteDownloadWatch } from "@openbot/team-client/remote-peer";
 import { currentText } from "@openbot/ui/text";
 import type { WebAttachmentMedia } from "./web-attachment-media";
 import { createDownloadLimit, type DownloadLimit } from "./web-download-limit";
 import { createWebFileSaver } from "./web-file-download";
-import type { WebFile, WebWorkspaceRuntime } from "./web-runtime";
+import { type WebFile, type WebWorkspaceRuntime, webFileBytes } from "./web-runtime";
 
 const VISUAL_PAGE_CACHE = 8;
 const VISUAL_PAGE_READS = 4;
@@ -26,11 +25,14 @@ export function createWebAttachmentFiles(
   return {
     async download(id: string, progress?: RemoteDownloadWatch): Promise<void> {
       const held = await media.file(id);
-      save(
-        held
-          ? { name: held.name, blob: new Blob([held.blob], { type: "application/octet-stream" }) }
-          : await remote.download(id, progress),
-      );
+      if (held) {
+        save({ name: held.name, blob: new Blob([held.blob], { type: "application/octet-stream" }) });
+        return;
+      }
+      const file = await remote.download(id, progress);
+      const bytes = webFileBytes(file);
+      media.keep(downloadedSummary(id, file, bytes.byteLength), bytes);
+      save({ name: file.name, blob: new Blob([bytes], { type: "application/octet-stream" }) });
     },
     async preview(attachment: AttachmentSummary): Promise<FilePreview> {
       const held = await media.file(attachment.id);
@@ -39,7 +41,7 @@ export function createWebAttachmentFiles(
         return previewOf(attachment.name, attachment.mimeType || held.blob.type, bytes);
       }
       const file = await remote.download(attachment.id);
-      const bytes = base64ToBytes(file.base64);
+      const bytes = webFileBytes(file);
       media.keep(attachment, bytes);
       return previewOf(file.name, file.mimeType, bytes);
     },
@@ -47,7 +49,7 @@ export function createWebAttachmentFiles(
       const held = await media.file(attachment.id);
       if (held) return held.blob;
       const file = await remote.download(attachment.id);
-      const bytes = base64ToBytes(file.base64);
+      const bytes = webFileBytes(file);
       media.keep(attachment, bytes);
       return new Blob([bytes], { type: attachment.mimeType || file.mimeType });
     },
@@ -69,10 +71,12 @@ export function createWebAttachmentFiles(
       return page;
     },
     async saveShared(path: string): Promise<void> {
-      save(await remote.sharedFile(path));
+      const file = await remote.sharedFile(path);
+      save({ name: file.name, blob: new Blob([webFileBytes(file)], { type: "application/octet-stream" }) });
     },
     async saveWorkspace(agentId: string, path: string): Promise<void> {
-      save(await remote.workspaceFile(agentId, path));
+      const file = await remote.workspaceFile(agentId, path);
+      save({ name: file.name, blob: new Blob([webFileBytes(file)], { type: "application/octet-stream" }) });
     },
     async previewShared(path: string): Promise<FilePreview> {
       const file = await remote.sharedFile(path);
@@ -105,8 +109,23 @@ async function readVisualPage(
   return new TextDecoder().decode(file.bytes);
 }
 
+function downloadedSummary(id: string, file: WebFile, size: number): AttachmentSummary {
+  const mimeType = file.mimeType || attachmentMimeTypeForName(file.name);
+  const previewKind = filePreviewKindForFile(file.name, mimeType);
+  const image = previewKind === "image";
+  return {
+    id,
+    name: file.name,
+    size,
+    kind: image ? "image" : "file",
+    mimeType,
+    previewKind: image ? "image" : "none",
+    previewUrl: null,
+  };
+}
+
 function filePreview(file: WebFile): FilePreview {
-  return previewOf(file.name, file.mimeType, base64ToBytes(file.base64));
+  return previewOf(file.name, file.mimeType, webFileBytes(file));
 }
 
 function previewOf(name: string, mimeType: string, bytes: Uint8Array<ArrayBuffer>): FilePreview {

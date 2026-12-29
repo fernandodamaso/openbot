@@ -38,6 +38,10 @@ export const messages = {
     "{provider} tidak memuat alat OpenBot di obrolan ini sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file di sini. Mulai obrolan baru untuk memuatnya lagi.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} tidak menerima alat OpenBot, jadi agen ini bekerja tanpanya. Agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, melampirkan file, atau menggunakan server MCP Anda.",
+  "error.provider.acpToolsUnreached":
+    "{provider} tidak terhubung ke alat OpenBot, jadi agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, atau melampirkan file. Pastikan agen dapat menggunakan server MCP melalui HTTP, lalu mulai obrolan baru.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} berjalan di WSL dan tidak dapat menjangkau alat OpenBot, jadi agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, atau melampirkan file. Buka WSL Settings, atur Networking mode ke Mirrored, mulai ulang komputer, lalu mulai obrolan baru.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} gagal memulai server MCP {name} sehingga balasan terhenti. Server ini ada di pengaturan {provider} Anda sendiri, bukan di OpenBot. Hapus atau perbaiki server di sana, lalu mulai obrolan baru.",
   "error.provider.endpointsReadOnly":
@@ -239,6 +243,8 @@ export const messages = {
   "error.provider.acpStartTimedOut": "{provider} belum selesai dimulai dalam {seconds} detik. Komputer mungkin sibuk.",
   "error.provider.acpModelsTimedOut":
     "{provider} tidak menampilkan daftar model dalam {seconds} detik. Komputer mungkin sibuk.",
+  "error.provider.acpChatUnsupported":
+    "{provider} tidak dapat memulai obrolan. Versi {provider} ini tidak mendukung obrolan di OpenBot. Buka Penyedia, pilih {provider}, lalu hapus. Anda dapat menginstalnya lagi setelah pembuatnya merilis versi baru.",
   "error.provider.startStopped":
     "{provider} gagal dimulai beberapa kali berturut-turut sehingga OpenBot berhenti mencoba. Segarkan daftar penyedia untuk mencoba lagi.",
   "error.provider.startPaused":
@@ -289,6 +295,8 @@ export const messages = {
     "Penyedia model “{provider}” menolak permintaan. OpenCode memiliki kunci untuk penyedia ini sehingga penyebabnya mungkin jaringan Anda. Beberapa penyedia memblokir VPN, proksi, atau negara tertentu. Nonaktifkan VPN atau gunakan jaringan lain, lalu coba lagi. Jika kesalahan berlanjut, kunci mungkin salah. Jalankan `opencode auth login` di terminal dan masukkan kembali kunci.",
   "error.provider.opencodeProviderKeyRefused":
     "Penyedia model “{provider}” menolak kunci API yang disimpan OpenCode untuknya. Jalankan `opencode auth login` di terminal dan masukkan kunci yang benar untuk penyedia ini. Lalu coba lagi.",
+  "error.provider.opencodeProviderRefusedReason":
+    "Penyedia model “{provider}” menolak permintaan. Periksa paket, saldo, dan kunci API Anda di sana, atau pilih model lain. Alasan:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode menolak model gratis ini. Beberapa model gratis tidak tersedia di semua negara. Pilih model lain berlabel Gratis atau tempelkan kunci OpenCode Go di pengaturan OpenCode dan pilih model OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -301,6 +309,8 @@ export const messages = {
     "Endpoint “{provider}” memerlukan kunci API. Tambahkan kunci di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointEffortRefused":
     "Endpoint “{provider}” menolak tingkat upaya penalaran model ini. Di Pengaturan server → Penyedia, edit “{provider}”. Di bagian Tingkat upaya, sisakan hanya tingkat yang diterima model ini atau pilih Tanpa penalaran. Lalu coba lagi.",
+  "error.provider.customEndpointThinkingLimit":
+    "Model ini memerlukan batas keluaran di atas {tokens} token untuk berpikir. Di Pengaturan server → Penyedia, edit “{provider}”, lalu atur Jendela konteks dan Output maksimum yang lebih besar. Atau pilih tingkat upaya lebih rendah atau model lain.",
   "error.provider.customEndpointEffortNeeded":
     "Model ini memerlukan salah satu tingkat upaya penalaran ini: {levels}. Di Pengaturan server → Penyedia, edit “{provider}”. Di bagian Tingkat upaya, pilih hanya tingkat ini. Lalu coba lagi.",
   "error.provider.customEndpointNotFound":
@@ -354,6 +364,8 @@ export const messages = {
     "Paket penyedia model hanya menerima {limit} token per menit. Pesan ini memerlukan {requested} token karena juga memuat instruksi dan alat agen. Menunggu atau mempersingkat pesan tidak akan membantu. Pilih model lain atau paket yang lebih besar di akun penyedia.",
   "error.provider.opencodeFreeLimit":
     "Model gratis OpenCode telah mencapai batas penggunaan. Semua model gratis berbagi batas ini. Untuk melanjutkan, tempelkan kunci OpenCode Go di pengaturan OpenCode atau pilih model dari penyedia lain.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "Model gratis OpenCode telah mencapai batas penggunaan. Semua model gratis berbagi batas ini. Ruang kerja Anda memiliki OpenCode Go. Untuk melanjutkan, pilih model OpenCode Go atau model dari penyedia lain.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     other:
       "Model gratis OpenCode telah mencapai batas penggunaan. Semua model gratis berbagi batas ini, dan batas ini tidak terkait dengan akun mana pun. Batas direset dalam sekitar {count} menit. Untuk melanjutkan sekarang, tempelkan kunci OpenCode Go di pengaturan OpenCode atau pilih model dari penyedia lain.",
@@ -372,6 +384,8 @@ export const messages = {
     "Balasan model terpotong atau tidak valid. Kirim ulang pesan Anda atau pilih model lain.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeThinkingLimit":
+    "Model ini memerlukan batas keluaran di atas {tokens} token untuk berpikir. Pilih tingkat upaya lebih rendah atau model lain, atau atur batas keluaran yang lebih besar untuk model ini di konfigurasi OpenCode Anda. Lalu coba lagi.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih tingkat upaya lebih rendah atau model lain.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -419,6 +433,8 @@ export const messages = {
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
   "error.provider.windowsBlockedStart":
     "Windows atau program keamanan di komputer yang menjalankan OpenBot mungkin mencegah {provider} dimulai, misalnya Smart App Control atau program antivirus. Coba lagi. Jika gagal lagi, gunakan penyedia lain.",
+  "error.provider.processLimitStart":
+    "{provider} tidak dapat dimulai karena komputer atau server yang menjalankan OpenBot tidak dapat memulai proses lain saat ini. Tunggu hingga agen lain selesai, lalu coba lagi. Jika terus terjadi, mulai ulang OpenBot atau naikkan batas proses komputer atau server itu.",
   "error.provider.windowsBlockedUpdate":
     "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
@@ -497,6 +513,8 @@ export const messages = {
     "Gemini menolak permintaan ini tanpa memberikan alasan. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini gagal membaca riwayat tersimpan obrolan ini. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini berhenti sebelum menjawab, juga dalam sesi Gemini baru. Program yang dimulai Gemini di komputer yang menjalankan agen ini dapat menjadi penyebabnya. Pilih model atau penyedia lain, lalu kirim ulang pesan Anda.",
   "error.provider.acpTurnStuck":
     "{provider} belum mengakhiri giliran sebelumnya sehingga tidak menerima pesan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
   "error.provider.antigravityLicenseRefused":
@@ -507,12 +525,12 @@ export const messages = {
     "Gemini berhenti karena kesalahan. Kirim ulang pesan Anda. Jika berhenti lagi, pilih model atau penyedia lain.",
   "error.provider.antigravityConnectionLost":
     "Koneksi Gemini ke agennya terputus dan Gemini berhenti. Kirim pesan untuk melanjutkan.",
-  "error.provider.grokServiceFailure":
-    "Layanan Grok sedang sibuk atau mengalami kesalahan. Coba lagi dalam beberapa menit atau pilih model lain.",
   "error.provider.grokConnectionFailed":
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Di host Windows, Gemini membuka halaman Google di host itu sendiri. Hubungkan Gemini di komputer host.",
   "error.provider.cursorArchivePath": "Arsip Cursor berisi file yang tidak sesuai.",
@@ -637,6 +655,14 @@ export const messages = {
     "Codex gagal melanjutkan obrolan ini karena ada langkah yang belum lengkap di riwayat tersimpan. Pesan Anda berikutnya masuk ke sesi Codex baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexRequestRefused":
     "{provider} menolak permintaan untuk obrolan ini tanpa memberikan alasan. Ini dapat terjadi pada obrolan panjang dengan banyak gambar. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, gunakan obrolan utama atau utas samping baru.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai percakapan baru di pengaturan saluran.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, pilih penyedia lain untuk agen.",
   "error.provider.codexSafetyBlocked":
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.codexSafetyBlockedKept":
@@ -731,6 +757,8 @@ export const messages = {
     "Gemini menolak kunci API yang tersimpan. Ganti atau hapus kunci di Pengaturan, lalu hubungkan kembali.",
   "error.provider.geminiKeyRateLimited":
     "Gemini menolak permintaan karena kunci API Gemini yang tersimpan mencapai batas laju permintaan atau kuotanya. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tunggu beberapa menit atau pilih model lain, lalu coba lagi. Untuk menggunakan paket Google Anda, hapus kunci di Pengaturan.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "Kredit kunci API Gemini yang tersimpan habis. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tambahkan kredit ke kunci di AI Studio, atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Kunci API Gemini yang tersimpan tidak memiliki kuota untuk model ini. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Pilih model lain atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -757,6 +785,8 @@ export const messages = {
     "Akun {provider} untuk kunci API yang tersimpan tidak memiliki saldo. Tambahkan kredit ke akun, lalu coba lagi.",
   "error.provider.keyProviderLowCredit":
     "Kredit akun {provider} untuk kunci API yang tersimpan tidak cukup untuk mendapatkan balasan dari model ini. Tambahkan kredit ke akun atau pilih model lain, lalu coba lagi.",
+  "error.provider.modelServiceFailure":
+    "Layanan {provider} sedang sibuk atau mengalami kesalahan. Coba lagi dalam beberapa menit atau pilih model lain.",
   "error.provider.modelServiceRefused":
     "Layanan model menolak permintaan. Pilih model lain atau periksa akses Anda ke model ini di layanan tersebut.",
   "error.provider.modelServiceRefusedReason":

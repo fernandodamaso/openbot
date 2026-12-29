@@ -3,6 +3,7 @@ import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket
 import { Duration, Effect, Fiber, Option, Schema } from "effect";
 import type { AccountLive } from "./account-live-object";
 import { sha256 } from "./crypto";
+import { type HostD1ModeBindings, settledHostD1At } from "./host-d1";
 import type { HostState } from "./host-state-object";
 import type { HostTruthValidSession } from "./host-truth";
 import type { HostTruthSessionAnswer, HostTruthStartAnswer } from "./host-truth-object";
@@ -14,7 +15,7 @@ import type { TruthAnswerKey, TruthLocalCache } from "./truth-local-cache";
 
 type TicketTruthMode = "compare" | "read";
 
-export interface TicketTruthBindings extends TruthCounterBindings {
+export interface TicketTruthBindings extends TruthCounterBindings, HostD1ModeBindings {
   readonly DB: D1Database;
   readonly ACCOUNT_LIVE?: DurableObjectNamespace<AccountLive> | undefined;
   readonly HOST_STATE?: DurableObjectNamespace<HostState> | undefined;
@@ -288,7 +289,7 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
       return cached;
     }
     const answer = yield* objectCall<SessionTruthTicketRead>(
-      async () => await accountStub(userId).sessionTruthTicket(input, now),
+      async () => await accountStub(userId).sessionTruthTicket(input, now, settledHostD1At(bindings)),
     );
     if (!accountAnswers) return answer;
     count(`${place}.account.read`, now);
@@ -322,7 +323,7 @@ export function ticketTruth(bindings: TicketTruthBindings, options: TicketTruthO
       return cached;
     }
     const answer = yield* objectCall<HostTruthSessionAnswer>(
-      async () => await hostStub(hostId).readTruthSession(sessionId, now),
+      async () => await hostStub(hostId).readTruthSession(sessionId, now, settledHostD1At(bindings)),
     );
     if (!hostSessions) return answer;
     count("ticket.host.read", now);

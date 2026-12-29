@@ -106,6 +106,7 @@ interface AddServerDialogProps {
   onOpenPayment: () => Promise<void>;
   onCurrencyChange?: ((currency: HostedCurrency) => void) | undefined;
   onBillingChange?: ((billing: HostedServerBilling) => void) | undefined;
+  defaultBilling?: HostedServerBilling | undefined;
   licenseOffer?: { used: number; trialEnd?: number | undefined } | undefined;
   order?: CreateHostedServerInput | undefined;
 }
@@ -149,7 +150,8 @@ export function AddServerDialog(props: AddServerDialogProps) {
   const { t, errorDetails, format } = useText();
   const [step, setStep] = createSignal<Step>(untrack(() => props.resume) ? "progress" : "pricing");
   const order = untrack(() => props.order);
-  const [billing, setBilling] = createSignal<HostedServerBilling>(order?.billing ?? "yearly");
+  const [chosenBilling, setChosenBilling] = createSignal<HostedServerBilling | undefined>(order?.billing);
+  const billing = (): HostedServerBilling => chosenBilling() ?? props.defaultBilling ?? "yearly";
   const currencies = createMemo(() => hostedCurrencies(props.plans));
   const [chosenCurrency, setCurrency] = createSignal<HostedCurrency | undefined>(
     untrack(() => (props.currencyLocked ? props.currency : (order?.currency ?? props.currency))),
@@ -386,7 +388,7 @@ export function AddServerDialog(props: AddServerDialogProps) {
                         billing={billing()}
                         discountPercent={discountPercent()}
                         onChange={(next) => {
-                          setBilling(next);
+                          setChosenBilling(next);
                           props.onBillingChange?.(next);
                         }}
                         disabled={creating()}

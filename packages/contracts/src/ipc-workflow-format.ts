@@ -1,4 +1,8 @@
-import { workflowAnswerSources, workflowNodeAnswerNames } from "./ipc-workflow-answers";
+import {
+  WORKFLOW_FAR_TRIGGER_FIELDS_FORMAT,
+  workflowAnswerSources,
+  workflowNodeAnswerNames,
+} from "./ipc-workflow-answers";
 import { WORKFLOW_EMAIL_FORMAT } from "./ipc-workflow-email";
 import {
   WORKFLOW_STEP_THREAD_FORMAT,
@@ -21,7 +25,7 @@ import {
 } from "./ipc-workflows";
 import { type DynamicRecord, isDynamicRecord, isOneOf } from "./runtime-values";
 
-export const WORKFLOW_FORMAT = 6;
+export const WORKFLOW_FORMAT = 7;
 
 interface WorkflowFormatRule {
   readonly since: number;
@@ -50,6 +54,14 @@ function readsTriggerFields(graph: WorkflowGraph, node: WorkflowNode): boolean {
   return used.some((name) => builtIn.has(name) && !declared.has(name));
 }
 
+export function workflowFarTriggersRead(graph: WorkflowGraph, node: WorkflowNode): string[] {
+  const used = new Set(workflowNodeAnswerNames(node));
+  if (node.kind === "trigger" || used.size === 0) return [];
+  return workflowAnswerSources(graph, node.id).flatMap((source) =>
+    source.far && source.fields.some((field) => used.has(field.name)) ? [source.node.id] : [],
+  );
+}
+
 function isClipAsset(node: WorkflowNode): boolean {
   return node.kind === "asset" && isOneOf(WORKFLOW_ASSET_CLIP_MEDIA, node.fields.media);
 }
@@ -70,6 +82,10 @@ const WORKFLOW_FORMAT_RULES: readonly WorkflowFormatRule[] = [
   {
     since: WORKFLOW_STEP_THREAD_FORMAT,
     uses: (graph) => graph.nodes.some((node) => node.kind === "agent" && workflowStepRunsInThread(node.fields)),
+  },
+  {
+    since: WORKFLOW_FAR_TRIGGER_FIELDS_FORMAT,
+    uses: (graph) => graph.nodes.some((node) => workflowFarTriggersRead(graph, node).length > 0),
   },
 ];
 

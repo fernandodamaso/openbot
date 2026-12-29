@@ -315,15 +315,14 @@ export class AttachmentFiles {
             Effect.uninterruptible,
           );
           yield* attachmentCall(() => writeFile(targetPath, bytes, { mode: 0o600 })).pipe(Effect.uninterruptible);
+          const digest =
+            bytes.byteLength >= 4 * 1024 * 1024
+              ? yield* sha256File(targetPath, bytes.byteLength).pipe(
+                  Effect.mapError((cause) => attachmentFailure(cause)),
+                )
+              : createHash("sha256").update(bytes).digest("hex");
           prepared.push({
-            ...attachmentRecord(
-              id,
-              name,
-              bytes.byteLength,
-              targetPath,
-              createHash("sha256").update(bytes).digest("hex"),
-              mimeType,
-            ),
+            ...attachmentRecord(id, name, bytes.byteLength, targetPath, digest, mimeType),
             createdAt: new Date().toISOString(),
           });
         }

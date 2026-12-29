@@ -64,6 +64,7 @@ export function RoutineScheduleCard(props: RoutineScheduleCardProps) {
         kinds={props.kinds}
         timeZone={props.timeZone}
         disabled={!props.onChange}
+        ownSave={state() === "saving" || state() === "error" ? "pending" : "done"}
         onChange={(schedule) => props.onChange?.(schedule)}
         onEditEnd={() => props.onEditEnd?.()}
       />

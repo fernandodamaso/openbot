@@ -8,6 +8,7 @@ export const messages = {
     "Firewall atau proksi di jaringan ini memblokir akses OpenBot ke {host}. Minta administrator jaringan mengizinkan akses ke {host}, lalu coba lagi.",
   "error.auth.signInFirst": "Masuk ke OpenBot terlebih dahulu.",
   "error.auth.signInRequired": "Anda harus masuk.",
+  "error.auth.accountNotSaved": "OpenBot tidak dapat menyimpan akun ini. Coba masuk lagi.",
   "error.auth.chatColorUnavailable": "Layanan akun belum mendukung warna obrolan. Coba lagi nanti.",
   "error.auth.accountChangedDuringRegister": "Akun yang digunakan untuk masuk berubah saat server ini didaftarkan.",
   "error.auth.hostCredentialUnavailable": "Kredensial host jarak jauh tidak tersedia. Daftarkan ulang host.",
@@ -21,6 +22,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Layanan akun mengembalikan klaim server yang tidak valid.",
   "error.auth.invalidAccountDeletion": "Layanan akun mengembalikan status penghapusan akun yang tidak valid.",
   "error.auth.codeNotSent": "OpenBot gagal mengirim kode masuk.",
+  "error.auth.computerLinkLimit": "Anda terlalu sering meminta email ini. Coba lagi nanti.",
+  "error.auth.computerLinkUnavailable": "Layanan akun ini tidak dapat mengirim email.",
+  "error.auth.computerLinkFailed": "OpenBot tidak dapat mengirim email. Coba lagi nanti.",
   "error.auth.emailUndeliverable": "Email ke alamat ini dikembalikan. Periksa alamat atau gunakan email lain.",
   "error.auth.hostedServerSessionProtected":
     "Sesi server ini tidak dapat diputuskan. Untuk menghapus server, buka Tagihan.",

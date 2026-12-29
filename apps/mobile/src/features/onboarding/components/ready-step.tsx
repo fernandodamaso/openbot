@@ -5,8 +5,9 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HeroSlot } from "@/features/onboarding/components/onboarding-hero";
-import { EASE_OUT_CSS, type OnboardingMotion, popEntering } from "@/features/onboarding/components/onboarding-motion";
+import { type OnboardingMotion, popEntering } from "@/features/onboarding/components/onboarding-motion";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 
 const HERO_SIZE = 150;

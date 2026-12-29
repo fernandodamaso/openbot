@@ -63,6 +63,14 @@ export const PasswordVaultSkipped: Story = {
     },
   },
 };
+export const CodeWithLetters: Story = {
+  args: {
+    request: {
+      ...request,
+      secret: { method: "otp", origin: "https://accounts.example.com", digits: 6, letters: true },
+    },
+  },
+};
 export const EightDigits: Story = {
   args: { request: { ...request, secret: { method: "otp", origin: "https://accounts.example.com", digits: 8 } } },
 };

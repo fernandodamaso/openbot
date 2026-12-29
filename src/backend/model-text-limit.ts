@@ -26,6 +26,24 @@ export function splitsSurrogatePair(text: string, index: number): boolean {
   return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
 }
 
+export function capHeadTailText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const notice = (omitted: number) => `\n...[truncated ${omitted} chars]...\n`;
+  const reserve = notice(text.length).length;
+  if (maxChars <= reserve) {
+    const end = Math.max(0, maxChars);
+    return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end);
+  }
+  const usable = maxChars - reserve;
+  const headTarget = Math.floor(usable * 0.75);
+  const tailTarget = usable - headTarget;
+  const headEnd = splitsSurrogatePair(text, headTarget) ? headTarget - 1 : headTarget;
+  const rawTailStart = text.length - tailTarget;
+  const tailStart = splitsSurrogatePair(text, rawTailStart) ? rawTailStart + 1 : rawTailStart;
+  const omitted = tailStart - headEnd;
+  return `${text.slice(0, headEnd)}${notice(omitted)}${text.slice(tailStart)}`;
+}
+
 export function cutModelText(text: string, limit: number, more: (end: number) => string): ModelTextCut | null {
   if (text.length <= limit) return null;
   const code = text.charCodeAt(limit - 1);

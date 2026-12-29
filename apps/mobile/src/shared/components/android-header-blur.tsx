@@ -136,8 +136,10 @@ export function AndroidBlurHeader({
   const right = options.headerRight?.(itemProps);
   const title = typeof options.headerTitle === "string" ? options.headerTitle : (options.title ?? "");
   return (
-    <View style={{ paddingTop: underStatusBar ? insets.top : 0 }}>
-      <AndroidHeaderBlur target={blurTarget} shape={underStatusBar ? "screen" : "sheet"} progress={blurShown} />
+    <View className={ANDROID_BLUR ? undefined : "bg-sheet"} style={{ paddingTop: underStatusBar ? insets.top : 0 }}>
+      {ANDROID_BLUR ? (
+        <AndroidHeaderBlur target={blurTarget} shape={underStatusBar ? "screen" : "sheet"} progress={blurShown} />
+      ) : null}
       <View
         className="flex-row items-center"
         style={{ height: BAR_HEIGHT, paddingLeft: insets.left + 4, paddingRight: insets.right + 4 }}

@@ -18,8 +18,6 @@ export const messages = {
   "mobile.emailAccounts.connect.passwordPlaceholder": "Hasło skrzynki pocztowej",
   "mobile.emailAccounts.connect.appPassword": "Hasło aplikacji",
   "mobile.emailAccounts.connect.appPasswordPlaceholder": "abcd efgh ijkl mnop",
-  "mobile.emailAccounts.connect.found": "Znaleziono ustawienia dla {provider}.",
-  "mobile.emailAccounts.connect.foundServer": "Znaleziono ustawienia serwera.",
   "mobile.emailAccounts.connect.notFound": "OpenBot nie znalazł ustawień serwera. Wpisz je poniżej.",
   "mobile.emailAccounts.connect.appPasswordNeeded": "To konto wymaga hasła aplikacji.",
   "mobile.emailAccounts.connect.appPasswordLink": "Utwórz hasło aplikacji",
@@ -138,4 +136,12 @@ export const messages = {
   "mobile.emailAccounts.signature.saveFailed": "OpenBot nie mógł zapisać podpisu.",
   "mobile.emailAccounts.tag.namePlaceholder": "Klienci",
   "mobile.emailAccounts.folder.namePlaceholder": "Faktury",
+  "mobile.emailAccounts.signIn.waiting": "Dokończ logowanie na stronie Microsoft w przeglądarce.",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "Ostatnia strona Microsoft się nie wczytuje. To prawidłowe. Skopiuj jej pełny adres i wklej go tutaj.",
+  "mobile.emailAccounts.signIn.failed": "Logowanie przez Microsoft nie powiodło się. Spróbuj ponownie.",
+  "mobile.emailAccounts.signIn.ended":
+    "Microsoft zakończył logowanie do tej skrzynki. Zaloguj się ponownie, aby otrzymywać nową pocztę.",
+  "mobile.emailAccounts.signIn.onPage": "Wpiszesz je na stronie Microsoft",
+  "mobile.emailAccounts.signIn.again": "Zaloguj ponownie",
 } as const satisfies PartialTranslation<typeof source>;

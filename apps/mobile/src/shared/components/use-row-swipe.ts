@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWindowDimensions } from "react-native";
 import {
   GestureStateManager,
   type PanGesture,
@@ -7,15 +8,21 @@ import {
   useSimultaneousGestures,
 } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { useSharedValue } from "react-native-reanimated";
+import { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, MOTION_MS, PANEL_SPRING } from "@/shared/lib/motion-values";
 import { isAndroid } from "@/shared/lib/platform";
 import { END_X } from "@/shared/lib/text-direction";
 
 export const SWIPE_ACTION_WIDTH = 88;
 const COMMIT_EXTRA = 56;
 const DISARM_MARGIN = 16;
+const TOUCHED_DISTANCE = 4;
+const LEAVE = { duration: MOTION_MS.fast, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
+const RETURN = { ...PANEL_SPRING, reduceMotion: ReduceMotion.System };
+const RETURN_DELAY_MS = 500;
 
 function thresholdFeedback() {
   void haptics.impact("light");
@@ -26,13 +33,18 @@ export function useRowSwipe(
   revealDistance: number,
   onCommit: ((withHaptic: boolean) => void) | undefined,
   blocked: boolean,
+  leaves: boolean,
   dragGesture?: PanGesture,
 ) {
+  const { width: leaveDistance } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const commitDistance = revealDistance + COMMIT_EXTRA;
   const canCommit = onCommit !== undefined;
   const swipeable = useRef<SwipeableMethods>(null);
   const restOffset = useSharedValue(0);
-  const pendingAction = useRef<boolean | null>(null);
+  const leaveOffset = useSharedValue(0);
+  const mounted = useRef(true);
+  const returnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const origin = useSharedValue({ x: 0, y: 0 });
   const start = useSharedValue(0);
   const active = useSharedValue(false);
@@ -41,6 +53,8 @@ export function useRowSwipe(
   const committing = useSharedValue(false);
   const [revealed, setRevealed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const touchedOnUI = useSharedValue(false);
 
   const close = useCallback(() => swipeable.current?.close(), []);
   const restore = useCallback(() => {
@@ -49,6 +63,8 @@ export function useRowSwipe(
     else swipeable.current?.openLeft();
   }, [restOffset]);
 
+  const latestCommit = useRef(onCommit);
+  latestCommit.current = onCommit;
   const commit = useCallback(
     (withHaptic = true) => {
       if (committing.get()) return;
@@ -59,11 +75,36 @@ export function useRowSwipe(
         swipeable.current?.close();
         return;
       }
-      pendingAction.current = withHaptic;
-      swipeable.current?.close();
+      const runCommit = latestCommit.current;
+      if (!leaves || reducedMotion) {
+        swipeable.current?.close();
+        runCommit?.(withHaptic);
+        return;
+      }
+      const finishLeaving = () => {
+        runCommit?.(withHaptic);
+        if (!mounted.current) return;
+        returnTimer.current = setTimeout(() => {
+          leaveOffset.set(withSpring(0, RETURN));
+          swipeable.current?.close();
+        }, RETURN_DELAY_MS);
+      };
+      leaveOffset.set(
+        withTiming(-leaveDistance * END_X, LEAVE, () => {
+          scheduleOnRN(finishLeaving);
+        }),
+      );
     },
-    [committing, blocked],
+    [committing, blocked, leaves, reducedMotion, leaveDistance, leaveOffset],
   );
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (returnTimer.current) clearTimeout(returnTimer.current);
+    };
+  }, []);
+  const leaveStyle = useAnimatedStyle(() => ({ transform: [{ translateX: leaveOffset.get() }] }));
 
   const onWillOpen = () => {
     restOffset.set(-revealDistance);
@@ -74,14 +115,8 @@ export function useRowSwipe(
     setRevealed(false);
   };
   const onClose = () => {
-    const withHaptic = pendingAction.current;
-    pendingAction.current = null;
     committing.set(false);
     setPending(false);
-    if (withHaptic !== null) {
-      if (blocked) void haptics.notification("warning");
-      else onCommit?.(withHaptic);
-    }
   };
 
   const config = useMemo<PanGestureConfig>(
@@ -109,6 +144,10 @@ export function useRowSwipe(
         }
         const dx = (touch.absoluteX - origin.get().x) * END_X;
         const dy = touch.absoluteY - origin.get().y;
+        if (!touchedOnUI.get() && dx < -TOUCHED_DISTANCE && -dx > Math.abs(dy)) {
+          touchedOnUI.set(true);
+          scheduleOnRN(setTouched, true);
+        }
         if (Math.abs(dy) > 10) GestureStateManager.fail(event.handlerTag);
         else if (dx < -10 || (restOffset.get() < 0 && dx > 10)) GestureStateManager.activate(event.handlerTag);
         else if (dx > 10) GestureStateManager.fail(event.handlerTag);
@@ -159,6 +198,7 @@ export function useRowSwipe(
       restOffset,
       restore,
       start,
+      touchedOnUI,
     ],
   );
   const gesture = usePanGesture(config);
@@ -184,6 +224,10 @@ export function useRowSwipe(
         if (dx > 10 && dx > dy) GestureStateManager.fail(event.handlerTag);
         else if (dy > 10) guardVertical.set(true);
       },
+      onTouchesUp: (event) => {
+        "worklet";
+        if (event.numberOfTouches === 0 && guardVertical.get()) GestureStateManager.deactivate(event.handlerTag);
+      },
     }),
     [guardOrigin, guardVertical],
   );
@@ -197,6 +241,7 @@ export function useRowSwipe(
   return {
     close,
     gesture,
+    leaveStyle,
     detectorGesture: isAndroid ? guardedGesture : gesture,
     swipeRequires,
     onClose,
@@ -207,5 +252,6 @@ export function useRowSwipe(
     pending,
     revealed,
     swipeable,
+    touched,
   };
 }

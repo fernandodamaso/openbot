@@ -5,7 +5,7 @@ import type { PageSocialImage } from "../../lib/site-metadata";
 import { englishPageHead } from "../../lib/site-page-head";
 
 const BRAND_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/brand.jpg",
+  path: "/social/brand.png",
   alt: "One idea. More possibilities. OpenBot agents around a glass globe",
 };
 

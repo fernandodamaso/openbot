@@ -18,6 +18,8 @@ const CUTS = [
   "ticket-host",
   "ticket-account",
   "session-open",
+  "member-rows-compare",
+  "member-rows",
 ] as const;
 
 export type TruthAddBackCut = (typeof CUTS)[number];

@@ -1,6 +1,7 @@
 import type { McpSignInAppState, SaveMcpSignInAppInput } from "@openbot/contracts/ipc";
 import { Button, CopyButton, Field, Input, SettingsSection, Text, Trash2 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import { createEffect, createStore, onCleanup, Show, untrack } from "solid-js";
 
 export interface McpPanelSignInApp {
@@ -87,6 +88,7 @@ export function McpSignInAppSection(props: {
     state.scope.trim() !== (app()?.scope ?? "") ||
     state.clientSecret !== "" ||
     state.clearSecret;
+  useUnsavedEdits(changed);
   const locked = () => props.disabled || state.busy !== null || state.stored === null;
 
   createEffect(
@@ -251,6 +253,7 @@ export function McpSignInAppSection(props: {
             ref={(element: HTMLInputElement) => {
               clientIdInput = element;
             }}
+            data-own-save={changed() ? "pending" : "done"}
             size="md"
             autocomplete="off"
             spellcheck={false}
@@ -312,6 +315,7 @@ export function McpSignInAppSection(props: {
             autocomplete="off"
             spellcheck={false}
             value={state.scope}
+            data-own-save={changed() ? "pending" : "done"}
             disabled={locked()}
             onValueChange={(value) =>
               setState((current) => {

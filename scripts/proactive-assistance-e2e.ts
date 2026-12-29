@@ -23,6 +23,7 @@ import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/
 import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
 import { sideSessionUsageObserver } from "../src/backend/agent/usage-collection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { withQuotedDraft } from "../src/backend/follow-ups/assistance";
 import type { AssistanceRequest } from "../src/backend/follow-ups/assistance-review";
 import { DAY, HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
 import { prompt, type ReviewResult } from "../src/backend/follow-ups/review";
@@ -67,9 +68,11 @@ const answer = {
 };
 const checks: { name: string; starts: number; posts: number; bytes: number }[] = [];
 const prompts: string[] = [];
+let offerPrompts = 0;
 const starts: { id: string; bytes: number; investigation: boolean }[] = [];
 const posts: string[] = [];
 const alerts: string[] = [];
+const notified: string[] = [];
 const failures: string[] = [];
 const none = { items: [], resolved: [] };
 let now = Date.parse("2027-01-04T10:00:00.000Z");
@@ -213,6 +216,10 @@ function open() {
               assert.ok(!request.prompt.includes("maya@example.test"));
               const sessionId = request.start();
               assert.ok(sessionId && !starts.some((entry) => entry.id === sessionId));
+              if (/"(?:offer|conflict)":\{/u.test(request.prompt)) {
+                assert.match(request.prompt, /speak to them directly as "you", never about "the user"/u);
+                offerPrompts++;
+              }
               prompts.push(request.prompt);
               starts.push({
                 id: sessionId,
@@ -256,7 +263,8 @@ function open() {
     },
   };
   const service = new FollowUps(options);
-  service.subscribe((id, event) => {
+  service.subscribe((id, event, sent) => {
+    notified.push(...sent.map((post) => post.text));
     if (event.alert) alerts.push(id);
   });
   return service;
@@ -1336,7 +1344,10 @@ try {
   await fire(0);
   assert.equal(starts.length, rankedStarts);
   assert.equal(posts.length, rankedPosts + 1);
-  assert.equal(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text, conflictOffer.message);
+  assert.equal(
+    database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text,
+    withQuotedDraft(conflictOffer.message, conflictOffer.draft),
+  );
   pass("A useful rating changes the order of two eligible suggestions without another model call");
 
   now = Date.parse("2027-02-08T10:00:00.000Z");
@@ -1635,7 +1646,10 @@ try {
   busy = false;
   await fire(MINUTE);
   assert.equal(posts.length, rushPosts + 2);
-  assert.equal(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text, conflict().conflict.message);
+  assert.equal(
+    database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text,
+    withQuotedDraft(conflict().conflict.message, conflict().conflict.draft),
+  );
   assert.equal(starts.length, beforeUrgent);
   pass("A verified conflict overtakes an optional draft before the meeting. It still waits for an active chat");
 
@@ -3569,6 +3583,80 @@ try {
   assert.ok(service.list(owner).items.some((item) => item.evidence === retriedPlan));
   assert.equal((await snapshot()).pending, 0);
   pass("Long agent replies after a failed review do not cost the new try. The review then goes on without them");
+
+  let setups = 0;
+  const opening = {
+    message: "You still want to set up Atlas. I wrote an opening message for you.",
+    draft: "Hi Atlas,\n\nplease set up our projects and your memory.\nStart with the project list.",
+  };
+  const suggestSetup = async (day: string) => {
+    now = Date.parse(day);
+    await choose({ contact: true, frequency: "normal" });
+    const setup = `I will message Atlas to set up project P-${2000 + ++setups}.`;
+    const before = posts.length;
+    reply = () => ({ ...nextStep(setup), offer: { ...nextStep(setup).offer, ...opening } });
+    say(setup);
+    await fire();
+    assert.equal(posts.length, before + 1);
+    const id = posts.at(-1);
+    assert.ok(id);
+    return id;
+  };
+  const talkAboutWeather = async () => {
+    reply = () => none;
+    say("What is the weather in Lisbon?");
+    await fire(20 * MINUTE);
+  };
+  const ask = (text: string) => service.chatGuidance(agent.id, agent.threadId, owner, text);
+  const setupPost = await suggestSetup("2041-07-01T10:00:00.000Z");
+  const [setupMessage] = database.readConversationMessages(agent.id, "main-ada", [setupPost]);
+  assert.equal(
+    setupMessage?.text,
+    `${opening.message}\n\n> Hi Atlas,\n> \n> please set up our projects and your memory.\n> Start with the project list.`,
+  );
+  assert.equal(notified.at(-1), opening.message);
+  assert.equal((await snapshot()).offers[0]?.draft, opening.draft);
+  pass("A suggestion in the chat shows its full draft as one quote. The notification text has no draft");
+
+  const hasDraft = (guidance: string | null) => !!guidance?.includes(JSON.stringify(opening.draft));
+  assert.ok(!hasDraft(service.chatGuidance(agent.id, agent.threadId, other, "Where is the draft?")));
+  sharing = true;
+  assert.ok(!hasDraft(ask("Where is the draft?")));
+  sharing = false;
+  const paceBefore = await scheduled();
+  for (const text of [
+    "Where is the draft?",
+    "Make it shorter.",
+    "Gdzie jest ten szkic?",
+    "Zrób to krócej.",
+    "短くして",
+  ]) {
+    const note = ask(text) ?? "";
+    assert.ok(hasDraft(note), text);
+    assert.match(note, /"draftShownInChat":true/u);
+    assert.match(note, /explicit approval/u);
+    assert.match(note, /Otherwise ignore the offers/u);
+  }
+  assert.equal(await scheduled(), paceBefore);
+  await talkAboutWeather();
+  assert.ok(!hasDraft(ask("Tell me about Mars.")));
+  for (const text of ["Can you show me the draft?", "Show the draft", "Waar is mijn concept?", "草稿在哪里？"])
+    assert.ok(hasDraft(ask(text)), text);
+  assert.match(ask("Draft an email to Sam about the budget.") ?? "", /Otherwise ignore the offers/u);
+  assert.ok(hasDraft(ask("Where is the draft?")), "A request for another draft must not use the suggestion up");
+  pass("The agent knows the draft right after the post and when the user names a draft later. Others get nothing");
+
+  await suggestSetup("2041-07-02T10:00:00.000Z");
+  const secondPost = posts.at(-1);
+  await talkAboutWeather();
+  const twoDrafts = ask("Where is the draft?") ?? "";
+  assert.equal(twoDrafts.split(JSON.stringify(opening.draft)).length, 3);
+  assert.ok(hasDraft(service.chatGuidance(agent.id, agent.threadId, owner, "yes", secondPost)));
+  assert.match(ask("No thanks.") ?? "none", /^(?!.*declined)/su);
+  pass("With two suggestions in the chat, a question about the draft gives both and a direct reply selects one");
+
+  assert.ok(offerPrompts > 0);
+  pass("Each review that can write a suggestion is told to speak to the user directly");
 
   writeFileSync(
     join(output, "report.json"),

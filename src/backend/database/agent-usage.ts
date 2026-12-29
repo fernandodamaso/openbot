@@ -171,16 +171,18 @@ export class AgentUsage {
   }
 
   reroute(agentId: string, sessionId: string, turnId: string, model: string): void {
-    this.#core.connection
-      .prepare("UPDATE agent_usage_activity SET model = ? WHERE agent_id = ? AND activity_id = ?")
-      .run(model, agentId, `turn:${sessionId}:${turnId}`);
+    cachedStatement(
+      this.#core.connection,
+      "UPDATE agent_usage_activity SET model = ? WHERE agent_id = ? AND activity_id = ?",
+    ).run(model, agentId, `turn:${sessionId}:${turnId}`);
   }
 
   turnModel(agentId: string, sessionId: string, turnId: string): string | null {
     const row = databaseRow(
-      this.#core.connection
-        .prepare("SELECT model FROM agent_usage_activity WHERE agent_id = ? AND activity_id = ?")
-        .get(agentId, `turn:${sessionId}:${turnId}`),
+      cachedStatement(
+        this.#core.connection,
+        "SELECT model FROM agent_usage_activity WHERE agent_id = ? AND activity_id = ?",
+      ).get(agentId, `turn:${sessionId}:${turnId}`),
     );
     return row ? requiredStringColumn(row, "model") : null;
   }
@@ -206,15 +208,17 @@ export class AgentUsage {
         supersedeAggregateEvents(db, "agent-usage", sample.agentId, sequences[0] ?? Number.MAX_SAFE_INTEGER);
         const alreadyRecorded =
           databaseRow(
-            db
-              .prepare("SELECT 1 FROM agent_usage_records WHERE agent_id = ? AND record_id = ? LIMIT 1")
-              .get(sample.agentId, digest),
+            cachedStatement(db, "SELECT 1 FROM agent_usage_records WHERE agent_id = ? AND record_id = ? LIMIT 1").get(
+              sample.agentId,
+              digest,
+            ),
           ) !== null;
         if (alreadyRecorded) return null;
         const checkpoint = databaseRow(
-          db
-            .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
-            .get(sample.agentId, sample.counterId),
+          cachedStatement(
+            db,
+            "SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?",
+          ).get(sample.agentId, sample.counterId),
         );
         const saved = checkpoint
           ? decodeUsageTokens(JSON.parse(requiredStringColumn(checkpoint, "tokens_json")))
@@ -226,9 +230,10 @@ export class AgentUsage {
         const previous = keepsCheckpoint ? checkpoint : null;
         const costCheckpoint = sample.costCounterId
           ? databaseRow(
-              db
-                .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
-                .get(sample.agentId, sample.costCounterId),
+              cachedStatement(
+                db,
+                "SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?",
+              ).get(sample.agentId, sample.costCounterId),
             )
           : previous;
         const previousValue = costCheckpoint
@@ -255,15 +260,17 @@ export class AgentUsage {
           if (prior !== null && prior !== undefined) tokens[key] = current === null ? prior : Math.max(current, prior);
         }
         const turn = databaseRow(
-          db
-            .prepare("SELECT occurred_at FROM agent_usage_activity WHERE agent_id = ? AND activity_id = ?")
-            .get(sample.agentId, `turn:${sample.sessionId}:${sample.turnId}`),
+          cachedStatement(
+            db,
+            "SELECT occurred_at FROM agent_usage_activity WHERE agent_id = ? AND activity_id = ?",
+          ).get(sample.agentId, `turn:${sample.sessionId}:${sample.turnId}`),
         );
         const turnStartedAt = turn ? requiredStringColumn(turn, "occurred_at") : null;
         const mergedTurnAt = sample.provider === "codex" && !sample.occurredAt ? turnStartedAt : null;
         const emptyDelta = TOKEN_KEYS.every((key) => delta[key] === 0);
         if (mergedTurnAt && emptyDelta && turnHoldsRequest(db, sample, mergedTurnAt, digest)) return null;
-        db.prepare(
+        cachedStatement(
+          db,
           "INSERT INTO agent_usage_checkpoints VALUES (?, ?, ?) ON CONFLICT(agent_id, counter_id) DO UPDATE SET tokens_json = excluded.tokens_json",
         ).run(
           sample.agentId,
@@ -273,13 +280,15 @@ export class AgentUsage {
         const costStartUnknown =
           sample.costCounterId && sample.reportedCost != null && typeof previousCost !== "number"
             ? databaseRow(
-                db
-                  .prepare("SELECT 1 FROM agent_usage_records WHERE agent_id = ? AND session_id = ? LIMIT 1")
-                  .get(sample.agentId, sample.sessionId),
+                cachedStatement(
+                  db,
+                  "SELECT 1 FROM agent_usage_records WHERE agent_id = ? AND session_id = ? LIMIT 1",
+                ).get(sample.agentId, sample.sessionId),
               ) !== null
             : false;
         if (sample.costCounterId && sample.reportedCost != null)
-          db.prepare(
+          cachedStatement(
+            db,
             "INSERT INTO agent_usage_checkpoints VALUES (?, ?, ?) ON CONFLICT(agent_id, counter_id) DO UPDATE SET tokens_json = excluded.tokens_json",
           ).run(sample.agentId, sample.costCounterId, JSON.stringify({ reportedCost }));
         if ((!before && sample.baseline) || sample.turnId === "baseline") return null;
@@ -317,7 +326,7 @@ export class AgentUsage {
         const merges = mergedTurnAt !== null && !emptyDelta && reported === null && cost !== null;
         const recordId = merges ? mergedRecordId(sample, mergedTurnAt, estimate.basis) : digest;
         if (merges && addToMergedRecord(db, sample.agentId, recordId, delta, cost, digest)) return null;
-        db.prepare("INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+        cachedStatement(db, "INSERT INTO agent_usage_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
           sample.agentId,
           recordId,
           sample.sessionId,
@@ -337,9 +346,10 @@ export class AgentUsage {
 
   savedCounter(agentId: string, counterId: string): DynamicRecord | null {
     const row = databaseRow(
-      this.#core.connection
-        .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
-        .get(agentId, counterId),
+      cachedStatement(
+        this.#core.connection,
+        "SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?",
+      ).get(agentId, counterId),
     );
     return row && databaseRow(JSON.parse(requiredStringColumn(row, "tokens_json")));
   }
@@ -347,13 +357,16 @@ export class AgentUsage {
   subagentUsageSince(provider: "antigravity" | "opencode"): string {
     const connection = this.#core.connection;
     const owner = `${provider}-subagent-usage`;
-    connection
-      .prepare("INSERT OR IGNORE INTO agent_usage_checkpoints VALUES (?, ?, ?)")
-      .run(owner, "since", JSON.stringify(new Date().toISOString()));
+    cachedStatement(connection, "INSERT OR IGNORE INTO agent_usage_checkpoints VALUES (?, ?, ?)").run(
+      owner,
+      "since",
+      JSON.stringify(new Date().toISOString()),
+    );
     const row = databaseRow(
-      connection
-        .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
-        .get(owner, "since"),
+      cachedStatement(
+        connection,
+        "SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?",
+      ).get(owner, "since"),
     );
     const since = row ? JSON.parse(requiredStringColumn(row, "tokens_json")) : null;
     return typeof since === "string" ? since : new Date().toISOString();
@@ -371,39 +384,38 @@ export class AgentUsage {
             null,
             sample.occurredAt,
           ).cost;
-    this.#core.connection
-      .prepare("INSERT OR IGNORE INTO agent_usage_skill_loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(
-        sample.agentId,
-        JSON.stringify([sample.sessionId, sample.itemId, sample.skill]),
-        sample.sessionId,
-        sample.turnId,
-        sample.provider,
-        sample.model,
-        sample.skill,
-        sample.tokens,
-        cost,
-        sample.occurredAt,
-      );
+    cachedStatement(
+      this.#core.connection,
+      "INSERT OR IGNORE INTO agent_usage_skill_loads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      sample.agentId,
+      JSON.stringify([sample.sessionId, sample.itemId, sample.skill]),
+      sample.sessionId,
+      sample.turnId,
+      sample.provider,
+      sample.model,
+      sample.skill,
+      sample.tokens,
+      cost,
+      sample.occurredAt,
+    );
   }
 
   startTurn(agentId: string, sessionId: string, turnId: string, provider: string, model: string): void {
-    this.#core.connection
-      .prepare(
-        `INSERT INTO agent_usage_activity VALUES (?, ?, ?, ?, ?, ?, 'turn', ?)
+    cachedStatement(
+      this.#core.connection,
+      `INSERT INTO agent_usage_activity VALUES (?, ?, ?, ?, ?, ?, 'turn', ?)
         ON CONFLICT(agent_id, activity_id) DO UPDATE SET provider = excluded.provider, model = excluded.model
         WHERE agent_usage_activity.kind = 'turn' AND agent_usage_activity.model <> excluded.model`,
-      )
-      .run(agentId, `turn:${sessionId}:${turnId}`, sessionId, turnId, provider, model, new Date().toISOString());
+    ).run(agentId, `turn:${sessionId}:${turnId}`, sessionId, turnId, provider, model, new Date().toISOString());
   }
 
   readTurn(agentId: string, turnId: string, since: string): TurnModelUsage[] {
     const rows = databaseRows(
-      this.#core.connection
-        .prepare(
-          "SELECT provider, model, tokens_json FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
-        )
-        .all(agentId, since, turnId),
+      cachedStatement(
+        this.#core.connection,
+        "SELECT provider, model, tokens_json FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
+      ).all(agentId, since, turnId),
     );
     const models = new Map<string, TurnModelUsage>();
     for (const row of rows) {
@@ -427,11 +439,10 @@ export class AgentUsage {
 
   readTurnTotals(agentId: string, turnId: string, since: string): TurnUsageTotals | null {
     const rows = databaseRows(
-      this.#core.connection
-        .prepare(
-          "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
-        )
-        .all(agentId, since, turnId),
+      cachedStatement(
+        this.#core.connection,
+        "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND turn_id = ?",
+      ).all(agentId, since, turnId),
     );
     return this.#totals(rows);
   }
@@ -439,11 +450,10 @@ export class AgentUsage {
   readSessionTotals(agentId: string, sessionId: string, since: string): TurnUsageTotals | null {
     return this.#totals(
       databaseRows(
-        this.#core.connection
-          .prepare(
-            "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND session_id = ?",
-          )
-          .all(agentId, since, sessionId),
+        cachedStatement(
+          this.#core.connection,
+          "SELECT provider, model, occurred_at, tokens_json, estimated_cost_usd, rate_basis FROM agent_usage_records WHERE agent_id = ? AND occurred_at >= ? AND session_id = ?",
+        ).all(agentId, since, sessionId),
       ),
       true,
     );
@@ -530,6 +540,7 @@ interface ThreadRun {
   model: string;
 }
 
+const THREAD_RUNS_LIMIT = 4_096;
 const threadRuns = new WeakMap<DatabaseSync, Map<string, ThreadRun>>();
 
 export function noteThreadRun(
@@ -538,9 +549,17 @@ export function noteThreadRun(
   { id: agentId, provider, model }: ThreadRun & { id: string },
   messageIds: readonly string[],
 ): void {
-  const runs = threadRuns.get(db) ?? new Map<string, ThreadRun>();
+  let runs = threadRuns.get(db);
+  if (!runs) {
+    runs = new Map<string, ThreadRun>();
+    threadRuns.set(db, runs);
+  }
+  runs.delete(threadId);
   runs.set(threadId, { provider, model });
-  threadRuns.set(db, runs);
+  if (runs.size > THREAD_RUNS_LIMIT) {
+    const oldest = runs.keys().next().value;
+    if (oldest !== undefined) runs.delete(oldest);
+  }
   for (const messageId of messageIds)
     cachedStatement(
       db,
@@ -548,7 +567,7 @@ export function noteThreadRun(
     ).run(provider, model, agentId, `message:${messageId}`);
 }
 
-function isCountedUsageMessage(message: ConversationMessage): boolean {
+export function isCountedUsageMessage(message: ConversationMessage): boolean {
   if (message.author !== "user" && message.author !== "assistant") return false;
   if (
     message.author === "assistant" &&

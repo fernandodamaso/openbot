@@ -20,6 +20,10 @@ jobs:
     environment: analytics
     permissions:
       contents: read
+    outputs:
+      tag: ${{ steps.health.outputs.tag }}
+      from: ${{ steps.health.outputs.from }}
+      to: ${{ steps.health.outputs.to }}
     steps:
       - name: Check the age of the newest release
         id: age
@@ -31,7 +35,7 @@ jobs:
           published="${release#* }"
           echo "tag=${release% *}" >> "$GITHUB_OUTPUT"
           age=$(( $(date -u +%s) - $(date -u -d "$published" +%s) ))
-          if [ "$age" -le $((24 * 3600)) ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "$age" -le $((48 * 3600)) ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Check out repository
         if: steps.age.outputs.fresh == 'true'
@@ -74,6 +78,7 @@ jobs:
             || { echo "The tunnel did not open."; exit 1; }
 
       - name: Check the release
+        id: health
         if: steps.age.outputs.fresh == 'true'
         # Shorter than the job limit, so the failure step below still has time to run.
         timeout-minutes: 7
@@ -86,7 +91,7 @@ jobs:
           STATE_FILE: ${{ runner.temp }}/release-health-state/sent
         run: |
           set +e
-          bun scripts/release-health.ts latest --max-age 24 --quiet --discord --state "$STATE_FILE"
+          bun scripts/release-health.ts latest --max-age 48 --quiet --discord --state "$STATE_FILE" --raise "$GITHUB_OUTPUT"
           code=$?
           if [ "$code" -eq 3 ]; then exit 0; fi
           if [ "$code" -ne 0 ]; then : > "$RUNNER_TEMP/release-health-notified"; fi
@@ -107,7 +112,8 @@ jobs:
             "$RELEASE_REGRESSION_WEBHOOK_URL?wait=true" 2>/dev/null; then
             mkdir -p "$(dirname "$STATE_FILE")"
             decision="$(sed -n 1p "$STATE_FILE" 2>/dev/null || true)"
-            printf '%s\nfailed\n' "$decision" > "$STATE_FILE"
+            held_step="$(sed -n 3p "$STATE_FILE" 2>/dev/null || true)"
+            printf '%s\nfailed\n%s\n' "$decision" "$held_step" > "$STATE_FILE"
           else
             echo "The failure could not be sent to Discord."
           fi
@@ -127,3 +133,27 @@ jobs:
             ssh -q -F /dev/null -S "$dir/control" -O exit tunnel || true
           fi
           rm -rf "$RUNNER_TEMP/release-health-ssh" .openbot-build/release-health
+
+  raise:
+    name: Raise the rollout percentage
+    needs: check
+    if: needs.check.outputs.to != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the rollout workflow
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.check.outputs.tag }}
+          FROM: ${{ needs.check.outputs.from }}
+          TO: ${{ needs.check.outputs.to }}
+        run: |
+          if [[ ! "$TO" =~ ^(20|50)$ ]]; then
+            echo "An automatic raise goes only to 20% or 50%." >&2
+            exit 1
+          fi
+          gh workflow run release-rollout.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f "tag=$RELEASE_TAG" -f "percentage=$TO" -f "expected=$FROM"

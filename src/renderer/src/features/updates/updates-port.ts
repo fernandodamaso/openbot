@@ -1,4 +1,5 @@
 import type { IdleRestartTarget, OpenBotDesktopApi, UpdateStatus } from "@openbot/contracts/ipc";
+import { needsManualDownload } from "@openbot/ui/features/updates/update-status";
 
 export interface UpdatesPort {
   update: Pick<
@@ -12,6 +13,9 @@ export interface UpdatesPort {
     | "restartWhenIdle"
     | "cancelIdleRestart"
     | "restartNow"
+    | "setUnsavedWork"
+    | "getPreference"
+    | "onPreference"
   >;
 }
 
@@ -20,5 +24,6 @@ export function updatesPort(): UpdatesPort {
 }
 
 export function idleRestartTarget(status: UpdateStatus): IdleRestartTarget {
-  return status.phase === "ready" && status.managedByHost !== true ? "update" : "relaunch";
+  const installs = status.phase === "ready" && status.managedByHost !== true && !needsManualDownload(status);
+  return installs ? "update" : "relaunch";
 }

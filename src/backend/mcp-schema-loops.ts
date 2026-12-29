@@ -6,7 +6,11 @@ const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs", "defini
 
 const RECURSIVE_KEYS = ["$recursiveRef", "$dynamicRef"];
 
+const DEFINITIONS = new Set(["$defs", "definitions"]);
+
 const MAX_DEPTH = 256;
+
+const MAX_EXPANDED_REFS = 8;
 
 const ROOT_URI = "https://openbot.invalid/tool-input";
 
@@ -126,4 +130,53 @@ export function hasSchemaLoop(schema: unknown): boolean {
     });
   };
   return loops(schema);
+}
+
+export function expandedSchemaExceeds(schema: unknown, limit: number): boolean {
+  const resources = schemaResources(schema);
+  const open = new Set<string>();
+  let bytes = 0;
+  const add = (value: unknown) => {
+    bytes += Buffer.byteLength(JSON.stringify(value) ?? "");
+  };
+  const measure = (node: unknown, depth: number): void => {
+    if (bytes > limit || depth > MAX_DEPTH) return;
+    if (Array.isArray(node)) {
+      bytes += 2 + Math.max(0, node.length - 1);
+      for (const item of node) measure(item, depth + 1);
+      return;
+    }
+    if (!isDynamicRecord(node)) {
+      add(node);
+      return;
+    }
+    const target =
+      typeof node.$ref === "string"
+        ? refTarget(node.$ref, resources.bases.get(node) ?? ROOT_URI, resources)
+        : undefined;
+    const expands = target !== undefined && !open.has(target.key) && open.size < MAX_EXPANDED_REFS;
+    if (expands) {
+      open.add(target.key);
+      measure(target.node, depth + 1);
+      open.delete(target.key);
+    } else bytes += 2;
+    const entries = Object.entries(node).filter(([key]) => !DEFINITIONS.has(key) && !(expands && key === "$ref"));
+    bytes += expands ? entries.length : Math.max(0, entries.length - 1);
+    for (const [key, value] of entries) {
+      add(key);
+      bytes += 1;
+      if (DATA_KEYS.has(key)) add(value);
+      else if (SCHEMA_MAPS.has(key) && isDynamicRecord(value)) {
+        const children = Object.entries(value);
+        bytes += 2 + Math.max(0, children.length - 1);
+        for (const [name, child] of children) {
+          add(name);
+          bytes += 1;
+          measure(child, depth + 1);
+        }
+      } else measure(value, depth + 1);
+    }
+  };
+  measure(schema, 0);
+  return bytes > limit;
 }

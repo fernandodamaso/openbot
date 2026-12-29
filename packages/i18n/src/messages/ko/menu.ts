@@ -29,6 +29,7 @@ export const messages = {
   "menu.trayStopComputerUse": "{name} 중지",
   "menu.trayStopAllComputerUse": "모든 컴퓨터 제어 중지",
   "menu.trayMoreComputerUse": "다른 에이전트",
+  "menu.resetDynamicIslandPosition": "위치 재설정",
   "menu.hideDynamicIsland": "Dynamic Island 숨기기",
   "menu.undo": "실행 취소",
   "menu.redo": "다시 실행",

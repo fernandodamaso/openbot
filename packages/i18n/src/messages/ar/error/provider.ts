@@ -33,6 +33,10 @@ export const messages = {
     "لم يحمّل {provider} أدوات OpenBot في هذه المحادثة، لذا لا يستطيع الوكيل هنا الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. ابدأ محادثة جديدة لتحميلها مرة أخرى.",
   "error.provider.acpRefusesOpenBotTools":
     "لا يقبل {provider} أدوات OpenBot، لذا يعمل هذا الوكيل بدونها. لا يمكنه الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات أو استخدام خوادم MCP الخاصة بك.",
+  "error.provider.acpToolsUnreached":
+    "لم يتصل {provider} بأدوات OpenBot، لذا لا يستطيع هذا الوكيل الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. تأكد من أن الوكيل يستطيع استخدام خوادم MCP عبر HTTP، ثم ابدأ دردشة جديدة.",
+  "error.provider.acpToolsUnreachedWsl":
+    "يعمل {provider} داخل WSL ولا يستطيع الوصول إلى أدوات OpenBot، لذا لا يستطيع هذا الوكيل الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. افتح WSL Settings، واضبط Networking mode على Mirrored، وأعد تشغيل الكمبيوتر، ثم ابدأ دردشة جديدة.",
   "error.provider.acpOwnMcpServerFailed":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لذا توقّف الرد. هذا الخادم موجود في إعدادات {provider} الخاصة بك، وليس في OpenBot. أزِل الخادم من هناك أو أصلحه، ثم ابدأ محادثة جديدة.",
   "error.provider.endpointsReadOnly":
@@ -218,6 +222,8 @@ export const messages = {
     "لا يستطيع {provider} الاتصال بخدمته. تحقّق من اتصال الإنترنت، ثم حاول مرة أخرى.",
   "error.provider.acpStartTimedOut": "لم يكتمل تشغيل {provider} خلال {seconds} ث. قد يكون الحاسوب مشغولًا.",
   "error.provider.acpModelsTimedOut": "لم يعرض {provider} نماذجه خلال {seconds} ث. قد يكون الحاسوب مشغولًا.",
+  "error.provider.acpChatUnsupported":
+    "لا يمكن لـ {provider} بدء دردشة. هذا الإصدار من {provider} لا يدعم الدردشات في OpenBot. افتح المزوّدون، واختر {provider} وأزِله. يمكنك تثبيته مرة أخرى عندما يصدر صانعه إصدارًا جديدًا.",
   "error.provider.startStopped":
     "فشل تشغيل {provider} عدة مرات متتالية، لذا توقف OpenBot عن المحاولة. حدّث المزوّدين لإعادة المحاولة.",
   "error.provider.startPaused":
@@ -266,6 +272,8 @@ export const messages = {
     'رفض مزوّد النموذج "{provider}" الطلب. لدى OpenCode مفتاح لهذا المزوّد، لذا قد تكون الشبكة هي السبب: بعض المزوّدين يحظرون شبكات VPN أو الوكلاء أو بعض الدول. أوقف VPN أو استخدم شبكة أخرى، ثم أعد المحاولة. إذا استمر الخطأ، فقد يكون المفتاح غير صحيح: شغّل `opencode auth login` في نافذة طرفية وأدخل المفتاح مرة أخرى.',
   "error.provider.opencodeProviderKeyRefused":
     'رفض مزوّد النموذج "{provider}" مفتاح API الذي يملكه OpenCode له. شغّل `opencode auth login` في نافذة طرفية وأدخل المفتاح الصحيح لهذا المزوّد. ثم أعد المحاولة.',
+  "error.provider.opencodeProviderRefusedReason":
+    "رفض مزوّد النموذج «{provider}» الطلب. تحقّق من خطتك ورصيدك ومفتاح API لديه، أو اختر نموذجًا آخر. السبب:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "رفض OpenCode هذا النموذج المجاني. بعض النماذج المجانية غير متاحة في كل البلدان. اختر نموذجًا آخر يحمل التسمية Free، أو الصق مفتاح OpenCode Go في إعدادات OpenCode واختر نموذج OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -278,6 +286,8 @@ export const messages = {
     "تحتاج نقطة النهاية «{provider}» إلى مفتاح API. أضف المفتاح في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointEffortRefused":
     "رفضت نقطة النهاية «{provider}» جهد التفكير لهذا النموذج. في إعدادات الخادم ← المزوّدون، عدّل «{provider}». في جهد التفكير، أبقِ فقط المستويات التي يقبلها هذا النموذج، أو اختر بدون تفكير. ثم أعد المحاولة.",
+  "error.provider.customEndpointThinkingLimit":
+    "يحتاج هذا النموذج إلى حد إخراج أعلى من {tokens} رمز للتفكير. في إعدادات الخادم ← المزوّدون، عدّل «{provider}» واضبط نافذة السياق وأقصى إخراج أكبر لهذا النموذج. أو اختر جهدًا أقل أو نموذجًا آخر.",
   "error.provider.customEndpointEffortNeeded":
     "يحتاج هذا النموذج إلى أحد مستويات جهد التفكير هذه: {levels}. في إعدادات الخادم ← المزوّدون، عدّل «{provider}». في جهد التفكير، اختر هذه المستويات فقط. ثم أعد المحاولة.",
   "error.provider.customEndpointNotFound":
@@ -331,6 +341,8 @@ export const messages = {
     "تقبل خطة مزوّد النموذج {limit} رمزًا فقط في الدقيقة. تحتاج هذه الرسالة إلى {requested} رمزًا لأنها تتضمن أيضًا تعليمات الوكيل وأدواته. الانتظار أو رسالة أقصر لا يحل هذه المشكلة. اختر نموذجًا آخر، أو خطة أكبر في حساب المزوّد.",
   "error.provider.opencodeFreeLimit":
     "بلغت نماذج OpenCode المجانية حد الاستخدام. تشترك جميع النماذج المجانية في هذا الحد. للمتابعة، الصق مفتاح OpenCode Go في إعدادات OpenCode، أو اختر نموذجًا من مزوّد آخر.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "بلغت نماذج OpenCode المجانية حد الاستخدام. تشترك جميع النماذج المجانية في هذا الحد. تتضمن مساحة عملك OpenCode Go. للمتابعة، اختر نموذج OpenCode Go أو نموذجًا من مزوّد آخر.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     zero: "بلغت نماذج OpenCode المجانية حد الاستخدام. تشترك جميع النماذج المجانية في هذا الحد، وهو غير مرتبط بأي حساب. يُعاد ضبطه بعد نحو {count} دقيقة. للمتابعة الآن، الصق مفتاح OpenCode Go في إعدادات OpenCode، أو اختر نموذجًا من مزوّد آخر.",
     one: "بلغت نماذج OpenCode المجانية حد الاستخدام. تشترك جميع النماذج المجانية في هذا الحد، وهو غير مرتبط بأي حساب. يُعاد ضبطه بعد نحو دقيقة واحدة. للمتابعة الآن، الصق مفتاح OpenCode Go في إعدادات OpenCode، أو اختر نموذجًا من مزوّد آخر.",
@@ -358,6 +370,8 @@ export const messages = {
     "انقطع رد النموذج أو لم يكن صالحًا. أرسل رسالتك مرة أخرى أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.opencodeThinkingLimit":
+    "يحتاج هذا النموذج إلى حد إخراج أعلى من {tokens} رمز للتفكير. اختر جهدًا أقل أو نموذجًا آخر، أو اضبط حد إخراج أكبر لهذا النموذج في إعدادات OpenCode لديك. ثم أعد المحاولة.",
   "error.provider.opencodeOutputLimitEndpoint":
     "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. في الإعدادات، افتح مزوّد مخصص، وانقر تعديل على نقطة النهاية هذه، واضبط أقصى إخراج أكبر لهذا النموذج. أو اختر جهدًا أقل أو نموذجًا آخر.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
@@ -403,6 +417,8 @@ export const messages = {
     "منعت إعدادات أمان Windows، مثل التحكم الذكي في التطبيقات، هذا المزوّد من البدء. استخدم مزوّدًا آخر.",
   "error.provider.windowsBlockedStart":
     "ربما منع Windows أو برنامج أمان على الكمبيوتر الذي يشغّل OpenBot بدء {provider}، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات. حاول مرة أخرى. إذا فشل مجددًا، فاستخدم مزوّدًا آخر.",
+  "error.provider.processLimitStart":
+    "تعذّر بدء {provider}، لأن الكمبيوتر أو الخادم الذي يشغّل OpenBot لا يمكنه بدء عمليات أخرى الآن. انتظر حتى ينتهي الوكلاء الآخرون، ثم حاول مرة أخرى. إذا استمرت المشكلة، فأعد تشغيل OpenBot أو ارفع حد العمليات على ذلك الكمبيوتر أو الخادم.",
   "error.provider.windowsBlockedUpdate":
     "حظر Windows أو برنامج أمان على هذا الكمبيوتر، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات، ملفًا من الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
   "error.provider.opencodeDatabaseNewer":
@@ -477,6 +493,8 @@ export const messages = {
     "رفض Gemini هذا الطلب ولم يذكر السبب. بدأ OpenBot جلسة Gemini جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا آخر.",
   "error.provider.antigravityHistoryUnreadable":
     "تعذّر على Gemini قراءة السجل المحفوظ لهذه الدردشة. بدأ OpenBot جلسة Gemini جديدة مع سجل الدردشة. أرسل رسالتك مرة أخرى.",
+  "error.provider.antigravityStoppedInNewSession":
+    "توقف Gemini قبل أن يجيب، حتى في جلسة Gemini جديدة. قد يسبب ذلك برنامج يشغّله Gemini على الكمبيوتر الذي يشغّل هذا الوكيل. اختر نموذجًا أو مزودًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.acpTurnStuck":
     "لم يُنهِ {provider} دوره السابق، لذلك لم يقبل هذه الرسالة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. أرسل رسالتك مرة أخرى.",
   "error.provider.antigravityLicenseRefused":
@@ -486,11 +504,12 @@ export const messages = {
   "error.provider.antigravityTurnStopped":
     "توقف Gemini بسبب خطأ. أرسل رسالتك مرة أخرى. إذا توقف مرة أخرى، فاختر نموذجًا أو مزودًا آخر.",
   "error.provider.antigravityConnectionLost": "فقد Gemini الاتصال بوكيله وتوقف. أرسل رسالة للمتابعة.",
-  "error.provider.grokServiceFailure": "خدمة Grok مشغولة أو بها خطأ. أعد المحاولة بعد بضع دقائق، أو اختر نموذجًا آخر.",
   "error.provider.grokConnectionFailed":
     "لا يستطيع Grok الاتصال بخدمته. تحقق من اتصالك بالإنترنت، ثم أرسل الرسالة مرة أخرى.",
   "error.provider.grokRefused":
     "رفض نموذج Grok هذا الطلب. غيّر الطلب، أو اختر نموذجًا آخر لهذا الوكيل، ثم حاول مرة أخرى.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    'لا يمكن لـ {provider} استخدام أدوات هذا الوكيل في محركه الأقدم. عدّل وكيل ACP المخصص هذا، وأضف "--agent-engine=v3" في نهاية الوسائط، ثم أرسل الرسالة مرة أخرى. يتطلب هذا Kiro CLI 2.36 أو أحدث.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "على مضيف Windows، يفتح Gemini صفحة Google على المضيف نفسه. اربط Gemini على الكمبيوتر المضيف.",
   "error.provider.cursorArchivePath": "يحتوي أرشيف Cursor على ملف غير متوقع.",
@@ -611,6 +630,14 @@ export const messages = {
     "لم يتمكن Codex من متابعة هذه الدردشة، لأن خطوة في سجله المحفوظ غير مكتملة. ستذهب رسالتك التالية إلى جلسة Codex جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexRequestRefused":
     "رفض {provider} طلب هذه الدردشة ولم يذكر السبب. قد يحدث هذا في دردشة طويلة تحتوي على صور كثيرة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاستخدم الدردشة الرئيسية أو سلسلة جانبية جديدة.",
+  "error.provider.codexSafetyBlockedChannelAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ محادثة جديدة من إعدادات القناة.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاختر مزوّدًا آخر للوكيل.",
   "error.provider.codexSafetyBlocked":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} لم يعد الوكيل يرى هذه الرسالة، لذلك لن تمنع رسائلك التالية. أرسل طلبك مرة أخرى بكلمات مختلفة.",
   "error.provider.codexSafetyBlockedKept":
@@ -704,6 +731,8 @@ export const messages = {
     "رفض Gemini مفتاح API المحفوظ. استبدل المفتاح أو أزله في الإعدادات، ثم اتصل مرة أخرى.",
   "error.provider.geminiKeyRateLimited":
     "رفض Gemini الطلب لأن مفتاح Gemini API المحفوظ بلغ حد المعدل أو حصته. يُستخدم المفتاح بدلًا من خطة Google. انتظر بضع دقائق أو اختر نموذجًا آخر، ثم أعد المحاولة. لاستخدام خطة Google، أزل المفتاح في الإعدادات.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "لم يتبق رصيد في مفتاح Gemini API المحفوظ. يُستخدم المفتاح بدلًا من خطة Google. أضف رصيدًا إلى المفتاح في AI Studio، أو أزل المفتاح في الإعدادات لاستخدام خطة Google.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "ليس لمفتاح Gemini API المحفوظ حصة لهذا النموذج. يُستخدم المفتاح بدلًا من خطة Google. اختر نموذجًا آخر، أو أزل المفتاح في الإعدادات لاستخدام خطة Google.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
@@ -730,6 +759,8 @@ export const messages = {
     "لا يوجد رصيد في حساب {provider} الخاص بمفتاح API المحفوظ. أضف رصيدًا إلى الحساب، ثم أعد المحاولة.",
   "error.provider.keyProviderLowCredit":
     "لا يكفي رصيد حساب {provider} الخاص بمفتاح API المحفوظ لردّ من هذا النموذج. أضف رصيدًا إلى الحساب، أو اختر نموذجًا آخر، ثم أعد المحاولة.",
+  "error.provider.modelServiceFailure":
+    "خدمة {provider} مشغولة أو بها خطأ. أعد المحاولة بعد بضع دقائق، أو اختر نموذجًا آخر.",
   "error.provider.modelServiceRefused":
     "رفضت خدمة النموذج الطلب. اختر نموذجًا آخر، أو تحقق من صلاحية وصولك إلى هذا النموذج لدى الخدمة.",
   "error.provider.modelServiceRefusedReason":

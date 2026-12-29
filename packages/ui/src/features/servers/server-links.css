@@ -45,6 +45,7 @@
 
 .server-links-thread[data-state="ineligible"] .server-links-thread-line,
 .server-links-thread[data-state="unverified"] .server-links-thread-line,
+.server-links-thread[data-state="unpublished"] .server-links-thread-line,
 .server-links-thread[data-state="waiting"] .server-links-thread-line {
   opacity: 0.5;
   stroke-dasharray: 8 9;
@@ -236,6 +237,7 @@
 
 .server-links-node[data-density="orbits"][data-link="ineligible"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="unverified"] .server-links-plush::after,
+.server-links-node[data-density="orbits"][data-link="unpublished"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="waiting"] .server-links-plush::after,
 .server-links-node[data-density="orbits"][data-link="linking"] .server-links-plush::after {
   position: absolute;

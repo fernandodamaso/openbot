@@ -7,6 +7,10 @@ export const messages = {
     "No se pueden vincular estos servidores. Comprueba que ambos estén publicados en la misma cuenta de propietario.",
   "error.mcp.linkCheckFailed":
     "OpenBot no pudo verificar las cuentas de los servidores. Vuelve a intentarlo más tarde.",
+  "error.mcp.linkUnavailable":
+    "Este servidor no se puede vincular con otros servidores. Publícalo primero en tu cuenta.",
+  "error.mcp.linkUnpublished":
+    "{name} no se puede vincular con otros servidores. En el ordenador de ese servidor, abre Ajustes del servidor > Miembros y activa Publicar este servidor.",
   "error.mcp.linkCallNotSent":
     "La llamada no se ejecutó porque este servidor no pudo conectarse con el servidor enlazado. Puedes volver a intentarlo sin riesgo. Si el problema continúa, comprueba que el otro servidor esté en línea y que siga enlazado en «Server links».",
   "error.mcp.linkCallUnconfirmed":

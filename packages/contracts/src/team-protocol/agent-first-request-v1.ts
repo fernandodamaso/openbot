@@ -32,7 +32,7 @@ export function agentFirstRequest(value: DynamicRecord): AgentFirstRequest | und
   if (
     starter !== undefined ||
     !Array.isArray(attachmentDraftIds) ||
-    attachmentDraftIds.length > INPUT_LIMITS.attachments ||
+    attachmentDraftIds.length > INPUT_LIMITS.messageAttachments ||
     !attachmentDraftIds.every((id) => isString(id) && !!id && id.length <= INPUT_LIMITS.identifier) ||
     new Set(attachmentDraftIds).size !== attachmentDraftIds.length
   )

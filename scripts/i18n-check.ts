@@ -1,10 +1,14 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
+import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { Message, PluralMessage } from "@openbot/i18n";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import { MARKETPLACE_PLUGINS } from "../src/renderer/src/features/settings/marketplace-plugin-catalog";
+import { pluginCatalogTexts } from "../src/renderer/src/features/settings/marketplace-plugin-text";
+import { t3CodePlugin } from "../src/renderer/src/features/settings/t3-code-app";
 import { HANT_LOCALE, HANT_SOURCE_LOCALE, staleHantFiles, writeHantCatalog } from "./i18n-hant";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -26,6 +30,7 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".e
 const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.deleteFolderInUse",
   "error.agent.deleteFolderLocked",
+  "error.agent.deleteFolderNoPermission",
   "error.agent.deleteWhenFolderFree",
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",
@@ -36,6 +41,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.waitBeforeClearContext",
   "error.provider.claudeSafetyBlocked",
   "error.provider.claudeSafetyBlockedKept",
+  "error.provider.codexSafetyBlocked",
+  "error.provider.codexSafetyBlockedKept",
   "error.backend.channelLeadBlocked",
   "error.provider.startStopped",
   "error.backend.taskClosed",
@@ -61,6 +68,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.skill.publishGithub",
   "error.provider.codeLoginRefused",
   "error.backend.googleAppsNoCredits",
+  "error.vault.unreadable",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");
@@ -215,13 +223,17 @@ const outOfOrder: string[] = [];
 const fix = process.argv.includes("--fix");
 
 if (fix) writeHantCatalog();
-const { NATIVE_NAMES_FILE, nativeNamesStale, writeNativeNames } = await import("./mobile-native-names");
+const { NATIVE_NAMES_FILE, WEAR_TEXT_FOLDER, nativeNamesStale, writeNativeNames } = await import(
+  "./mobile-native-names"
+);
 
 if (fix) {
   writeNativeNames();
 } else {
   if (nativeNamesStale()) {
-    failures.push(`${NATIVE_NAMES_FILE} is not made from the catalog. Run \`bun run i18n:check --fix\`.`);
+    failures.push(
+      `${NATIVE_NAMES_FILE} or ${WEAR_TEXT_FOLDER}/values*/watch_text.xml is not made from the catalog. Run \`bun run i18n:check --fix\`.`,
+    );
   }
   for (const path of staleHantFiles()) {
     failures.push(`${path} is not made from ${HANT_SOURCE_LOCALE}. Run \`bun run i18n:check --fix\`.`);
@@ -340,9 +352,19 @@ const codeTexts = CODE_ROOTS.flatMap((root) => files(resolve(ROOT, root), CODE_E
   .filter((path) => !path.startsWith(MESSAGES))
   .map((path) => readFileSync(path, "utf8"));
 const literals = new Set(codeTexts.flatMap((text) => Array.from(text.matchAll(KEY_LITERAL), (match) => match[2])));
+const pluginTexts = [...MARKETPLACE_PLUGINS, ...OUTLOOK_MCP_PLUGINS, t3CodePlugin(undefined)].flatMap((plugin) =>
+  pluginCatalogTexts(plugin),
+);
+const pluginTextKeys = new Set(pluginTexts.map(([key]) => key));
+for (const [key, text] of pluginTexts) {
+  const name = owner.get(key);
+  if (name === undefined || english.get(name)?.[key] !== text) {
+    failures.push(`${key}: add it to en/marketplace.ts with the Marketplace catalog text ${JSON.stringify(text)}.`);
+  }
+}
 for (const [key, name] of owner) {
   if (RELEASED_SOURCE_KEYS.has(key)) continue;
-  if (!literals.has(key)) {
+  if (!literals.has(key) && !pluginTextKeys.has(key)) {
     failures.push(`en/${name}.ts: ${key} is not used. Remove it, or name it as a literal where it renders.`);
   }
 }

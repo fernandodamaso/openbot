@@ -329,6 +329,7 @@ export function recentSignals(
           (message) =>
             senders.includes(messageOwner(message) ?? "") &&
             canReviewText(message.text) &&
+            message.delivery?.status !== "queued" &&
             Date.parse(message.createdAt) >= now - 7 * DAY,
         )
         .map((message) => chatSignal(agent, message));

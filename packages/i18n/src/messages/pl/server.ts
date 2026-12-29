@@ -30,6 +30,19 @@ export const messages = {
   "server.connection.loadingHint": "Możesz wybrać inny serwer, gdy ten się wczytuje.",
   "server.connection.cachedHint":
     "Wczytana zawartość i wersje robocze są zachowane. Działania serwera wznowią się po ponownym połączeniu.",
+  "server.connection.waitingMessages": {
+    one: "{count} wiadomość zostanie wysłana, gdy {name} wróci.",
+    few: "{count} wiadomości zostaną wysłane, gdy {name} wróci.",
+    many: "{count} wiadomości zostanie wysłanych, gdy {name} wróci.",
+    other: "{count} wiadomości zostanie wysłane, gdy {name} wróci.",
+  },
+  "server.connection.editWaiting": "Przenieś do szkiców",
+  "server.connection.offlineReason":
+    "Komputer jest prawdopodobnie uśpiony lub wyłączony albo OpenBot jest na nim zamknięty. OpenBot połączy się ponownie automatycznie, gdy komputer wróci.",
+  "server.connection.offlineOwnerStep":
+    "Jeśli to Mac lub komputer z Windows, włącz „{setting}” w jego ustawieniach OpenBot. Sprawdź też, czy opcja „{publish}” jest włączona.",
+  "server.connection.offlineMemberStep": "Jeśli nadal jest offline, poproś właściciela o jego uruchomienie.",
+  "server.connection.lastOnline": "Ostatnio online: {time}",
   "server.connection.computerOffline":
     "{name} jest offline. Sprawdź, czy jego komputer jest włączony, OpenBot jest otwarty, a opcja Opublikuj ten serwer jest włączona w Ustawienia serwera > Członkowie.",
   "server.connection.conversationFailed": "Nie udało się wczytać rozmowy. Spróbuj ponownie.",
@@ -483,7 +496,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Nie udało się wczytać limitów wątków tego serwera.",
   "server.settings.agentTaskLimit": "Równoległe wątki na agenta",
   "server.settings.agentTaskLimitDescription":
-    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu.",
+    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu. Powyżej 8 agent może też sam rozpocząć więcej wątków.",
   "server.settings.agentTaskLimitDefault": "Domyślnie ({count})",
   "server.settings.agentLimit": "Agenci na tym serwerze",
   "server.settings.agentLimitDescription": {
@@ -904,6 +917,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "wolne miejsce na pliki tymczasowe na serwerze",
   "server.update.reason.initialization": "uruchomienie OpenBot",
   "server.update.reason.openQuestion": "odpowiedź na pytanie agenta",
+  "server.update.reason.computerInUse": "twoje odejście od komputera",
+  "server.update.reason.unsavedWork": "niezapisany tekst lub pliki",
+  "server.update.reason.openWindow": "otwarte okno OpenBot",
+  "server.update.reason.openTerminal": "otwarty terminal",
+  "server.update.reason.voiceCall": "rozmowę głosową lub nagrywanie",
+  "server.update.reason.battery": "podłączenie zasilacza",
+  "server.update.reason.routineDue": "rutynę, która wkrótce się zacznie",
+  "server.update.reason.releaseCheck": "sprawdzenie wydania",
+  "server.update.reason.clientUse": "osobę, która korzysta z tego serwera",
   "server.update.reason.other": "inną pracę",
   "server.restartNotice.waitingTitle": "{name} uruchomi się ponownie, aby zainstalować aktualizację",
   "server.restartNotice.waitingVersionTitle": "{name} uruchomi się ponownie, aby zainstalować OpenBot {version}",
@@ -994,7 +1016,7 @@ export const messages = {
   "server.computer.approve.computerUse": "Używaj myszy, klawiatury i ekranu tego komputera: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Odrzuć",
   "server.computer.approve.allow": "Zezwól",
-  "server.computer.approve.always": "Zawsze zezwalaj temu agentowi",
+  "server.computer.approve.always": "Zezwalaj temu agentowi do wyłączenia udostępniania",
   "server.settings.computerName": "Nazwa komputera",
   "server.settings.computerNameDescription":
     "Agenci używają tej nazwy dla tego komputera. Wszystkie serwery, którym go udostępniasz, widzą tę samą nazwę. Zostaw puste, aby użyć nazwy systemowej.",

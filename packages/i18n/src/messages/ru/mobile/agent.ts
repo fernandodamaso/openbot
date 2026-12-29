@@ -164,6 +164,8 @@ export const messages = {
   "mobile.agent.info.addMemory": "Добавить запись памяти",
   "mobile.agent.info.routinePaused": "На паузе",
   "mobile.agent.info.noRoutines": "Пока нет ни одной регулярной задачи.",
+  "mobile.agent.info.webhooksForAdmins":
+    "Регулярные задачи с вебхуком видит только владелец сервера или администратор.",
   "mobile.agent.info.addRoutine": "Новая регулярная задача",
   "mobile.agent.info.skillsUnsupported": "Этот хост не умеет работать с навыками. Обновите OpenBot на хосте.",
   "mobile.agent.info.noSkills": "Пока нет ни одного навыка.",
@@ -249,13 +251,15 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ключ подписи",
   "mobile.agent.webhook.secretHidden": "Секрет подписи, скрыт",
   "mobile.agent.webhook.secretOnce": "Скопируйте этот секрет сейчас. Повторно он не показывается.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot не может прочитать секрет подписи этой регулярной задачи, поэтому отклоняет каждый запрос. Создайте секрет заново и передайте новый секрет отправителю.",
   "mobile.agent.webhook.copySecret": "Скопировать секрет",
   "mobile.agent.webhook.secretUrl": "URL с секретом",
   "mobile.agent.webhook.copySecretUrl": "Копировать URL с секретом",
   "mobile.agent.webhook.secretUrlHint":
     "Дайте этот URL отправителю, который не может создать подпись OpenBot, например Tally или Gumroad. Он принимает любое тело JSON или тело формы.",
   "mobile.agent.webhook.copyFailed": "Скопировать не удалось. Попробуйте ещё раз.",
-  "mobile.agent.webhook.rotate": "Создать секрет подписи заново",
+  "mobile.agent.webhook.newSecret": "Новый секрет",
   "mobile.agent.webhook.events": "События",
   "mobile.agent.webhook.filterEvents": "Фильтровать события",
   "mobile.agent.webhook.eventsAll": "Любые события",
@@ -265,10 +269,10 @@ export const messages = {
     many: "Фильтров: {count}",
     other: "Фильтров: {count}",
   },
-  "mobile.agent.webhook.rotateTitle": "Создать секрет подписи заново?",
+  "mobile.agent.webhook.rotateTitle": "Заново создать секрет подписи?",
   "mobile.agent.webhook.rotateBody":
     "Текущий секрет перестанет работать. Хост отклонит запросы, которые его используют.",
-  "mobile.agent.webhook.rotateConfirm": "Создать заново",
+  "mobile.agent.webhook.rotateConfirm": "Пересоздать",
   "mobile.agent.webhook.rotateFailed": "Не удалось создать секрет заново. Повторите попытку.",
   "mobile.agent.webhook.giveToAgent": "Передать секрет подписи агенту {name}",
   "mobile.agent.webhook.giveTitle": "Передать новый секрет подписи агенту {name}?",
@@ -337,6 +341,7 @@ export const messages = {
   "mobile.agent.record.minute": "Минута",
   "mobile.agent.record.timeZone": "Часовой пояс",
   "mobile.agent.record.missedPolicy": "Если сервер был выключен в запланированное время",
+  "mobile.agent.record.missedPolicyBusy": "Если сервер был выключен или занят в запланированное время",
   "mobile.agent.record.missedPolicy.skip": "Пропустить запуск",
   "mobile.agent.record.missedPolicy.runOnce": "Запустить один раз, когда сервер вернётся",
   "mobile.agent.record.checkScript": "Скрипт проверки",
@@ -415,7 +420,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Лимит ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Сброс: {time}",
   "mobile.agent.runtime.pendingWait":
-    "Эта модель начнёт работу, когда агент завершит текущую работу, в том числе в боковых тредах. До тех пор новые сообщения ждут.",
+    "Эта модель начнёт работу, когда агент завершит текущую работу, в том числе в боковых тредах. До тех пор новые сообщения ждут. Во время фоновой работы на них отвечает текущая модель.",
   "mobile.agent.runtime.keepCurrent": "Оставить текущую модель",
   "mobile.agent.access.title": "Доступ",
   "mobile.agent.access.label": "Уровень доступа агента",
@@ -479,6 +484,20 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
+  "mobile.agent.backupModels.copy": "Копировать агентам с {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Скопировать {count} агенту?",
+    few: "Скопировать {count} агентам?",
+    many: "Скопировать {count} агентам?",
+    other: "Скопировать {count} агента?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Резервные модели этих агентов будут заменены списком {name}. Их собственная модель не изменится.",
+  "mobile.agent.backupModels.copyConfirm": "Копировать список",
+  "mobile.agent.backupModels.copyReading": "Проверка агентов…",
+  "mobile.agent.backupModels.copyNone": "Другим агентам с {model} этот список не нужен.",
+  "mobile.agent.backupModels.copyUnread": "Не удалось проверить: {names}.",
+  "mobile.agent.backupModels.copyFailed": "Не удалось скопировать: {names}. {reason}",
   "mobile.agent.busyMessage.label": "Во время работы",
   "mobile.agent.busyMessage.footer":
     "Что происходит с сообщением от вас или другого агента, которое приходит во время работы агента. «Очередь» хранит его до конца хода. «Направлять» передаёт его агенту во время хода. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
@@ -506,6 +525,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "Отправлять письма без вопроса",
   "mobile.agent.emailSend.footer":
     "Агент отправляет письма с ваших аккаунтов без карточки подтверждения. Каждое отправленное письмо видно в чате.",
+  "mobile.agent.autoContinue.label": "Продолжать незавершённую работу",
+  "mobile.agent.autoContinue.footer":
+    "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
+  "mobile.agent.compactionSize.provider": "Как у провайдера",
   "mobile.agent.planCard.label": "Показывать план перед долгими задачами",
   "mobile.agent.planCard.footer":
     "Перед долгой задачей агент показывает свой план. Он начинает через 10 с или когда вы нажимаете «Начать».",
@@ -761,6 +784,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Откройте «Провайдеры», чтобы настроить его, и создайте агента снова.",
   "mobile.agent.add.providerSetupAsk": "Попросите владельца сервера настроить его и повторите попытку.",
   "mobile.agent.add.openProviders": "Открыть «Провайдеры»",
+  "mobile.agent.add.connecting":
+    "Подключение к серверу {server}. OpenBot создаст агента, когда соединение будет установлено.",
+  "mobile.agent.add.otherProvider": "{unavailable} не готов на этом сервере. Этот агент будет использовать {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "На этом сервере нет готового провайдера. Войдите в один из них или используйте бесплатную модель.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "На этом сервере нет готового провайдера. Попросите владельца сервера настроить его.",
+  "mobile.agent.add.useFreeModel": "Использовать бесплатную модель",
+  "mobile.agent.add.useOther": "Использовать {provider}",
+  "mobile.agent.add.useOtherHint": "Для этого агента можно использовать {provider} уже сейчас.",
   "mobile.agent.edit.loading": "Агент загружается…",
   "mobile.agent.edit.gone": "Этот агент больше не доступен на этом хосте.",
   "mobile.agent.edit.failed": "OpenBot не смог обновить этого агента.",
@@ -797,7 +830,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Убедитесь, что приложение для компьютера запущено, и повторите попытку.",
   "mobile.agent.home.noServers": "Серверов нет",
   "mobile.agent.home.noServersBody":
-    "Откройте OpenBot на компьютере с этим аккаунтом и включите «Опубликовать этот сервер» в «Настройки сервера» → «Участники». Или присоединитесь к удалённому серверу.",
+    "Откройте OpenBot на компьютере с этим аккаунтом и включите «Сделать этот сервер публичным» в «Параметры сервера» → «Участники». Или присоединитесь к удалённому серверу.",
   "mobile.agent.home.chooseServer": "Укажите сервер",
   "mobile.agent.home.openServers": "К серверам",
   "mobile.agent.home.noChatOpen": "Чат не открыт",
@@ -806,7 +839,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Ждём подключения",
   "mobile.agent.home.waitingBody": "Список агентов загрузится после подключения к этому серверу.",
   "mobile.agent.home.waitingOwnerBody":
-    "Убедитесь, что компьютер сервера {name} включён и на нём открыт OpenBot. Если этот сервер работает в приложении OpenBot для компьютера, проверьте также, что «Опубликовать этот сервер» включено в «Настройки сервера» → «Участники».",
+    "Убедитесь, что компьютер сервера {name} включён и на нём открыт OpenBot. Если этот сервер работает в приложении OpenBot для компьютера, проверьте также, что «Сделать этот сервер публичным» включено в «Параметры сервера» → «Участники».",
   "mobile.agent.home.noAgents": "На этом сервере агентов нет",
   "mobile.agent.home.noAgentsBody": "Добавьте агента, чтобы работать с телефона.",
   "mobile.agent.home.chatOptions": "Настройки чата",

@@ -6,8 +6,8 @@ type HomeOnboarding = ReturnType<typeof useOnboardingGate>;
 const HomeOnboardingContext = createContext<HomeOnboarding | null>(null);
 
 export function HomeOnboardingProvider({ children }: PropsWithChildren) {
-  const { active, finish } = useOnboardingGate();
-  const value = useMemo(() => ({ active, finish }), [active, finish]);
+  const { active, finish, setUpComputer } = useOnboardingGate();
+  const value = useMemo(() => ({ active, finish, setUpComputer }), [active, finish, setUpComputer]);
   return <HomeOnboardingContext value={value}>{children}</HomeOnboardingContext>;
 }
 

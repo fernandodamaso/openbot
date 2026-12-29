@@ -18,6 +18,7 @@ export const SETTING_NAME_KEYS = [
   "server.settings.transferTitle",
   "server.settings.updatesTitle",
   "server.settings.vaultTitle",
+  "settings.googleApps.title",
 ] as const satisfies readonly (keyof AppMessages)[];
 
 export const PHONE_SETTING_NAME_KEYS = [
@@ -26,6 +27,7 @@ export const PHONE_SETTING_NAME_KEYS = [
   "mobile.server.incomingMcp.title",
   "mobile.server.route.agents",
   "mobile.server.route.browserProfiles",
+  "mobile.server.route.googleApps",
   "mobile.server.route.roles",
   "mobile.server.settings.importAgents",
   "mobile.server.settings.members",

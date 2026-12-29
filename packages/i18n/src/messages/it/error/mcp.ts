@@ -6,6 +6,10 @@ export const messages = {
   "error.mcp.linkOwner":
     "Impossibile collegare questi server. Verifica che entrambi siano pubblicati nello stesso account proprietario.",
   "error.mcp.linkCheckFailed": "OpenBot non ha potuto verificare gli account dei server. Riprova più tardi.",
+  "error.mcp.linkUnavailable":
+    "Questo server non può essere collegato ad altri server. Pubblicalo prima nel tuo account.",
+  "error.mcp.linkUnpublished":
+    "{name} non può essere collegato ad altri server. Sul computer di quel server, apri Impostazioni server > Membri e attiva Pubblica il server.",
   "error.mcp.linkCallNotSent":
     "La chiamata non è stata eseguita perché questo server non è riuscito a connettersi al server collegato. Puoi riprovare senza rischi. Se il problema continua, verifica che l’altro server sia online e ancora collegato in “Server links”.",
   "error.mcp.linkCallUnconfirmed":

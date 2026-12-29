@@ -1,14 +1,15 @@
 import {
   CHAT_VISUAL_FRAME_SANDBOX,
   CHAT_VISUAL_NO_DNS_PREFETCH,
+  CHAT_VISUAL_STANDALONE_PARAMETER,
   CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER,
   CHAT_VISUAL_STATIC_PARAMETER,
   type ChatVisualDocumentOptions,
   chatVisualAppTheme,
   chatVisualDocument,
-  PAGE_FILE_LIMIT,
   withoutResourceHints,
 } from "@openbot/contracts/chat-visual";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
 const DOCUMENT_MIME_TYPES = new Set(["text/html", "application/xhtml+xml", "image/svg+xml"]);
@@ -32,6 +33,10 @@ export function staticChatVisualOptions(url: URL): ChatVisualDocumentOptions | n
   if (url.searchParams.get(CHAT_VISUAL_STATIC_PARAMETER) !== "1") return null;
   const appearance = url.searchParams.get(CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER);
   return appearance === "light" || appearance === "dark" ? { theme: chatVisualAppTheme(appearance), appearance } : {};
+}
+
+export function isStandaloneChatVisual(url: URL): boolean {
+  return url.searchParams.get(CHAT_VISUAL_STANDALONE_PARAMETER) === "1";
 }
 
 export function chatVisualResponse(

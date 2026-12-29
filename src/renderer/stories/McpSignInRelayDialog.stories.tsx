@@ -31,3 +31,15 @@ export const NoLink: Story = {
     page: { authorizeHost: "mcp.linear.app", url: null, listening: true, pasteable: true },
   },
 };
+
+export const LastPageDoesNotLoad: Story = {
+  args: {
+    name: "Gmail",
+    page: {
+      authorizeHost: "accounts.google.com",
+      url: "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=http%3A%2F%2F127.0.0.1%3A28417%2Fmcp-auth&state=example",
+      listening: false,
+      pasteable: true,
+    },
+  },
+};

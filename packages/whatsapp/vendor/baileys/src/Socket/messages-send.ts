@@ -680,6 +680,7 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		}
 
 		const extraAttrs: BinaryNodeAttributes = {}
+		let hasNoRecipientDevice = false // OPENBOT PATCH
 
 		if (participant) {
 			if (!isGroup && !isStatus) {
@@ -926,8 +927,10 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 				}
 
 				// OPENBOT PATCH: an answer with no device of the recipient stops the send, or nobody gets the message.
-				if (!participant && user !== mePnUser && user !== meLidUser && !otherRecipients.length) {
-					throw new Boom('no_device_list', { statusCode: 408 })
+				const recipientDevices = user === mePnUser || user === meLidUser ? meRecipients : otherRecipients
+				if (!participant && !recipientDevices.length) {
+					hasNoRecipientDevice = true
+					return
 				}
 
 				await assertSessions(allRecipients)
@@ -1178,6 +1181,11 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 				messageRetryManager.addRecentMessage(destinationJid, msgId, message)
 			}
 		}, meId)
+
+		// OPENBOT PATCH: thrown after the transaction, so the LID that came with the list stays saved for the next message.
+		if (hasNoRecipientDevice) {
+			throw new Boom('no_device_list', { statusCode: 408 })
+		}
 
 		return msgId
 	}

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { BotEngine, dotPulse, EXPRESSION_BY_ID, SHAPE_BY_ID } from "@norbert_bodziony/bloub";
-import { PLUSH_SHAPES, PlushBot, type PlushShapeId, tintRamp } from "@norbert_bodziony/bloub/plush";
+import { PlushBot, tintRamp } from "@norbert_bodziony/bloub/plush";
 import { avatarStyleForSeed, bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { renderToString } from "@solidjs/web";
@@ -12,6 +12,7 @@ import type { AgentStore } from "../agent-store";
 import { browserCall, browserFailure } from "../browser-effects";
 import { AVATAR_FPS, type FlatFrame, type MeetAvatar, type PlushEye } from "../meet-avatar-stream";
 import { loadAvatarFile } from "./avatar-file";
+import { isPlushShape, parsePlushEyes } from "./plush-svg";
 
 const AVATAR_WORLD = 1_022;
 const IDLE_START = 0.8;
@@ -26,10 +27,6 @@ const BALL_FILL = 0.8;
 const BALL_OFFSETS = [-0.557, -0.013, 0.532];
 const BALL_RADIUS = 0.165;
 const BALL_PEAK = 1.25;
-
-type Matrix = readonly [number, number, number, number, number, number];
-
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
 interface Picture {
   source: string;
@@ -99,94 +96,12 @@ function circle(x: number, y: number, r: number) {
   return `M${left} ${cy}A${radius} ${radius} 0 1 0 ${right} ${cy}A${radius} ${radius} 0 1 0 ${left} ${cy}Z`;
 }
 
-function multiply(m: Matrix, n: Matrix): Matrix {
-  return [
-    m[0] * n[0] + m[2] * n[1],
-    m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4],
-    m[1] * n[4] + m[3] * n[5] + m[5],
-  ];
-}
-
-function operation(name: string, values: number[]): Matrix {
-  const [a = 0, b, c = 0, d = 0, e = 0, f = 0] = values;
-  if (name === "translate") return [1, 0, 0, 1, a, b ?? 0];
-  if (name === "scale") return [a, 0, 0, b ?? a, 0, 0];
-  if (name === "matrix") return [a, b ?? 0, c, d, e, f];
-  if (name === "rotate") {
-    const angle = (a * Math.PI) / 180;
-    const turn: Matrix = [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0];
-    return multiply(multiply([1, 0, 0, 1, b ?? 0, c], turn), [1, 0, 0, 1, -(b ?? 0), -c]);
-  }
-  return IDENTITY;
-}
-
-function transform(list: string | undefined): Matrix {
-  let matrix = IDENTITY;
-  for (const [, name = "", args = ""] of (list ?? "").matchAll(/(\w+)\(([^)]*)\)/gu))
-    matrix = multiply(
-      matrix,
-      operation(
-        name,
-        args
-          .split(/[\s,]+/u)
-          .filter(Boolean)
-          .map(Number),
-      ),
-    );
-  return matrix;
-}
-
-function attributes(source: string) {
-  return new Map(Array.from(source.matchAll(/([\w:-]+)="([^"]*)"/gu), ([, key = "", value = ""]) => [key, value]));
-}
-
-interface PlushNode {
-  matrix: Matrix;
-  alpha: number;
-  mask: number[][] | null;
-  eye: PlushEye | null;
-  viewport: number[] | null;
-  inMask: boolean;
-}
-
-function parsePlush(markup: string, pads: string[]) {
-  const eyes: PlushEye[] = [];
-  const stack: PlushNode[] = [];
-  for (const [, closing, tag = "", source = "", selfClosing] of markup.matchAll(/<(\/?)([a-zA-Z]+)([^>]*?)(\/?)>/gu)) {
-    if (closing) {
-      stack.pop();
-      continue;
-    }
-    const parent = stack.at(-1);
-    const attrs = attributes(source);
-    const node: PlushNode = {
-      matrix: parent ? multiply(parent.matrix, transform(attrs.get("transform"))) : IDENTITY,
-      alpha: (parent?.alpha ?? 1) * Number(attrs.get("opacity") ?? 1),
-      mask: tag === "g" && attrs.has("mask") ? [] : (parent?.mask ?? null),
-      eye: parent?.eye ?? null,
-      viewport: parent?.viewport ?? null,
-      inMask: tag === "mask" || (parent?.inMask ?? false),
-    };
-    if (tag === "rect" && node.inMask && node.mask) {
-      const size = ["x", "y", "width", "height", "rx"].map((key) => Number(attrs.get(key) ?? 0));
-      node.mask.push([...node.matrix, ...size, Number(attrs.get("fill-opacity") ?? 1)].map(round));
-    } else if (tag === "g" && !node.inMask && attrs.get("style")?.includes("isolation")) {
-      node.eye = { alpha: round(node.alpha), pieces: [], mask: node.mask };
-      eyes.push(node.eye);
-    } else if (tag === "svg" && node.eye) {
-      const box = ["x", "y", "width", "height"].map((key) => Number(attrs.get(key) ?? 0));
-      node.viewport = [...box, ...(attrs.get("viewBox") ?? "0 0 1 1").split(/[\s,]+/u).map(Number)];
-    } else if (tag === "image" && node.eye && node.viewport) {
-      const file = (attrs.get("href") ?? "").split("/").at(-1) ?? "";
-      if (!pads.includes(file)) pads.push(file);
-      node.eye.pieces.push([pads.indexOf(file), ...[...node.matrix, ...node.viewport].map(round)]);
-    }
-    if (!selfClosing) stack.push(node);
-  }
-  return eyes;
+function parsePlush(markup: string, pads: string[]): PlushEye[] {
+  return parsePlushEyes(markup, pads).map((eye) => ({
+    alpha: round(eye.alpha),
+    pieces: eye.pieces.map(([pad = 0, ...viewport]) => [pad, ...[...eye.matrix, ...viewport].map(round)]),
+    mask: eye.mask ? eye.mask.map((band) => band.map(round)) : null,
+  }));
 }
 
 function flatFrames(engine: BotEngine, start: number, count: number): FlatFrame[] {
@@ -209,10 +124,6 @@ function thinkingBalls() {
       return [(x - reach) * 100, (BALL_Y - reach) * 100, reach * 200, 0.55 + 0.45 * pulse].map(round);
     }),
   );
-}
-
-function isPlushShape(shape: string): shape is PlushShapeId {
-  return PLUSH_SHAPES.some((plush) => plush === shape);
 }
 
 export const meetAvatar = Effect.fn("Meet.avatar")(function* (

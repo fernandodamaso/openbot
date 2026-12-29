@@ -8,7 +8,11 @@ import { Effect } from "effect";
 import { HistoryTools } from "../src/backend/agent/history-tools";
 import type { ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { SHOWN_TASK_REPORT_KEY_PREFIX, SKIPPABLE_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
+import {
+  MailboxStore,
+  SHOWN_TASK_REPORT_KEY_PREFIX,
+  SKIPPABLE_TASK_REPORT_KEY_PREFIX,
+} from "../src/backend/mailbox-store";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { taskTestBench, toolValue } from "./task-test-bench";
 
@@ -20,18 +24,18 @@ const step = makeStep(report.steps);
 
 const shown: ShownTaskReport[] = [];
 const selfStartedTurns = new Set<string>();
+const stoppedRuns = new Set<string>();
 let taskHold: string | null = null;
-const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } = await taskTestBench(
-  "openbot-task-follow-up-report-",
-  {
+const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks, tasksWith } =
+  await taskTestBench("openbot-task-follow-up-report-", {
     hold: () => taskHold,
     reportShown: (shownReport) =>
       Effect.sync(() => {
         shown.push(shownReport);
       }),
     selfStartedTurn: (turnId) => selfStartedTurns.has(turnId),
-  },
-);
+    routineReportThread: (_agentId, deliveryId, runThreadId) => (stoppedRuns.has(deliveryId) ? null : runThreadId),
+  });
 
 let call = 0;
 
@@ -476,11 +480,11 @@ try {
     const nested = await startTask("part-3", "report-turn");
     const unneeded = await startTask("part-4", "report-turn");
     await runCauseEffect(mailbox.markTerminal(firstReportDelivery.delivery.id, "completed"));
-    tasks.markStopped(unneeded.task.taskId, unneeded.turnId, false);
+    tasks.markStopped(unneeded.task.taskId, unneeded.turnId, { byUser: false, byPerson: false });
     await runCauseEffect(mailbox.markTerminal(unneeded.deliveryId, "interrupted"));
     assert.equal(linkedRequest(firstReport), requestId, "The link stays when the agent closes a task.");
     tasks.stoppedByUser(nested.task);
-    tasks.markStopped(nested.task.taskId, nested.turnId, true);
+    tasks.markStopped(nested.task.taskId, nested.turnId, { byUser: true, byPerson: true });
     const nestedReport = await endTask(nested, "interrupted");
     tasks.close(nested.task);
     const secondReport = await endTask(second, "completed");
@@ -491,6 +495,248 @@ try {
       "No report links to the request after the stop, also when the task is archived.",
     );
     return { requestId, links };
+  });
+
+  await step("The report of a routine's task goes to the routine thread, also after a restart", async () => {
+    const routineThread = tasks.routineThread(agent.id, "routine-1", "Batches");
+    assert.ok(routineThread, "The routine has a thread.");
+    const run = await runCauseEffect(
+      mailbox.enqueue({
+        sender: {
+          kind: "routine",
+          routineId: "routine-1",
+          runId: "run-1",
+          routineName: "Batches",
+          scheduledFor: new Date().toISOString(),
+        },
+        taskId: routineThread.taskId,
+        recipientAgentIds: [agent.id],
+        text: "Do the batches.",
+        idempotencyKey: "routine-run-1",
+      }),
+    );
+    const runDelivery = run.deliveries[0];
+    assert.ok(runDelivery);
+    await runTurn(runDelivery.id, "routine-turn");
+    const start = async (title: string) => {
+      const value = toolValue(
+        await runCauseEffect(
+          tasks.handleTool(
+            {
+              threadId: routineThread.threadId,
+              turnId: "routine-turn",
+              callId: title,
+              namespace: "openbot",
+              tool: "start_task",
+              arguments: { title, brief: title },
+            },
+            {
+              agentId: agent.id,
+              inExecutionThread: false,
+              laneTaskId: routineThread.taskId,
+              requesterIds: [],
+              requestedModel: () => null,
+            },
+          ),
+        ),
+      );
+      const task = threads.task(String(value.taskId));
+      assert.ok(task, "The task is stored.");
+      return task;
+    };
+    const restarted = await start("batch-1");
+    const followedUp = await start("batch-2");
+    await runCauseEffect(mailbox.markTerminal(runDelivery.id, "completed"));
+    tasks.archiveFinishedRoutine(agent.id, routineThread.taskId);
+    assert.equal(threads.task(routineThread.taskId)?.closedAt, null, "The routine thread waits for the reports.");
+
+    const savedMailbox = new MailboxStore(join(root, "state"), store.sharedRoot, database);
+    await runCauseEffect(savedMailbox.initialize());
+    const savedTasks = tasksWith(savedMailbox);
+    const finish = async (task: { taskId: string; threadId: string }, turnId: string) => {
+      for (const { deliveryId } of savedMailbox.queuedTaskMessages(agent.id, task.taskId)) {
+        await runCauseEffect(savedMailbox.markStarting(deliveryId));
+        await runCauseEffect(savedMailbox.markRunning(deliveryId, turnId));
+        savedTasks.event({ type: "turn-started", agentId: agent.id, threadId: task.threadId, turnId });
+        await runCauseEffect(savedMailbox.markTerminal(deliveryId, "completed"));
+      }
+      answers.set(turnId, `${turnId} is done.`);
+      savedTasks.archiveFinishedRoutine(agent.id, routineThread.taskId);
+      const before = reportWork.length;
+      savedTasks.event({
+        type: "turn-completed",
+        agentId: agent.id,
+        threadId: task.threadId,
+        turnId,
+        status: "completed",
+        origin: "agent",
+      });
+      await Promise.all(reportWork.slice(before));
+      const delivery = [SHOWN_TASK_REPORT_KEY_PREFIX, SKIPPABLE_TASK_REPORT_KEY_PREFIX, "task-report:"]
+        .map((prefix) => savedMailbox.deliveryForKey(`${prefix}${turnId}`))
+        .find((entry) => entry !== null);
+      assert.ok(delivery, "The task reports.");
+      return {
+        lane: savedMailbox.taskIdForDelivery(delivery.delivery.id),
+        run: savedMailbox.routineDeliveryOfAnswer(delivery.delivery)?.delivery.id ?? null,
+        shownInMainChat: shown.some((entry) => entry.turnId === turnId),
+      };
+    };
+    const afterRestart = await finish(restarted, "batch-turn-1");
+    assert.deepEqual(afterRestart, { lane: routineThread.taskId, run: runDelivery.id, shownInMainChat: false });
+
+    toolValue(
+      await runCauseEffect(
+        savedTasks.handleTool(
+          {
+            threadId: mainThread,
+            turnId: "main-follow-up",
+            callId: "main-follow-up",
+            namespace: "openbot",
+            tool: "message_task",
+            arguments: { taskId: followedUp.taskId, text: "Tell me in the main chat." },
+          },
+          {
+            agentId: agent.id,
+            inExecutionThread: false,
+            laneTaskId: null,
+            requesterIds: [],
+            requestedModel: () => null,
+          },
+        ),
+      ),
+    );
+    const afterMainFollowUp = await finish(followedUp, "batch-turn-2");
+    assert.deepEqual(afterMainFollowUp, { lane: null, run: null, shownInMainChat: true });
+    return { afterRestart, afterMainFollowUp };
+  });
+
+  await step("The reports of two routine runs, a stopped run and a closed thread go to the right place", async () => {
+    const routineThread = tasks.routineThread(agent.id, "routine-2", "Several runs");
+    assert.ok(routineThread, "The routine has a thread.");
+    const runOf = async (name: string) => {
+      const run = await runCauseEffect(
+        mailbox.enqueue({
+          sender: {
+            kind: "routine",
+            routineId: "routine-2",
+            runId: name,
+            routineName: "Several runs",
+            scheduledFor: new Date().toISOString(),
+          },
+          taskId: routineThread.taskId,
+          recipientAgentIds: [agent.id],
+          text: "Do the work.",
+          idempotencyKey: `several-${name}`,
+        }),
+      );
+      const delivery = run.deliveries[0];
+      assert.ok(delivery);
+      await runTurn(delivery.id, `${name}-turn`);
+      return delivery.id;
+    };
+    const start = async (title: string, turnId: string) => {
+      const response = await runCauseEffect(
+        tasks.handleTool(
+          {
+            threadId: routineThread.threadId,
+            turnId,
+            callId: title,
+            namespace: "openbot",
+            tool: "start_task",
+            arguments: { title, brief: title },
+          },
+          {
+            agentId: agent.id,
+            inExecutionThread: false,
+            laneTaskId: routineThread.taskId,
+            requesterIds: [],
+            requestedModel: () => null,
+          },
+        ),
+      );
+      const value = toolValue(response);
+      const task = threads.task(String(value.taskId));
+      assert.ok(task, "The task is stored.");
+      return { task, note: String(value.note) };
+    };
+    const teammate = await runCauseEffect(
+      store.createAgent({ name: "Helper", description: "Asks back", avatarSeed: "task-helper", avatarHue: null }),
+    );
+    const finish = async ({ task }: Awaited<ReturnType<typeof start>>) => {
+      const turnId = `${task.title}-turn`;
+      for (const { deliveryId } of mailbox.queuedTaskMessages(agent.id, task.taskId)) {
+        await runTurn(deliveryId, turnId);
+        await runCauseEffect(mailbox.markTerminal(deliveryId, "completed"));
+      }
+      answers.set(turnId, `${task.title} is done.`);
+      await endTurn(agent.id, task.threadId, turnId, "completed");
+      const queued = queuedReport(turnId);
+      assert.ok(queued, "The task reports.");
+      return { id: queued.delivery.id, shown: shown.some((entry) => entry.turnId === turnId) };
+    };
+    const laneOf = (id: string) => mailbox.taskIdForDelivery(id);
+
+    const firstRun = await runOf("run-a");
+    const first = await start("part-a1", "run-a-turn");
+    const second = await start("part-a2", "run-a-turn");
+    await runCauseEffect(mailbox.markTerminal(firstRun, "completed"));
+    await runOf("run-b");
+    const other = await start("part-b1", "run-b-turn");
+    const question = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: teammate.id },
+        taskId: first.task.taskId,
+        recipientAgentIds: [agent.id],
+        text: "Which file do you mean?",
+        idempotencyKey: "teammate-question",
+      }),
+    );
+    const questionDelivery = question.deliveries[0];
+    assert.ok(questionDelivery);
+    assert.equal(
+      mailbox.routineRunOfBrief(agent.id, first.task.taskId)?.deliveryId,
+      firstRun,
+      "A question of a teammate in the task keeps the link to the run.",
+    );
+    await runTurn(questionDelivery.id, "question-turn");
+    await runCauseEffect(mailbox.markTerminal(questionDelivery.id, "completed"));
+    const reports = [await finish(first), await finish(second), await finish(other)] as const;
+    const together = mailbox.ownTaskReportsToStartWith(reports[0].id).map(({ delivery }) => delivery.id);
+    assert.deepEqual(together, [reports[1].id], "Only the reports of one run start in one turn.");
+    assert.ok(first.note.includes("give the result in your answer to the report"), "The tool result is true here.");
+
+    await runTurn(reports[0].id, "interrupted-report-turn");
+    const later = await start("part-a3", "interrupted-report-turn");
+    assert.equal(
+      await runCauseEffect(mailbox.requeueAfterRestart(reports[0].id, false)),
+      true,
+      "The report runs again.",
+    );
+    const afterInterruption = await finish(later);
+    const linkedRun = mailbox.routineRunOfBrief(agent.id, later.task.taskId)?.deliveryId;
+    assert.equal(linkedRun, firstRun, "A task of the stopped report turn still belongs to the run.");
+    assert.equal(laneOf(afterInterruption.id), routineThread.taskId);
+
+    const stoppedRun = await runOf("run-c");
+    const stopped = await start("part-c1", "run-c-turn");
+    stoppedRuns.add(stoppedRun);
+    const afterStop = await finish(stopped);
+    assert.deepEqual({ lane: laneOf(afterStop.id), shown: afterStop.shown }, { lane: null, shown: true });
+
+    await runCauseEffect(mailbox.returnTaskAnswers(agent.id, routineThread.taskId));
+    const waiting = [reports[0], reports[1], reports[2], afterInterruption].map(({ id }) => id);
+    assert.deepEqual(
+      waiting.map(laneOf),
+      [null, null, null, null],
+      "A closed thread gives its reports to the main chat.",
+    );
+    const runs = waiting.map((id) => {
+      const context = mailbox.getDelivery(id);
+      return context && mailbox.routineDeliveryOfAnswer(context.delivery);
+    });
+    assert.deepEqual(runs, [null, null, null, null], "The main chat does not continue the routine.");
+    return { together: together.length, afterStop };
   });
 
   report.passed = true;

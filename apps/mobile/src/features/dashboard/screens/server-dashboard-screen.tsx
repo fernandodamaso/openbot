@@ -1,10 +1,15 @@
 import {
-  activeDashboardPageId,
-  DASHBOARD_CARDS_VIEW,
+  activeDashboardView,
   type DashboardPageDocument,
   dashboardPageSections,
+  dashboardTabView,
 } from "@openbot/contracts/dashboard-page-document";
-import { agentAccessRank, type DashboardCard, type DashboardPageSummary } from "@openbot/contracts/ipc";
+import {
+  agentAccessRank,
+  type DashboardCard,
+  type DashboardCardTab,
+  type DashboardPageSummary,
+} from "@openbot/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -49,6 +54,7 @@ const PART_BAR_GAP = 12;
 const HEADER_BUTTONS = 3;
 const NO_CARDS: readonly DashboardCard[] = [];
 const NO_PAGES: readonly DashboardPageSummary[] = [];
+const NO_TABS: readonly DashboardCardTab[] = [];
 const EMPTY_DOCUMENT: DashboardPageDocument = { sections: [], definitions: "", charts: new Map() };
 const EXAMPLES = [
   "dashboard.empty.example.usage",
@@ -85,6 +91,20 @@ function DashboardEmpty({ pagesSupported }: { pagesSupported: boolean }) {
   );
 }
 
+function DashboardTabEmpty() {
+  const { t } = useText();
+  const [muted] = useThemeColor(["muted"]);
+  return (
+    <View className="items-center gap-3 px-8 pt-16">
+      <LayoutDashboard color={String(muted)} size={EMPTY_ICON_SIZE} />
+      <Typography.Paragraph weight="semibold">{t("dashboard.cardTabs.emptyTitle")}</Typography.Paragraph>
+      <Typography.Paragraph className="text-center text-text-secondary">
+        {t("dashboard.cardTabs.emptyText")}
+      </Typography.Paragraph>
+    </View>
+  );
+}
+
 export function ServerDashboardScreen() {
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   return <ServerDashboard key={serverId} serverId={serverId} />;
@@ -106,7 +126,8 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const { t } = useText();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const { server, online, supported, query, remove, move, askUpdate, canRefresh, refreshCard } = useDashboard(serverId);
+  const { server, online, supported, query, remove, move, place, askUpdate, messageAgent, canRefresh, refreshCard } =
+    useDashboard(serverId);
   const { supported: pagesSupported, query: list } = useDashboardPageList(serverId);
   const selected = useDashboardView(serverId);
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
@@ -124,7 +145,18 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const mainPageId = list.data?.mainPageId ?? null;
   const listed = !pagesSupported || list.data !== undefined || list.isFetched;
   const hasCards = query.data === undefined || cards.length > 0;
-  const activePageId = activeDashboardPageId(pages, hasCards, selected, mainPageId);
+  const cardTabs = query.data?.tabs ?? NO_TABS;
+  const { pageId: activePageId, tabId: activeTabId } = activeDashboardView({
+    pages,
+    tabs: cardTabs,
+    hasCards,
+    selected,
+    mainPageId,
+  });
+  const shownCards = useMemo(
+    () => (cardTabs.length === 0 ? cards : cards.filter((card) => (card.tabId ?? null) === activeTabId)),
+    [cards, cardTabs, activeTabId],
+  );
   const pageQuery = useDashboardPage(serverId, activePageId);
   const page = pageQuery.data ?? null;
   useRequestedPage(serverId, list.isFetchedAfterMount && !list.isFetching && list.isSuccess ? pages : null);
@@ -143,9 +175,12 @@ function ServerDashboard({ serverId }: { serverId: string }) {
       canAct: online && mayChat(card.agentId),
       onRefresh: canRefresh ? refreshCard : undefined,
       onAskUpdate: askUpdate,
+      onMessage: messageAgent,
       onRemove: (removed: DashboardCard) => void remove(removed),
+      tabs: cardTabs,
+      onPlace: (placed: DashboardCard, tabId: string | null) => void place(placed, tabId),
     }),
-    [agentName, online, mayChat, askUpdate, remove, canRefresh, refreshCard],
+    [agentName, online, mayChat, askUpdate, messageAgent, remove, canRefresh, refreshCard, cardTabs, place],
   );
 
   const document = useMemo(() => {
@@ -293,11 +328,13 @@ function ServerDashboard({ serverId }: { serverId: string }) {
     <DashboardPageTabs
       pages={pages}
       mainPageId={mainPageId}
-      activeView={activePageId ?? DASHBOARD_CARDS_VIEW}
+      activeView={activePageId ?? dashboardTabView(activeTabId)}
       showCards={cards.length > 0}
+      cardTabs={cardTabs}
       onSelect={selectView}
     />
   ) : null;
+  const emptyNote = cardTabs.length > 0 ? <DashboardTabEmpty /> : <DashboardEmpty pagesSupported={pagesSupported} />;
   const listFailed = showsContent && list.isFetched && list.data === undefined;
   const onRefresh = supported && online && query.data ? refresh : null;
 
@@ -324,8 +361,8 @@ function ServerDashboard({ serverId }: { serverId: string }) {
                   ) : null}
                 </>
               }
-              note={note ?? (cards.length === 0 ? <DashboardEmpty pagesSupported={pagesSupported} /> : null)}
-              cards={cards}
+              note={note ?? (shownCards.length === 0 ? emptyNote : null)}
+              cards={shownCards}
               actionsFor={actionsFor}
               onMove={move}
               refreshing={refreshing}

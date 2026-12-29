@@ -215,6 +215,10 @@
   rotate: 90deg;
 }
 
+.ui-block-open.ui-button[aria-expanded="true"] > svg:dir(rtl) {
+  rotate: -90deg;
+}
+
 .ui-block-heading :is(a, button) {
   position: relative;
   z-index: 1;

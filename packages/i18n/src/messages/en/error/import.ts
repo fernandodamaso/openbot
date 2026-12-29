@@ -54,6 +54,16 @@ export const messages = defineMessages("error.import", {
     one: "{name}: {count} skill is left out because its folder name is a full computer path.",
     other: "{name}: {count} skills are left out because their folder names are full computer paths.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agent has no skills and no routines in the export ({names}). If it had some, make a new export and import that file instead. Each import adds a new copy of an agent.",
+    other:
+      "{count} agents have no skills and no routines in the export ({names}). If they had some, make a new export and import that file instead. Each import adds a new copy of an agent.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "{count} skill is left out because the export does not list it (agents: {names}). To get it, make a new export and import that file instead.",
+    other:
+      "{count} skills are left out because the export does not list them (agents: {names}). To get them, make a new export and import that file instead.",
+  },
   "error.import.onlyFullPaths":
     "All file names in the export are full computer paths, so nothing can be imported. Make the export again with the OpenBot export agent.",
   "error.import.transferChannelThreadsLeftOut": "The threads of {name} are not moved. Its main chat is.",
@@ -92,6 +102,10 @@ export const messages = defineMessages("error.import", {
     "A transfer file must be under 64 GB and 500,000 files. Turn off workspace files, or export fewer agents.",
   "error.import.transferHostUpdate":
     "This server takes transfer files under 2 GB and 50,000 files. Update the server to send a larger file.",
+  "error.import.transferCopyHistoryUnavailable":
+    "One of these servers cannot copy chat history. Update OpenBot on it, or turn off “Chat history”.",
+  "error.import.transferMessagesHostUpdate":
+    "This server runs an older OpenBot version that cannot import chat and channel messages. To keep them, update the server before you import this file.",
   "error.import.transferAgentInvalid": "Agent {number} in the file is invalid, so it is skipped.",
   "error.import.transferSettingsInvalid": "The app settings in the file are invalid, so they are not imported.",
   "error.import.transferModelMissing":

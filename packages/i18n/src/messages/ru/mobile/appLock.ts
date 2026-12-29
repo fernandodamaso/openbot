@@ -28,8 +28,6 @@ export const messages = {
     other: "Через {count} часа",
   },
   "mobile.appLock.lockWithPhone": "При блокировке телефона",
-  "mobile.appLock.lockAfter.footer":
-    "Отсчёт начинается, когда вы выходите из OpenBot. При каждом запуске OpenBot блокируется.",
   "mobile.appLock.device.turnOnPrompt": "Включить для OpenBot: {method}",
   "mobile.appLock.device.failed": "{method}: не удалось подтвердить. Повторите попытку.",
   "mobile.appLock.device.unavailable": "Сначала установите код-пароль на телефоне.",

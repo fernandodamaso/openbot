@@ -98,7 +98,7 @@ async function createRecoveryUpdater(
     return null;
   }
   const preference = await runCauseEffect(
-    readUpdatePreference(join(app.getPath("userData"), UPDATE_PREFERENCE_FILE)),
+    readUpdatePreference(join(app.getPath("userData"), UPDATE_PREFERENCE_FILE), false),
   ).catch(() => null);
   if (!preference?.autoDownload) return null;
   const adapter = await loadElectronUpdater();

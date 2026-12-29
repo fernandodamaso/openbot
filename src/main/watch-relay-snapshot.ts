@@ -250,7 +250,7 @@ function agentWait(agent: AgentSummary, input: HostWatchSnapshotInput): AgentWai
       turnId: prompt.turnId,
     };
   }
-  const takeover = runtime.pendingBrowserTakeovers.find((item) => item.agentId === agent.id);
+  const takeover = runtime.pendingBrowserTakeovers.findLast((item) => item.agentId === agent.id);
   if (takeover) return { wait: { kind: "phone", reason: "takeover", text: null }, turnId: takeover.turnId };
   return null;
 }

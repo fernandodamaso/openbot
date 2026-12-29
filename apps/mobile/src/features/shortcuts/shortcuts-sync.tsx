@@ -17,6 +17,7 @@ import {
 } from "./model/shortcut-directory";
 import { ShortcutSendHandler } from "./shortcut-send";
 import { shortcutsSupported } from "./shortcuts-native";
+import { useBackgroundVoiceReady } from "./use-background-voice-ready";
 
 interface ShortcutsSyncProps {
   apiUrl: string;
@@ -54,6 +55,7 @@ function ShortcutsDirectorySync({
   const [saved] = useState(() => readShortcutDirectory(apiUrl, userId));
   const target = useShortcutAgent((state) => state.target);
   const targetReady = useShortcutAgent((state) => state.account === shortcutAccountKey(apiUrl, userId));
+  const voiceReady = useBackgroundVoiceReady() ?? saved?.voiceReady;
 
   const text = useMemo(
     () => ({
@@ -119,8 +121,23 @@ function ShortcutsDirectorySync({
       agents: listed,
       text,
       accent,
+      ...(voiceReady === undefined ? {} : { voiceReady }),
     };
-  }, [serversReady, targetReady, servers, agents, preferences, saved, target, apiUrl, userId, locked, text, accent]);
+  }, [
+    serversReady,
+    targetReady,
+    servers,
+    agents,
+    preferences,
+    saved,
+    target,
+    apiUrl,
+    userId,
+    locked,
+    text,
+    accent,
+    voiceReady,
+  ]);
 
   useEffect(() => {
     if (!directory) {

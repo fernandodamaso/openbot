@@ -6,6 +6,9 @@ export const messages = {
   "error.mcp.linkOwner":
     "サーバーをリンクできません。両方のサーバーが同じ所有者アカウントで公開されているか確認してください。",
   "error.mcp.linkCheckFailed": "OpenBot はサーバーのアカウントを確認できませんでした。後でもう一度お試しください。",
+  "error.mcp.linkUnavailable": "このサーバーは他のサーバーとリンクできません。先にアカウントで公開してください。",
+  "error.mcp.linkUnpublished":
+    "{name} は他のサーバーとリンクできません。そのサーバーのコンピューターで「サーバーの設定」>「メンバー」を開き、「このサーバーを公開」をオンにしてください。",
   "error.mcp.linkCallNotSent":
     "このサーバーがリンク先のサーバーに接続できなかったため、呼び出しは実行されませんでした。もう一度試しても安全です。問題が続く場合は、相手のサーバーがオンラインで、「Server links」でまだリンクされていることを確認してください。",
   "error.mcp.linkCallUnconfirmed":

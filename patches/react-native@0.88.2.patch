@@ -1,0 +1,37 @@
+diff --git a/ReactCommon/react/utils/SimpleThreadSafeCache.h b/ReactCommon/react/utils/SimpleThreadSafeCache.h
+index e5c8994b1b876f3e91fada747248c732387b653d..15777d70fd9cebde21c63211539d40654d11f982 100644
+--- a/ReactCommon/react/utils/SimpleThreadSafeCache.h
++++ b/ReactCommon/react/utils/SimpleThreadSafeCache.h
+@@ -37,7 +37,14 @@ class SimpleThreadSafeCache {
+    */
+   ValueT get(const KeyT &key, CacheGeneratorFunction<ValueT> auto generator) const
+   {
+-    return getMapIterator(key, std::move(generator))->second->second;
++    std::unique_lock<std::mutex> lock(mutex_);
++    if (map_.contains(key)) {
++      return getMapIterator(key, std::move(generator))->second->second;
++    }
++    lock.unlock();
++    auto value = generator();
++    lock.lock();
++    return getMapIterator(key, [&value]() { return std::move(value); })->second->second;
+   }
+ 
+   /*
+@@ -49,6 +56,7 @@ class SimpleThreadSafeCache {
+   std::pair<const KeyT *, const ValueT *> getWithKey(const KeyT &key, CacheGeneratorFunction<ValueT> auto generator)
+       const
+   {
++    std::lock_guard<std::mutex> lock(mutex_);
+     auto it = getMapIterator(key, std::move(generator));
+     return std::make_pair(&it->first, &it->second->second);
+   }
+@@ -77,8 +85,6 @@ class SimpleThreadSafeCache {
+ 
+   auto getMapIterator(const KeyT &key, CacheGeneratorFunction<ValueT> auto generator) const
+   {
+-    std::lock_guard<std::mutex> lock(mutex_);
+-
+     if (auto it = map_.find(key); it != map_.end()) {
+       // Move accessed item to front of list
+       list_.splice(list_.begin(), list_, it->second);

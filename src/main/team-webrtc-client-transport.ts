@@ -18,6 +18,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
+import { mergeMoreAttachments } from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import {
   eventSkipsMessageExtensions,
@@ -80,6 +81,7 @@ import {
 import type { RemoteTeamInvite } from "@openbot/team-client/remote-directory";
 import { BUSY_HOST_WAIT_MS } from "@openbot/team-client/remote-path-watch";
 import {
+  createLegacyDownloadQueue,
   REMOTE_WAKE_PROBE_TIMEOUT_MS,
   remoteWorkspaceReadTimeout,
   startRemoteRequestDeadline,
@@ -312,7 +314,13 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   readonly #hostSupport = new Map<
     string,
-    { protocol: number; queueWelcome?: boolean; sessionCapabilities?: boolean; deflate?: boolean }
+    {
+      protocol: number;
+      queueWelcome?: boolean;
+      sessionCapabilities?: boolean;
+      deflate?: boolean;
+      fileRequestId?: boolean;
+    }
   >();
   readonly #knownHostProtocol = new Map<string, number>();
   readonly #conditionalReads = new Map<string, ConditionalReadCache>();
@@ -324,6 +332,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   readonly #sessionsDroppedForRefusedTicket = new Set<string>();
   readonly #closes = new Map<string, number>();
   readonly #files: TeamWebRtcFileTransfer;
+  readonly #legacyDownload = createLegacyDownloadQueue();
   readonly #pending = new Map<
     string,
     {
@@ -332,6 +341,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       resolve: (value: TeamProtocolV2Json) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
+      startedAt: number;
       profile: RemoteRequestProfile | null;
     }
   >();
@@ -376,6 +386,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       options.transferDirectory,
       undefined,
       (peerId) => this.#active.get(peerId)?.connected === true,
+      null,
+      (peerId, requestId) => this.#pending.get(requestId)?.hostId === peerId,
     );
     options.bridge.on("connected", this.#onConnected);
     options.bridge.on("disconnected", this.#onDisconnected);
@@ -749,6 +761,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   ): Effect.Effect<TeamWebRtcResponse, RemoteWorkflowError> {
     return Effect.suspend(() => {
       const read = this.#requestResponse(hostId, path, init);
+      if (init.fileProgress && !this.#hostSupport.get(hostId)?.fileRequestId)
+        return this.#legacyDownload(hostId, init.fileProgress.size, read);
       if (path !== "/v1/compatibility" || this.#hostSupport.has(hostId) || !this.#knownHostProtocol.has(hostId))
         return read;
       return read.pipe(
@@ -803,7 +817,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         const capabilityLists = teamCapabilityLists(
           capabilityProtocol,
           teamCapabilitiesForProtocol(capabilityProtocol).filter(
-            (capability) => capability !== FILE_REQUEST_ID_CAPABILITY,
+            (capability) => capability !== FILE_REQUEST_ID_CAPABILITY || this.#hostSupport.get(hostId)?.fileRequestId,
           ),
         );
         const capabilityListKey = teamCapabilityListKey(capabilityLists.capabilities, capabilityLists.absent);
@@ -852,7 +866,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         profile = startRemoteRequest(method, path, frame);
         const refusedBy = this.#active.get(hostId);
         const progress = init.fileProgress;
-        const watch = progress ? this.#files.watchIncoming(hostId, progress.size, progress.onProgress) : null;
+        const watch = progress
+          ? this.#files.watchIncoming(hostId, requestId, progress.size, progress.onProgress)
+          : null;
         const responseMs =
           bodyTransferId && init.uploadIdleMs !== undefined
             ? Math.min(remainingMs ?? init.uploadIdleMs, init.uploadIdleMs)
@@ -878,6 +894,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                   const active = this.#active.get(hostId);
                   if (active) active.capabilityListAcknowledged = null;
                   const retryId = crypto.randomUUID();
+                  watch?.retry(retryId);
                   const retry = yield* remoteDecode(() => encodeRequest(retryId, true));
                   return yield* this.#exchange(hostId, retryId, retry, profile, timeoutMs);
                 }),
@@ -890,6 +907,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
               }),
             ),
             Effect.onInterrupt(() => watch?.stop ?? Effect.void),
+            (exchange) => (watch ? Effect.raceFirst(exchange, watch.stalled) : exchange),
             Effect.onError(() => Effect.sync(() => watch?.end(null))),
           ));
         watch?.end(
@@ -964,6 +982,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addNearPayments(body, wire.body);
         }
         addVoiceRecordings(body, wire.body);
+        mergeMoreAttachments(body, wire.body);
         addAttachmentDimensions(body, wire.body);
         if (method === "GET" && path === "/v1/compatibility" && status === 200)
           yield* remoteDecode(() => this.#learnHostSupport(hostId, body));
@@ -992,6 +1011,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         ? {
             sessionCapabilities: support.capabilities.includes(CAPABILITY_SESSION_CAPABILITY),
             deflate: support.capabilities.includes(FRAME_DEFLATE_CAPABILITY),
+            fileRequestId: support.capabilities.includes(FILE_REQUEST_ID_CAPABILITY),
           }
         : {}),
     });
@@ -1062,6 +1082,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         resolve,
         reject,
         profile,
+        startedAt: Date.now(),
         timer: startRemoteRequestDeadline(
           timeoutMs,
           () => this.#lastAnswerAt.get(hostId) ?? 0,
@@ -1223,6 +1244,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
 
   hasActiveTransfers(): boolean {
     return this.#files.hasActiveTransfers();
+  }
+
+  hasRequestRunningFor(milliseconds: number): boolean {
+    const startedBefore = Date.now() - milliseconds;
+    return [...this.#pending.values()].some((request) => request.startedAt <= startedBefore);
   }
 
   #inMemorySession(hostId: string): ActiveHost | RetainedSession | undefined {
@@ -2002,7 +2028,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   ): void => {
     const active = this.#active.get(hostId);
     if (!active?.authentication?.started) return;
-    const authFrame = isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
+    const authFrame = !active.connected && isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
     if (!active.connected && authFrame?.type !== "auth-ready" && authFrame?.type !== "auth-confirmed") {
       if (channel === "events" && isString(data) && holdEarlyEvent(active, data)) return;
       this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
@@ -2214,6 +2240,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             addNearPayments(decoded.event, frame.payload);
           }
           addVoiceRecordings(decoded.event, frame.payload);
+          mergeMoreAttachments(decoded.event, frame.payload);
           addAttachmentDimensions(decoded.event, frame.payload);
         }
         const event = this.#hostSupport.get(hostId)?.queueWelcome

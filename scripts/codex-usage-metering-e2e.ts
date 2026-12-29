@@ -225,6 +225,7 @@ function check(name: string, threadId: string, turnId: string, agentId: string, 
   assert.equal(metric.stepsLimited, false);
   assert.ok(metric.commandMs <= metric.toolMs && metric.toolMs <= metric.turnMs);
   assert.equal(metric.modelRequests, want.length);
+  assert.equal(database.readTurnTrace(threadId, turnId)?.modelRequests, want.length);
   assert.equal(metric.costSource, "estimate");
   assert.ok(metric.costUsd !== null && Math.abs(metric.costUsd - result.expectedCost) < 1e-12);
   for (const field of ["cachedInput", "uncachedInput", "cacheCreation"] as const)

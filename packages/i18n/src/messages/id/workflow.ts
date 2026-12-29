@@ -416,6 +416,10 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot tidak dapat melihat {repository} di GitHub.",
   "workflow.github.alert.readOnly": "OpenBot tidak dapat mengubah isu dan pull request di {repository}.",
   "workflow.github.alert.eventsOff": "GitHub belum mengirim peristiwa dari {repository}.",
+  "workflow.github.alert.hostRemoved":
+    "OpenBot ini telah dihapus dari akun Anda sehingga tidak menerima peristiwa GitHub.",
+  "workflow.github.alert.reconnecting":
+    "Tidak ada peristiwa dari {repository} sekarang. OpenBot mencoba terhubung lagi.",
   "workflow.github.alert.notReceiving":
     "OpenBot saat ini tidak menerima peristiwa dari {repository}. Peristiwa baru tidak memulai pelaksanaan sampai OpenBot terhubung lagi.",
   "workflow.github.alert.noEvent": "Pemicu bukan peristiwa GitHub. Pilih repositori dan ambil nomor dari masukan.",
@@ -522,6 +526,8 @@ export const messages = {
   "workflow.canvas.label": "Kanvas alur kerja: {name}",
   "workflow.canvas.untitled": "Alur kerja tanpa judul",
   "workflow.canvas.opening": "Membuka alur kerja…",
+  "workflow.canvas.failed.title": "Alur kerja ini tidak dapat dibuka",
+  "workflow.canvas.failed.open": "Buka {name}",
   "workflow.canvas.updating": "Memperbarui…",
   "workflow.canvas.copyOf": "Salinan {name}",
   "workflow.canvas.step": "Langkah",

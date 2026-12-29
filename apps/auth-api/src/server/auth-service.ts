@@ -746,6 +746,38 @@ export class AuthService {
     (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
   );
 
+  readonly admitComputerLinkEmail = Effect.fn("AuthService.admitComputerLinkEmail")(
+    function* (
+      this: AuthService,
+      user: Pick<AuthUser, "id" | "email">,
+      sourceIp: string,
+    ): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
+      const dependencies = yield* AuthDependencies;
+      const now = dependencies.now();
+      yield* this.#enforceRateLimit(`computer-link:user:${user.id}`, 2, now);
+      yield* this.#enforceRateLimit(`computer-link:ip:${normalizeSourceIp(sourceIp)}`, 10, now);
+      const admission = yield* dependencies.mailGuard.admitComputerLink(user.email, now);
+      if (admission.kind === "suppressed") return yield* undeliverableEmail();
+      if (admission.kind === "daily_limit") {
+        return yield* new AuthServiceError(
+          429,
+          "rate_limited",
+          sourceText("error.auth.computerLinkLimit"),
+          admission.retryAfterSeconds,
+        );
+      }
+    },
+    (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
+  ).bind(this);
+
+  readonly releaseComputerLinkEmail = Effect.fn("AuthService.releaseComputerLinkEmail")(
+    function* (email: string): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
+      const dependencies = yield* AuthDependencies;
+      yield* dependencies.mailGuard.releaseComputerLink(email, dependencies.now());
+    },
+    (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
+  );
+
   readonly enforceHostedServerClaimRateLimit = Effect.fn("AuthService.enforceHostedServerClaimRateLimit")(
     function* (this: AuthService, sourceIp: string): Effect.fn.Return<void, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;

@@ -31,6 +31,7 @@ import {
   Textarea,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { FollowUpSourceRows } from "./FollowUpSourceRows";
 
@@ -100,7 +101,8 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
   const [base, setBase] = createSignal(untrack(() => props.snapshot.revision));
   const stale = () => props.snapshot.revision !== base();
   const initial = () => ({ ...props.snapshot.settings, enabled: props.snapshot.included });
-  const [current, setSettings] = createSignal<FollowUpSettings>(untrack(initial));
+  const [opened, setOpened] = createSignal<FollowUpSettings>(untrack(initial));
+  const [current, setSettings] = createSignal<FollowUpSettings>(untrack(opened));
   const savedSources = (): FollowUpSourceDraft => ({
     mailboxes: props.controls?.mailboxes ?? [],
     calendars: props.controls?.calendars ?? [],
@@ -108,9 +110,11 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
   const [picked, setPicked] = createSignal<FollowUpSourceDraft | null>(null);
   const sources = createMemo(() => sourceDraftFor(picked() ?? savedSources(), current()));
   const [recent, setRecent] = createSignal(false);
+  useUnsavedEdits(() => recent() || picked() !== null || JSON.stringify(current()) !== JSON.stringify(opened()));
   const [search, setSearch] = createSignal("");
   const [confirm, setConfirm] = createSignal<"scope" | "forget" | null>(null);
   function reload() {
+    setOpened(initial());
     setSettings(initial());
     setPicked(null);
     setRecent(false);
@@ -295,6 +299,7 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
             maxlength={FOLLOW_UP_LIMITS.focus}
             placeholder={t("followUps.example")}
             value={current().focus}
+            data-own-save={current().focus.trim() === props.snapshot.settings.focus.trim() ? "done" : "pending"}
             onInput={(event) => change({ focus: event.currentTarget.value })}
           />
         </label>

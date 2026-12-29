@@ -7,6 +7,7 @@ import type {
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import {
   type AgentNotificationChannel,
+  type AgentNotificationContent,
   notificationForAgentEvent,
   notificationForUsageLimit,
   notificationRequestKey,
@@ -79,6 +80,14 @@ function browserFocused(): boolean {
   return Boolean(record && record.until > Date.now());
 }
 
+export function webNotificationsShow(): boolean {
+  return typeof Notification !== "undefined" && Notification.permission === "granted" && !browserFocused();
+}
+
+function iconOption(icon: string | null): NotificationOptions {
+  return icon ? { icon } : {};
+}
+
 export type WebNotificationChat = { agentId: string } | { channelId: string };
 
 const chatNotifications = new Map<string, Set<Notification>>();
@@ -113,7 +122,23 @@ export function closeWebChatNotifications(hostId: string, chat: WebNotificationC
 const requestNotifications = new Map<string, Notification>();
 const REQUEST_NOTIFICATION_LIMIT = 50;
 
+interface ShownRequestReminder {
+  keys: Set<string>;
+  notification: Notification;
+}
+
+const requestReminders = new Set<ShownRequestReminder>();
+
+function withdrawRequestReminder(key: string): void {
+  for (const shown of requestReminders) {
+    if (!shown.keys.delete(key) || shown.keys.size > 0) continue;
+    requestReminders.delete(shown);
+    shown.notification.close();
+  }
+}
+
 function withdrawRequestNotification(key: string): void {
+  withdrawRequestReminder(key);
   const notification = requestNotifications.get(key);
   if (!notification) return;
   requestNotifications.delete(key);
@@ -127,7 +152,37 @@ export function withdrawWebAgentNotification(hostId: string, event: AgentEvent):
 }
 
 export function withdrawSettledWebAgentNotifications(hostId: string, snapshot: AgentRuntimeSnapshot): void {
-  for (const key of settledRequestKeys(hostId, snapshot, requestNotifications.keys())) withdrawRequestNotification(key);
+  const reminded = [...requestReminders].flatMap((shown) => [...shown.keys]);
+  const shownKeys = new Set([...requestNotifications.keys(), ...reminded]);
+  for (const key of settledRequestKeys(hostId, snapshot, shownKeys)) withdrawRequestNotification(key);
+}
+
+export function showWebRequestReminder(options: {
+  hostId: string;
+  keys: readonly string[];
+  content: AgentNotificationContent;
+  icon: string | null;
+  chat: WebNotificationChat | null;
+  onOpen(): void;
+}): void {
+  if (!webNotificationsShow()) return;
+  try {
+    const notification = new Notification(options.content.title, {
+      body: options.content.body,
+      tag: `request-reminder-${options.keys[0]}`,
+      ...iconOption(options.icon),
+    });
+    for (const key of options.keys) withdrawRequestNotification(key);
+    const shown: ShownRequestReminder = { keys: new Set(options.keys), notification };
+    requestReminders.add(shown);
+    notification.addEventListener("close", () => requestReminders.delete(shown));
+    notification.addEventListener("click", () => {
+      window.focus();
+      notification.close();
+      options.onOpen();
+    });
+    if (options.chat) trackChatNotification(options.hostId, options.chat, notification);
+  } catch {}
 }
 
 export function showWebFollowUpNotification(
@@ -135,7 +190,7 @@ export function showWebFollowUpNotification(
   translate: AppTranslate,
   onOpen: (hostId: string) => void,
 ): void {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted" || browserFocused()) return;
+  if (!webNotificationsShow()) return;
   try {
     const notification = new Notification(translate("followUps.title"), {
       body: translate("followUps.alert"),
@@ -157,9 +212,10 @@ export function showWebAgentNotification(options: {
   translate: AppTranslate;
   format: AppFormat;
   channel: AgentNotificationChannel | null;
+  icon: string | null;
   onOpen(agentId: string, channelId: string | undefined): void;
 }): void {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted" || browserFocused()) return;
+  if (!webNotificationsShow()) return;
   const content =
     options.event.type === "usage-limit-reached"
       ? notificationForUsageLimit(options.event, options.agents, options.translate, options.format, options.level)
@@ -175,7 +231,7 @@ export function showWebAgentNotification(options: {
   const key = notificationRequestKey(options.hostId, options.event);
   try {
     const openedChannelId = content.channelId && (options.channel?.sideThreadId ?? content.channelId);
-    const notification = new Notification(content.title, { body: content.body });
+    const notification = new Notification(content.title, { body: content.body, ...iconOption(options.icon) });
     if (key) {
       requestNotifications.get(key)?.close();
       requestNotifications.set(key, notification);
@@ -204,14 +260,18 @@ const channelNotifications = new Map<string, Notification>();
 export function showWebChannelNotifications(options: {
   hostId: string;
   replies: readonly ChannelNotificationContent[];
+  icons: ReadonlyMap<string, string | null>;
   onOpen(channelId: string): void;
 }): void {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted" || browserFocused()) return;
+  if (!webNotificationsShow()) return;
   for (const reply of options.replies) {
     const channelId = reply.sideThreadId ?? reply.channelId;
     const key = `${options.hostId}\n${channelId}`;
     try {
-      const notification = new Notification(reply.title, { body: reply.body });
+      const notification = new Notification(reply.title, {
+        body: reply.body,
+        ...iconOption(options.icons.get(reply.agentId) ?? null),
+      });
       channelNotifications.get(key)?.close();
       channelNotifications.set(key, notification);
       notification.addEventListener("close", () => {

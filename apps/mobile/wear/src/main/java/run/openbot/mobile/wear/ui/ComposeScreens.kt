@@ -152,6 +152,6 @@ fun ReviewScreen(recipient: Recipient, target: ComposeTarget, initial: String, n
       }
     }
     longText(spec, lines, "draft", draft)
-    item { ActionButton(spec, text(TextKey.AGAIN), R.drawable.ui_mic, again) }
+    item { ActionButton(spec, text(TextKey.AGAIN), R.drawable.ui_mic, again, colors = softColors(tint)) }
   }
 }

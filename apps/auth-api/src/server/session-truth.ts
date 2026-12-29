@@ -1,6 +1,7 @@
 import { type Duration, Effect, Result, Schema } from "effect";
 import type { AccountLive } from "./account-live-object";
 import { type ActivityKind, activityTruthMode } from "./activity-truth";
+import { type HostD1ModeBindings, settledHostD1At } from "./host-d1";
 import { CheckingLiveCredential, LIVE_CREDENTIAL_READ_LIMIT } from "./live-credential";
 import { primaryD1 } from "./observed-d1";
 import { currentRequestContinent } from "./request-continent";
@@ -41,7 +42,7 @@ export type SessionTruthValid = Extract<SessionTruthRead, { readonly state: "val
 
 type SessionTruthWatchValid = Extract<SessionTruthWatchRead, { readonly state: "valid" }>;
 
-export interface SessionTruthBindings extends TruthCounterBindings, TruthLocalCacheBindings {
+export interface SessionTruthBindings extends TruthCounterBindings, TruthLocalCacheBindings, HostD1ModeBindings {
   readonly DB: D1Database;
   readonly ACCOUNT_LIVE?: DurableObjectNamespace<AccountLive>;
   readonly SESSION_TRUTH_MODE?: string;
@@ -348,6 +349,7 @@ const objectSessionReads = new WeakMap<
 >();
 
 function joinedSessionRead(
+  bindings: HostD1ModeBindings,
   namespace: DurableObjectNamespace<AccountLive>,
   userId: string,
   sessionId: string,
@@ -362,7 +364,8 @@ function joinedSessionRead(
   const startedAt = Date.now();
   const current = reads.get(key);
   if (current && startedAt - current.startedAt < SESSION_TRUTH_JOIN_MS) return current.read;
-  const read = (async () => await truthObject(namespace, userId).sessionTruthRead(sessionId, now))();
+  const read = (async () =>
+    await truthObject(namespace, userId).sessionTruthRead(sessionId, now, settledHostD1At(bindings)))();
   const entry = { read, startedAt };
   reads.set(key, entry);
   const settled = () => {
@@ -849,7 +852,7 @@ export function sessionTruth(
     objectCall<SessionTruthRead>(async () => {
       const at = readAt();
       const started = Date.now();
-      const { ageMs, ...answer } = await joinedSessionRead(namespace, userId, sessionId, now);
+      const { ageMs, ...answer } = await joinedSessionRead(bindings, namespace, userId, sessionId, now);
       const took = Date.now() - started;
       schedule(countLater(bindings, now, `read.ms.${at}.${latencyBucket(took)}`));
       if (ageMs <= took) schedule(countLater(bindings, now, `read.cold.${at}`));
@@ -902,13 +905,14 @@ export function sessionTruth(
     activity: sessionActivity(bindings, schedule),
     read: mode === "read" || source === "object" ? read : null,
     answer: ({ userId, sessionId, now, changedSince, createdAt, shared }) => {
-      const ownRead = async () => await truthObject(namespace, userId).sessionTruthRead(sessionId, now);
+      const ownRead = async () =>
+        await truthObject(namespace, userId).sessionTruthRead(sessionId, now, settledHostD1At(bindings));
       return objectAnswer(
         bindings,
         namespace,
         schedule,
         { userId, now, createdAt, changedSince },
-        shared ? () => joinedSessionRead(namespace, userId, sessionId, now) : ownRead,
+        shared ? () => joinedSessionRead(bindings, namespace, userId, sessionId, now) : ownRead,
         ownRead,
       );
     },

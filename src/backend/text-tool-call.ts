@@ -29,6 +29,12 @@ const DEEPSEEK_BEGIN = "<｜tool▁calls▁begin｜>";
 const DEEPSEEK_END = "<｜tool▁calls▁end｜>";
 const COMPACTED_CALL = "[Assistant tool call]:";
 const COMPACTED_CALL_NAME = /^\[Assistant tool call\]:[ \t]*[\w.-]+\(/u;
+export const MINIMAX_MARKER = "]<]minimax[>[";
+const MINIMAX_INVOKE = `${MINIMAX_MARKER}<invoke `;
+const MINIMAX_INVOKE_END = `${MINIMAX_MARKER}</invoke>`;
+const MINIMAX_INVOKE_HEAD = /^<invoke [^<>]*>\s*$/u;
+const MINIMAX_CALLS = `${MINIMAX_MARKER}<tool_call>`;
+const MINIMAX_CALLS_END = `${MINIMAX_MARKER}</tool_call>`;
 const STARTS_WITH_TAG = new RegExp(String.raw`^</?(?:[\w.:-]*$|[|｜]|${TAG_NAME})`, "u");
 
 const HIDDEN = "\uFFFC";
@@ -68,7 +74,7 @@ function withoutClosingMarks(line: string): string {
   return line.slice(0, end);
 }
 
-function endsReply(before: string, gap: string, tagCount: number): boolean {
+export function endsReply(before: string, gap: string, tagCount: number): boolean {
   if (before === "") return true;
   const line = before.slice(before.lastIndexOf("\n") + 1).trim();
   const said = withoutClosingMarks(line);
@@ -151,12 +157,34 @@ function lastCallStart(answer: string, prose: string, tags: RegExpExecArray[], c
   return null;
 }
 
+function minimaxCallsStart(answer: string): number | null {
+  if (!answer.includes(MINIMAX_INVOKE)) return null;
+  const prose = hideCode(answer);
+  const starts = [MINIMAX_CALLS, MINIMAX_INVOKE].map((opening) => prose.indexOf(opening)).filter((at) => at !== -1);
+  if (starts.length === 0) return null;
+  const start = Math.min(...starts);
+  const line = answer.slice(answer.lastIndexOf("\n", start - 1) + 1, start);
+  if (line.trim() !== "" && line.replace(LINE_MARKS, "") === "") return null;
+  const calls = answer.slice(start).replace(MINIMAX_CALLS, "").trimEnd();
+  const body = calls.endsWith(MINIMAX_CALLS_END) ? calls.slice(0, -MINIMAX_CALLS_END.length) : calls;
+  const invokes = body.split(MINIMAX_INVOKE_END);
+  if (invokes.pop()?.trim() !== "" || invokes.length === 0) return null;
+  const isInvoke = (invoke: string) => {
+    const [before, head] = invoke.split(MINIMAX_MARKER, 2);
+    return before?.trim() === "" && head !== undefined && MINIMAX_INVOKE_HEAD.test(head);
+  };
+  return invokes.every(isInvoke) ? start : null;
+}
+
 export function mayStartToolText(prefix: string): boolean {
-  return STARTS_WITH_TAG.test(prefix) || COMPACTED_CALL.startsWith(prefix) || prefix.startsWith(COMPACTED_CALL);
+  return (
+    STARTS_WITH_TAG.test(prefix) ||
+    [COMPACTED_CALL, MINIMAX_MARKER].some((opening) => opening.startsWith(prefix) || prefix.startsWith(opening))
+  );
 }
 
 export function endsWithToolCall(answer: string): boolean {
-  return CALL_ENDING.test(answer);
+  return CALL_ENDING.test(answer) || minimaxCallsStart(answer) !== null;
 }
 
 export function withoutLeftoverToolTags(answer: string): string {
@@ -166,6 +194,8 @@ export function withoutLeftoverToolTags(answer: string): string {
 }
 
 export function withoutToolCallEnding(answer: string): string {
+  const minimaxStart = minimaxCallsStart(answer);
+  if (minimaxStart !== null) return answer.slice(0, minimaxStart).trimEnd();
   const prose = hideCode(answer);
   const tags = [...prose.matchAll(TAG)];
   let end = prose.trimEnd().length;

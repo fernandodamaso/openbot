@@ -16,6 +16,15 @@ const RESTART_REASON_LABELS: Record<string, AppTextKey> = {
   "temporary-space": "server.update.reason.temporarySpace",
   initialization: "server.update.reason.initialization",
   "open-question": "server.update.reason.openQuestion",
+  "computer-in-use": "server.update.reason.computerInUse",
+  "unsaved-work": "server.update.reason.unsavedWork",
+  "open-window": "server.update.reason.openWindow",
+  "open-terminal": "server.update.reason.openTerminal",
+  "voice-call": "server.update.reason.voiceCall",
+  battery: "server.update.reason.battery",
+  "routine-due": "server.update.reason.routineDue",
+  "release-check": "server.update.reason.releaseCheck",
+  "client-use": "server.update.reason.clientUse",
 };
 
 export function restartReasonKeys(reasons: readonly string[]): AppTextKey[] {

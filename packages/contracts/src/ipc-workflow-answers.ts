@@ -464,19 +464,60 @@ export interface WorkflowAnswerSource {
   node: WorkflowNode;
   fields: readonly WorkflowAnswerField[];
   builtIn: boolean;
+  far?: true;
 }
 
 export interface WorkflowAnswerScope {
   triggerFields: boolean;
+  farTriggerFields: boolean;
 }
 
-export const WORKFLOW_HOST_ANSWER_SCOPE: WorkflowAnswerScope = { triggerFields: true };
+export const WORKFLOW_FAR_TRIGGER_FIELDS_FORMAT = 7;
+export const WORKFLOW_HOST_ANSWER_SCOPE: WorkflowAnswerScope = { triggerFields: true, farTriggerFields: true };
 
 export function workflowAnswerSources(
   graph: WorkflowGraph,
   nodeId: string,
   edges: readonly WorkflowEdge[] = graph.edges,
   scope: WorkflowAnswerScope = WORKFLOW_HOST_ANSWER_SCOPE,
+): WorkflowAnswerSource[] {
+  const near = nearAnswerSources(graph, nodeId, edges, scope);
+  if (!scope.farTriggerFields) return near;
+  const connected = edges === graph.edges ? near : nearAnswerSources(graph, nodeId, graph.edges, scope);
+  return [...near, ...farTriggerSources(graph, nodeId, connected, scope)];
+}
+
+function farTriggerSources(
+  graph: WorkflowGraph,
+  nodeId: string,
+  near: readonly WorkflowAnswerSource[],
+  scope: WorkflowAnswerScope,
+): WorkflowAnswerSource[] {
+  if (near.every((source) => source.builtIn)) return [];
+  const given = new Set(near.flatMap((source) => source.fields.map((field) => field.name)));
+  return triggersBefore(graph, nodeId).flatMap((node) => {
+    const declared = workflowAnswerFieldsOf(node);
+    const builtIn = declared.length === 0;
+    const all = builtIn && scope.triggerFields ? workflowTriggerFields(node) : declared;
+    const fields = all.filter((field) => !given.has(field.name));
+    return fields.length > 0 ? [{ node, fields, builtIn, far: true }] : [];
+  });
+}
+
+function triggersBefore(graph: WorkflowGraph, nodeId: string): WorkflowNode[] {
+  const before = new Map<string, string[]>();
+  for (const edge of graph.edges)
+    if (edge.type === "text") before.set(edge.to, [...(before.get(edge.to) ?? []), edge.from]);
+  const reached = new Set([nodeId]);
+  for (const id of reached) for (const from of before.get(id) ?? []) reached.add(from);
+  return graph.nodes.filter((node) => node.kind === "trigger" && node.id !== nodeId && reached.has(node.id));
+}
+
+function nearAnswerSources(
+  graph: WorkflowGraph,
+  nodeId: string,
+  edges: readonly WorkflowEdge[],
+  scope: WorkflowAnswerScope,
 ): WorkflowAnswerSource[] {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
   const sources: WorkflowAnswerSource[] = [];

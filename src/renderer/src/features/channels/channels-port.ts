@@ -9,6 +9,7 @@ export interface ChannelsPort {
     OpenBotDesktopApi["agent"],
     | "channelCommand"
     | "chooseAttachments"
+    | "interrupt"
     | "listChannels"
     | "openAttachment"
     | "readChannel"

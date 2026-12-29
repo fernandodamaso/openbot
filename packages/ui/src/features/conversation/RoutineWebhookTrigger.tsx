@@ -283,6 +283,7 @@ export function RoutineWebhookTrigger(props: RoutineWebhookTriggerProps) {
                   onRegenerateSecret={props.onRegenerateSecret}
                   onUseSenderSecret={senderSecretAction()}
                   agentSecret={agentSecretAction()}
+                  secretUnreadable={props.secretUnreadable}
                   onCopy={() =>
                     setSteps((state) => {
                       state.secretCopied = true;

@@ -19,6 +19,8 @@ import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
+import { useAuth } from "../account/account-context";
+import { answerAgentPicture } from "../agents/agent-picture-requests";
 import { agentTakeoverTabIds } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { cancelChatLinkRequest, requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
@@ -38,7 +40,8 @@ import { activeServerId, serversPort } from "./servers-port";
 const ServerSelection = createSimpleContext({
   name: "Server selection",
   init: () => {
-    const { servers, setServers, beginServerSelection, hostStatus } = useServers();
+    const auth = useAuth();
+    const { servers, setServers, serversMatchAccount, beginServerSelection, hostStatus } = useServers();
     const { pendingInviteUrl, setPendingInviteUrl, setJoiningServer, saveSetup } = useSetup();
     const { setSkillsMarketplaceOpen } = useSettings();
     const { disconnectRemoteDesktopWorkspace } = useRemoteDesktop();
@@ -62,6 +65,39 @@ const ServerSelection = createSimpleContext({
 
     const activeServerIs = (serverId: string) => servers().find((server) => server.active)?.id === serverId;
 
+    async function leaveWorkspace(isCurrent: () => boolean): Promise<void> {
+      stopComposerTyping();
+      setDirectTyping(false);
+      await disconnectRemoteDesktopWorkspace(false);
+      if (!isCurrent()) return;
+      await serversPort()
+        .browser.setVisible({ visible: false })
+        .catch(() => undefined);
+    }
+
+    async function selectAccount(accountId: string): Promise<void> {
+      if (!(await auth.confirmAccount(accountId))) return;
+      const selectionIsCurrent = beginServerSelection();
+      const accountShown = () =>
+        auth.signedInAccount()?.id === accountId && serversMatchAccount() && servers().some((server) => server.active);
+      setBrowserVisibilitySuspended(true);
+      try {
+        await leaveWorkspace(selectionIsCurrent);
+        if (!selectionIsCurrent()) return;
+        const open = () => auth.switchAccount(accountId);
+        if (workspaceOpened())
+          await sweepToServer(
+            open,
+            () => true,
+            () => workspaceReady() && accountShown(),
+          );
+        else await open();
+        setPreviousServerId(null);
+      } finally {
+        if (selectionIsCurrent()) setBrowserVisibilitySuspended(false);
+      }
+    }
+
     async function selectServer(
       serverId: string,
       trackSelection = true,
@@ -82,13 +118,7 @@ const ServerSelection = createSimpleContext({
       }
       try {
         if (switchingServers) {
-          stopComposerTyping();
-          setDirectTyping(false);
-          await disconnectRemoteDesktopWorkspace(false);
-          if (!selectionIsCurrent()) return false;
-          await serversPort()
-            .browser.setVisible({ visible: false })
-            .catch(() => undefined);
+          await leaveWorkspace(selectionIsCurrent);
           if (!selectionIsCurrent()) return false;
         }
         let nextServers: ServerSummary[];
@@ -186,6 +216,12 @@ const ServerSelection = createSimpleContext({
     onSettled(() =>
       serversPort().notifications.onOpened((event) => {
         void openNotifiedAgent(event).catch(() => undefined);
+      }),
+    );
+
+    onSettled(() =>
+      serversPort().notifications.onAgentPictureRequested((request) => {
+        void answerAgentPicture(request, serversPort().notifications);
       }),
     );
 
@@ -348,6 +384,7 @@ const ServerSelection = createSimpleContext({
 
     return {
       selectServer,
+      selectAccount,
       joinServer,
       createLocalServer,
       joinRemoteDuringSetup,

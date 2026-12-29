@@ -1,7 +1,9 @@
 import {
-  type AgentEvent,
+  AGENT_WELCOME_ITEM_TYPE,
   type AgentRuntimeSnapshot,
+  CHANNEL_RESUME_ITEM_TYPE,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
+  type ConversationMessage,
   type ConversationPage,
   type ConversationPageInfo,
   type ConversationReadState,
@@ -10,8 +12,12 @@ import {
   openExchangesOutside,
 } from "@openbot/contracts/ipc";
 import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@openbot/contracts/team-protocol/thread-message-search-v1";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
-import { createVisibleMessageSearch } from "@openbot/team-client/conversation-visibility";
+import {
+  appendCleanAgentMessageDelta,
+  cleanAgentMessageText,
+  hasAgentMessageCitationMarker,
+} from "@openbot/team-client/agent-message-text";
+import { createVisibleMessageSearch, isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import type { AgentMessage, ComposerThreadMessageMatch } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
@@ -65,17 +71,17 @@ import {
   readStateForMessages,
   retainedAutoReadState,
   sameReadState,
+  withUnreadMessages,
 } from "./conversation-read-state";
 import type { AgentSendMessageResult, ConversationMessagePins } from "./conversation-types";
 import { useDirectMessages } from "./direct-messages-context";
 import { noteAgentMessageSent } from "./github-star-prompt";
+import { type ConversationDeltaEvent, createLiveText, withLiveText } from "./live-text";
 import { noteSocialFollowMessageSent } from "./social-follow-prompt";
-import { absentSentMessageIds } from "./stores/pending-send-store";
-
-type ConversationDeltaEvent = Extract<AgentEvent, { type: "conversation-delta" }>;
+import { absentSentMessageIds, deliveryUncertain } from "./stores/pending-send-store";
 
 const LATEST_PAGE_SIZE = 50;
-const REMOTE_LATEST_PAGE_SIZE = 24;
+const IDLE_PAGE_SIZE = 24;
 const REMOTE_RETURN_REFRESH_INTERVAL_MS = 30_000;
 const MAX_IDLE_CHAT_PAGES = 20;
 
@@ -88,12 +94,76 @@ interface IdleChatPlan {
 const INACTIVE_SNAPSHOT_TAIL = LATEST_PAGE_SIZE * 4;
 const OPEN_CHAT_RETAINED_MESSAGES = LATEST_PAGE_SIZE * 3;
 const RUNTIME_REPLY_READ_ATTEMPTS = 2;
-const LEAVE_OLD_MESSAGES_READ_ATTEMPTS = 4;
 
 type MissingMessageReads = Map<
   string,
   { messageId: string; attempts: number; reading: Promise<readonly string[]> | null }
 >;
+
+function selectInactiveLatestTail(
+  messages: readonly ConversationMessage[],
+  keepCount: number,
+): { tail: readonly ConversationMessage[]; extraReferences: ConversationMessage[]; trimmed: boolean } {
+  if (messages.length <= keepCount) return { tail: messages, extraReferences: [], trimmed: false };
+  const commentaryKeys = new Set<string>();
+  let projectedCount = 0;
+  let startIndex = messages.length;
+  let trimmed = false;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (!message) continue;
+    if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
+      continue;
+    }
+    if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) continue;
+    if (isNextStepContinuationNotice(message)) continue;
+    if (message.author === "assistant" && message.itemType === "commentary") {
+      const key = message.turnId ?? message.id;
+      if (!commentaryKeys.has(key)) {
+        if (projectedCount >= keepCount) {
+          trimmed = true;
+          break;
+        }
+        commentaryKeys.add(key);
+        projectedCount += 1;
+      }
+      startIndex = index;
+      continue;
+    }
+    if (projectedCount >= keepCount) {
+      trimmed = true;
+      break;
+    }
+    projectedCount += 1;
+    startIndex = index;
+  }
+  if (!trimmed || startIndex === 0) return { tail: messages, extraReferences: [], trimmed: false };
+  if (commentaryKeys.size > 0) {
+    for (let index = startIndex - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.author !== "assistant" || message.itemType !== "commentary") continue;
+      if (commentaryKeys.has(message.turnId ?? message.id)) {
+        return { tail: messages, extraReferences: [], trimmed: false };
+      }
+    }
+  }
+  const tail = messages.slice(startIndex);
+  const tailIds = new Set(tail.map((message) => message.id));
+  const neededReferences = new Set<string>();
+  for (const message of tail) {
+    if (message.replyToMessageId && !tailIds.has(message.replyToMessageId)) {
+      neededReferences.add(message.replyToMessageId);
+    }
+  }
+  const extraReferences: ConversationMessage[] = [];
+  if (neededReferences.size > 0) {
+    for (let index = 0; index < startIndex; index += 1) {
+      const message = messages[index];
+      if (message && neededReferences.has(message.id)) extraReferences.push(message);
+    }
+  }
+  return { tail, extraReferences, trimmed: true };
+}
 
 function trimToLatestPage(conversation: ConversationState): void {
   if (conversation.messages.length <= LATEST_PAGE_SIZE) return;
@@ -200,15 +270,26 @@ const Conversation = createSimpleContext({
 
     const [conversations, writeConversations] = createStore<Record<string, ConversationState>>({});
     const rawAgentMessageBodies = new Map<string, string>();
+    const rawAgentMessageHasMarkers = new Map<string, boolean>();
+    const liveText = createLiveText();
+    const pageRevisions = new Map<string, number>();
     let queuedDeltas: ConversationDeltaEvent[] = [];
     let cancelDeltaFrame: (() => void) | undefined;
 
     function keepStreamingBodies(read: ConversationSnapshot | ConversationPage): void {
-      if (read.activeTurnId === null) deleteAgentMessageBodies(rawAgentMessageBodies, read.agentId);
+      if (read.activeTurnId === null) {
+        deleteAgentMessageBodies(rawAgentMessageBodies, read.agentId);
+        deleteAgentMessageBodies(rawAgentMessageHasMarkers, read.agentId);
+      }
       for (const message of read.messages) {
         const key = agentMessageKey(read.agentId, message.id);
-        if (message.author !== "user" && message.status === "streaming") rawAgentMessageBodies.set(key, message.text);
-        else rawAgentMessageBodies.delete(key);
+        if (message.author !== "user" && message.status === "streaming") {
+          rawAgentMessageBodies.set(key, message.text);
+          rawAgentMessageHasMarkers.set(key, hasAgentMessageCitationMarker(message.text));
+        } else {
+          rawAgentMessageBodies.delete(key);
+          rawAgentMessageHasMarkers.delete(key);
+        }
       }
     }
 
@@ -225,8 +306,11 @@ const Conversation = createSimpleContext({
     }
 
     function latestPageSize(agentId: string, remote: boolean) {
-      if (!remote || (conversations[agentId]?.read?.unreadCount ?? 0) > 0) return LATEST_PAGE_SIZE;
-      return REMOTE_LATEST_PAGE_SIZE;
+      return remote && agentId !== activeAgentId() ? IDLE_PAGE_SIZE : LATEST_PAGE_SIZE;
+    }
+
+    function latestPageRevision(agentId: string): number {
+      return pageRevisions.get(agentId) ?? -1;
     }
 
     const unreadReplies = createMemo(() =>
@@ -247,6 +331,7 @@ const Conversation = createSimpleContext({
 
     const pendingConversationSnapshots = new Map<string, ConversationSnapshot>();
     const agentChatsRetriedOnOpen = new Set<string>();
+    const agentChatsReadOnReturn = new Set<string>();
     const conversationPageRequests = new Map<string, number>();
     const conversationReadOperations = new Map<string, Promise<void>>();
     const heldUnreadAgentChats = new Set<string>();
@@ -336,6 +421,11 @@ const Conversation = createSimpleContext({
         if (!agentId) return;
         const serverId = untrack(activeServerId);
         const trackingKey = agentConversationKey(serverId, agentId);
+        const returned =
+          agentChatsReadOnReturn.delete(trackingKey) &&
+          previous?.agentId === agentId &&
+          previous.serverState === next.serverState &&
+          previous.sequence === next.sequence;
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
         const server = untrack(activeServer);
@@ -359,11 +449,13 @@ const Conversation = createSimpleContext({
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
-            const pageApplied = applyConversationPage(page, "replace", "latest");
+            const keepsLoaded = returned && conversations[agentId]?.windowMode !== "around";
+            const pageApplied = applyConversationPage(page, keepsLoaded ? "latest" : "replace", "latest");
             if (!pageApplied) {
               if (agentChatsToMarkRead.has(trackingKey)) {
                 if (!agentChatsRetriedOnOpen.has(agentId)) {
                   agentChatsRetriedOnOpen.add(agentId);
+                  if (returned) agentChatsReadOnReturn.add(trackingKey);
                   setAgentChatOpenRevision((current) => current + 1);
                 } else {
                   agentChatsToMarkRead.delete(trackingKey);
@@ -471,7 +563,7 @@ const Conversation = createSimpleContext({
             {
               agentId,
               anchor: { type: "latest" },
-              limit: REMOTE_LATEST_PAGE_SIZE,
+              limit: IDLE_PAGE_SIZE,
             },
             serverId,
           );
@@ -502,6 +594,9 @@ const Conversation = createSimpleContext({
         delete current[agentId];
       });
       deleteAgentMessageBodies(rawAgentMessageBodies, agentId);
+      deleteAgentMessageBodies(rawAgentMessageHasMarkers, agentId);
+      liveText.forget(agentId);
+      pageRevisions.delete(agentId);
       pendingConversationSnapshots.delete(agentId);
       conversationPageRequests.delete(agentId);
       idlePages.delete(agentId);
@@ -615,6 +710,8 @@ const Conversation = createSimpleContext({
       if (explicit) heldUnreadAgentChats.delete(trackingKey);
       else if (heldUnreadAgentChats.has(trackingKey)) return;
       if (explicit) autoReadAgentMessages.delete(trackingKey);
+      if (explicit) agentChatsReadOnReturn.delete(trackingKey);
+      else agentChatsReadOnReturn.add(trackingKey);
       agentChatsToMarkRead.add(trackingKey);
       agentChatsRetriedOnOpen.delete(agentId);
       setAgentChatOpenRevision((current) => current + 1);
@@ -725,6 +822,13 @@ const Conversation = createSimpleContext({
       const serverId = activeServerId();
       const trackingKey = agentConversationKey(serverId, agentId);
       if (heldUnreadAgentChats.has(trackingKey)) return;
+      const trackedMessageId = autoReadAgentMessages.get(trackingKey)?.messageId;
+      if (
+        trackedMessageId &&
+        liveText.keepsMessage(agentId, trackedMessageId) &&
+        !liveText.keepsMessage(agentId, messageId)
+      )
+        return;
       const decision = decideAgentAutoRead({
         messageId,
         current: conversations[agentId]?.read,
@@ -762,8 +866,31 @@ const Conversation = createSimpleContext({
     }
 
     function applyConversationDelta(event: ConversationDeltaEvent) {
+      const firstDelta = !liveText.keepsMessage(event.agentId, event.messageId);
+      if (!liveText.keep(event)) return;
+      if (firstDelta && event.itemType !== "commentary" && isOutsideWindow(event))
+        noteAgentMessageArrived(event.agentId, event.messageId);
       queuedDeltas.push(event);
       cancelDeltaFrame ??= onNextFrame(flushConversationDeltas);
+    }
+
+    function isOutsideWindow(event: ConversationDeltaEvent): boolean {
+      const conversation = conversations[event.agentId];
+      return (
+        conversation?.windowMode === "around" &&
+        !conversation.messages.some(
+          (message) => message.id === event.messageId || message.itemIds?.includes(event.messageId),
+        )
+      );
+    }
+
+    function noteAgentMessageArrived(agentId: string, messageId: string): void {
+      const readState = conversations[agentId]?.read;
+      if (isAgentChatReadable(agentId)) {
+        autoMarkAgentMessageRead(agentId, messageId);
+      } else if (readState) {
+        applyConversationReadState(agentId, withUnreadMessages(readState, [messageId]));
+      }
     }
 
     function deltaApplies(event: ConversationDeltaEvent): boolean {
@@ -796,6 +923,7 @@ const Conversation = createSimpleContext({
         pendingConversationSnapshots.delete(event.agentId);
         applyConversation(pendingSnapshot, isAgentChatReadable(event.agentId));
       }
+      if (isOutsideWindow(event)) return;
       const messageKey = agentMessageKey(event.agentId, event.messageId);
       const animate = conversations[event.agentId]?.loaded === true;
       let appended = false;
@@ -808,14 +936,26 @@ const Conversation = createSimpleContext({
           ? undefined
           : messages.find((message) => message.kind === "thinking" && message.itemIds?.includes(event.messageId));
         const thinkingItemIndex = thinking?.itemIds?.indexOf(event.messageId) ?? -1;
-        const rawBody =
-          (rawAgentMessageBodies.get(messageKey) ??
-            existing?.body ??
-            (thinkingItemIndex >= 0 ? thinking?.items?.[thinkingItemIndex] : "") ??
-            "") + event.delta;
-        rawAgentMessageBodies.set(messageKey, rawBody);
-        const cleanedBody = cleanAgentMessageText(rawBody);
-        rendererPerfCount("conversation.cleanTextChars", rawBody.length);
+        const storedBody =
+          existing?.body ?? (thinkingItemIndex >= 0 ? thinking?.items?.[thinkingItemIndex] : undefined);
+        const storedRaw = rawAgentMessageBodies.get(messageKey);
+        const previousRaw = storedRaw ?? storedBody ?? "";
+        const previousCleaned = storedBody ?? (storedRaw === undefined ? "" : cleanAgentMessageText(storedRaw));
+        const previousHadMarker =
+          rawAgentMessageHasMarkers.get(messageKey) ?? hasAgentMessageCitationMarker(previousRaw);
+        const cleanedResult = appendCleanAgentMessageDelta(
+          previousRaw,
+          previousCleaned,
+          event.delta,
+          previousHadMarker,
+        );
+        rawAgentMessageBodies.set(messageKey, cleanedResult.raw);
+        rawAgentMessageHasMarkers.set(messageKey, cleanedResult.hasMarker);
+        const cleanedBody = cleanedResult.cleaned;
+        rendererPerfCount(
+          "conversation.cleanTextChars",
+          cleanedResult.hasMarker ? cleanedResult.raw.length : event.delta.length,
+        );
         const foldCommentary = (baseMessages: typeof messages, replaceMessages: boolean) => {
           const turnThinking = baseMessages.findLast(
             (candidate) => candidate.kind === "thinking" && candidate.turnId === event.turnId,
@@ -897,30 +1037,26 @@ const Conversation = createSimpleContext({
         conversation.messages = [...messages, message];
         if (event.agentId !== activeAgentId()) trimToLatestPage(conversation);
       });
-      if (appended) {
-        const readState = conversations[event.agentId]?.read;
-        if (isAgentChatReadable(event.agentId)) {
-          autoMarkAgentMessageRead(event.agentId, event.messageId);
-        } else if (readState) {
-          applyConversationReadState(event.agentId, {
-            ...readState,
-            unreadCount: readState.unreadCount + 1,
-            firstUnreadMessageId: readState.firstUnreadMessageId ?? event.messageId,
-          });
-        }
-      }
+      if (appended) noteAgentMessageArrived(event.agentId, event.messageId);
     }
 
     function applyConversation(snapshot: ConversationSnapshot, markNewMessagesRead = false) {
       const agentId = snapshot.agentId;
       if (snapshot.revision < (conversations[agentId]?.revision ?? -1)) return;
+      pageRevisions.set(agentId, Math.max(latestPageRevision(agentId), snapshot.revision));
+      liveText.releaseThrough(agentId, snapshot.revision);
       const initialLoad = conversations[agentId]?.loaded !== true;
       const inactive = agentId !== activeAgentId();
       const windowMode = conversations[agentId]?.windowMode ?? "latest";
-      const sourceMessages =
+      const cappedSourceMessages =
         inactive && windowMode === "latest" && snapshot.messages.length > INACTIVE_SNAPSHOT_TAIL
           ? snapshot.messages.slice(-INACTIVE_SNAPSHOT_TAIL)
           : snapshot.messages;
+      const inactiveSelection =
+        inactive && windowMode === "latest"
+          ? selectInactiveLatestTail(cappedSourceMessages, LATEST_PAGE_SIZE)
+          : { tail: cappedSourceMessages, extraReferences: [], trimmed: false };
+      const sourceMessages = inactiveSelection.tail;
       const activeTurnId = completedTurnByAgent.get(agentId) === snapshot.activeTurnId ? null : snapshot.activeTurnId;
       updateConversation(agentId, (conversation) => {
         conversation.revision = snapshot.revision;
@@ -949,8 +1085,27 @@ const Conversation = createSimpleContext({
         }
         conversation.messages = next;
         if (!inactive) return;
+        if (inactiveSelection.trimmed) {
+          const extraById = new Map(
+            inactiveSelection.extraReferences.map((original) => [
+              original.id,
+              toAgentMessage(original, snapshot.agentId),
+            ]),
+          );
+          const references: Record<string, AgentMessage> = {};
+          for (const message of conversation.messages) {
+            const originalId = message.replyToMessageId;
+            const original = originalId
+              ? (extraById.get(originalId) ?? conversation.references?.[originalId])
+              : undefined;
+            if (originalId && original) references[originalId] = original;
+          }
+          conversation.references = references;
+        }
         trimToLatestPage(conversation);
-        if (sourceMessages !== snapshot.messages) conversation.page = { hasOlder: true, olderCursor: null };
+        if (cappedSourceMessages !== snapshot.messages || inactiveSelection.trimmed) {
+          conversation.page = { hasOlder: true, olderCursor: null };
+        }
       });
       const presentedRequestKey = presentedPromptResolutions()[agentId];
       const promptKey = ownChatAttentionKey(agentId);
@@ -1025,11 +1180,31 @@ const Conversation = createSimpleContext({
       windowMode?: "latest" | "around",
     ): boolean {
       flushConversationDeltas();
-      if (page.revision < (conversations[page.agentId]?.revision ?? -1)) {
-        if (merge !== "older") keepOlderHistoryPlace(page);
+      const leavesOldMessages =
+        merge === "replace" && windowMode === "latest" && conversations[page.agentId]?.windowMode === "around";
+      const readsLatest = merge !== "older" && windowMode !== "around";
+      const covered = !readsLatest || liveText.covers(page);
+      const outdated = page.revision < latestPageRevision(page.agentId) || !covered;
+      if (merge !== "older" && !leavesOldMessages && outdated) {
+        keepOlderHistoryPlace(page);
         return false;
       }
-      keepStreamingBodies(page);
+      const newerDeltas = merge === "older" || !covered ? [] : liveText.newerThan(page);
+      showConversationPage(page, withLiveText(page, newerDeltas, readsLatest ? "latest" : "around"), merge, windowMode);
+      return true;
+    }
+
+    function showConversationPage(
+      confirmed: ConversationPage,
+      page: ConversationPage,
+      merge: "replace" | "older" | "latest",
+      windowMode: "latest" | "around" | undefined,
+    ): void {
+      if (merge !== "older") {
+        keepStreamingBodies(page);
+        pageRevisions.set(page.agentId, confirmed.revision);
+        if (windowMode !== "around") liveText.releaseThrough(page.agentId, confirmed.revision);
+      }
       const mapped = toAgentMessages(page.messages, page.agentId);
       updateConversation(page.agentId, (conversation) => {
         const currentMessages = conversation.messages;
@@ -1061,26 +1236,28 @@ const Conversation = createSimpleContext({
         conversation.missingReferences = replies.missingReferences;
         if (!keepsOlder) conversation.page = page.pageInfo;
         if (windowMode && !keepsWindow) conversation.windowMode = windowMode;
-        conversation.revision = page.revision;
+        if (merge !== "older") conversation.revision = page.revision;
         conversation.loaded = true;
       });
       if (merge === "latest")
         for (const messageId of openExchangesOutside(conversations[page.agentId]?.messages ?? [], page.messages))
           refreshOpenExchange(page.agentId, messageId);
+      if (merge === "older") return;
       const pageActiveTurnId = completedTurnByAgent.get(page.agentId) === page.activeTurnId ? null : page.activeTurnId;
       setActiveTurns((current) =>
         current[page.agentId] === pageActiveTurnId ? current : { ...current, [page.agentId]: pageActiveTurnId },
       );
-      if (page.readState && merge !== "older") {
+      if (page.readState) {
         const trackedAutoRead = autoReadAgentMessages.get(agentConversationKey(activeServerId(), page.agentId));
         const latestIncomingMessage = latestIncomingConversationMessage(page.messages);
         const retainedState =
           trackedAutoRead && trackedAutoRead.messageId === latestIncomingMessage?.id
             ? retainedAutoReadState(trackedAutoRead)
             : null;
-        applyConversationReadState(page.agentId, retainedState ?? page.readState);
+        const liveMessages = isAgentChatReadable(page.agentId) ? [] : page.messages.slice(confirmed.messages.length);
+        const unreadIds = liveMessages.filter(({ itemType }) => itemType !== "commentary").map(({ id }) => id);
+        applyConversationReadState(page.agentId, retainedState ?? withUnreadMessages(page.readState, unreadIds));
       }
-      return true;
     }
 
     const openExchangeReads = new Map<string, { again: boolean }>();
@@ -1108,7 +1285,7 @@ const Conversation = createSimpleContext({
             const fresh = toAgentMessage(message, agentId);
             updateConversation(agentId, (conversation) => {
               const stored = conversation.messages.find((candidate) => candidate.id === messageId);
-              if (stored && page.revision >= (conversation.revision ?? -1) && !agentMessagesEqual(stored, fresh))
+              if (stored && page.revision >= latestPageRevision(agentId) && !agentMessagesEqual(stored, fresh))
                 updateStored(stored, stored.animate === undefined ? fresh : { ...fresh, animate: stored.animate });
             });
           }
@@ -1209,10 +1386,7 @@ const Conversation = createSimpleContext({
       return conversation.messages.length > OPEN_CHAT_RETAINED_MESSAGES;
     }
 
-    async function releaseOlderAgentMessages(
-      stillAtLatest: () => boolean,
-      oldestMessageInView: string | undefined,
-    ): Promise<void> {
+    async function releaseOlderAgentMessages(stillAtLatest: () => boolean, oldestMessageInView: string): Promise<void> {
       const agentId = activeAgent()?.id;
       if (!agentId || !releasesOlderMessages(agentId)) return;
       const request = conversationPageRequests.get(agentId);
@@ -1225,23 +1399,20 @@ const Conversation = createSimpleContext({
         .catch(() => null);
       if (!page || !scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
       if (!stillAtLatest() || activeAgent()?.id !== agentId || !releasesOlderMessages(agentId)) return;
-      if (oldestMessageInView && !page.messages.some((message) => message.id === oldestMessageInView)) return;
+      if (!page.messages.some((message) => message.id === oldestMessageInView)) return;
       applyConversationPage(page, "replace", "latest");
     }
 
     async function loadLatestAgentMessages(agentId: string): Promise<void> {
       const request = (conversationPageRequests.get(agentId) ?? 0) + 1;
       conversationPageRequests.set(agentId, request);
-      for (let attempt = 0; attempt < LEAVE_OLD_MESSAGES_READ_ATTEMPTS; attempt += 1) {
-        const page = await conversationPort().agent.readConversationPage({
-          agentId,
-          anchor: { type: "latest" },
-          limit: latestPageSize(agentId, activeServer()?.kind === "remote"),
-        });
-        if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
-        const applied = applyConversationPage(page, "replace", "latest");
-        if (applied || conversations[agentId]?.windowMode !== "around") return;
-      }
+      const page = await conversationPort().agent.readConversationPage({
+        agentId,
+        anchor: { type: "latest" },
+        limit: LATEST_PAGE_SIZE,
+      });
+      if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
+      applyConversationPage(page, "replace", "latest");
     }
 
     async function loadAgentMessagePage(agentId: string, messageId: string): Promise<ConversationPage | null> {
@@ -1299,6 +1470,46 @@ const Conversation = createSimpleContext({
       const serverId = target?.serverId ?? activeServerId();
       if (!agentId || (!body.trim() && attachmentDraftIds.length === 0 && !voiceRecordingDraftId))
         return { error: currentText().t("chat.errorStatus.send") };
+      const result = await sendMessageToAgent(
+        agentId,
+        body,
+        attachmentDraftIds,
+        replyToMessageId,
+        serverId,
+        clientMessageId,
+        voiceRecordingDraftId,
+        spoken,
+      );
+      markReadThroughSent(agentId, result, serverId);
+      return result;
+    }
+
+    async function deliverHeldMessage(
+      ...message: Parameters<typeof sendMessageToAgent>
+    ): Promise<AgentSendMessageResult> {
+      const [agentId, , , , serverId = activeServerId()] = message;
+      const result = await sendMessageToAgent(...message);
+      if (serverId === activeServerId() && isAgentChatReadable(agentId)) markReadThroughSent(agentId, result, serverId);
+      return result;
+    }
+
+    function markReadThroughSent(agentId: string, result: AgentSendMessageResult, serverId: string): void {
+      if (!("messageId" in result)) return;
+      markAgentMessagesRead(agentId, result.messageId, serverId).catch((error: unknown) => {
+        reportAutomaticReadFailure(agentId, error, serverId);
+      });
+    }
+
+    async function sendMessageToAgent(
+      agentId: string,
+      body: string,
+      attachmentDraftIds: string[],
+      replyToMessageId: string | null = null,
+      serverId = activeServerId(),
+      clientMessageId?: string,
+      voiceRecordingDraftId?: string,
+      spoken?: boolean,
+    ): Promise<AgentSendMessageResult> {
       const analytics = desktopAnalytics.scope();
       const properties = analyticsAgentProperties(agentId);
       const attachmentKinds = takeAttachmentKinds(attachmentDraftIds);
@@ -1329,11 +1540,7 @@ const Conversation = createSimpleContext({
         });
         noteAgentMessageSent();
         noteSocialFollowMessageSent();
-        const messageId = receipt.deliveries[0]?.id ?? receipt.messageId;
-        markAgentMessagesRead(agentId, messageId, serverId).catch((error: unknown) => {
-          reportAutomaticReadFailure(agentId, error, serverId);
-        });
-        return { messageId };
+        return { messageId: receipt.deliveries[0]?.id ?? receipt.messageId };
       } catch (error) {
         analytics.track("message_send", {
           ...(properties ?? {}),
@@ -1345,7 +1552,10 @@ const Conversation = createSimpleContext({
           failure_code: "send_failed",
         });
         const { t, errorMessage } = currentText();
-        return { error: errorMessage(error, t("chat.errorStatus.send")) };
+        const message = errorMessage(error, t("chat.errorStatus.send"));
+        return isConnectionDrop(error)
+          ? { error: message, connectionDrop: true }
+          : { error: message, deliveryUncertain: deliveryUncertain(error) };
       }
     }
 
@@ -1512,6 +1722,7 @@ const Conversation = createSimpleContext({
       if (!scopeIsCurrent() || !conversations[agentId]) return;
       flushConversationDeltas();
       rawAgentMessageBodies.delete(agentMessageKey(agentId, messageId));
+      rawAgentMessageHasMarkers.delete(agentMessageKey(agentId, messageId));
       updateConversation(agentId, (conversation) => {
         conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
         conversation.references = Object.fromEntries(
@@ -1647,6 +1858,7 @@ const Conversation = createSimpleContext({
       searchAgentMessages,
       searchAgentThreadMessages,
       sendMessage,
+      deliverHeldMessage,
       markAgentMessagesRead,
       markAgentMessagesUnread,
       deleteAgentMessage,

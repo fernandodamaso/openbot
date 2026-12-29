@@ -10,6 +10,7 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteChatContentEvent } from "./team-protocol/remote-chat-content-v1";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -322,6 +323,7 @@ export type TeamRealtimeEvent =
   | RemoteChatContentEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent;

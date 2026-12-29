@@ -286,7 +286,6 @@ export const Smile = /*#__PURE__*/ createIcon(shapes.Smile);
 export const SmilePlus = /*#__PURE__*/ createIcon(mobileIconShapes.SmilePlus);
 export const Sparkles = /*#__PURE__*/ createIcon(shapes.Sparkles);
 export const Square = /*#__PURE__*/ createIcon(shapes.Square);
-export const SquareMenu = /*#__PURE__*/ createIcon(mobileIconShapes.SquareMenu);
 export const SquareMousePointer = /*#__PURE__*/ createIcon(mobileIconShapes.SquareMousePointer);
 export const SquarePen = /*#__PURE__*/ createIcon(mobileIconShapes.SquarePen);
 export const Star = /*#__PURE__*/ createIcon(shapes.Star);

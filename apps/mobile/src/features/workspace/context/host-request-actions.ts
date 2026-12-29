@@ -12,8 +12,10 @@ import {
   canAdministerServer,
   type DashboardPageView,
   decodeAgentAdminSettings,
+  decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentFastModels,
@@ -69,6 +71,10 @@ import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import {
+  AGENT_AUTO_CONTINUE_CAPABILITY,
+  AGENT_AUTO_CONTINUE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
+import {
   AGENT_BACKUP_MODELS_CAPABILITY,
   AGENT_BACKUP_MODELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
@@ -82,6 +88,10 @@ import {
   type AgentColorsSnapshot,
   decodeAgentColorsSnapshot,
 } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
@@ -244,6 +254,7 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -259,6 +270,10 @@ import {
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
@@ -311,6 +326,10 @@ import {
   ROUTINE_END_TIMES_ROUTES,
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { ROUTINE_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -350,11 +369,15 @@ import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
 import { WORKFLOWS_MEDIA_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-media-size-v1";
@@ -541,6 +564,7 @@ import {
   setRoutineResultDestination,
   signInRelayStatus,
   signOutMcpServer,
+  startEmailSignInRelay,
   startHostUpdate,
   startMcpSignInRelay,
   startMcpSignInRelayWithReturn,
@@ -616,6 +640,7 @@ import {
   stageAgentImportInParts,
   stageInstanceTransfer,
   stageInstanceTransferInParts,
+  stageInstanceTransferWithoutMessages,
   startAgentTask,
   startLiveVoice,
   stopLiveVoice,
@@ -628,7 +653,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
 import { createEmailHost } from "@/features/email/api/email-host";
-import { createProviderAdmin } from "@/features/servers/model/provider-admin";
+import { createProviderAdmin, decodeAgentStatus } from "@/features/servers/model/provider-admin";
 import { savedAgentAvatar, saveUploadedAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
@@ -680,7 +705,7 @@ interface SavedDownload {
   promise: Promise<RemoteFileUpload>;
   ended: Promise<void>;
   wanted: ((() => boolean) | undefined)[];
-  status: { cancelled: boolean };
+  status: { cancelled: boolean; tapped: boolean };
   cancel: (error: Error) => void;
 }
 
@@ -690,16 +715,16 @@ function startSavedDownload(
   savedKey: string,
   file: string,
   wanted: SavedDownload["wanted"],
-  run: (cancelled: () => boolean) => Promise<RemoteFileUpload>,
+  tapped: boolean,
+  run: (status: SavedDownload["status"]) => Promise<RemoteFileUpload>,
 ): Promise<RemoteFileUpload> {
   let cancel: SavedDownload["cancel"] = () => undefined;
   const stopped = new Promise<never>((_, reject) => {
     cancel = reject;
   });
   const previous = savedDownloads.get(savedKey)?.ended;
-  const status = { cancelled: false };
-  const cancelled = () => status.cancelled;
-  const started = previous ? previous.then(() => run(cancelled)) : run(cancelled);
+  const status = { cancelled: false, tapped };
+  const started = previous ? previous.then(() => run(status)) : run(status);
   const entry: SavedDownload = {
     file,
     promise: Promise.race([started, stopped]),
@@ -717,6 +742,14 @@ function startSavedDownload(
   });
   return entry.promise;
 }
+
+function stopSavedDownload(entry: SavedDownload): void {
+  entry.status.cancelled = true;
+  entry.wanted.splice(0, entry.wanted.length, () => false);
+  entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+}
+
+const messageFileDownloadKey = (serverId: string, uri: string) => `message-file\n${serverId}\n${uri}`;
 
 function decodeDashboardPageResponse(value: unknown): DashboardPageView | null {
   if (!isDynamicRecord(value)) throw new Error("The host returned an invalid Dashboard page.");
@@ -791,6 +824,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUseRoutineCards: (serverId) => has(serverId, ROUTINE_CARDS_CAPABILITY),
     canUseRoutineEndTimes: (serverId) => has(serverId, ROUTINE_END_TIMES_CAPABILITY),
+    canUseRoutineFailureHolds: (serverId) => has(serverId, WORK_RECOVERY_CAPABILITY),
     canUseRoutineModels: (serverId) => has(serverId, ROUTINE_MODELS_CAPABILITY),
     canUseThreadModels: (serverId) => has(serverId, THREAD_MODELS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
@@ -870,7 +904,9 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    hostKeepsLiveVoiceWords: (serverId) => has(serverId, LIVE_VOICE_UNSENT_WORDS_CAPABILITY),
     canUseAgentVoices: (serverId) => has(serverId, AGENT_VOICES_CAPABILITY),
+    attachmentLimit: (serverId) => messageAttachmentLimit(has(serverId, MESSAGE_ATTACHMENTS_CAPABILITY)),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
       return {
@@ -893,7 +929,9 @@ export function createHostRequestActions({
   queryClient,
   queryScope,
   capabilities,
+  keptCapabilities,
   attachmentDownloads,
+  attachmentCopyDownloads,
   largeAttachmentDownloads,
   synced,
 }: {
@@ -904,7 +942,9 @@ export function createHostRequestActions({
   queryClient: QueryClient;
   queryScope: QueryScope;
   capabilities: ServerCapabilities;
+  keptCapabilities: ServerCapabilities;
   attachmentDownloads: DownloadQueue;
+  attachmentCopyDownloads: DownloadQueue;
   largeAttachmentDownloads: DownloadQueue;
   synced: WorkspaceSyncCollections;
 }) {
@@ -998,6 +1038,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, ROUTINE_CHECK_SCRIPTS_CAPABILITY, "error.team.routineCheckScriptsUnsupported");
   const endTimesApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_END_TIMES_CAPABILITY, "error.team.routineEndTimesUnsupported");
+  const failureHoldsApi = (serverId: string) =>
+    capabilityApi(serverId, WORK_RECOVERY_CAPABILITY, "error.team.routineFailureHoldsUnsupported");
   const routineModelsApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_MODELS_CAPABILITY, "error.team.routineModelsUnsupported");
   const threadModelsApi = (serverId: string) =>
@@ -1327,7 +1369,7 @@ export function createHostRequestActions({
       if (file.size > INSTANCE_TRANSFER_REMOTE_BYTES)
         throw new Error(sourceText("error.import.transferRemoteTooLarge"));
       const upload = { name: file.name, mimeType: "application/zip", base64: await file.readAll() };
-      return runTeamRequest(stageInstanceTransfer(transferAdmin(serverId, onProgress), upload));
+      return runTeamRequest(stageInstanceTransferWithoutMessages(transferAdmin(serverId, onProgress), upload));
     },
     applyInstanceTransfer: async (input, serverId) =>
       runTeamRequest(applyInstanceTransfer(transferAdmin(serverId), input, phoneTimezone())),
@@ -1392,6 +1434,7 @@ export function createHostRequestActions({
           Effect.map((settings) => ({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+            noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
           })),
         ),
       );
@@ -1587,6 +1630,8 @@ export function createHostRequestActions({
     setRoutineModel: (input, serverId) => runTeamRequest(setRoutineModel(routineModelsApi(serverId), input)),
     loadRoutineEndTimes: async (agentId, serverId) =>
       endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }),
+    loadRoutineFailureHolds: async (agentId, serverId) =>
+      failureHoldsApi(serverId)("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, { agentId }),
     setRoutineEndTime: async (input, serverId) => {
       const saved = await endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.set, decodeRoutineEndTime, input);
       queryClient.setQueryData<RoutineEndTimeEntry[]>(
@@ -1706,6 +1751,8 @@ export function createHostRequestActions({
     testAgentRoutine: async (agentId, routineId, serverId) => {
       await request("POST", TEAM_API_ROUTES.agent.routineTest(agentId, routineId), ignoreResponse, undefined, serverId);
     },
+    loadAgentStatus: (serverId) =>
+      request("GET", TEAM_API_ROUTES.agents.status, decodeAgentStatus, undefined, serverId),
     loadAgentModels: async (serverId) => {
       const models = request(
         "GET",
@@ -2010,6 +2057,14 @@ export function createHostRequestActions({
         input,
       );
     },
+    loadLibraryFiles: async (serverId, force = false) => {
+      requireCapability(capabilities, serverId, STORAGE_CAPABILITY, "mobile.workspace.error.filesUnsupported");
+      const input = { scope: "host" as const, filesOnly: true, ...(force ? { force: true } : {}) };
+      return assertStorageUsageScope(
+        await request("POST", STORAGE_ROUTES.usage, decodeStorageUsage, input, serverId),
+        input,
+      );
+    },
     loadLibraryFolders: async (serverId) => {
       requireCapability(
         capabilities,
@@ -2157,6 +2212,40 @@ export function createHostRequestActions({
     updateAgentPlanCard: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_PLAN_CARD_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_PLAN_CARD_ROUTES.update, decodeAgentPlanCardSettings, { ...input }, serverId);
+    },
+    loadAgentAutoContinue: async (agentId, serverId) =>
+      has(serverId, AGENT_AUTO_CONTINUE_CAPABILITY)
+        ? request("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, { agentId }, serverId)
+        : null,
+    updateAgentAutoContinue: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_AUTO_CONTINUE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_AUTO_CONTINUE_ROUTES.update,
+        decodeAgentAutoContinueSettings,
+        { ...input },
+        serverId,
+      );
+    },
+    loadAgentCompactionSize: async (agentId, serverId) =>
+      has(serverId, AGENT_COMPACTION_SIZE_CAPABILITY)
+        ? request(
+            "POST",
+            AGENT_COMPACTION_SIZE_ROUTES.settings,
+            decodeAgentCompactionSizeSettings,
+            { agentId },
+            serverId,
+          )
+        : null,
+    updateAgentCompactionSize: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_COMPACTION_SIZE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_COMPACTION_SIZE_ROUTES.update,
+        decodeAgentCompactionSizeSettings,
+        { ...input },
+        serverId,
+      );
     },
     loadAgentEmailSend: async (agentId, serverId) =>
       has(serverId, AGENT_EMAIL_SEND_CAPABILITY)
@@ -2420,6 +2509,7 @@ export function createHostRequestActions({
                 : startMcpSignInRelay(relay, { config }),
             )
           ).flowId,
+        startEmail: async (address) => (await runTeamRequest(startEmailSignInRelay(relay, { address }))).flowId,
         status: (flowId) => runTeamRequest(signInRelayStatus(relay, flowId)),
         complete: (flowId, query) => runTeamRequest(completeSignInRelay(relay, flowId, query)),
         cancel: (flowId) => runTeamRequest(cancelSignInRelay(relay, flowId)),
@@ -2510,54 +2600,78 @@ export function createHostRequestActions({
       const running = savedKey ? savedDownloads.get(savedKey) : undefined;
       if (running && !running.status.cancelled) {
         running.wanted.push(wanted);
-        if (tapped) queue.prioritize(key);
+        if (tapped) {
+          running.status.tapped = true;
+          queue.prioritize(key);
+        }
         return running.promise;
       }
       const wants = [wanted];
       const stillWanted = () => wants.some((check) => check?.() !== false);
-      const download = async (cancelled: () => boolean) => {
-        const stopUnwanted = () => {
-          if (cancelled() || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
-        };
-        stopUnwanted();
+      const stopUnwanted = (status: SavedDownload["status"]) => {
+        if (status.cancelled || !stillWanted()) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      const waitAndDownload = async (status: SavedDownload["status"]) => {
+        stopUnwanted(status);
         await whenConnected(serverId);
-        stopUnwanted();
-        return request(
-          "GET",
-          TEAM_API_ROUTES.attachment(attachmentId),
-          (value) => decodeHostFile(value, largeDownload?.file),
-          undefined,
-          serverId,
-          undefined,
-          undefined,
-          largeDownload,
-          progress && {
-            size: progress.size,
-            onProgress: (received, total) => {
-              if (!cancelled()) progress.onProgress(received, total);
-            },
+        stopUnwanted(status);
+        return queue.run(
+          key,
+          async () => {
+            stopUnwanted(status);
+            await whenConnected(serverId);
+            stopUnwanted(status);
+            return request(
+              "GET",
+              TEAM_API_ROUTES.attachment(attachmentId),
+              (value) => decodeHostFile(value, largeDownload?.file),
+              undefined,
+              serverId,
+              undefined,
+              undefined,
+              largeDownload,
+              progress && {
+                size: progress.size,
+                onProgress: (received, total) => {
+                  if (!status.cancelled) progress.onProgress(received, total);
+                },
+              },
+            );
           },
+          status.tapped,
         );
       };
-      if (!savedKey || !file) return queue.run(key, () => download(() => false), tapped);
-      return startSavedDownload(savedKey, file, wants, (cancelled) =>
-        queue.run(key, () => download(cancelled), tapped),
-      );
+      if (!savedKey || !file) return waitAndDownload({ cancelled: false, tapped: Boolean(tapped) });
+      return startSavedDownload(savedKey, file, wants, Boolean(tapped), waitAndDownload);
     },
     cancelAttachmentDownload: (serverId, attachmentId) => {
       const prefix = `${attachmentDownloadKey(serverId, attachmentId)}\n`;
       for (const [savedKey, entry] of savedDownloads) {
         if (!savedKey.startsWith(prefix) || entry.status.cancelled) continue;
-        entry.status.cancelled = true;
-        entry.wanted.splice(0, entry.wanted.length, () => false);
-        entry.cancel(new Error(sourceText("error.remote.downloadStopped")));
+        stopSavedDownload(entry);
         cancelDownload(serverId, entry.file);
       }
     },
-    hasAttachmentCopies: (serverId) => has(serverId, ATTACHMENT_PREVIEW_CAPABILITY),
-    downloadAttachmentCopy: (serverId, attachmentId, wanted) =>
-      attachmentDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+    hasAttachmentCopies: (serverId) =>
+      hasCapability(
+        capabilities.has(serverId) ? capabilities : keptCapabilities,
+        serverId,
+        ATTACHMENT_PREVIEW_CAPABILITY,
+      ),
+    downloadAttachmentCopy: async (serverId, attachmentId, wanted) => {
+      const stopUnwanted = () => {
         if (wanted?.() === false) throw new Error(sourceText("error.remote.downloadStopped"));
+      };
+      stopUnwanted();
+      try {
+        await whenConnected(serverId);
+      } catch (error) {
+        if (error instanceof Error && isConnectionStop(error)) throw error;
+        return null;
+      }
+      stopUnwanted();
+      return attachmentCopyDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
+        stopUnwanted();
         try {
           return await request(
             "GET",
@@ -2570,23 +2684,51 @@ export function createHostRequestActions({
           if (error instanceof Error && isConnectionStop(error)) throw error;
           return null;
         }
-      }),
+      });
+    },
     prioritizeAttachmentDownload: (serverId, attachmentId) => {
       const key = attachmentDownloadKey(serverId, attachmentId);
+      const prefix = `${key}\n`;
+      for (const [savedKey, entry] of savedDownloads) {
+        if (savedKey.startsWith(prefix)) entry.status.tapped = true;
+      }
       attachmentDownloads.prioritize(key);
+      attachmentCopyDownloads.prioritize(`${key}\ncopy`);
       largeAttachmentDownloads.prioritize(key);
     },
-    downloadMessageFile: (serverId, file) =>
-      request(
-        "GET",
+    downloadMessageFile: (serverId, file, saved) => {
+      const path =
         file.kind === "shared"
           ? `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path: file.path })}`
-          : // The released URL spells the agent `botId`.
-            `${TEAM_API_ROUTES.workspaceFiles}?${new URLSearchParams({ botId: file.agentId, path: file.path })}`,
-        decodeHostFile,
-        undefined,
-        serverId,
-      ),
+          : `${TEAM_API_ROUTES.workspaceFiles}?${new URLSearchParams({ botId: file.agentId, path: file.path })}`;
+      if (!saved) return request("GET", path, (value) => decodeHostFile(value), undefined, serverId);
+      return startSavedDownload(
+        messageFileDownloadKey(serverId, saved.uri),
+        saved.uri,
+        [undefined],
+        true,
+        async (status) => {
+          await whenConnected(serverId);
+          if (status.cancelled) throw new Error(sourceText("error.remote.downloadStopped"));
+          return request(
+            "GET",
+            path,
+            (value) => decodeHostFile(value, saved.uri),
+            undefined,
+            serverId,
+            undefined,
+            undefined,
+            { maxBytes: saved.size, file: saved.uri },
+          );
+        },
+      );
+    },
+    cancelMessageFileDownload: (serverId, uri) => {
+      const entry = savedDownloads.get(messageFileDownloadKey(serverId, uri));
+      if (!entry || entry.status.cancelled) return;
+      stopSavedDownload(entry);
+      cancelDownload(serverId, uri);
+    },
     findWorkspacePath: async (serverId, agentId, path) => {
       if (!has(serverId, WORKSPACE_PATH_FIND_CAPABILITY)) return null;
       const found = await request(

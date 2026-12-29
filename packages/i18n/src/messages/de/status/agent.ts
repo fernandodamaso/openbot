@@ -40,7 +40,34 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Übersprungen: Die letzte Ausführung wartet auf den Start des Anbieters",
   "status.agent.routineSkippedUsageLimit": "Übersprungen: Nutzungslimit erreicht",
+  "status.agent.routineSkippedTooLate": "Übersprungen: Der nächste Termin kam, bevor diese Ausführung starten konnte",
   "status.agent.routineSkippedNotRunning": "Übersprungen: OpenBot lief nicht",
+  "status.agent.routineSkippedFailures":
+    "Übersprungen: Die letzten Ausführungen sind fehlgeschlagen, daher führt OpenBot diese Routine seltener aus",
+  "status.agent.routinePausedNotice":
+    "OpenBot hat die Routine „{name}“ pausiert, weil ihre Ausführungen immer wieder fehlgeschlagen sind.",
+  "status.agent.routinePausedAlert":
+    "OpenBot hat eine Routine pausiert, weil ihre Ausführungen immer wieder fehlgeschlagen sind.",
+  "status.agent.routinePausedHold":
+    "OpenBot hat diese Routine pausiert, weil ihre Ausführungen immer wieder fehlgeschlagen sind.",
+  "status.agent.routineSlowedHold":
+    "OpenBot führt diese Routine seltener aus, weil ihre letzten Ausführungen fehlgeschlagen sind.",
+  "status.agent.routineSlowedNext": "Nächste Ausführung: {time}.",
+  "status.agent.routineCauseSignIn": "Du musst dich beim KI-Anbieter erneut anmelden.",
+  "status.agent.routineCauseBilling": "Das Konto beim KI-Anbieter hat kein Guthaben oder keinen aktiven Tarif.",
+  "status.agent.routineCauseModel": "Das KI-Modell ist nicht verfügbar.",
+  "status.agent.routineCauseTemporary": "Der KI-Anbieter hat nicht geantwortet, oder sein Nutzungslimit war erreicht.",
+  "status.agent.routineCauseReported": "Der Agent hat gemeldet, dass er die Aufgabe nicht abschließen konnte.",
+  "status.agent.routineCauseOther": "Der Ausführungsverlauf zeigt den letzten Fehler.",
+  "status.agent.routineFixSignIn": "Melde dich an, dann startet OpenBot die Routine wieder.",
+  "status.agent.routineFixModel":
+    "Wähle einen anderen Anbieter oder ein anderes Modell, dann startet OpenBot die Routine wieder.",
+  "status.agent.routineFixOpen": "Öffne die Routine, behebe das Problem und schalte die Routine wieder ein.",
+  "status.agent.routineFixResume": "Schalte die Routine wieder ein, wenn der Anbieter funktioniert.",
+  "status.agent.routineActionSignIn": "Anmelden",
+  "status.agent.routineActionModel": "Modell ändern",
+  "status.agent.routineActionOpen": "Routine öffnen",
+  "status.agent.routineActionResume": "Wieder einschalten",
   "status.agent.modelSwitchedForError": "Anbieterfehler. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForErrorReason": "Nach einem Anbieterfehler zu {model} gewechselt: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "Die Antwort des Modells war dreimal länger als sein Ausgabelimit.",
@@ -60,9 +87,13 @@ export const messages = {
     "Google hat die Gemini-Anmeldung für diese Anfrage nicht akzeptiert.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini hat den gespeicherten API-Schlüssel abgelehnt.",
   "status.agent.modelSwitchCauseGeminiVerification": "Google muss dein Konto bestätigen, bevor Gemini antworten kann.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google lässt Gemini am Netzwerkstandort des Computers, auf dem dieser Agent läuft, nicht arbeiten.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Dein gespeicherter Gemini-API-Schlüssel hat kein Guthaben mehr. Zu {model} gewechselt. Der Schlüssel wird statt deines Google-Tarifs verwendet. Lade Guthaben für den Schlüssel auf oder entferne den Schlüssel in den Einstellungen, um deinen Google-Tarif zu verwenden. Wähle dann wieder {previous} aus.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google hat dieses Google-Konto für Gemini gesperrt. Zu {model} gewechselt. Hier kannst du Google bitten, das Konto wieder freizugeben: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -191,6 +222,8 @@ export const messages = {
   "status.agent.browserReviewing": "Webseite wird geprüft…",
   "status.agent.sharedComputerWaiting":
     "Warte auf {computer}. Wenn dort eine Anfrage erscheint, erlaube die Aktion dort.",
+  "status.agent.nextStepWaiting": "Warte vor dem nächsten Schritt…",
+  "status.agent.thinkingAgain": "Wird durchdacht…",
   "status.agent.memoriesSearching": "Erinnerungen werden durchsucht…",
   "status.agent.chatsSearching": "Frühere Chats werden durchsucht…",
   "status.agent.memoriesSearched": {
@@ -247,6 +280,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} hat diese Frage beantwortet.",
   "status.agent.uiBlockClosedByMessage": "Durch neue Nachricht geschlossen",
   "status.agent.emailClosedByMessage": "Die E-Mail wurde nicht gesendet. Durch neue Nachricht geschlossen.",
+  "status.agent.emailNotSent": "OpenBot hat diese E-Mail nicht gesendet. {reason}",
   "status.agent.vaultPasswordNotSaved": "Passwort nicht im Vault gespeichert: {name}",
   "status.agent.apiKeyScope.label": "Speichern für",
   "status.agent.apiKeyScope.vault": "Alle Agenten (Vault)",
@@ -261,6 +295,9 @@ export const messages = {
   "status.agent.health.submit": "Senden",
   "status.agent.health.shared": "Gesundheitsdaten geteilt",
   "status.agent.health.saved": "In Apple Health gespeichert",
+  "status.agent.health.lateDenied": "In Apple Health nicht erlaubt: {entries}",
+  "status.agent.health.lateFailed": "Nicht in Apple Health gespeichert: {entries}",
+  "status.agent.health.lateTyped": "Ich habe eine Antwort in die Karte getippt. Frag mich in diesem Chat danach.",
   "status.agent.nextStepContinues":
     "Der Agent hat vor dem nächsten Schritt angehalten. Er macht weiter ({current} von {limit}).",
   "status.agent.planContinues": "Der Plan hat offene Schritte. Der Agent macht weiter ({current} von {limit}).",

@@ -15,6 +15,11 @@ export const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.nativeMissing",
 ]);
 
+export const PROVIDER_FOLDER_KEYS: ReadonlySet<string> = new Set([
+  "error.provider.claudeFolderUnavailable",
+  "error.provider.claudeFolderReadOnly",
+]);
+
 const PROVIDER_CANNOT_RUN_KEYS: ReadonlySet<string> = new Set([
   ...PROVIDER_MISSING_KEYS,
   "error.provider.off",

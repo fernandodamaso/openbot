@@ -6,10 +6,15 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type MobileConnectHostBinding, parseMobileConnectUrl } from "@openbot/contracts/mobile-connect";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { createPhonePublishNoticeStore } from "../src/main/phone-publish-notice-store";
 import { RemoteServerManager } from "../src/main/remote-server-manager";
 import { RemoteServerStore } from "../src/main/remote-server-store";
+import { RemoteWorkflowError, toRemoteWorkflowError } from "../src/main/remote-service-effects";
+import { TeamStore } from "../src/main/team-store";
+import { WaitingPhoneHost } from "../src/main/waiting-phone-host";
 import { startAccountServer } from "./account-server";
 import { type E2eCheck, makeRecord } from "./e2e-report";
 
@@ -74,11 +79,11 @@ try {
   const started = await startAccountServer(SERVER, [databasePath]);
   server = started.child;
   const apiUrl = `http://127.0.0.1:${started.port}`;
-  const redeemTicket = (ticket: string | undefined, deviceName: string) =>
+  const redeemTicket = (ticket: string | undefined, deviceName: string, platform = "ios") =>
     fetch(`${apiUrl}/v1/mobile-auth/redeem`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket, deviceId: randomUUID(), deviceName, platform: "ios" }),
+      body: JSON.stringify({ ticket, deviceId: randomUUID(), deviceName, platform }),
     });
   const desktop = new CentralAuthManager({
     apiUrl,
@@ -93,6 +98,53 @@ try {
     const signedIn = await runCauseEffect(desktop.verifyEmailCode(sent.challengeId, sent.developmentCode));
     if (signedIn.status !== "signed_in") throw new Error("The desktop did not sign in.");
     const userId = signedIn.user.id;
+
+    const identityPath = join(root, "waiting-phone-team.json");
+    const team = new TeamStore(identityPath);
+    await runCauseEffect(team.initialize());
+    await runCauseEffect(team.activateAccount(signedIn.user));
+    let clock = 0;
+    let directory: { kind: "local" | "remote" }[] = [{ kind: "local" }];
+    let phoneRequests = 0;
+    let accountServiceOffline = false;
+    let publishes = 0;
+    let notices = 0;
+    let phase: "idle" | "error" | "online" = "idle";
+    const noticePath = join(root, "phone-publish-notice.json");
+    const startWaitingPhone = () =>
+      new WaitingPhoneHost({
+        accountId: () => {
+          const state = desktop.getState();
+          return state.status === "signed_in" ? state.user.id : null;
+        },
+        host: {
+          getStatus: () => ({ configured: team.configured, phase }),
+          anyHostSaved: () => team.anyHostSaved,
+          publishFirstTime: () => {
+            publishes += 1;
+            phase = "error";
+            return team.configureWithAccount("OpenBot", signedIn.user, undefined, { enabledOnLaunch: true });
+          },
+        },
+        savedServers: () => [{ kind: "local" }],
+        refreshServers: () => Effect.succeed(directory),
+        hasPhone: () => {
+          phoneRequests += 1;
+          return accountServiceOffline
+            ? Effect.fail(new RemoteWorkflowError({ cause: new Error("offline") }))
+            : desktop.accountHasPhone().pipe(toRemoteWorkflowError);
+        },
+        announce: () => {
+          notices += 1;
+        },
+        notices: createPhonePublishNoticeStore(noticePath),
+        now: () => clock,
+      });
+    let waitingPhone = startWaitingPhone();
+    await runCauseEffect(waitingPhone.check());
+    check("a computer whose account has no phone does not publish itself", publishes === 0 && phoneRequests === 1);
+    await runCauseEffect(waitingPhone.check());
+    check("a second check in the same minute sends no request", phoneRequests === 1, phoneRequests);
 
     const joinedKey = "joined-device-public-key";
     const localKey = "local-device-public-key";
@@ -134,8 +186,21 @@ try {
       "the QR code uses the selected owner server after default server deletion",
       parseMobileConnectUrl(code.qrData)?.host?.hostId === joined.hostId,
     );
-    const ticket = parseMobileConnectUrl(code.qrData)?.ticket;
-    if (!ticket) throw new Error("The Mobile Connect code has no ticket.");
+    const otherTicket = parseMobileConnectUrl(code.qrData)?.ticket;
+    if (!otherTicket) throw new Error("The Mobile Connect code has no ticket.");
+    const otherRedeem = await redeemTicket(otherTicket, "Browser", "unknown");
+    if (otherRedeem.status !== 200) throw new Error(`The browser could not redeem the code (${otherRedeem.status}).`);
+    clock += 60_000;
+    const requestsBeforeOther = phoneRequests;
+    await runCauseEffect(waitingPhone.check());
+    check(
+      "a connected device that is not a phone does not publish the computer",
+      publishes === 0 && phoneRequests === requestsBeforeOther + 1,
+    );
+    database.prepare("DELETE FROM mobile_auth_sessions WHERE user_id = ?").run(userId);
+    const phoneCode = await runCauseEffect(desktop.createMobileConnect(selected));
+    const ticket = parseMobileConnectUrl(phoneCode.qrData)?.ticket;
+    if (!ticket) throw new Error("The Mobile Connect code for the phone has no ticket.");
     const redeem = await redeemTicket(ticket, "iPhone");
     const phoneToken = stringField(await redeem.json(), "sessionToken");
     if (redeem.status !== 200 || !phoneToken)
@@ -144,6 +209,65 @@ try {
       .prepare("SELECT session_id FROM mobile_auth_sessions WHERE user_id = ?")
       .get(userId)?.session_id;
     if (!isString(phoneSessionId)) throw new Error("The phone session is missing in the database.");
+
+    clock += 5 * 60_000;
+    accountServiceOffline = true;
+    const offlineCheck = await runCauseEffect(waitingPhone.check()).then(
+      () => "completed",
+      () => "failed",
+    );
+    check("a failed phone request does not publish the computer", offlineCheck === "failed" && publishes === 0);
+    accountServiceOffline = false;
+    clock += 15 * 60_000;
+    directory = [{ kind: "local" }, { kind: "remote" }];
+    await runCauseEffect(waitingPhone.check());
+    check("a phone whose account already has a server does not publish the computer", publishes === 0);
+    directory = [{ kind: "local" }];
+    clock += 60 * 60_000;
+    await runCauseEffect(waitingPhone.check());
+    check("a computer that did not come online shows no notice", publishes === 1 && notices === 0, {
+      publishes,
+      notices,
+    });
+    waitingPhone.signedOut();
+    waitingPhone = startWaitingPhone();
+    phase = "online";
+    await runCauseEffect(waitingPhone.announceWhenOnline());
+    check("a computer that comes online after a restart shows the notice", publishes === 1 && notices === 1, {
+      publishes,
+      notices,
+    });
+    await runCauseEffect(waitingPhone.announceWhenOnline());
+    waitingPhone = startWaitingPhone();
+    await runCauseEffect(waitingPhone.check());
+    const relaunched = new TeamStore(identityPath);
+    await runCauseEffect(relaunched.initialize());
+    await runCauseEffect(relaunched.activateAccount(signedIn.user));
+    check(
+      "a waiting phone publishes the computer with one notice, also at the next launch",
+      publishes === 1 && notices === 1 && relaunched.getIdentity()?.enabledOnLaunch === true,
+      { publishes, enabledOnLaunch: relaunched.getIdentity()?.enabledOnLaunch ?? null },
+    );
+    const publishedId = team.getIdentity()?.serverId;
+    if (!publishedId) throw new Error("The published computer has no identity.");
+    await runCauseEffect(team.setEnabledOnLaunch(publishedId, false));
+    const requestsBefore = phoneRequests;
+    clock += 24 * 60 * 60_000;
+    await runCauseEffect(waitingPhone.check());
+    check(
+      "a computer that its owner unpublished stays unpublished",
+      publishes === 1 && phoneRequests === requestsBefore && team.getIdentity()?.enabledOnLaunch === false,
+    );
+    await runCauseEffect(team.activateAccount({ ...signedIn.user, id: randomUUID(), email: "second@example.com" }));
+    const configuredForSecond = team.configured;
+    clock += 24 * 60 * 60_000;
+    await runCauseEffect(waitingPhone.check());
+    check(
+      "a computer that another account published does not publish itself",
+      !configuredForSecond && publishes === 1 && phoneRequests === requestsBefore,
+      { configuredForSecond, publishes },
+    );
+    await runCauseEffect(team.activateAccount(signedIn.user));
 
     const ids = async (host: MobileConnectHostBinding | null) =>
       (await runCauseEffect(desktop.listMobileConnectedDevices(host?.hostId ?? null))).map(

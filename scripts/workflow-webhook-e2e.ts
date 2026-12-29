@@ -119,17 +119,18 @@ try {
     (await runCauseEffect(workflows.get(workflowId))).triggers.find((entry) => entry.nodeId === "trigger")
       ?.webhookUrl ?? null;
   const routeIdOf = (url: string | null) => new URL(url ?? "").pathname.split("/").at(-1) ?? "";
+  const deliverBody = (routeId: string, secret: string, deliveryId: string, value: unknown) => {
+    const body = new TextEncoder().encode(JSON.stringify(value));
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = signWebhookBody(secret, timestamp, deliveryId, body);
+    return Effect.runPromise(events.receive({ routeId, deliveryId, timestamp, signature, body }));
+  };
   const deliver = (
     routeId: string,
     secret: string,
     deliveryId: string,
     data: Readonly<Record<string, string>> = { order: DATA_MARKER },
-  ) => {
-    const body = new TextEncoder().encode(JSON.stringify({ type: "order.paid", data }));
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = signWebhookBody(secret, timestamp, deliveryId, body);
-    return Effect.runPromise(events.receive({ routeId, deliveryId, timestamp, signature, body }));
-  };
+  ) => deliverBody(routeId, secret, deliveryId, { type: "order.paid", data });
   const runsOf = async (workflowId: string) => (await runCauseEffect(workflows.runs({ workflowId, limit: 50 }))).runs;
   const statuses: Record<string, number> = {};
 
@@ -195,6 +196,15 @@ try {
   check(
     "a paused workflow accepts the request and starts no run",
     statuses.paused === 202 && (await runsOf(ordersId)).length === 2,
+    statuses,
+  );
+  statuses.pausedNoType = (await deliverBody(routeId, second.secret, "paused-no-type", { order: DATA_MARKER })).status;
+  check(
+    "a paused workflow still refuses a body with no type and keeps no receipt",
+    statuses.pausedNoType === 400 &&
+      database.connection
+        .prepare("SELECT COUNT(*) AS count FROM workflow_webhook_receipts WHERE delivery_id = 'paused-no-type'")
+        .get()?.count === 0,
     statuses,
   );
   const pausedReceipt = database.connection
@@ -317,6 +327,88 @@ try {
       typedTrigger?.output?.includes('"total":12.5') === true &&
       !typedTrigger.output.includes("dropped"),
     { statuses, output: typedTrigger?.output },
+  );
+
+  const typedOutput = async (deliveryId: string) =>
+    (await runsOf(typed.summary.id))
+      .map(({ steps }) => steps.find((step) => step.nodeId === "trigger")?.output ?? "")
+      .find((output) => output.includes(`"id":"${deliveryId}"`)) ?? null;
+  statuses.flatTyped = (
+    await deliverBody(typedRoute, typedSecret.secret, "typed-2", { type: "order.paid", order: DATA_MARKER, total: 3 })
+  ).status;
+  const flatTypedOutput = await typedOutput("typed-2");
+  check(
+    "a flat body with a type gives the trigger fields from the top level",
+    statuses.flatTyped === 202 && flatTypedOutput?.includes('"total":3') === true,
+    { statuses, output: flatTypedOutput },
+  );
+  statuses.flatUntyped = (
+    await deliverBody(typedRoute, typedSecret.secret, "typed-3", { order: DATA_MARKER, total: "4" })
+  ).status;
+  const flatUntypedOutput = await typedOutput("typed-3");
+  check(
+    "a flat body with no type starts a run with the webhook event type",
+    statuses.flatUntyped === 202 &&
+      flatUntypedOutput?.includes('"total":4') === true &&
+      flatUntypedOutput.includes('"type":"webhook"'),
+    { statuses, output: flatUntypedOutput },
+  );
+  statuses.flatBad = (
+    await deliverBody(typedRoute, typedSecret.secret, "typed-4", { order: DATA_MARKER, total: "many" })
+  ).status;
+  check(
+    "a flat body with a wrong field value is refused with 400 and starts no run",
+    statuses.flatBad === 400 && (await runsOf(typed.summary.id)).length === 3,
+    statuses,
+  );
+  statuses.typedRepeat = (await deliverBody(typedRoute, typedSecret.secret, "typed-3", { order: DATA_MARKER })).status;
+  check(
+    "a known delivery is a no-op also when its body no longer fits the fields",
+    statuses.typedRepeat === 200 && (await runsOf(typed.summary.id)).length === 3,
+    statuses,
+  );
+  const typedNow = await runCauseEffect(workflows.get(typed.summary.id));
+  const envelopeNamed = await runCauseEffect(
+    workflows.saveGraph({
+      workflowId: typed.summary.id,
+      baseRevision: typedNow.revision,
+      graph: {
+        ...typedNow.graph,
+        nodes: typedNow.graph.nodes.map((node) =>
+          node.id === "trigger"
+            ? { ...node, fields: { ...node.fields, answer: "type: integer\noccurredAt: text" } }
+            : node,
+        ),
+      },
+    }),
+  );
+  assert.ok(envelopeNamed.ok);
+  const envelopeValues = { type: 7, occurredAt: "next week" };
+  statuses.flatEnvelopeNames = (await deliverBody(typedRoute, typedSecret.secret, "typed-5", envelopeValues)).status;
+  const envelopeNamedOutput = await typedOutput("typed-5");
+  check(
+    "a flat body can give fields named type and occurredAt",
+    statuses.flatEnvelopeNames === 202 &&
+      envelopeNamedOutput?.includes('"data":{"type":7,"occurredAt":"next week"}') === true,
+    { statuses, output: envelopeNamedOutput },
+  );
+  statuses.badEnvelope = (
+    await deliverBody(typedRoute, typedSecret.secret, "typed-6", { type: 7, data: envelopeValues })
+  ).status;
+  statuses.noFieldsBadType = (await deliverBody(routeId, second.secret, "no-type-2", { type: 7 })).status;
+  statuses.noFieldsBadTime = (
+    await deliverBody(routeId, second.secret, "no-type-3", { type: "order.paid", occurredAt: "next week" })
+  ).status;
+  check(
+    "a body with data, and a trigger with no fields, keep the type and occurredAt rules",
+    statuses.badEnvelope === 400 && statuses.noFieldsBadType === 400 && statuses.noFieldsBadTime === 400,
+    statuses,
+  );
+  statuses.noFieldsNoType = (await deliverBody(routeId, second.secret, "no-type-1", { order: DATA_MARKER })).status;
+  check(
+    "a trigger with no fields still refuses a body with no type",
+    statuses.noFieldsNoType === 400 && (await runsOf(ordersId)).length === 3,
+    statuses,
   );
 
   const current = await runCauseEffect(workflows.get(ordersId));

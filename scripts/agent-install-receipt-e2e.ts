@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AgentMarketplaceProfile,
   AgentSummary,
+  AvatarImageInput,
   InstallMarketplaceAgentInput,
   InstallMarketplaceAgentResult,
   MarketplaceAgentDetail,
 } from "@openbot/contracts/ipc";
+import { encodeTeamProtocolV1CurrentEvent } from "@openbot/contracts/team-protocol/v1-adapter";
+import { encodeTeamProtocolV8CurrentHttpResponse } from "@openbot/contracts/team-protocol/v8-adapter";
 import { Effect, Exit, Schema } from "effect";
+import { AgentLifecycleFailed } from "../src/backend/agent-service";
+import { AgentStore as DesktopAgentStore } from "../src/backend/agent-store";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { type AgentMarketplaceFailure, AgentMarketplaceService } from "../src/main/agent-marketplace-service";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { SkillMarketplaceFailure } from "../src/main/skill-marketplace-service";
@@ -222,6 +230,7 @@ async function scenario(
         agents.set(agentId, next);
         return next;
       }),
+    resolveAvatar: () => null,
     setAvatar: (agentId, image) =>
       Effect.sync(() => {
         assert.equal(image, null);
@@ -279,6 +288,14 @@ async function scenario(
           version: 1,
           skillIds: options.modifiedSkills ? [DROPPED_SKILL_ID] : [],
           routineIds: [oldRoutineId],
+          profile: {
+            name: "Old name",
+            title: "",
+            description: "",
+            avatarSeed: "receipt-old-agent",
+            avatarHue: null,
+            avatarSha256: null,
+          },
         },
       });
       agents.set(old.id, old);
@@ -425,6 +442,299 @@ await scenario("receipt defect", { receiptDefect: true }, async (state) => {
 await scenario("receipt interruption", { receiptInterrupt: true }, async (state) => {
   assert.ok(Exit.hasInterrupts(state.result));
   keptAfterReceiptError(state);
+});
+
+interface ProfileCase {
+  store: DesktopAgentStore;
+  agentId: string;
+  publish(values: Partial<MarketplaceAgentDetail>, picture: Uint8Array | null): void;
+  failDownloads(): void;
+  failNext(step: "avatar" | "source"): void;
+  install(): Promise<AgentSummary>;
+  setSavedProfile(profile: AgentMarketplaceProfile | undefined): void;
+  agent(): AgentSummary;
+  picture(): Promise<Uint8Array | null>;
+}
+
+const png = (label: string): Uint8Array =>
+  Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Buffer.from(label)]);
+const image = (label: string): AvatarImageInput => ({ mimeType: "image/png", bytes: png(label) });
+const firstListing: MarketplaceAgentDetail = {
+  ...detail,
+  versionId: "profile-version-1",
+  version: 1,
+  name: "Reviewer",
+  title: "Security",
+  description: "Review the code.",
+  avatarSeed: "publisher-face",
+  avatarHue: null,
+  skills: [],
+  routines: [],
+};
+const secondListing = {
+  versionId: "profile-version-2",
+  version: 2,
+  name: "Reviewer 2",
+  title: "Security lead",
+  description: "Review all of the code.",
+  avatarSeed: "publisher-face-2",
+};
+const profileOf = ({ name, title, description, avatarSeed, avatarHue }: AgentSummary) => ({
+  name,
+  title,
+  description,
+  avatarSeed,
+  avatarHue,
+});
+const publisherProfile = {
+  name: secondListing.name,
+  title: secondListing.title,
+  description: secondListing.description,
+  avatarSeed: secondListing.avatarSeed,
+  avatarHue: null,
+};
+
+async function profileScenario(name: string, check: (state: ProfileCase) => Promise<void>): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "openbot-agent-profile-"));
+  const database = new OpenBotDatabase(join(root, "state"));
+  const replaceAgents = database.replaceAgents.bind(database);
+  database.replaceAgents = (...change) => {
+    if (change[2] === "agent.marketplace-source-updated" && failsNow("source")) throw new Error("test-source");
+    replaceAgents(...change);
+  };
+  const openStore = () => new DesktopAgentStore(join(root, "state"), join(root, "home"), database);
+  let store = openStore();
+  let listing = firstListing;
+  let picture: Uint8Array | null = png("publisher");
+  let offline = false;
+  let failing: "avatar" | "source" | null = null;
+  const failsNow = (step: "avatar" | "source") => {
+    if (failing !== step) return false;
+    failing = null;
+    return true;
+  };
+  const lifecycle = <A>(operation: Effect.Effect<A, { readonly cause: unknown }>) =>
+    Effect.mapError(operation, ({ cause }) => new AgentLifecycleFailed({ operation: "test profile", cause }));
+  const service = new AgentMarketplaceService(
+    {
+      resolveApiUrl: (path) => new URL(path, "https://example.invalid").href,
+      downloadAuthorized: () =>
+        offline || !picture
+          ? Effect.fail(new CentralAuthOperationError({ cause: "test-download" }))
+          : Effect.succeed(picture),
+      requestAuthorized: (_path, request, parse) =>
+        Effect.sync(() =>
+          parse(
+            request.method === "GET" ? { ...listing, avatarUrl: picture ? "/picture" : null } : { installed: true },
+          ),
+        ),
+    },
+    {
+      listAgents: () => store.list(),
+      listRoutines: () => [],
+      createAgentProfile: (profile) =>
+        lifecycle(
+          store
+            .createAgent(profile)
+            .pipe(Effect.flatMap(({ id }) => store.updateAgent({ agentId: id, title: profile.title ?? "" }))),
+        ),
+      updateAgent: (input) => lifecycle(store.updateAgent(input)),
+      resolveAvatar: (agentId) => store.resolveAvatar(agentId),
+      setAvatar: (agentId, avatar) =>
+        failsNow("avatar")
+          ? Effect.fail(new AgentLifecycleFailed({ operation: "test profile", cause: "test-avatar" }))
+          : lifecycle(store.setAvatar(agentId, avatar)),
+      createRoutine: () => ({ id: randomUUID() }),
+      deleteRoutine: () => Effect.void,
+      setMarketplaceSource: (agentId, source) => store.setMarketplaceSource(agentId, source),
+      deleteAgent: (agentId) => lifecycle(Effect.asVoid(store.deleteAgent(agentId))),
+    },
+    { listInstalled: () => Effect.succeed([]), installVersion: () => Effect.void, uninstall: () => Effect.void },
+  );
+  let phase = "profile setup";
+  try {
+    await runCauseEffect(store.initialize());
+    const install = async (agentId?: string) =>
+      (
+        await Effect.runPromise(
+          service.install({ listingId: detail.id, timezone, receiptId: randomUUID(), ...(agentId ? { agentId } : {}) }),
+        )
+      ).agent;
+    const { id: agentId } = await install();
+    phase = "profile checks";
+    await check({
+      get store() {
+        return store;
+      },
+      agentId,
+      publish(values, nextPicture) {
+        listing = { ...listing, ...values };
+        picture = nextPicture;
+      },
+      failDownloads() {
+        offline = true;
+      },
+      failNext(step) {
+        failing = step;
+      },
+      async install() {
+        store = openStore();
+        await runCauseEffect(store.initialize());
+        assert.equal((await install(agentId)).id, agentId);
+        const updated = store.get(agentId);
+        assert.ok(updated);
+        return updated;
+      },
+      setSavedProfile(profile) {
+        const source = store.get(agentId)?.marketplaceSource;
+        assert.ok(source);
+        const { profile: _saved, ...released } = source;
+        store.setMarketplaceSource(agentId, { ...released, ...(profile ? { profile } : {}) });
+      },
+      agent() {
+        const agent = store.get(agentId);
+        assert.ok(agent);
+        return agent;
+      },
+      async picture() {
+        const file = store.resolveAvatar(agentId);
+        return file ? new Uint8Array(await readFile(file.path)) : null;
+      },
+    });
+    report.cases.push({ name, status: "pass", receiptAttempts: 1, receipts: 1, agents: 1, routines: 0 });
+  } catch (error) {
+    const reason = failureReason(error, phase);
+    report.cases.push({ name, status: "fail", reason, receiptAttempts: 1, receipts: 1, agents: 1, routines: 0 });
+    process.stderr.write(`FAIL: ${name}: ${reason}\n${error instanceof Error ? error.message : ""}\n`);
+  } finally {
+    database.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+await profileScenario("update follows the publisher for an unchanged profile", async (state) => {
+  state.publish(secondListing, png("publisher 2"));
+  assert.deepEqual(profileOf(await state.install()), publisherProfile);
+  assert.deepEqual(await state.picture(), png("publisher 2"));
+  state.publish({ versionId: "profile-version-3", version: 3 }, null);
+  await state.install();
+  assert.equal(await state.picture(), null);
+});
+await profileScenario("updates keep a changed name and picture", async (state) => {
+  await runCauseEffect(state.store.updateAgent({ agentId: state.agentId, name: "My reviewer" }));
+  await runCauseEffect(state.store.setAvatar(state.agentId, image("mine")));
+  state.publish(secondListing, null);
+  const kept = { ...publisherProfile, name: "My reviewer", avatarSeed: firstListing.avatarSeed };
+  assert.deepEqual(profileOf(await state.install()), kept);
+  assert.deepEqual(await state.picture(), png("mine"));
+  state.publish({ versionId: "profile-version-3", version: 3, title: "Third title" }, png("publisher 3"));
+  assert.deepEqual(profileOf(await state.install()), { ...kept, title: "Third title" });
+  assert.deepEqual(await state.picture(), png("mine"));
+});
+for (const [part, change] of [
+  ["face", { avatarSeed: "my-face" }],
+  ["color", { avatarColor: "#123456" as const }],
+] as const) {
+  await profileScenario(`update keeps a changed ${part}`, async (state) => {
+    await runCauseEffect(state.store.setAvatar(state.agentId, null));
+    const mine = await runCauseEffect(state.store.updateAgent({ agentId: state.agentId, ...change }));
+    state.publish(secondListing, png("publisher 2"));
+    const updated = await state.install();
+    assert.deepEqual(profileOf(updated), {
+      ...publisherProfile,
+      avatarSeed: mine.avatarSeed,
+      avatarHue: mine.avatarHue,
+    });
+    assert.equal(updated.avatarColor, mine.avatarColor);
+    assert.equal(await state.picture(), null);
+  });
+}
+await profileScenario("update keeps every value of an older install that is different", async (state) => {
+  await runCauseEffect(state.store.updateAgent({ agentId: state.agentId, name: "My reviewer" }));
+  await runCauseEffect(state.store.setAvatar(state.agentId, image("mine")));
+  state.setSavedProfile(undefined);
+  const before = profileOf(state.agent());
+  state.publish(secondListing, null);
+  const updated = await state.install();
+  assert.deepEqual(profileOf(updated), before);
+  assert.deepEqual(await state.picture(), png("mine"));
+  assert.equal(updated.marketplaceSource?.versionId, secondListing.versionId);
+  assert.equal(updated.marketplaceSource?.profile?.name, secondListing.name);
+});
+await profileScenario("the same version saves the original of an older install", async (state) => {
+  const original = state.agent().marketplaceSource?.profile;
+  await runCauseEffect(state.store.updateAgent({ agentId: state.agentId, name: "My reviewer" }));
+  state.setSavedProfile(undefined);
+  assert.deepEqual((await state.install()).marketplaceSource?.profile, original);
+  state.publish(secondListing, png("publisher 2"));
+  assert.deepEqual(profileOf(await state.install()), { ...publisherProfile, name: "My reviewer" });
+  assert.deepEqual(await state.picture(), png("publisher 2"));
+});
+await profileScenario("the same version still opens with no picture download", async (state) => {
+  state.setSavedProfile(undefined);
+  state.failDownloads();
+  const agent = await state.install();
+  assert.equal(agent.id, state.agentId);
+  assert.equal(agent.marketplaceSource?.profile, undefined);
+});
+await profileScenario("update replaces a picture with no file", async (state) => {
+  const file = state.store.resolveAvatar(state.agentId);
+  assert.ok(file);
+  await rm(file.path);
+  state.publish(secondListing, png("publisher 2"));
+  await state.install();
+  assert.deepEqual(await state.picture(), png("publisher 2"));
+});
+await profileScenario("update keeps a picture that it cannot read", async (state) => {
+  await runCauseEffect(state.store.setAvatar(state.agentId, image("mine")));
+  const file = state.store.resolveAvatar(state.agentId);
+  assert.ok(file);
+  await rename(file.path, `${file.path}.kept`);
+  await mkdir(file.path);
+  state.publish(secondListing, png("publisher 2"));
+  await assert.rejects(state.install());
+  await rmdir(file.path);
+  await rename(`${file.path}.kept`, file.path);
+  assert.deepEqual(await state.picture(), png("mine"));
+  assert.equal(state.agent().marketplaceSource?.versionId, firstListing.versionId);
+  await state.install();
+  assert.deepEqual(await state.picture(), png("mine"));
+});
+for (const step of ["avatar", "source"] as const) {
+  await profileScenario(`a failed ${step} step does not freeze the profile`, async (state) => {
+    const before = profileOf(state.agent());
+    state.publish(secondListing, png("publisher 2"));
+    state.failNext(step);
+    await assert.rejects(state.install());
+    assert.deepEqual(profileOf(state.agent()), before);
+    assert.deepEqual(await state.picture(), png("publisher"));
+    state.publish({ versionId: "profile-version-3", version: 3, title: "Third title" }, png("publisher 3"));
+    assert.deepEqual(profileOf(await state.install()), { ...publisherProfile, title: "Third title" });
+    assert.deepEqual(await state.picture(), png("publisher 3"));
+  });
+}
+await profileScenario("a failed update does not freeze a picture with no file", async (state) => {
+  const file = state.store.resolveAvatar(state.agentId);
+  assert.ok(file);
+  await rm(file.path);
+  state.publish(secondListing, png("publisher 2"));
+  state.failNext("source");
+  await assert.rejects(state.install());
+  state.publish({ versionId: "profile-version-3", version: 3 }, png("publisher 3"));
+  assert.deepEqual(profileOf(await state.install()), publisherProfile);
+  assert.deepEqual(await state.picture(), png("publisher 3"));
+});
+await profileScenario("released Team API peers get the same agent as before", async (state) => {
+  const current = state.agent();
+  assert.ok(current.marketplaceSource?.profile);
+  const encode = (agent: AgentSummary) => [
+    encodeTeamProtocolV8CurrentHttpResponse("GET", "/v1/agents", 200, [agent]),
+    encodeTeamProtocolV1CurrentEvent({ type: "agents-changed", agents: [agent] }),
+  ];
+  const encoded = encode(current);
+  state.setSavedProfile(undefined);
+  assert.deepEqual(encoded, encode({ ...state.agent(), updatedAt: current.updatedAt }));
+  assert.ok(!JSON.stringify(encoded).includes("avatarSha256"));
 });
 
 report.status = report.cases.every((item) => item.status === "pass") ? "pass" : "fail";

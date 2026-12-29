@@ -148,8 +148,9 @@ async function run(command: Command): Promise<void> {
 startApp("<p style='margin:40px'>Window under the dock</p>", async () => {
   controller = new AgentDockWindowController({
     windowKind: aboveAppsWindowKind(process.env.OPENBOT_E2E_SERVER === "1"),
+    fitWindow: false,
     createWindow: (bounds) => watchRenderer(createAgentDockWindow(bounds, translateFor("en"))),
-    loadWindow: loadAgentDockRenderer,
+    loadWindow: (window) => loadAgentDockRenderer(window, false),
     screen,
     getMainWindow,
     presentMainWindow: () => undefined,

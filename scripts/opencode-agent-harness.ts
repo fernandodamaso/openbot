@@ -10,7 +10,7 @@ import { type AgentCliInfo, resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
-import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { type ProviderClientContext, requireProviderDriver } from "../src/backend/provider-drivers";
 import { freePort } from "./free-port";
 import { stopClients } from "./provider-fakes/host";
 
@@ -33,7 +33,7 @@ export type Json = string | number | boolean | null | readonly Json[] | { readon
 
 export type ModelAnswer = { text: string } | { tool: string; arguments: { readonly [key: string]: Json } };
 
-export type ModelScript = (request: ModelRequest) => ModelAnswer;
+export type ModelScript = (request: ModelRequest) => ModelAnswer | Promise<ModelAnswer>;
 
 export interface OpenCodeHarness {
   readonly root: string;
@@ -43,7 +43,7 @@ export interface OpenCodeHarness {
   readonly modelUrl: string;
   script: ModelScript;
   writeGlobalConfig(config: { readonly [key: string]: Json }): Promise<void>;
-  createClient(): AgentClient;
+  createClient(options?: Pick<Partial<ProviderClientContext>, "mcpServers" | "openCodeHost">): AgentClient;
   stop(): Promise<void>;
 }
 
@@ -159,7 +159,7 @@ export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarnes
     void (async () => {
       const modelRequest = readModelRequest(await readJsonBody(request));
       requests.push(modelRequest);
-      const answer = script(modelRequest);
+      const answer = await script(modelRequest);
       if ("text" in answer) {
         sendModelDelta(response, { role: "assistant", content: answer.text }, "stop");
         return;
@@ -203,12 +203,13 @@ export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarnes
       const value = { $schema: "https://opencode.ai/config.json", ...config };
       await writeFile(join(root, "config", "opencode", "opencode.json"), `${JSON.stringify(value)}${NL}`);
     },
-    createClient() {
+    createClient(options = {}) {
       const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
         apiKey: () => null,
         customProviders: () => [endpoint],
         mcpServers: () => [],
         providerStateDirectory: join(root, "provider-state"),
+        ...options,
       });
       clients.push(client);
       return client;

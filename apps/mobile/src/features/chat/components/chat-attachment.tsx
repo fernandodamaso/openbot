@@ -389,6 +389,7 @@ function ChatFileAttachment({
         onPress={() => {
           void haptics.impact("soft");
           if (ask) {
+            if (playsAfterDownload) void preview.download();
             request();
             if (showsAsImage(attachment) || playsAfterDownload) return;
           }

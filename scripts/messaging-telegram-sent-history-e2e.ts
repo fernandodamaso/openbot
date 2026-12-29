@@ -77,6 +77,8 @@ const telegramFiles = new SavedMessagingFiles(FILES_ROOT);
 const downloads: string[] = [];
 let downloadFailure: Error | null = null;
 const placements: DynamicRecord[] = [];
+const TOPICS_CHAT = "-1003000000004";
+const received: number[] = [];
 
 const refused = (description: string, migratedTo: string | null = null) =>
   Effect.fail(new MessagingAdapterError({ cause: new TelegramCallError(400, description, null, migratedTo) }));
@@ -105,6 +107,7 @@ const ingress: MessagingIngress = {
       const refusal = "chat_id" in params ? forbidden.get(String(params.chat_id)) : undefined;
       if (refusal) return Effect.fail(new MessagingAdapterError({ cause: new TelegramCallError(403, refusal, null) }));
       if ("file_name" in params) return Effect.succeed({ uploadToken: String(params.chat_id) });
+      if ("reaction" in params && params.reaction.some(({ emoji }) => emoji === "👀")) received.push(params.message_id);
       if (method !== "sendMessage" || !("text" in params)) return Effect.succeed({});
       if ("chat_id" in params && upgraded.has(String(params.chat_id))) return upgradedChat(String(params.chat_id));
       const topic = "message_thread_id" in params ? params.message_thread_id : undefined;
@@ -717,6 +720,104 @@ try {
         { id: "25", text: "/start" },
       ]);
       return { answered: answered(), saved };
+    });
+  });
+
+  let topicsConnection = "";
+  await boot(async (threads) => {
+    topicsConnection = await linkGroup(threads, TOPICS_CHAT);
+  });
+
+  await boot(async (threads, messaging) => {
+    await runCauseEffect(messaging.addTelegramOrchestrator({}));
+    const chat = { id: Number(TOPICS_CHAT), type: "supergroup", title: "Topics", is_forum: true };
+    const ana = { id: 5, is_bot: false, first_name: "Ana" };
+    const bot = { id: Number(BOT), is_bot: true, first_name: "OpenBot" };
+    const topic = (id: number, creator: DynamicRecord = ana) => ({
+      message_thread_id: id,
+      is_topic_message: true,
+      reply_to_message: { message_id: id, from: creator, chat, forum_topic_created: { name: "Work" } },
+    });
+    const replyTo = (messageId: number, from: DynamicRecord = ana) => ({
+      reply_to_message: { message_id: messageId, from, chat, text: "Earlier" },
+    });
+    const say = (messageId: number, text: string, content: DynamicRecord = {}) =>
+      runCauseEffect(
+        messaging.deliver(
+          TOPICS_CHAT,
+          update(messageId, { chat, from: { ...ana, id: messageId }, forward_origin: undefined, text, ...content }),
+        ),
+      );
+    const mention = {
+      text: `@${BOT_USERNAME} help`,
+      entities: [{ type: "mention", offset: 0, length: BOT_USERNAME.length + 1 }],
+    };
+    const receives = async (expected: number[]) => {
+      const deadline = Date.now() + 5_000;
+      while (!expected.every((id) => received.includes(id))) {
+        assert.ok(Date.now() < deadline, `The agent received only the messages [${received.join(", ")}].`);
+        await new Promise((wake) => setImmediate(wake));
+      }
+      assert.deepEqual(
+        received.toSorted((left, right) => left - right),
+        expected,
+      );
+    };
+
+    await step("a linked topic gives the agent only messages for the bot (#16073)", async () => {
+      received.length = 0;
+      await say(100, "", { ...topic(87), ...mention });
+      await receives([100]);
+      await say(101, "Hello Ben", topic(87));
+      await say(102, "Hello Ana", { ...topic(87), ...replyTo(101) });
+      await say(103, "And tomorrow?", { ...topic(87), ...replyTo(900, bot) });
+      await say(104, "I agree", { ...topic(87), ...replyTo(100) });
+      await say(105, "stop", topic(87));
+      await say(106, "", { ...topic(87), ...mention });
+      await receives([100, 103, 104, 106]);
+      const saved = threads.history.recent(topicsConnection, TOPICS_CHAT, "t87", 50).map(({ id }) => id);
+      for (const id of ["100", "101", "102", "105"])
+        assert.ok(saved.includes(id), `The topic history has no message ${id}.`);
+      return { received: [...received], saved };
+    });
+
+    await step("the first message of a topic that the bot made is not a reply to the bot (#16073)", async () => {
+      received.length = 0;
+      await say(110, "", { ...topic(88, bot), ...mention });
+      await receives([110]);
+      await say(111, "Hello Ben", topic(88, bot));
+      await say(112, "", { ...topic(88, bot), ...mention });
+      await receives([110, 112]);
+      return { received: [...received] };
+    });
+
+    await step("the General topic uses the same rule (#16073)", async () => {
+      received.length = 0;
+      await say(120, "", mention);
+      await receives([120]);
+      await say(121, "Hello Ben");
+      await say(122, "I agree", { ...replyTo(120), message_thread_id: 120 });
+      await say(123, "", mention);
+      await receives([120, 122, 123]);
+      return { received: [...received] };
+    });
+
+    await step("the other pictures of an album that mentions the bot reach the agent (#16073)", async () => {
+      received.length = 0;
+      const picture = (id: string) => ({
+        text: undefined,
+        media_group_id: "album-1",
+        photo: [{ file_id: id, file_unique_id: id, width: 1, height: 1, file_size: 8 }],
+      });
+      await say(130, "", {
+        ...topic(87),
+        ...picture("ALBUM-1"),
+        caption: mention.text,
+        caption_entities: mention.entities,
+      });
+      await say(131, "", { ...topic(87), ...picture("ALBUM-2") });
+      await receives([130, 131]);
+      return { received: [...received] };
     });
   });
 

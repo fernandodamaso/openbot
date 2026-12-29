@@ -259,7 +259,11 @@ function check(entry: CaseResult, condition: boolean, text: string): void {
   if (!condition) entry.failures.push(text);
 }
 
-async function localCase(name: string, finish: 0 | 1 | "cancel"): Promise<CaseResult> {
+async function localCase(
+  name: string,
+  finish: 0 | 1 | "cancel",
+  via: "browser" | "chat" | "field" = "browser",
+): Promise<CaseResult> {
   const server = await fakeServer();
   const browser = fakeBrowser();
   const setup = newOAuth(browser, "http://127.0.0.1:28417/mcp-auth");
@@ -278,7 +282,17 @@ async function localCase(name: string, finish: 0 | 1 | "cancel"): Promise<CaseRe
       const page = browser.pages[finish];
       assert.ok(page, "the page opened");
       const approved = server.approve(page.url);
-      assert.ok(setup.oauth.receiveAuthorizationCode(approved.state, approved.code), "a sign-in waited for the page");
+      if (via !== "browser") {
+        const address = new URL(approved.redirectUri);
+        address.searchParams.set("code", approved.code);
+        address.searchParams.set("state", approved.state);
+        const outcome =
+          via === "chat"
+            ? await runCauseEffect(setup.oauth.finishSignInAddress(server.url, address.href))
+            : setup.oauth.receiveSignInAddress(server.url, address.href);
+        assert.equal(outcome, "received", "the pasted address finished the sign-in of its page");
+      } else
+        assert.ok(setup.oauth.receiveAuthorizationCode(approved.state, approved.code), "a sign-in waited for the page");
     }
     const results = [await Effect.runPromise(Fiber.join(first)), await Effect.runPromise(Fiber.join(second))];
     const state = await finalState(server, setup);
@@ -450,6 +464,11 @@ async function main(): Promise<void> {
     for (const finish of [0, 1] as const) {
       const entry = await localCase(`this computer: finish page ${finish + 1}`, finish);
       checkSignedIn(entry, finish);
+      report.cases.push(entry);
+    }
+    for (const via of ["chat", "field"] as const) {
+      const entry = await localCase(`this computer: paste the address of page 1 in the ${via}`, 0, via);
+      checkSignedIn(entry, 0);
       report.cases.push(entry);
     }
     const cancelled = await localCase("this computer: Cancel ends both pages", "cancel");

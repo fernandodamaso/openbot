@@ -36,6 +36,10 @@ function settledReply(channel: ChannelSummary): SettledReply | null {
   return { ...last, author: { kind: "agent", id: last.author.id } };
 }
 
+function failureCovers(channel: ChannelSummary, { author, at }: SettledReply): boolean {
+  return channel.failedWork?.some((failure) => failure.agentId === author.id && failure.at >= at) ?? false;
+}
+
 export function newChannelReplies(
   previous: readonly ChannelSummary[] | null,
   next: readonly ChannelSummary[],
@@ -48,6 +52,7 @@ export function newChannelReplies(
     if (!reply) return [];
     const earlier = before.get(channel.id);
     if (earlier?.author.id === reply.author.id && earlier.at === reply.at) return [];
+    if (reply.status === "failed" && failureCovers(channel, reply)) return [];
     return [{ channel, reply }];
   });
 }
@@ -56,19 +61,22 @@ export function newChannelStops(
   previous: readonly ChannelSummary[] | null,
   next: readonly ChannelSummary[],
   stopsSince: string | null,
-): { channel: ChannelSummary; stop: ChannelStoppedWork }[] {
-  const before = new Map(previous?.map((channel) => [channel.id, channel.stoppedWork ?? []] as const));
-  return next.flatMap((channel) => {
-    if (channel.archived || !channel.stoppedWork) return [];
-    const earlier = before.get(channel.id);
-    return channel.stoppedWork
+): { channel: ChannelSummary; stop: ChannelStoppedWork; failed: boolean }[] {
+  const before = new Map(previous?.map((channel) => [channel.id, channel] as const));
+  const newStops = (channel: ChannelSummary, work: "stoppedWork" | "failedWork") => {
+    const known = before.get(channel.id);
+    const earlier = known && (known[work] ?? []);
+    return (channel[work] ?? [])
       .filter((stop) =>
         earlier === undefined
           ? stopsSince !== null && stop.at >= stopsSince
-          : stop.at > (earlier.find((known) => known.agentId === stop.agentId)?.at ?? ""),
+          : stop.at > (earlier.find((item) => item.agentId === stop.agentId)?.at ?? ""),
       )
-      .map((stop) => ({ channel, stop }));
-  });
+      .map((stop) => ({ channel, stop, failed: work === "failedWork" }));
+  };
+  return next.flatMap((channel) =>
+    channel.archived ? [] : [...newStops(channel, "stoppedWork"), ...newStops(channel, "failedWork")],
+  );
 }
 
 export function channelReplyNotifications(
@@ -78,10 +86,10 @@ export function channelReplyNotifications(
 ): ChannelNotificationContent[] {
   if (options.level !== "all") return [];
   const { translate } = options;
-  const stops = newChannelStops(previous, next, options.stopsSince).map(({ channel, stop }) => ({
+  const stops = newChannelStops(previous, next, options.stopsSince).map(({ channel, stop, failed }) => ({
     channel,
     agentId: stop.agentId,
-    body: translate("notification.workStopped"),
+    body: translate(failed ? "notification.failed" : "notification.workStopped"),
   }));
   const replies = newChannelReplies(previous, next).map(({ channel, reply }) => ({
     channel,
@@ -143,7 +151,7 @@ export function withSideThreadSummaries(
 
 export function sideThreadSummary(parent: ChannelSummary, thread: ChannelSideThread): ChannelSummary {
   const { id, parentChannelId, title, archived, createdAt } = thread;
-  const { unreadCount, activeTasks, openTasks, stoppedWork, lastMessage, threads } = thread;
+  const { unreadCount, activeTasks, openTasks, stoppedWork, failedWork, lastMessage, threads } = thread;
   return {
     ...parent,
     id,
@@ -155,6 +163,7 @@ export function sideThreadSummary(parent: ChannelSummary, thread: ChannelSideThr
     activeTasks,
     openTasks,
     stoppedWork,
+    failedWork,
     lastMessage,
     threads,
   };

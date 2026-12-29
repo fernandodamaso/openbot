@@ -17,8 +17,6 @@ export const messages = defineMessages("mobile.emailAccounts", {
   "mobile.emailAccounts.connect.passwordPlaceholder": "Mailbox password",
   "mobile.emailAccounts.connect.appPassword": "App password",
   "mobile.emailAccounts.connect.appPasswordPlaceholder": "abcd efgh ijkl mnop",
-  "mobile.emailAccounts.connect.found": "Settings for {provider} found.",
-  "mobile.emailAccounts.connect.foundServer": "Server settings found.",
   "mobile.emailAccounts.connect.notFound": "OpenBot did not find the server settings. Enter them below.",
   "mobile.emailAccounts.connect.appPasswordNeeded": "This account needs an app password.",
   "mobile.emailAccounts.connect.appPasswordLink": "Make an app password",
@@ -135,4 +133,11 @@ export const messages = defineMessages("mobile.emailAccounts", {
   "mobile.emailAccounts.signature.saveFailed": "OpenBot could not save the signature.",
   "mobile.emailAccounts.tag.namePlaceholder": "Clients",
   "mobile.emailAccounts.folder.namePlaceholder": "Invoices",
+  "mobile.emailAccounts.signIn.waiting": "Finish the sign-in on the Microsoft page.",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "The last Microsoft page does not load. This is correct. Copy its full address and paste it here.",
+  "mobile.emailAccounts.signIn.failed": "The Microsoft sign-in did not work. Try again.",
+  "mobile.emailAccounts.signIn.ended": "Microsoft ended the sign-in to this mailbox. Sign in again to get new mail.",
+  "mobile.emailAccounts.signIn.onPage": "You enter it on the Microsoft page",
+  "mobile.emailAccounts.signIn.again": "Sign in again",
 });

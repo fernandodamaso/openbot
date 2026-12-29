@@ -81,6 +81,9 @@ export const messages = {
   "remoteDesktop.host.deny": "拒否",
   "remoteDesktop.host.startedTitle": "リモート操作が開始されました",
   "remoteDesktop.host.startedBody": "{name} がこのコンピューターを操作しています。",
+  "remoteDesktop.host.publishedForPhoneTitle": "スマートフォンからこのコンピューターを使えます",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot は、アカウントのスマートフォン用にこのコンピューターを公開しました。停止するには、「サーバーの設定」>「メンバー」で「このサーバーを公開」をオフにします。",
   "remoteDesktop.host.trayTooltip": "OpenBot: リモート操作中",
   "remoteDesktop.host.trayControlledBy": "{name} がこのコンピューターを操作中",
   "remoteDesktop.host.stopAll": "すべてのリモート操作を停止",

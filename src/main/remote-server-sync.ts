@@ -31,6 +31,7 @@ import {
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_CAPABILITY, CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { type TeamCurrentCapability, teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
+import { splitMessageAttachments } from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
   SIDEBAR_FOLDERS_CAPABILITY,
@@ -80,7 +81,11 @@ import {
   conversationPageFromSync,
   conversationSyncWindowStale,
 } from "@openbot/team-client/sync-pages";
-import { type SyncWriteScope, WriteBarrierTracker } from "@openbot/team-client/sync-write-scope";
+import {
+  CHAT_PAGE_BARRIER_LIMIT_MS,
+  type SyncWriteScope,
+  WriteBarrierTracker,
+} from "@openbot/team-client/sync-write-scope";
 import { decodeRemoteWorkflowList } from "@openbot/team-client/workflow-decoding";
 import { Effect } from "effect";
 import {
@@ -99,6 +104,7 @@ import { addRemotePreviewUrls } from "./remote-server-urls";
 const logger = createOpenBotLogger("remote-sync");
 
 const REMOTE_SYNC_SCOPES_PER_SERVER = 8;
+const CHAT_PAGE_READERS: ReadonlySet<string> = new Set(["conversation-page", "channel-page"]);
 export const REMOTE_SYNC_CONVERSATION_ROWS = 50;
 const REMOTE_SYNC_CONVERSATION_PAGE_ROWS = 100;
 const REMOTE_SYNC_CHANNEL_ROWS = 100;
@@ -913,7 +919,11 @@ export class RemoteServerSync {
         const decodeBatch = (rows: readonly unknown[]): ChannelMessage[] => {
           const decoded = rows.map((row) => CHANNEL_MESSAGES_SYNC_LOG.decode(row));
           const page = decodeAsHttp(
-            { method: "POST", path: CHANNEL_ROUTES.read, body: { ...EMPTY_CHANNEL_PAGE_WIRE, messages: decoded } },
+            {
+              method: "POST",
+              path: CHANNEL_ROUTES.read,
+              body: { ...EMPTY_CHANNEL_PAGE_WIRE, messages: splitMessageAttachments(decoded, null) },
+            },
             decodeChannelPage,
           );
           return addRemotePreviewUrls(page.messages, serverId);
@@ -975,7 +985,8 @@ export class RemoteServerSync {
       const value = read();
       if (value === null || !entry?.writes.pending(scope, reader)) return Effect.succeed(value);
       if (!entry.online) return Effect.succeed(null);
-      return Effect.promise(() => entry.writes.settle(scope, reader, () => entry.client.barrier())).pipe(
+      const limitMs = CHAT_PAGE_READERS.has(reader) ? CHAT_PAGE_BARRIER_LIMIT_MS : undefined;
+      return Effect.promise(() => entry.writes.settle(scope, reader, () => entry.client.barrier(), limitMs)).pipe(
         Effect.map((settled) => (settled && this.#servers.get(serverId) === entry ? read() : null)),
       );
     });

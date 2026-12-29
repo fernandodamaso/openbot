@@ -18,6 +18,7 @@ import {
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { isAndroid } from "@/shared/lib/platform";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
@@ -93,21 +94,6 @@ export function NotificationsSettingsScreen() {
 
   return (
     <SettingsContent>
-      {ruleServers.length > 0 ? (
-        <>
-          <NotificationRulesSettings servers={ruleServers} />
-          {legacyServerIds.length > 0 ? (
-            <NotificationMatrix
-              initialServerId={serverId}
-              highlightAgentId={agentId}
-              serverIds={legacyServerIds}
-              title={t("mobile.settings.notificationRules.legacyTitle")}
-            />
-          ) : null}
-        </>
-      ) : (
-        <NotificationMatrix initialServerId={serverId} highlightAgentId={agentId} />
-      )}
       <SettingsSection
         title={t("mobile.settings.notifications.thisPhone")}
         failure={pushFailure.failure}
@@ -169,11 +155,25 @@ export function NotificationsSettingsScreen() {
           <Typography.Paragraph>{t("mobile.settings.notifications.sound")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {isAndroid && !agentLiveActivity() ? null : (
+      {ruleServers.length > 0 ? (
+        <>
+          <NotificationRulesSettings servers={ruleServers} />
+          {legacyServerIds.length > 0 ? (
+            <NotificationMatrix
+              initialServerId={serverId}
+              highlightAgentId={agentId}
+              serverIds={legacyServerIds}
+              title={t("mobile.settings.notificationRules.legacyTitle")}
+            />
+          ) : null}
+        </>
+      ) : (
+        <NotificationMatrix initialServerId={serverId} highlightAgentId={agentId} />
+      )}
+      {isAndroid && !agentLiveActivity() && !layoutPreview ? null : (
         <SettingsSection
           title={t(isAndroid ? "mobile.settings.liveUpdates.title" : "mobile.settings.liveActivities.title")}
           failure={liveActivitiesFailure.failure}
-          footer={t(isAndroid ? "mobile.settings.liveUpdates.footer" : "mobile.settings.liveActivities.footer")}
         >
           <SettingsRow>
             <SettingsSwitch

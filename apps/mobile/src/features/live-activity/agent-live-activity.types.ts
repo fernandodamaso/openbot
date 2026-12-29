@@ -10,6 +10,7 @@ export interface AgentLiveActivityNative {
   hasAvatar(file: string): Promise<boolean>;
   renderBloub(seed: string, hue: AvatarHue | null, mood: AvatarMood, color: AvatarColor | null): Promise<string>;
   removeAvatars(keep: ReadonlySet<string>): void;
+  removeSavedState?(): void;
 }
 
 export type AgentLiveActivityLoader = () => AgentLiveActivityNative | null;

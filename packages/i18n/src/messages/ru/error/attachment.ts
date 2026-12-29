@@ -14,6 +14,8 @@ export const messages = {
   "error.attachment.downloadsUnavailable":
     "OpenBot не может найти или создать папку «Загрузки». Проверьте папку и повторите попытку.",
   "error.attachment.tooMany": "Выберите не больше файлов: {limit}.",
+  "error.attachment.hiddenFiles":
+    "Другие файлы в этом сообщении ({total}): {names}. Обновите OpenBot, чтобы их увидеть.",
   "error.attachment.mediaUnsupported":
     "Вложения MP3 и MOV на этом сервере не поддерживаются. Обновите OpenBot на хосте и повторите.",
   "error.attachment.emlUnsupported":

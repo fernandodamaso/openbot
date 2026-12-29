@@ -10,6 +10,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Brak połączenia z internetem",
   "composer.providerWait.offline": "{provider} nie może odpowiedzieć, dopóki ten komputer nie wróci do sieci.",
   "composer.providerWait.silent": "Czas bez aktualizacji od {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Brak odpowiedzi",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} od kilku minut nic nie przysyła. Ponowienie zatrzyma tę turę i wyśle twoją wiadomość jeszcze raz.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} od kilku minut nic nie przysyła. Nie można ponowić, bo agent mógł już wykonać część pracy. Poczekaj albo go zatrzymaj.",
+  "composer.providerWait.stop": "Zatrzymaj",
   "composer.notice.dismiss": "Zamknij błąd",
   "composer.signIn.title": "Wymagane logowanie",
   "composer.signIn.body": "Zaloguj się do {provider}, aby wysyłać wiadomości.",
@@ -77,6 +83,8 @@ export const messages = {
   "composer.voice.starting": "Uruchamianie nagrywania głosu",
   "composer.voice.requesting": "Prośba o dostęp do mikrofonu",
   "composer.voice.transcribing": "Transkrypcja promptu głosowego",
+  "composer.voice.transcribingPlaceholder": "Transkrypcja nagrania…",
+  "composer.voice.textAfterStop": "Tekst pojawi się tutaj po zatrzymaniu nagrywania.",
   "composer.voice.start": "Utwórz prompt głosem",
   "composer.voice.blocked":
     "Dostęp do mikrofonu jest zablokowany. Pozwól OpenBot używać mikrofonu w ustawieniach systemowych.",
@@ -95,6 +103,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Załącz ponownie {name}",
   "composer.placeholder.hostSetup": "Dokończ konfigurację dostawcy na hoście, aby zacząć",
   "composer.placeholder.connectHost": "Połącz się z hostem, aby zacząć",
+  "composer.placeholder.sendLater": "Napisz wiadomość. Zostanie wysłana, gdy {server} wróci",
   "composer.placeholder.hostSleeping": "Ten serwer śpi. Naciśnij klawisz lub kliknij, aby go wybudzić",
   "composer.placeholder.hostWaking": "Wybudzanie serwera…",
   "composer.placeholder.cliSetup": "Dokończ konfigurację CLI agenta, aby zacząć",

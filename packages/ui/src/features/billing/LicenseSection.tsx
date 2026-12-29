@@ -59,10 +59,11 @@ import { createEffect, createSignal, For, Match, onSettled, Show, Switch, untrac
 import { LoadErrorAlert } from "../../components/LoadErrorAlert";
 import { useText } from "../../text";
 import { toast } from "../../toast";
-import { guessHostedCurrency, HOSTED_BILLING_CURRENCY, HostedBillingSwitch } from "../servers/HostedServerPricing";
+import { HostedBillingSwitch } from "../servers/HostedServerPricing";
 import { type BillingDetailsCalls, BillingDetailsFields, createBillingDetailsForm } from "./BillingDetailsFields";
 import { paymentFailed, STATUS_BADGE } from "./billing-labels";
 import { CancelFeedbackDialog } from "./CancelFeedbackDialog";
+import { licenseCurrency } from "./license-currency";
 import type { LicenseStore } from "./license-store";
 import { formatMinorMoney } from "./money";
 
@@ -564,22 +565,22 @@ export function BuyLicenseDialog(props: {
   order?: PricingOrder | undefined;
   billingDetails: BillingDetailsCalls | undefined;
   onContactUs: (() => void) | undefined;
-  onCheckoutClick?: () => void;
+  onCheckoutClick?: (interval: BillingInterval) => void;
   onClose: (reason: "dismissed" | "checkout") => void;
 }): JSX.Element {
   const { t, format } = useText();
   const start = untrack(() => props.order);
   const minimum = untrack(() => Math.min(SLIDER_MAX, licenseOrderFor(Math.max(1, props.state.used)).users));
   const [people, setPeople] = createSignal(Math.max(minimum, start?.license?.users ?? minimum));
-  const [interval, setInterval] = createSignal<BillingInterval>(start?.interval ?? "year");
-  const currency = untrack(
-    () => props.state.currency ?? start?.currency ?? HOSTED_BILLING_CURRENCY[guessHostedCurrency()],
-  );
+  const [chosenInterval, setChosenInterval] = createSignal<BillingInterval | undefined>(start?.interval);
+  const interval = (): BillingInterval => chosenInterval() ?? props.state.defaultInterval ?? "year";
+  const currency = untrack(() => licenseCurrency(props.state, start?.currency));
   const contact = () => people() > LICENSE_MAX_USERS;
   const order = () => licenseOrderFor(people());
   const plan = (): LicensePlan => ({ tier: order().tier, interval: interval(), bundle: props.state.bundle ?? false });
   const list = () => licenseListMonthly(order().tier, order().users, currency);
   const monthly = () => licenseOrderMonthly(plan(), order().users, currency);
+  const dueToday = () => licensePeriodAmount(plan(), order().users, currency);
   const money = (amount: number) => formatMinorMoney(format, amount, currency);
   const trialEnd = () => props.state.trialEnd;
   const details = createBillingDetailsForm(() => props.billingDetails);
@@ -595,7 +596,7 @@ export function BuyLicenseDialog(props: {
       tier: order().tier,
       interval: interval(),
     };
-    if (await props.store.openCheckout(request)) props.onClose("checkout");
+    if (await props.store.openCheckout(request, props.state.defaultInterval)) props.onClose("checkout");
   }
   onSettled(() => {
     const license = start?.license;
@@ -625,23 +626,16 @@ export function BuyLicenseDialog(props: {
         props.onClose("dismissed");
       }}
       onConfirm={() => {
-        if (!contact()) props.onCheckoutClick?.();
+        if (!contact()) props.onCheckoutClick?.(interval());
         return confirm();
       }}
     >
       <div class="billing-license-change">
-        <Show when={props.billingDetails && !contact()}>
-          <BillingDetailsFields
-            value={details.draft()}
-            disabled={props.store.state.pending !== null || details.saving()}
-            onChange={details.edit}
-          />
-        </Show>
         <HostedBillingSwitch
           billing={interval() === "year" ? "yearly" : "monthly"}
           discountPercent={LICENSE_YEAR_DISCOUNT_PERCENT}
           disabled={props.store.state.pending !== null}
-          onChange={(billing) => setInterval(billing === "yearly" ? "year" : "month")}
+          onChange={(billing) => setChosenInterval(billing === "yearly" ? "year" : "month")}
         />
         <SliderField
           label={t("billing.license.users.label")}
@@ -696,8 +690,23 @@ export function BuyLicenseDialog(props: {
                 {interval() === "year" ? t("billing.order.unit.monthBilledYearly") : t("billing.order.unit.month")}
               </Text>
             </p>
+            <Show when={!trialEnd()}>
+              <dl class="billing-license-lines">
+                <div>
+                  <dt>{t("billing.license.dueToday")}</dt>
+                  <dd>{money(dueToday())}</dd>
+                </div>
+              </dl>
+            </Show>
           </Show>
         </div>
+        <Show when={props.billingDetails && !contact()}>
+          <BillingDetailsFields
+            value={details.draft()}
+            disabled={props.store.state.pending !== null || details.saving()}
+            onChange={details.edit}
+          />
+        </Show>
       </div>
     </ConfirmDialog>
   );

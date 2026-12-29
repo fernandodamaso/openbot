@@ -2,4 +2,12 @@
 import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/emailAccounts";
 
-export const messages = {} as const satisfies PartialTranslation<typeof source>;
+export const messages = {
+  "mobile.emailAccounts.signIn.waiting": "請在瀏覽器的 Microsoft 頁面上完成登入。",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "最後一個 Microsoft 頁面不會載入，這是正常的。請複製它的完整地址並貼上到此處。",
+  "mobile.emailAccounts.signIn.failed": "Microsoft 登入未成功。請重試。",
+  "mobile.emailAccounts.signIn.ended": "Microsoft 已結束此電子郵件的登入。請重新登入以接收新郵件。",
+  "mobile.emailAccounts.signIn.onPage": "在 Microsoft 頁面上輸入",
+  "mobile.emailAccounts.signIn.again": "重新登入",
+} as const satisfies PartialTranslation<typeof source>;

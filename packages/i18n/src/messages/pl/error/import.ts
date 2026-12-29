@@ -63,6 +63,20 @@ export const messages = {
     many: "{name}: pominięto {count} umiejętności, ponieważ nazwy ich folderów to pełne ścieżki komputera.",
     other: "{name}: pominięto {count} umiejętności, ponieważ nazwy ich folderów to pełne ścieżki komputera.",
   },
+  "error.import.agentsWithoutItems": {
+    one: "{count} agent nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś miał, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+    few: "{count} agentów nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+    many: "{count} agentów nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+    other:
+      "{count} agenta nie ma w eksporcie umiejętności ani rutyn ({names}). Jeśli jakieś mieli, utwórz nowy eksport i zaimportuj zamiast tego nowy plik. Każdy import dodaje nową kopię agenta.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "Pominięto {count} umiejętność, ponieważ nie ma jej na liście w eksporcie (agenci: {names}). Aby ją dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+    few: "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie (agenci: {names}). Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+    many: "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie (agenci: {names}). Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+    other:
+      "Pominięto {count} umiejętności, ponieważ nie ma ich na liście w eksporcie (agenci: {names}). Aby je dodać, utwórz nowy eksport i zaimportuj zamiast tego nowy plik.",
+  },
   "error.import.onlyFullPaths":
     "Wszystkie nazwy plików w eksporcie to pełne ścieżki komputera, więc nie można nic zaimportować. Utwórz eksport ponownie za pomocą agenta eksportu OpenBot.",
   "error.import.transferChannelThreadsLeftOut": "Wątki kanału {name} nie są przenoszone, tylko jego główny czat.",
@@ -80,6 +94,7 @@ export const messages = {
     "{name}: serwer ma już umiejętność „{skill}”, więc agent używa tej umiejętności. Poproś administratora o jej aktualizację.",
   "error.import.skillRenamed":
     "{name}: nazwa umiejętności „{skill}” jest zbyt podobna do nazwy innej umiejętności, więc jest zapisana jako „{renamed}”.",
+  "error.import.hermesSkillSkipped": "{name}: umiejętność „{skill}” jest pominięta. {reason}",
   "error.import.transferRemoteTooLarge":
     "Plik przeniesienia dla dołączonego serwera musi mieć mniej niż 100 MB. Wyłącz pliki obszaru roboczego albo wyeksportuj mniej agentów.",
   "error.import.transferNotFile": "To nie jest plik przeniesienia OpenBot.",
@@ -91,6 +106,10 @@ export const messages = {
     "Plik przeniesienia musi mieć mniej niż 64 GB i 500 000 plików. Wyłącz pliki obszaru roboczego albo wyeksportuj mniej agentów.",
   "error.import.transferHostUpdate":
     "Ten serwer przyjmuje pliki przeniesienia mniejsze niż 2 GB i z mniej niż 50 000 plików. Zaktualizuj serwer, aby wysłać większy plik.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Jeden z tych serwerów nie może skopiować historii czatów. Zaktualizuj na nim OpenBot albo wyłącz „Historia czatów”.",
+  "error.import.transferMessagesHostUpdate":
+    "Na tym serwerze działa starsza wersja OpenBot, która nie może zaimportować wiadomości z czatów i kanałów. Aby je zachować, zaktualizuj serwer przed zaimportowaniem tego pliku.",
   "error.import.transferAgentInvalid": "Agent nr {number} w pliku jest nieprawidłowy, więc zostaje pominięty.",
   "error.import.transferSettingsInvalid":
     "Ustawienia aplikacji w pliku są nieprawidłowe, więc nie zostaną zaimportowane.",

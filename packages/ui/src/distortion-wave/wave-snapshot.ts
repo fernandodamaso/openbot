@@ -272,16 +272,38 @@ function tagStyle(
 }
 
 const DATA_CACHE_LIMIT = 400;
+const DATA_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const DATA_CACHE_ENTRY_MAX_BYTES = 2 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 4000;
 const dataCache = new Map<string, string | null>();
-const loading = new Map<string, Promise<void>>();
+let dataCacheBytes = 0;
+const loading = new Map<string, Promise<string | null>>();
+
+function readDataCache(key: string): string | null | undefined {
+  const value = dataCache.get(key);
+  if (value === undefined) return undefined;
+  dataCache.delete(key);
+  dataCache.set(key, value);
+  return value;
+}
 
 function remember(key: string, value: string | null) {
-  if (dataCache.size >= DATA_CACHE_LIMIT) {
+  const size = value ? value.length : 0;
+  const existing = dataCache.get(key);
+  if (existing !== undefined) {
+    dataCacheBytes -= existing ? existing.length : 0;
+    dataCache.delete(key);
+  }
+  if (size > DATA_CACHE_ENTRY_MAX_BYTES) return;
+  while (dataCache.size > 0 && (dataCache.size >= DATA_CACHE_LIMIT || dataCacheBytes + size > DATA_CACHE_MAX_BYTES)) {
     const oldest = dataCache.keys().next().value;
-    if (oldest !== undefined) dataCache.delete(oldest);
+    if (oldest === undefined) break;
+    const oldestValue = dataCache.get(oldest);
+    dataCacheBytes -= oldestValue ? oldestValue.length : 0;
+    dataCache.delete(oldest);
   }
   dataCache.set(key, value);
+  dataCacheBytes += size;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string | null> {
@@ -339,7 +361,7 @@ async function downscaledImage(
 
 type DataLoader = () => Promise<string | null>;
 
-function loadOnce(key: string, load: DataLoader): Promise<void> {
+function loadOnce(key: string, load: DataLoader): Promise<string | null> {
   let pending = loading.get(key);
   if (!pending) {
     pending = load()
@@ -347,6 +369,7 @@ function loadOnce(key: string, load: DataLoader): Promise<void> {
       .then((value) => {
         remember(key, value);
         loading.delete(key);
+        return value;
       });
     loading.set(key, pending);
   }
@@ -524,6 +547,14 @@ export function forgetFontFaces(): void {
   fontFacesKey = "";
 }
 
+export function clearSnapshotCaches(): void {
+  dataCache.clear();
+  dataCacheBytes = 0;
+  sheetTexts.clear();
+  fontFaces = [];
+  fontFacesKey = "";
+}
+
 interface FontSource {
   url: string;
   format: string;
@@ -560,11 +591,17 @@ async function fontFaceCss(families: Set<string>): Promise<string> {
   });
   const used = faces.filter((face) => families.has(face.family) && (loaded.has(face.key) || !/url\(/i.test(face.src)));
   const pending: Promise<void>[] = [];
+  const transient = new Map<string, string | null>();
   const sources = used.map((face) => {
     if (!/url\(/i.test(face.src)) return { face, source: null };
     const source = pickFontSource(face.src, face.base);
-    if (source && !source.url.startsWith("data:") && dataCache.get(`u:${source.url}`) === undefined) {
-      pending.push(loadOnce(`u:${source.url}`, () => fetchDataUrl(source.url)));
+    if (source && !source.url.startsWith("data:") && readDataCache(`u:${source.url}`) === undefined) {
+      const key = `u:${source.url}`;
+      pending.push(
+        loadOnce(key, () => fetchDataUrl(source.url)).then((value) => {
+          transient.set(key, value);
+        }),
+      );
     }
     return { face, source };
   });
@@ -575,7 +612,8 @@ async function fontFaceCss(families: Set<string>): Promise<string> {
       css += `@font-face{${face.descriptors}src:${face.src};}`;
       continue;
     }
-    const url = source.url.startsWith("data:") ? source.url : dataCache.get(`u:${source.url}`);
+    const key = `u:${source.url}`;
+    const url = source.url.startsWith("data:") ? source.url : (readDataCache(key) ?? transient.get(key));
     if (url)
       css += `@font-face{${face.descriptors}src:url("${url}")${source.format ? ` format("${source.format}")` : ""};}`;
   }
@@ -642,12 +680,14 @@ interface WalkState {
   rules: string[];
   classes: number;
   missing: Map<string, DataLoader>;
+  transient: Map<string, string | null>;
   families: Set<string>;
 }
 
 function cachedData(state: WalkState, key: string, load: DataLoader): string | null {
-  const value = dataCache.get(key);
+  const value = readDataCache(key);
   if (value !== undefined) return value;
+  if (state.transient.has(key)) return state.transient.get(key) ?? null;
   if (!state.missing.has(key)) state.missing.set(key, load);
   return null;
 }
@@ -949,7 +989,12 @@ function walk(
   state.out.push(`</${tag}>`);
 }
 
-function walkRoot(root: HTMLElement, options: SnapshotOptions, context: StyleContext): WalkState {
+function walkRoot(
+  root: HTMLElement,
+  options: SnapshotOptions,
+  context: StyleContext,
+  transient: Map<string, string | null>,
+): WalkState {
   const state: WalkState = {
     options,
     root,
@@ -958,6 +1003,7 @@ function walkRoot(root: HTMLElement, options: SnapshotOptions, context: StyleCon
     rules: [],
     classes: 0,
     missing: new Map(),
+    transient,
     families: new Set(),
   };
   walk(root, null, XHTML_NAMESPACE, "", state);
@@ -1021,10 +1067,17 @@ function svgMarkup(
 export async function snapshot(root: HTMLElement, options: SnapshotOptions): Promise<Snapshot> {
   const context = prepareStyleContext();
   if (!context) throw new Error("distortion-waves: no document to read styles in");
-  let state = walkRoot(root, options, context);
+  const transient = new Map<string, string | null>();
+  let state = walkRoot(root, options, context, transient);
   if (state.missing.size) {
-    await Promise.all(Array.from(state.missing, ([key, load]) => loadOnce(key, load)));
-    state = walkRoot(root, options, context);
+    await Promise.all(
+      Array.from(state.missing, ([key, load]) =>
+        loadOnce(key, load).then((value) => {
+          transient.set(key, value);
+        }),
+      ),
+    );
+    state = walkRoot(root, options, context, transient);
   }
   const fonts = await fontFaceCss(state.families);
   const width = +options.width.toFixed(3);

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { McpTestResult, SignInRelayStatus } from "@openbot/contracts/ipc";
+import { MCP_OAUTH_RELAY_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { sourceText, translateFor } from "@openbot/i18n";
 import { Deferred, Effect } from "effect";
-import { MCP_OAUTH_REDIRECT_PORT, MCP_OAUTH_RELAY_URL } from "../src/backend/mcp-oauth-provider";
+import { MCP_OAUTH_REDIRECT_PORT } from "../src/backend/mcp-oauth-provider";
 import { SignInRelayClient, type SignInRelayRemote } from "../src/main/sign-in-relay-client";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sign-in-relay-paste-e2e");

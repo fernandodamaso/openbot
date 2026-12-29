@@ -33,8 +33,10 @@ import {
 import { AgentDeleteSection } from "@/features/agents/components/agent-delete-section";
 import { AgentFolderBrowser, AgentFolders, AgentFoldersRow } from "@/features/agents/components/agent-folders";
 import {
+  AgentAutoContinueField,
   AgentBuiltinMemoryField,
   AgentBusyMessageField,
+  AgentCompactionSizeField,
   AgentEmailSendField,
   AgentHostPermissionFields,
   AgentNewChatAllowedField,
@@ -192,6 +194,8 @@ function AgentForm({
     canManageAgentTaskLimit,
     canManageAgentNewChat,
     canManageAgentPlanCard,
+    canManageAgentAutoContinue,
+    canManageAgentCompactionSize,
     canManageAgentEmailSend,
     canManageAgentBuiltinMemory,
     canManageAgentMemorySource,
@@ -214,6 +218,8 @@ function AgentForm({
     canManageAgentTaskLimit(agent.serverId) ||
     canManageAgentNewChat(agent.serverId) ||
     canManageAgentPlanCard(agent.serverId) ||
+    canManageAgentAutoContinue(agent.serverId) ||
+    canManageAgentCompactionSize(agent.serverId) ||
     canManageAgentEmailSend(agent.serverId) ||
     canManageAgentBuiltinMemory(agent.serverId) ||
     canManageAgentMemorySource(agent.serverId);
@@ -568,6 +574,8 @@ function AgentForm({
               <AgentTaskLimitField agent={agent} server={host} available={available} />
               <AgentNewChatAllowedField agent={agent} server={host} available={available} />
               <AgentPlanCardField agent={agent} server={host} available={available} />
+              <AgentAutoContinueField agent={agent} server={host} available={available} />
+              <AgentCompactionSizeField agent={agent} server={host} available={available} />
               <AgentEmailSendField agent={agent} server={host} available={available} />
               {canManageAgentMemorySource(agent.serverId) ? (
                 <AgentMemorySourceField agent={agent} server={host} available={available} />

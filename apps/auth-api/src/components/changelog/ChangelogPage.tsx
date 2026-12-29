@@ -263,7 +263,7 @@ export function ChangelogPage(props: ChangelogPageProps) {
                       <ChangelogRelease
                         release={release}
                         product={PRODUCT_NAMES[platform]}
-                        latest={release.anchor === viewOf(platform).index[0]?.anchor}
+                        latest={release.anchor === viewOf(platform).latestAnchor}
                       />
                     )}
                   </For>
@@ -291,10 +291,11 @@ export function ChangelogPage(props: ChangelogPageProps) {
 }
 
 function LatestRelease(props: { view: ChangelogView }) {
+  const latest = () => props.view.index.find((release) => release.anchor === props.view.latestAnchor);
   return (
-    <Show when={props.view.index[0]}>
-      {(release) => (
-        <>
+    <>
+      <Show when={latest()}>
+        {(release) => (
           <p class="changelog-latest-text">
             <span class="changelog-latest-dot" aria-hidden="true" />
             Latest release
@@ -306,39 +307,39 @@ function LatestRelease(props: { view: ChangelogView }) {
             </Show>
             <ChangelogStores stores={release().stores} />
           </p>
-          <Show
-            when={props.view.platform === "mobile"}
-            fallback={
-              <ButtonLink to="/download" variant="secondary" size="sm" icon="download">
-                Download
-              </ButtonLink>
-            }
+        )}
+      </Show>
+      <Show
+        when={props.view.platform === "mobile"}
+        fallback={
+          <ButtonLink to="/download" variant="secondary" size="sm" icon="download">
+            Download
+          </ButtonLink>
+        }
+      >
+        <div class="changelog-latest-actions">
+          <Button
+            href={IOS_APP_STORE_URL}
+            target="_blank"
+            rel={EXTERNAL_LINK_REL}
+            variant="secondary"
+            size="sm"
+            icon="download"
           >
-            <div class="changelog-latest-actions">
-              <Button
-                href={IOS_APP_STORE_URL}
-                target="_blank"
-                rel={EXTERNAL_LINK_REL}
-                variant="secondary"
-                size="sm"
-                icon="download"
-              >
-                Download for iPhone
-              </Button>
-              <Button
-                href={ANDROID_PLAY_STORE_URL}
-                target="_blank"
-                rel={EXTERNAL_LINK_REL}
-                variant="secondary"
-                size="sm"
-                icon="download"
-              >
-                Download for Android
-              </Button>
-            </div>
-          </Show>
-        </>
-      )}
-    </Show>
+            Download for iPhone
+          </Button>
+          <Button
+            href={ANDROID_PLAY_STORE_URL}
+            target="_blank"
+            rel={EXTERNAL_LINK_REL}
+            variant="secondary"
+            size="sm"
+            icon="download"
+          >
+            Download for Android
+          </Button>
+        </div>
+      </Show>
+    </>
   );
 }

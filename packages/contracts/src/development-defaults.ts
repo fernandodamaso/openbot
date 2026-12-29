@@ -9,7 +9,7 @@ export interface DevelopmentDefault {
 
 export const DEVELOPMENT_CLAUDE_DEFAULT: DevelopmentDefault = {
   provider: "claude",
-  model: "claude-haiku-5-5",
+  model: "claude-sonnet-5-6",
   reasoningEffort: "medium",
 };
 export const DEVELOPMENT_FREE_DEFAULT: DevelopmentDefault = {

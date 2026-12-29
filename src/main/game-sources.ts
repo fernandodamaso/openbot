@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile as readFileText, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { GAME_ENGINE_VERSION, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { GAME_ENGINE_VERSION, STUDIO_IDEAS_FILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import type { GameProject } from "../backend/agent/game-build";
 import {
   isGameFile,
@@ -15,6 +15,7 @@ import { isMissingFileError } from "../backend/file-errors";
 import { isPathInside } from "../backend/path-containment";
 
 export const EXPORT_FILE = "export_presets.cfg";
+const NOT_SOURCES = new Set([WEB_GAME_FILE, EXPORT_FILE, STUDIO_IDEAS_FILE]);
 const PAGE_FORMAT = "openbot-game-page-1";
 const SCRIPT_FILE = /\.(?:gd|tscn|scn|tres|res)$/iu;
 const COMPRESSED_RESOURCE = Buffer.from("RSCC");
@@ -65,7 +66,7 @@ export async function gameSources({ workspace, excludedFolders }: GameProject): 
       if (!validName(entry.name, entry.isDirectory())) continue;
       if (excludedFolders.some((dir) => isPathInside(dir, join(workspace, path)))) continue;
       if (entry.isDirectory() && !skipFolder(path)) await visit(`${path}/`);
-      if (!entry.isFile() || !isGameFile(path) || path === WEB_GAME_FILE || path === EXPORT_FILE) continue;
+      if (!entry.isFile() || !isGameFile(path) || NOT_SOURCES.has(path)) continue;
       const bytes = await readGameFile(join(root, path), MAX_FILE_BYTES);
       if (bytes) found.push({ path, bytes });
     }

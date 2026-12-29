@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "لا يمكن لـ OpenBot قراءة الخزنة. تعرض إعدادات الخادم > الخزنة ما يجب فعله.",
   "error.vault.unavailable": "لا يحتوي هذا الحاسوب على مخزن للأسرار، لذا لا يمكن للخزنة حفظ العناصر.",
   "error.vault.unreadable": "ملف الخزنة غير قابل للقراءة. أعد تعيين الخزنة لاستخدامها مرة أخرى.",
   "error.vault.tooLarge": "الخزنة ممتلئة. احذف بعض العناصر، ثم حاول مرة أخرى.",

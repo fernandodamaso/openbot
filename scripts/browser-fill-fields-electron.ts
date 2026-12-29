@@ -69,6 +69,12 @@ const outcome = z.object({
   snapshot: snapshot.omit({ elements: true }).optional(),
 });
 
+const secondFieldFlags = new Map([
+  ["disabled", "disabled"],
+  ["readonly", "readonly"],
+  ["readonly-until-focus", `readonly onfocus="this.removeAttribute('readonly')"`],
+]);
+
 function page(mode: string, id: string) {
   const controls: string[] = [];
   const count = mode === "seventeen" ? 17 : 8;
@@ -76,7 +82,7 @@ function page(mode: string, id: string) {
   for (let n = 1; n <= count; n++) {
     const attrs = `id="f${n}" name="f${n}"`;
     const type = mode === "text-types" ? types[(n - 1) % types.length] : "text";
-    const flags = n === 2 && (mode === "disabled" || mode === "readonly") ? mode : "";
+    const flags = n === 2 ? (secondFieldFlags.get(mode) ?? "") : "";
     const control =
       n === 8 && mode === "text-types"
         ? `<textarea ${attrs}>before</textarea>`
@@ -315,7 +321,6 @@ async function limits({ open, invoke }: Harness) {
 async function refuseUnsafe({ open }: Harness) {
   const targets = {
     hidden: "Field 2",
-    readonly: "Field 2",
     disabled: "Field 2",
     password: "Sensitive",
     otp: "Sensitive",
@@ -348,6 +353,31 @@ async function refuseUnsafe({ open }: Harness) {
     pass(documentChanged ? `document-${mode}` : mode);
   }
 }
+
+async function readOnlyFields({ open }: Harness) {
+  const locked = await open("readonly");
+  const refused = await locked.fill();
+  assert.equal(refused.data.status, "partial");
+  assert.equal(refused.data.reason, "invalid_target");
+  assert.deepEqual(refused.data.confirmed, [0]);
+  assert.equal(refused.data.failedIndex, 1);
+  assert.equal(refused.data.uncertainIndex, null);
+  assert.deepEqual(
+    locked.recorded().map((event) => [event.field, event.values.f2]),
+    [["f1", "before"]],
+  );
+  await locked.close();
+  pass("readonly-after-focus");
+  const unlocking = await open("readonly-until-focus");
+  const { data } = await unlocking.fill();
+  assert.equal(data.status, "completed");
+  assert.deepEqual(data.confirmed, [0, 1, 2, 3, 4, 5, 6, 7]);
+  trusted(unlocking);
+  assert.equal(unlocking.recorded().at(-1)?.values.f2, unlocking.fields[1]?.text);
+  await unlocking.close();
+  pass("readonly-until-focus");
+}
+
 async function ownership({ open, host, invoke, inspect }: Harness) {
   const form = await open();
   for (const invalid of [{ ownerAgentId: "other-agent" }, { threadId: "other-thread" }]) {
@@ -656,6 +686,7 @@ async function runFixture(host: BrowserHost, origin: string, window: BrowserWind
   await validForms(test);
   await limits(test);
   await refuseUnsafe(test);
+  await readOnlyFields(test);
   await ownership(test);
   await queuedAbort(test);
   for (const mode of interruptions) await duringInput(test, mode);

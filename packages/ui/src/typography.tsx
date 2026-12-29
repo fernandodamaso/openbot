@@ -34,6 +34,7 @@ const FILE_NAME_LONGEST_EXTENSION = 8;
 const FILE_NAME_END_SHARE = 0.4;
 const FILE_NAME_SHORTEST_START = 3;
 const FILE_NAME_CUT_SAFETY = 0.5;
+const FILE_NAME_FIT_ROUNDING = 0.01;
 const INLINE_FILE_NAME_CUT_SAFETY = 6;
 const TEXT_STYLE_ATTRIBUTES = [
   "data-openbot-text-weight",
@@ -115,7 +116,7 @@ function fitFileName(name: string, fits: (cut: FileNameCut) => boolean): FileNam
 }
 
 function fitFileNameText(name: string, width: number, measure: (text: string) => number): string {
-  if (measure(name) <= width) return name;
+  if (measure(name) <= width + FILE_NAME_FIT_ROUNDING) return name;
   return cutFileNameText(fitFileName(name, (cut) => measure(cutFileNameText(cut)) <= width - FILE_NAME_CUT_SAFETY));
 }
 

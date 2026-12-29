@@ -482,6 +482,7 @@ async function syncLogs(agents: AgentStore, mailbox: MailboxStore, agentId: stri
       queuedDeliveryPositions: (id) => mailbox.queuedDeliveryPositions(id),
       readConversationPageFor: (id, _member, anchor, limit, options) =>
         Effect.sync(() => database.readConversationPage(id, threadId, anchor, limit, options)),
+      readConversationHeaderFor: (id) => Effect.sync(() => database.readConversationHeader(id, threadId)),
       readConversationMetadataFor: (id, member, options) =>
         Effect.sync(() => ({
           ...database.readConversationMetadata(id, threadId, options),

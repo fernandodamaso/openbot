@@ -62,6 +62,16 @@ private fun withReplyGain(samples: FloatArray): FloatArray {
   return FloatArray(samples.size) { samples[it] * gain }
 }
 
+private const val AUDIBLE_SAMPLE = 0.01f
+private const val FIRST_PART_LEAD_SECONDS = 0.02
+private const val LATER_PART_LEAD_SECONDS = 0.12
+
+private fun withoutLeadingSilence(samples: FloatArray, sampleRate: Int, keepSeconds: Double): FloatArray {
+  val audible = samples.indexOfFirst { abs(it) >= AUDIBLE_SAMPLE }
+  val start = audible - (keepSeconds * sampleRate).toInt()
+  return if (audible >= 0 && start > 0) samples.copyOfRange(start, samples.size) else samples
+}
+
 private class SpeechModelException : CodedException("ERR_SPEECH_MODEL", "The speech model could not load.", null)
 
 private class CapturePermissionException : CodedException("ERR_CAPTURE_PERMISSION", "Microphone access is off.", null)
@@ -101,6 +111,7 @@ class SpeechModule : Module() {
   private val synthesis = Executors.newSingleThreadExecutor()
   private val parts = LinkedBlockingQueue<SpeechPart>()
   private val generation = AtomicInteger(0)
+  private var spokenGeneration = -1
   private var tts: OfflineTts? = null
   private var loadedDirectory: String? = null
   private var ttsThreads = 1
@@ -118,6 +129,7 @@ class SpeechModule : Module() {
   /** Only the recognition executor reads and writes it. */
   private var recognizer: OfflineSpeechRecognizer? = null
   private var recognizerSource: RecognizerSource? = null
+  private var recognizerLanguage = ""
   private var memoryCallbacks: ComponentCallbacks2? = null
   private var memoryContext: Context? = null
   private var speakerModel: SpeakerModel? = null
@@ -126,7 +138,7 @@ class SpeechModule : Module() {
   private val capture = SpeechCapture(
     executor = captureExecutor,
     recognition = recognition,
-    recognizer = { recognizer ?: reloadedRecognizer() },
+    recognizer = { (recognizer ?: reloadedRecognizer())?.also { it.language = recognizerLanguage } },
     send = { name, body -> sendEvent(name, body) },
     interrupt = {
       pausePlayback()
@@ -242,6 +254,10 @@ class SpeechModule : Module() {
       loadRecognizer(location, RecognizerModel.SENSE_VOICE, threads, promise)
     }
 
+    Function("setRecognizerLanguage") { language: String ->
+      recognition.execute { recognizerLanguage = language }
+    }
+
     /** Frees the recognizer, such as before its files are deleted. */
     AsyncFunction("unloadRecognizer") { promise: Promise ->
       recognition.execute {
@@ -281,15 +297,14 @@ class SpeechModule : Module() {
       }
     }
 
-    AsyncFunction("speakerEmbedding") { pcm: Uint8Array, promise: Promise ->
-      val bytes = ByteArray(pcm.byteLength).also { pcm.read(it, 0, pcm.byteLength) }
+    AsyncFunction("speakerEmbedding") { pcm: ByteArray, promise: Promise ->
       recognition.execute {
         val model = speakerModel
         if (model == null) {
           promise.reject(SpeakerModelException())
           return@execute
         }
-        val shorts = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val shorts = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val samples = FloatArray(shorts.remaining()) { shorts.get(it) / 32_768f }
         val embedding = profileEmbedding(model, capture.speechOnlySamples(samples), CAPTURE_SAMPLE_RATE * 3 / 2)
         if (embedding == null) promise.reject(SpeakerEmbeddingException())
@@ -322,6 +337,10 @@ class SpeechModule : Module() {
     /** Closes the microphone, sends the text of the speech that is left, then `onCaptureEnd`. */
     Function("finishCapture") {
       captureExecutor.execute { capture.finish() }
+    }
+
+    Function("splitCapture") {
+      captureExecutor.execute { capture.split() }
     }
 
     /** Closes the microphone and drops the speech that was not sent. */
@@ -403,7 +422,10 @@ class SpeechModule : Module() {
           sendEvent("onSpeechError", mapOf("id" to id, "code" to "inference-failed"))
           return@execute
         }
-        if (own == generation.get()) parts.put(SpeechPart(id, withReplyGain(audio.samples), audio.sampleRate, own))
+        val keepSeconds = if (spokenGeneration == own) LATER_PART_LEAD_SECONDS else FIRST_PART_LEAD_SECONDS
+        spokenGeneration = own
+        val samples = withoutLeadingSilence(withReplyGain(audio.samples), audio.sampleRate, keepSeconds)
+        if (own == generation.get()) parts.put(SpeechPart(id, samples, audio.sampleRate, own))
       }
     }
 

@@ -7,9 +7,9 @@ import { View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { useLoopingMotionPreference } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { CalendarCheck, Code, type OpenBotIcon, PenLine, Search } from "@/shared/ui/icons";
 
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = cubicBezier(0.77, 0, 0.175, 1);
 const ENTER_MS = 300;
 const ENTER_STAGGER_MS = 45;
@@ -94,7 +94,7 @@ function FloatingBot({
               animationDuration: ENTER_MS,
               animationDelay: enterDelay,
               animationFillMode: "backwards" as const,
-              animationTimingFunction: EASE_OUT,
+              animationTimingFunction: EASE_OUT_CSS,
             }),
       }}
     >
@@ -151,7 +151,7 @@ function Badge({
               animationDuration: motion === "none" ? 0 : ENTER_MS,
               animationDelay: BADGE_DELAY_MS + index * 60,
               animationFillMode: "backwards" as const,
-              animationTimingFunction: EASE_OUT,
+              animationTimingFunction: EASE_OUT_CSS,
             }),
       }}
     >
@@ -212,7 +212,7 @@ function Departure({
         transitionProperty: ["opacity", "transform"],
         transitionDuration: motion === "none" ? 0 : 300,
         transitionDelay: flies ? index * 18 : 0,
-        transitionTimingFunction: EASE_OUT,
+        transitionTimingFunction: EASE_OUT_CSS,
       }}
     >
       {children}

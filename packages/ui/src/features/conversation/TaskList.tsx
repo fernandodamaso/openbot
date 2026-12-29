@@ -1,8 +1,11 @@
 import { Button, ChevronDown } from "@openbot/ui";
-import { createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
+import { ScrollEdges } from "../../components/ScrollEdges";
 import { createDigitRoll } from "../../digit-roll";
 import { DigitRuns } from "../../digit-runs";
 import { useText } from "../../text";
+import { prefersReducedMotion } from "../../utils";
 
 export type TaskListItemState = "pending" | "active" | "done";
 export type TaskMarkState = TaskListItemState | "failed";
@@ -26,6 +29,9 @@ const STATE_LABEL = {
   done: "chat.taskList.state.done",
 } as const;
 
+const LONG_LIST_ITEMS = 7;
+const ROWS_ABOVE_CURRENT = 2;
+
 const RING_RADIUS = 7.25;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
@@ -37,6 +43,7 @@ export function TaskList(props: TaskListProps) {
   const total = () => props.items.length;
   const done = () => props.items.filter((item) => item.state === "done").length;
   const active = () => props.items.find((item) => item.state === "active");
+  const title = () => props.title ?? t("chat.taskList.title");
   return (
     <section style={{ "--task-list-play-state": playState() }} class="task-list" data-open={open() ? "" : undefined}>
       <TaskListHeader
@@ -45,38 +52,107 @@ export function TaskList(props: TaskListProps) {
         panelId={panelId}
         done={done()}
         total={total()}
-        title={props.title ?? t("chat.taskList.title")}
+        title={title()}
         active={active()}
         summary={t("chat.taskList.summary", { done: done(), total: total() })}
       />
       <div id={panelId} class="task-list-panel" inert={open() ? undefined : true}>
-        <ol class="task-list-items">
-          <For each={props.items} keyed={(item) => item.id}>
-            {(item, index) => {
-              const percent = () => {
-                const current = item();
-                return current.state === "active" && current.progress !== undefined
-                  ? Math.min(Math.max(current.progress, 0), 1)
-                  : undefined;
-              };
-              return (
-                <li class="task-list-item" data-state={item().state} style={{ "--task-list-index": index() }}>
-                  <span class="task-list-item-mark" role="img" aria-label={t(STATE_LABEL[item().state])}>
-                    <TaskMark state={item().state} />
-                  </span>
-                  <span class="task-list-item-label">
-                    <span class="task-list-item-text">{item().label}</span>
-                  </span>
-                  <Show when={percent() !== undefined}>
-                    <TaskProgress value={percent() ?? 0} />
-                  </Show>
-                </li>
-              );
-            }}
-          </For>
-        </ol>
+        <TaskListWindow items={props.items} label={title()}>
+          <ol class="task-list-items">
+            <For each={props.items} keyed={(item) => item.id}>
+              {(item, index) => {
+                const percent = () => {
+                  const current = item();
+                  return current.state === "active" && current.progress !== undefined
+                    ? Math.min(Math.max(current.progress, 0), 1)
+                    : undefined;
+                };
+                return (
+                  <li class="task-list-item" data-state={item().state} style={{ "--task-list-index": index() }}>
+                    <span class="task-list-item-mark" role="img" aria-label={t(STATE_LABEL[item().state])}>
+                      <TaskMark state={item().state} />
+                    </span>
+                    <span class="task-list-item-label">
+                      <span class="task-list-item-text">{item().label}</span>
+                    </span>
+                    <Show when={percent() !== undefined}>
+                      <TaskProgress value={percent() ?? 0} />
+                    </Show>
+                  </li>
+                );
+              }}
+            </For>
+          </ol>
+        </TaskListWindow>
       </div>
     </section>
+  );
+}
+
+function currentItemIndex(items: readonly TaskListItem[]): number {
+  const active = items.findIndex((item) => item.state === "active");
+  return active >= 0 ? active : items.findIndex((item) => item.state !== "done");
+}
+
+function TaskListWindow(props: { items: readonly TaskListItem[]; label: string; children: JSX.Element }) {
+  let root: HTMLDivElement | undefined;
+  let following = true;
+  let reading = false;
+  const long = () => props.items.length > LONG_LIST_ITEMS;
+  const place = createMemo(() => `${currentItemIndex(props.items)}/${props.items.length}`);
+  const measure = () => {
+    const view = root?.querySelector<HTMLElement>(".scroll-edges-view");
+    const row = root?.querySelectorAll<HTMLElement>(".task-list-item")[currentItemIndex(untrack(() => props.items))];
+    const mark = row?.querySelector<HTMLElement>(".task-list-item-mark");
+    if (!view || !row || !mark) return null;
+    const rowTop = row.getBoundingClientRect().top;
+    const top = rowTop - view.getBoundingClientRect().top + view.scrollTop;
+    const padding = mark.getBoundingClientRect().top - rowTop;
+    return { view, top, height: row.offsetHeight, lineHeight: mark.offsetHeight + 2 * padding };
+  };
+  const follow = (behavior: ScrollBehavior) => {
+    const current = following ? measure() : null;
+    if (!current) return;
+    reading = false;
+    current.view.scrollTo({ top: current.top - ROWS_ABOVE_CURRENT * current.lineHeight, behavior });
+  };
+  const noteReading = () => {
+    reading = true;
+  };
+  const noteScroll = () => {
+    const current = reading ? measure() : null;
+    if (!current) return;
+    const { view, top, height } = current;
+    following = top + height > view.scrollTop && top < view.scrollTop + view.clientHeight;
+  };
+  createEffect(
+    () => place(),
+    () => {
+      follow(prefersReducedMotion() ? "auto" : "smooth");
+    },
+    { defer: true },
+  );
+  onSettled(() => {
+    const element = root;
+    if (!element) return;
+    follow("auto");
+    element.addEventListener("wheel", noteReading, { passive: true });
+    element.addEventListener("pointerdown", noteReading);
+    element.addEventListener("keydown", noteReading);
+    element.addEventListener("scroll", noteScroll, { capture: true, passive: true });
+    return () => {
+      element.removeEventListener("wheel", noteReading);
+      element.removeEventListener("pointerdown", noteReading);
+      element.removeEventListener("keydown", noteReading);
+      element.removeEventListener("scroll", noteScroll, { capture: true });
+    };
+  });
+  return (
+    <div class="task-list-window" data-long={long() ? "" : undefined} ref={(element) => (root = element)}>
+      <ScrollEdges axis="y" label={props.label} class="task-list-scroll">
+        {props.children}
+      </ScrollEdges>
+    </div>
   );
 }
 

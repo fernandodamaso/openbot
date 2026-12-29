@@ -12,9 +12,11 @@ export function withAgentTurnRetry(
   projected: TeamProtocolV8BaseJsonValue,
   source: unknown,
   sending = false,
+  signIn = false,
 ): TeamProtocolV8BaseJsonValue {
   if (!isDynamicRecord(projected) || projected.type !== "error") return projected;
   if (!isDynamicRecord(source) || source.retry === undefined) return projected;
+  if (sending && !signIn && isTurnRetryOffer(source.retry) && source.retry.cause === "sign-in") return projected;
   if (isTurnRetryOffer(source.retry)) return { ...projected, retry: copyJsonValue(source.retry) };
   if (sending) return projected;
   throw new Error("Invalid agent turn retry.");

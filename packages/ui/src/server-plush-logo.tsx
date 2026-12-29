@@ -47,15 +47,27 @@ const GREY_BODIES: Readonly<Record<ServerAppearanceShape, string>> = {
   nuage,
 };
 
+const TINTED_BODIES_LIMIT = 64;
 const tintedBodies = new Map<string, Promise<string>>();
 
 function tintedBody(shape: ServerAppearanceShape, hex: string): Promise<string> {
   const key = `${shape}|${hex}`;
   const cached = tintedBodies.get(key);
-  if (cached) return cached;
+  if (cached) {
+    tintedBodies.delete(key);
+    tintedBodies.set(key, cached);
+    return cached;
+  }
   const result = drawTintedBody(GREY_BODIES[shape], hex);
+  while (tintedBodies.size >= TINTED_BODIES_LIMIT) {
+    const oldest = tintedBodies.keys().next().value;
+    if (oldest === undefined) break;
+    tintedBodies.delete(oldest);
+  }
   tintedBodies.set(key, result);
-  result.catch(() => tintedBodies.delete(key));
+  result.catch(() => {
+    if (tintedBodies.get(key) === result) tintedBodies.delete(key);
+  });
   return result;
 }
 
@@ -66,7 +78,7 @@ async function drawTintedBody(url: string, hex: string): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("No 2D canvas.");
   context.drawImage(image, 0, 0);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);

@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "已连接到 OpenBot",
   "extension.home.settings": "设置",
   "extension.chat.queued": "排队中",
+  "extension.browserStep.title": "{name} 正在等你",
+  "extension.browserStep.body": "请在 openbot.run 上打开此对话，并在那里完成浏览器步骤。",
+  "extension.browserStep.desktopBody":
+    "此网站不接受来自服务器的登录。请在你电脑上的 OpenBot 桌面应用中打开此对话，并在那里登录。",
   "extension.chat.sendNowFailed": "现在无法发送这条消息。助手完成后会收到它。",
   "extension.browser.shareTabs": "共享浏览器标签页",
   "extension.browser.shareTabsDescription":

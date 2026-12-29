@@ -8,12 +8,12 @@ import type { TeamApiAgentTasks } from "./dependencies";
 import { HttpError } from "./http-error";
 import { countSentMessage, type RouteOutcome, type TeamApiRequestContext } from "./request-context";
 import {
+  attachmentIds,
   memberSender,
   readJson,
   requireAgentLevel,
   requireListedAgent,
   requireVisibleBodyAgent,
-  stringArray,
   stringField,
 } from "./request-helpers";
 import { agentTaskWire } from "./route-agent-tasks";
@@ -42,7 +42,7 @@ export async function routeThreadModels(
   const message = {
     agentId,
     text: stringField(body, "text", true, INPUT_LIMITS.messageText),
-    attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+    attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     model,
     ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
   };

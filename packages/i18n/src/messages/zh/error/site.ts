@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro 的 dist/ 必须是真实的目录。",
   "error.site.astroDistOutside": "Astro 的 dist/ 需要放在项目目录里。",
   "error.site.directoryOutsideRoot": "网站目录必须位于源根目录内。",
-  "error.site.siteTooLarge": "该网站超过 10 MB 的上限。",
+  "error.site.siteTooLarge": "该网站超过 25 MB 的上限。",
   "error.site.missingIndex": "网站根目录必须包含 index.html。",
   "error.site.symlink": "不支持符号链接：{name}",
   "error.site.unsupportedEntry": "不支持的网站条目：{name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "不允许包含凭据、私钥和服务器源码：{path}",
   "error.site.fileType": "不允许使用此文件类型：{path}",
   "error.site.fileOutsideRoot": "网站文件必须位于源根目录内：{path}",
-  "error.site.fileTooLarge": "有文件超过 10 MB 的上限：{path}",
+  "error.site.fileTooLarge": "有文件超过 25 MB 的上限：{path}",
   "error.site.uploadReleased": "OpenBot 已释放网站名额。下次发布时将重新上传。{reason}",
   "error.site.uploadUnconfirmed":
     "请检查网站列表。如果找不到该网站，请勿重启 OpenBot，尝试在发起发布的设备上继续同一次发布。未完成的上传最多可占用一个名额 {minutes} 分钟。其他发布操作可能会更早使用该名额。{reason}",

@@ -17,6 +17,7 @@
 @import "./styles/base.css";
 @import "@openbot/ui/styles/sr-only.css";
 @import "@openbot/ui/features/account/auth.css";
+@import "@openbot/ui/features/account/account-menu.css";
 @import "@openbot/ui/features/account/sign-in.css";
 @import "@openbot/ui/features/account/app-loading-screen.css";
 @import "@openbot/ui/features/account/app-loading-layers.css";
@@ -41,6 +42,7 @@
 @import "@openbot/ui/features/conversation/fork-fold.css";
 @import "@openbot/ui/features/conversation/threads/fork-tabs.css";
 @import "@openbot/ui/features/files/fork-artifacts.css";
+@import "@openbot/ui/features/sidebar/sidebar-open-requests.css";
 @import "@openbot/ui/features/agent-dock/agent-dock.css";
 @import "./features/agent-dock/agent-dock.css";
 @import "./features/account/account-update-island.css";

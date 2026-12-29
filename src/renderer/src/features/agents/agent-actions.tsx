@@ -25,9 +25,11 @@ import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
+import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useConversation } from "../conversation/conversation-context";
 import { agentConversationKey } from "../conversation/conversation-keys";
+import { startFirstMorning } from "../first-morning/first-morning-store";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { type NewAgentDraft, newAgentInput } from "./agent-create-input";
@@ -40,6 +42,7 @@ const AgentActions = createSimpleContext({
   name: "Agent actions",
   init: () => {
     const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+    const { signedInAccount } = useAuth();
     const scopeIsCurrent = createScopeGuard();
     const {
       agentList,
@@ -92,11 +95,16 @@ const AgentActions = createSimpleContext({
       if (creatingAgent()) return;
       const analytics = desktopAnalytics.scope();
       const submitted = { ...draft };
+      const account = signedInAccount();
+      const server = activeServer();
+      const firstOnJoinedServer = server?.kind === "remote" && agentListSettled() && agentList().length === 0;
       setCreatingAgent(true);
       setAgentSetupError(null);
       try {
         const newAgent = addNewAgent(await requestNewAgent(submitted));
         openCreatedAgent(newAgent.id);
+        if (firstOnJoinedServer && account)
+          startFirstMorning({ accountId: account.id, serverId: server.id, agentId: newAgent.id });
         const properties = analyticsAgentProperties(newAgent.id);
         analytics.track("agent_action", { action: "create", result: "succeeded", ...(properties ?? {}) });
       } catch (error) {

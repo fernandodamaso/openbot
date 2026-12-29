@@ -2,7 +2,7 @@ import { AGENT_ACCESS_LEVELS, type AgentAccessLevel, agentAccessRank } from "@op
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
-import { I18nManager, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { AccessLevelMenu } from "@/features/servers/components/access-level-menu";
@@ -20,10 +20,12 @@ import {
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
-import { ChevronDown, Folder } from "@/shared/ui/icons";
+import { Folder } from "@/shared/ui/icons";
 
 const ROLE_LEVELS = AGENT_ACCESS_LEVELS.filter((level) => level !== "none");
 
@@ -56,11 +58,7 @@ function FolderHeader({
       <Typography type="body-xs" className="shrink text-grouped-secondary" numberOfLines={1}>
         {t("mobile.server.roles.folder", { name, count })}
       </Typography>
-      <ChevronDown
-        size={14}
-        color={muted}
-        style={{ transform: [{ rotate: open ? "0deg" : I18nManager.isRTL ? "90deg" : "-90deg" }] }}
-      />
+      <DisclosureChevron open={open} size={14} color={muted} />
     </Pressable>
   );
 }
@@ -263,7 +261,9 @@ export function ServerRoleScreen() {
                 setClosed(next);
               }}
             />
-            {open ? <SettingsSection>{group.agents.map(agentRow)}</SettingsSection> : null}
+            <Disclosure open={open} gap={8}>
+              <SettingsSection>{group.agents.map(agentRow)}</SettingsSection>
+            </Disclosure>
           </View>
         );
       })}

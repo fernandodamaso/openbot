@@ -27,6 +27,7 @@ import {
   WIDGET_SYSTEM_BACKGROUND,
   type WidgetAppearance,
   widgetColorShade,
+  widgetContentHeights,
   widgetGradientStops,
 } from "./custom-widget-checks";
 
@@ -72,6 +73,7 @@ interface RenderContext {
   values: Readonly<Record<string, WidgetValue>>;
   pictures: WidgetPictureUrls;
   now: Date;
+  heights: ReadonlyMap<WidgetNode, number>;
 }
 
 function style(entries: Record<string, string | number | undefined>): string {
@@ -195,7 +197,11 @@ function progressHtml(node: Extract<WidgetNode, { type: "progress" }>, context: 
   return `<div style="${style({ position: "relative", width: size, height: size, display: "flex", "align-items": "center", "justify-content": "center", "flex-shrink": "0" })}">${ring}<div style="position:relative">${label}</div></div>`;
 }
 
-function stackHtml(node: Extract<WidgetNode, { children: WidgetNode[] }>, context: RenderContext): string {
+function stackHtml(
+  node: Extract<WidgetNode, { children: WidgetNode[] }>,
+  context: RenderContext,
+  parent: WidgetNode["type"] | "root",
+): string {
   const children = node.children.map((child) => nodeHtml(child, context, node.type));
   const common = {
     padding: node.padding ?? 0,
@@ -204,7 +210,7 @@ function stackHtml(node: Extract<WidgetNode, { children: WidgetNode[] }>, contex
     overflow: node.background === undefined && node.radius === undefined ? undefined : "hidden",
     "box-sizing": "border-box",
     "min-width": "0",
-    "min-height": "0",
+    "min-height": node.fill && parent === "vstack" ? (context.heights.get(node) ?? 0) : 0,
     flex: node.fill ? "1 1 0" : undefined,
     "align-self": node.fill ? "stretch" : undefined,
   };
@@ -232,7 +238,7 @@ function nodeHtml(node: WidgetNode, context: RenderContext, parent: WidgetNode["
     case "vstack":
     case "hstack":
     case "zstack":
-      return stackHtml(node, context);
+      return stackHtml(node, context, parent);
     case "text": {
       const lines = node.lines;
       return `<div style="${style({
@@ -337,9 +343,15 @@ function backgroundHtml(background: WidgetBackground, context: RenderContext): s
   return `<div style="position:absolute;inset:0;background:${paintCss(background, context)}"></div>`;
 }
 
-function familyHtml(design: CustomWidgetDesign, family: WidgetDesignFamily, context: RenderContext): string {
+function familyHtml(
+  design: CustomWidgetDesign,
+  family: WidgetDesignFamily,
+  base: Omit<RenderContext, "heights">,
+): string {
   const size = WIDGET_FAMILY_SIZES[family];
   const root = design.families[family];
+  const heights = widgetContentHeights(root, size.width - 2 * WIDGET_CONTENT_MARGIN, base.values);
+  const context: RenderContext = { ...base, heights };
   const rootIsStack = "children" in root;
   const content = rootIsStack
     ? `<div style="position:absolute;inset:${WIDGET_CONTENT_MARGIN}px;display:flex;flex-direction:column;overflow:hidden"><div style="flex:1 1 0;display:flex;flex-direction:column;min-height:0">${nodeHtml({ ...root, fill: true }, context, "root")}</div></div>`
@@ -354,7 +366,7 @@ export function customWidgetPreviewHtml(
   pictures: WidgetPictureUrls,
   now: Date,
 ): string {
-  const context: RenderContext = { appearance, values: design.values ?? {}, pictures, now };
+  const context = { appearance, values: design.values ?? {}, pictures, now };
   const rows = FAMILY_ROWS.map(
     (row) =>
       `<div style="display:flex;gap:${PAGE_GAP}px;align-items:flex-start">${row

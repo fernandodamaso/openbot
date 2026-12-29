@@ -8,8 +8,6 @@ import {
   groupActivityRows,
   groupExchangeMarkers,
   groupRoutineRunMarkers,
-  NO_CHANGED_INDEX,
-  oneChangedIndex,
 } from "./chat-messages";
 import { startOfDay } from "./message-time";
 
@@ -121,26 +119,45 @@ function rowAttachments(row: ChatMessage): readonly AttachmentSummary[] | undefi
   return row.kind === "message" ? row.attachments : undefined;
 }
 
+function changedRowIndices(before: readonly ChatMessage[], after: readonly ChatMessage[]): number[] | null {
+  if (before.length !== after.length) return null;
+  const changed: number[] = [];
+  for (let index = 0; index < after.length; index += 1) {
+    const previous = before[index];
+    const next = after[index];
+    if (previous === next) continue;
+    if (!previous || !next || previous.id !== next.id || previous.kind !== next.kind) return null;
+    if (!UNGROUPED_KINDS.has(next.kind)) return null;
+    changed.push(index);
+  }
+  return changed;
+}
+
 function streamedView(entry: ViewEntry, input: ChatListViewInput, now: Date): ChatListView | null {
-  const index = oneChangedIndex(entry.input.messages, input.messages);
-  if (index === null) return null;
-  if (index === NO_CHANGED_INDEX) return entry.view;
-  const before = entry.input.messages[index];
-  const after = input.messages[index];
-  if (!before || !after || before.id !== after.id || before.kind !== after.kind || !UNGROUPED_KINDS.has(after.kind))
-    return null;
-  const shown = listed(input, after);
-  if (shown !== listed(entry.input, before)) return null;
-  if (!shown) return entry.view;
-  const position = entry.view.rows.indexOf(before);
-  if (position < 0) return null;
-  const rows = entry.view.rows.slice();
-  rows[position] = after;
+  const changed = changedRowIndices(entry.input.messages, input.messages);
+  if (!changed) return null;
+  let rows: ChatListRow[] | undefined;
+  let sameTimes = true;
+  let sameAttachments = true;
+  for (const index of changed) {
+    const before = entry.input.messages[index];
+    const after = input.messages[index];
+    if (!before || !after) return null;
+    const shown = listed(input, after);
+    if (shown !== listed(entry.input, before)) return null;
+    if (!shown) continue;
+    rows ??= entry.view.rows.slice();
+    const position = rows.lastIndexOf(before);
+    if (position < 0) return null;
+    rows[position] = after;
+    sameTimes &&= rowCreatedAt(before) === rowCreatedAt(after);
+    sameAttachments &&= rowAttachments(before) === rowAttachments(after);
+  }
+  if (!rows) return entry.view;
   return {
     rows,
-    dayLabels: rowCreatedAt(before) === rowCreatedAt(after) ? entry.view.dayLabels : listDayLabels(rows, input, now),
-    images:
-      rowAttachments(before) === rowAttachments(after) ? entry.view.images : listImages(rows, input.viewableImage),
+    dayLabels: sameTimes ? entry.view.dayLabels : listDayLabels(rows, input, now),
+    images: sameAttachments ? entry.view.images : listImages(rows, input.viewableImage),
   };
 }
 

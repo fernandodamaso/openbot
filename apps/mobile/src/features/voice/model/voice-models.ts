@@ -503,6 +503,12 @@ function phoneDefaultLanguages(): string[] {
 
 let phoneDefault: string[] | null = null;
 
+export function useChosenLanguages(canBeAutomatic: boolean): string[] {
+  const saved = useVoiceSettings((state) => state.preferredLanguages);
+  const shown = usePreferredLanguages();
+  return canBeAutomatic && !saved ? [] : shown;
+}
+
 export function usePreferredLanguages(): string[] {
   const saved = useVoiceSettings((state) => state.preferredLanguages);
   if (saved) return saved;

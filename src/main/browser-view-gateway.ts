@@ -50,13 +50,28 @@ const logger = createOpenBotLogger("browser-view-gateway");
 
 const MAX_BUFFERED_FRAME_BYTES = 4 * 1024 * 1024;
 const MAX_FRAMES_IN_FLIGHT = 4;
+const SLOW_VIEW_WINDOW_BYTES = 512 * 1024;
+const SLOW_FRAME_ACK_MS = 100;
+const FAST_FRAME_ACK_MS = 50;
+const QUEUED_FRAME_DELAY_RATIO = 1.5;
+const RETRY_FULL_WINDOW_MS = 5_000;
+const QUEUE_RETURN_FRAMES = 15;
+const QUEUE_LASTS_MS = 400;
 const HELD_FRAME_DEADLINE_MS = 1_000;
 const MAX_UNACKNOWLEDGED_FRAMES = 120;
 const MAX_REMEMBERED_FRAMES = 4096;
 const MAX_ACK_MESSAGE_BYTES = 128;
 const MAX_DIALOG_ANSWER_BYTES = 256;
 
-function forgetFramesBefore(sizes: Map<number, { width: number; height: number }>, drawn: number): void {
+interface SentFrame {
+  width: number;
+  height: number;
+  sentAt: number;
+  sentAlone: boolean;
+  bytes: number;
+}
+
+function forgetFramesBefore(sizes: Map<number, SentFrame>, drawn: number): void {
   for (const sequence of sizes.keys()) {
     if (sequence < drawn) sizes.delete(sequence);
   }
@@ -91,13 +106,27 @@ function heldPointerAfter(held: ViewInput | null, next: HeldPointerInput): ViewI
   };
 }
 
-function framesInFlight(session: Pick<ManagedViewSession, "frameSizes" | "drawnSequence">) {
+function framesInFlight(session: ManagedViewSession) {
   let count = 0;
-  for (const sequence of session.frameSizes.keys()) {
-    if (sequence > session.drawnSequence) count += 1;
+  let bytes = 0;
+  for (const [sequence, frame] of session.frameSizes) {
+    if (sequence <= session.drawnSequence) continue;
+    count += 1;
+    bytes += frame.bytes;
   }
-  return count;
+  return { count, bytes };
 }
+
+function shouldHoldFrame(session: ManagedViewSession, frame: BrowserScreencastFrame): boolean {
+  const { count, bytes } = framesInFlight(session);
+  if (count >= MAX_FRAMES_IN_FLIGHT || (count > 0 && session.sendNextFrameAlone)) return true;
+  return (
+    count > 0 &&
+    bytes + browserViewFrameBytes(frame) > SLOW_VIEW_WINDOW_BYTES &&
+    performance.now() < session.limitBytesUntil
+  );
+}
+
 const MAX_SESSIONS = 4;
 const UNCONNECTED_SESSION_TTL_MS = 60_000;
 const MAX_INPUT_MESSAGE_BYTES = 6 * BROWSER_VIEW_MAX_CLIPBOARD_TEXT + 4 * 1024;
@@ -162,7 +191,14 @@ interface ManagedViewSession {
   socket: Ws.WebSocket | null;
   stopView: (() => Effect.Effect<void>) | null;
   lastFrame: BrowserScreencastFrame | null;
-  frameSizes: Map<number, { width: number; height: number }>;
+  frameSizes: Map<number, SentFrame>;
+  unqueuedAckDelayMs: number;
+  unqueuedAckAt: number;
+  framesSinceAlone: number;
+  framesBeforeQueue: number;
+  sendNextFrameAlone: boolean;
+  queuedSince: number | null;
+  limitBytesUntil: number;
   rememberFrames: boolean;
   drawnSequence: number;
   heldFrame: BrowserScreencastFrame | null;
@@ -211,6 +247,13 @@ export class BrowserViewGateway {
       stopView: null,
       lastFrame: null,
       frameSizes: new Map(),
+      unqueuedAckDelayMs: Number.POSITIVE_INFINITY,
+      unqueuedAckAt: 0,
+      framesSinceAlone: 0,
+      framesBeforeQueue: 0,
+      sendNextFrameAlone: false,
+      queuedSince: null,
+      limitBytesUntil: 0,
       rememberFrames: false,
       drawnSequence: 0,
       heldFrame: null,
@@ -357,6 +400,11 @@ export class BrowserViewGateway {
     session.socket = client;
     session.lastFrame = null;
     session.frameSizes.clear();
+    session.unqueuedAckDelayMs = Number.POSITIVE_INFINITY;
+    session.framesSinceAlone = 0;
+    session.sendNextFrameAlone = false;
+    session.queuedSince = null;
+    session.limitBytesUntil = 0;
     session.drawnSequence = 0;
     this.#forgetHeldFrame(session);
     session.dialog = null;
@@ -389,7 +437,7 @@ export class BrowserViewGateway {
         (frame) => {
           if (session.socket !== client) return;
           if (browserViewFrameBytes(frame) > REMOTE_DESKTOP_MAX_SIGNAL_BYTES) return;
-          if (session.rememberFrames && framesInFlight(session) >= MAX_FRAMES_IN_FLIGHT) {
+          if (session.rememberFrames && shouldHoldFrame(session, frame)) {
             this.#holdFrame(session, client, frame);
             return;
           }
@@ -539,8 +587,17 @@ export class BrowserViewGateway {
     client.send(encodeBrowserViewFrame(frame), { binary: true });
     session.lastFrame = frame;
     if (session.rememberFrames) {
-      session.frameSizes.set(frame.sequence, { width: frame.width, height: frame.height });
-      if (session.frameSizes.size > MAX_REMEMBERED_FRAMES || framesInFlight(session) > MAX_UNACKNOWLEDGED_FRAMES) {
+      session.frameSizes.set(frame.sequence, {
+        width: frame.width,
+        height: frame.height,
+        sentAt: performance.now(),
+        sentAlone: framesInFlight(session).count === 0,
+        bytes: browserViewFrameBytes(frame),
+      });
+      if (
+        session.frameSizes.size > MAX_REMEMBERED_FRAMES ||
+        framesInFlight(session).count > MAX_UNACKNOWLEDGED_FRAMES
+      ) {
         this.#dispatch(this.#closeSession(session, "The live view fell too far behind."));
       }
     }
@@ -560,7 +617,7 @@ export class BrowserViewGateway {
   #releaseHeldFrame(session: ManagedViewSession, client: Ws.WebSocket, overdue: boolean): void {
     const held = session.heldFrame;
     if (!held || session.socket !== client) return;
-    if (!overdue && framesInFlight(session) >= MAX_FRAMES_IN_FLIGHT) return;
+    if (!overdue && shouldHoldFrame(session, held)) return;
     this.#forgetHeldFrame(session);
     if (!this.#sendFrame(session, client, held)) this.#holdFrame(session, client, held);
   }
@@ -579,8 +636,36 @@ export class BrowserViewGateway {
     } catch {
       return;
     }
-    if (input.type !== "ack" || !session.frameSizes.has(input.sequence)) return;
-    session.drawnSequence = Math.max(session.drawnSequence, input.sequence);
+    if (input.type !== "ack" || input.sequence <= session.drawnSequence) return;
+    const frame = session.frameSizes.get(input.sequence);
+    if (!frame) return;
+    const now = performance.now();
+    const delay = now - frame.sentAt;
+    if (frame.sentAlone) {
+      session.unqueuedAckDelayMs = delay;
+      session.unqueuedAckAt = now;
+      session.framesSinceAlone = 0;
+      session.sendNextFrameAlone = false;
+    } else {
+      session.framesSinceAlone += 1;
+    }
+    const slow = delay >= SLOW_FRAME_ACK_MS;
+    const late = slow && delay >= QUEUED_FRAME_DELAY_RATIO * session.unqueuedAckDelayMs;
+    if (!late) session.queuedSince = null;
+    else if (session.queuedSince === null) {
+      session.queuedSince = now;
+      session.framesBeforeQueue = session.framesSinceAlone;
+    }
+    const queued =
+      session.queuedSince !== null &&
+      frame.sentAt >= session.queuedSince &&
+      now - session.queuedSince >= QUEUE_LASTS_MS;
+    if (delay < FAST_FRAME_ACK_MS) session.limitBytesUntil = 0;
+    else if (queued && session.framesBeforeQueue <= QUEUE_RETURN_FRAMES)
+      session.limitBytesUntil = now + RETRY_FULL_WINDOW_MS;
+    else if (queued || (slow && now - session.unqueuedAckAt >= RETRY_FULL_WINDOW_MS))
+      session.sendNextFrameAlone ||= framesInFlight(session).bytes > SLOW_VIEW_WINDOW_BYTES;
+    session.drawnSequence = input.sequence;
     this.#releaseHeldFrame(session, client, false);
   }
 

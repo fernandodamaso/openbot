@@ -26,7 +26,7 @@ export const messages = {
   "mobile.workspace.error.filesUnsupported": "โฮสต์นี้ไม่รองรับการจัดการไฟล์ อัปเดต OpenBot บนโฮสต์",
   "mobile.workspace.error.agentUnavailableOnHost": "เอเจนต์ใช้งานไม่ได้บนโฮสต์นี้",
   "mobile.workspace.error.agentUnavailable": "เอเจนต์ใช้งานไม่ได้",
-  "mobile.workspace.error.formUnavailable": "แบบฟอร์มนี้ไม่มีให้ใช้งานแล้ว",
+  "mobile.workspace.error.formUnavailable": "แบบฟอร์มนี้ปิดแล้ว หากเอเจนต์ยังต้องการคำตอบของคุณ ให้ส่งเป็นข้อความ",
   "mobile.workspace.error.approvalInactive": "คำขอนี้ไม่ได้รออยู่ในขณะนี้ อุปกรณ์อื่นตอบไปแล้ว หรืองานหยุดไปแล้ว",
   "mobile.workspace.error.approvalOffline": "เชื่อมต่อกับเซิร์ฟเวอร์เพื่อตอบคำขอนี้",
   "mobile.workspace.alert.preferencesTitle": "บันทึกการตั้งค่าแชทไม่สำเร็จ",

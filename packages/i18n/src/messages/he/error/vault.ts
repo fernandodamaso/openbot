@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/vault";
 
 export const messages = {
+  "error.vault.closed": "OpenBot אינו יכול לקרוא את הכספת. בהגדרות השרת > כספת מוסבר מה לעשות.",
   "error.vault.unavailable": "במחשב הזה אין אחסון סודות, ולכן הכספת אינה יכולה לשמור פריטים.",
   "error.vault.unreadable": "לא ניתן לקרוא את קובץ הכספת. יש לאפס את הכספת כדי להשתמש בה שוב.",
   "error.vault.tooLarge": "הכספת מלאה. יש למחוק כמה פריטים ולנסות שוב.",

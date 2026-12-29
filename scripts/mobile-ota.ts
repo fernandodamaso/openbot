@@ -567,7 +567,7 @@ async function commandRecordBuild(options: Options) {
     body: JSON.stringify({ ref: `refs/tags/${tag}`, sha }),
   });
   if (!response.ok && response.status !== 422) {
-    throw new Error(`GitHub answered ${response.status} for the tag ${tag}.`);
+    throw new Error(`GitHub answered ${response.status} for the tag ${tag}: ${await response.text()}`);
   }
   summarize([`Store build tag: \`${tag}\``, `Runtime version: \`${runtimeVersion}\``]);
   return 0;

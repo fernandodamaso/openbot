@@ -536,6 +536,17 @@ async function writeMobileFollowUpPreferences(
   return saveUpdatedUser(session, body);
 }
 
+export async function requestComputerLinkEmail(session: MobileSession): Promise<"sent" | "rate_limited" | "failed"> {
+  const response = await withRequestTimeout(
+    (signal) => fetchMobileAccount(session, "/v1/me/computer-link", { method: "POST", signal }),
+    undefined,
+    MOBILE_EMAIL_CODE_REQUEST_TIMEOUT_MS,
+  );
+  await checkMobileAuthorization(response, session);
+  if (response.ok) return "sent";
+  return response.status === 429 ? "rate_limited" : "failed";
+}
+
 export async function recordMobileAnalyticsRegion(session: MobileSession): Promise<void> {
   const response = await withRequestTimeout((signal) =>
     fetchMobileAccount(session, "/v1/me/analytics", {

@@ -8,13 +8,12 @@ import {
   applyOpenBotMigrations,
   assertQuickCheck,
   assertQuickCheckResult,
-  hasExistingSchema,
-  openBotDatabaseNeedsMigration,
+  inspectOpenBotSchema,
 } from "../openbot-database-schema";
 import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, databaseRows, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { MessageSearchIndexer } from "./message-search-indexer";
-import { observeCommits, withTransaction } from "./sqlite-transaction";
+import { observeCommits, rollbackAbandonedTransaction, withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
 import { MAIN_THREAD_CHECKPOINT_PAGES, WalCheckpointer } from "./wal-checkpointer";
@@ -37,12 +36,14 @@ interface ReceiptRow {
 export interface DatabaseCoreOptions {
   userDataPath: string;
   checkIntegrity?: ((databasePath: string) => Effect.Effect<readonly unknown[] | null>) | undefined;
+  readAhead?: ((databasePath: string) => Effect.Effect<void>) | undefined;
 }
 
 export class DatabaseCore {
   readonly path: string;
   readonly #legacyBackupRoot: string;
   readonly #checkIntegrity: DatabaseCoreOptions["checkIntegrity"];
+  readonly #readAhead: DatabaseCoreOptions["readAhead"];
   #db: DatabaseSync | null = null;
   #checkpointer: WalCheckpointer | null = null;
   #searchIndexer: MessageSearchIndexer | null = null;
@@ -53,6 +54,7 @@ export class DatabaseCore {
     this.path = join(options.userDataPath, "openbot.db");
     this.#legacyBackupRoot = join(options.userDataPath, "legacy-backup-v1");
     this.#checkIntegrity = options.checkIntegrity;
+    this.#readAhead = options.readAhead;
   }
 
   initialize = Effect.fn("DatabaseCore.initialize")(function* (this: DatabaseCore) {
@@ -71,14 +73,18 @@ export class DatabaseCore {
           db.exec(`PRAGMA wal_autocheckpoint = ${MAIN_THREAD_CHECKPOINT_PAGES}`);
           registerTextFunctions(db);
         });
-        const hadSchema = yield* storedSync(() => hasExistingSchema(db));
-        const needsMigration = yield* storedSync(() => openBotDatabaseNeedsMigration(db));
-        if (!closedCleanly && !needsMigration) yield* this.#assertIntact(db);
+        const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
+        if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db);
+        if (inspection.hasSchema && inspection.needsMigration && this.#readAhead) yield* this.#readAhead(this.path);
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
-          return applyOpenBotMigrations(db, { closedCleanly: closedCleanly || !needsMigration });
+          return applyOpenBotMigrations(db, {
+            closedCleanly: closedCleanly || !inspection.needsMigration,
+            inspection,
+          });
         });
-        if (checkAfterMigration) yield* hadSchema ? this.#assertIntact(db) : storedSync(() => assertQuickCheck(db));
+        if (checkAfterMigration)
+          yield* inspection.hasSchema ? this.#assertIntact(db) : storedSync(() => assertQuickCheck(db));
         yield* storedIO(() => chmod(this.path, 0o600));
         yield* storedSync(() => this.#checkpointOffMainThread(db));
       }),
@@ -129,6 +135,7 @@ export class DatabaseCore {
 
   get connection(): DatabaseSync {
     if (!this.#db) throw new Error("OpenBot database is not initialized.");
+    rollbackAbandonedTransaction(this.#db);
     return this.#db;
   }
 

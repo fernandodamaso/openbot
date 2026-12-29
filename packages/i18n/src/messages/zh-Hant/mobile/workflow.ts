@@ -321,6 +321,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot 在 GitHub 上看不到 {repository}。",
   "mobile.workflow.github.alert.readOnly": "OpenBot 無法更改 {repository} 中的議題和拉取請求。",
   "mobile.workflow.github.alert.eventsOff": "GitHub 尚未傳送來自 {repository} 的事件。",
+  "mobile.workflow.github.alert.hostRemoved": "本 OpenBot 已從你的帳戶中移除，因此收不到 GitHub 事件。",
+  "mobile.workflow.github.alert.reconnecting": "目前沒有收到來自 {repository} 的事件。OpenBot 會自動嘗試重新連線。",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot 目前收不到來自 {repository} 的事件。重新連線之前，新事件不會啟動執行。",
   "mobile.workflow.github.alert.noEvent": "該觸發器不是 GitHub 事件。選擇一個儲存庫，並從輸入中取得編號。",

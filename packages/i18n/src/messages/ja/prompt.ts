@@ -55,10 +55,13 @@ export const messages = {
     "OpenBot はパスワードまたはコードの入力を完了できませんでした。入力欄が空に戻っている場合があります。すべての値をもう一度入力し、ページの確認があれば完了してください。サインインを完了し、ブラウザーのページを再読み込みしてから「完了しました」を選んでください。ページが再読み込みされるまで、ページの検査はブロックされます。",
   "prompt.browser.continuing": "{name} が続行しています。",
   "prompt.browser.cancelledBody": "ブラウザーの手順はキャンセルされました。",
+  "prompt.browser.pageStopped": "ページが停止しました。続行するには、再読み込みしてください。",
   "prompt.browser.pendingBody":
     "ページを開いて、サインイン、確認、または同意を完了してください。その後、{name} に続行させてください。",
   "prompt.browser.openPage": "{title} を開く",
   "prompt.browser.openFailed": "メインウィンドウでページを開けませんでした。もう一度お試しください。",
+  "prompt.browser.inTask.title": "「{task}」がブラウザーで対応を待っています",
+  "prompt.browser.inTask.open": "タスクを開く",
   "prompt.browser.done": "完了しました",
   "prompt.browser.pageFallback": "ブラウザーのページ",
   "prompt.browser.hostFallback": "ブラウザー",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -21,6 +21,7 @@ import { INSTANCE_TRANSFER_MANIFEST } from "../src/main/instance-transfer-manife
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { expandedTooLargeText, MAX_BYTES, MAX_FILES, tooManyFilesText } from "../src/main/skill-package";
 import { agentSummary } from "./channel-service-e2e-support";
 import { emptyTransferAgents, transferSettings } from "./instance-transfer-e2e-fixture";
 
@@ -47,6 +48,7 @@ interface Report {
   skillLimit?: { olderVersionReads: number; imported: number; refused: string; installedAfterRaise: number };
   skillFiles?: { source: number; imported: number };
   linkedSkills?: { source: LinkedSkill[]; imported: LinkedSkill[]; updated: LinkedSkill[] };
+  largeSkills?: { skipped: string[]; warnings: string[]; imported: Record<string, number> };
   reason?: string;
 }
 const report: Report = { status: "running" };
@@ -425,6 +427,55 @@ try {
   );
   assert.equal(moved.marketplaceSource?.version, 2);
   assert.equal(await readFile(join(moved.workspacePath, ".agents/skills/tone/notes.md"), "utf8"), "My own notes.\n");
+
+  const large = packAgent("agent-large", "Large");
+  agents.push(large);
+  const numbered = (folder: string, count: number) =>
+    Array.from({ length: count }, (_, index) => [`${folder}/${index}.txt`, text(`${index}`)] as const);
+  const largeSkills: Record<string, ReadonlyArray<readonly [string, Uint8Array]>> = {
+    corpus: numbered("cases", MAX_FILES),
+    media: [["video.bin", new Uint8Array(MAX_BYTES)]],
+    memo: [["reference.md", text("Memo.\n")]],
+    tool: [...numbered("data", 3), ...numbered("__pycache__", MAX_FILES)],
+  };
+  for (const [slug, files] of Object.entries(largeSkills))
+    for (const [name, bytes] of [["SKILL.md", skillMarkdown(slug)] as const, ...files]) {
+      const path = join(large.workspacePath, ".agents/skills", slug, name);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, bytes);
+    }
+  const largeFile = join(root, "large.zip");
+  await run(transfer.exportTo(largeFile, { agentIds: [large.id], includeFiles: false, includeSettings: false }));
+  const largePreview = await run(transfer.stage(largeFile));
+  const largeImport = await run(
+    transfer.apply({
+      token: largePreview.token,
+      keys: largePreview.agents.map(({ key }) => key),
+      includeSettings: false,
+    }),
+  );
+  const largeCopy = agents.find((agent) => agent.id === largeImport.agents[0]?.id);
+  const largeCounts: Record<string, number> = {};
+  if (largeCopy)
+    for (const path of Object.keys(await skillTree(largeCopy.workspacePath))) {
+      const slug = path.split(sep)[2] ?? "";
+      largeCounts[slug] = (largeCounts[slug] ?? 0) + 1;
+    }
+  report.largeSkills = {
+    skipped: largeImport.skipped.map(({ name, reason }) => `${name}: ${reason}`),
+    warnings: largeImport.warnings,
+    imported: largeCounts,
+  };
+  assert.deepEqual(report.largeSkills.skipped, [], "A skill over a limit does not stop its agent.");
+  assert.deepEqual(
+    largeImport.warnings,
+    [
+      { skill: "corpus", reason: tooManyFilesText() },
+      { skill: "media", reason: expandedTooLargeText() },
+    ].map((left) => sourceText("error.import.hermesSkillSkipped", { name: "Large", ...left })),
+    "The import names each skill that it leaves out and its limit.",
+  );
+  assert.deepEqual(largeCounts, { memo: 2, tool: 4 }, "The import keeps the other skills.");
   report.status = "pass";
 } catch (error) {
   report.status = "fail";

@@ -56,12 +56,15 @@ const RETRIES = {
   capacity: { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." },
 };
 const unsubscribed = new Set();
+const lostOnce = new Set();
 const notify = (message) => {
   if (!unsubscribed.has(message.params.threadId)) write(message);
 };`,
   cases: `    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "thread/backgroundTerminals/list": return reply(message, { data: [], nextCursor: null });
-    case "turn/interrupt": return reply(message, {});
+    case "turn/interrupt":
+      reply(message, {});
+      return notify({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
     case "thread/resume": unsubscribed.delete(params.threadId); return reply(message, { thread: { id: params.threadId, turns: [] } });
     case "thread/archive": return reply(message, {});
     case "thread/turns/list": {
@@ -76,7 +79,11 @@ const notify = (message) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = JSON.stringify(params.input);
-      if (text.includes("Lose the events.")) unsubscribed.add(params.threadId);
+      if (text.includes("Lose all events.")) unsubscribed.add(params.threadId);
+      if (text.includes("Lose the events.") && !lostOnce.has(params.threadId)) {
+        lostOnce.add(params.threadId);
+        unsubscribed.add(params.threadId);
+      }
       if (text.includes("End before the reply.")) {
         notify({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
         notify({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
@@ -149,12 +156,13 @@ interface Report {
 }
 
 interface SilentTurnReport {
-  endedBy: "stall limit" | "stop";
+  endedBy: "stall limit" | "second stall limit" | "stop";
   statusAt14Minutes: string | undefined;
   status: string | undefined;
   notices: number;
-  resumedBeforeNext: boolean;
+  calls: string[];
   nextStatus: string | undefined;
+  lastStatus: string | undefined;
   sameProcess: boolean;
   otherStillWorks: boolean;
 }
@@ -162,9 +170,9 @@ interface SilentTurnReport {
 interface RetriedTurnReport {
   steps: string;
   backup: boolean;
-  runningUntilMinute: number;
+  runningUntilMinute: number[];
   status: string | undefined;
-  notice: "connection" | "stalled" | "switched" | null;
+  notice: (typeof NOTICES)[number]["notice"] | null;
   model: string | null | undefined;
 }
 
@@ -208,23 +216,24 @@ const STALLED = sourceText("error.agent.turnStalled", { provider: "ChatGPT" });
 const CONNECTION_LOST = sourceText("error.provider.serviceUnreachableTryAgain", { provider: "ChatGPT" });
 
 const SWITCHED = sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "ChatGPT" });
+const SWITCHED_AFTER_STALL = sourceText("status.agent.modelSwitchCauseStalled", { provider: "ChatGPT" });
+const NOTICES = [
+  { notice: "connection", text: CONNECTION_LOST },
+  { notice: "switched after stall", text: SWITCHED_AFTER_STALL },
+  { notice: "stalled", text: STALLED },
+  { notice: "switched", text: SWITCHED },
+] as const;
 const STAYS = { status: "failed", model: "gpt-5.5" };
+const MOVES = { status: "completed", model: "gpt-5.4" };
 const RETRIED_TURNS: RetriedTurnReport[] = [
-  { steps: "connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
-  { steps: "work, connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
-  { steps: "timeout, connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
-  { steps: "connection, timeout", backup: false, runningUntilMinute: 24, notice: "stalled", ...STAYS },
-  { steps: "connection, capacity", backup: false, runningUntilMinute: 24, notice: "stalled", ...STAYS },
-  { steps: "connection, text", backup: false, runningUntilMinute: 14, notice: "stalled", ...STAYS },
-  { steps: "timeout", backup: true, runningUntilMinute: 24, notice: "stalled", ...STAYS },
-  {
-    steps: "work, connection",
-    backup: true,
-    runningUntilMinute: 24,
-    status: "completed",
-    notice: "switched",
-    model: "gpt-5.4",
-  },
+  { steps: "connection", backup: false, runningUntilMinute: [24], notice: "connection", ...STAYS },
+  { steps: "work, connection", backup: false, runningUntilMinute: [24], notice: "connection", ...STAYS },
+  { steps: "timeout, connection", backup: false, runningUntilMinute: [24], notice: "connection", ...STAYS },
+  { steps: "connection, timeout", backup: false, runningUntilMinute: [24, 24], notice: "stalled", ...STAYS },
+  { steps: "connection, capacity", backup: false, runningUntilMinute: [24, 24], notice: "stalled", ...STAYS },
+  { steps: "connection, text", backup: false, runningUntilMinute: [14], notice: "stalled", ...STAYS },
+  { steps: "timeout", backup: true, runningUntilMinute: [24], notice: "switched after stall", ...MOVES },
+  { steps: "work, connection", backup: true, runningUntilMinute: [24], notice: "switched", ...MOVES },
 ];
 
 async function checkRetriedTurn(steps: string, backup: boolean): Promise<RetriedTurnReport> {
@@ -261,16 +270,25 @@ async function checkRetriedTurn(steps: string, backup: boolean): Promise<Retried
   const sent = (await runCauseEffect(agents.sendMessage({ agentId, text: `Steps: ${steps}.` }))).deliveries[0]?.id;
   if (!sent) throw new Error("The message has no delivery.");
   const status = () => mailbox.getDelivery(sent)?.delivery.status;
-  await waitFor(`the events of ${steps}`, () => status() === "running" && received === steps.split(", ").length);
-  const from = Date.now();
-  let runningUntilMinute = 0;
-  for (let minute = 1; minute <= 30; minute++) {
-    await runCauseEffect(codex.checkStalls(from + minute * 60_000));
-    if (ended) break;
-    runningUntilMinute = minute;
+  const over = () => ["failed", "completed"].includes(status() ?? "");
+  const model = () => agents.listAgents().find(({ id }) => id === agentId)?.model;
+  const waitsAgain = () => status() === "running" && model() === STAYS.model && received === steps.split(", ").length;
+  const runningUntilMinute: number[] = [];
+  await waitFor(`the events of ${steps}`, waitsAgain);
+  while (!over()) {
+    received = 0;
+    ended = false;
+    const from = Date.now();
+    let lastMinute = 0;
+    for (let minute = 1; minute <= 30; minute++) {
+      await runCauseEffect(codex.checkStalls(from + minute * 60_000));
+      if (ended) break;
+      lastMinute = minute;
+    }
+    runningUntilMinute.push(lastMinute);
+    await waitFor(`the end or the repeat of ${steps}`, () => over() || waitsAgain());
   }
   codex.off("notification", noteNotification);
-  await waitFor(`the end of ${steps}`, () => ["failed", "completed"].includes(status() ?? ""));
   const { messages } = await runCauseEffect(agents.readConversation(agentId));
   const shown = (text: string) => messages.some((message) => message.text.includes(text));
   return {
@@ -278,10 +296,34 @@ async function checkRetriedTurn(steps: string, backup: boolean): Promise<Retried
     backup,
     runningUntilMinute,
     status: status(),
-    notice: shown(CONNECTION_LOST) ? "connection" : shown(STALLED) ? "stalled" : shown(SWITCHED) ? "switched" : null,
-    model: agents.listAgents().find(({ id }) => id === agentId)?.model,
+    notice: NOTICES.find(({ text }) => shown(text))?.notice ?? null,
+    model: model(),
   };
 }
+
+const SILENT_TURN_ENDS = [
+  {
+    endedBy: "stall limit",
+    status: "completed",
+    notices: 0,
+    calls: ["turn/start", "thread/resume", "turn/start", "turn/start"],
+    nextStatus: "completed",
+  },
+  {
+    endedBy: "second stall limit",
+    status: "failed",
+    notices: 1,
+    calls: ["turn/start", "thread/resume", "turn/start", "thread/resume", "turn/start"],
+    nextStatus: "failed",
+  },
+  {
+    endedBy: "stop",
+    status: "interrupted",
+    notices: 0,
+    calls: ["turn/start", "thread/resume", "turn/start", "turn/start"],
+    nextStatus: "completed",
+  },
+] satisfies Partial<SilentTurnReport>[];
 
 async function checkSilentTurn(endedBy: SilentTurnReport["endedBy"]): Promise<SilentTurnReport> {
   const create = async (name: string) => {
@@ -310,11 +352,17 @@ async function checkSilentTurn(endedBy: SilentTurnReport["endedBy"]): Promise<Si
   const silent = await create(`Silent ${endedBy}`);
   const otherId = await send(other, "Keep working.");
   await waitFor("the other turn", () => delivery(otherId)?.status === "running");
-  const silentId = await send(silent, "Lose the events.");
+  const session = () => store.activeProviderSession(silent)?.externalSessionId;
+  const sessionCalls = () =>
+    protocol()
+      .filter(({ threadId }) => threadId === session())
+      .flatMap(({ method }) => (method === "turn/start" || method === "thread/resume" ? [method] : []));
+  const callsBefore = sessionCalls().length;
+  const silentId = await send(silent, endedBy === "second stall limit" ? "Lose all events." : "Lose the events.");
   const turnId = await waitFor("the silent turn", () => delivery(silentId)?.turnId);
   const nextId = await send(silent, "Next message.");
   const pid = lastStartPid();
-  const from = Date.now();
+  let from = Date.now();
   const pass = async (first: number, last: number) => {
     for (let minute = first; minute <= last; minute++)
       for (const codex of codexClients) await runCauseEffect(codex.checkStalls(from + minute * 60_000));
@@ -323,19 +371,31 @@ async function checkSilentTurn(endedBy: SilentTurnReport["endedBy"]): Promise<Si
   const statusAt14Minutes = delivery(silentId)?.status;
   if (endedBy === "stop") await runCauseEffect(agents.interrupt(silent, turnId));
   else await pass(15, 16);
-  await waitFor("the next message", () => delivery(nextId)?.status === "completed", 30_000);
+  if (endedBy === "second stall limit") {
+    await waitFor("the repeated turn", () => {
+      const repeated = delivery(silentId);
+      return repeated?.status === "running" && repeated.turnId !== null && repeated.turnId !== turnId;
+    });
+    from = Date.now();
+    await pass(1, 16);
+  }
+  await waitFor("the end of the silent message", () => delivery(silentId)?.status !== "running", 30_000);
+  await waitFor(
+    "the end of the next message",
+    () => ["completed", "failed"].includes(delivery(nextId)?.status ?? ""),
+    30_000,
+  );
+  const lastId = await send(silent, "Last message.");
+  await waitFor("the last message", () => delivery(lastId)?.status === "completed", 30_000);
   const chat = await runCauseEffect(agents.readConversation(silent));
-  const calls = protocol().filter(({ threadId, method }) => {
-    const session = store.activeProviderSession(silent)?.externalSessionId;
-    return threadId === session && (method === "turn/start" || method === "thread/resume");
-  });
   const result = {
     endedBy,
     statusAt14Minutes,
     status: delivery(silentId)?.status,
     notices: chat.messages.filter(({ text }) => text.includes(STALLED)).length,
-    resumedBeforeNext: calls.at(-1)?.method === "turn/start" && calls.at(-2)?.method === "thread/resume",
+    calls: sessionCalls().slice(callsBefore),
     nextStatus: delivery(nextId)?.status,
+    lastStatus: delivery(lastId)?.status,
     sameProcess: lastStartPid() === pid,
     otherStillWorks: delivery(otherId)?.status === "running",
   };
@@ -513,21 +573,26 @@ try {
       Result.isFailure(hungResult) && hungReadExit === sourceText("error.provider.codexUnresponsive"),
   };
 
-  report.silentTurn = [await checkSilentTurn("stall limit"), await checkSilentTurn("stop")];
+  report.silentTurn = [];
+  for (const { endedBy } of SILENT_TURN_ENDS) report.silentTurn.push(await checkSilentTurn(endedBy));
   report.endedBeforeReply = await checkEndBeforeReply();
   report.retriedTurns = [];
   for (const { steps, backup } of RETRIED_TURNS) report.retriedTurns.push(await checkRetriedTurn(steps, backup));
 
   report.passed =
-    report.silentTurn.every(
-      (turn) =>
-        turn.statusAt14Minutes === "running" &&
-        turn.status === (turn.endedBy === "stop" ? "interrupted" : "failed") &&
-        turn.notices === (turn.endedBy === "stop" ? 0 : 1) &&
-        turn.resumedBeforeNext &&
-        turn.nextStatus === "completed" &&
-        turn.sameProcess &&
-        turn.otherStillWorks,
+    isDeepStrictEqual(
+      report.silentTurn,
+      SILENT_TURN_ENDS.map(({ endedBy, status, notices, calls, nextStatus }) => ({
+        endedBy,
+        statusAt14Minutes: "running",
+        status,
+        notices,
+        calls,
+        nextStatus,
+        lastStatus: "completed",
+        sameProcess: true,
+        otherStillWorks: true,
+      })),
     ) &&
     report.endedBeforeReply.errors === 0 &&
     isDeepStrictEqual(report.retriedTurns, RETRIED_TURNS) &&

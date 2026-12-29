@@ -7,6 +7,7 @@ import {
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE,
+  type DynamicIslandDisplayPosition,
   type ExternalLinkTarget,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
@@ -42,6 +43,7 @@ export interface GeneralSettingsValue {
   macBookNotchHeightPercent: number;
   macBookNotchServers: Record<string, boolean>;
   macBookNotchNewServers: boolean;
+  macBookNotchPositions: DynamicIslandDisplayPosition[];
   taskSound: TaskSoundChoice;
   sendShortcut: SendShortcutMode;
   showAgentSteps: boolean;
@@ -80,6 +82,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   macBookNotchHeightPercent: 100,
   macBookNotchServers: {},
   macBookNotchNewServers: true,
+  macBookNotchPositions: [],
   taskSound: "classic",
   sendShortcut: SEND_SHORTCUT_MODES[0],
   showAgentSteps: false,

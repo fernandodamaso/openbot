@@ -13,18 +13,23 @@ import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobile
 import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarOpenRequest } from "@openbot/ui/features/sidebar/sidebar-open-requests";
 import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
 import { DirectConversation } from "../../lazy-views";
+import { chatLinkAddress } from "../../link-source-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
+import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { useTurns } from "../../turns";
+import { turnsPort } from "../../turns-port";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
@@ -47,6 +52,7 @@ import { useChannels, useChannelThreadTabs } from "../channels/channels-context"
 import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
+import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useServerActions } from "../servers/server-actions";
@@ -63,12 +69,17 @@ import { createNeighborAgentShortcuts, createNumberedShortcuts } from "../window
 import { useWrapped } from "../wrapped/wrapped-context";
 import { createCardVisibility, createCommunityCardVisibility } from "./community-card";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
+import { createOpenRequests, type OpenAnswerDrafts } from "./open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
 
-export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?: SidebarPrimaryAgent | undefined }) {
-  const { t } = useText();
+export function WorkspaceSidebar(props: {
+  peopleEnabled: boolean;
+  primaryAgent?: SidebarPrimaryAgent | undefined;
+  answerDrafts: OpenAnswerDrafts;
+}) {
+  const { t, errorMessage } = useText();
   const layout = useLayout();
   const platform = usePlatform();
   const channels = useChannels();
@@ -125,8 +136,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals, turnProgress } = useTurns();
-  // Fork: sidebar rows show the live step text of a working agent
+  const { pendingPrompts, approvals, turnProgress, answerPromptRequest, respondToApprovalRequest } = useTurns();
+  const mediaApproval = useDesktopMediaApproval();
   setForkTurnProgressReader((agentId) => turnProgress()[agentId]);
   onCleanup(() => setForkTurnProgressReader(() => undefined));
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
@@ -276,6 +287,27 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   createSideThreadWaitLoading({ tasks: () => agentTasks, agents: agentList, waits });
   createNewestThreadLoading({ tasks: () => agentTasks, agents: agentList });
   const channelWaits = createMemo(() => sidebarChannelWaits({ channels: visibleChannels(), ...waits() }));
+  const activeServerReachable = () => {
+    const server = activeServer();
+    return server?.kind !== "remote" || server.state === "online";
+  };
+  const openRequests = createOpenRequests({
+    serverId: () => (activeServerReachable() ? activeServerId() : undefined),
+    waits,
+    agents: agentList,
+    channels: visibleChannels,
+    channelThreads: () => channels.state.threads,
+    tasksOf: (agentId) => agentTasks.snapshot(agentId)?.tasks ?? [],
+    canAnswer: (agentId) => activeServerReachable() && agentThreads.canChat(agentId),
+    readTimes: (serverId) => turnsPort().agent.listOpenRequestTimes(serverId),
+  });
+  const showAnswerFailure = (error: unknown) =>
+    void actionToast.error(errorMessage(error, t("uiBlock.error.answerFailed")));
+  const openRequestChat = (request: SidebarOpenRequest) => {
+    const place = openRequests.placeOf(request);
+    if (place?.kind === "channel") void channels.open(place.channelId);
+    else void selectAgent(request.agent.id, place?.taskId ?? MAIN_THREAD_ID);
+  };
   const activeAgentId = () => (activeDirectMember() || channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
   const agentChatShown = (agentId: string) => agentId === activeAgentId() && !windowPage.conversationCovered();
   const openAgent = (agentId: string) =>
@@ -413,6 +445,30 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         activeDirectMemberId={activeDirectMemberId()}
         agentStates={sidebarAgentStates()}
         channelWaits={channelWaits()}
+        openRequests={
+          platform.secondaryWindow || platform.landingPreview
+            ? undefined
+            : {
+                items: openRequests.items(),
+                answerDraft: props.answerDrafts,
+                media: mediaApproval,
+                sendShortcut: deviceSendShortcut(platform.appInfo()?.platform),
+                onAnswer: (request, answers) =>
+                  answerPromptRequest(
+                    request.agent.id,
+                    request.threadId,
+                    request.requestId,
+                    answers,
+                    showAnswerFailure,
+                  ),
+                onRespond: (request, decision) =>
+                  respondToApprovalRequest(request.agent.id, request.requestId, decision, {
+                    onError: showAnswerFailure,
+                  }),
+                onOpen: openRequestChat,
+                onOpenLink: (url) => void appPort().openUrl(chatLinkAddress(url)),
+              }
+        }
         channelPreviewsPending={!channels.state.listed}
         agentMoods={agentMoods()}
         layout={sidebarLayout()}

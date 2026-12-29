@@ -12,18 +12,32 @@ const REFUSAL = {
 const OTHER_FAILURE = { code: -32603, message: "Internal error", data: { details: "The gateway is not ready." } };
 
 const http = process.env.FAKE_HTTP;
+const neverConnects = process.env.FAKE_ERROR === "none";
 const failure = process.env.FAKE_ERROR === "other" ? OTHER_FAILURE : REFUSAL;
+const offline: Readonly<Record<string, string>> | null = process.env.FAKE_OFFLINE
+  ? JSON.parse(process.env.FAKE_OFFLINE)
+  : null;
 const mcpCapabilities = http === "omit" ? undefined : { http: http === "true", sse: false };
 
 let sessions = 0;
 
+function startupFailure(name: string) {
+  return {
+    code: -32603,
+    message: "Internal error",
+    data: { details: `mcp-client(${name}): initial connection or tool synchronization failed` },
+  };
+}
+
 const session: AcpHandler = (request, peer) => {
   const servers = request.params.mcpServers ?? [];
   const sessionId = request.params.sessionId ?? null;
-  const refused = servers.length > 0;
-  logEntry({ event: "open", method: request.method, servers: servers.length, sessionId, refused });
+  const names = servers.map((server) => server.name);
+  const down = names.flatMap((name) => offline?.[name] ?? [])[0];
+  const refused = offline ? down !== undefined : servers.length > 0 && !neverConnects;
+  logEntry({ event: "open", method: request.method, servers: servers.length, names, sessionId, refused });
   if (refused) {
-    peer.fail(request, failure);
+    peer.fail(request, down === undefined ? failure : startupFailure(down));
     return;
   }
   if (request.method !== "session/new" && process.env.FAKE_SESSIONS === "lost") {
@@ -45,7 +59,7 @@ serveFakeAcpAgent({
       agentInfo: { name: "fake", title: "refused-mcp", version: "1.0.0" },
       agentCapabilities: {
         loadSession: true,
-        sessionCapabilities: { resume: {} },
+        sessionCapabilities: { resume: {}, ...(neverConnects ? { close: {} } : {}) },
         ...(mcpCapabilities ? { mcpCapabilities } : {}),
       },
     });
@@ -53,6 +67,7 @@ serveFakeAcpAgent({
   "session/new": session,
   "session/load": session,
   "session/resume": session,
+  "session/close": (request, peer) => peer.reply(request, {}),
   "session/prompt": (request, peer) => {
     const prompt = JSON.stringify(request.params.prompt ?? []);
     logEntry({

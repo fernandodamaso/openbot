@@ -6,12 +6,18 @@ import {
   type AvatarImageInput,
   type CentralAuthState,
   keepUsageCredits,
+  type SavedAccountsState,
   withReadCredits,
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
+import { deleteSavedSendsOf, keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
+import { keepFirstRunOf } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
+import { clearServerLastOnline } from "../servers/server-last-online";
+import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
 
 type MobileConnectAction = DesktopAnalyticsProperties<"mobile_connect_action">["action"];
@@ -44,6 +50,11 @@ const Auth = createSimpleContext({
   name: "Auth",
   init: () => {
     const [centralAuth, setCentralAuth] = createSignal<CentralAuthState>({ status: "loading" });
+    const [savedAccountsState, setSavedAccountsState] = createSignal<SavedAccountsState>({
+      accounts: [],
+      complete: false,
+      adding: null,
+    });
     const [authSuccessVisible, setAuthSuccessVisible] = createSignal(false);
     const [accountUsageState, setAccountUsageState] = createStore<{
       targetKey: string | null;
@@ -53,6 +64,7 @@ const Auth = createSimpleContext({
     let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
     let authSuccessTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastAccountId: string | undefined;
     let knownMobileDevices: { serverId: string; ids: ReadonlySet<string> } | null = null;
 
     onCleanup(() => {
@@ -60,6 +72,8 @@ const Auth = createSimpleContext({
     });
 
     function applyCentralAuthState(state: CentralAuthState): void {
+      lastAccountId = signedInAccount()?.id ?? lastAccountId;
+      if (state.status === "signed_in" && lastAccountId && lastAccountId !== state.user.id) forgetUnsavedAppData();
       desktopAnalytics.setUser(state.status === "signed_in" ? state.user : null);
       if (state.status !== "signed_in") knownMobileDevices = null;
       const completedCodeChallenge = centralAuth().status === "code_sent" && state.status === "signed_in";
@@ -97,15 +111,56 @@ const Auth = createSimpleContext({
       return unsubscribe;
     });
 
+    onSettled(() => {
+      let changed = false;
+      const unsubscribe = accountPort().auth.onAccountsChanged((state) => {
+        changed = true;
+        flush(() => {
+          setSavedAccountsState(state);
+        });
+      });
+      void accountPort()
+        .auth.getAccounts()
+        .then((state) => {
+          if (!changed) setSavedAccountsState(state);
+        })
+        .catch(() => undefined);
+      return unsubscribe;
+    });
+
+    const [addingEmail, setAddingEmail] = createSignal("");
+    const savedAccounts = () => savedAccountsState().accounts;
+    const addingAccount = () => savedAccountsState().adding;
+
+    function confirmAccount(accountId: string): Promise<boolean> {
+      setAddingEmail(savedAccounts().find((account) => account.id === accountId)?.email ?? "");
+      return accountPort().auth.confirmAccount(accountId);
+    }
+
+    function switchAccount(accountId: string): Promise<void> {
+      setAddingEmail(savedAccounts().find((account) => account.id === accountId)?.email ?? "");
+      return accountPort().auth.switchAccount(accountId);
+    }
+
+    function startAddingAccount(): Promise<void> {
+      setAddingEmail("");
+      return accountPort().auth.startAddingAccount();
+    }
+
+    function signInStateApplier(): (state: CentralAuthState) => void {
+      return addingAccount() ? () => undefined : applyCentralAuthState;
+    }
+
     async function requestEmailCode(email: string): Promise<void> {
       const analytics = desktopAnalytics.anonymousScope();
+      const applySignInState = signInStateApplier();
       try {
         const state = await accountPort().auth.requestEmailCode(email);
         analytics.track("account_sign_in_started", {
           result: state.status === "code_sent" || state.status === "company_sign_in" ? state.status : "failed",
           ...(state.status === "error" ? { failure_code: authFailureCode(state.issue.code) } : {}),
         });
-        applyCentralAuthState(state);
+        applySignInState(state);
       } catch (error) {
         analytics.track("account_sign_in_started", {
           result: "failed",
@@ -116,7 +171,8 @@ const Auth = createSimpleContext({
     }
 
     async function openCompanySignIn(): Promise<void> {
-      applyCentralAuthState(await accountPort().auth.openCompanySignIn());
+      const applySignInState = signInStateApplier();
+      applySignInState(await accountPort().auth.openCompanySignIn());
     }
 
     function openHumanCheck(): Promise<boolean> {
@@ -124,19 +180,21 @@ const Auth = createSimpleContext({
     }
 
     async function retryCentralAccount(): Promise<void> {
-      applyCentralAuthState({ status: "loading" });
-      applyCentralAuthState(await accountPort().auth.retry());
+      const applySignInState = signInStateApplier();
+      applySignInState({ status: "loading" });
+      applySignInState(await accountPort().auth.retry());
     }
 
     async function verifyEmailCode(challengeId: string, code: string, referralCode?: string): Promise<void> {
       const anonymousAnalytics = desktopAnalytics.anonymousScope();
+      const applySignInState = signInStateApplier();
       try {
         const state = await accountPort().auth.verifyEmailCode({
           challengeId,
           code,
           ...(referralCode ? { referralCode } : {}),
         });
-        applyCentralAuthState(state);
+        applySignInState(state);
         desktopAnalytics.track("account_sign_in_completed", {
           result: state.status === "signed_in" ? "succeeded" : "failed",
           ...("issue" in state ? { failure_code: authFailureCode(state.issue?.code) } : {}),
@@ -152,10 +210,14 @@ const Auth = createSimpleContext({
 
     async function logoutCentralAccount(): Promise<void> {
       const analytics = desktopAnalytics.scope();
+      const signedOutId = signedInAccount()?.id;
       try {
         const state = await accountPort().auth.logout();
         analytics.track("account_sign_out", { result: "succeeded" });
+        forgetUnsavedAppData();
+        clearServerLastOnline();
         applyCentralAuthState(state);
+        if (state.status !== "signed_in") await forgetSignedOutAccount(signedOutId);
       } catch (error) {
         analytics.track("account_sign_out", {
           result: "failed",
@@ -163,6 +225,22 @@ const Auth = createSimpleContext({
         });
         throw error;
       }
+    }
+
+    async function forgetSignedOutAccount(accountId: string | undefined): Promise<void> {
+      const { accounts, complete } = await accountPort()
+        .auth.getAccounts()
+        .catch(() => savedAccountsState());
+      if (!complete) {
+        if (accountId) deleteSavedSendsOf(accountId);
+        keepFirstRunOf((ownerId) => ownerId !== accountId);
+        return;
+      }
+      const kept = [...accounts, signedInAccount()].flatMap((account) =>
+        account && account.id !== accountId ? [account.id] : [],
+      );
+      keepSavedSendsOf(kept);
+      keepFirstRunOf((ownerId) => kept.includes(ownerId));
     }
 
     async function updateAccountAvatar(image: AvatarImageInput | null): Promise<void> {
@@ -258,14 +336,15 @@ const Auth = createSimpleContext({
       return trackMobileConnect("code_shown", () => accountPort().auth.createMobileConnect());
     }
 
-    async function listMobileConnectedDevices(serverId: string) {
+    async function listMobileConnectedDevices(serverId: string, onThisComputer: boolean) {
       const devices = await accountPort().auth.listMobileConnectedDevices(serverId);
       const ids = new Set(devices.map((device) => device.sessionId));
       const known = knownMobileDevices;
       if (known?.serverId === serverId) {
         for (const id of ids) {
-          if (!known.ids.has(id))
-            desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
+          if (known.ids.has(id)) continue;
+          desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
+          if (onThisComputer) requestKeepAwakeOffer();
         }
       }
       knownMobileDevices = { serverId, ids };
@@ -284,6 +363,13 @@ const Auth = createSimpleContext({
 
     return {
       centralAuth,
+      savedAccounts,
+      addingAccount,
+      addingEmail,
+      confirmAccount,
+      switchAccount,
+      startAddingAccount,
+      cancelAddingAccount: () => accountPort().auth.cancelAddingAccount(),
       signedInAccount,
       visibleSignedInAccount,
       accountUsage,

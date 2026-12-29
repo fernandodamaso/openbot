@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { createServer, type Server } from "node:https";
 import { join, resolve } from "node:path";
 import { CODEX_FEATURES_CONFIG } from "../src/backend/agent/thread-lifecycle";
@@ -8,8 +9,9 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
-import { deadline, modelMessage } from "./provider-fakes/host";
-import { initializeCodex } from "./provider-fakes/real-codex";
+import { answerMcp, json, rpcRequest } from "./mcp-e2e-support";
+import { deadline, listenLocally, modelMessage, modelStreamServer } from "./provider-fakes/host";
+import { fakeModelConfig, initializeCodex } from "./provider-fakes/real-codex";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-routine-app-tools-e2e");
 const HOME = join(OUT, "codex-home");
@@ -20,6 +22,9 @@ const OUTLOOK_TOOL = "outlook_email_search";
 const SLOW_START_MS = 8_000;
 const SHORT_WAIT_MS = 3_000;
 const HELD_START_MS = 60_000;
+const MCP_TOOL = "search_threads";
+const MCP_OUTAGE_MS = 4_000;
+const MCP_SLOW_START_MS = 20_000;
 
 const MODEL_CATALOG = {
   models: [
@@ -351,8 +356,186 @@ interface Report {
   nextRoutineWithRefresh?: ToolCheck;
   keptSessionWithoutRefresh?: ToolCheck;
   keptSessionWithRefresh?: ToolCheck;
+  mcpServers?: Awaited<ReturnType<typeof checkMcpServers>>;
   passed?: boolean;
   error?: string;
+}
+
+type McpServerMode = "ready" | "down" | "signed-out";
+
+async function withMcpServers<T>(
+  name: string,
+  mail: McpServerMode,
+  run: (session: {
+    client: CodexAppServerClient;
+    setMail: (mode: McpServerMode) => void;
+    slowHealthy: () => void;
+    startRoutine: () => Promise<string>;
+    offeredServers: (threadId: string) => Promise<string[]>;
+    healthyStarts: () => number;
+  }) => Promise<T>,
+): Promise<T> {
+  let mode = mail;
+  let healthyStarts = 0;
+  let healthyDelayMs = 0;
+  let listed = "";
+  const servers = await listenLocally(
+    createHttpServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      if (request.method !== "POST") return void response.writeHead(405).end();
+      const message = rpcRequest.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      if (request.url === "/mail" && mode === "down") return json(response, 503, { error: "unavailable" });
+      if (request.url === "/mail" && mode === "signed-out")
+        return json(response, 401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="e2e"' });
+      if (request.url === "/healthy" && message.method === "initialize") {
+        healthyStarts += 1;
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, healthyDelayMs));
+      }
+      answerMcp(response, message, "e2e", [{ name: MCP_TOOL, inputSchema: { type: "object", properties: {} } }]);
+    }),
+  );
+  const model = await listenLocally(
+    modelStreamServer((body) => {
+      const last = (JSON.parse(body || "{}").input ?? []).at(-1);
+      if (last?.type !== "custom_tool_call_output")
+        return Object.assign(modelMessage(""), {
+          type: "custom_tool_call",
+          id: "x",
+          call_id: `call-${crypto.randomUUID()}`,
+          name: "exec",
+          input: EXEC_CALL,
+        });
+      listed = JSON.stringify(last.output);
+      return modelMessage("done");
+    }),
+  );
+  const home = join(OUT, name);
+  await mkdir(home, { recursive: true });
+  await writeFile(join(home, "config.toml"), fakeModelConfig(model.port, { model: MODEL, catalog }));
+  const mcpClient = new CodexAppServerClient(cli.executable, 30_000, { CODEX_HOME: home, FAKE_KEY: "e2e" });
+  let turnDone = () => {};
+  mcpClient.on("notification", ({ method }) => {
+    if (method === "turn/completed") turnDone();
+  });
+  mcpClient.start();
+  try {
+    await initializeCodex(mcpClient, { experimentalApi: true });
+    return await run({
+      client: mcpClient,
+      setMail: (next) => {
+        mode = next;
+      },
+      slowHealthy: () => {
+        healthyDelayMs = MCP_SLOW_START_MS;
+      },
+      healthyStarts: () => healthyStarts,
+      startRoutine: async () => {
+        const url = (path: string) => ({ url: `http://127.0.0.1:${servers.port}/${path}` });
+        const config = {
+          ...CODEX_FEATURES_CONFIG,
+          mcp_optional_startup_grace_ms: 0,
+          mcp_servers: { mail: url("mail"), healthy: url("healthy") },
+        };
+        const started = await runCauseEffect(
+          mcpClient.request(
+            "thread/start",
+            { cwd: home, model: MODEL, config, ephemeral: false },
+            decodeRecordResponse,
+          ),
+        );
+        const threadId = getString(getRecord(started, "thread"), "id");
+        assert(threadId, "thread/start returned no thread id");
+        return threadId;
+      },
+      offeredServers: async (threadId) => {
+        const done = new Promise<void>((resolveTurn) => {
+          turnDone = resolveTurn;
+        });
+        await runCauseEffect(
+          mcpClient.request("turn/start", { threadId, input: [{ type: "text", text: "list" }] }, decodeRecordResponse),
+        );
+        await Promise.race([done, deadline(`the ${name} turn`, DEADLINE_MS)]);
+        return ["healthy", "mail"].filter((server) => listed.includes(`mcp__${server}__${MCP_TOOL}`));
+      },
+    });
+  } finally {
+    await runCauseEffect(mcpClient.stop());
+    await model.close();
+    await servers.close();
+  }
+}
+
+async function connectMs(target: CodexAppServerClient, threadId: string): Promise<number> {
+  const startedAt = Date.now();
+  await runCauseEffect(target.connectMcpServers(threadId));
+  return Date.now() - startedAt;
+}
+
+async function checkMcpServers() {
+  const [withoutConnect, shortOutage, staysDown, signedOut, stopped, besideSlow, twoRuns] = await Promise.all([
+    withMcpServers("mcp-without-connect", "down", async (session) => {
+      const threadId = await session.startRoutine();
+      setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS);
+      return { offered: await session.offeredServers(threadId) };
+    }),
+    withMcpServers("mcp-short-outage", "down", async (session) => {
+      const threadId = await session.startRoutine();
+      setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS);
+      const waitMs = await connectMs(session.client, threadId);
+      const healthyStarts = session.healthyStarts();
+      const offered = await session.offeredServers(threadId);
+      const nextWaitMs = await connectMs(session.client, await session.startRoutine());
+      return { waitMs, healthyStarts, offered, nextWaitMs };
+    }),
+    withMcpServers("mcp-stays-down", "down", async (session) => {
+      const threadId = await session.startRoutine();
+      const waitMs = await connectMs(session.client, threadId);
+      const offered = await session.offeredServers(threadId);
+      const nextWaitMs = await connectMs(session.client, await session.startRoutine());
+      session.setMail("ready");
+      const recovered = await session.startRoutine();
+      await connectMs(session.client, recovered);
+      return { waitMs, offered, nextWaitMs, offeredAfterRecovery: await session.offeredServers(recovered) };
+    }),
+    withMcpServers("mcp-signed-out", "signed-out", async (session) => ({
+      waitMs: await connectMs(session.client, await session.startRoutine()),
+    })),
+    withMcpServers("mcp-process-stop", "down", async (session) => {
+      const waiting = connectMs(session.client, await session.startRoutine());
+      await runCauseEffect(session.client.stop());
+      return { waitMs: await waiting };
+    }),
+    withMcpServers("mcp-beside-slow", "down", async (session) => {
+      session.slowHealthy();
+      const threadId = await session.startRoutine();
+      const outage = new Promise<void>((ended) => {
+        setTimeout(() => {
+          session.setMail("ready");
+          ended();
+        }, MCP_OUTAGE_MS);
+      });
+      const waitMs = await connectMs(session.client, threadId);
+      await outage;
+      return { waitMs, healthyStarts: session.healthyStarts(), offered: await session.offeredServers(threadId) };
+    }),
+    withMcpServers("mcp-two-runs", "down", async (session) => {
+      const first = await session.startRoutine();
+      const firstWait = connectMs(session.client, first);
+      await new Promise((later) => setTimeout(later, 700));
+      const second = await session.startRoutine();
+      const secondWait = connectMs(session.client, second);
+      setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS);
+      const waitsMs = await Promise.all([firstWait, secondWait]);
+      const offered = [await session.offeredServers(first), await session.offeredServers(second)];
+      session.setMail("down");
+      const later = await session.startRoutine();
+      setTimeout(() => session.setMail("ready"), MCP_OUTAGE_MS * 2);
+      await connectMs(session.client, later);
+      return { waitsMs, offered, offeredInNextOutage: await session.offeredServers(later) };
+    }),
+  ]);
+  return { withoutConnect, shortOutage, staysDown, signedOut, stopped, besideSlow, twoRuns };
 }
 
 const report: Report = { codex: cli.version };
@@ -392,6 +575,9 @@ async function listTools(threadId: string, label: string): Promise<ToolCheck> {
   const names: string[] = JSON.parse(output.slice(output.indexOf("{"))).names ?? [];
   return { outlook: names.some((name) => name.endsWith(OUTLOOK_TOOL)), toolLists: state.toolLists };
 }
+
+const mcpServers = checkMcpServers();
+mcpServers.catch(() => {});
 
 try {
   client.start();
@@ -455,12 +641,41 @@ try {
     "a kept routine session lost the removed app without a refresh, so this E2E test no longer shows the problem",
   );
   assert.equal(report.keptSessionWithRefresh.outlook, false, "the refreshed kept session still has the removed app");
+
+  report.mcpServers = await mcpServers;
+  const { withoutConnect, shortOutage, staysDown, signedOut, stopped, besideSlow, twoRuns } = report.mcpServers;
+  assert.deepEqual(
+    withoutConnect.offered,
+    ["healthy"],
+    "a run kept the tools of a server that was down at its start, so this E2E test no longer shows the problem",
+  );
+  assert.deepEqual(shortOutage.offered, ["healthy", "mail"], "the run did not get the server back after an outage");
+  assert.equal(shortOutage.healthyStarts, 1, "the retry connected a healthy server again");
+  assert.ok(shortOutage.nextWaitMs < 1_000, "a run with healthy servers waited");
+  assert.deepEqual(staysDown.offered, ["healthy"], "a server that stayed down blocked the other server");
+  assert.ok(staysDown.waitMs < 35_000, "a server that stayed down held the run longer than its limit");
+  assert.ok(staysDown.nextWaitMs < 10_000, "the next run waited the full time for a server that stayed down");
+  assert.deepEqual(staysDown.offeredAfterRecovery, ["healthy", "mail"], "a later run missed the recovered server");
+  assert.ok(signedOut.waitMs < 5_000, "the run waited for a server that needs a sign-in");
+  assert.deepEqual(besideSlow.offered, ["healthy", "mail"], "a slow server stopped the retry of a failed server");
+  assert.equal(besideSlow.healthyStarts, 1, "the retry started the slow server again");
+  assert.deepEqual(
+    twoRuns.offered,
+    [
+      ["healthy", "mail"],
+      ["healthy", "mail"],
+    ],
+    "two runs that start together did not both get the server back",
+  );
+  assert.deepEqual(twoRuns.offeredInNextOutage, ["healthy", "mail"], "a recovered server still counted as down");
+  assert.ok(stopped.waitMs < 5_000, "the wait went on after Codex stopped");
   report.passed = true;
 } catch (error) {
   report.passed = false;
   report.error = error instanceof Error ? error.message : String(error);
   throw error;
 } finally {
+  await mcpServers.catch(() => {});
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await runCauseEffect(client.stop());
   await fake.close();

@@ -40,6 +40,7 @@ import {
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
   CHANNEL_TASK_WAITS_V3_CAPABILITY,
+  CHANNEL_TASK_WAITS_V4_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -56,6 +57,7 @@ import {
 } from "../ipc/agent-inputs";
 import type { ChannelSettingsMethod, TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
+import { peerInstructions, sendsBackCutInstructions } from "./peer-instructions";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   messageTextCut,
@@ -210,6 +212,7 @@ function channelTasksAndWaits(
         capabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
         taskStarts,
         capabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
+        capabilities.has(CHANNEL_TASK_WAITS_V4_CAPABILITY),
       )
     : [];
   const unshownHeldStarts = hostWaits.flatMap((wait) =>
@@ -425,9 +428,11 @@ function visibleWaits(
   blockers: boolean,
   agentWorking: boolean,
   queueHolds: boolean,
+  silentServices: boolean,
 ): ChannelTaskWait[] {
   return waits.flatMap((wait): ChannelTaskWait[] => {
     if (hiddenAgentIds.has(wait.agentId)) return [];
+    if (wait.reason === "service-silent") return silentServices ? [wait] : [];
     if (wait.reason === "agent-working") return agentWorking ? [wait] : [];
     if (wait.reason === "queue-held") {
       if (queueHolds) return [wait];
@@ -515,12 +520,6 @@ function restoreOmittedMembers(
   };
 }
 
-function peerInstructions(text: string): string {
-  if (text.length <= INPUT_LIMITS.agentDescription) return text;
-  const cut = text.slice(0, INPUT_LIMITS.agentDescription);
-  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-}
-
 export function peerChannel<T extends { instructions: string }>(channel: T): T {
   const instructions = peerInstructions(channel.instructions);
   return instructions === channel.instructions ? channel : { ...channel, instructions };
@@ -532,8 +531,7 @@ function keepLongInstructions(
 ): ChannelCommand {
   if (!channels.store.exists(input.channelId)) return input;
   const stored = channels.store.get(input.channelId).instructions;
-  if (stored.length <= INPUT_LIMITS.agentDescription || input.draft.instructions !== peerInstructions(stored))
-    return input;
+  if (!sendsBackCutInstructions(input.draft.instructions, stored)) return input;
   return { ...input, draft: { ...input.draft, instructions: stored } };
 }
 

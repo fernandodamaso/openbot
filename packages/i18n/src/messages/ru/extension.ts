@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "Подключено к OpenBot",
   "extension.home.settings": "Настройки",
   "extension.chat.queued": "В очереди",
+  "extension.browserStep.title": "{name} ждёт вас",
+  "extension.browserStep.body": "Откройте этот чат на openbot.run и завершите там шаг в браузере.",
+  "extension.browserStep.desktopBody":
+    "Этот сайт не принимает вход с сервера. Откройте этот чат в приложении OpenBot для компьютера и войдите там.",
   "extension.chat.sendNowFailed": "Сейчас не удалось отправить сообщение. Агент получит его, когда закончит.",
   "extension.browser.shareTabs": "Делиться вкладками браузера",
   "extension.browser.shareTabsDescription":

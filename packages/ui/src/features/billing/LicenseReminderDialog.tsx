@@ -1,9 +1,18 @@
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
-import { LICENSE_INCLUDED_USERS, licenseMonthlyCredits } from "@openbot/contracts/license";
+import {
+  LICENSE_INCLUDED_USERS,
+  LICENSE_MAX_USERS,
+  type LicenseState,
+  licenseMonthlyCredits,
+  licenseOrderFor,
+  licenseOrderMonthly,
+} from "@openbot/contracts/license";
 import { ArrowRight, Button, Dialog, Heart, UsersRound } from "@openbot/ui";
-import { createUniqueId } from "solid-js";
+import { createUniqueId, Show } from "solid-js";
 import { useText } from "../../text";
 import { CreditIcon } from "../credits/CreditIcon";
+import { licenseCurrency } from "./license-currency";
+import { formatMinorMoney } from "./money";
 import "./license-reminder.css";
 
 function LicenseHands() {
@@ -36,10 +45,25 @@ function LicenseHands() {
 
 type DismissMethod = "not_now" | "escape" | "outside" | "other";
 
-export function LicenseReminderDialog(props: { onDismiss: (method: DismissMethod) => void; onBuy: () => void }) {
+export function LicenseReminderDialog(props: {
+  state: LicenseState;
+  onDismiss: (method: DismissMethod) => void;
+  onBuy: () => void;
+}) {
   let dismissMethod: DismissMethod = "other";
   const { t, format } = useText();
   let dialog: HTMLElement | undefined;
+  const startingPrice = () => {
+    const { tier, users } = licenseOrderFor(Math.max(1, props.state.used));
+    if (users > LICENSE_MAX_USERS) return null;
+    const currency = licenseCurrency(props.state);
+    const interval = props.state.defaultInterval ?? "year";
+    const monthly = licenseOrderMonthly({ tier, interval, bundle: props.state.bundle ?? false }, users, currency);
+    const price = formatMinorMoney(format, monthly, currency);
+    return interval === "year"
+      ? t("billing.license.reminder.priceYearly", { price })
+      : t("billing.license.reminder.price", { price });
+  };
   return (
     <Dialog.Root open onOpenChange={(open) => !open && props.onDismiss(dismissMethod)}>
       <Dialog.Portal>
@@ -62,6 +86,7 @@ export function LicenseReminderDialog(props: { onDismiss: (method: DismissMethod
             <LicenseHands />
             <Dialog.Title as="h2">{t("billing.license.reminder.title")}</Dialog.Title>
             <Dialog.Description as="p">{t("billing.license.reminder.description")}</Dialog.Description>
+            <Show when={startingPrice()}>{(price) => <p class="license-reminder-price">{price()}</p>}</Show>
             <ul>
               <li>
                 <UsersRound aria-hidden="true" />

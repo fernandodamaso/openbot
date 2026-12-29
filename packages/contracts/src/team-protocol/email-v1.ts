@@ -32,6 +32,7 @@ import {
   isEmailSignatureDefault,
   isEmailSignatureInput,
   isEmailSignatureResult,
+  isEmailSignInInput,
   isEmailSuggestInput,
   isEmailSuggestResult,
   isEmailSyncStatusList,
@@ -44,6 +45,7 @@ import {
 } from "../ipc-email";
 import { isDynamicRecord } from "../runtime-values";
 import { type AdminDecoder, adminRoute, empty, type OptionalRouteCodec } from "./admin-wire";
+import { SIGN_IN_RELAY_STARTED } from "./sign-in-relay-v1";
 import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
 export const EMAIL_CAPABILITY = "email-v1";
@@ -105,6 +107,7 @@ export const EMAIL_LINK_ROUTES = {
 } as const;
 
 export const EMAIL_SENT_FROM_ROUTE = "/v1/email/sent-from";
+export const EMAIL_SIGN_IN_ROUTE = "/v1/email/sign-in";
 
 export const EMAIL_ADMIN_ROUTES: ReadonlySet<string> = new Set([
   EMAIL_ROUTES.setSettings,
@@ -112,6 +115,7 @@ export const EMAIL_ADMIN_ROUTES: ReadonlySet<string> = new Set([
   EMAIL_ROUTES.addAccount,
   EMAIL_ROUTES.updateAccount,
   EMAIL_ROUTES.removeAccount,
+  EMAIL_SIGN_IN_ROUTE,
 ]);
 
 export type EmailEvent = { type: "email-changed" };
@@ -221,6 +225,7 @@ export const EMAIL_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
     EMAIL_LINK_ROUTES.locate,
     adminRoute(guarded(isEmailLocateInput, "link"), guarded(isEmailLocateResult, "locate result")),
   ],
+  [EMAIL_SIGN_IN_ROUTE, adminRoute(guarded(isEmailSignInInput, "sign-in"), SIGN_IN_RELAY_STARTED)],
   [
     EMAIL_SENT_FROM_ROUTE,
     adminRoute(guarded(isEmailLocateInput, "sender request"), guarded(isEmailSentFromResult, "sender")),

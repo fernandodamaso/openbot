@@ -42,10 +42,32 @@ function tonePalette(base: RGB, partner: RGB): Palette {
   };
 }
 
+const RGB_COLOR =
+  /^rgba?\(\s*(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*(?:,|\/)\s*(\d*(?:\.\d+)?)(%?))?\s*\)$/u;
+
 let probe: CanvasRenderingContext2D | null | undefined;
 
+function parseRgb(color: string): RGB | null | undefined {
+  const trimmed = color.trim();
+  if (trimmed === "transparent") return null;
+  const match = RGB_COLOR.exec(trimmed);
+  if (!match) return undefined;
+  const rawAlpha = match[4];
+  if (rawAlpha !== undefined) {
+    const numeric = Number(rawAlpha);
+    if (!Number.isFinite(numeric)) return undefined;
+    const alpha = match[5] === "%" ? numeric / 100 : numeric;
+    if (alpha <= 0) return null;
+  }
+  return [
+    Math.min(255, Math.max(0, Math.round(Number(match[1])))),
+    Math.min(255, Math.max(0, Math.round(Number(match[2])))),
+    Math.min(255, Math.max(0, Math.round(Number(match[3])))),
+  ];
+}
+
 function pixelProbe(): CanvasRenderingContext2D | null {
-  if (probe !== undefined) return probe;
+  if (probe !== undefined && probe?.canvas.ownerDocument === document) return probe;
   const canvas = document.createElement("canvas");
   canvas.width = 1;
   canvas.height = 1;
@@ -54,8 +76,6 @@ function pixelProbe(): CanvasRenderingContext2D | null {
 }
 
 function tokenColor(element: HTMLElement, token: string): RGB | null {
-  const context = pixelProbe();
-  if (!context) return null;
   const swatch = document.createElement("span");
   swatch.style.color = `var(${token})`;
   swatch.style.display = "none";
@@ -63,6 +83,10 @@ function tokenColor(element: HTMLElement, token: string): RGB | null {
   const color = getComputedStyle(swatch).color;
   swatch.remove();
   if (!color) return null;
+  const parsed = parseRgb(color);
+  if (parsed !== undefined) return parsed;
+  const context = pixelProbe();
+  if (!context) return null;
   context.clearRect(0, 0, 1, 1);
   context.fillStyle = "#000";
   context.fillStyle = color;

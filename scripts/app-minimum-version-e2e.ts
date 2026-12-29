@@ -108,6 +108,7 @@ class FakeUpdater extends EventEmitter {
     this.emit("status", this.status);
     return this.status;
   }
+  setAutomaticRefusal = () => {};
   getStatus = () => this.status;
   setRequiredVersion = (version: string | null) => {
     if (version === null) {

@@ -13,7 +13,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  cubicBezier,
   ReduceMotion,
   type SharedValue,
   useAnimatedStyle,
@@ -24,6 +23,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { Check, ChevronLeft, Ellipsis, Sun } from "@/shared/ui/icons";
@@ -36,7 +36,6 @@ import { ChatGlassButton } from "./chat-glass-icon-button";
 import { useAutoPageCapture } from "./use-auto-page-capture";
 
 const PREVIEW_FADE = 180;
-const PREVIEW_EASING = cubicBezier(0.23, 1, 0.32, 1);
 const CONTROL = 48;
 const SHUTTER = 72;
 const SHUTTER_FACE = 58;
@@ -394,7 +393,7 @@ export function ChatCameraContent({
             opacity: ready ? 1 : 0,
             transitionProperty: "opacity",
             transitionDuration: reduceMotion ? 0 : PREVIEW_FADE,
-            transitionTimingFunction: PREVIEW_EASING,
+            transitionTimingFunction: EASE_OUT_CSS,
           },
           previewStyle,
         ]}

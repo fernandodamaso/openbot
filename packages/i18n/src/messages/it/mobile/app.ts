@@ -13,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "Info",
   "mobile.app.route.support": "Supporto",
   "mobile.app.route.supportLog": "Log di assistenza",
-  "mobile.app.route.hiddenChats": "Chat nascoste",
   "mobile.app.route.share": "Condividi",
   "mobile.app.route.deletedChannels": "Canali eliminati",
   "mobile.app.route.cropPhoto": "Sposta e zoom",
@@ -93,4 +92,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Grazie, leggiamo ogni messaggio.",
   "mobile.app.rate.openFailed": "Impossibile aprire la pagina.",
   "mobile.app.notification.unreadable": "Hai una nuova notifica. Apri OpenBot per vederla.",
+  "mobile.app.screenError.title": "Impossibile aprire questa schermata",
 } as const satisfies PartialTranslation<typeof source>;

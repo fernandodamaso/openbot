@@ -243,3 +243,20 @@
   text-overflow: ellipsis;
   color: var(--openbot-text-muted);
 }
+
+.payment-due-notice.ui-alert {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding-inline-start: calc(var(--openbot-space-4) + var(--conversation-header-shift, 0px));
+}
+
+.payment-due-notice .ui-alert-content {
+  flex: 1 1 220px;
+}
+
+.payment-due-notice .ui-alert-actions {
+  -webkit-app-region: no-drag;
+}

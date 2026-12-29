@@ -3,7 +3,11 @@ import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import { appLanguageOption } from "@openbot/i18n/languages";
 import type { TranslatedLocale } from "@openbot/i18n/mobile";
 
-export type NewAgentInput = Omit<CreateAgentInput, "initialMessage"> & { firstTask?: string };
+export type NewAgentInput = Omit<CreateAgentInput, "initialMessage"> & {
+  firstTask?: string;
+  automaticRuntime?: boolean;
+  serverId?: string;
+};
 
 export function agentInitialMessage(
   roleDescription: string,

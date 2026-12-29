@@ -58,6 +58,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Ожидание — {name} достиг лимита использования",
   "channel.conversation.waitLimitReset": "Ожидание — {name} достиг лимита использования до {reset}",
   "channel.conversation.askSomeoneElse": "Спросить другого",
+  "channel.conversation.serviceSilent":
+    "{name} ждёт {service}. Оттуда уже несколько минут ничего не приходит. Подождите или остановите работу.",
   "channel.conversation.waitWork": "Ожидание — {name} начнёт, когда закончит текущую работу",
   "channel.conversation.waitStart": "Ожидание — {name}: работа ещё не началась",
   "channel.conversation.waitRestart": "Ожидание — {name} перезапустится после завершения текущих задач",
@@ -76,6 +78,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Начнёт, когда завершится текущая задача",
   "channel.conversation.waitReasonFolder": "Сначала папку {folder} использует {holder}",
   "channel.conversation.waitReasonBrowser": "Сначала браузер использует {holder}",
+  "channel.conversation.serviceSilentReason": "{service} ничего не присылает уже несколько минут",
   "channel.conversation.waitReasonWork": "Начнёт, когда закончит текущую работу",
   "channel.conversation.waitReasonStart": "Работа ещё не началась",
   "channel.conversation.waitReasonRestart": "Перезапустится после завершения текущих задач",

@@ -135,6 +135,7 @@ export const ChatHeader = memo(function ChatHeader({
         color={target.avatarColor}
         seed={target.avatarSeed}
         size={32}
+        animateIdle={false}
       />
     );
   const identity =

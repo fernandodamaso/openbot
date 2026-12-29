@@ -34,7 +34,7 @@ export const messages = {
   "webClient.connect.stepInstall": "Instale o OpenBot no computador e abra-o.",
   "webClient.connect.stepSignIn": "Faça login com seu e-mail.",
   "webClient.connect.stepRemote":
-    "No OpenBot, abra Configurações do servidor > Membros e ative Publicar este servidor.",
+    "No OpenBot, abra Configurações de servidor > Membros e ative “Tornar este servidor público”.",
   "webClient.notice.download": "Baixar o OpenBot",
   "webClient.notice.createServer": "Criar servidor hospedado",
   "webClient.notice.join": "Entrar com um convite",

@@ -22,7 +22,7 @@ export function profilePath(provider: LiveProvider): string {
 
 export const LIVE_MODELS: Record<LiveProvider, string> = {
   codex: "gpt-6-luna",
-  claude: "claude-haiku-5-5",
+  claude: "claude-sonnet-5-6",
   antigravity: "gemini-3.8-flash",
   grok: "grok-4.7-build-fast",
 };

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
 import { Effect } from "effect";
 import { GitHubConnectorService } from "../src/main/github-connector-service";
 import { type GitHubConnectorRecord, GitHubConnectorStore } from "../src/main/github-connector-store";
@@ -47,6 +48,36 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   return Response.json({ installations: [{ installationId: 1, ...installation, expiresAt }] });
 }
 
+type AccessFault = "none" | "account" | "public" | "limit" | "all" | "slow";
+let accessFault: AccessFault = "none";
+
+async function accessFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+  const second = new Headers(init?.headers).get("authorization")?.endsWith(SECOND_TOKEN) === true;
+  if (accessFault === "slow" && url.pathname === "/user/installations")
+    return new Promise((_, reject) =>
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }),
+    );
+  if (accessFault === "all" || (accessFault === "account" && second)) return new Response("{}", { status: 500 });
+  if (url.pathname === "/v1/github/public-repositories")
+    return accessFault === "public"
+      ? new Response("{}", { status: 502 })
+      : Response.json({ repositories: second ? [{ installationId: 2, fullName: "acme-org/site" }] : [] });
+  if (url.pathname === "/user/installations")
+    return Response.json({ installations: [second ? { id: 2, events: [] } : { id: 1, events: GITHUB_ROUTE_EVENTS }] });
+  if (url.pathname === "/user/installations/1/repositories") {
+    const names =
+      accessFault === "limit" ? Array.from({ length: 100 }, (_, index) => `octocat/r${index}`) : ["octocat/hello"];
+    return Response.json({
+      total_count: accessFault === "limit" ? 900 : names.length,
+      repositories: names.map((full_name) => ({ full_name, private: false })),
+    });
+  }
+  if (url.pathname === "/user/installations/2/repositories")
+    return Response.json({ total_count: 1, repositories: [{ full_name: "acme-org/api", private: true }] });
+  return new Response("{}", { status: 404 });
+}
+
 const checks: Check[] = [];
 function check(name: string, condition: boolean): void {
   checks.push({ name, passed: condition });
@@ -76,8 +107,44 @@ const service = new GitHubConnectorService({
   fetch: fakeFetch,
 });
 
+const accessStore = new GitHubConnectorStore(join(root, "access.json"), cipher);
+const accessService = new GitHubConnectorService({
+  app: { clientId: "Iv23e2e", slug: "openbot-e2e" },
+  store: accessStore,
+  toolDirectory: join(root, "access-tools"),
+  apiUrl: API_URL,
+  openExternal: async () => undefined,
+  fetch: accessFetch,
+});
+
 let error: string | undefined;
 try {
+  const asked = ["Octocat/Hello", "acme-org/api", "acme-org/site", "acme-org/gone"];
+  const access = async (fault: AccessFault) => {
+    accessFault = fault;
+    return JSON.stringify(await Effect.runPromise(accessService.workflowAccess(asked)));
+  };
+  check(
+    "a computer with no GitHub account is not connected",
+    (await access("none")) === JSON.stringify({ connected: false, missing: [], eventsOff: [] }),
+  );
+  await Effect.runPromise(accessStore.write([record("octocat", 1, FIRST_TOKEN), record("Acme-Dev", 2, SECOND_TOKEN)]));
+  for (const fault of ["account", "public", "limit", "all"] as const)
+    check(`no access answer when the repository list is not complete: ${fault}`, (await access(fault)) === "null");
+  check(
+    "the access answer names the repositories that are missing or send no events",
+    (await access("none")) ===
+      JSON.stringify({
+        connected: true,
+        missing: ["acme-org/gone"],
+        eventsOff: ["acme-org/api", "acme-org/site"],
+      }),
+  );
+  const started = performance.now();
+  const late = await access("slow");
+  const waitedMs = performance.now() - started;
+  check("a slow GitHub gives no access answer after about 5 seconds", late === "null" && waitedMs < 8_000);
+
   await Effect.runPromise(service.load());
   const status = service.status();
   check(
@@ -178,6 +245,7 @@ try {
   error = cause instanceof Error ? cause.message : String(cause);
 } finally {
   await Effect.runPromise(service.dispose());
+  await Effect.runPromise(accessService.dispose());
   await rm(root, { recursive: true, force: true });
 }
 

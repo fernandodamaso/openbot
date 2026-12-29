@@ -28,3 +28,12 @@ export class RemoteProtocolError extends Schema.TaggedError<RemoteProtocolError>
     this.support = support;
   }
 }
+
+export function hostRequestStatus(error: unknown): number | null {
+  let current = error;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+    if (current instanceof RemoteRequestError) return current.status;
+    current = current.cause;
+  }
+  return null;
+}

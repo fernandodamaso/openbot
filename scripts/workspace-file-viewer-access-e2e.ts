@@ -153,6 +153,8 @@ const attachmentHandlers = attachmentIpcHandlers({
     stopAttachmentDownload: () => undefined,
     downloadSharedFile: failUnused,
     downloadWorkspaceFile: failUnused,
+    downloadPageFile: failUnused,
+    previewMediaFile: failUnused,
     uploadAttachment: failUnused,
     finishAttachmentDraft: () => undefined,
   },

@@ -8,6 +8,28 @@ const LABEL_MARKDOWN = /[\\`*_[\]<>~$&|]/gu;
 const MEMORY_CITATION_OR_CODE =
   /(```[\s\S]*?(?:```|$)|`[^`\r\n]*`)|(\s*)<oai-mem-(?:citation\s*>((?:(?!<oai-mem-citation)[\s\S])*?)(<\/oai-mem-citation\s*>|$)|(?:c(?:i(?:t(?:a(?:t(?:i(?:o(?:n\s*)?)?)?)?)?)?)?)?$)|\s+/gu;
 const CITATION_ENTRIES_TAG = "<citation_entries>";
+const MAX_CITATION_PREFIX_LENGTH = 21;
+
+export function hasAgentMessageCitationMarker(text: string): boolean {
+  return text.includes("<oai-mem-") || text.includes("\u{e200}") || text.includes(":codex-file-citation{");
+}
+
+export function appendCleanAgentMessageDelta(
+  previousRaw: string,
+  previousCleaned: string,
+  delta: string,
+  previousHadMarker: boolean,
+): { raw: string; cleaned: string; hasMarker: boolean } {
+  const raw = previousRaw + delta;
+  if (!previousHadMarker) {
+    const boundary =
+      previousRaw.length > MAX_CITATION_PREFIX_LENGTH ? previousRaw.slice(-MAX_CITATION_PREFIX_LENGTH) + delta : raw;
+    if (!hasAgentMessageCitationMarker(boundary)) {
+      return { raw, cleaned: previousCleaned + delta, hasMarker: false };
+    }
+  }
+  return { raw, cleaned: cleanAgentMessageText(raw), hasMarker: true };
+}
 
 export function cleanAgentMessageText(message: string): string {
   const text = withoutMemoryCitations(message);

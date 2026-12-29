@@ -30,6 +30,7 @@ import type { MobileAgent, MobileServer } from "@/features/workspace/model/works
 import { MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isIOS } from "@/shared/lib/platform";
 import type { SaveFailure } from "@/shared/lib/save-failure";
 import { currentText, useText } from "@/shared/lib/text";
@@ -43,7 +44,6 @@ const AVATAR_SIZE = 32;
 
 const OPEN_MS = 260;
 const CLOSE_MS = 200;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_CLOSE = Easing.bezier(0.32, 0.08, 0.24, 1);
 
 export function NotificationMatrix({

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="watch_offline_title">Ponsel tidak terjangkau</string>
+  <string name="watch_offline_unlock">Ponsel Anda dimulai ulang. Buka kuncinya sekali agar jam tangan dapat terhubung.</string>
+  <string name="watch_sign_in">Buka OpenBot di ponsel dan masuk. Dekatkan ponsel dengan jam tangan.</string>
+  <string name="watch_retry">Coba lagi</string>
+</resources>

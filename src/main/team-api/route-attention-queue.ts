@@ -4,6 +4,7 @@ import {
   ATTENTION_QUEUE_ROUTES,
   type AttentionQueueItem,
 } from "@openbot/contracts/team-protocol/attention-queue-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
@@ -30,9 +31,18 @@ export async function routeAttentionQueue(
           agentAccessRank(context.agentLevel(agentId)) > 0,
       ),
   );
+  const items = agents.attentionQueue(shownAgentIds, member.id, markerExclusionsForCapabilities(capabilities));
   return json(200, {
-    items: inFrame(agents.attentionQueue(shownAgentIds, member.id, markerExclusionsForCapabilities(capabilities))),
+    items: inFrame(capabilities.has(WORK_RECOVERY_CAPABILITY) ? items : items.map(withoutRequestDetails)),
   });
+}
+
+function withoutRequestDetails({
+  askedAt: _askedAt,
+  chatOnly: _chatOnly,
+  ...item
+}: AttentionQueueItem): AttentionQueueItem {
+  return item;
 }
 
 function inFrame(items: readonly AttentionQueueItem[]): AttentionQueueItem[] {

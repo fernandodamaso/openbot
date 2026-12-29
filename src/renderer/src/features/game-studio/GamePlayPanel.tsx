@@ -1,12 +1,19 @@
-import { type GameProblem, GODOT_PROJECT_FILE, THREE_GAME_FILE } from "@openbot/contracts/game-studio";
+import {
+  type GameProblem,
+  GODOT_PROJECT_FILE,
+  STUDIO_IDEAS_FILE,
+  THREE_GAME_FILE,
+} from "@openbot/contracts/game-studio";
 import type { ServerSummary, WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
+import type { ChatVisualPick } from "@openbot/ui/features/conversation/ChatVisual";
 import {
   type GamePhase,
   GamePlayer,
   type GamePreview,
   type GameScreenAction,
 } from "@openbot/ui/features/game-studio/GamePlayer";
+import { quotedAppText } from "@openbot/ui/features/game-studio/pointed-request";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -15,7 +22,8 @@ import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
 import { previewPageOwner, releaseFilePreviewPage } from "../conversation/conversation-port";
 import { type ConversationRuntime, conversationRuntime } from "../conversation/conversation-runtime";
 import { trackedStudioAction } from "./game-studio-analytics";
-import { gameSource, previewWebGame } from "./game-studio-port";
+import { gameSource, previewWebGame, readStudioIdeas } from "./game-studio-port";
+import { createStudioAppData, type StudioAppRequest } from "./studio-app-data";
 import type { GameWindowPort } from "./studio-project-port";
 
 const LISTING_INTERVAL = 3_000;
@@ -40,9 +48,14 @@ export function GamePlayPanel(props: {
   working: boolean;
   started: boolean;
   gameWindow?: GameWindowPort | undefined;
+  onData: StudioAppRequest;
+  onPick?: ((pick: ChatVisualPick) => void) | undefined;
+  onAnswered?: (() => void) | undefined;
+  onIdeas?: ((ideas: readonly string[]) => void) | undefined;
   screenAction?: GameScreenAction | undefined;
   onTesting?: (testing: boolean) => void;
   onGameFound?: (found: boolean) => void;
+  onFirstApp?: () => void;
   onPlaying?: (revision: string) => void;
   playRequested?: { inPage: boolean } | undefined;
   onPlayRequested?: () => void;
@@ -57,6 +70,14 @@ export function GamePlayPanel(props: {
     runtime: conversationRuntime(props),
   }));
   const mounted = createScopeGuard();
+  const data = createStudioAppData(
+    (input) => props.onData(input),
+    { serverId, agentId },
+    (problem) =>
+      actionToast.error(t(problem === "full" ? "app.gameStudio.dataFull" : "app.gameStudio.dataFailed"), {
+        id: `studio-data-${serverId}-${agentId}`,
+      }),
+  );
   const ownPage = previewPageOwner();
   const [entries, setEntries] = createSignal<WorkspaceDirectoryEntry[]>();
   const [readFailed, setReadFailed] = createSignal(false);
@@ -64,6 +85,9 @@ export function GamePlayPanel(props: {
   const [page, setPage] = createSignal<GamePreview>();
   const [opening, setOpening] = createSignal(false);
   const [failure, setFailure] = createSignal<"failed" | "offline">();
+  const [pageError, setPageError] = createSignal<string | null>();
+  const [picking, setPicking] = createSignal(false);
+  const [fixing, setFixing] = createSignal<{ revision: string; started: boolean }>();
   const source = createMemo(() => gameSource(entries() ?? [], props.messages));
   const inWindow = createMemo(() => props.gameWindow?.isOpen(agentId) === true);
   const working = createMemo(() => props.working);
@@ -126,8 +150,9 @@ export function GamePlayPanel(props: {
   );
   createEffect(
     working,
-    () => {
+    (busy) => {
       setFailure(undefined);
+      if (busy) setFixing((fix) => (fix?.started ? undefined : fix && { ...fix, started: true }));
     },
     { defer: true },
   );
@@ -160,6 +185,35 @@ export function GamePlayPanel(props: {
   createEffect(testing, (value) => {
     props.onTesting?.(value);
   });
+  const firstTurn = createMemo(() => working() && !props.started);
+  let firstFound = false;
+  createEffect(
+    () => firstTurn() && testing() && before() === "",
+    (first) => {
+      if (!first || firstFound) return;
+      firstFound = true;
+      props.onFirstApp?.();
+    },
+  );
+  let openedFirst = false;
+  createEffect(
+    () => firstTurn() && testing() && shown() && props.previewOpen && !inWindow() && !page(),
+    (first) => {
+      if (!first || openedFirst) return;
+      openedFirst = true;
+      void play();
+    },
+  );
+  const ideasFile = createMemo(() => {
+    const entry = entries()?.find((item) => item.name === STUDIO_IDEAS_FILE && item.kind === "file");
+    return entry && !working() ? [entry.modifiedAt, entry.size].join("/") : undefined;
+  });
+  createEffect(ideasFile, (revision) => {
+    if (revision === undefined || !props.onIdeas) return;
+    void readStudioIdeas(runtime, agentId, serverId).then((ideas) => {
+      if (mounted()) props.onIdeas?.(ideas);
+    });
+  });
   const found = createMemo(() => (entries() ? source() !== undefined : undefined));
   createEffect(found, (value) => {
     if (value !== undefined) props.onGameFound?.(value);
@@ -172,6 +226,8 @@ export function GamePlayPanel(props: {
 
   function stopWeb() {
     previewRequest++;
+    setPageError(undefined);
+    setPicking(false);
     ownPage();
     setPage(undefined);
     setFailure(undefined);
@@ -185,10 +241,17 @@ export function GamePlayPanel(props: {
       return;
     }
     const request = ++previewRequest;
+    const replacing = page() !== undefined;
     setOpening(true);
     setFailure(undefined);
     try {
+      const reading = replacing ? undefined : data.read();
+      reading?.catch(() => undefined);
       const preview = await previewWebGame(runtime, agentId, serverId, current);
+      const saved = await (reading ?? data.read()).catch((error) => {
+        releaseFilePreviewPage(preview?.owned);
+        throw error;
+      });
       if (!mounted() || request !== previewRequest) {
         releaseFilePreviewPage(preview?.owned);
         return;
@@ -198,7 +261,8 @@ export function GamePlayPanel(props: {
         return "broken";
       }
       ownPage(preview.owned);
-      setPage(preview);
+      setPageError(undefined);
+      setPage({ ...preview, saved });
     } catch {
       if (mounted() && request === previewRequest) setFailure("offline");
       return "offline";
@@ -256,6 +320,15 @@ export function GamePlayPanel(props: {
     return gameWindow ? { kind: "window", run: () => void openWindow(gameWindow) } : props.screenAction;
   }
 
+  createEffect(picking, (on) => {
+    if (!on) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPicking(false);
+    };
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  });
+
   onSettled(() => {
     const focus = () => {
       if (props.active && !opening() && !page()) refresh();
@@ -277,8 +350,9 @@ export function GamePlayPanel(props: {
     const playing = page();
     if (!playing && props.downloading !== null && hasProject()) return "making";
     if (props.working || (preparing() && !current)) {
-      if (playing) return "playing";
-      return failure() ?? (current && props.started ? "ready" : "making");
+      const changed = !!current && !!playing && current.revision !== playing.revision;
+      if (playing) return firstTurn() && changed ? "updated" : "playing";
+      return (firstTurn() ? undefined : failure()) ?? (current ? "ready" : "making");
     }
     const failed = failure();
     if (failed) return failed;
@@ -288,6 +362,14 @@ export function GamePlayPanel(props: {
     if (problem()) return problem() === "broken" ? "failed" : "blocked";
     return entries() ? "empty" : "loading";
   });
+  createEffect(
+    () => phase() === "updated" && !working() && page()?.revision === fixing()?.revision,
+    (fixed) => {
+      if (!fixed) return;
+      setFixing(undefined);
+      void play();
+    },
+  );
   const appKnown = () => inWindow() || entries() !== undefined || readFailed();
   createEffect(
     () =>
@@ -313,6 +395,26 @@ export function GamePlayPanel(props: {
       preview={page()}
       downloading={props.downloading}
       pending={opening()}
+      improving={firstTurn()}
+      onSave={data.save}
+      onAnswer={(form, fields) => void data.answer(form, fields).then(() => props.onAnswered?.())}
+      pageBroken={!props.working && !!pageError()}
+      onPageError={(text) => setPageError((current) => (current === undefined ? text : current))}
+      onDismissPage={() => setPageError(null)}
+      onFixPage={() => {
+        const error = pageError();
+        const revision = page()?.revision;
+        if (!error || !canAsk()) return;
+        setPageError(null);
+        if (revision !== undefined) setFixing({ revision, started: false });
+        props.onAsk(t("app.gameStudio.playBrokenPrompt", { error: quotedAppText(error) }));
+      }}
+      picking={picking()}
+      onPickingChange={props.onPick ? setPicking : undefined}
+      onPick={(pick) => {
+        setPicking(false);
+        props.onPick?.(pick);
+      }}
       problem={problem()}
       canAsk={canAsk()}
       onFix={() =>

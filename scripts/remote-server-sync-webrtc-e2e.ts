@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  AGENT_TASKS_SYNC_NAME,
   type AgentEvent,
   type ClientAgentSummary,
   type ConversationMessage,
@@ -699,21 +700,26 @@ try {
       link = loopback;
       loopback.probeHostWithoutCapabilities = true;
       const accountUserId = `account-${ownerId}`;
+      let accountHasHost = true;
       const transport = new TeamWebRtcClientTransport({
         bridge: loopback.client,
         listHosts: () =>
-          Effect.succeed([
-            {
-              hostId: serverId,
-              name: identity.serverName,
-              logoKey: null,
-              devicePublicKey: identity.publicKey,
-              keyHandovers: [],
-              authEpoch: 1,
-              membershipId: ownerId,
-              role: "owner" as const,
-            },
-          ]),
+          Effect.succeed(
+            accountHasHost
+              ? [
+                  {
+                    hostId: serverId,
+                    name: identity.serverName,
+                    logoKey: null,
+                    devicePublicKey: identity.publicKey,
+                    keyHandovers: [],
+                    authEpoch: 1,
+                    membershipId: ownerId,
+                    role: "owner" as const,
+                  },
+                ]
+              : [],
+          ),
         startSession: (hostId) =>
           Effect.sync(() => {
             onSessionStart();
@@ -803,6 +809,9 @@ try {
         transport,
         received,
         resets: () => eventResets,
+        leaveAccountHost: () => {
+          accountHasHost = false;
+        },
         serverId,
         hostPort,
         first,
@@ -823,6 +832,7 @@ try {
     transport,
     received,
     resets,
+    leaveAccountHost,
     serverId,
     hostPort,
     first,
@@ -976,6 +986,11 @@ try {
     const framesBefore = loopback.counts.eventResets;
     received.length = 0;
     let receivedAtReset: number | null = null;
+    let threadListNotices = 0;
+    const countThreadListNotice = (from: string, name: string) => {
+      if (from === serverId && name === AGENT_TASKS_SYNC_NAME) threadListNotices += 1;
+    };
+    client.on("syncChanged", countThreadListNotice);
     transport.once("eventReset", () => {
       receivedAtReset = received.length;
     });
@@ -996,6 +1011,12 @@ try {
     assert.ok(loopback.counts.eventResets > framesBefore, "The host did not send event-reset.");
     assert.ok(resets() > resetsBefore, "The client transport did not report event-reset.");
     assert.ok(receivedAtReset !== null, "The client got no event-reset.");
+    client.off("syncChanged", countThreadListNotice);
+    assert.equal(
+      threadListNotices,
+      resets() - resetsBefore,
+      "Main did not tell the renderer to read the thread lists again after each reset.",
+    );
     assert.ok(
       channelUpserts(received.slice(receivedAtReset)).keys.includes(lost),
       "No sync message after the reset holds the lost channel.",
@@ -1006,6 +1027,7 @@ try {
       droppedSyncEvents: loopback.counts.droppedSyncEvents,
       eventResetFrames: loopback.counts.eventResets - framesBefore,
       clientResets: resets() - resetsBefore,
+      threadListNotices,
     };
   });
 
@@ -1610,6 +1632,64 @@ try {
     },
   );
 
+  await step(
+    "A sync change passes the live text that waits on a slow link, and the event numbers have no gap",
+    async () => {
+      const gate = Promise.withResolvers<void>();
+      const resetsBefore = resets();
+      const threadId = agentStore.ensureThreadIdNow(agentId);
+      const revision = database.readConversationRevision(agentId, threadId);
+      const room = randomUUID();
+      const waiting = 200;
+      loopback.hostEvents.length = 0;
+      loopback.recordHostEvents = true;
+      loopback.eventGate = gate.promise;
+      try {
+        for (let index = 0; index < waiting; index += 1)
+          hostService.emit("event", {
+            type: "conversation-delta",
+            agentId,
+            threadId,
+            turnId: "slow-link-turn",
+            messageId: "slow-link-reply",
+            delta: `word${index} `,
+            createdAt: new Date(baseTime).toISOString(),
+            revision: revision + index + 1,
+          });
+        await createChannel("Room on a slow link", room);
+        await waitForQueuedEvents();
+      } finally {
+        loopback.eventGate = null;
+        gate.resolve();
+      }
+      await until(client, () => (client.sync.channels.values(serverId)?.some(({ id }) => id === room) ? true : null));
+      await until(client, () =>
+        loopback.hostEvents.filter(({ type }) => type === "event").length > waiting ? true : null,
+      );
+      loopback.recordHostEvents = false;
+      const events = loopback.hostEvents.flatMap((frame) =>
+        frame.type === "event" ? [{ sequence: frame.sequence, text: JSON.stringify(frame.payload) }] : [],
+      );
+      const syncAt = events.findIndex(({ text }) => text.includes(room) && text.includes('"sync-changes"'));
+      const deltas = events.flatMap(({ text }, place) =>
+        text.includes('"conversation-delta"') ? [{ place, text }] : [],
+      );
+      const passed = deltas.filter(({ place }) => place > syncAt).length;
+      assert.ok(syncAt >= 0, "The channel change did not reach the client.");
+      assert.ok(passed > waiting / 2, `Only ${passed} of ${waiting} waiting text events came after the sync change.`);
+      assert.ok(
+        deltas.every(({ text }, index) => text.includes(`"word${index} "`)),
+        "The live text changed its order.",
+      );
+      assert.ok(
+        events.every(({ sequence }, index) => index === 0 || sequence === (events[index - 1]?.sequence ?? 0) + 1),
+        "The event numbers have a gap.",
+      );
+      assert.equal(resets(), resetsBefore, "The new order caused an event reset.");
+      return { waiting, passed, events: events.length };
+    },
+  );
+
   await step("A queue overflow during event reset triggers another sync", async () => {
     const receipt = Promise.withResolvers<void>();
     const before = resets();
@@ -1819,6 +1899,16 @@ try {
       }
     },
   );
+
+  await step("The account server list is empty after the last server goes, and unknown after a sign-out", async () => {
+    assert.deepEqual(client.accountServerIds(), [serverId], "The account server list does not hold the server.");
+    leaveAccountHost();
+    await runCauseEffect(client.syncRemoteHosts());
+    assert.deepEqual(client.accountServerIds(), [], "The account server list still holds the removed server.");
+    await runCauseEffect(client.disconnectRemoteSessions());
+    assert.equal(client.accountServerIds(), null, "The account server list stayed after the sign-out.");
+    return { joined: 1, left: 0, signedOut: null };
+  });
 
   report.passed = true;
 } finally {

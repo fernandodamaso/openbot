@@ -31,6 +31,8 @@ const ADMIN_ONLY_REMOTE_AGENT_SETTINGS: ReadonlySet<AgentSettingLinkId> = new Se
   "agent.browser-profile",
   "agent.starts-new-chats",
   "agent.plan-card",
+  "agent.auto-continue",
+  "agent.compaction-size",
   "agent.builtin-memory",
   "agent.backup-models",
 ]);
@@ -103,6 +105,13 @@ function SettingRowChatCard(props: SettingLinkChatCardProps) {
     if (settingId === "credits.explainer") return { title: "", path: [], open: undefined, note: undefined };
     const target = appSettingLinkTarget(settingId, platform.appInfo()?.platform);
     const open = props.appSettingOpener?.(settingId);
+    if (settingId === "general.analytics" && view.props.runtime)
+      return {
+        title: t(target.row),
+        path: [t("app.rail.settings"), t("webClient.settings.preferences.title")],
+        open,
+        note: undefined,
+      };
     if (settingId === "proactivity.enabled") {
       const state = view.props.server?.state;
       const tooOld = !open && (state === "online" || state === "incompatible");

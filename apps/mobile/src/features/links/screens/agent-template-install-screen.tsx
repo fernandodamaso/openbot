@@ -18,6 +18,8 @@ import { queryKeys } from "@/features/workspace/model/query-keys";
 import { serverStatusLabel, showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { BlurReveal } from "@/shared/components/blur-reveal";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetCloseAction } from "@/shared/components/sheet-close-action";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
@@ -26,8 +28,7 @@ import { LoadFailedView } from "@/shared/components/states/state-views";
 import { backOrConnected } from "@/shared/lib/back-or-connected";
 import type { SaveFailure } from "@/shared/lib/save-failure";
 import { type MobileText, useText } from "@/shared/lib/text";
-import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { Check, ChevronDown, ChevronRight } from "@/shared/ui/icons";
+import { Check } from "@/shared/ui/icons";
 import { AgentTemplateNotFoundError, loadAgentTemplate } from "../api/agent-templates";
 import { forgetIncomingLink, readIncomingLink } from "../model/incoming-links";
 
@@ -269,7 +270,6 @@ function EmbeddedSkill({ name, markdown }: { name: string; markdown: string }) {
   const { t } = useText();
   const [open, setOpen] = useState(false);
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <View>
       <Pressable
@@ -285,13 +285,13 @@ function EmbeddedSkill({ name, markdown }: { name: string; markdown: string }) {
             {t("mobile.link.template.skill.local")}
           </Typography.Paragraph>
         </View>
-        <Chevron size={18} color={muted} style={open ? undefined : MIRROR_IN_RTL} />
+        <DisclosureChevron open={open} size={18} color={muted} />
       </Pressable>
-      {open ? (
+      <Disclosure open={open}>
         <Typography.Paragraph type="body-xs" className="px-4 pb-3 font-mono text-grouped-secondary">
           {markdown}
         </Typography.Paragraph>
-      ) : null}
+      </Disclosure>
     </View>
   );
 }

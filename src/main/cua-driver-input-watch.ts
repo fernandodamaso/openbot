@@ -6,24 +6,16 @@ export const INPUT_LIMIT_MS = 30_000;
 const MENU_LIMIT_MS = 60_000;
 const STEPS_LIMIT_MS = 120_000;
 const LONGEST_LIMIT_MS = 135_000;
-const SCRIPT_DEFAULT_MS = 30_000;
-const SCRIPT_GRACE_MS = 15_000;
 const TYPED_CHARACTER_MS = 50;
 
 const DESKTOP_INPUT_TOOLS: ReadonlySet<string> = new Set([
   "click",
-  "double_click",
-  "right_click",
   "scroll",
   "drag",
-  "mouse_drag",
   "parallel_mouse_drag",
-  "move_cursor",
-  "mouse_button_down",
-  "mouse_button_up",
+  "hover",
   "type_text",
   "press_key",
-  "hotkey",
   "set_value",
   "set_window_frame",
   "invoke_menu",
@@ -50,8 +42,6 @@ export function desktopInputsOf(tool: string, line: Buffer): DesktopInput[] {
   if (!isDynamicRecord(answer.result)) return [];
   const { content, isError, structuredContent } = answer.result;
   const report = isDynamicRecord(structuredContent) ? structuredContent : {};
-  if (tool === "run_script")
-    return recordsIn(report.calls).flatMap(({ op, ok, detail }) => desktopInput(op, ok === true, detail));
   if (tool === "run_steps")
     return recordsIn(report.steps).flatMap(({ tool: step, ok, message }) => desktopInput(step, ok === true, message));
   return desktopInput(tool, isError !== true, recordsIn(content)[0]?.text);
@@ -70,8 +60,6 @@ function numberOr(value: unknown, fallback: number): number {
 }
 
 export function inputLimitMs(tool: string, args: DynamicRecord): number | null {
-  if (tool === "run_script")
-    return Math.min(numberOr(args.timeout_ms, SCRIPT_DEFAULT_MS) + SCRIPT_GRACE_MS, LONGEST_LIMIT_MS);
   if (!DESKTOP_INPUT_TOOLS.has(tool)) return null;
   if (tool === "invoke_menu") return MENU_LIMIT_MS;
   if (tool !== "type_text") return INPUT_LIMIT_MS;
@@ -81,7 +69,6 @@ export function inputLimitMs(tool: string, args: DynamicRecord): number | null {
 }
 
 export function stepsLimitMs(tools: readonly string[]): number | null {
-  if (tools.some((tool) => tool.startsWith("browser_"))) return null;
   return tools.some((tool) => DESKTOP_INPUT_TOOLS.has(tool)) ? STEPS_LIMIT_MS : null;
 }
 

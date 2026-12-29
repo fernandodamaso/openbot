@@ -407,10 +407,19 @@ export function createGitHubRest(options: GitHubRestOptions): WorkflowGitHubApi 
         return (yield* list("issues", "state=all&sort=updated&direction=desc"))
           .filter(isIssue)
           .flatMap((issue) => records(issue.labels).map((label) => shape("issues", "labeled", issue, { label })));
-      case "assigned":
-        return (yield* list("issues", "state=all&sort=updated&direction=desc&assignee=*")).flatMap((item) =>
-          records(item.assignees).map((assignee) => shape(kindOf(item), "assigned", item, { assignee })),
+      case "assigned": {
+        const items = yield* list("issues", "state=all&sort=updated&direction=desc&assignee=*");
+        const pulls = new Map<DynamicRecord, DynamicRecord>();
+        for (const item of items.filter((candidate) => !isIssue(candidate)).slice(0, RECENT_DETAIL_LIMIT)) {
+          const pull = yield* call(token, "GET", `${repo}/pulls/${String(item.number)}`);
+          if (isDynamicRecord(pull)) pulls.set(item, pull);
+        }
+        return items.flatMap((item) =>
+          records(item.assignees).map((assignee) =>
+            shape(kindOf(item), "assigned", pulls.get(item) ?? item, { assignee }),
+          ),
         );
+      }
       case "pr.opened":
         return (yield* list("pulls", "state=all&sort=created&direction=desc")).map((pull) =>
           shape("pull_request", "opened", pull),

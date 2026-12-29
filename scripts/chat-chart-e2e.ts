@@ -258,6 +258,40 @@ function checkSamples(check: (name: string, passed: boolean, detail: unknown) =>
       agentForms.headerlessPie?.join() === "browser,2026",
     agentForms,
   );
+  const shape = (source: string) => {
+    const spec = parseChatChart(source);
+    return spec ? `${spec.columns.join("|")}:${spec.rows.map((row) => row.join("=")).join(" ")}` : null;
+  };
+  const firstLines = {
+    decimalBar: shape("type: bar\nQuerétaro,4.24\nCancún,3.33"),
+    wholeBar: shape("type: bar\nQuerétaro,42\nCancún,33"),
+    singleBar: shape("type: bar\nQuerétaro,4.24"),
+    line: shape("type: line\nMon,10,12\nTue,11,15"),
+    area: shape("type: area\n2026-12-01,5\n2026-12-02,7"),
+    pie: shape("type: pie\nChrome,65\nSafari,20"),
+    funnel: shape("type: funnel\nVisit,1000\nBuy,30"),
+    radar: shape("type: radar\nSpeed,1\nCost,2\nCare,3"),
+    words: shape("type: bar\nCity,Rate\nQuerétaro,4.24"),
+    years: shape("type: bar\nCity,2025,2026\nQuerétaro,4,5"),
+    missing: shape("type: bar\nCity,n/a\nQuerétaro,4"),
+    gauge: shape("type: gauge\n73,100"),
+  };
+  check(
+    "a chart with no header keeps its first row, and a header of words, years or a missing value stays a header",
+    firstLines.decimalBar === "|:Querétaro=4.24 Cancún=3.33" &&
+      firstLines.wholeBar === "|:Querétaro=42 Cancún=33" &&
+      firstLines.singleBar === "|:Querétaro=4.24" &&
+      firstLines.line === "||:Mon=10=12 Tue=11=15" &&
+      firstLines.area === "|:2026-12-01=5 2026-12-02=7" &&
+      firstLines.pie === "|:Chrome=65 Safari=20" &&
+      firstLines.funnel === "|:Visit=1000 Buy=30" &&
+      firstLines.radar === "|:Speed=1 Cost=2 Care=3" &&
+      firstLines.words === "City|Rate:Querétaro=4.24" &&
+      firstLines.years === "City|2025|2026:Querétaro=4=5" &&
+      firstLines.missing === "City|n/a:Querétaro=4" &&
+      firstLines.gauge === null,
+    firstLines,
+  );
   const hints = {
     unordered: parseChatChart("type: bar\nvariant: boxplot\nItem,Min,Q1,Median,Q3,Max\nA,1,4,3,7,10"),
     double: parseChatChart("type: bar\nvariant: waterfall\nItem,Change,Balance\nA,1,2"),

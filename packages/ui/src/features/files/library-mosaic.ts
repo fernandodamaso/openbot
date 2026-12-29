@@ -74,12 +74,16 @@ export function createLibraryMosaic() {
     const columns = columnCount(width, columnGap);
     const tileWidth = (width - (columns - 1) * columnGap) / columns;
     setPixels(element, TILE_WIDTH, tileWidth);
+    const tiles = tilesOf(element);
+    const tileHeights = tiles.map(heightOf);
     const tops = Array.from({ length: columns }, () => 0);
-    for (const tile of tilesOf(element)) {
+    for (let index = 0; index < tiles.length; index += 1) {
+      const tile = tiles[index];
+      if (!tile) continue;
       const column = shortestColumn(tops);
       const top = tops[column] ?? 0;
       moveTile(tile, column * (tileWidth + columnGap), top);
-      tops[column] = top + heightOf(tile) + rowGap;
+      tops[column] = top + (tileHeights[index] ?? 0) + rowGap;
     }
     setPixels(element, "height", Math.max(0, Math.max(...tops) - rowGap));
   };

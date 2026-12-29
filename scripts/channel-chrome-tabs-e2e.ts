@@ -78,7 +78,10 @@ setInterval(() => {
     }
     case "turn/steer":
       log({ event: "steer", turnId: params.expectedTurnId, text: inputText(message) });
-      return reply(message, { turnId: params.expectedTurnId });
+      reply(message, { turnId: params.expectedTurnId });
+      const item = { type: "userMessage", id: "steer-" + params.clientUserMessageId, clientId: params.clientUserMessageId, content: params.input };
+      write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
+      return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
     case "turn/interrupt":
       log({ event: "interrupt", turnId: params.turnId });
       reply(message, {});

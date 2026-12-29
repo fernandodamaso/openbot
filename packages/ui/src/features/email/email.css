@@ -1430,6 +1430,29 @@
   color: var(--openbot-text-muted);
 }
 
+.email-sign-in-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+  border-bottom: 1px solid var(--openbot-border);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.email-sign-in-notice > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.email-sign-in-notice > span {
+  min-width: 0;
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+
 .email-list-more {
   width: 100%;
   height: 1px;
@@ -2000,6 +2023,51 @@
   flex-direction: column;
   gap: var(--openbot-space-3);
   text-align: start;
+}
+
+.email-microsoft-row {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: 0 var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  color: var(--openbot-text-muted);
+}
+
+.email-microsoft-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-microsoft-row > .ui-button {
+  height: auto;
+  margin-inline-start: auto;
+  padding: 0;
+  font-size: var(--openbot-text-sm);
+}
+
+.email-microsoft-paste {
+  width: 100%;
+  margin-top: var(--openbot-space-3);
+  text-align: start;
+}
+
+.email-microsoft-paste > .email-connect-link:not(:hover) {
+  color: var(--openbot-text-muted);
+}
+
+.email-connect > h3 + .email-connect-form {
+  margin-top: var(--openbot-space-6);
+}
+
+.email-connect-extras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
 }
 
 .email-connect-field {

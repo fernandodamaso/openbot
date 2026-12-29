@@ -31,6 +31,7 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       let height = 0;
       let visible = true;
       let request = 0;
+      let timer = 0;
       let last = Number.NEGATIVE_INFINITY;
 
       const paint = (now: number) => {
@@ -40,6 +41,7 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       };
       const tick = (now: number) => {
         request = 0;
+        if (!visible || !moving || reducedMotion.matches) return;
         if (now - last >= FRAME_MS) {
           last = now;
           paint(now);
@@ -47,7 +49,16 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         schedule();
       };
       function schedule(): void {
-        if (request !== 0 || !visible || !moving || reducedMotion.matches) return;
+        if (request !== 0 || timer !== 0 || !visible || !moving || reducedMotion.matches) return;
+        const remaining = FRAME_MS - (performance.now() - last);
+        if (remaining > 12) {
+          timer = window.setTimeout(() => {
+            timer = 0;
+            if (!visible || !moving || reducedMotion.matches) return;
+            request = window.requestAnimationFrame(tick);
+          }, remaining - 8);
+          return;
+        }
         request = window.requestAnimationFrame(tick);
       }
       const resize = () => {
@@ -80,6 +91,7 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
       schedule();
       return () => {
         resume = undefined;
+        if (timer !== 0) window.clearTimeout(timer);
         if (request !== 0) window.cancelAnimationFrame(request);
         sizes.disconnect();
         presence.disconnect();

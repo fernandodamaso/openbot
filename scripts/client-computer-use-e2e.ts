@@ -1,6 +1,8 @@
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   CLIENT_COMPUTER_ROUTES,
   type ClientComputerAccess,
@@ -9,7 +11,9 @@ import {
   decodeClientComputerPresence,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Fiber } from "effect";
+import { HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
 import { runUserComputerTool, userComputerTurnNote } from "../src/backend/agent/client-computer-tools";
+import { heldCallAnswerMs, heldCallLimitMs } from "../src/backend/mcp-approval-filter";
 import {
   type ClientComputerApproval,
   type ClientComputerApprovalRequest,
@@ -77,6 +81,7 @@ async function until(ready: () => boolean | Promise<boolean>, ms = 10_000): Prom
 
 async function main() {
   const directory = await mkdtemp(join(tmpdir(), "ob-ccu-"));
+  let driverProcess: ChildProcess | null = null;
   const runtime = new CuaDriverRuntime({
     executable: DRIVER,
     endpoint: { kind: "unix-socket", directory: join(directory, "e") },
@@ -85,6 +90,11 @@ async function main() {
     hostBundleId: "run.openbot.client-computer-use-e2e",
     platform: process.platform,
     drawsCursor: false,
+    spawnProcess: (command, args, options) => {
+      const child = spawn(command, args, options);
+      driverProcess = child;
+      return child;
+    },
   });
   const bridge = new RemoteComputerUse({
     listAddress: () => (runtime.mcpServerConfig() ? runtime.tapAddress() : null),
@@ -401,6 +411,170 @@ async function main() {
       cancelled === 3 && countsAfterCancel.every((count) => count === 0),
       { cancelled, countsAfterCancel },
     );
+
+    await driverStop();
+  }
+
+  async function driverStop(): Promise<void> {
+    const listWindows = { action: "computer_use", tool: "list_windows", arguments: {} };
+    const readsAgain = (result: ToolResult) =>
+      !result.success &&
+      text(result).includes("read the window again") &&
+      !text(result).includes("must update OpenBot");
+    const saysStopped = (result: ToolResult) =>
+      readsAgain(result) &&
+      text(result).startsWith('Computer Use stopped on "bob-mac" and is not back yet') &&
+      text(result).includes("open Settings > Computer Use");
+    const saysBack = (result: ToolResult) =>
+      readsAgain(result) &&
+      text(result).startsWith('Computer Use stopped on "bob-mac" and is back now') &&
+      text(result).includes("do only that action again") &&
+      !text(result).includes("Settings");
+    const saysSetUp = (result: ToolResult) => !result.success && text(result).includes("must update OpenBot");
+
+    await Effect.runPromise(runtime.state());
+    settings.sharing = true;
+    client.reconcile();
+    await until(() => shared()?.computerUse === true);
+    const before = await tool(listWindows);
+    const eventsBeforeStop = events.length;
+    driverProcess?.kill("SIGKILL");
+    const gone = await until(() => shared() !== null && shared()?.computerUse === undefined);
+    const stoppedAt = Date.now();
+    const [held, heldTools] = await Promise.all([tool(listWindows), tool({ action: "computer_tools" })]);
+    const heldMs = Date.now() - stoppedAt;
+    const eventsAfterWait = events.length;
+    const after = await tool(listWindows);
+    check(
+      "when the driver stops, a call waits until it is back, does not run, and tells the agent to read the window again; the next call works",
+      before.success &&
+        gone &&
+        saysBack(held) &&
+        saysBack(heldTools) &&
+        eventsAfterWait === eventsBeforeStop &&
+        after.success,
+      { before: summary(before), heldMs, held: text(held), heldTools: summary(heldTools), after: summary(after) },
+    );
+
+    const computer = shared();
+    if (computer === null) throw new Error("The shared computer is gone.");
+    const { computerUse: _computerUse, ...withoutComputerUse } = computer;
+    const restartMs = 600;
+    const quick = new ClientComputerHub({
+      presenceMs: 60_000,
+      reconnectMs: 60_000,
+      waitMs: () => 60_000,
+      computerUseRestartMs: restartMs,
+    });
+    const share = (memberId: string, sessionId: string, info: typeof computer) =>
+      quick.setPresence(memberId, sessionId, { sharing: true, computer: info });
+    const quickCall = (memberId: string, longestWaitMs?: number) =>
+      runUserComputerTool(quick, [memberId], AGENT, listWindows, "chat", false, undefined, longestWaitMs);
+    const timed = async (call: Promise<ToolResult>) => {
+      const start = Date.now();
+      const result = await call;
+      return { result, ms: Date.now() - start };
+    };
+    const stopAgain = () => {
+      share(MEMBER_ID, SESSION_ID, computer);
+      share(MEMBER_ID, SESSION_ID, withoutComputerUse);
+    };
+    try {
+      stopAgain();
+      const staysOff = await timed(Effect.runPromise(quickCall(MEMBER_ID)));
+      share(MEMBER_ID, SESSION_ID, withoutComputerUse);
+      const secondCall = await timed(Effect.runPromise(quickCall(MEMBER_ID)));
+      check(
+        "when Computer Use stays off, the wait ends after its limit with the Settings step, and a later call does not wait again",
+        saysStopped(staysOff.result) &&
+          staysOff.ms >= restartMs - 50 &&
+          saysStopped(secondCall.result) &&
+          secondCall.ms < restartMs / 2,
+        { staysOffMs: staysOff.ms, secondCallMs: secondCall.ms, staysOff: text(staysOff.result) },
+      );
+
+      stopAgain();
+      const shortLimit = await timed(Effect.runPromise(quickCall(MEMBER_ID, 150)));
+      stopAgain();
+      const noLimit = await timed(Effect.runPromise(quickCall(MEMBER_ID, 0)));
+      const answerMs = {
+        hermes: heldCallAnswerMs(HERMES_ACP_FLAVOR.mcpToolCallLimitMs ?? 0),
+        openCode1: heldCallAnswerMs(heldCallLimitMs("opencode", "1.19.6")),
+        openCode2: heldCallAnswerMs(heldCallLimitMs("opencode", "2.4.5")),
+        claude: heldCallAnswerMs(heldCallLimitMs("claude", null)),
+      };
+      check(
+        "the wait ends before the tool limit of the agent's provider: a provider with a short limit gets the text in time, and one that takes no late answer gets it at once",
+        saysStopped(shortLimit.result) &&
+          shortLimit.ms >= 100 &&
+          shortLimit.ms < restartMs &&
+          saysStopped(noLimit.result) &&
+          noLimit.ms < 100 &&
+          isDeepStrictEqual(answerMs, { hermes: 25_000, openCode1: 0, openCode2: 165_000, claude: 165_000 }),
+        { shortLimitMs: shortLimit.ms, noLimitMs: noLimit.ms, answerMs },
+      );
+
+      quick.sessionEnded(SESSION_ID);
+      share(MEMBER_ID, "session-bob-restarted", withoutComputerUse);
+      const newSession = await Effect.runPromise(quickCall(MEMBER_ID));
+      quick.sessionEnded("session-bob-restarted");
+      share(MEMBER_ID, "session-bob-laptop", { ...withoutComputerUse, id: "machine-bob-laptop", name: "bob-laptop" });
+      const neverHad = await timed(Effect.runPromise(quickCall(MEMBER_ID)));
+      quick.sessionEnded("session-bob-laptop");
+      share("member-eve", "session-eve", withoutComputerUse);
+      const otherMember = await timed(Effect.runPromise(quickCall("member-eve")));
+      check(
+        "a new session of the same computer still says that Computer Use stopped, and a computer that never had it, or the same id of another member, gets the setup text with no wait",
+        saysStopped(newSession) &&
+          saysSetUp(neverHad.result) &&
+          neverHad.ms < restartMs / 2 &&
+          saysSetUp(otherMember.result) &&
+          otherMember.ms < restartMs / 2,
+        {
+          newSession: summary(newSession),
+          neverHad: summary(neverHad.result),
+          otherMember: summary(otherMember.result),
+        },
+      );
+
+      quick.sessionEnded("session-eve");
+      stopAgain();
+      const overlapCall = timed(Effect.runPromise(quickCall(MEMBER_ID)));
+      share(MEMBER_ID, "session-bob-reconnected", withoutComputerUse);
+      quick.sessionEnded(SESSION_ID);
+      const pendingAfterOldSession = await Promise.race([
+        overlapCall.then(() => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), restartMs / 4)),
+      ]);
+      share(MEMBER_ID, "session-bob-reconnected", computer);
+      const overlap = await overlapCall;
+      quick.sessionEnded("session-bob-reconnected");
+      check(
+        "when the computer reconnects during the wait, the end of its old session does not end the wait, and the call gets the answer of the new session",
+        pendingAfterOldSession && saysBack(overlap.result) && overlap.ms < restartMs,
+        { pendingAfterOldSession, overlapMs: overlap.ms, overlap: summary(overlap.result) },
+      );
+
+      stopAgain();
+      const goneCall = timed(Effect.runPromise(quickCall(MEMBER_ID)));
+      quick.sessionEnded(SESSION_ID);
+      const computerGone = await goneCall;
+      stopAgain();
+      const cancelStart = Date.now();
+      const cancelledCall = Effect.runFork(quickCall(MEMBER_ID));
+      await Effect.runPromise(Fiber.interrupt(cancelledCall));
+      const cancelMs = Date.now() - cancelStart;
+      check(
+        "the wait ends at once when the computer goes away or the agent's turn stops",
+        !computerGone.result.success &&
+          text(computerGone.result).includes("cannot reach a computer of the person") &&
+          computerGone.ms < restartMs / 2 &&
+          cancelMs < restartMs / 2,
+        { computerGone: summary(computerGone.result), computerGoneMs: computerGone.ms, cancelMs },
+      );
+    } finally {
+      quick.dispose();
+    }
   }
 }
 

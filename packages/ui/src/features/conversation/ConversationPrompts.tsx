@@ -405,10 +405,11 @@ interface BrowserTakeoverCardProps {
   previewStatus: "idle" | "loading" | "ready" | "failed";
   decision?: "complete" | "cancel" | null;
   onOpen?: (() => void) | undefined;
+  onReload?: (() => void) | undefined;
   onComplete?: (() => Promise<boolean>) | undefined;
   onCancel: () => Promise<boolean>;
   onSignInLocally?: (() => void) | undefined;
-  signInBlocked?: { server: string; signingIn: boolean } | undefined;
+  signInBlocked?: { server: string; signingIn: boolean; site?: string | undefined } | undefined;
   signInOnDesktop?: boolean | undefined;
   browserSecret?: {
     loadPreview?: (tabId: string) => Promise<BrowserPreview>;
@@ -459,13 +460,14 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     props.onOpen?.();
   };
   const pageDetails = createMemo(() => browserPageDetails(props.tab, t));
+  const pageStopped = () => props.tab?.pageStopped === true && !props.decision;
   const completed = () => props.decision === "complete";
   const cancelled = () => props.decision === "cancel";
   const title = () => {
     const host = pageDetails().host;
     const blocked = props.signInBlocked;
     if (!blocked) return t("prompt.browser.title.pending", { host });
-    if (completed()) return t("browser.signIn.sent", { site: host, server: blocked.server });
+    if (completed()) return t("browser.signIn.sent", { site: blocked.site ?? host, server: blocked.server });
     if (cancelled()) return t("prompt.browser.signInBlocked.cancelledTitle", { host });
     return t("prompt.browser.signInBlocked.title", { host, server: blocked.server });
   };
@@ -475,7 +477,7 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     if (cancelled()) return t(blocked ? "prompt.browser.signInBlocked.cancelledBody" : "prompt.browser.cancelledBody");
     if (blocked)
       return t("prompt.browser.signInBlocked.body", {
-        host: pageDetails().host,
+        host: blocked.site ?? pageDetails().host,
         server: blocked.server,
         name: props.agentName,
       });
@@ -558,6 +560,19 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
                     </Button>
                   )}
                 </Show>
+                <Show when={pageStopped() && props.onReload}>
+                  {(reload) => (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      disabled={Boolean(submitting())}
+                      onClick={() => reload()()}
+                    >
+                      {t("browser.reload")}
+                    </Button>
+                  )}
+                </Show>
                 <Show when={openIsNext()} fallback={openButton("ghost")}>
                   {completeButton("ghost")}
                 </Show>
@@ -587,6 +602,9 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     >
       <Show when={props.request?.secret?.requiresReload}>
         <p>{t("prompt.browser.reload")}</p>
+      </Show>
+      <Show when={pageStopped()}>
+        <p role="alert">{t("prompt.browser.pageStopped")}</p>
       </Show>
       <figure class="browser-takeover-preview ui-block-wide">
         <figcaption class="browser-takeover-preview-bar">
@@ -736,6 +754,24 @@ export function BrowserLocationCard(props: {
             {t("browser.location.allow")}
           </Button>
         </>
+      }
+    />
+  );
+}
+
+export function BrowserTakeoverInTaskCard(props: { task: string; onOpen: () => void }) {
+  const { t } = useText();
+  return (
+    <UiBlockCard
+      class="approval-card"
+      status="pending"
+      icon={<Globe2 />}
+      title={t("prompt.browser.inTask.title", { task: props.task })}
+      waiting
+      actions={
+        <Button variant="default" size="sm" type="button" onClick={() => props.onOpen()}>
+          {t("prompt.browser.inTask.open")}
+        </Button>
       }
     />
   );

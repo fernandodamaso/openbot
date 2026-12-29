@@ -39,7 +39,8 @@ async function open() {
   const channels = createChannelService(database, directory, {
     agents: () => agents,
     channelTurnLimit: () => 4,
-    awaitDrain: () => Effect.promise(() => drained),
+    personAgentLevel: (personId, agentId) => (personId === OTHER.id && agentId === "checker" ? "none" : "manage"),
+    endStarts: () => Effect.promise(() => drained),
   });
   return { database, ...channels };
 }
@@ -322,6 +323,81 @@ try {
     "No thread can be made while its channel is deleted",
     lateRefused && !service.store.exists(refusedId) && service.store.threadIds(refusedId).length === 0,
   );
+
+  const leaderlessId = randomUUID();
+  await save(leaderlessId, ["lead", "writer", "checker"], null);
+  const requestWithoutLead = async (text: string, person = PERSON) => {
+    const threadId = await create(leaderlessId, text);
+    await runCauseEffect(
+      service.command(
+        {
+          type: "send",
+          ...operation(),
+          channelId: threadId,
+          text,
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    await untilDefined(
+      () => service.store.tasks(threadId).find((task) => task.ownerAgentId !== null || task.state === "paused"),
+      `the request without a lead: ${text}`,
+    );
+    return service.store.tasks(threadId);
+  };
+  const ownersOf = (tasks: { ownerAgentId: string | null }[]) => tasks.map((task) => task.ownerAgentId).join();
+  const laterTags = await requestWithoutLead("Please review @[writer](agent:writer) and @[checker](agent:checker)");
+  pass(
+    "Without a lead, members mentioned later in the text get the request",
+    ownersOf(laterTags) === "writer,checker",
+    ownersOf(laterTags),
+  );
+  const laterEveryone = await requestWithoutLead("Please review the plan, @everyone");
+  pass(
+    "Without a lead, a later @everyone reaches each member",
+    ownersOf(laterEveryone) === "lead,writer,checker",
+    ownersOf(laterEveryone),
+  );
+  const limited = await requestWithoutLead("Please review the plan, @writer and @checker", OTHER);
+  pass("A later mention does not reach an agent that the person cannot chat with", ownersOf(limited) === "writer");
+  const onlyRefused = await requestWithoutLead("Please review the plan, @checker", OTHER);
+  const unnamed = await requestWithoutLead("Please review the plan, mail plan@everyone.com");
+  pass(
+    "Without a lead, a request that reaches nobody stops with the reason",
+    [onlyRefused, unnamed].every(
+      ([task]) =>
+        task?.ownerAgentId === null &&
+        task.state === "paused" &&
+        task.error === sourceText("error.backend.channelLeadRequired"),
+    ),
+  );
+  const stoppedId = unnamed[0]?.channelId ?? "";
+  await runCauseEffect(
+    service.command(
+      {
+        type: "send",
+        ...operation(),
+        channelId: stoppedId,
+        text: "Continue, and give it to @writer",
+        recipientAgentId: null,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      PERSON,
+    ),
+  );
+  await untilDefined(
+    () => service.store.tasks(stoppedId).find((task) => task.ownerAgentId !== null),
+    "the follow-up that names a member",
+  );
+  pass(
+    "Without a lead, a follow-up that names a member gives it the stopped request",
+    ownersOf(service.store.tasks(stoppedId)) === "writer",
+  );
+  await runCauseEffect(service.deleteChannel(leaderlessId));
 
   service.createMemory({ channelId: first, text: "The launch is on Monday." });
   await thread({ type: "delete", ...operation(), threadId: first });

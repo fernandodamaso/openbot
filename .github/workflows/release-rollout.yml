@@ -1,5 +1,7 @@
 name: Release rollout
 
+run-name: Rollout ${{ inputs.tag }} to ${{ inputs.percentage }}%${{ inputs.dry-run && ' (dry run)' || '' }}
+
 # Sets the share of installed desktop apps that electron-updater offers a published release to
 # (docs/RELEASING.md#staged-rollout). 0 pauses the rollout and 100 releases it to every install.
 # It downloads the four update manifests, changes only `stagingPercentage`, checks that every other
@@ -17,6 +19,10 @@ on:
         description: Share of installs that get the release (0 pauses, 100 releases to all)
         type: string
         required: true
+      expected:
+        description: Stop when the release is not at this percentage now (empty for no check)
+        type: string
+        default: ""
       dry-run:
         description: Make and check the change, but upload nothing
         type: boolean
@@ -29,6 +35,7 @@ permissions: {}
 concurrency:
   group: release-rollout-${{ inputs.tag }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   rollout:
@@ -40,6 +47,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.tag }}
       PERCENTAGE: ${{ inputs.percentage }}
+      EXPECTED: ${{ inputs.expected }}
       DRY_RUN: ${{ inputs.dry-run }}
     steps:
       - name: Check the inputs
@@ -51,6 +59,10 @@ jobs:
           fi
           if [[ ! "$PERCENTAGE" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
             echo "The percentage must be a whole number from 0 to 100." >&2
+            exit 1
+          fi
+          if [[ -n "$EXPECTED" && ! "$EXPECTED" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
+            echo "The expected percentage must be a whole number from 0 to 100." >&2
             exit 1
           fi
           if [[ "$DRY_RUN" != "true" && "$GITHUB_REF" != "refs/heads/main" ]]; then
@@ -84,6 +96,11 @@ jobs:
         uses: ./.github/actions/setup-bun
         with:
           install: ignore-scripts
+
+      - name: Check the current percentage
+        if: inputs.expected != ''
+        shell: bash
+        run: bun scripts/update-rollout.ts --check --version "${RELEASE_TAG#v}" --percentage "$EXPECTED" manifests/*.yml
 
       # The script stops before it writes when a manifest is missing, names another version, or has
       # any change other than stagingPercentage. It reads each file again after the write.

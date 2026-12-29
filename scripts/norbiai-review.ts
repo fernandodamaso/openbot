@@ -66,7 +66,6 @@ const RESPONSES_MAX_BYTES = 20_000;
 const MAX_FINDINGS = 25;
 const HEX_SHA_40 = /^[0-9a-f]{40}$/;
 const DIGITS_ONLY = /^[0-9]+$/;
-const MAINTAINER_ASSOCIATIONS = new Set<string>(["OWNER", "MEMBER", "COLLABORATOR"]);
 const BOT_LOGINS = new Set<string>(["github-actions[bot]", "github-actions"]);
 const REVIEW_TOOLS = ["Read", "Grep", "Glob", "Bash"];
 const READ_TOOLS = new Set(REVIEW_TOOLS);
@@ -460,7 +459,6 @@ function loadHistory(config: Config) {
     id: string;
     login: string;
     userType: string;
-    association: string;
     createdAt: string;
     body: string;
   };
@@ -485,7 +483,6 @@ function loadHistory(config: Config) {
         id,
         login,
         userType: readString(entry.user, "type"),
-        association: readString(entry, "author_association"),
         createdAt: readString(entry, "created_at"),
         body: readString(entry, "body"),
       });
@@ -518,7 +515,6 @@ function loadHistory(config: Config) {
   const candidates = comments.filter(
     (comment) =>
       comment.userType !== "Bot" &&
-      MAINTAINER_ASSOCIATIONS.has(comment.association) &&
       !/^\/norbiai (?:full )?review$/i.test(comment.body.trim()) &&
       (!since || comment.createdAt > since || comment.id === config.triggerCommentId),
   );

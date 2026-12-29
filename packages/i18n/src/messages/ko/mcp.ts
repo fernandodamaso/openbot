@@ -26,6 +26,7 @@ export const messages = {
     "{name} 계정에 로그인하세요. OpenBot은 해당 계정이 접근할 수 있는 도구를 사용하며, 비밀번호는 받지 않아요.",
   "mcp.signIn.waiting": "브라우저를 기다리는 중…",
   "mcp.signIn.continue": "{name}(으)로 계속",
+  "mcp.signIn.connectAgain": "다시 연결",
   "mcp.signIn.pageDescription": "이 페이지는 {host}의 브라우저에서 열려 있어요. 여기에서 로그인하세요.",
   "mcp.signIn.copyHint": "페이지가 열리지 않으면 링크를 복사해 다른 브라우저에서 여세요.",
   "mcp.signIn.copyLink": "링크 복사",
@@ -155,6 +156,10 @@ export const messages = {
     "브라우저가 OpenBot으로 돌아오지 않으면 브라우저에 표시되는 주소를 복사해 여기에 붙여넣으세요.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot이 브라우저에서 로그인 정보를 자동으로 가져올 수 없어요. 완료하면 브라우저에 표시되는 주소를 복사해 여기에 붙여넣으세요.",
+  "mcp.signIn.relayStepAllow": "로그인한 다음 접근을 허용하세요.",
+  "mcp.signIn.relayStepNotLoaded": "마지막 페이지는 로드되지 않습니다. 정상입니다.",
+  "mcp.signIn.relayStepCopy": "주소 표시줄을 클릭하고 전체 주소를 복사하세요.",
+  "mcp.signIn.relayStepPaste": "OpenBot으로 돌아와 아래에 주소를 붙여 넣습니다.",
   "mcp.signIn.relayAddress": "브라우저 주소",
   "mcp.signIn.relaySend": "보내기",
   "mcp.panel.callbackUrlRelayed":

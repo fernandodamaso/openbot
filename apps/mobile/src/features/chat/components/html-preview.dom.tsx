@@ -1,6 +1,7 @@
 "use dom";
 
 import { chatHtmlPreviewDocument } from "@openbot/contracts/chat-preview";
+import { copyPreviewStructure } from "@openbot/contracts/chat-preview-copy";
 import { useEffect, useRef, useState } from "react";
 
 interface HtmlPreviewProps {
@@ -37,10 +38,12 @@ export default function HtmlPreview({
 
   useEffect(() => placePage(frame.current, topInset, bottomInset), [topInset, bottomInset]);
 
-  const attachLinks = () => {
+  const attachPage = () => {
     placePage(frame.current, topInset, bottomInset);
     const page = frame.current?.contentDocument;
-    if (!page || !onOpenLink) return;
+    if (!page) return;
+    copyPreviewStructure(page);
+    if (!onOpenLink) return;
     page.addEventListener("click", (event) => {
       const path = event.composedPath();
       const link = [...page.querySelectorAll("a, area")].find((anchor) => path.includes(anchor));
@@ -97,7 +100,7 @@ export default function HtmlPreview({
         sandbox="allow-same-origin"
         referrerPolicy="no-referrer"
         srcDoc={chatHtmlPreviewDocument(source)}
-        onLoad={attachLinks}
+        onLoad={attachPage}
         style={{ flex: 1, width: "100%", height: "100%", border: 0 }}
       />
     </div>

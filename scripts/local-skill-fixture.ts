@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Result } from "effect";
@@ -40,6 +41,11 @@ async function createSkillContext(root: string, agentId: string, skillText: stri
     encrypt: (value) => Buffer.from(value),
     decrypt: (value) => value.toString("utf8"),
   });
+  let pendingEdit: { target: string; edit: () => Promise<void> } | undefined;
+  const editBeforeBackup = (target: string, edit: () => Promise<void>) => {
+    pendingEdit = { target, edit };
+  };
+  const heldFolders = new Set<string>();
   const service = new SkillMarketplaceService(
     auth,
     agents,
@@ -50,11 +56,35 @@ async function createSkillContext(root: string, agentId: string, skillText: stri
     undefined,
     undefined,
     newAgentSkills,
+    undefined,
+    async (from, to) => {
+      if (pendingEdit?.target === from) {
+        const { edit } = pendingEdit;
+        pendingEdit = undefined;
+        await edit();
+      }
+      if (heldFolders.has(from)) throw Object.assign(new Error("The folder is in use."), { code: "EPERM" });
+      await rename(from, to);
+    },
   );
   const tools = localSkillTools(service);
   await writeFile(join(workspace, "source/SKILL.md"), skillText);
   const { id: skillId, slug } = await Effect.runPromise(tools.create({ agentId, sourcePath: "source" }));
-  return { workspace, library, service, tools, skillId, slug, newAgentSkills, addAgent, agents };
+  const editIsPending = () => pendingEdit !== undefined;
+  return {
+    workspace,
+    library,
+    service,
+    tools,
+    skillId,
+    slug,
+    newAgentSkills,
+    addAgent,
+    agents,
+    editBeforeBackup,
+    editIsPending,
+    heldFolders,
+  };
 }
 
 export function skillScenarios(agentId: string, tempPrefix: string, skillText: string) {
@@ -62,7 +92,9 @@ export function skillScenarios(agentId: string, tempPrefix: string, skillText: s
   const scenario = async (name: string, run: (context: SkillContext) => Promise<ScenarioResult>) => {
     const root = await mkdtemp(join(tmpdir(), tempPrefix));
     try {
-      const result = await run(await createSkillContext(root, agentId, skillText));
+      const context = await createSkillContext(root, agentId, skillText);
+      const result = await run(context);
+      assert.equal(context.editIsPending(), false, "The update reached the edited folder.");
       report.push({ name, passed: true, result });
     } catch (error) {
       report.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });

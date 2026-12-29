@@ -190,7 +190,8 @@ accepts the first signed update.
 find one remaining OpenBot process, the installer does not stop it, and the update fails with
 "Failed to uninstall old application files"
 ([electron-builder#10454](https://github.com/electron-userland/electron-builder/issues/10454)). When you upgrade
-electron-builder, keep this patch until the new version has the fix. Then delete it.
+electron-builder, keep this part until the new version has the fix. Always keep the parts that call
+`customAppCannotBeClosed` and `customAfterStartApp`: electron-builder has no such hooks.
 
 `patches/electron-updater@6.8.11.patch` changes how a Linux AppImage update replaces the AppImage
 (`AppImageUpdater.doInstall`). electron-updater 6.8 deletes the AppImage first and then moves the
@@ -216,7 +217,18 @@ the `InstallLocation` registry value: the template declares `$installationDir` a
 copy shows "Install failed" with Restart, from the install record `update-install.json` (macOS and
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
-or a newer version, installs it.
+or a newer version, installs it. After the second failed install of the same version, the copy shows
+Download in place of Restart, and Download opens the download page.
+
+An automatic update installs silently, so nobody can answer a message. The messages about a failed
+uninstall and about free space then close by themselves. When the update stops because a program in
+the installation folder does not close, the `customAppCannotBeClosed` hook starts the earlier OpenBot.
+In a visible update, the messages wait for a click.
+
+The installer opens OpenBot through Windows Explorer. When Explorer does not answer in 30 seconds, the
+installer starts `OpenBot.exe` directly (`openBotStartWhenShellFails`), after a failed and after a
+successful update. The hooks are in `build/installer.nsh`, and `patches/app-builder-lib@26.18.0.patch`
+calls them.
 
 The `InstallLocation` registry value can have no backslash after the drive letter, such as
 `D:OpenBot`. The `/D=` option accepts that value, and Git Bash removes the backslash of
@@ -228,6 +240,17 @@ deletes the installation folder, so the repair does not use a drive root or a fo
 `OpenBot.exe` that exists already. It uses the default folder then. The repair also deletes
 `KeepShortcuts`, so the installer makes the shortcuts again: they can open the second copy, which the
 update removes.
+
+The template copies the unpacked app with `CopyFiles`, which can report success after it copied only
+some files. So `customInstall` compares each file of the package with the installation folder, by
+name and size (`openBotCompleteInstalledFiles` in `build/installer.nsh`). The unpacked package can
+miss a file too, so the folder must also be at least as large as the app at build time. On a nearly
+full disk the template deletes the unpacked package, and then only this size check runs: a second
+copy would fill the disk. When a file is missing, it unpacks the package into that folder and checks
+again. When a file is still missing, a page tells the user to restart the computer and run the
+installer again, and the exit code is 2. In a visible update, the installer opens OpenBot before
+this page and closes the page after 2 minutes, because nobody may be at the computer. A silent
+update shows no page and opens OpenBot.
 
 The signature removes the Unknown publisher warning. SmartScreen can still warn until the new
 certificate builds download reputation.
@@ -843,14 +866,16 @@ It logs in to Azure, then signs a throwaway executable once immediately and once
 the delay between login and signing in a release build. It uploads and publishes nothing. Run it once
 after a change to the Azure setup or to `electron-builder.windows-signing.yml`, before the next tag.
 
-Installed OpenBot builds check for updates shortly after launch and roughly every hour (60 minutes ±25%). A new version
+Installed OpenBot builds check for updates shortly after launch and roughly every hour (60 minutes ±25%). After a
+failed check, a build checks one more time after 2 to 4 minutes, unless GitHub answered with HTTP 429. A new version
 goes to a part of the installs first (see [Staged rollout](#staged-rollout)). New versions
 download automatically while **Automatically download updates** is on, which is the default and is
 persisted per user in `openbot-update-preference-v1.json`; with the setting off, a download starts
 only on a user action. The update notice in the sidebar and Settings > Updates show the current
 state and let the user download an available version, then restart into it. The restart action appears as
-soon as the download completes, and no platform installs without that
-explicit action, because `autoInstallOnAppQuit` stays off so shutdown preparation always runs. Every
+soon as the download completes. The desktop app also installs the version by itself when the person is
+away (see [Automatic installs](#automatic-installs)). `autoInstallOnAppQuit` stays off, so shutdown
+preparation always runs. Every
 stage the user waits on is bounded by a timeout and recorded in `logs/update/update.log`, so a failed
 check, download, or restart reports an actionable error and can be retried in place.
 
@@ -896,6 +921,42 @@ If a release is bad, pause its rollout and publish a newer patch version (see
 [Staged rollout](#staged-rollout)). Do not replace an already published version with different
 binaries.
 
+## Automatic installs
+
+The desktop app installs a downloaded release by itself. This is the default since 2026-12-24
+(decided by the developer). A saved choice wins: an app with a saved `autoInstall: false` stays off
+and gets one offer to turn it on. A file that cannot be read also stays off. With automatic downloads
+off, the default is off too. Self-installed servers and containers keep the default off, and hosted
+servers always install when idle. A Host Manager tenant never installs by itself.
+
+A database upgrade is irreversible and no backup exists, so OpenBot prefers not to install. It has no
+maximum wait on a desktop. `src/main/unattended-update-policy.ts` and `RequestedUpdate` install only
+when all of this is true:
+
+- Nobody uses the computer: no input for 10 minutes, and no wake from sleep in the last 10 minutes.
+- No work is lost: no unsaved draft or settings edit, no recording or voice call, no open terminal,
+  browser view, remote desktop session or second window, no download or file transfer, no agent work,
+  no open question, no connected client in use, and no routine due in 15 minutes. A routine that is due
+  soon delays the install for a maximum of 30 minutes after the last other reason of the computer ends,
+  because a routine can run each 3 minutes. OpenBot holds the routines during the restart and runs them after it.
+- The computer has external power, and has 2 GiB of free disk space plus two times the database size.
+- The install shows no prompt. The application folder must be writable, a Windows install must be in the
+  programs folder of the user, and a Linux install must be an AppImage. A macOS copy in App
+  Translocation is refused.
+- The feed still offers the version. OpenBot reads the feed again immediately before the install. It does
+  not install a paused or withdrawn release, a release outside the stage of this install, or a release
+  that is less than 12 hours old. When a newer release is out, it downloads that one.
+
+A [required update](#minimum-app-version) skips only the random delay, the stage and the 12 hours.
+
+The app starts again in its earlier state: a hidden window stays hidden and a minimized window stays
+minimized, without focus. `openbot-automatic-update-v1.json` in the user data folder holds the state of
+the window and the version of the last attempt. OpenBot never installs that version automatically again
+after a failure, a crash or **Cancel**. The user can still install it from the update notice.
+
+`UpdateStatus.automaticRefusal` holds the reason of a refusal, and `update_action` sends it as a fixed
+code. `app_updated` has a `trigger` that shows if a person or OpenBot started the install.
+
 ## Staged rollout
 
 A new desktop release goes first to a part of the installed apps. electron-updater reads
@@ -916,7 +977,8 @@ later release keeps its stage. No check gets a paused release (0%). A member of 
 not see the rolling-out text, because `host-update-v1` has no field for it. `UpdateService` does this through the `isUserWithinRollout` test of electron-updater.
 
 The publish job writes the percentage into the four manifests before it uploads them, with
-`scripts/update-rollout.ts`. The default is 10. To use a different first percentage, set the
+`scripts/update-rollout.ts`. `scripts/first-rollout-percentage.ts` selects it: 10, or more for
+[a patch over a paused release](#ship-a-patch-over-a-paused-release). To use a different first percentage, set the
 `RELEASE_STAGING_PERCENTAGE` repository variable to a whole number from 0 to 100 before you push the
 tag. 100 releases to all installs at once. The `Validate release tag` job stops the run when the
 value is not valid. The manifests are not in a `SHA256SUMS` file or in an attestation, so the
@@ -925,21 +987,33 @@ such as the SHA-512 or the size of a file.
 
 ### Release to all installs
 
+A release goes to 10%, 20%, 50% and then 100% of the installs (`scripts/rollout-steps.ts`).
+
+| Step | Earliest decision | Who raises it |
+| --- | --- | --- |
+| 10% | about 6 hours after the release | The scheduled check raises it to 20% |
+| 20% | about 4 hours after the raise to 20% | The scheduled check raises it to 50% |
+| 50% | about 4 hours after the raise to 50% | A person raises it to 100% |
+
 1. Push the tag. The release goes to 10% of the installs.
-2. Wait for the decision in the private release regression Discord channel. It comes about 6 hours
-   after the release:
-   - **GO**: read the in-app bug reports that the message lists. When none of them is a serious
-     regression, release to all installs with the command in the message:
+2. Read the messages in the private release regression Discord channel. Each step gives one decision:
+   - **GO** at 10% or 20%: the check raises the release. No action is necessary. The message lists the
+     in-app bug reports. They do not stop the raise, also with the `regression` label. When one of them
+     is a serious regression, [pause](#pause-a-release) the release with the command in the message.
+   - **GO** at 50%: read the bug reports. When none of them is a serious regression, release to all
+     installs with the command in the message:
 
      ```sh
      gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=100
      ```
 
-   - **HOLD**: do not raise the percentage. Find the cause, then [pause](#pause-a-release) the
-     release or [ship a patch](#ship-a-patch-over-a-paused-release).
+   - **HOLD**: the release stays at its percentage. Find the cause, then [pause](#pause-a-release) the
+     release or [ship a patch](#ship-a-patch-over-a-paused-release). After a HOLD, a later GO in the same
+     step does not raise the release: a person decides.
 
-There is no 50% step. The check measures the computers that updated in the first 2 hours, so a
-second step gives no new data. Add `-f dry-run=true` to see the change in the run summary and upload
+A person can raise a release sooner with `release-rollout.yml`. The check then measures the new step.
+The check never raises a paused release, and it stops when the percentage changed after it read it
+(the `expected` input). Add `-f dry-run=true` to see the change in the run summary and upload
 nothing. [Release health after publishing](#release-health-after-publishing) says how the decision
 is made.
 
@@ -963,7 +1037,9 @@ asks for the check. A pause does not stop these:
 
 - An install that already downloaded the release keeps it ready. It installs the release at its
   next restart: by the user, by an idle restart that the user asked for, or by an update that the
-  admin of a joined server asked for.
+  admin of a joined server asked for. An [automatic install](#automatic-installs) reads the feed again
+  and does not install a paused release. On macOS, one gap stays: after OpenBot gives the release to
+  the macOS installer, the next quit installs it.
 - New downloads from the website, Nix, the Docker image, and hosted and self-installed servers.
   These do not read `stagingPercentage` (see [Servers and Docker](#servers-and-docker)).
 - The Discord announcement. It says that the release is out when the release is published.
@@ -971,10 +1047,13 @@ asks for the check. A pause does not stop these:
 ### Ship a patch over a paused release
 
 Merge the fix to `main` and publish vX.Y.(Z+1) as usual. The patch becomes the latest release and
-starts at `RELEASE_STAGING_PERCENTAGE`. The same installs are first, so the installs that got the
-paused release get the patch first, while its percentage is not less than the highest percentage
-of the paused release. electron-updater reads only the latest release, so the paused release goes
-to no other install. Do not raise the paused release again.
+starts at the highest percentage that the paused release had, at least 10% and at most 50%. The same
+installs are first, so the installs that got the paused release get the patch. When the paused release
+was at 100%, the patch starts at 50%: raise it to 100% when it is safe. The name of the
+publish job in `release.yml` (`Publish vX.Y.Z to N%`) gives the first percentage of the paused
+release, and the names of the `release-rollout.yml` runs give the later ones.
+`RELEASE_STAGING_PERCENTAGE` replaces this value. electron-updater reads only the latest release, so
+the paused release goes to no other install. Do not raise the paused release again.
 
 To stop a bad release on each path at once, before the patch is ready, make the previous release
 the latest one:
@@ -1004,7 +1083,7 @@ all servers get a new release in about 6 hours, and a pause does not stop them.
 
 ### Notes
 
-- A re-run of the publish job writes `RELEASE_STAGING_PERCENTAGE` again. After a re-run, set the
+- A re-run of the publish job writes the first percentage again. After a re-run, set the
   percentage again with `release-rollout.yml`.
 - `gh release upload --clobber` deletes each manifest and then uploads it again. A check in that
   short time gets no manifest. Settings > Updates can then show a check error until the next check.
@@ -1034,8 +1113,9 @@ How the apps use it:
 - A packaged desktop app or server asks 15 seconds after start and every 6 hours
   (`src/main/required-update.ts`). Below the minimum, the desktop app shows **Update required** in
   place of the workspace. The update downloads and installs when the agents are idle
-  (`RequestedUpdate`: agent turns, routines, browser control and transfers), or at once with the
-  button. A server does the same without the screen. A tenant whose Host Manager manages updates, a
+  (`RequestedUpdate`: agent turns, routines, browser control and transfers) and the person is away
+  (see [Automatic installs](#automatic-installs)), or at once with the button. A server does the same
+  without the screen, and does not wait for a person. A tenant whose Host Manager manages updates, a
   development build and a local server child do not ask.
 - A signed-in phone below the minimum shows **Update required** with the store link.
 - A failed check never blocks. A failed request (offline, timeout, error status) keeps the last
@@ -1080,9 +1160,11 @@ service routes. Use it on a pull request that changes the extension.
 
 ## Release health after publishing
 
-`scripts/release-health.ts` decides if a staged release can go from 10% to 100%.
-`.github/workflows/release-health.yml` runs it two times each hour in the first 24 hours of the newest
-release and posts each GO or HOLD once to the private release regression Discord channel. To run it by
+`scripts/release-health.ts` decides if a staged release can go to the next [rollout step](#release-to-all-installs).
+`.github/workflows/release-health.yml` runs it two times each hour in the first 48 hours of the newest
+release, posts each GO or HOLD once to the private release regression Discord channel, and starts
+`release-rollout.yml` for a raise to 20% or 50%. When a raise does not work, it posts one notice and
+tries again at each check. To run it by
 hand, use the read-only ClickHouse access of the `openpanel` skill
 (`.agents/skills/openpanel/SKILL.md`):
 
@@ -1094,21 +1176,27 @@ GH_TOKEN="$(gh auth token)" ./node_modules/.bin/dotenvx run -q -f apps/auth-api/
 
 | Decision | Exit code | Meaning |
 | --- | --- | --- |
-| GO | 0 | No signal is clearly worse. Read the bug reports, then go to 100% |
+| GO | 0 | No signal is clearly worse. The release can go to the next step |
 | HOLD | 1 | A signal is clearly worse, or too few computers got the release. Do not raise |
-| WAIT | 3 | The 6 hours are not over, or there are too few computers. It shows the time of the next decision |
+| WAIT | 3 | The time of the step is not over, or there are too few computers. It shows the time of the next decision |
 
-**What it compares.** The computers that updated to the release in its first 2 hours, each followed for
-4 hours, against the same group of the last 5 releases together. New installs do not count. A computer
-whose first start crashed before it could report counts from its crash report. The group
-is fixed, so a later run gives the same answer, and a rollout that goes faster does not change it. A
+**What it compares.** The computers that updated to the release in the first 2 hours of the step, against
+the computers that updated to each of the last 5 releases in its first 2 hours, together. Each computer is
+followed for 4 hours at the first step and for 2 hours at a later step, the same in both groups. A step
+starts when the release is published or when `latest.yml` gets a new percentage. New installs do not
+count. A computer
+whose first start crashed before it could report counts from its crash report. The group of a step
+is fixed, so a later run gives the same answer. A
 release that a newer one replaced in less than 6 hours is not in the comparison.
+
+A replay of 9 raises from 0.93.0 to 0.96.8 with 2 hours of follow time gave GO each time, with 1,837 to
+7,416 desktop computers in the first 2 hours.
 
 | Signal | What it finds | Smallest rise that can hold |
 | --- | --- | --- |
 | Update installs with no new start | A broken installer or updater, or a start that fails before analytics | 10 points |
 | First starts that did not finish | The window opens but the workspace does not load | 2 points |
-| Computers with a failed turn | Agents do not work. Limits, sign-in, network and provider outages do not count | 0.3 points |
+| Computers with a failed turn | Agents do not work. Limits, sign-in, network and provider outages do not count. Routine turns do not count, because releases before host generation 34 did not send all of them | 0.3 points |
 | Computers with a crash | The main process stops | 0.3 points |
 | Computers with a window crash | An OpenBot window stops (`system_window_gone`) | 0.3 points |
 
@@ -1119,10 +1207,10 @@ share with a z of 3.09 or more. At least 5 computers must have the problem. Unti
 comparison sent the event, so the check says nothing about window crashes.
 
 **Too few computers.** A decision needs 1,000 desktop computers, and 300 of them with a turn. When there
-are fewer, the group grows to the first 4 and then the first 6 hours, and the decision moves to 8 and
-then 10 hours after the release. If there are still too few, the decision is HOLD: a release that
+are fewer, the group grows to the first 4 and then the first 6 hours of the step, and the decision moves
+2 and then 4 hours later. If there are still too few, the decision is HOLD: a release that
 computers do not reach can be broken in a way that sends nothing. If more than half of at least 20
-update installs have no new start, the decision is HOLD from 2 hours after the release.
+update installs have no new start, the decision is HOLD from 2 hours after the start of the step.
 
 **What it cannot find.** A replay of the 14 releases from 0.83.0 to 0.95.0 gave GO for each one, also for
 0.93.0, which had a window crash loop: `system_window_gone` did not exist then. In a simulation, a release with no change got HOLD in about 1% of the runs, a desktop crash share 2 times

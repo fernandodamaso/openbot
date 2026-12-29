@@ -132,15 +132,19 @@ export function splitChatPages(tokens: Token[], placed: ReadonlySet<string> | un
   });
 }
 
-export function placedChatPages(sources: readonly ChatPageSource[], lex: (text: string) => Token[]): PlacedChatPages {
+export function placedChatPages(
+  sources: readonly ChatPageSource[],
+  lex: (text: string, source: ChatPageSource) => Token[],
+): PlacedChatPages {
   const turnByPage = new Map(sources.flatMap(({ id, turnId, page }) => (page ? [[id, turnId] as const] : [])));
   if (turnByPage.size === 0) return NO_PLACED_CHAT_PAGES;
   const replyByPage = new Map<string, string>();
   const pagesByReply = new Map<string, ReadonlySet<string>>();
-  for (const { id, turnId, replyText } of sources) {
+  for (const source of sources) {
+    const { id, turnId, replyText } = source;
     if (!replyText?.includes(PAGE_LINK_SCHEME)) continue;
     const pages = new Set<string>();
-    for (const block of lex(replyText).flatMap(pageBlocks)) {
+    for (const block of lex(replyText, source).flatMap(pageBlocks)) {
       if (!isChatPageToken(block) || replyByPage.has(block.messageId)) continue;
       if (!turnByPage.has(block.messageId) || turnByPage.get(block.messageId) !== turnId) continue;
       replyByPage.set(block.messageId, id);

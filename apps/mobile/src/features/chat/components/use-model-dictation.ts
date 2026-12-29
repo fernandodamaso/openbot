@@ -11,6 +11,8 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { ElevenLabsError, scribeToken } from "@/features/voice/model/elevenlabs";
 import { GroqError, transcribeWithGroq } from "@/features/voice/model/groq";
+import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
+import { setRecognizerLanguage } from "@/features/voice/model/recognition-language";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
 import { type ScribeFailure, ScribeRealtimeSession } from "@/features/voice/model/scribe-realtime";
 import { speechNative } from "@/features/voice/model/speech-native";
@@ -36,6 +38,7 @@ import {
   microphoneUnavailableNotice,
   noWordsNotice,
   spokenText,
+  withoutSentText,
 } from "../model/voice-dictation";
 import type { VoiceDictation } from "./use-voice-dictation";
 
@@ -58,6 +61,8 @@ const STOP_TIMEOUT_MS = {
 } as const;
 const MODEL_LOAD_TIMEOUT_MS = 30_000;
 const RECORDING_BYTES_PER_MS = 32;
+const EARLY_TRANSCRIPTION_QUIET_MS = 250;
+const EARLY_TRANSCRIPTIONS_PER_TURN = 3;
 const groqKeyNotice: DictationNotice = {
   title: "mobile.chat.dictation.stopped",
   message: "mobile.settings.voice.groq.keyRefused",
@@ -102,9 +107,14 @@ interface CaptureSession {
   transcript: DictationTranscript;
   spoken: string;
   scribe: ScribeRealtimeSession | null;
-  recording: string[] | null;
+  recording: Uint8Array[] | null;
   audio: Uint8Array | null;
   spokeAt: number | null;
+  early: { spokeAt: number; text: Promise<string> } | null;
+  earlyCount: number;
+  sentText: string;
+  wasSplit: boolean;
+  fullSpoken: string;
   abort: AbortController;
   ready: Promise<{ error: unknown } | null>;
   loading: boolean;
@@ -132,10 +142,6 @@ function showTranscriptionFailure(failure: unknown, buttons?: AlertButton[]): vo
   else if (failure instanceof GroqError && failure.code === "invalid-key")
     showNotice(groqKeyNotice, undefined, buttons);
   else showNotice(dictationFailedNotice, failure, buttons);
-}
-
-function joinRecording(chunks: readonly string[]): Uint8Array {
-  return concatBytes(chunks.map(base64ToBytes));
 }
 
 function voiceServerLanguage(): string | null {
@@ -201,6 +207,8 @@ function captureMode(engine: ModelRecognition): "transcribe" | "stream" | "speec
   return engine === "elevenlabs" || engine === "voice-server" || engine === "groq" ? "stream" : "transcribe";
 }
 
+const transcriber = (engine: ModelRecognition) => (engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer);
+
 let owner: symbol | null = null;
 
 export function modelDictationRunning(): boolean {
@@ -218,7 +226,7 @@ export function useModelDictation({
 }: {
   engine: ModelRecognition | null;
   enabled: boolean;
-  onDraft: (text: string) => void;
+  onDraft: (text: string, settled?: boolean) => void;
   endsOnPause?: boolean;
   background?: boolean;
   speechLocale: () => Promise<string>;
@@ -255,7 +263,10 @@ export function useModelDictation({
       const empty = complete && current !== null && current.listeningAt !== null && !current.spoken.trim();
       const end: DictationEnd = !complete ? "incomplete" : empty ? "empty" : "complete";
       if (current) trackTurn(current, captureTranscription(current.engine));
-      if (owner === id) owner = null;
+      if (owner === id) {
+        owner = null;
+        returnPhoneAudioSoon();
+      }
       session.current = null;
       if (stopTimer.current) clearTimeout(stopTimer.current);
       stopTimer.current = null;
@@ -278,10 +289,12 @@ export function useModelDictation({
     [id, settle],
   );
 
-  const showText = useCallback((current: CaptureSession, spoken: string) => {
+  const showText = useCallback((current: CaptureSession, full: string, settled?: boolean) => {
+    current.fullSpoken = full;
+    const spoken = withoutSentText(full, current.sentText);
     current.heard ||= spoken.length > 0;
     current.spoken = spoken;
-    onDraftRef.current(dictationDraft(current.base, spoken));
+    onDraftRef.current(dictationDraft(current.base, spoken), settled);
   }, []);
 
   const reportTranscriptionFailure = useCallback((current: CaptureSession, failure: unknown) => {
@@ -297,9 +310,14 @@ export function useModelDictation({
   }, []);
 
   const transcribeRecording = useCallback(
-    (current: CaptureSession, audio: Uint8Array, onText: (text: string) => void) => {
-      const transcribe = current.engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer;
-      void transcribe(audio, voiceServerLanguage(), current.abort.signal).then(
+    (
+      current: CaptureSession,
+      audio: Uint8Array,
+      onText: (text: string) => void,
+      early: Promise<string> | null = null,
+    ) => {
+      const transcribe = () => transcriber(current.engine)(audio, voiceServerLanguage(), current.abort.signal);
+      void (early ? early.catch(transcribe) : transcribe()).then(
         (text) => {
           if (session.current === current) onText(text);
         },
@@ -312,6 +330,29 @@ export function useModelDictation({
       );
     },
     [reportTranscriptionFailure, settle],
+  );
+
+  const transcribeEarly = useCallback(
+    (current: CaptureSession, spokeAt: number) => {
+      if (!current.recording || current.early?.spokeAt === spokeAt) return;
+      if (current.earlyCount >= EARLY_TRANSCRIPTIONS_PER_TURN) return;
+      const pcm = concatBytes(current.recording);
+      if (pcm.byteLength === 0) return;
+      current.earlyCount += 1;
+      const text = transcriber(current.engine)(pcm, voiceServerLanguage(), current.abort.signal);
+      const early = { spokeAt, text };
+      current.early = early;
+      text.then(
+        (heard) => {
+          if (session.current === current && current.early === early && phaseRef.current === "listening")
+            showText(current, heard, current.spokeAt === spokeAt);
+        },
+        () => {
+          if (current.early === early) current.early = null;
+        },
+      );
+    },
+    [showText],
   );
 
   useEffect(() => {
@@ -327,13 +368,15 @@ export function useModelDictation({
         if (speaking) current.spokeAt = now;
         else if (current.spokeAt !== null && now - current.spokeAt >= useVoiceSettings.getState().turnPauseMs)
           void finishRef.current();
+        else if (current.spokeAt !== null && now - current.spokeAt >= EARLY_TRANSCRIPTION_QUIET_MS)
+          transcribeEarly(current, current.spokeAt);
       }),
       module.addListener("onCaptureAudio", ({ pcm }) => {
         if (owner !== id || !session.current?.native) return;
         session.current.scribe?.append(pcm);
-        session.current.recording?.push(pcm);
+        session.current.recording?.push(base64ToBytes(pcm));
       }),
-      module.addListener("onCaptureText", ({ text, final }) => {
+      module.addListener("onCaptureText", ({ text, final, settled }) => {
         const current = session.current;
         if (
           owner !== id ||
@@ -344,7 +387,7 @@ export function useModelDictation({
         )
           return;
         current.transcript = applyDictationResult(current.transcript, { isFinal: final, text });
-        showText(current, spokenText(current.transcript));
+        showText(current, spokenText(current.transcript), current.engine === "speech" ? settled : settled === true);
       }),
       module.addListener("onCaptureEnd", ({ error }) => {
         const current = session.current;
@@ -368,17 +411,23 @@ export function useModelDictation({
         if (error) current.cutShort = true;
         if (current.scribe) void current.scribe.finish().then(() => session.current === current && settle());
         else if (current.recording) {
-          const pcm = joinRecording(current.recording);
+          const pcm = concatBytes(current.recording);
+          const early = current.early?.spokeAt === current.spokeAt ? current.early.text : null;
           current.recording = [];
-          if (pcm.byteLength === 0) {
+          if (pcm.byteLength === 0 || (current.wasSplit && current.spokeAt === null)) {
             settle();
             return;
           }
           current.audio = pcm;
-          transcribeRecording(current, pcm, (text) => {
-            showText(current, text);
-            settle();
-          });
+          transcribeRecording(
+            current,
+            pcm,
+            (text) => {
+              showText(current, text);
+              settle();
+            },
+            early,
+          );
         } else
           void current.ready.then((failure) => {
             if (failure) fail(current, modelLoadNotice, failure.error);
@@ -389,7 +438,7 @@ export function useModelDictation({
     return () => {
       for (const subscription of subscriptions) subscription.remove();
     };
-  }, [fail, id, level, settle, showText, transcribeRecording]);
+  }, [fail, id, level, settle, showText, transcribeEarly, transcribeRecording]);
 
   const start = useCallback(
     (base: string): boolean => {
@@ -406,6 +455,11 @@ export function useModelDictation({
         recording: recordsUntilEnd(engine) ? [] : null,
         audio: null,
         spokeAt: null,
+        early: null,
+        earlyCount: 0,
+        sentText: "",
+        wasSplit: false,
+        fullSpoken: "",
         abort: new AbortController(),
         ready: Promise.resolve(null),
         loading: false,
@@ -440,6 +494,7 @@ export function useModelDictation({
             if (!useVoiceSettings.getState().hasGroqKey) throw new GroqError("invalid-key");
           } else if (engine !== "elevenlabs") {
             current.loading = true;
+            setRecognizerLanguage(engine, useDictationLanguage.getState().value);
             current.ready = loadLocalRecognizer(engine, LOCAL_MODEL_THREADS)
               .then(
                 () => null,
@@ -547,36 +602,60 @@ export function useModelDictation({
     });
   };
 
-  const finish = useCallback((): Promise<DictationEnd> => {
+  const split = useCallback((): boolean => {
     const current = session.current;
-    if (owner !== id || !current) return Promise.resolve("complete");
-    if (phaseRef.current === "starting") {
-      cancelNative(current);
-      settle();
-      return Promise.resolve("incomplete");
+    if (owner !== id || !current?.native || phaseRef.current !== "listening") return false;
+    current.wasSplit = true;
+    if (current.engine === "elevenlabs" || current.engine === "speech") current.sentText = current.fullSpoken;
+    else if (current.recording) {
+      current.recording = [];
+      current.early = null;
+      current.earlyCount = 0;
+      current.spokeAt = null;
+    } else {
+      if (!speechNative?.splitCapture) return false;
+      speechNative.splitCapture();
+      current.transcript = emptyDictationTranscript;
     }
-    return new Promise((resolve) => {
-      finished.current.push(resolve);
-      if (phaseRef.current === "stopping") return;
-      current.stoppingAt = performance.now();
-      update("stopping");
-      void haptics.selection();
-      speechNative?.finishCapture();
-      limitStop(current);
-    });
-  }, [cancelNative, id, limitStop, settle, update]);
+    return true;
+  }, [id]);
+
+  const finish = useCallback(
+    (quiet = false): Promise<DictationEnd> => {
+      const current = session.current;
+      if (owner !== id || !current) return Promise.resolve("complete");
+      if (phaseRef.current === "starting") {
+        cancelNative(current);
+        settle();
+        return Promise.resolve("incomplete");
+      }
+      return new Promise((resolve) => {
+        finished.current.push(resolve);
+        if (phaseRef.current === "stopping") return;
+        current.stoppingAt = performance.now();
+        update("stopping");
+        if (!quiet) void haptics.selection();
+        speechNative?.finishCapture();
+        limitStop(current);
+      });
+    },
+    [cancelNative, id, limitStop, settle, update],
+  );
 
   finishRef.current = finish;
 
-  const cancel = useCallback(() => {
-    const current = session.current;
-    if (owner !== id || !current) return;
-    current.ending = "cancelled";
-    cancelNative(current);
-    onDraftRef.current(current.base);
-    void haptics.selection();
-    settle();
-  }, [cancelNative, id, settle]);
+  const cancel = useCallback(
+    (quiet = false) => {
+      const current = session.current;
+      if (owner !== id || !current) return;
+      current.ending = "cancelled";
+      cancelNative(current);
+      onDraftRef.current(current.base);
+      if (!quiet) void haptics.selection();
+      settle();
+    },
+    [cancelNative, id, settle],
+  );
 
   const foreground = useAppForeground() || background;
   useEffect(() => {
@@ -590,10 +669,11 @@ export function useModelDictation({
       if (owner !== id) return;
       if (session.current) cancelNative(session.current);
       owner = null;
+      returnPhoneAudioSoon();
       if (stopTimer.current) clearTimeout(stopTimer.current);
     },
     [cancelNative, id],
   );
 
-  return { available, capture: true, liveText: !recordsUntilEnd(engine), phase, level, start, finish, cancel };
+  return { available, capture: true, liveText: !recordsUntilEnd(engine), phase, level, start, split, finish, cancel };
 }

@@ -8,8 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "Bilgisayarı kontrol etmek için kilidi açın",
   "mobile.server.remoteDesktop.connecting": "Bilgisayara bağlanılıyor…",
   "mobile.server.remoteDesktop.unsupported": "Bu sunucu ekranını paylaşamıyor. Bilgisayardaki OpenBot'u güncelleyin.",
-  "mobile.server.remoteDesktop.notReady":
-    "Bu bilgisayarda uzak masaüstü kurulmamış. Bilgisayardaki OpenBot'ta Ayarlar'dan kurun.",
   "mobile.server.remoteDesktop.offline": "Sunucu bağlı değil. Çevrim içi olduğunda tekrar deneyin.",
   "mobile.server.remoteDesktop.appUpdate": "Bir bilgisayarı kontrol etmek için uygulamayı güncelleyin.",
   "mobile.server.remoteDesktop.streamNotReady": "Bilgisayar ekranını göndermedi. Tekrar deneyin.",
@@ -366,6 +364,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Geri al",
   "mobile.server.threads.reopen": "Geri yükle",
   "mobile.server.threads.queued": "Bu dizide bekleyen mesajlar",
+  "mobile.server.threads.queuedCount": { one: "{count} mesaj bekliyor", other: "{count} mesaj bekliyor" },
   "mobile.server.threads.failedTitle": "Dizi başarısız oldu",
   "mobile.server.threads.failedBody": "Sağlayıcı bir neden belirtmedi. Yeniden denemek için mesaj gönder.",
   "mobile.server.threads.messagePlaceholder": "Diziye mesaj",
@@ -527,6 +526,7 @@ export const messages = {
   "mobile.server.library.fileType": "Dosya türü",
   "mobile.server.library.emptyTitle": "Henüz dosya yok",
   "mobile.server.library.emptyBody": "Eklediğiniz dosyalar ve ajanların oluşturduğu dosyalar burada gösterilir.",
+  "mobile.server.library.leftOut": "Bazı dosyalar gösterilmiyor. Kitaplık en fazla {limit} dosya gösterir.",
   "mobile.server.library.noMatches": "Eşleşen dosya yok",
   "mobile.server.library.showInChat": "Sohbette göster",
   "mobile.server.library.share": "Paylaş",
@@ -668,7 +668,7 @@ export const messages = {
     "Mesaj dizisi sınırını burada değiştirmek için bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.server.settings.agentTaskLimit": "Ajan başına paralel mesaj dizileri",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği.",
+    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği. 8’in üzerinde, bir ajan kendisi de daha fazla mesaj dizisi başlatabilir.",
   "mobile.server.settings.agentTaskLimitDefault": "Varsayılan ({count})",
   "mobile.server.settings.agentLimit": "Bu sunucudaki ajanlar",
   "mobile.server.settings.agentLimitDescription": {
@@ -840,6 +840,8 @@ export const messages = {
     "“Otomatik”, sunucuyu çalıştıran bilgisayarın proxy ayarlarını kullanır. Bir değişiklik profilin açık sekmelerini kapatır.",
   "mobile.server.browserProxies.shareHint":
     "Bilgisayarınızı kullanmak için onu OpenBot masaüstü uygulamasında paylaşın.",
+  "mobile.server.vault.statusUnreadable":
+    "{host} üzerindeki OpenBot, Vault dosyasını okuyamıyor. {host} üzerinde sistem anahtarlığının kilidini açın, ardından OpenBot'tan çıkıp yeniden açın. Oradaki Vault'u yalnızca bu işe yaramazsa sıfırlayın.",
   "mobile.server.vault.importFailedTitle": "Parolalar içe aktarılamadı",
   "mobile.server.vault.payWithoutAsking": "Sormadan öde",
   "mobile.server.vault.cardLimitPayment": "Ödeme başına limit (USD)",
@@ -1686,6 +1688,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Kullanım verisi yok",
   "mobile.server.planLimits.readFailed": "Kullanım okunamadı",
   "mobile.server.planLimits.sameAccount": "{name} ile aynı hesap",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Bu sohbeti başka kişiler de açabilir, bu yüzden bazı hesaplar burada gösterilmiyor. Ajan listesinin üstündeki “Plan limitleri” görebildiğin tüm hesapları gösterir.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Haftalık",

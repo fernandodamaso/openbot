@@ -5,7 +5,7 @@ import {
   type SidebarPinnedItem,
   sidebarPinnedItemKey,
 } from "@openbot/ui/features/sidebar/sidebar-pins";
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 import {
   readPendingSidebarPinScopes,
   readSidebarFolderPins,
@@ -195,6 +195,31 @@ export function createSidebarPreferences(options: {
     updateActiveServerPins(() => items);
   }
 
+  function adoptScope(from: string, to: string): void {
+    const adopted = <Value>(current: Record<string, Value>): Record<string, Value> | null => {
+      const { [from]: value, ...others } = current;
+      return value === undefined ? null : { [to]: value, ...others };
+    };
+    const pins = adopted(pinsByServer);
+    if (pins) savePins(pins);
+    const folderPins = adopted(folderPinsByServer);
+    if (folderPins) saveFolderPins(folderPins);
+    if (pendingScopes.has(from)) {
+      setPending(from, false);
+      setPending(to, true);
+    }
+    const collapsed = adopted(untrack(sidebarCollapsedByServer));
+    if (collapsed) {
+      writeSidebarCollapsed(collapsed);
+      setSidebarCollapsedByServer(collapsed);
+    }
+    const tabs = adopted(untrack(sidebarTabsByServer));
+    if (tabs) {
+      writeSidebarTabs(tabs);
+      setSidebarTabsByServer(tabs);
+    }
+  }
+
   function removePinnedSidebarItemEverywhere(item: SidebarPinnedItem): void {
     const key = sidebarPinnedItemKey(item);
     const changed = new Set([...scopesWithPin(pinsByServer, key), ...scopesWithPin(folderPinsByServer, key)]);
@@ -218,6 +243,7 @@ export function createSidebarPreferences(options: {
     unpinSidebarItemFromFolder,
     reorderPinnedSidebarItems,
     removePinnedSidebarItemEverywhere,
+    adoptScope,
     syncActiveServerPins,
     receiveServerPins,
   };

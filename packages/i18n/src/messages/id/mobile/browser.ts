@@ -64,6 +64,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "Gagal menyalin dari halaman.",
   "mobile.browser.notice.copyTooLarge": "Pilihan terlalu panjang untuk disalin.",
   "mobile.browser.notice.clipboardEmpty": "Papan klip Anda kosong.",
+  "mobile.browser.appLink.title": "Aplikasi tidak dibuka",
+  "mobile.browser.appLink.description":
+    "Halaman ini mencoba membuka aplikasi, tetapi browser OpenBot tidak dapat membuka aplikasi. Jika halaman ini memiliki opsi untuk melanjutkan di browser, gunakan opsi itu. Jika tidak, mulai lagi di perangkat yang memiliki aplikasi tersebut.",
   "mobile.browser.notice.pasteFailed": "Gagal membaca papan klip Anda.",
   "mobile.browser.notice.handBackFailed": "Gagal mengembalikan kendali browser. Coba lagi.",
   "mobile.browser.notice.navigateFailed": "Halaman tidak merespons. Coba lagi.",
@@ -111,6 +114,8 @@ export const messages = {
   "mobile.browser.httpSignIn.title": "Masuk ke {site}",
   "mobile.browser.httpSignIn.description":
     "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Situs ini meminta nama pengguna dan kata sandi khusus untuk situs tersebut melalui koneksi yang tidak aman. Masuk hanya ke perangkat di jaringan Anda sendiri.",
   "mobile.browser.httpSignIn.refused": "Situs tidak menerima nama pengguna atau kata sandi ini.",
   "mobile.browser.httpSignIn.username": "Nama pengguna",
   "mobile.browser.httpSignIn.password": "Kata sandi",

@@ -89,7 +89,8 @@
   margin-top: var(--openbot-chat-marker-gap);
 }
 
-.agent-thread-scroll > .virtual-chat-list {
+.agent-thread-scroll > .virtual-chat-list,
+.agent-thread-scroll > .agent-thread-body {
   display: flow-root;
 }
 

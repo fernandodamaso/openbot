@@ -19,6 +19,18 @@ function tasks(doneCount: number, progress?: number): TaskListItem[] {
   }));
 }
 
+const LONG_LABELS = Array.from({ length: 20 }, (_, index) =>
+  LABELS.map((label) => `${label}, part ${index + 1}`),
+).flat();
+
+function longTasks(doneCount: number): TaskListItem[] {
+  return LONG_LABELS.map((label, index) => ({
+    id: `long-task-${index}`,
+    label,
+    state: index < doneCount ? "done" : index === doneCount ? "active" : "pending",
+  }));
+}
+
 const meta = {
   title: "Conversation/Task list",
   component: TaskList,
@@ -60,6 +72,25 @@ export const LongLabels: Story = {
       },
       { id: "long-2", label: "Remove the old settings key after the migration succeeds", state: "pending" },
     ],
+  },
+};
+
+export const HundredTasks: Story = { args: { items: longTasks(38) } };
+
+export const HundredTasksDone: Story = { args: { items: longTasks(LONG_LABELS.length) } };
+
+export const HundredTasksLive: Story = {
+  render: (args) => {
+    const [done, setDone] = createSignal(0);
+    onSettled(() => {
+      const timer = window.setInterval(() => setDone((value) => (value >= LONG_LABELS.length ? 0 : value + 1)), 1500);
+      return () => window.clearInterval(timer);
+    });
+    return (
+      <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+        <TaskList {...args} items={longTasks(done())} />
+      </main>
+    );
   },
 };
 

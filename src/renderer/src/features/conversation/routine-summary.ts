@@ -1,5 +1,6 @@
 import type { RoutineFields, RoutineSchedule } from "@openbot/contracts/ipc";
 import type { EventRoutine } from "@openbot/contracts/ipc-events";
+import { routineHoldText } from "@openbot/team-client/routine-failure-text";
 import { sameZoneClock } from "@openbot/team-client/routine-schedule";
 import { routineDraftSummary } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import { routineScheduleToDraft } from "@openbot/ui/features/conversation/routine-schedule-saved";
@@ -68,6 +69,16 @@ export function routinePausedByRunLabel(
   return [text.t("routine.settings.pausedByRun", { time }), routineTimeZoneLabel(routine, text)]
     .filter(Boolean)
     .join(" · ");
+}
+
+export function routineFailureHoldLabel(
+  routine: Pick<RoutineFields, "active" | "failureHold">,
+  text: RoutineText,
+  now = new Date(),
+): string | undefined {
+  const hold = routine.failureHold;
+  if (!hold || routine.active !== (hold.state === "slowed")) return undefined;
+  return routineHoldText(text.t, hold, (at) => routineMomentText(at, { timezone: localTimeZone() }, text, now));
 }
 
 export function routineEndLabel(

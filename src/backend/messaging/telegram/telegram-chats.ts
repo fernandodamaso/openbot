@@ -24,6 +24,7 @@ export class TelegramChatState {
   botUsername: string;
   readonly #names = new Map<string, string>();
   readonly #threads = new Map<number, string>();
+  readonly #addressed = new Set<number | string>();
   readonly #recent: ThreadedEntry[] = [];
   #archive: TelegramArchive | null = null;
 
@@ -50,6 +51,18 @@ export class TelegramChatState {
     if (this.#threads.size > THREAD_ENTRIES) {
       const oldest = this.#threads.keys().next().value;
       if (oldest !== undefined) this.#threads.delete(oldest);
+    }
+  }
+
+  wasAddressed(messageOrAlbumId: number | string): boolean {
+    return this.#addressed.has(messageOrAlbumId);
+  }
+
+  rememberAddressed(messageOrAlbumId: number | string): void {
+    this.#addressed.add(messageOrAlbumId);
+    if (this.#addressed.size > THREAD_ENTRIES) {
+      const oldest = this.#addressed.values().next().value;
+      if (oldest !== undefined) this.#addressed.delete(oldest);
     }
   }
 

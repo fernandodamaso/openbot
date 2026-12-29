@@ -8,6 +8,7 @@ export interface ProviderHistoryFragment {
   status?: string;
   startedAt?: number;
   itemOffset?: number;
+  replayTextOffset?: number;
   items: ThreadItem[];
   liveTurnId?: string;
   recordsOnly?: boolean;
@@ -33,6 +34,7 @@ export type ReadProviderHistory = (
 ) => Effect.Effect<void, ProviderClientOperationError>;
 
 export const PROVIDER_HISTORY_PAGE_SIZE = 50;
+export const ACP_HISTORY_SLICE_MS = 10;
 
 export interface HistoryTurn {
   id: string;

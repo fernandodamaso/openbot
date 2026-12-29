@@ -212,6 +212,7 @@ export async function runTurn(
     images?: readonly string[];
     timeoutMs?: number;
     answerOptional?: boolean;
+    taskUpdate?: boolean;
   } = {},
 ): Promise<TurnResult> {
   const result: TurnResult = { reply: "", error: null, status: null };
@@ -256,6 +257,7 @@ export async function runTurn(
           ...(options.effort ? { effort: options.effort } : {}),
           ...(options.openBotApiReference ? { openBotApiReference: options.openBotApiReference } : {}),
           ...(options.answerOptional ? { answerOptional: true } : {}),
+          ...(options.taskUpdate ? { taskUpdate: true } : {}),
           input,
         },
         (value) => value,

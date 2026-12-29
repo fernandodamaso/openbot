@@ -13,13 +13,14 @@ const CLOSING = 2;
 const CLOSED = 3;
 const STATE_SLOT = 0;
 const HANDLE_SLOT = 1;
-const BATCH_ROWS = 64;
-const BATCH_BUDGET_MS = 4;
+const BATCH_ROWS = 16;
+const BATCH_BUDGET_MS = 2;
 const FIRST_BATCH_DELAY_MS = 250;
 const SHORTEST_REST_MS = 5;
 const REST_PER_WORK = 2;
 const LONGEST_CLOSE_WAIT_MS = 5000;
-const BUSY_RETRY_MS = 1000;
+const WORKER_BUSY_TIMEOUT_MS = 75;
+const BUSY_RETRY_MS = 250;
 
 const PENDING_ROWS_SQL = `SELECT rowid AS pending_rowid, thread_id, message_id
   FROM thread_message_search_pending ORDER BY rowid LIMIT ${BATCH_ROWS}`;
@@ -54,7 +55,7 @@ function openHandle() {
   if (handle) return handle;
   const db = new DatabaseSync(workerData.path);
   try {
-    db.exec("PRAGMA busy_timeout = 5000");
+    db.exec("PRAGMA busy_timeout = ${WORKER_BUSY_TIMEOUT_MS}");
     db.exec("PRAGMA synchronous = NORMAL");
     const anyPending = db.prepare(${JSON.stringify(ANY_PENDING_SQL)});
     if (!anyPending.get()) {
@@ -63,6 +64,9 @@ function openHandle() {
     }
     handle = {
       db,
+      begin: db.prepare("BEGIN IMMEDIATE"),
+      commit: db.prepare("COMMIT"),
+      rollback: db.prepare("ROLLBACK"),
       anyPending,
       pending: db.prepare(${JSON.stringify(PENDING_ROWS_SQL)}),
       ensureMap: db.prepare(${JSON.stringify(ENSURE_MAP_SQL)}),
@@ -80,7 +84,7 @@ function openHandle() {
 }
 function indexBatch(active) {
   if (!active.anyPending.get()) return { more: false };
-  active.db.exec("BEGIN IMMEDIATE");
+  active.begin.run();
   try {
     const started = performance.now();
     const rows = active.pending.all();
@@ -93,10 +97,10 @@ function indexBatch(active) {
       indexed += 1;
       if (performance.now() - started >= ${BATCH_BUDGET_MS}) break;
     }
-    active.db.exec("COMMIT");
+    active.commit.run();
     return { more: indexed < rows.length || rows.length === ${BATCH_ROWS} };
   } catch (error) {
-    if (active.db.isTransaction) active.db.exec("ROLLBACK");
+    if (active.db.isTransaction) active.rollback.run();
     throw error;
   }
 }

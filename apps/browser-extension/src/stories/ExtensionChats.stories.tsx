@@ -1,6 +1,8 @@
+import type { BrowserTakeoverRequest } from "@openbot/contracts/ipc";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ChannelScreen } from "../ChannelScreen";
 import { ChatScreen } from "../ChatScreen";
+import type { Workspace } from "../workspace";
 import { WithWorkspace } from "./story-frame";
 import {
   agent,
@@ -19,13 +21,31 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+type BrowserStep = Pick<BrowserTakeoverRequest, "reason">;
 
-function AgentChat(props: { options?: StoryServerOptions; agentId?: string }) {
+function AgentChat(props: { options?: StoryServerOptions; agentId?: string; browserStep?: BrowserStep }) {
+  const open = (workspace: Workspace) => {
+    const agentId = props.agentId ?? "chief";
+    workspace.openChat(agentId, null);
+    if (!props.browserStep) return;
+    workspace.handleEvent({
+      type: "browser-takeover-requested",
+      request: {
+        requestId: "step",
+        agentId,
+        threadId: `thread-${agentId}`,
+        turnId: "turn",
+        tabId: "tab",
+        ...props.browserStep,
+      },
+    });
+  };
   return (
-    <WithWorkspace options={props.options} setup={(workspace) => workspace.openChat(props.agentId ?? "chief", null)}>
+    <WithWorkspace options={props.options} setup={open}>
       {(workspace) => (
         <ChatScreen
           workspace={workspace}
+          serverId="story-server"
           onBack={() => undefined}
           onOpen={() => undefined}
           onOpenSettings={() => undefined}
@@ -41,6 +61,16 @@ export const Conversation: Story = {
 
 export const Answering: Story = {
   render: () => <AgentChat options={{ chats: { chief: STORY_CHIEF_MESSAGES.slice(0, 1) }, answering: "chief" }} />,
+};
+
+export const BrowserStepWaits: Story = {
+  render: () => <AgentChat options={{ chats: { chief: STORY_CHIEF_MESSAGES } }} browserStep={{}} />,
+};
+
+export const BrowserStepNeedsDesktop: Story = {
+  render: () => (
+    <AgentChat options={{ chats: { chief: STORY_CHIEF_MESSAGES } }} browserStep={{ reason: "sign-in-blocked" }} />
+  ),
 };
 
 export const EmptyChat: Story = { render: () => <AgentChat /> };

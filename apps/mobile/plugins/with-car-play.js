@@ -78,7 +78,7 @@ final class OpenBotHeadlessReact: NSObject {
   }
 
   static func adopt() -> UIView? {
-    let view = rootView
+    let view = (rootView as? EXDeferredRCTRootView)?.startedRootView ?? rootView
     rootView = nil
     phoneStarted = true
     return view
@@ -91,7 +91,8 @@ function patchSceneDelegate(source) {
   if (!source.includes(CLASS_LINE)) {
     throw new Error("The CarPlay plugin did not find the SceneDelegate class of the Expo template.");
   }
-  const withReact = /^import React$/m.test(source) ? source : source.replace(/^(.*import Expo\n)/m, "$1import React\n");
+  const imports = [/^import React$/m.test(source) ? "" : "import React\n", "internal import EXUpdates\n"].join("");
+  const withReact = source.replace(/^(.*import Expo\n)/m, `$1${imports}`);
   return `${withReact.replace(CLASS_LINE, `${CLASS_LINE}${ADOPTING_OVERRIDE}`)}${HEADLESS_REACT}`;
 }
 

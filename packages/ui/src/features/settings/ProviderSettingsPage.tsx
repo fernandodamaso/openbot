@@ -112,6 +112,7 @@ import {
 } from "../../components/provider-row";
 import { useText } from "../../text";
 import { toast } from "../../toast";
+import { useUnsavedEdits } from "../../unsaved-edits";
 import { AccountUsageProviderPace } from "../account/AccountUsageDetails";
 import type {
   AccountUsagePaceChoice,
@@ -2286,6 +2287,7 @@ function EnvironmentSection(props: {
     JSON.stringify(rows.map(({ name, value, sensitive, stored }) => ({ name, value, sensitive, stored })));
   const kept = () => draft().filter((row) => !leaving().has(row.id));
   const dirty = () => snapshot(kept()) !== baseline();
+  useUnsavedEdits(dirty);
   const reset = (environment: ProviderEnvironment | null) => {
     const rows = rowsOf(environment);
     setLeaving(new Set<number>());
@@ -2414,7 +2416,7 @@ function EnvironmentSection(props: {
               }}
             >
               <Item class="settings-modal-row provider-environment-row">
-                <div class="provider-environment-fields">
+                <div class="provider-environment-fields" data-own-save={dirty() ? "pending" : "done"}>
                   <Input
                     size="sm"
                     class="provider-environment-mono"
@@ -2574,6 +2576,7 @@ function ModelsSection(props: { control: ProviderModelVisibilityControl }) {
         </Show>
         <Show when={total() > 0}>
           <Input
+            role="searchbox"
             aria-label={t("provider.settings.modelsSearch")}
             placeholder={t("provider.settings.modelsSearch")}
             value={query()}

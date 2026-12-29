@@ -52,6 +52,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Bekliyor - {name} kullanım sınırına ulaştı",
   "channel.conversation.waitLimitReset": "Bekliyor - {name}, {reset} saatine kadar kullanım sınırında",
   "channel.conversation.askSomeoneElse": "Başkasına sor",
+  "channel.conversation.serviceSilent":
+    "{name}, birkaç dakikadır bir şey göndermeyen {service} için bekliyor. Bekleyin veya işi durdurun.",
   "channel.conversation.waitWork": "Bekliyor - {name}, mevcut işi bitince başlayacak",
   "channel.conversation.waitStart": "Bekliyor - {name} henüz başlamadı",
   "channel.conversation.waitRestart": "Bekliyor - {name}, çalışan görevler bitince yeniden başlatılır",
@@ -65,6 +67,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Devam eden bir görev bitince başlayacak",
   "channel.conversation.waitReasonFolder": "Önce {holder}, {folder} klasörünü kullanıyor",
   "channel.conversation.waitReasonBrowser": "Önce {holder} tarayıcıyı kullanıyor",
+  "channel.conversation.serviceSilentReason": "{service} birkaç dakikadır bir şey göndermedi",
   "channel.conversation.waitReasonWork": "Mevcut işi bitince başlayacak",
   "channel.conversation.waitReasonStart": "Henüz başlamadı",
   "channel.conversation.waitReasonRestart": "Çalışan görevler bitince yeniden başlatılır",

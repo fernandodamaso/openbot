@@ -246,3 +246,33 @@ describe("ReplyMask with saved values that have spaces", () => {
     }
   });
 });
+
+describe("ReplyMask with a saved number that has a label after it", () => {
+  beforeAll(() => {
+    replaceSecretValueGroup("reply-mask-number-test", [{ values: ["1299", "mint"], allowShort: true }]);
+  });
+
+  afterAll(() => {
+    replaceSecretValueGroup("reply-mask-number-test", []);
+  });
+
+  it.each([
+    "1299 is your passcode",
+    "1299 mint mint mint passcode",
+    "1299 est votre mot de passe",
+    "1299 هي لك كلمة المرور",
+  ])("never shows the number before the label arrives: %s", (text) => {
+    for (const size of [1, 4, 9]) {
+      const replies = new ReplyMask(() => modelTextMask([]));
+      const { steps } = stream(replies, chunks(`Use ${text}, ${after}`, size));
+      expect(steps.some((step) => step.includes("1299"))).toBe(false);
+      expect(replies.finish("message-1")?.text).not.toContain("1299");
+    }
+  });
+
+  it("shows a number without a label", () => {
+    const replies = new ReplyMask(() => modelTextMask([]));
+    const { shown } = stream(replies, chunks(`It costs $1299 today, ${after}${after}`, 4));
+    expect(shown.startsWith("It costs $1299 today, ")).toBe(true);
+  });
+});

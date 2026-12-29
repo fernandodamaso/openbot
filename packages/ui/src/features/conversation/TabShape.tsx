@@ -33,6 +33,12 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
     let lastTab: Element | null = null;
     let lastLeft: number | null = null;
     let lastRight = 0;
+    let lastWrittenLeft: number | null = null;
+    let lastWrittenRight: number | null = null;
+    let lastWrittenTop: number | null = null;
+    let lastWrittenHeight: number | null = null;
+    let lastShown = false;
+    let sizedDirty = true;
     let slideEnd = 0;
     let list: HTMLElement | null = null;
     const schedule = () => {
@@ -42,42 +48,81 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
           place();
         });
     };
+    const isRelevantElement = (node: Node): boolean => {
+      if (!(node instanceof Element)) return false;
+      if (node === row || node === list) return true;
+      if (node.classList.contains("ui-sliding-tabs-pill")) return false;
+      if (node.matches(sized) || node.matches(selected)) return true;
+      return lastTab !== null && node.contains(lastTab);
+    };
+    const hasRelevantNodes = (nodes: NodeList): boolean => {
+      for (const node of nodes) {
+        if (!(node instanceof Element)) continue;
+        if (
+          node.matches(sized) ||
+          node.matches(selected) ||
+          (scroller !== undefined && node.matches(scroller)) ||
+          node.querySelector(sized) !== null
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
     const changed = (records: MutationRecord[]) => {
-      const rowRecords = records.filter(({ target, attributeName }) => {
-        if (target === element) return false;
-        return (
-          attributeName !== "style" || !(target instanceof Element && target.classList.contains("ui-sliding-tabs-pill"))
-        );
-      });
-      if (rowRecords.length === 0) return;
-      if (rowRecords.some((record) => FIT_ATTRIBUTES.has(record.attributeName ?? ""))) {
+      let fitChanged = false;
+      let layoutChanged = false;
+      for (const record of records) {
+        const { target, type, attributeName } = record;
+        if (target === element) continue;
+        if (type === "attributes") {
+          if (attributeName !== null && FIT_ATTRIBUTES.has(attributeName)) {
+            fitChanged = true;
+            break;
+          }
+          if (isRelevantElement(target)) layoutChanged = true;
+          continue;
+        }
+        if (type === "childList") {
+          if (
+            isRelevantElement(target) ||
+            hasRelevantNodes(record.addedNodes) ||
+            hasRelevantNodes(record.removedNodes)
+          ) {
+            sizedDirty = true;
+            layoutChanged = true;
+          }
+        }
+      }
+      if (fitChanged) {
+        sizedDirty = true;
         place();
         return;
       }
-      sizes.unobserve(row);
-      sizes.observe(row);
+      if (layoutChanged) schedule();
     };
     const watchList = () => {
       const next = scroller ? row.querySelector<HTMLElement>(scroller) : null;
       if (next === list) return;
-      list?.removeEventListener("scroll", place);
+      list?.removeEventListener("scroll", schedule);
       list = next;
-      list?.addEventListener("scroll", place, { passive: true });
+      list?.addEventListener("scroll", schedule, { passive: true });
       lastLeft = null;
+      lastWrittenLeft = null;
     };
     const hide = () => {
-      element.dataset.hidden = "";
+      if (lastShown || element.dataset.hidden === undefined) element.dataset.hidden = "";
+      lastShown = false;
       lastTab = null;
       lastLeft = null;
+      lastWrittenLeft = null;
+      lastWrittenRight = null;
+      lastWrittenTop = null;
+      lastWrittenHeight = null;
     };
-    const place = () => {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      if (getComputedStyle(element).display === "none") {
-        hide();
-        return;
-      }
-      watchList();
+    const syncObservedSized = () => {
+      if (!sizedDirty) return;
+      sizedDirty = false;
       for (const part of observed) {
         if (!part.isConnected) {
           sizes.unobserve(part);
@@ -89,9 +134,19 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
         sizes.observe(part);
         observed.add(part);
       }
-      const tab = row.querySelector<HTMLElement>(selected);
+    };
+    const place = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
       const parent = element.offsetParent;
-      if (!tab || !(parent instanceof HTMLElement) || !tab.checkVisibility({ visibilityProperty: true })) {
+      if (!(parent instanceof HTMLElement)) {
+        hide();
+        return;
+      }
+      watchList();
+      syncObservedSized();
+      const tab = row.querySelector<HTMLElement>(selected);
+      if (!tab || tab.offsetParent === null || getComputedStyle(tab).visibility !== "visible") {
         hide();
         return;
       }
@@ -105,15 +160,18 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
         start = Math.max(start, view.left);
         end = Math.min(end, view.right);
       }
-      if (end - start < 1) {
+      if (end - start < 1 || box.height < 1) {
         hide();
         return;
       }
       const left = (start - area.left) / scale - parent.clientLeft;
       const width = (end - start) / scale;
       const top = (box.top - area.top) / scale - parent.clientTop;
-      const bottom = (row.getBoundingClientRect().bottom - area.top) / scale - parent.clientTop;
-      const shown = lastLeft !== null && element.dataset.hidden === undefined;
+      const rowRect = parent === row ? area : row.getBoundingClientRect();
+      const bottom = (rowRect.bottom - area.top) / scale - parent.clientTop;
+      const right = parent.clientWidth - left - width;
+      const height = Math.max(0, bottom - top);
+      const shown = lastShown && lastLeft !== null && element.dataset.hidden === undefined;
       const towardEnd = lastLeft !== null && left > lastLeft;
       const now = performance.now();
       if (tab !== lastTab) {
@@ -127,17 +185,33 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
         slideEnd = moved ? now + slideTime(element) : 0;
       }
       lastTab = tab;
+      if (
+        shown &&
+        left === lastWrittenLeft &&
+        right === lastWrittenRight &&
+        top === lastWrittenTop &&
+        height === lastWrittenHeight
+      ) {
+        lastLeft = left;
+        lastRight = left + width;
+        return;
+      }
       const instant = !shown || now >= slideEnd;
       if (instant) element.dataset.instant = "";
       delete element.dataset.hidden;
       element.style.setProperty("--tab-shape-left", `${left}px`);
-      element.style.setProperty("--tab-shape-right", `${parent.clientWidth - left - width}px`);
+      element.style.setProperty("--tab-shape-right", `${right}px`);
       element.style.setProperty("--tab-shape-top", `${top}px`);
-      element.style.setProperty("--tab-shape-height", `${Math.max(0, bottom - top)}px`);
+      element.style.setProperty("--tab-shape-height", `${height}px`);
       if (instant) {
         element.getBoundingClientRect();
         delete element.dataset.instant;
       }
+      lastShown = true;
+      lastWrittenLeft = left;
+      lastWrittenRight = right;
+      lastWrittenTop = top;
+      lastWrittenHeight = height;
       lastLeft = left;
       lastRight = left + width;
     };
@@ -156,7 +230,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
       changes.disconnect();
       appearance.disconnect();
       sizes.disconnect();
-      list?.removeEventListener("scroll", place);
+      list?.removeEventListener("scroll", schedule);
       row.removeEventListener("transitionend", schedule);
       row.removeEventListener("animationend", schedule);
     };

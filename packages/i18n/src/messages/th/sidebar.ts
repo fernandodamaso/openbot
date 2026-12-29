@@ -126,6 +126,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "รอคุณอยู่",
   "sidebar.waiting.label": { other: "รอคุณอยู่ {count} แชท" },
+  "sidebar.openRequests.title": "คำขอที่รออยู่",
+  "sidebar.openRequests.label": { other: "ต้องการคุณ คำขอที่รออยู่ {count} รายการ" },
   "sidebar.unread.title": "ยังไม่อ่าน",
   "sidebar.unread.label": { other: "ยังไม่อ่าน {count} แชท" },
   "sidebar.unread.actions": "การทำงานของกลุ่มที่ยังไม่อ่าน",

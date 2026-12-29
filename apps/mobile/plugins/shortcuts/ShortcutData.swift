@@ -36,6 +36,7 @@ struct ShortcutDirectory: Decodable {
   let text: [String: String]
   /// The app's accent color, as `#rrggbb`.
   let accent: String
+  let voiceReady: Bool?
 
   private static let appGroup = "group.run.openbot.mobile"
   private static let directoryFile = "shortcuts.json"

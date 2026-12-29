@@ -43,13 +43,19 @@ function sharedStep(step: ConversationTraceStep): ConversationTraceStep {
     ...(step.text === undefined ? {} : { text: step.text }),
     startedAt: step.startedAt,
     endedAt: step.endedAt,
+    ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
     ...(step.failed ? { failed: true } : {}),
     ...(step.error === undefined ? {} : { error: step.error }),
   };
 }
 
 function sharedTrace(trace: ConversationTurnTrace): ConversationTurnTrace {
-  const shared: ConversationTurnTrace = { startedAt: trace.startedAt, endedAt: trace.endedAt, steps: [] };
+  const shared: ConversationTurnTrace = {
+    startedAt: trace.startedAt,
+    endedAt: trace.endedAt,
+    ...(trace.modelRequests === undefined ? {} : { modelRequests: trace.modelRequests }),
+    steps: [],
+  };
   let bytes = jsonBytes(shared);
   for (const step of trace.steps) {
     const next = sharedStep(step);

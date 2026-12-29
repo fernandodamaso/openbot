@@ -11,6 +11,7 @@ export interface TurnsPort {
     | "deleteHistory"
     | "interrupt"
     | "listActiveQueues"
+    | "listOpenRequestTimes"
     | "listQueue"
     | "listRoutines"
     | "listWaits"

@@ -683,6 +683,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                       <Match when={current().state.chat}>
                         <ChatScreen
                           workspace={current()}
+                          serverId={view.hostId}
                           onBack={back}
                           onOpenSettings={(agentId) => setScreen({ kind: "agent-settings", agentId })}
                           onOpen={(agentId, taskId) => openAgent(agentId, taskId)}

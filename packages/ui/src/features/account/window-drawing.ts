@@ -68,7 +68,7 @@ export interface AppWindowView {
   shows: (name: SheetName) => boolean;
   showsPage: () => boolean;
   read: (most: (name: SheetName) => number) => FoundWindow | undefined;
-  drawPictures: (found: FoundWindow) => Promise<void>;
+  drawPictures: (found: FoundWindow, signal?: AbortSignal) => Promise<void>;
 }
 
 const SIDEBAR = 2;

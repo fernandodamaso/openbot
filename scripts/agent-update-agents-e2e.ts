@@ -233,6 +233,72 @@ try {
     },
   );
 
+  await step("One call sets the backup models of agents on different models (#4528)", async () => {
+    const own = { provider: writer.provider, model: writer.model };
+    const other = { provider: writer.provider, model: NEW_MODEL };
+    const before = [writer.id, reviewer.id].map((id) => ({
+      model: agent(id).model,
+      effort: agent(id).reasoningEffort,
+    }));
+    assert.deepEqual(
+      before.map(({ model }) => model),
+      [writer.model, NEW_MODEL],
+    );
+    const { success, value } = await call({
+      agentIds: [writer.id, "no-such-agent", reviewer.id],
+      backupModels: { automatic: true, order: [own, other] },
+    });
+    assert.equal(success, true);
+    assert.equal(value.updated, 2);
+    assert.equal(value.failed, 1, "An unknown agent does not stop the others.");
+    assert.deepEqual(agent(writer.id).backupModels, { automatic: true, order: [other] });
+    assert.deepEqual(agent(reviewer.id).backupModels, { automatic: true, order: [own] });
+    assert.deepEqual(
+      [writer.id, reviewer.id].map((id) => ({ model: agent(id).model, effort: agent(id).reasoningEffort })),
+      before,
+      "The agents keep their own model and effort.",
+    );
+    const [first] = Array.isArray(value.results) ? value.results.filter(isDynamicRecord) : [];
+    assert.match(String(first?.note), /cannot be its own backup/);
+    assert.ok(isDynamicRecord(first?.backupModels), "The result has the saved backup models.");
+
+    const writesBefore = writes.length;
+    const unlisted = await call({
+      agentIds: [writer.id],
+      backupModels: { automatic: false, order: [{ provider: writer.provider, model: "no-such-model" }] },
+    });
+    assert.equal(unlisted.value.failed, 1);
+    const unknownField = await call({
+      agentIds: [writer.id],
+      backupModels: { automatic: false, order: [], unknown: true },
+    });
+    assert.match(String(unknownField.value.error), /backupModels takes only: automatic, order/);
+    assert.equal(writes.length, writesBefore, "A refused list changes nothing.");
+
+    const cleared = await call({ agentIds: [writer.id, reviewer.id], backupModels: null });
+    assert.equal(cleared.value.updated, 2);
+    assert.equal(agent(writer.id).backupModels, undefined);
+    assert.equal(agent(reviewer.id).backupModels, undefined);
+    return { set: value, unlisted: unlisted.value, unknownField: unknownField.value, cleared: cleared.value };
+  });
+
+  await step("An agent on its backup keeps its own model out of the list (#4528)", async () => {
+    const own = { provider: tester.provider, model: NEW_MODEL };
+    const inUse = { provider: tester.provider, model: tester.model };
+    await runCauseEffect(
+      store.updateAgent({
+        agentId: tester.id,
+        model: tester.model,
+        usageLimitReturn: { ...own, reasoningEffort: "high" },
+      }),
+    );
+    const { value } = await call({ agentIds: [tester.id], backupModels: { automatic: true, order: [own, inUse] } });
+    assert.equal(value.updated, 1);
+    assert.deepEqual(agent(tester.id).backupModels, { automatic: true, order: [inUse] });
+    assert.equal(agent(tester.id).usageLimitReturn?.model, NEW_MODEL, "The agent still goes back to its own model.");
+    return value;
+  });
+
   await step("A call with no agents, a repeated id, no setting or an unknown field is refused", async () => {
     const refusals = {
       noAgents: await call({ agentIds: [], notifications: true }),

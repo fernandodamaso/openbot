@@ -107,5 +107,5 @@ export const messages = {
   "mobile.emailCompose.unavailable": "Połącz się z tym serwerem, aby pisać e-maile.",
   "mobile.emailCompose.noAccount": "Połącz konto e-mail na tym serwerze, aby pisać e-maile.",
   "mobile.emailCompose.notEditable":
-    "Tej wersji roboczej nie można zmienić na telefonie, bo ma załączniki albo jest za długa.",
+    "Tej wersji roboczej nie można zmienić na telefonie, bo ma formatowanie lub załączniki albo jest za długa. Zmień ją w aplikacji pocztowej, w której powstała.",
 } as const satisfies PartialTranslation<typeof source>;

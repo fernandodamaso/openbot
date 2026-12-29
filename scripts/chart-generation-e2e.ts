@@ -14,6 +14,7 @@ import {
   withRefreshedDashboardCard,
 } from "@openbot/contracts/ipc";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
@@ -487,6 +488,19 @@ async function run(workspace: string) {
   assert.equal(withRefreshedDashboardCard(refreshed, sales, sales), refreshed);
   await call({ action: "remove", cardId: "card-1" });
   assert.ok(!service.snapshot().cards.some(({ id }) => id === "card-1"));
+  const buttons = [
+    { label: "Explain", message: "Explain this number.", place: "side", primary: true },
+    { label: "Compare", message: "Compare it with last year.", place: "top" },
+  ];
+  await call({ action: "update", cardId: revenue.id, buttons });
+  const joinedButtons = async (...extra: string[]) =>
+    (await joinedDashboard(service, agent.id, [...CARD_CAPABILITIES, ...extra])).cards.find(
+      ({ id }) => id === revenue.id,
+    )?.buttons;
+  assert.deepEqual(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), buttons);
+  assert.equal(await joinedButtons(), undefined);
+  await call({ action: "update", cardId: revenue.id, buttons: [] });
+  assert.equal(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), undefined);
   await call({ action: "update", cardId: revenue.id, refresh: null });
   const refresh = await refreshCard(service, agent.id, revenue.id, workspace);
   await Effect.runPromise(refresher.dispose());
@@ -506,6 +520,7 @@ async function run(workspace: string) {
     sparklinePoints: revenue.body.trend?.length,
     sparklineSize: [revenue.cols, revenue.rows],
     previousNumberFormats: 2,
+    joinedButtons: buttons.length,
     staticReload: { title: latest.title, untouchedCards: preserved.length },
     refresh,
     concurrent,

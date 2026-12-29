@@ -30,13 +30,18 @@ export interface OutboxMessage {
   state: OutboxState;
   messageId: string | null;
   sentAt?: string;
+  queue?: "waiting" | "left";
   error: string | null;
   returned: boolean;
   stopped: boolean;
   spoken?: true;
+  approvedAt?: string;
+  expired?: true;
 }
 
 const OUTBOX_RETRY_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+const OUTBOX_SEND_WITHOUT_QUESTION_MS = 24 * 60 * 60 * 1000;
 
 const HOST_COPY_WAIT_MS = 60 * 1000;
 
@@ -93,6 +98,10 @@ export function outboxRetrySafe(message: OutboxMessage, now: number): boolean {
   if (message.firstAttemptAt === null) return true;
   if (!message.repeatSafe) return false;
   return message.target.kind === "channel" || now - Date.parse(message.firstAttemptAt) < OUTBOX_RETRY_WINDOW_MS;
+}
+
+export function outboxTooOldToSend(message: OutboxMessage, now: number): boolean {
+  return now - Date.parse(message.approvedAt ?? message.createdAt) >= OUTBOX_SEND_WITHOUT_QUESTION_MS;
 }
 
 export function outboxHostCopyWaitLeft(message: OutboxMessage, now: number): number | null {
@@ -203,7 +212,7 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     !isString(value.text) ||
     !isNullableString(value.replyToMessageId) ||
     !Array.isArray(value.files) ||
-    value.files.length > INPUT_LIMITS.attachments ||
+    value.files.length > INPUT_LIMITS.messageAttachments ||
     !isTimestamp(value.createdAt) ||
     !(value.firstAttemptAt === null || isTimestamp(value.firstAttemptAt)) ||
     !isBoolean(value.repeatSafe) ||
@@ -211,7 +220,8 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     !isNullableString(value.messageId) ||
     !isNullableString(value.error) ||
     !isBoolean(value.returned) ||
-    !(value.stopped === undefined || isBoolean(value.stopped))
+    !(value.stopped === undefined || isBoolean(value.stopped)) ||
+    !(value.approvedAt === undefined || isTimestamp(value.approvedAt))
   )
     return null;
   const target = decodeTarget(value.target);
@@ -232,5 +242,7 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     returned: value.returned,
     stopped: value.stopped === true,
     ...(value.spoken === true ? { spoken: true } : {}),
+    ...(value.approvedAt === undefined ? {} : { approvedAt: value.approvedAt }),
+    ...(value.expired === true ? { expired: true } : {}),
   };
 }

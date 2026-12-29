@@ -11,7 +11,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import Animated, { Easing, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ServerQueryState } from "@/features/servers/components/server-query-state";
@@ -31,10 +31,10 @@ import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { Plus, Trash2 } from "@/shared/ui/icons";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const ROW_EXIT = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const ROW_LAYOUT = LinearTransition.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 

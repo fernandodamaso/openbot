@@ -1,12 +1,19 @@
+import { type ChatBackdropScene, paintChatBackdropScene } from "@openbot/brand/chat-backdrop-scenes";
 import {
-  type ChatBackdropCells,
-  type ChatBackdropScene,
-  paintChatBackdropScene,
-} from "@openbot/brand/chat-backdrop-scenes";
-import { Canvas, createPicture, Picture, type SkColor, Skia, type SkPicture } from "@shopify/react-native-skia";
+  AlphaType,
+  Canvas,
+  ColorType,
+  createPicture,
+  FilterMode,
+  MipmapMode,
+  Picture,
+  Skia,
+  type SkPicture,
+} from "@shopify/react-native-skia";
 import { useEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { type BackdropPixels, createBackdropPixels } from "../model/backdrop-pixels";
 
 const CELL = 6;
 const FRAME_MS = 66;
@@ -14,34 +21,37 @@ const STILL_TIME = 42;
 let lastTime = STILL_TIME;
 
 const EMPTY = createPicture(() => undefined);
-const colors = new Map<string, SkColor>();
 
-function skiaColor(value: string): SkColor {
-  let color = colors.get(value);
-  if (!color) {
-    color = Skia.Color(value);
-    colors.set(value, color);
-  }
-  return color;
-}
-
-function framePicture(scene: ChatBackdropScene, width: number, height: number, time: number, dark: boolean) {
-  return createPicture(
-    (canvas) => {
-      const paint = Skia.Paint();
-      paint.setAntiAlias(false);
-      canvas.scale(CELL, CELL);
-      const cells: ChatBackdropCells = {
-        fill(x, y, w, h, color, alpha) {
-          paint.setColor(skiaColor(color));
-          paint.setAlphaf(alpha);
-          canvas.drawRect(Skia.XYWHRect(x, y, w, h), paint);
-        },
-      };
-      paintChatBackdropScene(cells, { scene, width, height, time, dark });
-    },
-    { width: width * CELL, height: height * CELL },
+function framePicture(
+  pixels: BackdropPixels,
+  scene: ChatBackdropScene,
+  width: number,
+  height: number,
+  time: number,
+  dark: boolean,
+) {
+  paintChatBackdropScene(pixels, { scene, width, height, time, dark });
+  const data = Skia.Data.fromBytes(pixels.bytes);
+  const image = Skia.Image.MakeImage(
+    { width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque },
+    data,
+    width * 4,
   );
+  data.dispose();
+  if (!image) return EMPTY;
+  const size = { width: width * CELL, height: height * CELL };
+  const picture = createPicture((canvas) => {
+    canvas.drawImageRectOptions(
+      image,
+      Skia.XYWHRect(0, 0, width, height),
+      Skia.XYWHRect(0, 0, size.width, size.height),
+      FilterMode.Nearest,
+      MipmapMode.None,
+      Skia.Paint(),
+    );
+  }, size);
+  image.dispose();
+  return picture;
 }
 
 export function ChatBackdropSceneView({
@@ -65,12 +75,13 @@ export function ChatBackdropSceneView({
 
   useEffect(() => {
     if (!size) return;
+    const pixels = createBackdropPixels(size.width, size.height);
     const look = `${scene}:${dark}:${size.width}x${size.height}`;
     const draw = (at: number) => {
       time.current = at;
       if (animate) lastTime = at;
       drawn.current = look;
-      picture.set(framePicture(scene, size.width, size.height, at, dark));
+      picture.set(framePicture(pixels, scene, size.width, size.height, at, dark));
     };
     if (!animate) {
       if (drawn.current !== look) draw(time.current);

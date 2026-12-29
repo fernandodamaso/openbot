@@ -1,6 +1,14 @@
 import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { type EmailInlinePicture, emailInlinePictureType, isEmailPdf } from "@openbot/contracts/ipc";
+import {
+  decodeSignInRelayFlow,
+  type EmailInlinePicture,
+  type EmailSignInInput,
+  type EmailSignInResult,
+  emailInlinePictureType,
+  isEmailPdf,
+  LOCAL_SERVER_ID,
+} from "@openbot/contracts/ipc";
 import { EMAIL_DRAFTS_CAPABILITY, EMAIL_DRAFTS_ROUTES } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
   EMAIL_BCC_CAPABILITY,
@@ -11,6 +19,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_ROUTES,
   EMAIL_SENT_FROM_ROUTE,
+  EMAIL_SIGN_IN_ROUTE,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
@@ -42,7 +51,7 @@ import {
   decodeRemoteEmailTemplateResult,
   decodeRemoteEmailThread,
 } from "@openbot/team-client/email-decoding";
-import { Effect } from "effect";
+import { Cause, Effect, Exit, Fiber } from "effect";
 import type { BrowserWindow } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { emailError } from "../email/email-errors";
@@ -50,6 +59,8 @@ import type { EmailOperations } from "../email/email-operations";
 import { filePreviewPages } from "../file-preview-pages";
 import type { ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
+import { type SignInRelayClient, type SignInRelayRemote, signInRelayRemote } from "../sign-in-relay-client";
+import type { SignInRelayHost } from "../sign-in-relay-host";
 import { chooseSavePath } from "./attachment-handlers";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import {
@@ -72,6 +83,8 @@ import {
   parseEmailSignatureCardInput,
   parseEmailSignatureDefault,
   parseEmailSignatureInput,
+  parseEmailSignIn,
+  parseEmailSignInPaste,
   parseEmailSuggest,
   parseEmailTemplateInput,
   parseEmailTemplateRef,
@@ -99,6 +112,15 @@ interface EmailIpcDependencies {
   remoteServers: EmailRemoteServers;
   getMainWindow: () => BrowserWindow | null;
   translate: AppTranslate;
+  relay: Pick<SignInRelayClient, "run" | "page" | "open" | "paste">;
+  signIns: Pick<SignInRelayHost, "startEmail" | "status" | "complete" | "cancel">;
+  signInRedirectUrl: string | undefined;
+}
+
+const THIS_COMPUTER = "this-computer";
+
+interface SignInFailure {
+  readonly cause: unknown;
 }
 
 export function emailIpcHandlers({
@@ -106,6 +128,9 @@ export function emailIpcHandlers({
   remoteServers,
   getMainWindow,
   translate,
+  relay,
+  signIns,
+  signInRedirectUrl,
 }: EmailIpcDependencies): Pick<IpcGroupHandlers, "email"> {
   function requireEmail(
     serverId: string,
@@ -135,6 +160,35 @@ export function emailIpcHandlers({
   function hasDrafts(serverId: string): boolean {
     return remoteServers.supportsCapability(serverId, EMAIL_DRAFTS_CAPABILITY);
   }
+  const signingIn = new Map<string, Fiber.Fiber<EmailSignInResult, SignInFailure>>();
+  const signInKey = (serverId: string, { address }: EmailSignInInput) => `email\n${serverId}\n${address.toLowerCase()}`;
+  async function cancelSignIn(key: string): Promise<void> {
+    const running = signingIn.get(key);
+    signingIn.delete(key);
+    if (running) await Effect.runPromise(Fiber.interrupt(running));
+  }
+  async function signIn(key: string, remote: SignInRelayRemote<SignInFailure>): Promise<EmailSignInResult> {
+    await cancelSignIn(key);
+    const running = Effect.runFork(Effect.map(relay.run(key, remote), ({ error }) => ({ error: error ?? null })));
+    signingIn.set(key, running);
+    const exit = await Effect.runPromise(Fiber.await(running));
+    if (signingIn.get(key) === running) signingIn.delete(key);
+    if (Exit.isSuccess(exit)) return exit.value;
+    if (Cause.hasInterruptsOnly(exit.cause)) return { error: sourceText("error.mcp.relayEnded") };
+    return runCauseEffect(Effect.failCause(exit.cause));
+  }
+  function localSignIn(input: EmailSignInInput): SignInRelayRemote<SignInFailure> {
+    return {
+      start: email.startSignIn(input, signInRedirectUrl).pipe(
+        Effect.map((flow) => signIns.startEmail(THIS_COMPUTER, input.address, flow)),
+        Effect.mapError((cause) => ({ cause })),
+      ),
+      status: (flowId) =>
+        Effect.try({ try: () => signIns.status(THIS_COMPUTER, flowId), catch: (cause) => ({ cause }) }),
+      complete: (flowId, query) => signIns.complete(THIS_COMPUTER, flowId, query),
+      cancel: (flowId) => signIns.cancel(THIS_COMPUTER, flowId),
+    };
+  }
   return {
     email: {
       settings: scopedQueryHandler({
@@ -156,6 +210,34 @@ export function emailIpcHandlers({
       addAccount: scopedHandler(parseEmailAccountInput, {
         local: (input) => Effect.runPromise(email.addAccount(input)),
         remote: (input, serverId) => remote(serverId, EMAIL_ROUTES.addAccount, decodeRemoteEmailAccountResult, input),
+      }),
+      signIn: scopedHandler(parseEmailSignIn, {
+        local: (input) => signIn(signInKey(LOCAL_SERVER_ID, input), localSignIn(input)),
+        remote: (input, serverId) => {
+          requireEmail(serverId);
+          const post = <T>(path: string, decoder: ResponseDecoder<T>, body: unknown) =>
+            remoteServers.request(serverId, path, decoder, { method: "POST", body });
+          return signIn(
+            signInKey(serverId, input),
+            signInRelayRemote(post, post(EMAIL_SIGN_IN_ROUTE, decodeSignInRelayFlow, input)),
+          );
+        },
+      }),
+      signInPage: scopedHandler(parseEmailSignIn, {
+        local: (input) => relay.page(signInKey(LOCAL_SERVER_ID, input)),
+        remote: (input, serverId) => relay.page(signInKey(serverId, input)),
+      }),
+      openSignIn: scopedHandler(parseEmailSignIn, {
+        local: (input) => relay.open(signInKey(LOCAL_SERVER_ID, input)),
+        remote: (input, serverId) => relay.open(signInKey(serverId, input)),
+      }),
+      pasteSignIn: scopedHandler(parseEmailSignInPaste, {
+        local: (input) => relay.paste(signInKey(LOCAL_SERVER_ID, input), input.callback),
+        remote: (input, serverId) => relay.paste(signInKey(serverId, input), input.callback),
+      }),
+      cancelSignIn: scopedHandler(parseEmailSignIn, {
+        local: (input) => cancelSignIn(signInKey(LOCAL_SERVER_ID, input)),
+        remote: (input, serverId) => cancelSignIn(signInKey(serverId, input)),
       }),
       updateAccount: scopedHandler(parseEmailAccountPatch, {
         local: (patch) => Effect.runPromise(email.updateAccount(patch)),

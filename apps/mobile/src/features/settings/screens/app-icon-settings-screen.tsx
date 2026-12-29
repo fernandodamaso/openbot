@@ -19,8 +19,6 @@ import { I18nManager, Platform, Pressable, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
-  cubicBezier,
-  Easing,
   interpolateColor,
   ReduceMotion,
   type SharedValue,
@@ -39,6 +37,7 @@ import { APP_ICON_LABELS, appIconLook, loadAppIcon, saveAppIcon, useAppIcon } fr
 import { SaveError } from "@/shared/components/save-error";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 import { clamp, rubberBand } from "@/shared/lib/worklet-math";
@@ -47,7 +46,6 @@ const COUNT = APP_LOGO_COLORS.length;
 const LAST = COUNT - 1;
 const SNAP = { duration: 400, dampingRatio: 0.8, reduceMotion: ReduceMotion.System } as const;
 const DIGIT_SPRING = { duration: 350, dampingRatio: 0.9, reduceMotion: ReduceMotion.System } as const;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const RUBBER = 0.35;
 const EYES_WIDTH = 0.72;
 const EYES_ASPECT = 1584 / 3480;
@@ -447,7 +445,7 @@ function ActionButton({
               transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
               transitionProperty: "transform",
               transitionDuration: 120,
-              transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+              transitionTimingFunction: EASE_OUT_CSS,
             },
           ]}
         >

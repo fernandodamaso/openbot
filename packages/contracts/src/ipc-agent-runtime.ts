@@ -255,6 +255,43 @@ export interface AgentRuntimeSnapshot {
   backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
   planSteps?: AgentRuntimePlanStep[];
   workingAgents?: Array<{ agentId: string }>;
+  silentTurns?: AgentRuntimeSilentTurn[];
+  channelTurns?: AgentRuntimeChannelTurn[];
+}
+
+export interface AgentRuntimeChannelTurn {
+  agentId: string;
+  channelId: string;
+  threadId: string;
+  turnId: string;
+}
+
+export function isAgentRuntimeChannelTurn(value: unknown): value is AgentRuntimeChannelTurn {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isIdentifier(value.channelId) &&
+    isIdentifier(value.threadId) &&
+    isIdentifier(value.turnId)
+  );
+}
+
+export interface AgentRuntimeSilentTurn {
+  agentId: string;
+  turnId: string;
+  since: number;
+  retry: boolean;
+}
+
+export function isAgentRuntimeSilentTurn(value: unknown): value is AgentRuntimeSilentTurn {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isIdentifier(value.turnId) &&
+    typeof value.since === "number" &&
+    Number.isFinite(value.since) &&
+    typeof value.retry === "boolean"
+  );
 }
 
 export type AgentFailedModel = AgentModelChoice & { agentId: string };
@@ -388,7 +425,15 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
     (value.workingAgents === undefined ||
       (Array.isArray(value.workingAgents) &&
         value.workingAgents.length <= INPUT_LIMITS.hostAgents &&
-        value.workingAgents.every((entry) => isDynamicRecord(entry) && isIdentifier(entry.agentId))))
+        value.workingAgents.every((entry) => isDynamicRecord(entry) && isIdentifier(entry.agentId)))) &&
+    (value.silentTurns === undefined ||
+      (Array.isArray(value.silentTurns) &&
+        value.silentTurns.length <= INPUT_LIMITS.hostAgents &&
+        value.silentTurns.every(isAgentRuntimeSilentTurn))) &&
+    (value.channelTurns === undefined ||
+      (Array.isArray(value.channelTurns) &&
+        value.channelTurns.length <= INPUT_LIMITS.hostAgents &&
+        value.channelTurns.every(isAgentRuntimeChannelTurn)))
   );
 }
 

@@ -1,5 +1,6 @@
 import { constants, type Stats } from "node:fs";
-import { open, stat } from "node:fs/promises";
+import { type FileHandle, open, rm, stat } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { readTranscriptLines } from "./claude-history";
 import { getArray, getString, isRecord } from "./protocol";
@@ -8,6 +9,7 @@ export const CLAUDE_COMPACTION_TITLE = "OpenBot (background compaction)";
 
 type Entry = DynamicRecord;
 
+const MIN_OMITTED_LINE_BYTES = 1024;
 const CHAIN_TYPES: ReadonlySet<string> = new Set(["user", "assistant", "attachment", "system"]);
 
 function uuidOf(entry: Entry): string | undefined {
@@ -46,13 +48,84 @@ function messageIdOf(entry: Entry): string | undefined {
   return entry.type === "assistant" && id !== null ? id : undefined;
 }
 
+class OmittedValue {
+  readonly toJSON = () => {
+    throw new Error("A value of the Claude transcript was not read again.");
+  };
+
+  constructor(readonly line: { uuid: string | undefined; offset: number; byteLength: number }) {}
+}
+
+function withoutLargeValues(entry: Entry, offset: number, byteLength: number): Entry {
+  if (byteLength < MIN_OMITTED_LINE_BYTES) return entry;
+  const omitted = new OmittedValue({ uuid: uuidOf(entry), offset, byteLength });
+  const inChain = typeof entry.type === "string" && CHAIN_TYPES.has(entry.type);
+  const omittedKeys = inChain ? ["toolUseResult"] : ["data", "message"];
+  const kept: Entry = Object.fromEntries(
+    Object.entries(entry).map(([key, value]) => [key, omittedKeys.includes(key) ? omitted : value]),
+  );
+  if (!isRecord(kept.message) || !Array.isArray(kept.message.content)) return kept;
+  const content = getArray(kept.message, "content").map((block) =>
+    isRecord(block) && block.type === "tool_result" && "content" in block ? { ...block, content: omitted } : block,
+  );
+  return { ...kept, message: { ...kept.message, content } };
+}
+
+async function withLargeValues(entry: Entry, source: FileHandle): Promise<Entry> {
+  const blocks = getArray(entry.message, "content");
+  const omitted = [...Object.values(entry), ...blocks.map((block) => (isRecord(block) ? block.content : null))].find(
+    (value) => value instanceof OmittedValue,
+  );
+  if (!omitted) return entry;
+  const { uuid, offset, byteLength } = omitted.line;
+  const { buffer, bytesRead } = await source.read(Buffer.allocUnsafe(byteLength), 0, byteLength, offset);
+  const original = JSON.parse(buffer.toString("utf8", 0, bytesRead));
+  if (!isRecord(original) || uuidOf(original) !== uuid) throw new Error("The Claude transcript changed.");
+  const whole: Entry = Object.fromEntries(
+    Object.entries(entry).map(([key, value]) => [key, value instanceof OmittedValue ? original[key] : value]),
+  );
+  if (!isRecord(whole.message) || blocks.length === 0) return whole;
+  const originalBlocks = getArray(original.message, "content");
+  const content = blocks.map((block, index) => {
+    const originalBlock = originalBlocks[index];
+    return isRecord(block) && block.content instanceof OmittedValue && isRecord(originalBlock)
+      ? { ...block, content: originalBlock.content }
+      : block;
+  });
+  return { ...whole, message: { ...whole.message, content } };
+}
+
+export async function writeClaudeCopy(
+  sourceFile: string,
+  copyFile: string,
+  entries: readonly Entry[],
+  signal: AbortSignal,
+): Promise<void> {
+  const source = await open(sourceFile, "r");
+  try {
+    const copy = await open(copyFile, "wx", 0o600);
+    try {
+      await pipeline(copyLines(entries, source), copy.createWriteStream(), { signal });
+    } catch (error) {
+      await rm(copyFile, { force: true });
+      throw error;
+    }
+  } finally {
+    await source.close();
+  }
+}
+
+async function* copyLines(entries: readonly Entry[], source: FileHandle) {
+  for (const entry of entries) yield `${JSON.stringify(await withLargeValues(entry, source))}\n`;
+}
+
 async function* transcriptEntries(file: string, signal: AbortSignal, start: number, end: number, live = false) {
   let count = 0;
-  for await (const { line, offset, complete } of readTranscriptLines(file, signal, start, end)) {
+  for await (const { line, offset, byteLength, complete } of readTranscriptLines(file, signal, start, end)) {
     count += 1;
     if (count % 256 === 0) await new Promise<void>((resume) => setImmediate(resume));
     if (line.trim() === "") {
-      yield { entry: null, offset, complete };
+      yield { entry: null, offset, byteLength, complete };
       continue;
     }
     let entry: unknown;
@@ -67,22 +140,33 @@ async function* transcriptEntries(file: string, signal: AbortSignal, start: numb
       yield null;
       return;
     }
-    yield { entry, offset, complete };
+    yield { entry, offset, byteLength, complete };
   }
 }
 
-export async function readClaudeTranscript(file: string, signal: AbortSignal, start: number, live = false) {
-  const { size } = await stat(file);
+interface ClaudeTranscriptRead {
+  start?: number;
+  end?: number;
+  live?: boolean;
+  largeValues: "keep" | "omit";
+}
+
+export async function readClaudeTranscript(
+  file: string,
+  signal: AbortSignal,
+  { start = 0, end, live = false, largeValues }: ClaudeTranscriptRead,
+) {
+  const readEnd = end ?? (await stat(file)).size;
   const entries: Entry[] = [];
   const offsets: number[] = [];
-  for await (const read of transcriptEntries(file, signal, start, size, live)) {
+  for await (const read of transcriptEntries(file, signal, start, readEnd, live)) {
     if (read === null) return null;
     if (!read.entry) continue;
     if (read.entry.type === "file-history-snapshot" && uuidOf(read.entry) === undefined) continue;
-    entries.push(read.entry);
+    entries.push(largeValues === "keep" ? read.entry : withoutLargeValues(read.entry, read.offset, read.byteLength));
     offsets.push(read.offset);
   }
-  return { entries, offsets };
+  return { entries, offsets, end: readEnd };
 }
 
 function activeChain(entries: readonly Entry[], cutPoint?: string): Entry[] | null {

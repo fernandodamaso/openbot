@@ -83,7 +83,7 @@ const AGENT_PAGE = withChatBackdropBubbles(
 export const AgentSceneWithBubbles: Story = {
   render: () => (
     <>
-      <CustomBackdrop source={{ kind: "page", html: AGENT_PAGE }} title="Dusk" />
+      <CustomBackdrop source={{ kind: "page", html: AGENT_PAGE, agentScene: true }} title="Dusk" />
       <BackdropBubbles colors={AGENT_BUBBLES}>
         <ChatRows />
       </BackdropBubbles>

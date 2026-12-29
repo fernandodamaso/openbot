@@ -69,6 +69,7 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       cloudflare({
         ...(landing ? { configPath: "../landing/wrangler.jsonc" } : {}),
         viteEnvironment: { name: "ssr" },
+        ...(command === "serve" ? { auxiliaryWorkers: [{ configPath: "../site-router/wrangler.jsonc" }] } : {}),
         config(config) {
           if (account) {
             return {
@@ -78,6 +79,11 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
           }
           if (command === "serve") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
+            config.durable_objects.bindings.push(
+              { name: "LIVE_SITES", class_name: "LiveSite", script_name: "openbot-site-router" },
+              { name: "LIVE_ROOMS", class_name: "LiveRoom", script_name: "openbot-site-router" },
+            );
+            return { vars: { ...config.vars, ...localRuntimeVars, LIVE_ENABLED: "true" } };
           }
           return { vars: { ...config.vars, ...localRuntimeVars } };
         },

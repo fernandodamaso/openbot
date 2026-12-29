@@ -1,4 +1,10 @@
-import { canAdministerServer, libraryFolderPath, type StoredFileRow } from "@openbot/contracts/ipc";
+import {
+  canAdministerServer,
+  libraryFolderOfFile,
+  libraryFolderPath,
+  STORAGE_LIMITS,
+  type StoredFileRow,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import {
   FILE_TYPE_FILTER_VALUES,
@@ -6,6 +12,7 @@ import {
   type FileTypeFilter,
   fileTypeCounts,
   fileTypeOf,
+  leavesFilesOut,
   queryFiles,
 } from "@openbot/team-client/stored-files";
 import { router, useLocalSearchParams } from "expo-router";
@@ -85,7 +92,7 @@ function isLibraryPicture(file: StoredFileRow): boolean {
 }
 
 export function ServerLibraryScreen() {
-  const { t } = useText();
+  const { t, format } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const server = useMobileWorkspaceSelector((workspace) => workspace.servers.find((item) => item.id === serverId));
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
@@ -111,6 +118,13 @@ export function ServerLibraryScreen() {
     [storedPlace, snapshot, living, removedFilesExist],
   );
   const placeFiles = useMemo(() => filesOfPlace(files, place, snapshot, living), [files, place, snapshot, living]);
+  const placeLeavesFilesOut = useMemo(
+    () =>
+      leavesFilesOut(query.data) &&
+      (place.kind !== "folder" ||
+        (snapshot !== null && files.every((file) => libraryFolderOfFile(snapshot, file) !== undefined))),
+    [query.data, place, files, snapshot],
+  );
   const counts = useMemo(() => fileTypeCounts(placeFiles), [placeFiles]);
   const selected = counts[type] > 0 ? type : "all";
   const shown = useMemo(
@@ -274,9 +288,9 @@ export function ServerLibraryScreen() {
               </>
             }
             ListFooterComponent={
-              query.data?.truncated ? (
+              placeLeavesFilesOut ? (
                 <Typography.Paragraph className="px-5 pt-3 text-muted" style={typeScale.caption}>
-                  {t("mobile.agent.files.truncated")}
+                  {t("mobile.server.library.leftOut", { limit: format.number(STORAGE_LIMITS.files) })}
                 </Typography.Paragraph>
               ) : undefined
             }

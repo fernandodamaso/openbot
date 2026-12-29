@@ -62,6 +62,7 @@ export const messages = {
   "files.library.otherFiles": "その他のファイル",
   "files.library.searchIn": "{name} 内を検索",
   "files.library.empty": "ここにファイルはありません",
+  "files.library.leftOut": "一部のファイルは表示されていません。ライブラリに表示できるのは{limit}件までです。",
   "files.library.recent": "最近",
   "files.library.unsorted": "フォルダ外",
   "files.library.favorites": "お気に入り",

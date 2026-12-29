@@ -1,4 +1,5 @@
 import { type Duration, Effect, Option, Schema } from "effect";
+import { type HostD1ModeBindings, settledHostD1At } from "./host-d1";
 import type { HostState } from "./host-state-object";
 import type {
   HostTruthAnswer,
@@ -22,7 +23,7 @@ const OBJECT_CALL_LIMIT = "2 seconds";
 const JOINED_READ_UNSUPPORTED_MS = 60_000;
 const MISSING_RPC_METHOD = "The RPC receiver does not implement the method";
 
-export interface HostTruthSourceBindings {
+export interface HostTruthSourceBindings extends HostD1ModeBindings {
   readonly HOST_STATE?: DurableObjectNamespace<HostState> | undefined;
   readonly HOST_TRUTH_SOURCE?: string | undefined;
   readonly HOST_TRUTH_MODE?: string | undefined;
@@ -283,7 +284,7 @@ export function hostTruthSourceStore(
     const reply = yield* ask<HostTruthSessionAnswer>(
       hostId,
       now,
-      async () => await stub(hostId).readTruthSession(sessionId, now),
+      async () => await stub(hostId).readTruthSession(sessionId, now, settledHostD1At(bindings)),
     );
     if (local) {
       local.count("open.session.read", now);

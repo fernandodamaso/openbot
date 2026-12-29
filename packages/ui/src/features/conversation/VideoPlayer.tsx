@@ -1,6 +1,7 @@
 import {
   Button,
   Download,
+  ExternalLink,
   Maximize2,
   Minimize2,
   Pause,
@@ -20,6 +21,7 @@ const PLAYBACK_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5];
 
 export interface VideoPlayerProps {
   src: string | undefined;
+  poster?: string | undefined;
   label: string;
   durationSeconds?: number | undefined;
   autoplay?: boolean | undefined;
@@ -31,6 +33,8 @@ export interface VideoPlayerProps {
   onError?: (() => void) | undefined;
   ref?: ((video: HTMLVideoElement) => void) | undefined;
   onDownload?: (() => void) | undefined;
+  noPicture?: boolean | undefined;
+  onOpenFile?: (() => void) | undefined;
   children?: JSX.Element;
 }
 
@@ -114,13 +118,21 @@ export function VideoPlayer(props: VideoPlayerProps) {
     event.preventDefault();
     frame?.hidePopover();
   };
-  onCleanup(() => window.removeEventListener("keydown", onEscape));
+  onCleanup(() => {
+    window.removeEventListener("keydown", onEscape);
+    if (!video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video = undefined;
+  });
 
   return (
     <div
       ref={frame}
       class="media-generation-player"
       data-playing={player.playing ? "" : undefined}
+      data-no-picture={props.noPicture ? "" : undefined}
       aria-busy={waiting() || props.loading ? "true" : undefined}
       popover="manual"
       onToggle={(event) => {
@@ -132,7 +144,14 @@ export function VideoPlayer(props: VideoPlayerProps) {
         });
       }}
     >
-      <Show when={props.src}>
+      <Show
+        when={props.src}
+        fallback={
+          <Show when={props.poster}>
+            {(poster) => <img class="media-generation-poster" src={poster()} alt="" decoding="async" />}
+          </Show>
+        }
+      >
         {(url) => (
           <video
             ref={(element) => {
@@ -142,6 +161,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
             }}
             crossorigin={mediaCrossOrigin(url())}
             src={url()}
+            poster={props.poster}
             playsinline
             preload={props.preload ?? "metadata"}
             autoplay={props.autoplay}
@@ -184,7 +204,22 @@ export function VideoPlayer(props: VideoPlayerProps) {
           </video>
         )}
       </Show>
-      <Show when={!player.playing}>
+      <Show when={props.noPicture}>
+        <div class="media-generation-retry">
+          <span class="media-generation-retry-text" role="status">
+            {t("chat.video.noPicture")}
+          </span>
+          <Show when={props.onOpenFile}>
+            {(openFile) => (
+              <Button type="button" variant="secondary" size="sm" onClick={() => openFile()()}>
+                <ExternalLink aria-hidden="true" />
+                {t("attachment.openFile")}
+              </Button>
+            )}
+          </Show>
+        </div>
+      </Show>
+      <Show when={!player.playing && !props.noPicture}>
         <Button
           variant="ghost"
           type="button"
@@ -199,7 +234,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
           </Show>
         </Button>
       </Show>
-      <Show when={waiting()}>
+      <Show when={waiting() && !props.noPicture}>
         <span class="media-generation-wait">
           <Spinner label={t("common.loading")} />
         </span>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -10,6 +10,12 @@ import { UI_API_KEY_SCOPE_FIELD_ID, type UiBlockSpec, uiBlockAnswersFromResponse
 import { redactPostText, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 
+import {
+  questionPromptMessageId,
+  questionWaitOf,
+  reduceThreadWaits,
+} from "../apps/mobile/src/features/workspace/model/thread-waits";
+import { buildAttentionQueue } from "../src/backend/agent/attention-queue";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
 import { API_KEY_FIELD_ID, API_KEY_SCOPE_AGENT, apiKeyFormSpec } from "../src/backend/agent/prompts";
 import { AgentApiKeys } from "../src/backend/agent-api-keys";
@@ -28,6 +34,7 @@ const runTool = promisify(execFile);
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-api-keys-e2e");
 const AGENT = "agent-1";
 const THREAD = "thread-1";
+const AGENT_IN_VAULT = { id: AGENT, name: "Coder" };
 const KEY = "e2e-key-value-4be1c0d7";
 const NEW_KEY = "e2e-key-replaced-77c1a0b2";
 const VAULT_KEY = "e2e-vault-key-5d0e9a41";
@@ -256,10 +263,15 @@ try {
   await step("a skip saves nothing and returns no value", async () => {
     const skipped = requestKey({ name: "STRIPE_API_KEY", title: "Stripe key" }, "turn-3");
     await answer(skipped.id, {});
-    assert.deepEqual(agentAnswer(client.answers.get(skipped.id)), {
-      status: "skipped",
-      blockId: `block-${skipped.id}`,
-    });
+    const result = agentAnswer(client.answers.get(skipped.id));
+    assert.deepEqual(Object.keys(result).sort(), ["blockId", "next", "status"]);
+    assert.equal(result.status, "skipped");
+    assert.equal(result.blockId, `block-${skipped.id}`);
+    assert.match(String(result.next), /Do not call request_api_key for this key again in this turn/);
+    assert.match(
+      String(result.next),
+      /In later turns, call it only after the user says that they want to give the key/,
+    );
     const names = (await Effect.runPromise(apiKeys.list(AGENT))).map((key) => key.name);
     assert.deepEqual(names, ["OPENAI_API_KEY"]);
   });
@@ -889,6 +901,59 @@ try {
     await assert.rejects(stat(join(root, "private-api-keys", ".vault", "agent-4", "PRIVATE_TOKEN")));
   });
 
+  await step(
+    "list_api_keys shows the Vault keys when the older key folder or its index cannot be read (#34468)",
+    async () => {
+      const { vault, keys } = await vaultRegistry("unreadable");
+      await Effect.runPromise(vault.items.saveApiKey({ name: "VAULT_TOKEN", key: VAULT_KEY }, AGENT_IN_VAULT, true));
+      const vaultFolder = join(root, "unreadable-api-keys", ".vault", AGENT);
+      const oldFolder = join(root, "unreadable-api-keys", AGENT);
+      const index = join(oldFolder, ".openbot-keys");
+      const listed = async () => {
+        const listedKeys = await Effect.runPromise(keys.list(AGENT, "skip"));
+        for (const key of listedKeys) assert.equal(key.path, join(vaultFolder, key.name));
+        return listedKeys.map((key) => key.name);
+      };
+      const strictFails = () => assert.rejects(Effect.runPromise(keys.list(AGENT)));
+      assert.deepEqual(await listed(), ["VAULT_TOKEN"]);
+
+      const accessModesWork = process.platform !== "win32" && process.getuid?.() !== 0;
+      if (accessModesWork) {
+        await mkdir(oldFolder, { recursive: true });
+        await writeFile(join(oldFolder, "OLD_TOKEN"), KEY, { mode: 0o600 });
+        await chmod(oldFolder, 0o300);
+        assert.deepEqual(await listed(), ["VAULT_TOKEN"], "folder with no read access");
+        await strictFails();
+        for (const blocked of [vaultFolder, join(vaultFolder, ".."), join(oldFolder, "..")]) {
+          await chmod(blocked, 0o000);
+          await assert.rejects(listed(), "a Vault key that cannot be listed: the list does not hide it");
+          await chmod(blocked, 0o700);
+        }
+        assert.deepEqual(await listed(), ["VAULT_TOKEN"], "access to the Vault copies restored");
+        await chmod(oldFolder, 0o700);
+        assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "folder access restored");
+        const moved = vault.items.apiKeys(AGENT).find((key) => key.name === "OLD_TOKEN");
+        assert.equal(moved?.value, KEY, "the older key moved into the Vault with its value");
+
+        await writeFile(index, "");
+        await chmod(index, 0o000);
+        assert.deepEqual(await listed(), ["OLD_TOKEN", "VAULT_TOKEN"], "index with no read access");
+        await strictFails();
+        await chmod(index, 0o600);
+        await rm(oldFolder, { recursive: true, force: true });
+      }
+
+      await writeFile(oldFolder, "");
+      const shownKeys = accessModesWork ? ["OLD_TOKEN", "VAULT_TOKEN"] : ["VAULT_TOKEN"];
+      assert.deepEqual(await listed(), shownKeys, "file in place of the folder");
+      await strictFails();
+      const noVault = new AgentApiKeys(join(root, "unreadable-api-keys"));
+      await assert.rejects(Effect.runPromise(noVault.list(AGENT, "skip")), "no Vault: the list does not look empty");
+      await rm(oldFolder, { force: true });
+      return { accessModesWork, keys: await listed() };
+    },
+  );
+
   await step("a pasted SSH private key reaches the agent as a file that ssh accepts", async () => {
     const keyFolder = await mkdtemp(join(root, "ssh-key-"));
     const keyFile = join(keyFolder, "id_ed25519");
@@ -1152,6 +1217,18 @@ try {
     const cardState = (blockId: string) =>
       snapshot.messages.find((candidate) => candidate.uiBlock?.blockId === blockId)?.uiBlock?.state;
 
+    const needsYou = () =>
+      buildAttentionQueue({
+        agents: [{ id: AGENT, threadId: THREAD }],
+        tasks: () => [],
+        pending: messageRegistry.pendingAttention(),
+        askedAt: (requestId) => messageRegistry.requestAskedAt(requestId),
+        needsChat: (requestId) => messageRegistry.requestNeedsChat(requestId),
+        unread: () => false,
+        latestReply: () => null,
+        turnAttachments: () => [],
+      });
+
     const login = await askLogin("turn-login");
     assert.equal(messageRegistry.hasAttentionFor(AGENT), true);
     messageRegistry.releaseForUserMessage(AGENT, THREAD, "turn-login");
@@ -1162,6 +1239,19 @@ try {
     assert.equal(cardState(login.card.blockId)?.status, "pending");
     messageRegistry.closeDetachedForUserMessage(AGENT, THREAD);
     assert.equal(cardState(login.card.blockId)?.status, "pending");
+
+    const [waitingItem] = needsYou();
+    const asked = events.findLast((event) => event.type === "prompt");
+    assert.ok(waitingItem && asked, "the open form is not in the Needs you list");
+    const wait = questionWaitOf(
+      reduceThreadWaits([], asked, () => false),
+      waitingItem.id,
+    );
+    assert.ok(wait, "the phone does not find the wait of the Needs you row");
+    const cardMessage = snapshot.messages.find(
+      (candidate) => candidate.id === questionPromptMessageId(wait.turnId, wait.requestId),
+    );
+    assert.equal(cardMessage?.uiBlock?.blockId, login.card.blockId, "the Needs you row opens a different message");
 
     await runCauseEffect(
       messageRegistry.respondToPrompt(
@@ -1177,6 +1267,7 @@ try {
     );
     assert.equal(vault.state().items.length, 1);
     assert.equal(cardState(login.card.blockId)?.status, "answered");
+    assert.deepEqual(needsYou(), []);
     assert.equal(lateAnswers.length, 1);
     assert.match(lateAnswers[0] ?? "", /^> Example sign-in/);
     assert.ok(!lateAnswers[0]?.includes("e2e-late-password"), "the password is in the late answer");

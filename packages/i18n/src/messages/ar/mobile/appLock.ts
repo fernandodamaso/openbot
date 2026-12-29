@@ -31,7 +31,6 @@ export const messages = {
     other: "بعد {count} ساعة",
   },
   "mobile.appLock.lockWithPhone": "عند قفل الهاتف",
-  "mobile.appLock.lockAfter.footer": "يبدأ الوقت عند مغادرة OpenBot. يُقفل OpenBot دائمًا عند بدء تشغيله مرة أخرى.",
   "mobile.appLock.device.turnOnPrompt": "فعّل {method} لـ OpenBot",
   "mobile.appLock.device.failed": "لم يؤكّد {method}. أعد المحاولة.",
   "mobile.appLock.device.unavailable": "عيّن رمز مرور على هاتفك أولًا.",

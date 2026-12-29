@@ -14,6 +14,7 @@ interface ReadSheet extends FoundSheet {
 
 const APP_WINDOW = ".app-window";
 const SPLASH = ".app-loading";
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const AGENT_LIST_PANE = '.app-frame[data-narrow-pane="workspace"]';
 const PAGE_LOADING = "[data-page-loading], .server-connection-workspace > .app-loading";
 const NARROW_WINDOW = "(max-width: 720px)";
@@ -21,9 +22,12 @@ const SMALLEST_PLACE = 20;
 const SMALLEST_AVATAR = 12;
 const MARK_LIMIT = 400;
 const PICTURE_SIZE = 96;
-const PICTURE_TRIES = 30;
+const PROBE_SIZE = 16;
+const PICTURE_TRIES = 10;
 const PICTURE_RETRY_MS = 30;
 const FEWEST_PAINTED = 0.2;
+const INLINED_LIMIT = 64;
+const RENDERED_PICTURES_LIMIT = 128;
 const HOST_PICTURE = /^openbot-(?:remote-)?(?:avatar|server-logo):/;
 const CARD_LIFT = 46;
 
@@ -54,6 +58,7 @@ const MOST: Record<SheetName, number> = {
 };
 
 const PICTURES = ".agent-avatar, .server-rail img, .window-rail img";
+const SKIPPED_ELEMENTS = `${PICTURES}, ${SPLASH}, [hidden], .conversation-covered`;
 
 const HEIGHTS: Record<SheetName, (nth: number) => number> = {
   window: () => 0,
@@ -67,8 +72,32 @@ const HEIGHTS: Record<SheetName, (nth: number) => number> = {
   card: () => 0,
 };
 
+interface DrawnEntry {
+  signature: string | undefined;
+  picture: string | undefined;
+}
+
 const inlined = new Map<string, Promise<string>>();
-const drawn = new WeakMap<Element, string | undefined>();
+const renderedPictures = new Map<string, string>();
+const drawn = new WeakMap<Element, DrawnEntry>();
+
+function lruGet<T>(cache: Map<string, T>, key: string): T | undefined {
+  const value = cache.get(key);
+  if (value === undefined) return undefined;
+  cache.delete(key);
+  cache.set(key, value);
+  return value;
+}
+
+function lruSet<T>(cache: Map<string, T>, key: string, value: T, limit: number): void {
+  if (cache.has(key)) cache.delete(key);
+  while (cache.size >= limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 function overlap(one: DOMRect, two: DOMRect): DOMRect {
   const x = Math.max(one.x, two.x);
@@ -90,18 +119,41 @@ function within(outer: DOMRect, inner: DOMRect): DrawingBox {
   };
 }
 
-function createVisibleArea(app: HTMLElement): (element: Element) => DOMRect {
-  const known = new Map<Element, DOMRect>([[app, app.getBoundingClientRect()]]);
-  return function visibleArea(element: Element): DOMRect {
+function createLayoutReader(app: HTMLElement): {
+  visibleArea: (element: Element) => DOMRect;
+  styleOf: (element: Element) => CSSStyleDeclaration;
+} {
+  const appRect = app.getBoundingClientRect();
+  const emptyRect = new DOMRect(0, 0, 0, 0);
+  const known = new Map<Element, DOMRect>([[app, appRect]]);
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  function styleOf(element: Element): CSSStyleDeclaration {
+    const cached = styles.get(element);
+    if (cached) return cached;
+    const computed = getComputedStyle(element);
+    styles.set(element, computed);
+    return computed;
+  }
+  function visibleArea(element: Element): DOMRect {
     const cached = known.get(element);
     if (cached) return cached;
+    const style = styleOf(element);
+    if (style.display === "none" || style.opacity === "0") {
+      known.set(element, emptyRect);
+      return emptyRect;
+    }
     const parent = element.parentElement;
-    const inherited = parent ? visibleArea(parent) : app.getBoundingClientRect();
-    const clips = getComputedStyle(element).overflow !== "visible";
+    const inherited = parent ? visibleArea(parent) : appRect;
+    if (!inherited.width || !inherited.height) {
+      known.set(element, emptyRect);
+      return emptyRect;
+    }
+    const clips = style.overflow !== "visible";
     const area = clips ? overlap(inherited, element.getBoundingClientRect()) : inherited;
     known.set(element, area);
     return area;
-  };
+  }
+  return { visibleArea, styleOf };
 }
 
 function lineBox(text: DOMRect): DOMRect {
@@ -146,10 +198,37 @@ function readMarks(
   app: HTMLElement,
   sheets: Map<Element, ReadSheet>,
   visibleArea: (element: Element) => DOMRect,
+  styleOf: (element: Element) => CSSStyleDeclaration,
 ): void {
+  const hasOffsetParent =
+    app.offsetParent !== null ||
+    (app.firstElementChild instanceof HTMLElement && app.firstElementChild.offsetParent !== null);
+  const checkedVisible = new Map<Element, boolean>();
+  const range = document.createRange();
+
+  function isVisible(element: Element): boolean {
+    const cached = checkedVisible.get(element);
+    if (cached !== undefined) return cached;
+    if (hasOffsetParent && element instanceof HTMLElement && element.offsetParent === null) {
+      const style = styleOf(element);
+      if (style.position !== "fixed" && style.display !== "contents") {
+        checkedVisible.set(element, false);
+        return false;
+      }
+    }
+    const visible =
+      typeof element.checkVisibility === "function"
+        ? element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        : true;
+    checkedVisible.set(element, visible);
+    return visible;
+  }
+
   const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) => {
-    if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
-    if (node.parentElement?.closest("svg") || node.matches(`${PICTURES}, ${SPLASH}`)) return NodeFilter.FILTER_REJECT;
+    if (!(node instanceof Element)) return node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    if (node.namespaceURI === SVG_NAMESPACE && !(node instanceof SVGSVGElement)) return NodeFilter.FILTER_REJECT;
+    if (node.matches(SKIPPED_ELEMENTS)) return NodeFilter.FILTER_REJECT;
+    if (node instanceof HTMLElement && node.style.display === "none") return NodeFilter.FILTER_REJECT;
     const area = visibleArea(node);
     return area.width && area.height ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
   });
@@ -158,13 +237,16 @@ function readMarks(
     const node = walker.currentNode;
     const isIcon = node instanceof SVGSVGElement;
     const element = node instanceof Element ? node : node.parentElement;
-    if (!element || (!isIcon && (node instanceof Element || !node.textContent?.trim()))) continue;
-    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (!element || (!isIcon && node instanceof Element)) continue;
     const sheet = ownerSheet(sheets, element);
     if (!sheet) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const found = isIcon ? [element.getBoundingClientRect()] : [...range.getClientRects()].map(lineBox);
+    if (!isVisible(element)) continue;
+    const found = isIcon
+      ? [element.getBoundingClientRect()]
+      : (() => {
+          range.selectNodeContents(node);
+          return [...range.getClientRects()].map(lineBox);
+        })();
     for (const rect of found) {
       const seen = overlap(rect, visibleArea(element));
       if (seen.width < 4 || seen.height < 3) continue;
@@ -209,7 +291,7 @@ export function readAppWindow(most: (name: SheetName) => number): FoundWindow | 
   const app = findApp();
   if (!app) return undefined;
   const origin = app.getBoundingClientRect();
-  const visibleArea = createVisibleArea(app);
+  const { visibleArea, styleOf } = createLayoutReader(app);
   const known = new Map<Element, ReadSheet>();
   for (const name of SHEET_NAMES) {
     let nth = 0;
@@ -223,7 +305,7 @@ export function readAppWindow(most: (name: SheetName) => number): FoundWindow | 
         name,
         area,
         box: within(origin, area),
-        corner: getComputedStyle(element).borderRadius,
+        corner: styleOf(element).borderRadius,
         height: name === "card" ? (under?.height ?? 0) + CARD_LIFT : HEIGHTS[name](nth),
         above: under && [...known.values()].indexOf(under),
         marks: [],
@@ -232,7 +314,7 @@ export function readAppWindow(most: (name: SheetName) => number): FoundWindow | 
     }
   }
   readAvatars(app, known, visibleArea);
-  readMarks(app, known, visibleArea);
+  readMarks(app, known, visibleArea, styleOf);
   return {
     left: origin.left,
     top: origin.top,
@@ -242,8 +324,25 @@ export function readAppWindow(most: (name: SheetName) => number): FoundWindow | 
   };
 }
 
+function hashText(text: string): string {
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b1;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193);
+    second = Math.imul(second ^ (code + index), 0x85ebca6b);
+  }
+  return `${text.length}:${(first >>> 0).toString(36)}:${(second >>> 0).toString(36)}`;
+}
+
+function sourceSignature(source: Element): string | undefined {
+  if (source instanceof HTMLImageElement) return source.currentSrc ? `img:${source.currentSrc}` : undefined;
+  if (!(source instanceof SVGSVGElement)) return undefined;
+  return `svg:${hashText(source.outerHTML)}`;
+}
+
 function inlineAddress(address: string): Promise<string> {
-  const known = inlined.get(address);
+  const known = lruGet(inlined, address);
   if (known) return known;
   const loaded = fetch(address)
     .then((response) => {
@@ -252,53 +351,83 @@ function inlineAddress(address: string): Promise<string> {
     })
     .then(blobDataUrl)
     .catch((error: unknown) => {
-      inlined.delete(address);
+      if (inlined.get(address) === loaded) inlined.delete(address);
       throw error;
     });
-  inlined.set(address, loaded);
+  lruSet(inlined, address, loaded, INLINED_LIMIT);
   return loaded;
 }
 
-async function inlineImages(copy: SVGSVGElement): Promise<void> {
+async function inlineImages(copy: SVGSVGElement, signal?: AbortSignal): Promise<void> {
   await Promise.all(
     [...copy.querySelectorAll("image")].map(async (image) => {
+      if (signal?.aborted) return;
       const address = image.getAttribute("href");
-      if (address && !address.startsWith("data:")) image.setAttribute("href", await inlineAddress(address));
+      if (address && !address.startsWith("data:")) {
+        const data = await inlineAddress(address);
+        if (!signal?.aborted) image.setAttribute("href", data);
+      }
     }),
   );
 }
 
 function paintedShare(paper: CanvasRenderingContext2D): number {
-  const { data } = paper.getImageData(0, 0, PICTURE_SIZE, PICTURE_SIZE);
+  const { data } = paper.getImageData(0, 0, PROBE_SIZE, PROBE_SIZE);
   let painted = 0;
   for (let index = 3; index < data.length; index += 4) if ((data[index] ?? 0) > 127) painted += 1;
-  return painted / (PICTURE_SIZE * PICTURE_SIZE);
+  return painted / (PROBE_SIZE * PROBE_SIZE);
 }
 
-async function paintWhole(image: HTMLImageElement): Promise<string | undefined> {
-  const canvas = document.createElement("canvas");
-  canvas.width = PICTURE_SIZE;
-  canvas.height = PICTURE_SIZE;
-  const paper = canvas.getContext("2d", { willReadFrequently: true });
-  if (!paper) return undefined;
+function waitRetry(duration: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, duration);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
+
+async function paintWhole(image: HTMLImageElement, signal?: AbortSignal): Promise<string | undefined> {
+  if (signal?.aborted) return undefined;
   const side = Math.min(image.naturalWidth, image.naturalHeight);
+  if (side <= 0) return undefined;
+  const probe = document.createElement("canvas");
+  probe.width = PROBE_SIZE;
+  probe.height = PROBE_SIZE;
+  const probePaper = probe.getContext("2d", { willReadFrequently: true });
+  if (!probePaper) return undefined;
   const left = (image.naturalWidth - side) / 2;
   const top = (image.naturalHeight - side) / 2;
   for (let nth = 0; nth < PICTURE_TRIES; nth += 1) {
-    paper.clearRect(0, 0, PICTURE_SIZE, PICTURE_SIZE);
-    paper.drawImage(image, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
-    if (paintedShare(paper) >= FEWEST_PAINTED) return canvas.toDataURL("image/webp", 0.8);
-    await new Promise((resolve) => window.setTimeout(resolve, PICTURE_RETRY_MS));
+    if (signal?.aborted) return undefined;
+    probePaper.clearRect(0, 0, PROBE_SIZE, PROBE_SIZE);
+    probePaper.drawImage(image, left, top, side, side, 0, 0, PROBE_SIZE, PROBE_SIZE);
+    if (paintedShare(probePaper) >= FEWEST_PAINTED) {
+      const canvas = document.createElement("canvas");
+      canvas.width = PICTURE_SIZE;
+      canvas.height = PICTURE_SIZE;
+      const paper = canvas.getContext("2d");
+      if (!paper) return undefined;
+      paper.drawImage(image, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
+      return canvas.toDataURL("image/webp", 0.8);
+    }
+    if (nth + 1 < PICTURE_TRIES) await waitRetry(PICTURE_RETRY_MS, signal);
   }
   return undefined;
 }
 
-async function pictureAddress(source: Element): Promise<string | undefined> {
+async function pictureAddress(source: Element, signal?: AbortSignal): Promise<string | undefined> {
+  if (signal?.aborted) return undefined;
   if (source instanceof HTMLImageElement) return source.currentSrc;
   const copy = source.cloneNode(true);
   if (!(copy instanceof SVGSVGElement)) return undefined;
   copy.removeAttribute("style");
-  await inlineImages(copy);
+  await inlineImages(copy, signal);
+  if (signal?.aborted) return undefined;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
 }
 
@@ -306,27 +435,55 @@ function hostPicture(source: Element): string | undefined {
   return source instanceof HTMLImageElement && HOST_PICTURE.test(source.currentSrc) ? source.currentSrc : undefined;
 }
 
-async function drawPicture(source: Element): Promise<string | undefined> {
+async function drawPicture(source: Element, signal?: AbortSignal): Promise<string | undefined> {
   try {
-    const address = await pictureAddress(source);
-    if (!address) return undefined;
+    const address = await pictureAddress(source, signal);
+    if (!address || signal?.aborted) return undefined;
     const image = new Image();
     image.src = address;
     await image.decode();
-    return await paintWhole(image);
+    if (signal?.aborted) return undefined;
+    return await paintWhole(image, signal);
   } catch {
     return undefined;
   }
 }
 
-export async function drawWindowPictures(found: FoundWindow): Promise<void> {
+export async function drawWindowPictures(found: FoundWindow, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return;
   await Promise.all(
     found.sheets
       .flatMap((sheet) => sheet.marks)
       .map(async (mark) => {
-        if (!mark.source) return;
-        mark.picture = hostPicture(mark.source) ?? (await drawPicture(mark.source));
-        drawn.set(mark.source, mark.picture);
+        const source = mark.source;
+        if (!source || signal?.aborted) return;
+        const host = hostPicture(source);
+        if (host) {
+          mark.picture = host;
+          drawn.set(source, { signature: host, picture: host });
+          return;
+        }
+        const signature = sourceSignature(source);
+        const entry = drawn.get(source);
+        if (entry && entry.picture !== undefined && entry.signature === signature) {
+          mark.picture = entry.picture;
+          return;
+        }
+        if (signature !== undefined) {
+          const cached = lruGet(renderedPictures, signature);
+          if (cached !== undefined) {
+            mark.picture = cached;
+            drawn.set(source, { signature, picture: cached });
+            return;
+          }
+        }
+        const picture = await drawPicture(source, signal);
+        if (signal?.aborted) return;
+        mark.picture = picture;
+        drawn.set(source, { signature, picture });
+        if (picture !== undefined && signature !== undefined) {
+          lruSet(renderedPictures, signature, picture, RENDERED_PICTURES_LIMIT);
+        }
       }),
   );
 }
@@ -337,8 +494,29 @@ export function missesPictures(found: FoundWindow): boolean {
 
 export function takeDrawnPictures(found: FoundWindow): boolean {
   const marks = found.sheets.flatMap((sheet) => sheet.marks).filter((mark) => mark.source);
-  for (const mark of marks) if (mark.source) mark.picture = hostPicture(mark.source) ?? drawn.get(mark.source);
-  return marks.every((mark) => mark.picture || (mark.source && drawn.has(mark.source)));
+  for (const mark of marks) {
+    const source = mark.source;
+    if (!source) continue;
+    const host = hostPicture(source);
+    if (host) {
+      mark.picture = host;
+      continue;
+    }
+    const entry = drawn.get(source);
+    if (entry) {
+      mark.picture = entry.picture;
+      continue;
+    }
+    const signature = sourceSignature(source);
+    if (signature !== undefined) {
+      const cached = lruGet(renderedPictures, signature);
+      if (cached !== undefined) {
+        mark.picture = cached;
+        drawn.set(source, { signature, picture: cached });
+      }
+    }
+  }
+  return marks.every((mark) => Boolean(mark.picture) || Boolean(mark.source && drawn.has(mark.source)));
 }
 
 export function readRememberedWindow(): FoundWindow | undefined {

@@ -8,6 +8,7 @@ import {
 } from "@openbot/contracts/team-protocol/conditional-read-v1";
 import { type TeamCurrentCapability, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { mergeMoreAttachments } from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { addNearPayments, TEAM_NEAR_PAYMENT_CAPABILITY } from "@openbot/contracts/team-protocol/near-payment-v1";
 import {
   addPromptAnsweringAgents,
@@ -208,6 +209,7 @@ export function decodeRemoteBody<T>(
   if (capabilities?.includes(TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(decoded, input);
   if (capabilities?.includes(TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(decoded, input);
   addVoiceRecordings(decoded, input);
+  mergeMoreAttachments(decoded, input);
   addAttachmentDimensions(decoded, input);
   return decoder(decoded);
 }

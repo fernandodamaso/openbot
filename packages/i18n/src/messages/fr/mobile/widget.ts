@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Dernière exécution échouée : {name}",
   "mobile.widget.locked.title": "OpenBot est verrouillé",
   "mobile.widget.locked.detail": "Ouvrez OpenBot et déverrouillez-le pour voir vos agents.",
+  "mobile.widget.appLock.title": "Verrouillage de l’app activé",
+  "mobile.widget.appLock.detail": "Désactivez-le dans les réglages OpenBot pour voir ce widget.",
   "mobile.widget.signedOut.title": "Connectez-vous à OpenBot",
   "mobile.widget.signedOut.detail": "Connectez-vous pour voir vos agents ici.",
   "mobile.widget.actions.ask": "Demander à {name}",
   "mobile.widget.actions.choose.title": "Choisissez un agent pour les raccourcis",
-  "mobile.widget.actions.choose.detail": "Choisissez-le dans OpenBot, Réglages > Raccourcis.",
+  "mobile.widget.actions.choose.detail": "Choisissez-le dans OpenBot, Réglages > Widgets et raccourcis.",
   "mobile.widget.actions.camera": "Prendre une photo",
   "mobile.widget.actions.photos": "Ajouter des photos",
   "mobile.widget.actions.dictate": "Dicter",
@@ -95,6 +97,8 @@ export const messages = {
     "Maintenez le doigt sur l’écran d’accueil, touchez Modifier, puis Ajouter un widget. Trouvez OpenBot et ajoutez « {widget} ». Maintenez ensuite le doigt sur le widget, touchez Modifier le widget et choisissez ce widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Maintenez le doigt sur l’écran d’accueil et touchez Widgets. Trouvez OpenBot, faites glisser Custom widget sur l’écran d’accueil et choisissez ce widget. Pour le changer plus tard sous Android 12 ou version ultérieure, maintenez le doigt sur le widget et ouvrez ses paramètres.",
+  "mobile.widget.custom.settings.appLock":
+    "Le verrouillage de l’app est activé : vos widgets restent vides sur l’écran d’accueil. Pour les utiliser, désactivez-le dans Réglages > Confidentialité et sécurité > Verrouillage de l’app.",
   "mobile.widget.custom.refresh.title": "Mises à jour",
   "mobile.widget.custom.refresh.auto": "Mettre à jour automatiquement",
   "mobile.widget.custom.refresh.interval": "Mettre à jour",

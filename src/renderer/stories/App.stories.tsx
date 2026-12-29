@@ -381,6 +381,20 @@ export const NewWorkspace: Story = {
   render: () => <FirstRunPlayground options={{ appInfo: { ...STORY_APP_INFO, platform: "linux" } }} />,
 };
 
+export const NewWorkspaceWithMorningOffer: Story = {
+  render: () => (
+    <FirstRunPlayground
+      options={{
+        appInfo: { ...STORY_APP_INFO, platform: "linux" },
+        authState: {
+          status: "signed_in",
+          user: { id: "account-1", email: "person@example.com", name: "Norbert", avatarUrl: null },
+        },
+      }}
+    />
+  ),
+};
+
 export const NewWorkspaceWithSlowGreeting: Story = {
   render: () => (
     <FirstRunPlayground options={{ appInfo: { ...STORY_APP_INFO, platform: "linux" }, welcomeReplyMs: 10 * 60_000 }} />

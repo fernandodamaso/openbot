@@ -53,6 +53,7 @@ function restoreRequest(target: TeamProtocolV4BaseJsonValue, source: unknown): T
       method: source.secret.method,
       origin: source.secret.origin,
       digits: source.secret.digits,
+      ...(source.secret.letters ? { letters: true } : {}),
       ...(source.secret.requiresReload ? { requiresReload: true } : {}),
     },
   };

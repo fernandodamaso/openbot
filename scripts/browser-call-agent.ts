@@ -27,7 +27,8 @@ import {
   AGENT_MEET_CAPABILITY,
   AGENT_MEET_RECOVERY_CAPABILITY,
   readTeamHostCompatibility,
-  TEAM_CURRENT_CAPABILITIES,
+  type TeamCurrentCapability,
+  teamCapabilitiesForProtocol,
   teamCapabilityHeaders,
 } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
@@ -156,7 +157,7 @@ function postAsRole<Body>(
   path: string,
   role: "member" | "admin",
   body: Body,
-  withoutCapability?: (typeof TEAM_CURRENT_CAPABILITIES)[number],
+  withoutCapability?: TeamCurrentCapability,
 ) {
   const session = team.openRemoteSession({
     sessionId: crypto.randomUUID(),
@@ -175,13 +176,13 @@ function postAsRole<Body>(
   });
 }
 
-function teamHeaders(withoutCapability?: (typeof TEAM_CURRENT_CAPABILITIES)[number]) {
+function teamHeaders(withoutCapability?: TeamCurrentCapability) {
   return {
     [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
     [TEAM_APP_VERSION_HEADER]: "0.43.0",
     ...teamCapabilityHeaders(
       TEAM_PROTOCOL_V10,
-      TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== withoutCapability),
+      teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter((capability) => capability !== withoutCapability),
     ),
   };
 }

@@ -105,7 +105,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       if (reply) {
         shownReplies.add(reply.id);
         if (!thread || !endedWithoutResult(delivery.status)) {
-          const row = rowFor(delivery.recipientAgentId, "replied", id, reply);
+          const row = rowFor(delivery.recipientAgentId, replyState(reply), id, reply);
           rows.push(thread ? threadRow(row, delivery.recipientAgentId, thread) : row);
           continue;
         }
@@ -153,7 +153,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
   rows.push(...channelRequestRows(input.queue, null, input.agents));
   for (const reply of replies) {
     if (shownReplies.has(reply.id) || reply.sender.kind !== "agent") continue;
-    rows.push(rowFor(reply.sender.agentId, "replied", reply.id, reply));
+    rows.push(rowFor(reply.sender.agentId, replyState(reply), reply.id, reply));
   }
   return rows;
 }
@@ -302,8 +302,13 @@ function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplySt
   if (status === "queued") return "asked";
   if (status === "starting" || status === "running") return "working";
   if (status === "cancelled") return "stopped";
-  if (status === "failed" || status === "interrupted") return "failed";
+  if (status === "failed") return "failed";
+  if (status === "interrupted") return "interrupted";
   return null;
+}
+
+function replyState(reply: QueueDelivery): AwaitingReplyState {
+  return (reply.requestOutcome && deliveryState(reply.requestOutcome)) ?? "replied";
 }
 
 export interface ChannelAwaitingInput {

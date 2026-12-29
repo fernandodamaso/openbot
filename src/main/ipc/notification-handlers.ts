@@ -1,10 +1,11 @@
+import type { AgentPictureReply } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { Notification } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { notificationSettingsUrl, showRetainedNotification } from "../desktop-notifications";
 import type { NotificationPreferenceStore } from "../notification-preference-store";
-import { parseNotificationPreference } from "./app-inputs";
+import { parseAgentPictureReply, parseNotificationPreference } from "./app-inputs";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
 export interface NotificationIpcDependencies {
@@ -12,6 +13,7 @@ export interface NotificationIpcDependencies {
   translate: AppTranslate;
   requestPermission: () => Promise<void>;
   openExternal: (url: string) => Promise<void>;
+  answerAgentPicture: (reply: AgentPictureReply) => void;
 }
 
 export function notificationIpcHandlers({
@@ -19,6 +21,7 @@ export function notificationIpcHandlers({
   translate,
   requestPermission,
   openExternal,
+  answerAgentPicture,
 }: NotificationIpcDependencies): Pick<IpcGroupHandlers, "notifications"> {
   return {
     notifications: {
@@ -37,6 +40,7 @@ export function notificationIpcHandlers({
         if (!url) throw new Error(sourceText("error.app.notificationSettingsMissing"));
         await openExternal(url);
       }),
+      answerAgentPicture: payloadHandler(parseAgentPictureReply, answerAgentPicture),
     },
   };
 }

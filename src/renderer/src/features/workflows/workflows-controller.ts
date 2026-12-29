@@ -151,6 +151,9 @@ const sameQueued = (left: WorkflowQueuedEvent, right: WorkflowQueuedEvent | unde
 
 const sameGitHubCatalog = (left: WorkflowGitHubCatalog | undefined, right: WorkflowGitHubCatalog | undefined) =>
   left?.connected === right?.connected &&
+  left?.hostRemoved === right?.hostRemoved &&
+  left?.hostRefused === right?.hostRefused &&
+  left?.reconnecting === right?.reconnecting &&
   left?.repositories.length === right?.repositories.length &&
   (left?.repositories ?? []).every((repository, index) => {
     const other = right?.repositories[index];
@@ -183,6 +186,10 @@ const lastWorkflowKey = (hostKey: string) => `openbot:last-workflow:${hostKey}`;
 function rememberLastWorkflow(hostKey: string, workflowId: string): void {
   const key = lastWorkflowKey(hostKey);
   if (readStored(key) !== workflowId) writeStored(key, workflowId);
+}
+function forgetLastWorkflow(hostKey: string, workflowId: string, fallback: string | undefined): void {
+  const key = lastWorkflowKey(hostKey);
+  if (readStored(key) === workflowId) writeStored(key, fallback ?? null);
 }
 
 const tabsKey = (hostKey: string) => `openbot:workflow-tabs:${hostKey}`;
@@ -286,18 +293,22 @@ export function createWorkflowsController(
   const refreshPending = new Map<string, { workflowId: string | null; agentId: string | undefined }>();
   let edits = 0;
   let writing = 0;
+  const [unsaved, setUnsaved] = createSignal(false);
+  const noteUnsaved = () => setUnsaved(pending !== undefined || writing > 0);
   let previewRequest = 0;
   let opens = 0;
 
   let writes: Promise<void> = Promise.resolve();
   const queued = <T>(task: () => Promise<T>): Promise<T> => {
     writing += 1;
+    noteUnsaved();
     const done = writes.then(task);
     writes = done
       .then(() => undefined, report)
       .finally(() => {
         writing -= 1;
         edits += 1;
+        noteUnsaved();
       });
     return done;
   };
@@ -345,6 +356,7 @@ export function createWorkflowsController(
   const dropPending = (workflowId: string) => {
     if (pending?.workflowId !== workflowId) return;
     pending = undefined;
+    noteUnsaved();
     clearTimeout(timer);
     timer = undefined;
   };
@@ -412,6 +424,18 @@ export function createWorkflowsController(
     setGitHubOptions(new Map());
     readGitHubCatalog();
   };
+  const [connectingAgain, setConnectingAgain] = createSignal(false);
+  const connectAgain = (connect: () => Promise<void>) => {
+    if (connectingAgain()) return;
+    setConnectingAgain(true);
+    connect()
+      .catch(report)
+      .finally(() => {
+        if (disposed) return;
+        setConnectingAgain(false);
+        readGitHubCatalog();
+      });
+  };
   let connectionState: string | undefined;
   createEffect(
     () => connector.detail.props.status.state,
@@ -429,6 +453,17 @@ export function createWorkflowsController(
   };
 
   let library: readonly WorkflowSummary[] | undefined;
+  const failedOpens = new Set<string>();
+  let lastSaved = hostKey === undefined ? undefined : (readStored(lastWorkflowKey(hostKey)) ?? undefined);
+  let earlierLast: string | undefined;
+  const saveLast = (workflowId: string) => {
+    if (hostKey === undefined || failedOpens.has(workflowId)) return;
+    if (lastSaved !== workflowId) earlierLast = lastSaved;
+    lastSaved = workflowId;
+    rememberLastWorkflow(hostKey, workflowId);
+    const entry = cache.get(hostKey);
+    if (entry) entry.last = workflowId;
+  };
   const read = async (workflowId: string, agentId?: string, listed?: readonly WorkflowSummary[], ticket?: number) => {
     const superseded = () => workflowId !== current || (ticket !== undefined && ticket !== opens);
     const seen = edits;
@@ -459,11 +494,7 @@ export function createWorkflowsController(
     const detail = shown && known && next.revision < known.revision ? shown : next;
     const newer = known !== undefined && next.revision > known.revision;
     const idle = seen === edits && writing === 0 && pending === undefined;
-    if (hostKey !== undefined) {
-      rememberLastWorkflow(hostKey, workflowId);
-      const entry = cache.get(hostKey);
-      if (entry) entry.last = workflowId;
-    }
+    saveLast(workflowId);
     const value = {
       detail,
       runs: open && shown ? (sameRunPage(open.runs, page) ? open.runs : page) : page,
@@ -585,6 +616,7 @@ export function createWorkflowsController(
 
   const saveFailed = (edit: { workflowId: string; graph: WorkflowGraph }, error: unknown) => {
     pending ??= edit;
+    noteUnsaved();
     failedSaves += 1;
     const delay = SAVE_RETRY_DELAYS_MS[failedSaves - 1];
     if (!disposed && delay !== undefined && timer === undefined) timer = setTimeout(flush, delay);
@@ -1068,6 +1100,11 @@ export function createWorkflowsController(
       connector.detail.props.onOpenInstall();
     },
     opening: connector.busy,
+    connectAgain: () => {
+      const connect = host.connectAgain?.();
+      return connect && (() => connectAgain(connect));
+    },
+    connectingAgain,
     openItem: (item) => {
       host.openUrl(workflowGitHubItemUrl(item)).catch(report);
     },
@@ -1105,10 +1142,10 @@ export function createWorkflowsController(
     leaveShown("");
     setNone(true);
   };
-  const workflowAfter = (workflowId: string) => {
-    const listed = untrack(shownSummaries);
-    const rest = listed.filter((summary) => summary.id !== workflowId);
-    const ids = untrack(shownTabs);
+  const workflowAfter = (workflowId: string, skipped?: ReadonlySet<string>) => {
+    const listed = shownSummaries();
+    const rest = listed.filter((summary) => summary.id !== workflowId && !skipped?.has(summary.id));
+    const ids = shownTabs();
     const at = ids.indexOf(workflowId);
     const neighbor = [...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()].find((id) =>
       rest.some((summary) => summary.id === id),
@@ -1143,7 +1180,7 @@ export function createWorkflowsController(
       (shown?.id === workflowId ? shown.title : undefined) ??
       untrack(summaries).find((summary) => summary.id === workflowId)?.title ??
       "";
-    const next = workflowAfter(workflowId);
+    const next = untrack(() => workflowAfter(workflowId));
     const wasOpen = workflowId === current;
     showDeleting(workflowId, true);
     if (wasOpen) {
@@ -1205,6 +1242,7 @@ export function createWorkflowsController(
       if (pending !== undefined && pending.workflowId !== current) flush();
       failedSaves = 0;
       pending = { workflowId: current, graph };
+      noteUnsaved();
       clearTimeout(timer);
       timer = setTimeout(flush, SAVE_DELAY_MS);
     },
@@ -1358,8 +1396,39 @@ export function createWorkflowsController(
   const hostDownload = host.downloadMedia;
   const downloadMedia = hostDownload ? (attachmentId: string) => reported(hostDownload(attachmentId)) : undefined;
 
+  const markOpenFailed = (workflowId: string) => {
+    failedOpens.add(workflowId);
+    closePreview();
+    if (hostKey === undefined) return;
+    const fallback = earlierLast !== undefined && !failedOpens.has(earlierLast) ? earlierLast : undefined;
+    forgetLastWorkflow(hostKey, workflowId, fallback);
+    if (lastSaved === workflowId) lastSaved = fallback;
+    const entry = cache.get(hostKey);
+    if (entry?.last !== workflowId) return;
+    if (fallback === undefined) delete entry.last;
+    else entry.last = fallback;
+  };
+  const workflowAfterFailure = (workflowId: string) => {
+    const next = workflowAfter(workflowId, failedOpens);
+    return shownSummaries().find((summary) => summary.id === next);
+  };
+  const retryOpen = (workflowId: string): Promise<boolean> =>
+    read(workflowId).then(
+      (next) => {
+        if (next === undefined || disposed) return false;
+        failedOpens.delete(workflowId);
+        saveLast(workflowId);
+        return true;
+      },
+      (error: unknown) => {
+        report(error);
+        return false;
+      },
+    );
+
   return {
     detail: () => stored()?.detail,
+    unsaved,
     none,
     failed,
     places,
@@ -1376,5 +1445,8 @@ export function createWorkflowsController(
     spots,
     github,
     props,
+    markOpenFailed,
+    workflowAfterFailure,
+    retryOpen,
   };
 }

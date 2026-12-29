@@ -7,6 +7,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { pruneExpiredAuthData } from "../src/server/auth-data-retention";
 import { AuthService, AuthServiceError } from "../src/server/auth-service";
+import { sendComputerLinkEmail } from "../src/server/computer-link-email";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { EmailDeliveryError } from "../src/server/email-delivery";
 import { HumanCheckError, recordHumanCheck } from "../src/server/human-check";
@@ -229,6 +230,72 @@ try {
       knownTypo.result.suggestion === "person@proton.me" &&
       !knownTypo.delivered,
     knownTypo.result,
+  );
+
+  const linkOwner = { id: "computer-link-owner", email: "computer.link@gmail.com" };
+  const linksSent: string[] = [];
+  let linkDeliveryFails = false;
+  const linkDelivery = {
+    send: (email: string) =>
+      linkDeliveryFails
+        ? Effect.fail(new EmailDeliveryError({ message: "email_delivery_rejected" }))
+        : Effect.sync(() => void linksSent.push(email)),
+  };
+  const sendLink = (user = linkOwner, delivery: typeof linkDelivery | null = linkDelivery) =>
+    outcome(sendComputerLinkEmail({ auth, delivery: () => delivery }, user, nextSourceIp()));
+  const noDelivery = await sendLink(linkOwner, null);
+  check(
+    "the download link email answers 503 when the service has no mail provider",
+    failedWith(noDelivery, "email_delivery_not_configured") && linksSent.length === 0,
+    noDelivery,
+  );
+  const firstLink = await sendLink();
+  const secondLink = await sendLink();
+  check(
+    "the download link goes one time for each request, only to the address of the account",
+    firstLink.accepted && secondLink.accepted && linksSent.join() === [linkOwner.email, linkOwner.email].join(),
+    linksSent,
+  );
+  const thirdLink = await sendLink();
+  check(
+    "a third download link in 15 minutes is refused",
+    failedWith(thirdLink, "rate_limited") && linksSent.length === 2,
+    thirdLink,
+  );
+  clock += 16 * 60_000;
+  linkDeliveryFails = true;
+  const failedLink = await sendLink();
+  linkDeliveryFails = false;
+  const afterFailure = await sendLink();
+  check(
+    "a download link that did not go out does not use the daily limit",
+    !failedLink.accepted &&
+      failedLink.message === sourceText("error.auth.computerLinkFailed") &&
+      afterFailure.accepted &&
+      linksSent.length === 3,
+    { failedLink, afterFailure },
+  );
+  clock += 16 * 60_000;
+  const dailyLink = await sendLink();
+  check(
+    "the fourth download link in one day is refused with the time to wait",
+    failedWith(dailyLink, "rate_limited") &&
+      !dailyLink.accepted &&
+      dailyLink.message === sourceText("error.auth.computerLinkLimit") &&
+      (dailyLink.retryAfterSeconds ?? 0) > 60 * 60 &&
+      linksSent.length === 3,
+    dailyLink,
+  );
+  const codeAfterLinks = await signIn(linkOwner.email);
+  check(
+    "the download links do not use up the sign-in codes that the computer needs",
+    codeAfterLinks.result.accepted &&
+      codeAfterLinks.delivered &&
+      (await countRows(
+        "SELECT sends AS n FROM mail_recipient_days WHERE address_hash = ?",
+        await Effect.runPromise(addressHash(linkOwner.email)),
+      )) === 1,
+    codeAfterLinks.result,
   );
 
   const deliver = async (

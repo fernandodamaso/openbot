@@ -4,6 +4,7 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, onSettled, untrack } from "solid-js";
+import { actionToast } from "./action-toast";
 import { desktopAnalytics } from "./analytics";
 import { toAgentMessage } from "./app-message-projection";
 import { appPort } from "./app-port";
@@ -24,6 +25,8 @@ import { createShortcut, insideOverlay } from "./keyboard-shortcut-preference";
 import { usePlatform } from "./platform";
 import { createScopeGuard } from "./scope-lifetime";
 import { createSimpleContext } from "./simple-context";
+
+const MESSAGE_OPEN_FAILED_TOAST_ID = "message-open-failed";
 
 const Navigation = createSimpleContext({
   name: "Navigation",
@@ -83,10 +86,16 @@ const Navigation = createSimpleContext({
       windowPage.openGameStudio(null);
     }
 
+    const isStudioAgent = (agentId: string) => studioProjects().some((project) => project.id === agentId);
+
+    function canOpenAgent(agentId: string): boolean {
+      return !isStudioAgent(agentId) || (!platform.secondaryWindow && gameStudioAvailable());
+    }
+
     function openAgent(agentId: string, tabId?: string): boolean {
       cancelChatLinkRequest();
-      if (studioProjects().some((project) => project.id === agentId)) {
-        if (!platform.secondaryWindow && gameStudioAvailable()) {
+      if (isStudioAgent(agentId)) {
+        if (canOpenAgent(agentId)) {
           gameStudioDraft().selectProject(agentId);
           windowPage.openGameStudio(null);
         }
@@ -213,7 +222,15 @@ const Navigation = createSimpleContext({
         }
         return true;
       } catch (error) {
-        appendUiError(agentId, error, currentText().t("app.errorStatus.messageLoad"), serverId);
+        const shownChat = openChat();
+        if (scopeIsCurrent() && shownChat?.kind === "agent" && shownChat.id === agentId) {
+          const { t } = currentText();
+          actionToast.error(t("app.errorStatus.messageLoad"), {
+            id: MESSAGE_OPEN_FAILED_TOAST_ID,
+            error,
+            fallback: t("app.error.actionFailed"),
+          });
+        }
         return false;
       }
     }
@@ -308,6 +325,7 @@ const Navigation = createSimpleContext({
 
     return {
       selectAgent,
+      canOpenAgent,
       playGame,
       openCreatedAgent,
       selectDirectMember,

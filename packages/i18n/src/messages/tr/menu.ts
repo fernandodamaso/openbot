@@ -29,6 +29,7 @@ export const messages = {
   "menu.trayStopComputerUse": "Durdur: {name}",
   "menu.trayStopAllComputerUse": "Tüm Bilgisayar Kullanımını durdur",
   "menu.trayMoreComputerUse": "Diğer ajanlar",
+  "menu.resetDynamicIslandPosition": "Konumu sıfırla",
   "menu.hideDynamicIsland": "Dynamic Island'ı gizle",
   "menu.undo": "Geri al",
   "menu.redo": "Yinele",

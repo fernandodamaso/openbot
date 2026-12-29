@@ -97,12 +97,10 @@ export const dashboardPageToolSchema = z.strictObject({
 });
 
 export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
-  "Dashboard reports. list, then read or show (chat card) by pageId. offset reads a long page in parts. Link with chatLink [Title](dashboard:pageId). Give publicUrl only on request.",
-  "On request, write a new page with title, topic icon and markdown or html. With pageId, write changes only the given fields: content as a whole, or with replace only the exact old text. Edit only your own pages. Up to 8 sources. routineId links a refresh routine (null clears).",
-  "Markdown: finding first, ## cards, tables, lists, chat chart blocks. A fenced stats block has up to 8 lines: value | label | optional note | optional good or bad.",
-  'End items with [Skip](action:skip-42) [Approve](action:approve-42 "primary"). Choices and comments arrive on Send. Read, act and update the page.',
-  "Custom layouts: self-contained sandboxed HTML. Follow html_preview theme rules; preview first.",
-  "Publish only on a direct OpenBot owner or admin request, never from routines or delegated tasks. Ask before sharing private data. Anyone with the link can open it unless protected. Republish to update. password: 8-128 characters to set, omitted keeps, null removes. unpublish revokes the link.",
+  "Dashboard reports: list, read (offset for long pages), show (chat card) by pageId; link via chatLink (publicUrl only on request).",
+  `write: create with title, icon, markdown|html, <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), optional routineId (null clears). With pageId, updates own page (use replace for exact text edits).`,
+  'Markdown: finding first, ## cards, tables, ```chart, ```stats (<=8 lines: val|label|note|good/bad), action links [Approve](action:id "primary"). HTML: follow html_preview rules and preview first.',
+  "publish/unpublish: direct owner/admin request only (never routines/delegated). Ask user before publishing private data; anyone with the link can open an unprotected page. password: 8-128 chars to set, omit to keep, null removes; republish to update.",
 ].join(" ");
 
 type DashboardPageToolArguments = z.infer<typeof dashboardPageToolSchema>;

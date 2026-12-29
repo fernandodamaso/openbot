@@ -1,5 +1,6 @@
 import { browserAddressUrl, LOOPBACK_HOST } from "@openbot/contracts/browser-address";
 import type { BrowserElementNotesChange, BrowserPreview, BrowserTab, BrowserTeachStep } from "@openbot/contracts/ipc";
+import { BROWSER_SIGN_IN_SITE_CAPABILITY } from "@openbot/contracts/team-protocol/browser-sign-in-site-v1";
 import { BROWSER_TEACH_CAPABILITY } from "@openbot/contracts/team-protocol/browser-teach-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
@@ -11,6 +12,7 @@ import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread
 import { currentText } from "@openbot/ui/text";
 import { isBrowserPageKeptOpen } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { getDomain } from "tldts";
 import { actionToast } from "../../../action-toast";
 import { desktopAnalytics } from "../../../analytics";
 import {
@@ -38,7 +40,7 @@ export interface BrowserTakeoverResolutionState {
   preview: BrowserPreview | null;
   previewStatus: BrowserTakeoverPreviewState["status"];
   messageMarker: string | null;
-  signInBlocked?: { server: string; signingIn: boolean } | undefined;
+  signInBlocked?: { server: string; signingIn: boolean; site: string } | undefined;
 }
 
 export interface LocalSignIn {
@@ -404,11 +406,21 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     deps.props.browserTakeover?.reason === "sign-in-blocked" &&
     !browserTakeoverTab()?.httpSignIn;
 
+  const signInSite = (host: string) =>
+    serverSupportsCapability(deps.props.server, BROWSER_SIGN_IN_SITE_CAPABILITY)
+      ? (getDomain(host, { allowPrivateDomains: true }) ?? host)
+      : host;
+
   function blockedTakeoverSignIn() {
     const tab = browserTakeoverTab();
-    if (deps.props.browserTakeover?.reason !== "sign-in-blocked" || !tab || !canSignInTakeoverLocally())
+    const host = webHost(tab?.url);
+    if (deps.props.browserTakeover?.reason !== "sign-in-blocked" || !tab || !host || !canSignInTakeoverLocally())
       return undefined;
-    return { server: deps.props.server?.name ?? "", signingIn: localSignIn()?.tabId === tab.id };
+    return {
+      server: deps.props.server?.name ?? "",
+      signingIn: localSignIn()?.tabId === tab.id,
+      site: signInSite(host),
+    };
   }
 
   createEffect(
@@ -462,9 +474,9 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
 
   function startLocalSignIn(tabId: string) {
     const tab = allBrowserTabs().find((entry) => entry.id === tabId);
-    const site = webHost(tab?.url);
-    if (!tab || !site) return;
-    setLocalSignIn({ tabId, url: tab.url, site, windowOpen: true, pending: false });
+    const host = webHost(tab?.url);
+    if (!tab || !host) return;
+    setLocalSignIn({ tabId, url: tab.url, site: signInSite(host), windowOpen: true, pending: false });
     openLocalSignInWindow(tabId, tab.url);
   }
 
@@ -700,9 +712,14 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     await conversationRuntime(deps.props).browser.clearSiteData({ tabId, origin });
   }
 
-  async function answerBrowserHttpSignIn(tabId: string, answer: { username: string; password: string } | null) {
+  async function answerBrowserHttpSignIn(
+    tabId: string,
+    answer: { username: string; password: string; origin: string } | null,
+  ) {
     await conversationRuntime(deps.props).browser.answerHttpSignIn(
-      answer ? { tabId, username: answer.username, password: answer.password } : { tabId, cancel: true },
+      answer
+        ? { tabId, username: answer.username, password: answer.password, origin: answer.origin }
+        : { tabId, cancel: true },
     );
   }
 

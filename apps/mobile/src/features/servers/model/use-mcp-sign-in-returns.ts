@@ -10,10 +10,12 @@ import {
   useMcpSignInArrivals,
   watchMcpSignInReturns,
 } from "@/features/servers/model/mcp-sign-in-returns";
+import { useRelayStatusRetry } from "@/features/servers/model/use-relay-status-retry";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { retryEvery, retryNotSent } from "@/features/workspace/model/connection-waits";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
@@ -41,6 +43,7 @@ export function useMcpSignInReturns(): void {
   const { mcpSignInRelay } = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
+  const retry = useRelayStatusRetry();
   const arrivals = useMcpSignInArrivals((store) => store.arrivals);
   const ready = useMobileWorkspaceSelector((workspace) =>
     arrivals
@@ -54,7 +57,12 @@ export function useMcpSignInReturns(): void {
   useEffect(() => {
     async function result(arrival: McpSignInArrival, query: string): Promise<SignInRelayStatus> {
       const relay = mcpSignInRelay(arrival.pending.serverId);
-      let status = await relay.complete(arrival.pending.flowId, query);
+      retry.reset();
+      let status = await retryNotSent(
+        () => relay.complete(arrival.pending.flowId, query),
+        retryEvery(RESULT_POLL_MS),
+        () => !retry.failedTooLong(),
+      );
       let failure: unknown = null;
       while (!status.result) {
         if (Date.now() >= arrival.pending.expiresAt) throw failure ?? endedError();
@@ -95,5 +103,5 @@ export function useMcpSignInReturns(): void {
       const arrival = takeMcpSignInArrival(flowId);
       if (arrival) void finish(arrival);
     }
-  }, [ready, mcpSignInRelay, queryClient, queryScope]);
+  }, [ready, mcpSignInRelay, queryClient, queryScope, retry]);
 }

@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Update your joined server to 0.97.0 to use the new server features and fixes.",
+      "If you duplicated an \"Ask first\" agent before this version, set the copy to \"Ask first\" in its settings under Permissions. Your existing chats and files are not affected."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Use more than one OpenBot account in the desktop app. Open the server menu at the bottom left to switch accounts or add one.",
+          "Write to a joined server while it is offline. OpenBot holds your messages and sends them in order when the server comes back.",
+          "See every waiting question and approval in one place. Select \"Needs you\" in the sidebar to answer from the list or open the chat.",
+          "Connect Outlook.com, Hotmail, Live and Microsoft 365 mailboxes in Email. Enter your address, select Connect and sign in on the Microsoft page.",
+          "Organize Dashboard cards into tabs and add action buttons to cards. Drag a card onto a tab, search across all tabs, or ask an agent to add a button.",
+          "Make surveys and multiplayer games in App Studio. Collect survey answers as a spreadsheet, invite friends with a room code, or point at any part of an app to change it.",
+          "Agents can delegate tasks to other connected providers and models. Live progress and provider logos appear right in the chat.",
+          "Drag the Dynamic Island to any spot on each display. On a MacBook with a notch, drag it out to float or back near the top center to snap in.",
+          "Agents now receive the text of WhatsApp voice messages using your installed speech model. You can speak to an agent on WhatsApp instead of typing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The desktop app now installs updates automatically while you are away and plugged in. It waits until no work is open, and you can turn this off in Settings > Updates.",
+          "Attach up to 50 files to a single message. Before, the limit was 10.",
+          "OpenBot starts faster, loads chat images and Library thumbnails faster, and uses less CPU and memory during long sessions.",
+          "Computer Use now asks you to turn on Chrome remote debugging yourself at chrome://inspect/#remote-debugging to let an agent use your signed-in Chrome."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplicating an \"Ask first\" agent now keeps \"Ask first\" on the copy. Before, the copy started with \"Full access\".",
+          "Messages sent while an agent works now stay in the right order at the bottom of the chat instead of appearing above earlier routine reports.",
+          "Messages are no longer lost when a provider refuses its sign-in or reaches a free-model limit. They wait in the queue until you sign in or pick another model.",
+          "Routines that fail repeatedly now slow down and pause with one clear notice and a button to fix the cause.",
+          "Ordinary text no longer shows as redacted when a saved password or API key is 1 to 3 characters long."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Update your joined server to 0.96.9 to use the server fixes."],

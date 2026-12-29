@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Ringkas",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Longgar",
+  "settings.chatWidth.title": "Lebar obrolan",
+  "settings.chatWidth.description": "Ruang yang dipakai pesan di jendela yang lebar.",
+  "settings.chatWidth.narrow": "Sempit",
+  "settings.chatWidth.default": "Bawaan",
+  "settings.chatWidth.full": "Penuh",
   "settings.motion.title": "Gerakan",
   "settings.backgroundBlur.title": "Latar buram",
   "settings.backgroundBlur.description":
@@ -129,6 +134,13 @@ export const messages = {
   "settings.keepAwake.title": "Cegah komputer ini tidur",
   "settings.keepAwake.description":
     "Rutinitas berjalan tepat waktu saat komputer tersambung ke listrik. Layar tetap dapat mati.",
+  "settings.keepAwakeOffer.title": "Cegah komputer ini tidur saat terhubung ke listrik?",
+  "settings.keepAwakeOffer.body":
+    "Ponsel Anda dan anggota hanya dapat menjangkau agen Anda saat komputer ini aktif. Layar tetap dapat mati. Saat memakai baterai atau saat penutupnya tertutup, komputer masih dapat tidur.",
+  "settings.keepAwakeOffer.accept": "Cegah tidur",
+  "settings.keepAwakeOffer.decline": "Tidak, terima kasih",
+  "settings.keepAwakeOffer.accepted":
+    "Komputer ini tetap aktif saat terhubung ke listrik. Anda dapat mengubahnya di Pengaturan > Perilaku aplikasi.",
   "settings.keepAwakeOnBattery.title": "Juga saat memakai baterai",
   "settings.keepAwakeOnBattery.description":
     "Cegah komputer tidur saat menggunakan baterai. Baterai akan lebih cepat habis.",
@@ -405,6 +417,9 @@ export const messages = {
     "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
+  "settings.notch.position.title": "Posisi",
+  "settings.notch.position.description": "Seret Dynamic Island ke mana saja di layar.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Umpan balik haptik",
   "settings.notch.haptics.description":
     "Gunakan trackpad Force Touch untuk mengonfirmasi interaksi dengan Dynamic Island.",
@@ -412,7 +427,8 @@ export const messages = {
   "settings.notch.servers.description": "Pilih server yang menampilkan item di Dynamic Island.",
   "settings.notch.servers.later": "Tampilkan server yang Anda tambahkan nanti",
   "settings.notch.size.title": "Ukuran",
-  "settings.notch.size.description": "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni.",
+  "settings.notch.size.description":
+    "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni. Dengan lebar terkecil, Dynamic Island tetap di dalam poni dan hanya menampilkan status saat Anda membukanya.",
   "settings.notch.size.reset": "Kembali ke bawaan",
   "settings.notch.size.width": "Lebar",
   "settings.notch.size.height": "Tinggi",
@@ -454,6 +470,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Sembunyikan saat tidak digunakan",
   "settings.agentDock.autoHide.description":
     "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya. Dengan pilihan “Layar” saat ini, dok tersembunyi saat jendela OpenBot berada di depan, meskipun opsi ini nonaktif.",
   "settings.agentDock.edgeStrip.title": "Tampilkan garis di tepi",
   "settings.agentDock.edgeStrip.description":
     "Garis tipis tetap terlihat di tempat dok tersembunyi. Dekatkan kursor untuk menampilkan dok. Warna akan merambat naik di sepanjang garis saat agen bertanya kepada Anda.",
@@ -770,7 +788,7 @@ export const messages = {
   "settings.updates.actionFailed": "Gagal memperbarui OpenBot.",
   "settings.updates.autoInstall.title": "Instal pembaruan otomatis",
   "settings.updates.autoInstall.description":
-    "OpenBot memulai ulang untuk menerapkan pembaruan yang sudah diunduh saat semua agen menganggur. Koneksi anggota server Anda akan terputus sebentar.",
+    "OpenBot memulai ulang untuk menerapkan pembaruan yang sudah diunduh saat Anda tidak di komputer dan semua agen menganggur. OpenBot menunggu selama ada teks yang belum disimpan dan tidak pernah meminta kata sandi. Koneksi anggota server Anda akan terputus sebentar.",
   "settings.updates.idleRestart.title": "Mulai ulang OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot memulai ulang saat tidak ada agen yang bekerja. Rutinitas tetap berjalan hingga saat itu.",
@@ -1108,7 +1126,8 @@ export const messages = {
   "settings.voice.languages.description":
     "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
-  "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",
   "settings.voice.languages.chosen": "Bahasa Anda",
   "settings.voice.languages.all": "Semua bahasa",
@@ -1226,6 +1245,12 @@ export const messages = {
     "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.historyDescription":
+    "Obrolan, utas samping, dan pesan saluran, beserta filenya. Pesan saluran dari agen yang tidak dipilih tidak disalin. Penyalinan bisa memakan waktu lebih lama.",
   "settings.transfer.copy.submit": { other: "Salin {count} agen" },
   "settings.transfer.copy.duplicatesTitle": "Salin agen dengan nama yang sama?",
   "settings.transfer.copy.duplicatesDescription":

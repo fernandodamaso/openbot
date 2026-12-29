@@ -3,13 +3,13 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { ScrollView, type ViewStyle } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { ChatGlassButton } from "./chat-glass-icon-button";
 
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const PRESENCE_MS = 200;
 const STAGGER_MS = 30;
 const CAPSULE_HEIGHT = 40;
@@ -76,7 +76,7 @@ export function ChatSelectionBar({
             transitionProperty: "transform",
             transitionDuration: PRESENCE_MS,
             transitionDelay: shown ? index * STAGGER_MS : 0,
-            transitionTimingFunction: EASE_OUT,
+            transitionTimingFunction: EASE_OUT_CSS,
           }}
         >
           <ChatGlassButton

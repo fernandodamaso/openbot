@@ -6,6 +6,12 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
 
 ## The dev app does not start
 
+- **The development Auth API did not become ready.** In a new worktree, wait for
+  `bun run dev:bootstrap` to exit with status 0 before you run `bun run dev:test-client`.
+  When setup creates the local state, it prints `Prepared local development state.` after it
+  loads the local catalog. If the two commands ran at the same time, run the same test again
+  after setup finishes. If the error occurs again, check the API startup time. The supervisor
+  stops the stack if `/health/live` does not return HTTP success in 3 minutes.
 - **The stack stops after an edit in `src/main`.** `patches/electron-vite@6.0.0.patch` makes
   `electron-vite` wait for the old Electron process to close before it starts the new one. Without the
   patch, the new process does not get the single-instance lock, exits, and the full stack stops. Run

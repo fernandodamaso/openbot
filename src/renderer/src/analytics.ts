@@ -15,6 +15,7 @@ import {
   type AgentProviderId,
   type AgentReasoningEffort,
   type AppInfo,
+  AUTOMATIC_UPDATE_REFUSALS,
   type CentralAuthUser,
   isAgentModel,
   type ServerConnectionState,
@@ -160,12 +161,25 @@ const HELP_DESTINATIONS = [
   "credit-prices",
 ] as const;
 
-const GAME_STUDIO_ACTIONS = ["create", "play", "restore_version", "share", "stop_share", "save_app", "delete"] as const;
+const GAME_STUDIO_ACTIONS = [
+  "create",
+  "copy",
+  "first_app",
+  "play",
+  "restore_version",
+  "share",
+  "stop_share",
+  "save_app",
+  "delete",
+] as const;
 const GAME_STUDIO_PROBLEMS = [
   "broken",
   "busy",
   "changed",
+  "closed",
+  "copied",
   "empty",
+  "engine",
   "failed",
   "large",
   "limit",
@@ -175,9 +189,24 @@ const GAME_STUDIO_PROBLEMS = [
   "space",
 ] as const;
 
+const FIRST_MORNING_ACTIONS = [
+  "eligible",
+  "offered",
+  "accepted",
+  "declined",
+  "changed_time",
+  "changed_weekly",
+  "keep_awake",
+  "phone",
+  "undone",
+  "run_finished",
+  "opened",
+] as const;
+const FIRST_MORNING_GROUPS = ["treatment", "control"] as const;
+
 interface DesktopAnalyticsEvents {
   desktop_app_opened: { setup_completed: boolean; signed_in: boolean };
-  app_updated: { from_version: string; to_version: string };
+  app_updated: { from_version: string; to_version: string; trigger?: "automatic" | "user" };
   account_sign_in_started: { result: "code_sent" | "company_sign_in" | "failed"; failure_code?: string };
   account_sign_in_completed: { result: AnalyticsResult; failure_code?: string };
   account_sign_out: { result: AnalyticsResult; failure_code?: string };
@@ -257,6 +286,13 @@ interface DesktopAnalyticsEvents {
     server_kind: ServerKind;
     result: AnalyticsResult;
     problem?: (typeof GAME_STUDIO_PROBLEMS)[number] | undefined;
+    duration_ms?: number;
+  };
+  first_morning_action: {
+    action: (typeof FIRST_MORNING_ACTIONS)[number];
+    group: (typeof FIRST_MORNING_GROUPS)[number];
+    server_kind: ServerKind;
+    result: AnalyticsResult;
   };
   server_opened: {
     server_kind: ServerKind;
@@ -292,7 +328,7 @@ interface DesktopAnalyticsEvents {
     failure_code?: string;
   };
   update_action: {
-    action: "check" | "download" | "install";
+    action: "check" | "download" | "install" | "automatic_install";
     result: AnalyticsResult;
     phase?: string;
     failure_code?: string;
@@ -377,11 +413,16 @@ interface DesktopAnalyticsEvents {
     action: "shown" | "see_plans" | "dismissed";
     entry_point: "routine_created" | "routines_list" | "server_offline";
   };
+  payment_due_banner: {
+    action: "shown" | "opened";
+    product: "server" | "license" | "both";
+  };
   hosted_server_plans_action: {
     action: (typeof HOSTED_SERVER_PLANS_ACTIONS)[number];
     entry_point?: HostedServerEntryPoint;
     plan?: BillingPlanId;
     interval?: BillingInterval;
+    default_interval?: BillingInterval;
     currency?: BillingCurrency;
     failure_code?: string;
   };
@@ -396,6 +437,8 @@ interface DesktopAnalyticsEvents {
     action: (typeof LICENSE_ACTIONS)[number];
     result?: AnalyticsOutcome;
     direction?: "up" | "down";
+    interval?: BillingInterval;
+    default_interval?: BillingInterval;
     failure_code?: string;
   };
   sales_contact_clicked: { entry_point: "add_server" | "license" | "license_reminder" | "members" };
@@ -473,7 +516,7 @@ export interface DesktopAnalyticsScope {
 
 const EVENT_PROPERTY_ALLOWLIST = {
   desktop_app_opened: ["setup_completed", "signed_in"],
-  app_updated: ["from_version", "to_version"],
+  app_updated: ["from_version", "to_version", "trigger"],
   account_sign_in_started: ["result", "failure_code"],
   account_sign_in_completed: ["result", "failure_code"],
   account_sign_out: ["result", "failure_code"],
@@ -509,7 +552,8 @@ const EVENT_PROPERTY_ALLOWLIST = {
   credits_card_action: ["card", "action", "server_kind", "media_kind", "still_short", "result", "failure_code"],
   routine_action: ["action", "trigger_type", "duration_ms", "result", "failure_code"],
   workflow_action: ["action", "node_kind", "duration_ms", "result", "failure_code"],
-  game_studio_action: ["action", "server_kind", "result", "problem"],
+  game_studio_action: ["action", "server_kind", "result", "problem", "duration_ms"],
+  first_morning_action: ["action", "group", "server_kind", "result"],
   team_action: ["action", "result", "server_kind", "role", "email_bound", "entry_point", "failure_code"],
   server_opened: ["server_kind", "connection_state", "result", "duration_ms", "saved_ms"],
   browser_action: ["action", "result", "failure_code"],
@@ -545,9 +589,27 @@ const EVENT_PROPERTY_ALLOWLIST = {
   reaction_action: ["action", "result", "failure_code"],
   hosted_site_action: ["action", "entry_point", "result", "failure_code"],
   hosted_server_upsell: ["action", "entry_point"],
-  hosted_server_plans_action: ["action", "entry_point", "plan", "interval", "currency", "failure_code"],
+  payment_due_banner: ["action", "product"],
+  hosted_server_plans_action: [
+    "action",
+    "entry_point",
+    "plan",
+    "interval",
+    "default_interval",
+    "currency",
+    "failure_code",
+  ],
   limit_reached: ["kind", "action", "role"],
-  license_action: ["action", "entry_point", "dismiss_method", "result", "direction", "failure_code"],
+  license_action: [
+    "action",
+    "entry_point",
+    "dismiss_method",
+    "result",
+    "direction",
+    "interval",
+    "default_interval",
+    "failure_code",
+  ],
   sales_contact_clicked: ["entry_point"],
   billing_return_viewed: ["outcome", "kind"],
   usage_limit_action: ["action", "from_provider", "to_provider", "to_model"],
@@ -572,7 +634,8 @@ type PendingEvent = {
   timestamp: string;
 };
 
-const SAFE_FAILURE_CODES = new Set([
+const SAFE_FAILURE_CODES = new Set<string>([
+  ...AUTOMATIC_UPDATE_REFUSALS,
   "auth_api_error",
   "avatar_update_failed",
   "browser_activate_failed",
@@ -685,10 +748,11 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   routine_action: ["create", "update", "delete", "test"],
   workflow_action: WORKFLOW_ACTIONS,
   game_studio_action: GAME_STUDIO_ACTIONS,
+  first_morning_action: FIRST_MORNING_ACTIONS,
   team_action: TEAM_ACTIONS,
   browser_action: ["open", "activate", "reload", "close"],
   remote_desktop_action: ["connect", "disconnect", "disconnect_unseen", "select_display"],
-  update_action: ["check", "download", "install"],
+  update_action: ["check", "download", "install", "automatic_install"],
   marketplace_action: ["view", "install", "update", "uninstall", "publish", "enable", "disable"],
   memory_action: ["create", "update", "delete", "clear"],
   provider_action: PROVIDER_ACTIONS,
@@ -698,6 +762,7 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   reaction_action: ["add", "remove"],
   hosted_site_action: ["publish", "replace", "delete"],
   hosted_server_upsell: ["shown", "see_plans", "dismissed"],
+  payment_due_banner: ["shown", "opened"],
   hosted_server_plans_action: HOSTED_SERVER_PLANS_ACTIONS,
   limit_reached: ["shown", "manage_clicked", "confirmed", "dismissed", "contact_clicked", "link_only"],
   license_action: LICENSE_ACTIONS,
@@ -714,11 +779,13 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
 const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, readonly string[]>>>> = {
   account_sign_in_started: { result: ["code_sent", "company_sign_in", "failed"] },
   agent_input_action: { kind: ["prompt", "approval"] },
+  app_updated: { trigger: ["automatic", "user"] },
   search_action: { scope: ["global", "agent"] },
   team_action: { entry_point: ["in_app", "invite_deep_link"] },
   server_opened: { connection_state: ["online", "connecting", "offline", "error", "incompatible"] },
   hosted_site_action: { entry_point: ["agent", "settings"] },
   hosted_server_upsell: { entry_point: ["routine_created", "routines_list", "server_offline"] },
+  payment_due_banner: { product: ["server", "license", "both"] },
   speech_model_action: { entry_point: ["settings", "voice_conversation"] },
   voice_conversation_action: { trigger: ["button", "voice"] },
   hosted_server_plans_action: { entry_point: HOSTED_SERVER_ENTRY_POINTS },
@@ -730,6 +797,7 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   usage_viewed: { scope: ["agent", "server"] },
   workflow_action: { node_kind: WORKFLOW_NODE_KINDS },
   game_studio_action: { problem: GAME_STUDIO_PROBLEMS },
+  first_morning_action: { group: FIRST_MORNING_GROUPS },
   credits_card_action: { card: ["hold", "approval"], media_kind: ["image", "video"] },
 };
 
@@ -746,6 +814,7 @@ const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
   voice: SPEECH_VOICES,
   plan: BILLING_PLAN_IDS,
   interval: BILLING_INTERVALS,
+  default_interval: BILLING_INTERVALS,
   currency: BILLING_CURRENCIES,
   direction: ["up", "down"],
   outcome: ["completed", "cancelled"],

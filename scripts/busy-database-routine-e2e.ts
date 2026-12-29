@@ -21,6 +21,7 @@ const INSTRUCTION = "Check the open orders and report.";
 const SHORT_LOCK_MS = 6_500;
 const LONG_LOCK_MS = 14_000;
 const LONG_WAIT_MS = 61_000;
+const THIRD_TRY_LOCK_MS = 40_000;
 const PLAIN_TEXT = sourceText("error.kind.databaseBusy");
 const SCENARIOS = [
   "short-lock",
@@ -43,6 +44,14 @@ const SCENARIOS = [
   "script-lock-before-delivery",
   "script-lock-before-attach",
   "script-started-before-attach",
+  "lock-before-start",
+  "lock-at-start",
+  "long-lock-at-start",
+  "minute-lock-at-start",
+  "quit-after-lock-at-start",
+  "lock-at-chat-start",
+  "lock-after-request",
+  "other-error-at-start",
   "chat-send",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
@@ -126,6 +135,7 @@ async function runScenario(name: Scenario) {
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -216,9 +226,9 @@ async function runScenario(name: Scenario) {
         missedPolicy: "run-once",
         ...(checkScript ? { checkScript } : {}),
       });
-    const oneRunSucceeds = async (routineId: string) => {
+    const oneRunSucceeds = async (routineId: string, timeoutMs = 45_000) => {
       const runs = () => agents.listRoutineRuns({ agentId: agent.id, routineId });
-      await waitFor("the run", () => runs().some((run) => run.status === "succeeded"), 45_000);
+      await waitFor("the run", () => runs().some((run) => run.status === "succeeded"), timeoutMs);
       await waitFor("the queue", idle, 20_000);
       assert.deepEqual(
         runs().map((run) => run.status),
@@ -558,6 +568,119 @@ async function runScenario(name: Scenario) {
       }
       assert.equal(runs().length, 1);
       assert.deepEqual(errors, []);
+    }
+
+    if (
+      name === "lock-before-start" ||
+      name === "lock-at-start" ||
+      name === "long-lock-at-start" ||
+      name === "minute-lock-at-start" ||
+      name === "quit-after-lock-at-start" ||
+      name === "lock-at-chat-start" ||
+      name === "lock-after-request" ||
+      name === "other-error-at-start"
+    ) {
+      const minute = name === "minute-lock-at-start";
+      const quits = name === "quit-after-lock-at-start";
+      const takeLock = await lockFromOtherProcess(
+        minute ? THIRD_TRY_LOCK_MS : name === "long-lock-at-start" || quits ? LONG_LOCK_MS : SHORT_LOCK_MS,
+      );
+      let pending = true;
+      const lockOnce = () => {
+        if (!pending) return;
+        pending = false;
+        takeLock();
+        if (!minute) return;
+        const now = Date.now;
+        setTimeout(() => {
+          Date.now = () => now() + LONG_WAIT_MS;
+        }, 12_000);
+      };
+      const { markStarting, markRunning, verifyDeliveryAttachments } = mailbox;
+      mailbox.markStarting = (...input) =>
+        Effect.suspend(() => {
+          if (name === "lock-before-start") lockOnce();
+          return markStarting(...input);
+        }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (name !== "lock-after-request" && name !== "other-error-at-start") lockOnce();
+            }),
+          ),
+        );
+      mailbox.markRunning = (...input) =>
+        Effect.suspend(() => {
+          if (name === "lock-after-request") lockOnce();
+          return markRunning(...input);
+        });
+      mailbox.verifyDeliveryAttachments = (...input) =>
+        name === "other-error-at-start"
+          ? Effect.fail(new StoredStateFailure({ cause: new Error("other failure") }))
+          : verifyDeliveryAttachments(...input);
+      if (quits) {
+        const text = "Send this message.";
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+        const isFree = () => {
+          const probe = new DatabaseSync(database.path);
+          try {
+            probe.exec("BEGIN IMMEDIATE");
+            probe.exec("ROLLBACK");
+            return true;
+          } catch {
+            return false;
+          } finally {
+            probe.close();
+          }
+        };
+        await waitFor("the lock to end", () => !pending && isFree(), 30_000);
+        const starting = database.connection
+          .prepare("SELECT COUNT(*) AS n FROM projection_deliveries WHERE status = 'starting'")
+          .get();
+        assert.equal(starting?.n, 1, "The message waits for the write that returns it to the queue.");
+        await runCauseEffect(agents.stop());
+        assert.equal(turns(text), 0);
+        const nextDatabase = new OpenBotDatabase(userData);
+        const nextStore = new AgentStore(userData, home, nextDatabase);
+        const next = new AgentService({
+          store: nextStore,
+          mailbox: new MailboxStore(userData, nextStore.sharedRoot, nextStore.database),
+          browser,
+          preferredProvider: "codex",
+          offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+        });
+        try {
+          await runCauseEffect(next.initialize());
+          await waitFor("the message after a restart", () => turns(text) > 0, 30_000);
+          const open = () => next.listQueue(agent.id).deliveries.some(({ status }) => status !== "completed");
+          await waitFor("the queue after a restart", () => !open(), 20_000);
+          assert.equal(turns(text), 1, "The message ran one time.");
+        } finally {
+          await runCauseEffect(next.stop()).catch(() => {});
+          nextDatabase.close();
+        }
+      } else if (name === "lock-at-chat-start") {
+        const text = "Send this message.";
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+        await waitFor("the sent message", () => turns(text) === 1 && idle(), 45_000);
+        assert.equal(agents.listQueue(agent.id).deliveries.at(-1)?.status, "completed");
+        assert.deepEqual(errors, []);
+      } else {
+        const routine = createRoutine();
+        makeDue("projection_routine_triggers", routine.id);
+        agents.armRoutines();
+        if (name === "other-error-at-start") {
+          const run = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id })[0];
+          await waitFor("the run to fail", () => run()?.status === "failed", 10_000);
+          assert.equal(run()?.error, "other failure");
+          assert.equal(turns(INSTRUCTION), 0);
+        } else {
+          await oneRunSucceeds(routine.id, 75_000);
+          assert.equal(pending, false, "The lock was held.");
+          if (minute)
+            assert.deepEqual(errors, [{ code: "delivery_start_failed", message: PLAIN_TEXT, agentId: agent.id }]);
+          else if (name !== "lock-after-request") assert.deepEqual(errors, []);
+        }
+      }
     }
 
     if (name === "chat-send") {

@@ -53,9 +53,13 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "La skill {slug} di questo agente è una revisione precedente di questa skill. Sostituisci i suoi file con questa revisione, poi aggiungi di nuovo la skill.",
   "error.skill.managedSlug": "OpenBot dà a ogni agente la propria skill {slug}. Dai un altro nome a questa skill.",
+  "error.skill.managedReadOnly":
+    "La skill integrata {slug} è di sola lettura. Per aggiungere regole personali, apri Istruzioni nelle impostazioni dell’agente.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md supera 64 KB. Accorcialo prima di pubblicare.",
   "error.skill.localNoRevisions": "La skill locale non ha alcuna revisione pubblicata.",
   "error.skill.localNotFound": "Questa skill locale non esiste. Controlla il suo ID nell’elenco delle skill locali.",
+  "error.skill.localIdNear":
+    "Nessuna skill locale ha l’ID {id}. La skill {name} ha l’ID {nearId}, quasi uguale. Se intendi quella skill, riprova con il suo ID.",
   "error.skill.localRevisionNotFound":
     "Questa skill locale non ha la revisione {revision}. La sua ultima revisione è {latest}.",
   "error.skill.localRevisionDamaged":

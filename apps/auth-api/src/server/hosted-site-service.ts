@@ -54,6 +54,7 @@ import {
   liveUploadClaimsSql,
   resolveHostedSiteBucket,
   scopeServerId,
+  siteLifetime,
   siteOnServerSql,
 } from "./hosted-site-server";
 
@@ -621,9 +622,8 @@ export class HostedSiteService {
                 );
               }
             }
-            const expiresAt = now + HOSTED_SITE_LIMITS.siteLifetimeMs;
             const authorizedDeployment = yield* this.authorizeActivationEffect(userId, deployment, now);
-            return yield* this.finalizeActivationEffect(userId, site, authorizedDeployment, expiresAt, now, {
+            return yield* this.finalizeActivationEffect(userId, site, authorizedDeployment, now, {
               key: idempotencyKey,
               token: claimToken,
             }).pipe(
@@ -1036,7 +1036,6 @@ export class HostedSiteService {
       userId: string,
       site: SiteRow,
       deployment: DeploymentRow,
-      expiresAt: number,
       now: number,
       claim: { key: string; token: string },
     ): Effect.fn.Return<HostedSiteSummary, HostedSiteFailure, HostedSiteStorage> {
@@ -1044,6 +1043,8 @@ export class HostedSiteService {
 
       const previousDeployment = deployment.base_deployment_id;
       const bucket = yield* resolveHostedSiteBucket(database, userId, site.server_id, now, this.main, this.hosts);
+      const expiresAt =
+        now + (yield* siteLifetime(this.main ?? database, bucket, userId, deployment.site_description, now));
       const room = bucketHasRoomSql(bucket, userId, site.id, now);
       const results = yield* siteCall(() =>
         database.batch([
@@ -1292,8 +1293,10 @@ export class HostedSiteService {
       );
       if (!deployment) return yield* Effect.fail(siteFailure(new Error("The active deployment is missing.")));
       const files = yield* siteDecode(() => parseManifest(deployment.manifest_json));
+      const accountKey = (yield* sha256(site.user_id).pipe(Effect.mapError(siteFailure))).slice(0, 16);
       return {
         version: 1,
+        accountKey,
         status: "active",
         siteId: site.id,
         deploymentId: deployment.id,

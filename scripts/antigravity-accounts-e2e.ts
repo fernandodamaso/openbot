@@ -1064,7 +1064,7 @@ try {
   );
   const agent = { ...created, provider: "antigravity" as const, providerAccountId: account.id };
   await runCauseEffect(runtime.ensureAgentClient(agent));
-  assert.ok(runtime.runsOnOwnProcess(agent.id), "the agent runs on the account's own process");
+  assert.ok(runtime.runsOnOwnProcess(agent), "the agent runs on the account's own process");
   await rm(log, { force: true });
   busyAgents.add(agent.id);
   const busyExit = await Effect.runPromiseExit(
@@ -1074,7 +1074,7 @@ try {
   report.busyReconnect = {
     error: failureText(busyExit) ?? "",
     loggedOut: (await entries()).some((entry) => entry.event === "logout"),
-    agentProcessKept: runtime.runsOnOwnProcess(agent.id),
+    agentProcessKept: runtime.runsOnOwnProcess(agent),
   };
   assert.equal(report.busyReconnect.error, sourceText("error.provider.cliBusyReconnect", { provider: "Gemini" }));
   assert.equal(report.busyReconnect.loggedOut, false);
@@ -1087,7 +1087,7 @@ try {
   );
   report.reconnect = {
     logoutFirst: reconnect[0]?.event === "logout" && reconnect[1]?.methodId === "oauth-personal",
-    agentProcessStopped: !runtime.runsOnOwnProcess(agent.id),
+    agentProcessStopped: !runtime.runsOnOwnProcess(agent),
     accountState: accountRows(runtime)?.[1]?.state,
   };
   assert.ok(report.reconnect.logoutFirst);

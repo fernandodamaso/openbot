@@ -11,7 +11,8 @@ export const messages = defineMessages("mobile.server", {
     "Agents on linked servers can use all MCP tools of the other server. No key, invitation or public address is necessary. Both servers must have this update.",
   "mobile.server.incomingMcp.linkServer": "Link a server",
   "mobile.server.incomingMcp.linked": "Linked",
-  "mobile.server.incomingMcp.waiting": "Links when {name} is online",
+  "mobile.server.incomingMcp.unchecked":
+    "Linked on {saved}. {name} cannot be checked now. If this row later shows “Not linked”, link the servers again.",
   "mobile.server.incomingMcp.partial": "Not linked on {name}",
   "mobile.server.incomingMcp.linkAgain": "Link again",
   "mobile.server.incomingMcp.asleep": "Asleep",
@@ -116,8 +117,6 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.remoteDesktop.unlockPrompt": "Unlock to control the computer",
   "mobile.server.remoteDesktop.connecting": "Connecting to the computer…",
   "mobile.server.remoteDesktop.unsupported": "This server cannot share its screen. Update OpenBot on the computer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Remote desktop is not set up on this computer. Set it up in OpenBot on the computer, in Settings.",
   "mobile.server.remoteDesktop.offline": "The server is not connected. Try again when it is online.",
   "mobile.server.remoteDesktop.appUpdate": "Update the app to control a computer.",
   "mobile.server.remoteDesktop.streamNotReady": "The computer did not send its screen. Try again.",
@@ -462,6 +461,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
   "mobile.server.threads.queued": "Messages that wait in this thread",
+  "mobile.server.threads.queuedCount": { one: "{count} message waiting", other: "{count} messages waiting" },
   "mobile.server.threads.failedTitle": "The thread failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",
   "mobile.server.threads.messagePlaceholder": "Message the thread",
@@ -619,6 +619,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.library.fileType": "File type",
   "mobile.server.library.emptyTitle": "No files yet",
   "mobile.server.library.emptyBody": "Files you attach and files agents make show here.",
+  "mobile.server.library.leftOut": "Some files are not shown. The Library shows up to {limit} files.",
   "mobile.server.library.noMatches": "No matching files",
   "mobile.server.library.showInChat": "Show in chat",
   "mobile.server.library.share": "Share",
@@ -757,7 +758,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.turnLimitsUnsupported": "Update OpenBot on this server to change its thread limit here.",
   "mobile.server.settings.agentTaskLimit": "Parallel threads per agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many threads each agent can run at the same time when the agent has no limit of its own. Above 8, an agent can also start more threads by itself.",
   "mobile.server.settings.agentTaskLimitDefault": "Default ({count})",
   "mobile.server.settings.agentLimit": "Agents on this server",
   "mobile.server.settings.agentLimitDescription": {
@@ -928,7 +929,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.vault.loadFailed": "Could not read the Vault of this server.",
   "mobile.server.vault.statusUnavailable": "{host} has no secret storage, so its Vault cannot save items.",
   "mobile.server.vault.statusUnreadable":
-    "The Vault file on {host} is unreadable. Reset the Vault in OpenBot on {host}.",
+    "OpenBot on {host} cannot read the Vault file. On {host}, unlock the system keychain or keyring, then quit OpenBot and open it again. Reset the Vault there only if that does not help.",
   "mobile.server.vault.description":
     "Agents on {host} use these items to sign in, pay and fill in forms. Passwords, card numbers and security codes stay on {host}. This phone cannot show them.",
   "mobile.server.vault.logins": "Logins",
@@ -2081,6 +2082,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.notReported": "No usage reading",
   "mobile.server.planLimits.readFailed": "Could not read usage",
   "mobile.server.planLimits.sameAccount": "Same account as {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Other people can open this chat, so some accounts are not shown here. Plan limits above the agent list shows each account you can see.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Weekly",

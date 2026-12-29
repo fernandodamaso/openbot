@@ -8,7 +8,7 @@
   margin: var(--chat-card-gap, var(--openbot-space-3)) 0 var(--openbot-space-6);
 }
 
-:is(.agent-dock-card, .browser-dock-island-card) .result-wave-stack {
+:is(.agent-dock-card, .browser-dock-island-card, .sidebar-open-request-card) .result-wave-stack {
   margin: 0;
 }
 

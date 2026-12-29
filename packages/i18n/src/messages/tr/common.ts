@@ -11,6 +11,8 @@ export const messages = {
   "common.statusMessages.failed": "Başarısız",
   "common.statusMessages.noAnswer": "Yazılı yanıt yok",
   "common.statusMessages.hint": "Varsayılan mesajı kullanmak için alanı boş bırakın.",
+  "common.statusMessages.languageHint":
+    "OpenBot, bu numaradan gönderilen otomatik mesajlarda bu dili kullanır. Örneğin yeni bir kişiye gönderilen kod mesajında.",
   "common.cancel": "Vazgeç",
   "common.save": "Kaydet",
   "common.close": "Kapat",

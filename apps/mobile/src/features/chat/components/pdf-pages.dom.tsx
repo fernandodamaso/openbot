@@ -1,5 +1,6 @@
 "use dom";
 
+import "../model/pdf-browser-functions";
 import { getDocument, type PDFDocumentProxy, type RenderTask, TouchManager } from "pdfjs-dist/legacy/build/pdf.mjs";
 import "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { useEffect, useRef, useState } from "react";

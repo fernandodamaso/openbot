@@ -60,6 +60,8 @@ const UNAVAILABLE_TAG_LABELS = {
 
 type UnavailableTagKind = Exclude<ChatTagKind, "quote" | "tab" | "thread">;
 
+const EMPTY_TAIL_OFFSETS: (number | undefined)[] = [];
+
 export function RichMessageText(props: RichMessageTextProps) {
   const { t } = useText();
   const citationList = createMemo(() => props.citations);
@@ -77,14 +79,20 @@ export function RichMessageText(props: RichMessageTextProps) {
   const parts = createMemo(() =>
     richMessageParts(props.body, taggedAgents(), skillList() ?? [], citationsByNumber(), attachmentsById()),
   );
+  const partEntries = createMemo<RichMessagePartEntry[]>((previous) => reuseRichMessagePartEntries(previous, parts()), {
+    equals: samePartEntries,
+  });
   const trail = useStreamingReveal();
   const tailAfter = createMemo(
-    () =>
-      streamingTailOffsets(
+    () => {
+      const after = props.streamingTailAfter;
+      if (after === undefined) return EMPTY_TAIL_OFFSETS;
+      return streamingTailOffsets(
         parts().map((part) => (plainTextPart(part) ? part.text.length : Number.POSITIVE_INFINITY)),
-        props.streamingTailAfter,
+        after,
         streamingTrailReach(trail?.() ?? []),
-      ),
+      );
+    },
     { equals: sameStreamingTailOffsets },
   );
   const citations = createMemo(() => (props.citations ?? []).filter((citation) => safeBrowserUrl(citation.url)));
@@ -117,8 +125,17 @@ export function RichMessageText(props: RichMessageTextProps) {
 
   return (
     <>
-      <For each={parts()}>
-        {(part, index) => {
+      <For each={partEntries()}>
+        {(entry, index) => {
+          if (entry.kind === "plain") {
+            const plainText = () => parts()[index()]?.text ?? "";
+            return (
+              <Show when={tailAfter()[index()] !== undefined} fallback={plainText()}>
+                <StreamingTailText body={plainText()} after={tailAfter()[index()] ?? 0} />
+              </Show>
+            );
+          }
+          const part = entry.part;
           const attachment = part.attachment;
           const sharedPath = part.sharedPath;
           if (attachment || sharedPath) {
@@ -249,11 +266,7 @@ export function RichMessageText(props: RichMessageTextProps) {
               </span>
             );
           }
-          return (
-            <Show when={tailAfter()[index()] !== undefined} fallback={part.text}>
-              <StreamingTailText body={part.text} after={tailAfter()[index()] ?? 0} />
-            </Show>
-          );
+          return null;
         }}
       </For>
       <Show when={props.showCitationFooter !== false && citations().length > 0}>
@@ -303,7 +316,17 @@ export function RichMessageText(props: RichMessageTextProps) {
 
 function StreamingTailText(props: { body: string; after: number }) {
   const trail = useStreamingReveal();
-  const parts = createMemo(() => splitStreamingTrail(props.body, trail?.() ?? [], props.after));
+  const parts = createMemo<{ prefix: string; chunks: { text: string; revealedAt: number }[] }>((previous) => {
+    const next = splitStreamingTrail(props.body, trail?.() ?? [], props.after);
+    if (!previous) return next;
+    const chunks = next.chunks.map((chunk) => {
+      const prior = previous.chunks.find(
+        (candidate) => candidate.revealedAt === chunk.revealedAt && candidate.text === chunk.text,
+      );
+      return prior ?? chunk;
+    });
+    return { prefix: next.prefix, chunks };
+  });
 
   return (
     <>
@@ -388,6 +411,43 @@ interface RichMessagePart {
   sharedPath?: string;
   sharedCutPath?: string | undefined;
   url?: string;
+}
+
+type RichMessagePartEntry = { readonly kind: "plain" } | { readonly kind: "rich"; readonly part: RichMessagePart };
+
+function sameRichMessagePart(left: RichMessagePart, right: RichMessagePart): boolean {
+  return (
+    left.text === right.text &&
+    left.agent === right.agent &&
+    left.skill === right.skill &&
+    left.mcpName === right.mcpName &&
+    left.quote?.messageId === right.quote?.messageId &&
+    left.quote?.text === right.quote?.text &&
+    left.reference?.kind === right.reference?.kind &&
+    left.reference?.id === right.reference?.id &&
+    left.unavailableKind === right.unavailableKind &&
+    left.citation === right.citation &&
+    left.attachment === right.attachment &&
+    left.sharedPath === right.sharedPath &&
+    left.sharedCutPath === right.sharedCutPath &&
+    left.url === right.url
+  );
+}
+
+function samePartEntries(left: readonly RichMessagePartEntry[], right: readonly RichMessagePartEntry[]): boolean {
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+}
+
+function reuseRichMessagePartEntries(
+  previous: readonly RichMessagePartEntry[] | undefined,
+  next: readonly RichMessagePart[],
+): RichMessagePartEntry[] {
+  return next.map((part, index) => {
+    const prior = previous?.[index];
+    if (plainTextPart(part) && !part.url) return prior?.kind === "plain" ? prior : { kind: "plain" };
+    if (prior?.kind === "rich" && sameRichMessagePart(prior.part, part)) return prior;
+    return { kind: "rich", part };
+  });
 }
 
 function sameAgentNames(left: ComposerAgent[], right: ComposerAgent[]): boolean {

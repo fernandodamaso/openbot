@@ -8,6 +8,7 @@ import {
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { create } from "zustand";
+import { layoutPreview } from "@/shared/lib/expo-go";
 
 declare class AppIconModule extends NativeModule {
   getIcon(): Promise<string | null>;
@@ -58,7 +59,7 @@ export function loadAppIcon(): Promise<void> {
 
 async function readAppIcon(): Promise<void> {
   if (!native) {
-    useAppIcon.setState({ ready: true });
+    useAppIcon.setState({ value: layoutPreview ? DEFAULT_APP_LOGO_COLOR : null, ready: true });
     return;
   }
   try {
@@ -72,6 +73,7 @@ async function readAppIcon(): Promise<void> {
 
 export async function saveAppIcon(color: AppLogoColor): Promise<void> {
   const { value, saving } = useAppIcon.getState();
+  if (layoutPreview) useAppIcon.setState({ value: color });
   if (!native || saving || value === color) return;
   useAppIcon.setState({ value: color, saving: true });
   try {

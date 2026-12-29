@@ -29,6 +29,7 @@ export const messages = {
   "menu.trayStopComputerUse": "Hentikan {name}",
   "menu.trayStopAllComputerUse": "Hentikan semua Kendali Komputer",
   "menu.trayMoreComputerUse": "Agen lainnya",
+  "menu.resetDynamicIslandPosition": "Reset posisi",
   "menu.hideDynamicIsland": "Sembunyikan Dynamic Island",
   "menu.undo": "Urungkan",
   "menu.redo": "Ulangi",

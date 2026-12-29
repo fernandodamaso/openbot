@@ -2,6 +2,7 @@ import type { NotificationMetadata } from "@openbot/telemetry";
 import { TOAST_DURATION, toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { For } from "solid-js";
+import { mcpToolsLeftOut } from "./agent-error-text";
 
 type McpStartFailureAction = { label: string; onClick: () => void };
 type McpStartFailureGroup = { id: string; lines: string[]; action?: McpStartFailureAction };
@@ -24,8 +25,12 @@ function durationThatRestartsTimer(lineCount: number): number {
 export function showMcpStartFailureToast(
   serverId: string,
   line: string,
-  options: { action?: McpStartFailureAction; report: NotificationMetadata },
+  options: { message: string; action?: McpStartFailureAction; report: NotificationMetadata },
 ): void {
+  if (mcpToolsLeftOut(options.message)) {
+    toast.warning(currentText().t("agent.error.mcpToolsLeftOut"), { description: line, report: options.report });
+    return;
+  }
   const group = openGroup(serverId);
   if (group.lines.includes(line)) return;
   group.lines.push(line);

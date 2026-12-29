@@ -201,7 +201,10 @@ export function SettingsModal(props: SettingsModalProps) {
     },
   );
   const hostedServers = createSettingsHostedServersStore(props, () => activeTab() === "billing");
-  const voice = createSettingsVoiceStore(() => props.open && (activeTab() === "voice" || activeTab() === "read-aloud"));
+  const voice = createSettingsVoiceStore(
+    () => props.open && (activeTab() === "voice" || activeTab() === "read-aloud"),
+    () => (props.servers ?? []).some((server) => server.kind === "local"),
+  );
   const notificationLevels = createNotificationLevelsStore({
     visible: () => props.open && activeTab() === "notifications",
     servers: () => (props.servers ?? []).filter((server) => !serverKeepsNotificationRules(server)),

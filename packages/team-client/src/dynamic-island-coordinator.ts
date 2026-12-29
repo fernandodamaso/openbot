@@ -30,6 +30,7 @@ type ServerRuntime = DynamicIslandPresentationInput & {
   resolvedPrompts: Map<string, string>;
   dismissedFailures: Map<string, string>;
   rawMessageBodies: Map<string, string>;
+  dirtyLiveMessageAgents: Set<string>;
   receivedRuntimeSnapshot: boolean;
   attentionComplete: boolean;
   planSteps: AgentRuntimePlanStep[];
@@ -132,6 +133,7 @@ export class DynamicIslandCoordinator {
       resolvedPrompts,
       dismissedFailures,
       rawMessageBodies,
+      dirtyLiveMessageAgents: new Set(),
       receivedRuntimeSnapshot: previous?.receivedRuntimeSnapshot ?? false,
       attentionComplete: previous?.attentionComplete ?? false,
       planSteps: previous?.planSteps ?? [],
@@ -184,19 +186,29 @@ export class DynamicIslandCoordinator {
         if (progress && progress.turnId !== event.snapshot.activeTurnId)
           delete runtime.turnProgress[event.snapshot.agentId];
         deleteDynamicIslandMessageBodies(runtime.rawMessageBodies, event.snapshot.agentId);
+        runtime.dirtyLiveMessageAgents.delete(event.snapshot.agentId);
         for (const message of event.snapshot.messages) {
           const key = dynamicIslandMessageKey(event.snapshot.agentId, message.id);
           if (message.author !== "user" && message.status === "streaming") {
             runtime.rawMessageBodies.set(key, message.text);
           } else runtime.rawMessageBodies.delete(key);
         }
-        const messages = event.snapshot.messages.flatMap(toDynamicIslandMessage);
         const anchorId = runtime.incomingMessageAnchors.get(event.snapshot.agentId);
         const receivedConversation = runtime.receivedConversations.has(event.snapshot.agentId);
-        const latest = messages.at(-1);
-        if (latest) runtime.liveMessages[event.snapshot.agentId] = [latest];
-        else if (event.snapshot.messages.length === 0) runtime.liveMessages[event.snapshot.agentId] = [];
-        if (serverId !== activeServerId) {
+        let latest: DynamicIslandMessageSource | undefined;
+        if (serverId === activeServerId) {
+          for (let index = event.snapshot.messages.length - 1; index >= 0; index -= 1) {
+            const candidate = event.snapshot.messages[index];
+            if (!candidate) continue;
+            const converted = toDynamicIslandMessage(candidate);
+            if (converted.length > 0) {
+              latest = converted[converted.length - 1];
+              break;
+            }
+          }
+        } else {
+          const messages = event.snapshot.messages.flatMap(toDynamicIslandMessage);
+          latest = messages.at(-1);
           if (anchorId) {
             const anchorIndex = messages.findIndex((message) => message.id === anchorId);
             if (anchorIndex >= 0) {
@@ -210,6 +222,8 @@ export class DynamicIslandCoordinator {
           } else if (receivedConversation) this.#recordIncoming(runtime, event.snapshot.agentId, messages);
           else if (bufferedLive && latest) this.#recordIncoming(runtime, event.snapshot.agentId, [latest]);
         }
+        if (latest) runtime.liveMessages[event.snapshot.agentId] = [latest];
+        else if (event.snapshot.messages.length === 0) runtime.liveMessages[event.snapshot.agentId] = [];
         if (latest) runtime.incomingMessageAnchors.set(event.snapshot.agentId, latest.id);
         else if (event.snapshot.messages.length === 0) runtime.incomingMessageAnchors.delete(event.snapshot.agentId);
         runtime.receivedConversations.add(event.snapshot.agentId);
@@ -222,8 +236,7 @@ export class DynamicIslandCoordinator {
           const key = dynamicIslandMessageKey(event.agentId, event.messageId);
           const rawBody = (runtime.rawMessageBodies.get(key) ?? existing.body) + event.delta;
           runtime.rawMessageBodies.set(key, rawBody);
-          const updated = { ...existing, body: cleanAgentMessageText(rawBody) };
-          runtime.liveMessages[event.agentId] = messages.map((message) => (message === existing ? updated : message));
+          runtime.dirtyLiveMessageAgents.add(event.agentId);
         }
         return;
       }
@@ -257,7 +270,6 @@ export class DynamicIslandCoordinator {
         runtime.activeTurns[event.agentId] = null;
         this.#endTurnDeliveries(runtime, event.agentId, event.turnId);
         if (runtime.turnProgress[event.agentId]?.turnId === event.turnId) delete runtime.turnProgress[event.agentId];
-        runtime.pendingPrompts[event.agentId] = undefined;
         runtime.pendingApprovals[event.agentId] = undefined;
         if (event.status === "failed") runtime.failedTurns[event.agentId] = event.turnId;
         else delete runtime.failedTurns[event.agentId];
@@ -377,6 +389,7 @@ export class DynamicIslandCoordinator {
     const ordered = serverOrder.flatMap((serverId) => {
       const stored = this.#servers.get(serverId);
       if (!stored) return [];
+      this.#materializeDirtyLiveMessages(stored);
       const runtime = {
         ...stored,
         failedTurns: undismissedFailures(stored),
@@ -411,12 +424,26 @@ export class DynamicIslandCoordinator {
       resolvedPrompts: new Map(),
       dismissedFailures: new Map(),
       rawMessageBodies: new Map(),
+      dirtyLiveMessageAgents: new Set(),
       receivedRuntimeSnapshot: false,
       attentionComplete: false,
       planSteps: [],
     };
     this.#servers.set(serverId, runtime);
     return runtime;
+  }
+
+  #materializeDirtyLiveMessages(runtime: ServerRuntime): void {
+    if (runtime.dirtyLiveMessageAgents.size === 0) return;
+    for (const agentId of runtime.dirtyLiveMessageAgents) {
+      const messages = runtime.liveMessages[agentId];
+      if (!messages || messages.length === 0) continue;
+      runtime.liveMessages[agentId] = messages.map((message) => {
+        const raw = runtime.rawMessageBodies.get(dynamicIslandMessageKey(agentId, message.id));
+        return raw === undefined ? message : { ...message, body: cleanAgentMessageText(raw) };
+      });
+    }
+    runtime.dirtyLiveMessageAgents.clear();
   }
 
   #recordIncoming(runtime: ServerRuntime, agentId: string, messages: DynamicIslandMessageSource[]): void {
@@ -482,6 +509,7 @@ export class DynamicIslandCoordinator {
     snapshot: Extract<AgentEvent, { type: "runtime-snapshot" }>["snapshot"],
     trackIncoming: boolean,
   ): void {
+    this.#materializeDirtyLiveMessages(runtime);
     const liveMessages: Record<string, DynamicIslandMessageSource[]> = {};
     const incomingMessageAnchors = new Map(runtime.incomingMessageAnchors);
     for (const message of snapshot.latestMessages) {
@@ -509,7 +537,17 @@ export class DynamicIslandCoordinator {
       ? {}
       : { ...runtime.pendingPrompts };
     for (const prompt of snapshot.pendingPrompts) pendingPrompts[prompt.agentId] = { type: "prompt", ...prompt };
+    const runningWork = snapshot.work.filter((work) => work.status !== "failed");
+    const listedTurns = [...snapshot.activeTurns, ...runningWork];
+    const runningTurns = new Set(listedTurns.map(({ turnId }) => turnId));
+    const workingAgents = new Set([...listedTurns, ...(snapshot.workingAgents ?? [])].map(({ agentId }) => agentId));
     for (const request of snapshot.pendingBrowserTakeovers) {
+      const shown = pendingPrompts[request.agentId];
+      if (shown?.type === "prompt") {
+        const mayBlockHiddenTurn = shown.detached && workingAgents.has(request.agentId);
+        const turnEnded = request.turnEnded ?? (!runningTurns.has(request.turnId) && !mayBlockHiddenTurn);
+        if (turnEnded) continue;
+      }
       pendingPrompts[request.agentId] = { type: "browser-takeover-requested", request };
     }
     const knownColors = new Map(runtime.agents.map((agent) => [agent.id, agent.avatarColor] as const));
@@ -674,7 +712,7 @@ export function reconcileQueuesWithRuntimeWork(
         ...existing.deliveries.filter(
           (delivery) =>
             ((delivery.status !== "starting" && delivery.status !== "running") ||
-              (delivery.turnId === activeTurns.get(agentId) && !runtime[agentId])) &&
+              delivery.turnId === activeTurns.get(agentId)) &&
             !activeIds.has(delivery.id),
         ),
       ],

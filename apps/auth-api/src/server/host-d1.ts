@@ -28,6 +28,8 @@ export type HostD1CopyBindings = Pick<WorkerBindings, "DB"> &
 const DEFAULT_BACKFILL_ROWS = 2000;
 const TRUTH_TTL_MS = 2_000;
 const SETTLED_TRUTH_TTL_MS = 60_000;
+const CARRIED_TRUTH_TTL_MS = 58_000;
+const CARRIED_TRUTH_HOLD_MS = 120_000;
 const POP_CACHE_NAME = "host-d1-truth";
 const POP_CACHE_ORIGIN = "https://openbot.run";
 const POP_CACHE_PATH = "/__openbot/host-d1-truth/v1/";
@@ -62,6 +64,7 @@ const truthCache = new WeakMap<D1Database, CachedTruth>();
 const truthGeneration = new WeakMap<D1Database, number>();
 const sharedTruthCache = new Map<string, CachedTruth>();
 let sharedTruthGeneration = 0;
+let carriedTruthHeldUntil = 0;
 const truthScope = new AsyncLocalStorage<HostD1TruthScope>();
 
 function sharedTruthKey(bindings: HostD1ModeBindings, mode: "read" | "write"): string | null {
@@ -142,6 +145,30 @@ export function forgetHostD1Truth(split: D1Database | undefined): void {
   truthCache.delete(key);
   sharedTruthGeneration += 1;
   sharedTruthCache.clear();
+  holdCarriedTruth();
+}
+
+function holdCarriedTruth(): void {
+  carriedTruthHeldUntil = Date.now() + CARRIED_TRUTH_HOLD_MS;
+}
+
+export function settledHostD1At(bindings: HostD1ModeBindings): number | undefined {
+  if (hostD1Mode(bindings) !== "write") return undefined;
+  const sharedKey = sharedTruthKey(bindings, "write");
+  const cached = sharedKey ? sharedTruthCache.get(sharedKey) : undefined;
+  if (cached?.truth !== "host" || cached.ttl !== SETTLED_TRUTH_TTL_MS) return undefined;
+  return Date.now() - cached.at < cached.ttl ? cached.at : undefined;
+}
+
+export function noteSettledHostD1(bindings: HostD1ModeBindings, at: number | undefined): void {
+  if (typeof at !== "number" || hostD1Mode(bindings) !== "write") return;
+  const sharedKey = sharedTruthKey(bindings, "write");
+  if (!sharedKey) return;
+  const now = Date.now();
+  if (now < carriedTruthHeldUntil || !(at <= now && now - at < CARRIED_TRUTH_TTL_MS)) return;
+  const cached = sharedTruthCache.get(sharedKey);
+  if (cached && cached.at + cached.ttl >= at + CARRIED_TRUTH_TTL_MS) return;
+  sharedTruthCache.set(sharedKey, { truth: "host", at, ttl: CARRIED_TRUTH_TTL_MS });
 }
 
 function isHostD1Moved(error: unknown): boolean {
@@ -209,6 +236,7 @@ export async function resolveHostD1Truth(
   const sharedKey = sharedTruthKey(bindings, mode);
   const generation = sharedKey ? sharedTruthGeneration : (truthGeneration.get(key) ?? 0);
   const store = (entry: CachedTruth) => {
+    if (entry.ttl === TRUTH_TTL_MS) holdCarriedTruth();
     if (sharedKey) {
       if (sharedTruthGeneration === generation) sharedTruthCache.set(sharedKey, entry);
       return;

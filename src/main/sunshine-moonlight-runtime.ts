@@ -60,6 +60,7 @@ const MOONLIGHT_WEBRTC_RANGE_SIZE = 32;
 const MOONLIGHT_WEBRTC_RANGE_START = 40_000;
 const SUNSHINE_SCREEN_CAPTURE_DENIED = "No screen capture permission";
 const SUNSHINE_WINDOWS_CAPTURE_DENIED = "DuplicateOutput() test failed [0x80070005]";
+const SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE = "Failed to locate an output device";
 
 function createOutputPhraseWatcher(phrase: string): (message: string) => boolean {
   let printed = "";
@@ -68,6 +69,26 @@ function createOutputPhraseWatcher(phrase: string): (message: string) => boolean
     const said = printed.includes(phrase);
     printed = printed.slice(-phrase.length);
     return said;
+  };
+}
+
+function createWindowsCaptureRefusalWatcher(): (message: string) => boolean {
+  let denied = false;
+  let printed = "";
+  return (message) => {
+    printed = `${printed}${message}`;
+    if (!denied) {
+      const deniedAt = printed.indexOf(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      if (deniedAt < 0) {
+        printed = printed.slice(-SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+        return false;
+      }
+      denied = true;
+      printed = printed.slice(deniedAt + SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+    }
+    const refused = printed.includes(SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE);
+    printed = printed.slice(-SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE.length);
+    return refused;
   };
 }
 
@@ -1144,12 +1165,12 @@ export class SunshineMoonlightRuntime {
   #pipeDiagnostics(process: ChildProcess, source: "sunshine" | "moonlight"): void {
     for (const stream of [process.stdout, process.stderr]) {
       const saidCaptureDenied = createOutputPhraseWatcher(SUNSHINE_SCREEN_CAPTURE_DENIED);
-      const saidWindowsCaptureDenied = createOutputPhraseWatcher(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      const saidWindowsCaptureRefused = createWindowsCaptureRefusalWatcher();
       stream?.on("data", (chunk) => {
         if (source !== "sunshine") return;
         const text = chunk.toString("utf8");
         if (saidCaptureDenied(text)) this.#screenCaptureDenied = true;
-        if (saidWindowsCaptureDenied(text)) this.#windowsCaptureDenied = true;
+        if (saidWindowsCaptureRefused(text)) this.#windowsCaptureDenied = true;
       });
       forwardDiagnosticLines(stream, (text) =>
         this.#options.onDiagnostic?.(source, text.replaceAll(this.#moonlightHeader, "[REDACTED]")),

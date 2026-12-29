@@ -42,14 +42,18 @@ meminfo_bytes() {
   echo $((kib * 1024))
 }
 
-write_memory_limits() {
-  local root=$1 limit memory_max total swap reserve agents_max agents_swap gib=$((1024 * 1024 * 1024))
+memory_ceiling() {
+  local root=$1 limit total
   total=$(meminfo_bytes MemTotal) || return 1
-  swap=$(meminfo_bytes SwapTotal) || swap=""
   limit=$(cat "$root/memory.max" 2>/dev/null) || return 1
-  memory_max=$limit
-  [[ $memory_max =~ ^[0-9]+$ ]] || memory_max=$total
-  [[ $memory_max =~ ^[0-9]+$ ]] && [ "$memory_max" -gt 0 ] || return 1
+  if [[ $limit =~ ^[0-9]+$ ]] && [ "$limit" -lt "$total" ]; then echo "$limit"; else echo "$total"; fi
+}
+
+write_memory_limits() {
+  local root=$1 memory_max swap reserve agents_max agents_swap gib=$((1024 * 1024 * 1024))
+  memory_max=$(memory_ceiling "$root") || return 1
+  [ "$memory_max" -gt 0 ] || return 1
+  swap=$(meminfo_bytes SwapTotal) || swap=""
   reserve=$((memory_max * 15 / 100))
   [ "$reserve" -ge "$gib" ] || reserve=$gib
   agents_max=$((memory_max - reserve))
@@ -61,14 +65,14 @@ write_memory_limits() {
     [ "$agents_swap" -ge $((swap / 2)) ] || agents_swap=$((swap / 2))
     echo "$agents_swap" >"$root/agents/memory.swap.max" 2>/dev/null || true
   fi
-  memory_written=$limit
+  memory_written=$memory_max
 }
 
 follow_memory_limits() {
-  local root=$1 interval=$2 limit
+  local root=$1 interval=$2 ceiling
   while sleep "$interval"; do
-    limit=$(cat "$root/memory.max" 2>/dev/null) || continue
-    [ "$limit" = "$memory_written" ] || write_memory_limits "$root" || true
+    ceiling=$(memory_ceiling "$root") || continue
+    [ "$ceiling" = "$memory_written" ] || write_memory_limits "$root" || true
   done
 }
 

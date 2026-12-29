@@ -251,6 +251,98 @@ async function runMailMcpChecks() {
     assert.equal(parsed.attachments[0]?.name, "q4.pdf");
   });
 
+  await check("mail-mcp-html-detail-keeps-link-addresses", async () => {
+    const story = (index: number) =>
+      `<p>Story ${index}. <a href="https://click.example.com/${"q".repeat(420)}${index}">Read more</a></p>`;
+    const unsubscribe = '<a href="https://news.example.com/unsubscribe?u=1&amp;t=2"><b>Unsubscribe</b></a>';
+    const contents: Record<string, string> = {
+      small: [
+        `<style>a { color: red }</style><p>Hello &amp; welcome</p><p>${unsubscribe}.</p>`,
+        "<p><A title='href=x' data-href='https://no.example.com' HREF='https://news.example.com/view'><div>View online</div></A></p>",
+        "<p><a href=mailto:help@example.com>Contact</a> <a href=mailto:me@example.com>me@example.com</a></p>",
+        '<p><a href="https://openbot.run">https://openbot.run</a></p>',
+        '<p><a href="https://shop.example.com/buy"><img src="https://img.example.com/buy.png"></a>Next</p>',
+        '<p><a title="Next >" href="https://news.example.com/next">Next page</a></p>',
+        '<!--[if mso]><a href="https://hidden.example.com">Hidden</a><![endif]-->',
+        '<p><a href="javascript:alert(1)">Script</a> <a href="#top">Top</a> <a name="end">End</a></p>',
+        '<p><a href="https://social.example.com/us"><img src="https://img.example.com/social.png"></a></p>',
+      ].join(""),
+      long: `${Array.from({ length: 70 }, (_, index) => story(index)).join("")}<p>${unsubscribe}</p>`,
+      wordy: `<p>${"word ".repeat(5_000)}</p><p>${unsubscribe}</p>`,
+      hostile: `${'<a "'.repeat(100_001)}${`<a ${"x'y' ".repeat(100_000)}`}${"<a ".repeat(400_000)}${"<a href='".repeat(100_000)}${"<a href=https://x.example.com>\n\n\n".repeat(20_000)}`,
+    };
+    const htmlMessage = (id: string, receivedDateTime: string) => ({
+      id,
+      conversationId: "conv-links",
+      receivedDateTime,
+      body: { contentType: "html", content: contents[id] },
+    });
+    const plain = "Plain <a href=https://plain.example.com>text</a>";
+    const fakeFetch: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.has("$filter")) {
+        return Response.json({
+          value: [
+            htmlMessage("long", "2026-12-19T10:00:00Z"),
+            htmlMessage("small", "2026-12-18T10:00:00Z"),
+            {
+              id: "plain",
+              receivedDateTime: "2026-12-20T10:00:00Z",
+              body: { contentType: "text", content: plain },
+            },
+          ],
+        });
+      }
+      return Response.json(htmlMessage(url.pathname.split("/").at(-1) ?? "", "2026-12-18T10:00:00Z"));
+    };
+    const read = async (name: string, args: DynamicRecord) => {
+      const response = await post(OUTLOOK_MAIL_MCP_URL, "tok-1", fakeFetch, "tools/call", { name, arguments: args });
+      const payload = toolCallResponseSchema.parse(await response.json());
+      return JSON.parse(payload.result.content[0]?.text ?? "{}");
+    };
+    const bodyOf = async (messageId: string) =>
+      messageDetailSchema.parse(await read("get_message", { messageId })).body;
+
+    assert.equal(
+      await bodyOf("small"),
+      [
+        "Hello & welcome",
+        "Unsubscribe (https://news.example.com/unsubscribe?u=1&t=2).",
+        "View online (https://news.example.com/view)",
+        "",
+        "Contact (mailto:help@example.com) me@example.com",
+        "https://openbot.run",
+        "(link with no text: https://shop.example.com/buy) Next",
+        "Next page (https://news.example.com/next)",
+        "Script Top End (link with no text: https://social.example.com/us)",
+      ].join("\n"),
+    );
+
+    const footer = "Unsubscribe (https://news.example.com/unsubscribe?u=1&t=2)";
+    const long = await bodyOf("long");
+    assert.equal(long.match(/Story \d+\./gu)?.length, 70);
+    assert.ok(long.includes(footer));
+    assert.ok(long.includes("Story 69. Read more (https://click.example.com/"));
+    assert.ok(long.includes("Story 0. Read more\n"));
+    assert.equal(long.match(/https:/gu)?.length, 54);
+    assert.ok(long.endsWith("[link addresses left out: 17]"));
+
+    assert.ok((await bodyOf("wordy")).endsWith("…[truncated]\n…[link addresses left out: 1]"));
+
+    const { messages } = z
+      .object({ messages: z.array(messageDetailSchema.extend({ id: z.string() })) })
+      .parse(await read("get_conversation", { conversationId: "conv-links" }));
+    assert.deepEqual(
+      messages.map((message) => message.id),
+      ["small", "long", "plain"],
+    );
+    assert.equal(messages[1]?.body, long);
+    assert.ok(messages[0]?.body.includes("Unsubscribe"));
+    assert.equal(messages[2]?.body, plain);
+
+    assert.ok((await bodyOf("hostile")).length < 60_000);
+  });
+
   await check("mail-mcp-refuses-deleting-non-draft", async () => {
     let deleted = false;
     const fakeFetch: FetchLike = async (_input, init) => {

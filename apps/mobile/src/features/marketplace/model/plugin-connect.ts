@@ -1,5 +1,5 @@
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { isMcpAppAccount } from "@openbot/contracts/mcp-accounts";
+import { isMcpAppAccount, mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isListingUrl, type McpAuthValues, mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
 import type {
   MobilePlugin,
@@ -81,9 +81,19 @@ function isPluginAppConfig(config: McpServerConfig, app: MobilePluginApp): boole
   );
 }
 
-export function pluginServerId(plugin: MobilePlugin, servers: readonly McpServerConfig[]): string | null {
+export interface PluginAccount {
+  id: string;
+  name: string;
+}
+
+export function pluginAccounts(plugin: MobilePlugin, servers: readonly McpServerConfig[]): PluginAccount[] {
   const app = plugin.apps[0];
-  return (app && servers.find((config) => isPluginAppConfig(config, app))?.id) || null;
+  if (!app) return [];
+  const held = servers.filter((config) => isPluginAppConfig(config, app));
+  return [
+    ...held.filter((config) => mcpAccountFragment(config.url) === null),
+    ...held.filter((config) => mcpAccountFragment(config.url) !== null),
+  ].map((config) => ({ id: config.id, name: config.name === app.server.name ? app.name : config.name }));
 }
 
 export function claimedByPlugin(config: McpServerConfig, plugin: MobilePlugin): boolean {

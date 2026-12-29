@@ -121,6 +121,7 @@ export const messages = {
   "agent.error.adminOnly": "Hanya administrator server yang dapat mengubah pengaturan agen.",
   "agent.error.continueFailed": "Agen tidak dapat melanjutkan. Coba lagi.",
   "agent.error.copyDetails": "Salin detail",
+  "agent.error.mcpToolsLeftOut": "Beberapa alat MCP tidak disertakan",
   "agent.error.mcpNotStarted": "Server MCP belum dimulai",
   "agent.error.mcpNotStartedSeveral": "Server MCP belum dimulai",
   "agent.error.openMarketplace": "Buka Marketplace",

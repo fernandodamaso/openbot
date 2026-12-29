@@ -8,6 +8,7 @@ export const messages = defineMessages("error.auth", {
     "A firewall or proxy on this network blocked OpenBot from reaching {host}. Ask your network administrator to allow {host}, then try again.",
   "error.auth.signInFirst": "Sign in to OpenBot first.",
   "error.auth.signInRequired": "Sign in is required.",
+  "error.auth.accountNotSaved": "OpenBot could not save this account. Try to sign in again.",
   "error.auth.chatColorUnavailable": "The account service does not support chat colors yet. Try again later.",
   "error.auth.accountChangedDuringRegister": "The signed-in account changed while this server was being registered.",
   "error.auth.hostCredentialUnavailable": "The remote host credential is unavailable. Register the host again.",
@@ -22,6 +23,9 @@ export const messages = defineMessages("error.auth", {
   "error.auth.invalidServerClaim": "The account service returned an invalid server claim.",
   "error.auth.invalidAccountDeletion": "The account service returned an invalid account deletion status.",
   "error.auth.codeNotSent": "OpenBot could not send the sign-in code.",
+  "error.auth.computerLinkLimit": "You asked for this email too many times. Try again later.",
+  "error.auth.computerLinkUnavailable": "This account service cannot send emails.",
+  "error.auth.computerLinkFailed": "OpenBot could not send the email. Try again later.",
   "error.auth.emailUndeliverable": "Email to this address bounced. Check the address or use another email.",
   "error.auth.hostedServerSessionProtected":
     "This server’s session cannot be disconnected. To delete the server, open Billing.",

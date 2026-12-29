@@ -16,7 +16,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Le dossier dist/ d’Astro doit être un vrai dossier.",
   "error.site.astroDistOutside": "Le dossier dist/ d’Astro doit rester dans le dossier du projet.",
   "error.site.directoryOutsideRoot": "Les dossiers du site doivent rester dans la racine source.",
-  "error.site.siteTooLarge": "Le site dépasse la limite de 10 Mo.",
+  "error.site.siteTooLarge": "Le site dépasse la limite de 25 Mo.",
   "error.site.missingIndex": "La racine du site doit contenir index.html.",
   "error.site.symlink": "Les liens symboliques ne sont pas autorisés : {name}",
   "error.site.unsupportedEntry": "Élément de site non pris en charge : {name}",
@@ -27,7 +27,7 @@ export const messages = {
     "Les identifiants, les clés privées et le code source serveur ne sont pas autorisés : {path}",
   "error.site.fileType": "Ce type de fichier n’est pas autorisé : {path}",
   "error.site.fileOutsideRoot": "Les fichiers du site doivent rester dans la racine source : {path}",
-  "error.site.fileTooLarge": "Un fichier dépasse la limite de 10 Mo : {path}",
+  "error.site.fileTooLarge": "Un fichier dépasse la limite de 25 Mo : {path}",
   "error.site.uploadReleased":
     "OpenBot a libéré la place du site. La prochaine publication lancera un nouvel envoi. {reason}",
   "error.site.uploadUnconfirmed":

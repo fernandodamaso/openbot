@@ -2,7 +2,6 @@ import { BlurView } from "expo-blur";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
-  Easing,
   LayoutAnimationConfig,
   LinearTransition,
   ReduceMotion,
@@ -13,9 +12,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { TransitionMode } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isIOS } from "@/shared/lib/platform";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const BLUR_VEIL = isIOS;
 const DURATION = { blur: { enter: 240, leave: 180 }, fade: { enter: 160, leave: 120 } } as const;
 const ITEM_IN = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };

@@ -89,7 +89,19 @@ const BUDGET_NOTICE =
   "No response was returned because static system messages and tool definitions exceed this model's context budget.";
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
+const QUOTA_NOTICE =
+  "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 167h47m26s.";
 const NO_WORK_REPLIES = new Map([
+  ["QUOTA", `\n⚠ ${QUOTA_NOTICE}\n`],
+  ["QUOTA_CODED", `\n⚠ RESOURCE_EXHAUSTED (code 429): ${QUOTA_NOTICE}\n`],
+  ["QUOTA_HEADED", `\n⚠ Usage Limit Reached\n\n${QUOTA_NOTICE}`],
+  [
+    "QUOTA_PERIOD",
+    "\n⚠ Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.",
+  ],
+  ["QUOTA_HEADED_QUOTED", `⚠ Usage Limit Reached\n\n${QUOTA_NOTICE}\n\nThis is the text that you asked for.`],
+  ["QUOTA_QUOTED", `\n⚠ ${QUOTA_NOTICE}\n\nThe other agent sent this line, so I finished its work.`],
+  ["QUOTA_MENTIONED", "⚠ Gemini stopped: individual quota reached, resets in 3 hours, so I used the saved copy."],
   ["BUDGET", BUDGET_NOTICE],
   ["CHECK", CHECK_NOTICE],
   ["CHECK_USAGE", CHECK_NOTICE],
@@ -111,6 +123,15 @@ const BLOCK_REPLIES: Readonly<Record<string, readonly string[]>> = {
   NOT_BLOCK: ["💭 **Idea:** cache the result.\n\nThen reuse it."],
   INDENTED: ["    bun", " install", "\n\n    bun install"],
   BLOCK_INDENTED: ["    bun install", `\n\n${CODE_BLOCK}\n\n    bun install`],
+};
+
+const FOOTER_ANSWER = `${BLOCK_ANSWER}\n\n⚠️ File-mutation verifier: 1 file edit(s) FAILED this turn.`;
+const RESENT_REPLIES: Readonly<Record<string, readonly string[]>> = {
+  CHUNKS: ["\nThe answer ", "is ", "42.", `\n\n${FOOTER_ANSWER}`],
+  ONE_CHUNK: [`\n${BLOCK_ANSWER}`, `\n\n${FOOTER_ANSWER}`],
+  SHORT: ["ha", " ha"],
+  HEADING: ["Plan A", "\n\nPlan A is ready."],
+  MORE_TEXT: ["The answer ", "is ", "42.", "\n\nSend it on Monday."],
 };
 
 const internalError = (details: string): AcpError => ({ code: -32603, message: "Internal error", data: { details } });
@@ -137,7 +158,7 @@ serveFakeAcpAgent(
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "hermes", version: "0.23.3" },
+        agentInfo: { name: process.env.FAKE_AGENT_NAME ?? "hermes", version: "0.23.3" },
         agentCapabilities: { loadSession: true },
       }),
     "session/new": (request, peer) => {
@@ -206,6 +227,22 @@ serveFakeAcpAgent(
         const messageId = `m-${block}-${Date.now()}`;
         for (const text of BLOCK_REPLIES[block] ?? [])
           peer.update(sessionId, { sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } });
+        peer.reply(request, { stopReason: "end_turn" });
+        return;
+      }
+      const [resent, ids] =
+        words
+          .find((word) => word.startsWith("RESENT:"))
+          ?.split(":")
+          .slice(1) ?? [];
+      if (resent) {
+        const messageId = ids === "NO_ID" ? {} : { messageId: `m-${resent}-${Date.now()}` };
+        for (const text of RESENT_REPLIES[resent] ?? [])
+          peer.update(sessionId, {
+            sessionUpdate: "agent_message_chunk",
+            ...messageId,
+            content: { type: "text", text },
+          });
         peer.reply(request, { stopReason: "end_turn" });
         return;
       }

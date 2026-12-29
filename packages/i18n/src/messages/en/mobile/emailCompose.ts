@@ -106,5 +106,5 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.unavailable": "Connect to this server to write email.",
   "mobile.emailCompose.noAccount": "Connect an email account on this server to write email.",
   "mobile.emailCompose.notEditable":
-    "You cannot change this draft on the phone, because it has attachments or is too long.",
+    "You cannot change this draft on the phone, because it has formatting or attachments, or is too long. Change it in the email app where you wrote it.",
 });

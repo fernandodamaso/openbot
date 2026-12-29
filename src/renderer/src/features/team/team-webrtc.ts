@@ -16,6 +16,13 @@ import { TEAM_PROTOCOL_V2_CHANNELS } from "@openbot/contracts/team-protocol/v2";
 import { sourceText } from "@openbot/i18n/source";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client";
 import {
+  BulkWebRtcPool,
+  FILES_CHANNEL_LOW_BYTES,
+  PacedChannelSender,
+  readFileControlFrame,
+  TEAM_BULK_SIGNAL_CHANNEL,
+} from "@openbot/team-client/bulk-webrtc-pool";
+import {
   expectRemoteDescription,
   queueEarlyIceCandidate,
   takeEarlyIceCandidates,
@@ -41,6 +48,7 @@ export interface BridgeCommand {
     | "disconnect"
     | "disconnect-peer"
     | "send"
+    | "send-batch"
     | "restart-ice"
     | "renew-host-signal"
     | "move-signal"
@@ -61,6 +69,7 @@ export interface BridgeCommand {
   appVersion?: string;
   channel?: "rpc" | "events" | "files" | "desktop";
   data?: string | ArrayBuffer;
+  items?: ArrayBuffer[];
   deflate?: boolean;
 }
 
@@ -100,6 +109,7 @@ interface MainBridgeMessage {
   remoteCandidates?: IceCandidateTally;
   pairId?: string;
   received?: number;
+  lanes?: number;
 }
 
 interface PeerState {
@@ -129,6 +139,8 @@ interface PeerState {
   appVersion: string | null;
   channels: Partial<Record<"rpc" | "events" | "files" | "desktop", RTCDataChannel>>;
   payloadDecoders: Partial<Record<"rpc" | "events" | "files" | "desktop", TeamWebRtcPayloadDecoder>>;
+  filesSender: PacedChannelSender | null;
+  bulkPool: BulkWebRtcPool | null;
   egress: RTCDataChannel | null;
   egressChain: Promise<void>;
   reconnectAttempt: number;
@@ -162,7 +174,7 @@ const SIGNAL_RENEW_DELAY_MS = 8_000;
 const HOST_WAIT_RENEW_MS = 60_000;
 const DISCONNECT_GRACE_MS = 15_000;
 const SIGNAL_READY_DEADLINE_MS = 30_000;
-const SIGNAL_PROBE_INTERVAL_MS = 4 * 60_000;
+const SIGNAL_PROBE_INTERVAL_MS = 60_000;
 const RELAYED_FRAME_DEADLINE_MS = 30_000;
 const SIGNAL_HOLD_SPREAD_MS = 5_000;
 export const CLIENT_RECONFIRM_MS = SIGNAL_CLIENT_RECONNECT_GRACE_MS + 60_000;
@@ -170,6 +182,7 @@ export const CLIENT_RECONFIRM_MS = SIGNAL_CLIENT_RECONNECT_GRACE_MS + 60_000;
 const peers = new Map<string, PeerState>();
 const remoteCandidateCounts = new WeakMap<RTCPeerConnection, { count: number; privateOnly: boolean }>();
 const connectedPeers = new WeakSet<RTCPeerConnection>();
+const announcedPeers = new WeakSet<RTCPeerConnection>();
 const reportedIceFailures = new WeakSet<RTCPeerConnection>();
 let signalRetryAt = 0;
 
@@ -189,8 +202,10 @@ const knownIceServers = new Map<
 >();
 const preparedPeers = new Map<string, PreparedPeer>();
 const dataChannelNames = ["rpc", "events", "files", "desktop"] as const;
-const DATA_CHANNEL_QUEUE_BYTES = 256 * 1024;
-const DATA_CHANNEL_LOW_BYTES = 64 * 1024;
+const DATA_CHANNEL_QUEUE_BYTES = 1024 * 1024;
+const DATA_CHANNEL_LOW_BYTES = 256 * 1024;
+const EVENT_CHANNEL_QUEUE_BYTES = 64 * 1024;
+const EVENT_CHANNEL_LOW_BYTES = 16 * 1024;
 const EGRESS_QUEUE_BYTES = 4 * 1024 * 1024;
 const TRANSPORT_PROGRESS_INTERVAL_MS = 1_000;
 const CHANNEL_STALL_MS = 60_000;
@@ -272,11 +287,37 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
           const rtc = state.channels[channel];
           if (rtc?.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
           if (channel === "desktop") await sendInOrder(state, rtc, data);
-          else await sendChannelPayload(state, rtc, data, deflate);
+          else if (channel === "files" && data instanceof ArrayBuffer) await sendFileBinary(state, rtc, data);
+          else {
+            if (channel === "files" && typeof data === "string") {
+              const control = readFileControlFrame(data);
+              if (control?.type === "file-complete") {
+                await state.bulkPool?.flushTransfer(control.transferId);
+                await state.filesSender?.flushTransfer(control.transferId);
+              } else if (control?.type === "file-cancel") {
+                state.bulkPool?.dropTransfer(control.transferId);
+              }
+            }
+            await sendChannelPayload(state, rtc, data, deflate);
+          }
         }
       } catch (error) {
         if (channel === "rpc") stopAwaitingRpcAnswer(state);
         throw error;
+      }
+    } else if (command.type === "send-batch") {
+      const state = requirePeer(command.peerId);
+      const { channel, items } = command;
+      if (!channel || !Array.isArray(items)) throw new Error(sourceText("error.remote.channelNotOpen"));
+      if (state.relay?.open) {
+        for (const item of items) await state.relay.send(channel, item, false);
+      } else {
+        const rtc = state.channels[channel];
+        if (rtc?.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
+        for (const item of items) {
+          if (channel === "files") await sendFileBinary(state, rtc, item);
+          else await sendChannelPayload(state, rtc, item, false);
+        }
       }
     } else if (command.type === "open-egress") {
       const state = requirePeer(command.peerId);
@@ -389,6 +430,8 @@ function newPeerState(
     appVersion: input.appVersion,
     channels: {},
     payloadDecoders: {},
+    filesSender: null,
+    bulkPool: null,
     egress: null,
     egressChain: Promise.resolve(),
     reconnectAttempt: 0,
@@ -577,12 +620,19 @@ function adoptPreparedPeer({ state: prepared, iceAt }: PreparedPeer, fresh: Peer
     iceServers: prepared.iceServers,
     channels: prepared.channels,
     payloadDecoders: prepared.payloadDecoders,
+    filesSender: prepared.filesSender,
+    bulkPool: prepared.bulkPool,
     preparedOffer: true,
     preparedIceAt: iceAt,
   });
 }
 
 function discardPeerConnection(state: PeerState): void {
+  const bulkPool = state.bulkPool;
+  state.bulkPool = null;
+  state.filesSender = null;
+  bulkPool?.close();
+  if (bulkPool && !state.closed) post({ type: "bulk-lanes", peerId: state.id, lanes: 0 });
   const egress = state.egress;
   state.egress = null;
   egress?.close();
@@ -1237,6 +1287,14 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
       bindEgressChannel(state, event.channel);
       return;
     }
+    if (event.channel.label === TEAM_BULK_SIGNAL_CHANNEL && state.role === "host") {
+      if (state.privateNetwork) {
+        event.channel.close();
+        return;
+      }
+      ensureBulkPool(state).attachSignalChannel(event.channel);
+      return;
+    }
     const channel = channelKind(event.channel.label);
     if (channel) bindDataChannel(state, channel, event.channel);
   };
@@ -1282,28 +1340,48 @@ function bindDataChannel(
   channel: RTCDataChannel,
 ): void {
   channel.binaryType = "arraybuffer";
-  channel.bufferedAmountLowThreshold = DATA_CHANNEL_LOW_BYTES;
+  channel.bufferedAmountLowThreshold =
+    kind === "files" ? FILES_CHANNEL_LOW_BYTES : kind === "events" ? EVENT_CHANNEL_LOW_BYTES : DATA_CHANNEL_LOW_BYTES;
   state.channels[kind] = channel;
+  if (kind === "files" && state.peerConnection) {
+    state.filesSender = new PacedChannelSender(state.peerConnection, channel);
+  }
   state.payloadDecoders[kind]?.reset();
   const decoder = new TeamWebRtcPayloadDecoder();
   state.payloadDecoders[kind] = decoder;
-  channel.onopen = () => {
-    if (state.closed || state.channels[kind] !== channel) return;
+  const checkAllOpen = () => {
+    const connection = state.peerConnection;
+    if (
+      !connection ||
+      state.closed ||
+      state.channels[kind] !== channel ||
+      channel.readyState !== "open" ||
+      announcedPeers.has(connection)
+    )
+      return;
     if (dataChannelNames.every((name) => state.channels[name]?.readyState === "open")) {
+      announcedPeers.add(connection);
       try {
-        if (state.role === "client") selectRtc(state);
+        if (state.role === "client") {
+          selectRtc(state);
+          ensureBulkPool(state).attachSignalChannel(
+            connection.createDataChannel(TEAM_BULK_SIGNAL_CHANNEL, { ordered: true }),
+          );
+        }
         post({
           type: "peer-connected",
           peerId: state.id,
           connectionId: state.connectionId,
-          localFingerprint: descriptionFingerprint(state.peerConnection?.localDescription ?? null),
-          remoteFingerprint: descriptionFingerprint(state.peerConnection?.remoteDescription ?? null),
+          localFingerprint: descriptionFingerprint(connection.localDescription ?? null),
+          remoteFingerprint: descriptionFingerprint(connection.remoteDescription ?? null),
         });
       } catch {
         failPeer(state);
       }
     }
   };
+  channel.onopen = checkAllOpen;
+  if (channel.readyState === "open") checkAllOpen();
   channel.onmessage = (event) => {
     if (state.channels[kind] !== channel) return;
     try {
@@ -1311,6 +1389,14 @@ function bindDataChannel(
       const data = decoder.push(event.data);
       if (data === undefined) return;
       if (kind === "rpc") stopAwaitingRpcAnswer(state);
+      if (kind === "files" && typeof data === "string") {
+        const control = readFileControlFrame(data);
+        if (control?.type === "file-ack" && control.receivedThrough !== undefined) {
+          state.bulkPool?.acknowledgeTransfer(control.transferId, control.receivedThrough);
+        } else if (control?.type === "file-cancel") {
+          state.bulkPool?.dropTransfer(control.transferId);
+        }
+      }
       post({ type: "data", peerId: state.id, channel: kind, data });
     } catch {
       failPeer(state);
@@ -1384,6 +1470,39 @@ function sendInOrder(state: PeerState, channel: RTCDataChannel, data: string | A
   return sent;
 }
 
+async function sendFileBinary(state: PeerState, channel: RTCDataChannel, data: ArrayBuffer): Promise<void> {
+  if (await state.bulkPool?.trySendBinary(data, state.filesSender?.rttMs)) return;
+  if (state.filesSender?.isOpen) {
+    await state.filesSender.enqueueBinary(data);
+    return;
+  }
+  await sendChannelPayload(state, channel, data, false);
+}
+
+function ensureBulkPool(state: PeerState): BulkWebRtcPool {
+  if (state.bulkPool) return state.bulkPool;
+  const pool = new BulkWebRtcPool({
+    role: state.role,
+    getIceServers: () => usableIceServers(state),
+    getIceTransportPolicy: () => state.iceTransportPolicy,
+    onBinaryData: (data) => {
+      if (state.closed || state.bulkPool !== pool) return;
+      post({ type: "data", peerId: state.id, channel: "files", data });
+    },
+    onFallbackSend: async (data) => {
+      const rtc = state.channels.files;
+      if (rtc?.readyState !== "open" || state.closed) return;
+      if (state.filesSender?.isOpen) await state.filesSender.enqueueBinary(data);
+      else await sendChannelPayload(state, rtc, data, false);
+    },
+    onLaneCountChange: (lanes) => {
+      if (!state.closed && state.bulkPool === pool) post({ type: "bulk-lanes", peerId: state.id, lanes });
+    },
+  });
+  state.bulkPool = pool;
+  return pool;
+}
+
 async function sendChannelPayload(
   state: PeerState,
   channel: RTCDataChannel,
@@ -1392,7 +1511,10 @@ async function sendChannelPayload(
 ): Promise<void> {
   const maximumMessageSize = state.peerConnection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
   for (const frame of encodeTeamWebRtcPayload(data, maximumMessageSize, undefined, { deflate })) {
-    await waitForWritableChannel(channel, DATA_CHANNEL_QUEUE_BYTES);
+    await waitForWritableChannel(
+      channel,
+      channel === state.channels.events ? EVENT_CHANNEL_QUEUE_BYTES : DATA_CHANNEL_QUEUE_BYTES,
+    );
     sendQueued(channel, frame);
   }
 }

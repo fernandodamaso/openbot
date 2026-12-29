@@ -64,13 +64,15 @@ function fullSession(name: string): void {
     if (name.startsWith("STEP")) toolStep();
     assistant([], name.endsWith("STOPPED") ? "stop" : "length");
   }
-  if (name === "BUSY")
+  if (name.endsWith("BUSY"))
     failCompaction("overflow", "Context overflow recovery failed: Summarization failed: 429 Provider returned error");
   else if (name === "RETRIED")
     failCompaction(
       "overflow",
       "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
     );
+  else if (name === "STEPTRUNCATED")
+    failCompaction("overflow", "Truncated response recovery failed after one compact-and-retry attempt.");
   else if (["STOPPED", "STEPSTOPPED", "ANSWERED"].includes(name))
     failCompaction("threshold", `Auto-compaction failed: ${CUT_SUMMARY}`);
   else failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
@@ -88,9 +90,9 @@ function guardrailError(text: string): string | null {
 
 const reactionSavedMarker = join(process.env.FAKE_DIR ?? process.cwd(), "reaction-saved");
 
-function reactOnly(toolName: string, note?: string): void {
+function reactOnly(toolName: string, note?: string, full = false): void {
   if (!existsSync(reactionSavedMarker)) {
-    setTimeout(() => reactOnly(toolName, note), 10);
+    setTimeout(() => reactOnly(toolName, note, full), 10);
     return;
   }
   rmSync(reactionSavedMarker);
@@ -101,6 +103,7 @@ function reactOnly(toolName: string, note?: string): void {
     note,
   );
   assistant([]);
+  if (full) failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
   write({ type: "agent_settled" });
 }
 
@@ -151,8 +154,8 @@ function turn(text: string): void {
   else if (text.includes("STEP-THEN-EMPTY")) {
     toolStep();
     assistant([]);
-  } else if (reactionTool) {
-    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined);
+  } else if (reactionTool && !text.includes("Continue the unfinished task below.")) {
+    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined, text.includes("IN-FULL-CHAT"));
     return;
   } else if (answeredTool) {
     toolStep(answeredTool, { query: "notes" });

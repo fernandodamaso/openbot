@@ -170,6 +170,15 @@ async function saveLater({ tabId, command, read }: FlowTools): Promise<string> {
   return downloadEnd(read);
 }
 
+async function openFile({ worker, command, read }: FlowTools): Promise<string> {
+  const opened = await command("open file", { kind: "open", url: `${apiUrl}/fast` });
+  const { asks } = await read();
+  const tabId = opened.result?.tab?.id ?? "0";
+  const kept = await worker.evaluate<boolean>(`chrome.tabs.get(${tabId}).then(() => true, () => false)`);
+  const seen = `${opened.result?.text ?? opened.error} Cards: ${asks.length}. Tab open: ${kept}.`;
+  return `${seen} ${await downloadEnd(read)}`;
+}
+
 async function downloadEnd(read: FlowTools["read"]): Promise<string> {
   const until = Date.now() + 10_000;
   for (;;) {
@@ -258,6 +267,15 @@ const SCENARIOS: Scenario[] = [
     files: ["mine.csv"],
     text: /^The person saved a file with 0 cards\.$/u,
     flow: personSavesFile,
+  },
+  {
+    name: "allow a file that the agent opens in a new tab",
+    link: "fast",
+    choice: "once",
+    answerAfterMs: EARLY_MS,
+    files: ["video.mp4"],
+    text: /^No web page loaded in the new tab\. The address can start a download .* Cards: 1\. Tab open: true\. Download: complete\.$/u,
+    flow: openFile,
   },
   {
     name: "allow before Chrome saves the file",

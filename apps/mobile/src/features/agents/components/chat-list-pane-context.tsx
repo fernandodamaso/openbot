@@ -24,10 +24,12 @@ export function ChatListPaneProvider({ children }: PropsWithChildren) {
       : section === "channel" && typeof channelId === "string"
         ? channelId
         : null;
+  const threadAgentId = section === "task" && typeof agentId === "string" ? agentId : null;
+  const openChatId = topChatId ?? threadAgentId;
   const lastChatId = useRef<string | null>(null);
-  if (topChatId !== null) lastChatId.current = topChatId;
+  if (openChatId !== null) lastChatId.current = openChatId;
   else if (segments.at(-1) === "connected") lastChatId.current = null;
-  const selectedChatId = topChatId ?? lastChatId.current;
+  const selectedChatId = openChatId ?? lastChatId.current;
   const pane = useMemo(() => ({ topChatId, selectedChatId }), [topChatId, selectedChatId]);
   return <ChatListPaneContext value={pane}>{children}</ChatListPaneContext>;
 }

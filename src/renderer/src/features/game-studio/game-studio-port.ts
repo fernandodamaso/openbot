@@ -1,7 +1,9 @@
-import { chatVisualReply, isChatVisualMimeType, PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
-import { browserGamePage, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { chatVisualReply, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { browserGamePage, STUDIO_IDEAS_FILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import type { AttachmentSummary, OpenBotDesktopApi, WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
+import { z } from "zod";
 import { chatVisualPageUrl, htmlFilePageHtml } from "../conversation/chat-visual-url";
 import { conversationPort, releaseFilePreviewPage } from "../conversation/conversation-port";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
@@ -34,6 +36,28 @@ export function gameSource(
     if (attachment) return { revision: attachment.id, attachment };
   }
   return undefined;
+}
+
+const IDEAS_SHOWN = 4;
+const IDEA_LENGTH = 60;
+const ideasSchema = z.array(z.string());
+
+export async function readStudioIdeas(
+  runtime: ConversationRuntime,
+  agentId: string,
+  serverId: string,
+): Promise<string[]> {
+  try {
+    const preview = await runtime.agent.previewWorkspaceFile(
+      { agentId, path: STUDIO_IDEAS_FILE, exactPath: true, maxBytes: 4_096 },
+      serverId,
+    );
+    const ideas = ideasSchema.parse(JSON.parse(new TextDecoder().decode(preview.bytes ?? undefined)));
+    const short = ideas.map((idea) => idea.replace(/\s+/gu, " ").trim());
+    return [...new Set(short)].filter((idea) => idea && idea.length <= IDEA_LENGTH).slice(0, IDEAS_SHOWN);
+  } catch {
+    return [];
+  }
 }
 
 export async function previewWebGame(

@@ -123,12 +123,6 @@ export class LiveActivityRemovals {
     return this.#run(view.retryNow ? new Set(this.pending()) : returned);
   }
 
-  clear(): void {
-    this.dispose();
-    this.#hosts.clear();
-    this.#storage.save(emptyLiveActivityRegistrations());
-  }
-
   dispose(): void {
     this.#disposed = true;
     if (this.#timer) clearTimeout(this.#timer);

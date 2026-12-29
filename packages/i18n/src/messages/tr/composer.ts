@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "İnternet bağlantısı yok",
   "composer.providerWait.offline": "Bu bilgisayar yeniden çevrimiçi olana kadar {provider} yanıt veremez.",
   "composer.providerWait.silent": "{provider} {duration} süredir bir şey göndermedi.",
+  "composer.providerWait.noAnswerTitle": "Henüz yanıt yok",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} birkaç dakikadır bir şey göndermedi. Tekrar denemek bu turu durdurur ve mesajınızı yeniden gönderir.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} birkaç dakikadır bir şey göndermedi. Ajan işin bir kısmını yapmış olabileceği için tekrar denenemez. Bekleyin veya durdurun.",
+  "composer.providerWait.stop": "Durdur",
   "composer.notice.dismiss": "Hata mesajını kapat",
   "composer.signIn.title": "Oturum açmanız gerekiyor",
   "composer.signIn.body": "Mesaj göndermek için {provider} sağlayıcısında oturum açın.",
@@ -81,6 +87,8 @@ export const messages = {
   "composer.voice.starting": "Ses kaydı başlatılıyor",
   "composer.voice.requesting": "Mikrofon erişimi talep ediliyor",
   "composer.voice.transcribing": "Sesli istem metne dökülüyor",
+  "composer.voice.transcribingPlaceholder": "Kayıt metne dökülüyor…",
+  "composer.voice.textAfterStop": "Kaydı durdurduğunuzda metin burada görünür.",
   "composer.voice.start": "İstemi sesle oluştur",
   "composer.voice.blocked":
     "Mikrofon erişimi engellenmiş. Sistem ayarlarından OpenBot'un mikrofonu kullanmasına izin verin.",
@@ -99,6 +107,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} dosyasını yeniden ekle",
   "composer.placeholder.hostSetup": "Başlamak için ana makinenizde sağlayıcı kurulumunu bitirin",
   "composer.placeholder.connectHost": "Başlayabilmek için ana makinenize bağlanın",
+  "composer.placeholder.sendLater": "Bir mesaj yazın. {server} geri geldiğinde gönderilir",
   "composer.placeholder.hostSleeping": "Bu sunucu uyku modunda. Uyandırmak için bir tuşa basın ya da tıklayın",
   "composer.placeholder.hostWaking": "Sunucu uyanıyor…",
   "composer.placeholder.cliSetup": "Başlamak için ajan CLI kurulumunu bitirin",

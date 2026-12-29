@@ -2,6 +2,7 @@ import {
   type AgentModelId,
   type AgentProviderRef,
   type AgentReasoningEffort,
+  type AgentRuntimeSilentTurn,
   type AgentStepActivity,
   agentStepActivity,
 } from "@openbot/contracts/ipc";
@@ -29,6 +30,7 @@ const THINKING_AFTER_STEP_KEYS: ReadonlySet<string> = new Set<keyof SourceMessag
   "status.agent.sharedComputerWaiting",
 ]);
 const STEP_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");
+const THINKING_AGAIN_PROGRESS = sourceText("status.agent.thinkingAgain");
 const PROVIDER_SILENT_AFTER_MS = 60_000;
 const OFFLINE_SILENT_AFTER_MS = 30_000;
 const SLOW_START_AFTER_MS = 2_000;
@@ -58,6 +60,14 @@ export interface ActivityStoreDeps {
   providerName: () => string | undefined;
 }
 
+function channelActivityPrefix(agentId: string): string {
+  return `${agentId}:hold:`;
+}
+
+function channelActivityId(agentId: string, channelId: string): string {
+  return `${channelActivityPrefix(agentId)}${channelId}`;
+}
+
 export function createActivityStore(deps: ActivityStoreDeps) {
   const [renderedAgentActivity, setRenderedAgentActivity] = createSignal<RenderedAgentActivity | null>(null);
   const [agentActivitySpaceReserved, setAgentActivitySpaceReserved] = createSignal(false);
@@ -74,7 +84,15 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     if (hold?.reason !== "channel-task" || hold.agentId !== deps.props.agent?.id) return null;
     return deps.props.activeTurnId ? null : hold;
   });
-  const activeActivityId = createMemo(() => {
+  const ownChannelWork = createMemo(() => {
+    if (deps.props.activeTurnId) return null;
+    const hold = heldByOwnChannelWork();
+    if (hold) return hold;
+    const mainChatHasOwnWork =
+      deps.activeDeliveries().length > 0 || deps.props.backgroundWorkSince?.(null) !== undefined;
+    return mainChatHasOwnWork ? null : (deps.props.channelWork ?? null);
+  });
+  const mainChatActivityId = createMemo(() => {
     const agentId = deps.props.agent?.id;
     if (!agentId) return null;
     const delivery = deps.activeDeliveries()[0];
@@ -83,12 +101,19 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     const queue = deps.props.queue;
     if (queue?.welcome && queue.agentId === agentId) return `${agentId}:welcome`;
     const hold = heldByOwnChannelWork();
-    if (hold) return `${agentId}:hold:${hold.channelId}`;
+    if (hold) return channelActivityId(agentId, hold.channelId);
     const streamingMessage = streamingAgentMessage();
     if (!streamingMessage) return null;
     const current = untrack(renderedAgentActivity);
     if (current?.agent?.id === agentId) return current.activityId;
     return `${agentId}:message:${streamingMessage.id}`;
+  });
+  const activeActivityId = createMemo(() => {
+    const mainChatId = mainChatActivityId();
+    if (mainChatId) return mainChatId;
+    const agentId = deps.props.agent?.id;
+    const work = ownChannelWork();
+    return agentId && work ? channelActivityId(agentId, work.channelId) : null;
   });
   const startingDeliveryId = createMemo(() => {
     if (deps.props.activeTurnId) return null;
@@ -133,14 +158,12 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   const lastStepEndsInThinking = createMemo(() =>
     matchingSourceKeys(lastStepProgress()?.detail ?? "").some((key) => THINKING_AFTER_STEP_KEYS.has(key)),
   );
-  const reviewingThinkingStep = createMemo(
-    () =>
-      naturalStyle() &&
-      reviewingStep() &&
-      !deps.props.activityRunning &&
-      deps.props.activityDetail?.trim() === STEP_RESULT_PROGRESS &&
-      lastStepEndsInThinking(),
-  );
+  const reviewingThinkingStep = createMemo(() => {
+    if (!naturalStyle() || deps.props.activityRunning) return false;
+    const detail = deps.props.activityDetail?.trim();
+    if (detail === THINKING_AGAIN_PROGRESS) return true;
+    return reviewingStep() && detail === STEP_RESULT_PROGRESS && lastStepEndsInThinking();
+  });
   const turnAnswerShown = createMemo(() => {
     const turnId = deps.props.activeTurnId;
     if (!turnId) return false;
@@ -158,7 +181,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     if (deps.props.prompt) return currentText().t("chat.activity.waitingForAnswer");
     if (deps.props.approval) return currentText().t("chat.activity.waitingForApproval");
     if (deps.props.browserTakeover) return currentText().t("chat.activity.waitingForBrowser");
-    const hold = heldByOwnChannelWork();
+    const hold = ownChannelWork();
     if (hold) return currentText().t("chat.activity.workingIn", { channel: hold.channelName });
     const startingProvider = slowStartProvider();
     if (startingProvider) return currentText().t("chat.activity.startingProvider", { provider: startingProvider });
@@ -167,10 +190,14 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     return latestActiveCommentary() ?? (progress ? currentText().sourceText(progress) : null);
   });
   const activeStepActivity = createMemo((): AgentStepActivity | null => {
-    if (deps.props.prompt || deps.props.approval || deps.props.browserTakeover || heldByOwnChannelWork()) return null;
+    if (deps.props.prompt || deps.props.approval || deps.props.browserTakeover || ownChannelWork()) return null;
     return agentStepActivity(deps.props.activityKind);
   });
-  const agentActivity = createMemo<"Working" | null>(() => (activeActivityId() ? "Working" : null));
+  const mainChatActivityShown = createMemo(() => {
+    const shown = renderedAgentActivity();
+    return shown !== null && !shown.activityId.startsWith(channelActivityPrefix(shown.agent?.id ?? ""));
+  });
+  const agentActivity = createMemo<"Working" | null>(() => (mainChatActivityId() ? "Working" : null));
   const runningTurnRuntime = createMemo<TurnRuntime | null>(() => {
     const agent = deps.props.agent;
     if (!agent) return null;
@@ -355,9 +382,20 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   window.addEventListener("online", updateOnline);
   window.addEventListener("offline", updateOnline);
   const providerSilentMinutes = createMemo(() => {
-    if (!waitsForProvider() || deps.props.activityRunning || compactionRunning()) return null;
+    if (deps.props.silentTurns || !waitsForProvider() || deps.props.activityRunning || compactionRunning()) return null;
     const minutes = Math.floor((clock() - lastTurnUpdateAt()) / PROVIDER_SILENT_AFTER_MS);
     return minutes >= 1 ? minutes : null;
+  });
+  const silentTurnStart = createMemo<{ turn: AgentRuntimeSilentTurn; update: string | null } | null>((previous) => {
+    const turnId = deps.props.activeTurnId;
+    const turn = turnId ? deps.props.silentTurns?.[turnId] : undefined;
+    if (!turn || !deps.props.loaded) return null;
+    const same = previous?.turn.turnId === turn.turnId && previous.turn.since === turn.since;
+    return { turn, update: same ? previous.update : untrack(turnUpdate) };
+  });
+  const silentTurn = createMemo(() => {
+    const start = silentTurnStart();
+    return start && waitsForProvider() && start.update === turnUpdate() ? start.turn : null;
   });
   const providerOffline = createMemo(() => {
     const since = offlineSince();
@@ -379,8 +417,10 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     activeStepActivity,
     thinkingAfterStep,
     agentActivity,
+    mainChatActivityShown,
     runningTurnRuntime,
     providerSilentMinutes,
+    silentTurn,
     providerOffline,
   };
 }

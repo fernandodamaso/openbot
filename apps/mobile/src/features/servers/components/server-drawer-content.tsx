@@ -15,8 +15,6 @@ import {
 } from "react";
 import { Pressable, ScrollView, View, type ViewInstance, type ViewStyle } from "react-native";
 import Animated, {
-  cubicBezier,
-  Easing,
   Extrapolation,
   interpolate,
   useAnimatedStyle,
@@ -53,6 +51,7 @@ import { devFeatureOverride } from "@/shared/lib/dev-feature-overrides";
 import { haptics } from "@/shared/lib/haptics";
 import { refreshMobileFeatures, useMobileFeature } from "@/shared/lib/mobile-features";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
@@ -89,7 +88,6 @@ import { ServerDrawerIconButton } from "./server-drawer-icon-button";
 import { SERVER_ROW_HEIGHT, SortableServerList } from "./sortable-server-list";
 import { useDrawerMemberCount, useDrawerServerValues } from "./use-drawer-server-values";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const SERVER_LIST_MOTION = { duration: 240, easing: EASE_OUT };
 const SERVER_AVATAR_SIZE = 40;
 const HEADER_AVATAR_SIZE = 48;
@@ -509,7 +507,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                       transform: [{ rotate: showsList ? "180deg" : "0deg" }],
                       transitionProperty: "transform",
                       transitionDuration: reducedMotion ? 0 : 240,
-                      transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+                      transitionTimingFunction: EASE_OUT_CSS,
                     }}
                   >
                     <ChevronDown color={mutedColor} size={20} />
@@ -646,7 +644,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
                       transform: [{ rotate: showsHidden ? "180deg" : "0deg" }],
                       transitionProperty: "transform",
                       transitionDuration: reducedMotion ? 0 : 240,
-                      transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+                      transitionTimingFunction: EASE_OUT_CSS,
                     }}
                   >
                     <ChevronDown color={mutedColor} size={18} />

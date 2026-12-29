@@ -26,7 +26,7 @@ if (canvas.getAttribute("aria-label") === "no 3D") console.error("Error creating
 const runner = new GameWebTest();
 async function playGame() {
   const { observations, issues } = await Effect.runPromise(
-    runner.run({ html: GAME, width: 480, height: 270, steps: [] }),
+    runner.run({ html: GAME, width: 480, height: 270, players: 1, steps: [] }),
   );
   return {
     graphics: observations[0]?.canvases[0] === "3D",

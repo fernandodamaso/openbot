@@ -7,25 +7,63 @@ import { playCompletionTone } from "./completion-tone";
 const TASK_SOUND_STORAGE_KEY = "openbot:task-sound";
 const COMPLETION_SOUND_STORAGE_KEY = "openbot:completion-sound-enabled";
 const COMPLETION_SOUND_DURATION_SECONDS = 0.22;
+const QUIET_SOUND_SUSPEND_MS = 10_000;
 
 let completionAudioContext: AudioContext | undefined;
+let quietSuspendTimer: number | undefined;
+let suspending: Promise<void> | undefined;
+
+function suspendWhenQuiet(context: AudioContext): void {
+  window.clearTimeout(quietSuspendTimer);
+  quietSuspendTimer = window.setTimeout(() => {
+    quietSuspendTimer = undefined;
+    if (context.state !== "running") return;
+    suspending = context
+      .suspend()
+      .catch(() => undefined)
+      .finally(() => {
+        suspending = undefined;
+      });
+  }, QUIET_SOUND_SUSPEND_MS);
+}
 
 type NotificationAgent = Pick<ClientAgentSummary, "id" | "notifications">;
 
 let unsavedPreference: TaskSoundChoice | undefined;
+let cachedTaskSound: TaskSoundChoice | undefined;
+
+function clearCachedTaskSound(event: StorageEvent): void {
+  if (event.key === null || event.key === TASK_SOUND_STORAGE_KEY || event.key === COMPLETION_SOUND_STORAGE_KEY) {
+    cachedTaskSound = undefined;
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", clearCachedTaskSound);
+  import.meta.hot?.dispose(() => {
+    window.removeEventListener("storage", clearCachedTaskSound);
+  });
+}
 
 export function readTaskSound(): TaskSoundChoice {
   if (unsavedPreference !== undefined) return unsavedPreference;
+  if (cachedTaskSound !== undefined) return cachedTaskSound;
   try {
-    if (window.localStorage.getItem(COMPLETION_SOUND_STORAGE_KEY) === "false") return "off";
+    if (window.localStorage.getItem(COMPLETION_SOUND_STORAGE_KEY) === "false") {
+      cachedTaskSound = "off";
+      return "off";
+    }
     const saved = window.localStorage.getItem(TASK_SOUND_STORAGE_KEY);
-    return TASK_SOUND_CHOICES.find((choice) => choice === saved && choice !== "off") ?? "classic";
+    const choice = TASK_SOUND_CHOICES.find((item) => item === saved && item !== "off") ?? "classic";
+    cachedTaskSound = choice;
+    return choice;
   } catch {
     return "classic";
   }
 }
 
 export function setTaskSound(choice: TaskSoundChoice): void {
+  cachedTaskSound = choice;
   try {
     window.localStorage.setItem(COMPLETION_SOUND_STORAGE_KEY, String(choice !== "off"));
     window.localStorage.setItem(TASK_SOUND_STORAGE_KEY, choice);
@@ -50,12 +88,34 @@ export function playSoundChoice(choice: TaskSoundChoice): void {
   else if (choice !== "off") play("success", { theme: choice, force: true });
 }
 
+let cuelumeUnlocked = false;
+let cuelumeUnlocking = false;
+
 export function unlockCompletionSound(): void {
   const choice = readTaskSound();
-  if (choice !== "off" && choice !== "classic") void unlock();
+  const needsCuelume = choice !== "off" && choice !== "classic" && !cuelumeUnlocked && !cuelumeUnlocking;
+  if (!needsCuelume && completionAudioContext?.state === "running" && !suspending) {
+    suspendWhenQuiet(completionAudioContext);
+    return;
+  }
+  if (needsCuelume) {
+    cuelumeUnlocking = true;
+    void unlock().then(
+      (unlocked) => {
+        cuelumeUnlocking = false;
+        cuelumeUnlocked = unlocked;
+      },
+      () => {
+        cuelumeUnlocking = false;
+        cuelumeUnlocked = false;
+      },
+    );
+  }
   try {
     completionAudioContext ??= new AudioContext();
-    if (completionAudioContext.state !== "running") void completionAudioContext.resume().catch(() => undefined);
+    const context = completionAudioContext;
+    const resumed = suspending ? suspending.then(() => context.resume()) : context.resume();
+    void resumed.then(() => suspendWhenQuiet(context)).catch(() => undefined);
   } catch {
     completionAudioContext = undefined;
   }
@@ -64,13 +124,18 @@ export function unlockCompletionSound(): void {
 export async function appSoundContext(): Promise<AudioContext> {
   try {
     completionAudioContext ??= new AudioContext();
-    if (completionAudioContext.state === "suspended") await completionAudioContext.resume();
-    return completionAudioContext;
+    const context = completionAudioContext;
+    await suspending;
+    if (context.state === "suspended") await context.resume();
+    suspendWhenQuiet(context);
+    return context;
   } catch (error) {
     completionAudioContext = undefined;
     throw error;
   }
 }
+
+const classicToneEnds = new WeakMap<AudioContext, number>();
 
 async function playClassicTone(): Promise<void> {
   if (!completionAudioContext) {
@@ -81,6 +146,8 @@ async function playClassicTone(): Promise<void> {
     const context = await appSoundContext();
 
     const startedAt = context.currentTime;
+    if (startedAt < (classicToneEnds.get(context) ?? 0)) return;
+    classicToneEnds.set(context, startedAt + COMPLETION_SOUND_DURATION_SECONDS);
     const oscillator = context.createOscillator();
     const gain = context.createGain();
 

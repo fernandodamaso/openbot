@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "Dil seçimi",
   "mobile.settings.language.row": "Uygulamanın dili",
   "mobile.settings.language.system": "Sistemin dili",
-  "mobile.settings.language.footer":
-    "Sistem varsayılanı, telefon ayarlarınızdaki ilk dili izler. Henüz çevrilmemiş metinler İngilizce görünür.",
   "mobile.settings.language.restartTitle": "OpenBot yeniden başlatılsın mı?",
   "mobile.settings.language.restartBody":
     "Bu dil ters yönde okunur. Ekranlar, OpenBot yeniden başladığında yön değiştirir. Yeniden başlatmadan sonra ekranlar hâlâ yanlış görünüyorsa OpenBot'u uygulama değiştiricide kapatıp yeniden açın.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "İnternet sitesi",
   "mobile.settings.about.privacy": "Gizlilik bildirimi",
   "mobile.settings.home.profile": "Profilim",
-  "mobile.settings.home.preferences": "Seçenekler",
   "mobile.settings.home.about": "OpenBot hakkında",
   "mobile.settings.home.support": "Destek",
-  "mobile.settings.home.supportHint": "Yardım alın ve destek günlüğünü kaydedin",
-  "mobile.settings.home.account": "Hesap",
   "mobile.settings.billing.title": "Faturalandırma",
   "mobile.settings.billing.planCount": { one: "{count} plan", other: "{count} plan" },
   "mobile.settings.billing.noPlans": "Plan yok",
@@ -62,9 +57,8 @@ export const messages = {
   "mobile.settings.support.message": "Bize X üzerinden yazın",
   "mobile.settings.support.issues": "GitHub'da sorun bildirin",
   "mobile.settings.support.helpFooter":
-    "Ne olduğunu ve ne zaman olduğunu bize anlatın. Destek günlüğü dosyasını Discord'daki destek talebinize veya GitHub'daki sorun kaydınıza ekleyin.",
+    "Destek günlüğü dosyasını Discord'daki destek talebinize veya GitHub'daki sorun kaydınıza ekleyin.",
   "mobile.settings.support.log": "Destek günlüğü",
-  "mobile.settings.support.show": "Günlüğü göster",
   "mobile.settings.support.save": "Günlük dosyasını kaydet",
   "mobile.settings.support.events": { one: "{count} olay", other: "{count} olay" },
   "mobile.settings.support.clear": "Günlüğü temizle",
@@ -94,15 +88,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "Oturumu kapat",
   "mobile.settings.sessions.disconnectFailed": "Cihazın bağlantısı kesilemedi.",
   "mobile.settings.dictation.footer":
-    "Telefondaki tanıyıcıya konuştuğunuz dil; sesli konuşmada ve dikte ederken kullanılır. Otomatik, önce yazdığınız klavyenin dilini, sonra telefon ayarlarınızdaki desteklenen ilk dili kullanır.",
-  "mobile.settings.dictation.serviceFooter":
-    "Sesli konuşmada ve dikte ederken konuştuğun dil. Otomatik'te dili konuşma hizmeti kendisi bulur.",
+    "Otomatik, önce yazdığınız klavyenin dilini, sonra telefon ayarlarınızdaki desteklenen ilk dili kullanır.",
+  "mobile.settings.dictation.serviceFooter": "Otomatik'te dili konuşma hizmeti kendisi bulur.",
+  "mobile.settings.dictation.modelFooter":
+    "Otomatik seçeneğinde dili model algılar. Bir dil seçerseniz diğer dillerdeki konuşmalar da o dilde yazılabilir.",
   "mobile.settings.dictation.automatic": "Kendiliğinden",
   "mobile.settings.dictation.otherEngineInUse":
     "Konuşma tanıma için {model} kullanılıyor. Bu model dikte için dili kullanmaz. Bu dilde dikte etmek için telefonun tanıyıcısını kullan.",
   "mobile.settings.dictation.usePhoneRecognizer": "Telefonun tanıyıcısını kullan",
   "mobile.settings.appearance.title": "Görünüm ayarı",
-  "mobile.settings.appearance.footer": "Sistem, cihazınızın görünümünü izler.",
   "mobile.settings.appearance.saveFailed": "Görünüm ayarı kaydedilemedi. Yeniden deneyin.",
   "mobile.settings.appearance.system": "Sisteme uy",
   "mobile.settings.appearance.light": "Aydınlık",
@@ -127,8 +121,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "Gri",
   "mobile.settings.appIcon.color.white": "Beyaz",
   "mobile.settings.appearance.textSize": "Metin boyutu",
-  "mobile.settings.appearance.textSizeFooter":
-    "Uygulamadaki metin boyutunu, telefon ayarlarındaki metin boyutuna ek olarak değiştirir. Menüler, sekme çubukları ve gezinme çubukları gibi sistemin çizdiği bölümler yalnızca telefon ayarını kullanır.",
   "mobile.settings.appearance.messageColor": "Mesaj rengi",
   "mobile.settings.appearance.messageColorNone": "Renk yok",
   "mobile.settings.appearance.messageColorAgent": "Ajan rengi",
@@ -138,21 +130,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "Doygunluk",
   "mobile.settings.appearance.messageColorLightness": "Açıklık",
   "mobile.settings.appearance.messageColorFooter":
-    "Ajan rengi ile bir ajan sohbetindeki mesajlarınız o ajanın rengini kullanır. Özel renk ile tüm sohbetlerdeki mesajlarınız seçtiğiniz rengi kullanır. Özel renk, hesabınızın sohbet rengidir: diğer cihazlarınız ve sunucularınızdaki kişiler de onu görür. Metin rengi okunaklı kalması için değişir.",
+    "Özel renk, hesabınızın sohbet rengidir: diğer cihazlarınız ve sunucularınızdaki kişiler de onu görür.",
   "mobile.settings.appearance.bubbleStyle": "Balon stili",
   "mobile.settings.appearance.bubbleStyleSolid": "Dolu",
   "mobile.settings.appearance.bubbleStyleTint": "Ton",
   "mobile.settings.appearance.seeThroughBubbles": "Saydam balonlar",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "Ajan balonlarının ve renksiz balonların arkasından arka plan görünür. Arka plan yoksa balonlar her zaman opaktır.",
-  "mobile.settings.appearance.tab.colors": "Renkler",
-  "mobile.settings.appearance.tab.chat": "Sohbet",
-  "mobile.settings.appearance.preview.routines": "3 rutin çalıştırması",
-  "mobile.settings.appearance.preview.thinking": "4 saniye düşündü",
-  "mobile.settings.appearance.preview.memory": "1 anı kaydedildi",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Arka plan yoksa balonlar her zaman opaktır.",
   "mobile.settings.appearance.backdrop.title": "Arka plan",
-  "mobile.settings.appearance.backdrop.footer":
-    "Bu telefonda Ana ekranın ve sohbetlerinizin arkasında görünür. Bir ajan sizin için ayarlayabilir; sohbetteki Geri al eskisini geri getirir.",
   "mobile.settings.appearance.backdrop.none": "Yok",
   "mobile.settings.appearance.backdrop.pond": "Koi göleti",
   "mobile.settings.appearance.backdrop.jellyfish": "Denizanaları",
@@ -163,28 +147,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "Ajan sayfası",
   "mobile.settings.appearance.backdrop.agentPageNote": "Bir ajan ayarladı",
   "mobile.settings.appearance.backdrop.photo": "Fotoğraf",
-  "mobile.settings.appearance.backdrop.photoChoose": "Fotoğraflarınızdan seçin",
   "mobile.settings.appearance.backdrop.photoChange": "Başka bir fotoğraf seçmek için yeniden dokunun",
   "mobile.settings.appearance.backdrop.strength": "Arka plan yoğunluğu",
   "mobile.settings.appearance.backdrop.calm": "Sakin",
   "mobile.settings.appearance.backdrop.vivid": "Canlı",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "Sakin bir arka plan uzun yanıtları kolay okunur tutar. En çok Ana ekranın üst kısmında görünür.",
   "mobile.settings.appearance.backdrop.previewQuestion": "Sürüm notunu yazabilir misin?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "İşte bir taslak: Bir ajanın ayarladığı arka plan artık telefonunuzda da görünüyor.",
   "mobile.settings.appearance.chatBackground": "Sohbet arka planı",
   "mobile.settings.appearance.chatBackgroundDefault": "Varsayılan",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Her tema kendi rengini korur. Metnin okunmasını zorlaştıran bir renk koyulaşır veya açılır.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "Arka plan, sohbet arka planının yerini alır. Bir renk kullanmak için arka plan olarak Yok seçin.",
   "mobile.settings.appearance.collapseRoutines": "Rutin etkinliğini daralt",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Bir sohbetteki ardışık rutin olayları daraltılmış tek bir satır olarak görünür. Göstermek için satıra dokunun.",
   "mobile.settings.appearance.replyDetails": "Yanıt ayrıntıları",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "Sohbetlerde satırını gizlemek için bir ayrıntıyı kapatın. Ajan düşünmeye, alt ajan başlatmaya ve anı kaydetmeye devam eder.",
   "mobile.settings.appearance.showThinking": "Ajanın düşünmesini göster",
   "mobile.settings.appearance.showSubagents": "Alt ajanları göster",
   "mobile.settings.appearance.showMemoryChanges": "Kaydedilen anıları göster",
@@ -192,30 +167,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Gemini, Grok ve diğer ACP ajanlarının adımlar arasında yazdığı notları sohbet mesajı olarak gösterir. Bazı notlar ajanın düşünmesini içerir.",
   "mobile.settings.appearance.fullVisuals": "Görsel önizlemeleri tam göster",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "Bir ajanın görseli, HTML önizlemesi veya diyagramı sohbette tam yüksekliğiyle görünür. Bu kapalıyken uzun bir öğe kesilir; tamamını görmek için ona dokunun.",
-  "mobile.settings.gestures.title": "Hareketler",
+  "mobile.settings.gestures.title": "Hareketler ve titreşim",
   "mobile.settings.gestures.drawerSwipe": "Geri kaydırınca kenar çubuğunu aç",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "Bu seçenek kapalıyken ana sekmelerden birinde geri kaydırdığınızda Ajanlar ekranına dönersiniz.",
   "mobile.settings.lowPower.title": "Düşük güç modu",
   "mobile.settings.lowPower.on": "Açık",
   "mobile.settings.lowPower.automatic": "Otomatik",
   "mobile.settings.lowPower.off": "Kapalı",
   "mobile.settings.lowPower.auto": "Otomatik düşük güç modu",
   "mobile.settings.lowPower.startLevel": "Açılma düzeyi",
-  "mobile.settings.lowPower.autoFooter":
-    "Telefonunuzun pil tasarrufu açıkken de açılır. Düşük pilden sonra telefonu şarj ettiğinizde kapanır.",
+  "mobile.settings.lowPower.autoFooter": "Telefonunuzun pil tasarrufu açıkken de açılır.",
   "mobile.settings.lowPower.reduceTitle": "Düşük güç modunda azalt",
-  "mobile.settings.lowPower.motionText":
-    "Ajan yüzleri, çalışma noktaları, yanıtların yazılması ve arka planlar durur. Kaydırmalar ve ekran geçişleri kalır.",
   "mobile.settings.lowPower.chats": "Sohbetleri önceden yükleme",
-  "mobile.settings.lowPower.chatsText": "Bir sohbet, açtığınızda yüklenir.",
   "mobile.settings.lowPower.files": "Büyük dosyalar",
-  "mobile.settings.lowPower.filesText": "{size} üzerindeki dosyalar dokunmanızı bekler.",
   "mobile.settings.lowPower.refresh": "Arka planda yenileme",
-  "mobile.settings.lowPower.refreshText": "Sohbetler, uygulamayı açtığınızda güncellenir.",
-  "mobile.settings.lowPower.hapticsText": "Yanıt görünürken titreşim olmaz.",
   "mobile.settings.lowPower.unchangedFooter":
     "Bildirimler, mesajlar ve aramalar her zamanki gibi çalışır. Ajanlarınız tam hızda çalışmaya devam eder.",
   "mobile.settings.lowPower.notice.on": "Düşük güç modu açık",
@@ -229,30 +193,17 @@ export const messages = {
   "mobile.settings.animations.fullMotion": "Tam hareket",
   "mobile.settings.animations.reduced": "Azaltılmış",
   "mobile.settings.animations.motionFooter":
-    "Azaltılmış, tüm uygulamada hareketi azaltır ve aşağıdaki animasyonları kapalı tutar. Telefon ayarlarınızda Hareketi Azalt açıksa uygulama da hareketi azaltır.",
+    "Telefon ayarlarınızda Hareketi Azalt açıksa uygulama da hareketi azaltır.",
   "mobile.settings.animations.agentFaces": "Hareketli ajan yüzleri",
-  "mobile.settings.animations.agentFacesFooter":
-    "Ajanlar çalışırken ve dinlenirken avatarlarının yüzleri hareket eder. Kapalıyken yüzler sabit kalır, karşılama ekranındaki ve boş ana ekrandaki karakterler de süzülmeyi bırakır.",
   "mobile.settings.animations.textReveal": "Yanıtları canlandır",
-  "mobile.settings.animations.textRevealFooter":
-    "Yanıt kelime kelime yazılır ve balonu yumuşakça büyür. Kapalıyken metin geldiği anda görünür.",
   "mobile.settings.animations.searchTransitions": "Arama sonuçlarını canlandır",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "Arama sonuçları ve arama mesajları değiştiğinde kısa bir bulanıklıkla belirip kaybolur. Hareket azaltıldığında yalnızca solarak değişir. Bu kapalıyken hemen değişir.",
-  "mobile.settings.feedback.footer": "Bu cihazda, uygulamadaki eylemler için dokunma geri bildirimi.",
   "mobile.settings.feedback.haptics": "Dokunsal geri bildirim",
   "mobile.settings.feedback.replies": "Yanıt titreşimi",
-  "mobile.settings.feedback.repliesFooter":
-    "Sohbette bir ajanın yanıtı görünürken titreşim. Diğer titreşimler açık kalır.",
   "mobile.settings.feedback.retry": "Dokunsal geri bildirim ayarını yeniden kaydet",
   "mobile.settings.liveActivities.title": "Canlı Etkinlik",
-  "mobile.settings.liveActivities.footer":
-    "OpenBot çalışırken ajan işlerini, mesajları, soruları ve onayları Kilit Ekranı'nda ve Dynamic Island'da gösterir.",
   "mobile.settings.liveActivities.toggle": "Ajanların ne yaptığını göster",
   "mobile.settings.liveActivities.retry": "Canlı Etkinlikler ayarını yeniden kaydet",
   "mobile.settings.liveUpdates.title": "Canlı güncellemeler",
-  "mobile.settings.liveUpdates.footer":
-    "Ajan çalışmasını, mesajları, soruları ve onayları durum çubuğunda ve kilit ekranında gösterir.",
   "mobile.settings.liveUpdates.retry": "Canlı güncellemeler ayarını kaydetmeyi tekrar dene",
   "mobile.settings.notifications.title": "Bildirimler",
   "mobile.settings.notifications.toggle": "Bildirimlere izin ver",
@@ -308,33 +259,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "Ajan bildirimleri ({sound})",
   "mobile.settings.notifications.channelSilent": "Ajan bildirimleri (sessiz)",
   "mobile.settings.notificationRules.needsTitle": "Bir ajan bana ihtiyaç duyduğunda",
-  "mobile.settings.notificationRules.needsFooter": "Bunlar seni bekler. Sen yanıt verene kadar ajan bekler.",
   "mobile.settings.notificationRules.updatesTitle": "Güncellemeler",
   "mobile.settings.notificationRules.updatesFooter": "Seçimlerin tüm cihazlarında geçerlidir.",
   "mobile.settings.notificationRules.kind.input": "Sorular",
-  "mobile.settings.notificationRules.kind.inputHint": "Bir ajan sana bir şey sorar ve bekler.",
   "mobile.settings.notificationRules.kind.approval": "Onaylar",
-  "mobile.settings.notificationRules.kind.approvalHint": "Bir ajan bir komuta izin vermeni bekler.",
   "mobile.settings.notificationRules.kind.signIn": "Oturum açma istekleri",
-  "mobile.settings.notificationRules.kind.signInHint": "Bir sağlayıcı veya site oturum açmanı istiyor.",
   "mobile.settings.notificationRules.kind.browser": "Tarayıcı devirleri",
-  "mobile.settings.notificationRules.kind.browserHint": "Bir ajan bir adım için tarayıcıyı sana verir.",
   "mobile.settings.notificationRules.kind.reply": "Görev yanıtları",
-  "mobile.settings.notificationRules.kind.replyHint": "Bir ajan bir görevi bitirir ve yanıt verir.",
   "mobile.settings.notificationRules.kind.failed": "Hatalar",
-  "mobile.settings.notificationRules.kind.failedHint": "Bir görev bir hata yüzünden durur.",
   "mobile.settings.notificationRules.kind.workflow": "Rutin sonuçları",
-  "mobile.settings.notificationRules.kind.workflowHint": "Bir rutin veya iş akışı biter.",
   "mobile.settings.notificationRules.kind.channel": "Kanal mesajları",
-  "mobile.settings.notificationRules.kind.channelHint": "Katıldığın bir kanalda yeni bir mesaj.",
   "mobile.settings.notificationRules.kind.thread": "İleti dizisi yanıtları",
-  "mobile.settings.notificationRules.kind.threadHint": "Takip ettiğin bir yan ileti dizisinde bir yanıt.",
   "mobile.settings.notificationRules.onlyMyAgents": "Yalnızca ajanlarım",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "Bir rolün yalnızca diğer üyelere verdiği ajanları sessize alır. Soruları ve onayları da sessize alınır.",
   "mobile.settings.notificationRules.exceptionsTitle": "İstisnalar",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "Bir ajan, sunucu veya kanalın kendi türleri, cihazları ve sessize alma ayarı olabilir.",
   "mobile.settings.notificationRules.add": "İstisna ekle",
   "mobile.settings.notificationRules.agents": "Ajanlar",
   "mobile.settings.notificationRules.channels": "Kanallar",
@@ -342,9 +281,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "{server} bildirim ayarları yüklenemedi.",
   "mobile.settings.notificationRules.devicesTitle": "Cihazlar arasında",
   "mobile.settings.notificationRules.awayOnly": "Telefonuma yalnızca uzaktayken gönder",
-  "mobile.settings.notificationRules.awayOnlyHint": "Bir bilgisayar kullanırken telefonun sessiz kalır.",
   "mobile.settings.notificationRules.awayAfter": "Şu süreden sonra uzakta",
-  "mobile.settings.notificationRules.awayFooter": "Bilgisayarda klavye veya fare kullanılmayan süre.",
   "mobile.settings.notificationRules.away.seconds30": "30 saniye",
   "mobile.settings.notificationRules.away.minutes1": "1 dakika",
   "mobile.settings.notificationRules.away.minutes2": "2 dakika",
@@ -400,7 +337,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailedBody": "Sunucu bağlantısını kontrol et ve yeniden dene.",
   "mobile.settings.notificationRules.unsupported":
     "Bu bildirim ayarlarını kullanmak için bu sunucudaki OpenBot’u güncelle.",
-  "mobile.settings.privacy.title": "Gizlilik ayarları",
+  "mobile.settings.privacy.title": "Gizlilik ve güvenlik",
   "mobile.settings.privacy.footer":
     "Bu telefondaki özellik kullanımı ve bağlantı sonuçları her zaman OpenBot analitiğine gider. Açık: hesap kimliğiniz ve e-postanızla. Kapalı: yalnızca rastgele bir kurulum kimliğiyle. Mesaj içerikleri ve dosyalar gönderilmez.",
   "mobile.settings.privacy.analytics": "Analizleri hesabıma bağla",
@@ -409,11 +346,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "Saklanan sohbetler",
   "mobile.settings.conversations.largeFiles": "Büyük dosyaları otomatik indir",
   "mobile.settings.conversations.largeFilesFooter":
-    "{small} üzerindeki görseller, videolar ve sesler yalnızca dokunduğunuzda iner. {large} boyutuna kadar hemen indirmek için bunu açın. Bu çok mobil veri kullanabilir.",
+    "{small} ile {large} arasındaki dosyaları dokunmadan indirir. Bu çok mobil veri kullanabilir.",
   "mobile.settings.conversations.messageField": "Mesaj alanı",
   "mobile.settings.conversations.compact": "Kompakt",
   "mobile.settings.conversations.fullSize": "Tam boyut",
-  "mobile.settings.conversations.compactFooter": "Kompakt, klavye kapalıyken mesaj alanını küçük bir çubuk yapar.",
   "mobile.settings.conversations.compactComposerReduced":
     "Hareket, Animasyonlar'da veya telefon ayarlarında azaltıldığı için mesaj alanı tam boyutta kalır.",
   "mobile.settings.conversations.media": "Fotoğraflar ve dosyalar",
@@ -423,14 +359,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "Mesaj dizileri",
   "mobile.settings.conversations.swipeBrowser": "Tarayıcı",
   "mobile.settings.conversations.swipeOff": "Kapalı",
-  "mobile.settings.conversations.swipeFooter":
-    "Bir ajanın sohbetinde Geri'nin tersine kaydırmak bunu açar. Aynı kaydırma bir mesajda mesajların saatlerini gösterir.",
   "mobile.settings.conversations.pullInfo": "Bilgi için yukarı çek",
-  "mobile.settings.conversations.pullInfoFooter":
-    "Bir sohbet, kanal veya mesaj dizisinde son mesajın ötesine yukarı çekip bırakarak bilgisini açın.",
   "mobile.settings.conversations.fullQualityPhotos": "Fotoğrafları tam kalitede gönder",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "Bu kapalıyken uygulama her fotoğrafın daha küçük bir kopyasını gönderir, uzun kenarda en fazla 2048 piksel. Yavaş bağlantıda daha hızlı ulaşır. Orijinal fotoğrafı göndermek için açın.",
   "mobile.settings.profile.nameUnsafe": "Adınızdan satır sonlarını ve denetim karakterlerini kaldırın.",
   "mobile.settings.profile.nameLength": "Görünen ad 3–20 karakter uzunluğunda olmalı.",
   "mobile.settings.profile.saveFailed": "Değişiklikler kaydedilemedi. Yeniden deneyin.",
@@ -443,7 +373,6 @@ export const messages = {
   "mobile.settings.profile.name": "İsim",
   "mobile.settings.profile.namePlaceholder": "Adınızı yazın",
   "mobile.settings.profile.email": "E-posta adresi",
-  "mobile.settings.profile.security": "Güvenlik ayarları",
   "mobile.settings.profile.accountSessions": "Hesabın oturumları",
   "mobile.settings.profile.signOutTitle": "Çıkış yapılsın mı?",
   "mobile.settings.profile.signOutBody": "Yeniden bağlanmak için masaüstündeki OpenBot'tan yeni bir kod tarayın.",
@@ -557,17 +486,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} sn",
   "mobile.settings.voice.interruptions.title": "Konuşarak böl",
   "mobile.settings.voice.conversation": "Konuşma",
-  "mobile.settings.voice.interruptions.footer":
-    "Sesli konuşmada, ajan yanıt verirken konuşarak yanıtı durdurun; ajan sizi dinler. Yalnızca kısa bir ses çıkarırsanız yanıt devam eder. Kulaklıkla veya telefon yankıyı giderebildiğinde hoparlörle çalışır.",
   "mobile.settings.voice.languages.title": "Tercih edilen diller",
-  "mobile.settings.voice.languages.rowFooter":
-    "Bu dilleri iyi bilen modeller, model sayfalarında önerilen olarak en üstte gösterilir. GPT Live Voice da bu dilleri duymayı bekler.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "Bu dilleri iyi bilen modeller, model sayfalarında önerilen olarak en üstte gösterilir. Konuştuğun dili ayarlamak için Dikte dili'ni kullan. GPT Live Voice da bu dilleri duymayı bekler.",
   "mobile.settings.voice.languages.search": "Dil ara",
   "mobile.settings.voice.languages.chosen": "Dilleriniz",
   "mobile.settings.voice.languages.all": "Tüm diller",
-  "mobile.settings.voice.languages.footer": "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. GPT Live Voice da bu dilleri duymayı bekler.",
   "mobile.settings.voice.languages.noMatches": "Aramayla eşleşen dil yok.",
   "mobile.settings.voice.languages.two": "{first} ve {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -645,7 +569,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "Bir ajanla sesli konuşmada GPT Live Voice bu telefonun yerine dinler ve konuşur. Sunucuyu çalıştıran bilgisayarın Codex (ChatGPT) oturumunu kullanır. Sesiniz bu telefon ile OpenAI arasında gider ve OpenAI ajanın yanıtlarını seslendirir. Bunu destekleyen bir sunucu gerekir; diğer sunucular bu telefonun sesini kullanır.",
+    "Bir ajanla sesli konuşmada GPT Live Voice bu telefonun yerine dinler ve konuşur. Sunucuyu çalıştıran bilgisayarın Codex (ChatGPT) oturumunu kullanır. Sesiniz bu telefon ile OpenAI arasında gider ve OpenAI ajanın yanıtlarını seslendirir.",
   "mobile.settings.voice.gptLive.automatic": "Otomatik",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI bir sonraki sesli konuşmanızda bu sesle konuşur. Otomatik seçeneğinde sesi OpenAI seçer. Sesli konuşma ayarında kendi sesi olan bir ajan o sesi kullanır.",
@@ -654,8 +578,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "Bir sonraki sesli konuşmanızda geçerli olur. Otomatik, standart modeli korur. Daha eski bir OpenBot sürümü kullanan sunucu da standart modeli kullanır.",
   "mobile.settings.voice.gptLive.serversTitle": "Sunucular",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "Codex'i bir ChatGPT hesabına bağlamak için oturum açması gereken bir sunucuya dokunun. Bir sunucunun oturumunu yalnızca sahip veya yönetici görür.",
   "mobile.settings.voice.gptLive.account": "GPT canlı ses hesabı",
   "mobile.settings.voice.gptLive.status.ready": "Hazır",
   "mobile.settings.voice.gptLive.status.supported": "Destekleniyor",
@@ -734,6 +656,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "İşlem durdurulamadı.",
   "mobile.settings.agents.processes.stopTitle": "Bu program durdurulsun mu?",
   "mobile.settings.agents.processes.stopLabel": "{pid} işlemini durdur",
+  "mobile.settings.widgetsShortcuts.title": "Widget’lar ve kestirmeler",
   "mobile.settings.quickActions.title": "Uygulama simgesi menüsü",
   "mobile.settings.quickActions.footer":
     "Bu eylemleri görmek için OpenBot simgesine dokunup basılı tut. En fazla {count} tanesini açabilirsin.",
@@ -841,8 +764,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "Davet bağlantın yüklenemedi.",
   "mobile.settings.invite.unavailable": "Davet bağlantıları bu hesap sunucusunda kullanılamıyor.",
   "mobile.settings.voice.cues.title": "Başlangıç ve bitiş sesleri",
-  "mobile.settings.voice.cues.footer":
-    "Sesli konuşma başladığında, bittiğinde ve her konuşma sırası size geldiğinde kısa bir ses çalar.",
   "mobile.settings.voice.profile.title": "Yalnızca benim sesim",
   "mobile.settings.voice.profile.on": "Açık",
   "mobile.settings.voice.profile.off": "Kapalı",

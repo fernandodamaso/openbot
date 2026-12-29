@@ -109,6 +109,18 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "agentSettings.backupModels.copy": "Kopiëren naar agents met {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "agentSettings.backupModels.copyConfirm": "Lijst kopiëren",
+  "agentSettings.backupModels.copyReading": "Agents controleren…",
+  "agentSettings.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "agentSettings.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "agentSettings.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "agentSettings.groups.brain": "Brein",
   "agentSettings.groups.knows": "Weet",
   "agentSettings.groups.does": "Doet",
@@ -258,6 +270,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Agent start nieuwe chats",
   "agentSettings.agentNewChat.description":
     "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",
+  "agentSettings.autoContinue.title": "Onafgemaakt werk voortzetten",
+  "agentSettings.autoContinue.description":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
+  "agentSettings.compactionSize.provider": "Zelfde als aanbieder",
   "agentSettings.quickAcknowledgement.title": "Plan tonen vóór lange taken",
   "agentSettings.quickAcknowledgement.description": "Vóór een lange taak toont de agent zijn plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-mail verzenden zonder te vragen",

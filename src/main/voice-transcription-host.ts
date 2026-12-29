@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 import type {
+  HeardTranscript,
   VoiceSpeechCheckRequest,
   VoiceTranscriptionEngine,
   VoiceTranscriptionFailure,
@@ -40,6 +41,14 @@ const WHISPER_TOKENS_PER_SECOND = 15;
 const WHISPER_MAXIMUM_TOKENS = 224;
 const TOKEN_LIMIT_SHARE = 0.9;
 const REPEAT_LOOP_COMPRESSION_RATIO = 2.4;
+const LONGEST_LOOP_CHECK_SECONDS = 60;
+const MAXIMUM_LETTERS_PER_SECOND = 12;
+const SHORT_AUDIO_SECONDS = 10;
+const SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND = 10;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const PHRASE_COPIES = 3;
+const LONGEST_PHRASE_LETTERS = 200;
+const REPEATED_PHRASE_SHARE = 0.5;
 const REPEATED_LETTER_RUN = 10;
 const REPEATED_LETTER_SHARE = 0.6;
 const MAXIMUM_LEADING_SILENCE_SAMPLES = SAMPLE_RATE;
@@ -420,31 +429,36 @@ function toSamples(pcm: Uint8Array, leadingSilence: number): Float32Array {
   return samples;
 }
 
-async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
+async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTranscript> {
   const recording = toSamples(request.pcm, request.leadingSilenceSamples);
   if (
     request.pcm.byteLength >= 2 &&
     SPEECH_GATED_ENGINES.includes(request.engine) &&
     !hasSpeech(request.addonPath, request.speechDetector, recording)
   )
-    return "";
+    return { text: "" };
   const loaded = await recognizerFor(request);
   useLanguage(loaded, request.language);
-  if (request.pcm.byteLength < 2) return "";
+  if (request.pcm.byteLength < 2) return { text: "" };
   const speech = loaded.engine === "whisper" ? speechOnly(recording) : undefined;
   const samples = speech ?? recording;
   const parts = splitIntoParts(samples, partsFor(loaded.engine));
   let text = "";
   let looped = false;
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     if (parts.length > 1 && isSilentWhisperPart(request, loaded, part)) continue;
     const audio = speech ? withEndSilence(part) : part;
     const decoded = await decode(loaded, audio);
-    if (loaded.engine === "whisper" && isRepeatLoop(decoded, audio.length)) looped = true;
+    const addedSilence = index === 0 ? request.leadingSilenceSamples : 0;
+    if (isLoop(loaded.engine, decoded, audio.length - addedSilence)) looped = true;
     else text = joinText(text, decoded.text);
   }
   if (looped && !text) throw new HostFailure("not-understood");
-  return text;
+  return looped ? { text, skippedRepeatLoop: true } : { text };
+}
+
+function isLoop(engine: VoiceTranscriptionEngine, decoded: Decoded, samples: number): boolean {
+  return engine === "whisper" ? isRepeatLoop(decoded, samples) : isDenseRepeatLoop(decoded.text, samples / SAMPLE_RATE);
 }
 
 function isSilentWhisperPart(
@@ -459,6 +473,33 @@ function isRepeatLoop({ text, tokens }: Decoded, samples: number): boolean {
   const tokenLimit = Math.min(Math.floor((samples / SAMPLE_RATE) * WHISPER_TOKENS_PER_SECOND), WHISPER_MAXIMUM_TOKENS);
   const stoppedAtLimit = tokens >= tokenLimit * TOKEN_LIMIT_SHARE;
   return (stoppedAtLimit && compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO) || isMostlyOneRepeatedLetter(text);
+}
+
+function repeatsOnePhrase(text: string): boolean {
+  const letters = Array.from(text.toLowerCase()).filter((character) => LETTER_OR_DIGIT.test(character));
+  const needed = letters.length * REPEATED_PHRASE_SHARE;
+  const longestPhrase = Math.min(LONGEST_PHRASE_LETTERS, Math.floor(letters.length / PHRASE_COPIES));
+  for (let phrase = 1; phrase <= longestPhrase; phrase += 1) {
+    const enough = Math.max(needed, phrase * PHRASE_COPIES) - phrase;
+    let run = 0;
+    for (let index = phrase; index < letters.length; index += 1) {
+      run = letters[index] === letters[index - phrase] ? run + 1 : 0;
+      if (run >= enough) return true;
+    }
+  }
+  return false;
+}
+
+function isDenseRepeatLoop(text: string, audioSeconds: number): boolean {
+  if (audioSeconds > LONGEST_LOOP_CHECK_SECONDS) return false;
+  const letters = Array.from(text).filter((character) => LETTER_OR_DIGIT.test(character)).length;
+  const lettersPerSecond =
+    audioSeconds <= SHORT_AUDIO_SECONDS ? SHORT_AUDIO_MAXIMUM_LETTERS_PER_SECOND : MAXIMUM_LETTERS_PER_SECOND;
+  return (
+    letters > audioSeconds * lettersPerSecond &&
+    compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO &&
+    repeatsOnePhrase(text)
+  );
 }
 
 function isMostlyOneRepeatedLetter(text: string): boolean {
@@ -633,7 +674,7 @@ function accept(value: unknown, respond: (response: VoiceTranscriptionResponse) 
   }
   queue = queue.then(async () => {
     try {
-      respond({ id: value.id, text: await transcribe(value) });
+      respond({ id: value.id, ...(await transcribe(value)) });
     } catch (error) {
       if (!(error instanceof HostFailure)) respond({ id: value.id, error: "inference-failed" });
       else if (error.detail === undefined) respond({ id: value.id, error: error.category });

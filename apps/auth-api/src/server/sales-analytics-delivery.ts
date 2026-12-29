@@ -118,6 +118,7 @@ const SALES_ANALYTICS_EVENT_PROPERTIES = {
     "direction",
     "entry_point",
     "interval",
+    "default_interval",
     "currency",
     "amount",
     "original_amount",
@@ -522,7 +523,7 @@ function eventPropertyValuesAreValid(name: SalesAnalyticsEventName, properties: 
     if (key === "entry_point" && !isOneOf(HOSTED_SERVER_ENTRY_POINTS, value)) return false;
     if (key === "action" && !isOneOf(actions, value)) return false;
     if (key === "plan" && !isOneOf(BILLING_PLANS, value)) return false;
-    if (key === "interval" && !isOneOf(BILLING_INTERVALS, value)) return false;
+    if (["interval", "default_interval"].includes(key) && !isOneOf(BILLING_INTERVALS, value)) return false;
     if (["currency", "original_currency"].includes(key) && !isOneOf(BILLING_CURRENCIES, value)) return false;
     if (key === "payment_kind" && !isOneOf(BILLING_PAYMENT_KINDS, value)) return false;
     if (key === "recovery" && !isOneOf(BILLING_RECOVERY_KINDS, value)) return false;

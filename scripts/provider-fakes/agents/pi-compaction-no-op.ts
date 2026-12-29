@@ -9,7 +9,8 @@ if (process.argv.includes("--version")) {
 
 const CONTEXT_WINDOW = 1_000_000;
 const fakeDir = process.env.FAKE_DIR ?? process.cwd();
-let sessionFile = join(fakeDir, `pi-${process.pid}.jsonl`);
+const resumedSession = process.argv.includes("--session") ? process.argv[process.argv.indexOf("--session") + 1] : null;
+let sessionFile = resumedSession ?? join(fakeDir, `pi-${process.pid}.jsonl`);
 let compactedSinceLastPrompt = false;
 
 function contextTokens(): number | null {

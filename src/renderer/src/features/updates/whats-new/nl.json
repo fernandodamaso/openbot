@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.97.0 om de nieuwe serverfuncties en -oplossingen te gebruiken.",
+      "Als je vóór deze versie een agent met “Eerst vragen” hebt gedupliceerd, zet de kopie dan op “Eerst vragen” in zijn instellingen onder Machtigingen. Je bestaande chats en bestanden blijven behouden."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Gebruik meer dan één OpenBot-account in de desktop-app. Open het servermenu linksonder om van account te wisselen of er een toe te voegen.",
+          "Schrijf naar een aangesloten server terwijl die offline is. OpenBot bewaart je berichten en verstuurt ze op volgorde zodra de server weer online is.",
+          "Bekijk elke openstaande vraag en goedkeuring op één plek. Selecteer “Heeft je nodig” in de zijbalk om vanuit de lijst te antwoorden of de chat te openen.",
+          "Koppel mailboxen van Outlook.com, Hotmail, Live en Microsoft 365 in E-mail. Vul je adres in, selecteer Koppelen en meld je aan op de Microsoft-pagina.",
+          "Deel kaarten in Dashboard in op tabbladen en voeg actieknoppen aan kaarten toe. Sleep een kaart naar een tabblad, zoek over alle tabbladen of vraag een agent een knop toe te voegen.",
+          "Maak enquêtes en multiplayergames in App Studio. Verzamel antwoorden op een enquête als spreadsheet, nodig vrienden uit met een kamercode of wijs elk onderdeel van een app aan om het te wijzigen.",
+          "Agents kunnen taken delegeren aan andere gekoppelde aanbieders en modellen. Live voortgang en logo's van aanbieders verschijnen direct in de chat.",
+          "Sleep het Dynamic Island naar elke plek op elk scherm. Op een MacBook met een notch sleep je het eruit om te laten zweven of terug naar het midden bovenaan om vast te klikken.",
+          "Agents ontvangen nu de tekst van spraakberichten op WhatsApp met je geïnstalleerde spraakmodel. Je kunt op WhatsApp tegen een agent praten in plaats van typen."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "De desktop-app installeert updates nu automatisch wanneer je weg bent en de computer aan de stroom hangt. Hij wacht tot er geen werk openstaat, en je kunt dit uitzetten in Instellingen › Updates.",
+          "Voeg tot 50 bestanden toe aan één bericht. Eerder was de limiet 10.",
+          "OpenBot start sneller, laadt afbeeldingen in chats en miniaturen in Bibliotheek sneller, en gebruikt minder CPU en geheugen tijdens lange sessies.",
+          "Computerbesturing vraagt je nu om Chrome remote debugging zelf aan te zetten op chrome://inspect/#remote-debugging zodat een agent je aangemelde Chrome kan gebruiken."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bij het dupliceren van een agent met “Eerst vragen” behoudt de kopie nu “Eerst vragen”. Eerder begon de kopie met “Volledige toegang”.",
+          "Berichten die je verstuurt terwijl een agent werkt, blijven nu op de juiste volgorde onderaan de chat staan in plaats van boven eerdere routinerapporten te verschijnen.",
+          "Berichten gaan niet meer verloren wanneer een aanbieder het aanmelden weigert of een limiet voor een gratis model bereikt. Ze wachten in de wachtrij tot je je aanmeldt of een ander model kiest.",
+          "Routines die herhaaldelijk mislukken vertragen nu en pauzeren met één duidelijke melding en een knop om de oorzaak op te lossen.",
+          "Gewone tekst wordt niet meer verborgen weergegeven wanneer een opgeslagen wachtwoord of API-sleutel 1 tot 3 tekens lang is."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Werk je aangesloten server bij naar 0.96.9 om de serveroplossingen te gebruiken."],

@@ -73,7 +73,7 @@ The workflow file `.github/workflows/release-mobile.yml` is one graph:
 
 | Stage | Jobs | A failure means |
 | --- | --- | --- |
-| Prechecks | version, source, core flows, bundles, Google Play, App Store Connect | Nothing was built and no build number was used |
+| Prechecks | version, release commit branch, source, core flows, bundles, Google Play, App Store Connect | Nothing was built and no build number was used |
 | Builds | iOS, Android, Wear OS | The native compile failed |
 | Uploads | TestFlight, Google Play, Wear OS | The signed builds are saved, so a re-run does not build again |
 | Store check | On TestFlight, On Google Play, On Wear OS | The store did not finish the processing |
@@ -88,6 +88,7 @@ Read only the failed log: `gh run view <run-id> --log-failed`. Name the cause, t
 | Cause | Action |
 | --- | --- |
 | Network, runner lost, store API timeout | `gh run rerun <run-id> --failed`, one time for each job |
+| **Keep the release commit on a branch** failed with 403: `main` changed a workflow file before the job started | Start a new run from Step 3. Nothing was built |
 | Upload failed after a good build | `gh run rerun <run-id> --failed`. Do not start a new run |
 | The upload worked, only the store check failed | Do not upload again. Read the state in the store, then rerun the failed job |
 | Code, native patch, bundle, or a connection or chat protocol test | Fix it, as below |

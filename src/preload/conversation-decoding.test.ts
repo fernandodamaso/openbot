@@ -42,6 +42,28 @@ describe("preview response validation", () => {
     }
   });
 
+  it("accepts only the stream address of a file on a joined server as a media address", () => {
+    const id = `file-${"a1".repeat(32)}`;
+    const video = { bytes: null, size: 4096, name: "clip.mp4", previewKind: "video", mimeType: "video/mp4" };
+    const mediaUrl = `openbot-remote-attachment://server-1/${id}?size=4096`;
+    expect(decodeFilePreview({ ...video, mediaUrl })).toEqual({ ...video, mediaUrl });
+    const invalid = {
+      filesystem: "file:///etc/hosts",
+      web: `https://example.org/${id}?size=4096`,
+      attachment: "openbot-remote-attachment://server-1/b47203c0-4b90-48ad-87e2-d18905b9cf00?size=4096",
+      traversal: `openbot-remote-attachment://server-1/../${id}?size=4096`,
+      noSize: `openbot-remote-attachment://server-1/${id}`,
+      extraQuery: `${mediaUrl}&open=1`,
+      missing: null,
+      numeric: 1,
+    };
+    for (const [caseName, value] of Object.entries(invalid)) {
+      expect(() => decodeFilePreview({ ...video, mediaUrl: value }), caseName).toThrow(
+        "Invalid file preview response.",
+      );
+    }
+  });
+
   it("gives a backdrop page only an isolated preview address, or null when the page store is full", () => {
     expect(decodeOptionalFilePreviewPageUrl(pageUrl)).toBe(pageUrl);
     expect(decodeOptionalFilePreviewPageUrl(null)).toBeNull();

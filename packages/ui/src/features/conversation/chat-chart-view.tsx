@@ -17,6 +17,9 @@ export type ChatChartViewProps = Readonly<{
   title: string;
   fit?: ChatChartFit | undefined;
   takeArrival?: (() => boolean) | undefined;
+  syncId?: string | undefined;
+  streaming?: boolean | undefined;
+  onSelectPoint?: ((summary: string) => void) | undefined;
 }>;
 
 export type ChatChartView = (props: ChatChartViewProps) => JSX.Element;
@@ -27,7 +30,8 @@ export type SparklineViewProps = Readonly<{
   variant: NonNullable<DashboardSparkline["variant"]>;
   color: string;
   formatValue: (value: number) => string;
-  onHoverChange: (index: number | null) => void;
+  onHoverChange?: ((index: number | null) => void) | undefined;
+  syncId?: string | undefined;
 }>;
 
 type ChartViews = { view: ChatChartView; sparkline: (props: SparklineViewProps) => JSX.Element };

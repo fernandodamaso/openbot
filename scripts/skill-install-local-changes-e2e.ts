@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -35,6 +35,16 @@ async function writeCopies(context: SkillContext, file: string, text: string): P
 
 async function reviseFrom(context: SkillContext, expectedRevision: number, sourcePath: string): Promise<string | null> {
   return failure(context.tools.revise({ agentId: AGENT_ID, skillId: context.skillId, expectedRevision, sourcePath }));
+}
+
+async function onWindows<T>(run: () => Promise<T>): Promise<T> {
+  const platform = process.platform;
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    return await run();
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+  }
 }
 
 const { report, scenario } = skillScenarios(AGENT_ID, "openbot-skill-7072-", skillMarkdown("First.", "Revision 1."));
@@ -582,6 +592,224 @@ await scenario("W The same edits use the answer that came after the first call e
   const after = await installedState(context);
   assert.equal(after, "installed@2");
   return { after };
+});
+
+await scenario("Repair restores missing files without a replacement prompt", async (context) => {
+  const { workspace, slug, skillId, service } = context;
+  const path = join(workspace, ".claude/skills", slug, "SKILL.md");
+  await rm(path);
+  assert.equal(await installedState(context), "needs-repair@1");
+  await Effect.runPromise(service.install({ agentId: AGENT_ID, skillId }));
+  assert.equal(await readFile(path, "utf8"), skillMarkdown("First.", "Revision 1."));
+  const after = await installedState(context);
+  assert.equal(after, "installed@1");
+  return { after };
+});
+
+for (const root of [".agents/skills", ".claude/skills", ".openbot/skills-disabled"]) {
+  await scenario(`A save in ${root} during an update keeps the edit and the previous revision`, async (context) => {
+    const { workspace, slug, skillId, service, library } = context;
+    const input = { agentId: AGENT_ID, skillId };
+    const disabled = root === ".openbot/skills-disabled";
+    if (disabled) await Effect.runPromise(service.setEnabled({ ...input, enabled: false }));
+    const lock = join(workspace, ".openbot/skills-lock.json");
+    const before = await readFile(lock, "utf8");
+    const edited = skillMarkdown("First.", "Saved during the update.");
+    const next = skillMarkdown("First.", "Revision 2.");
+    await writeFile(join(workspace, "source/SKILL.md"), next);
+    await Effect.runPromise(library.revise(AGENT_ID, skillId, 1, "source"));
+    const target = join(workspace, root, slug);
+    context.editBeforeBackup(target, () => writeFile(join(target, "SKILL.md"), edited));
+    const refusal = await failure(service.install(input));
+    assert.equal(refusal, REFUSED);
+    assert.equal(await readFile(lock, "utf8"), before);
+    for (const folder of disabled ? [root] : [".agents/skills", ".claude/skills"]) {
+      assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
+      assert.equal(
+        await readFile(join(workspace, folder, slug, "SKILL.md"), "utf8"),
+        folder === root ? edited : skillMarkdown("First.", "Revision 1."),
+      );
+    }
+    assert.equal(await installedState(context), "modified@1");
+    const updated = await Effect.runPromise(service.install({ ...input, replaceModified: true }));
+    assert.equal(updated.enabled, !disabled);
+    assert.equal(await readFile(join(workspace, root, slug, "SKILL.md"), "utf8"), next);
+    return { refusal, afterConfirmation: await installedState(context) };
+  });
+}
+
+await scenario("Rollback keeps edits made to both copies while the second one is staged", async (context) => {
+  const { workspace, slug, skillId, service, library } = context;
+  await writeFile(join(workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 2."));
+  await Effect.runPromise(library.revise(AGENT_ID, skillId, 1, "source"));
+  const edited = skillMarkdown("First.", "Saved to both copies.");
+  context.editBeforeBackup(join(workspace, ".claude/skills", slug), () => writeCopies(context, "SKILL.md", edited));
+  const refusal = await failure(service.install({ agentId: AGENT_ID, skillId }));
+  assert.equal(refusal, REFUSED);
+  for (const root of [".agents/skills", ".claude/skills"]) {
+    assert.equal(await readFile(join(workspace, root, slug, "SKILL.md"), "utf8"), edited);
+    assert.deepEqual(await readdir(join(workspace, root)), [slug]);
+  }
+  assert.equal(await installedState(context), "modified@1");
+  return { refusal };
+});
+
+await scenario("A new file named constructor is a local edit", async (context) => {
+  const { workspace, slug, skillId, service } = context;
+  const target = join(workspace, ".claude/skills", slug);
+  const added = join(target, "constructor");
+  context.editBeforeBackup(target, () => writeFile(added, "Keep this file."));
+  const refusal = await failure(service.install({ agentId: AGENT_ID, skillId }));
+  assert.equal(refusal, REFUSED);
+  assert.equal(await readFile(added, "utf8"), "Keep this file.");
+  assert.equal(await installedState(context), "modified@1");
+  return { refusal };
+});
+
+await scenario("An edit to a removed pack child rolls back the parent and both copies", async (context) => {
+  const { workspace, slug, skillId, service, library } = context;
+  const input = { agentId: AGENT_ID, skillId };
+  const child = `${slug}-extra`;
+  const parentText = skillMarkdown("First.", "Revision 2.");
+  const childText = skillMarkdown("Extra.", "Child.");
+  const bundle = zipSync({
+    "SKILL.md": Buffer.from(parentText),
+    [`skills/${child}/SKILL.md`]: Buffer.from(childText),
+  });
+  await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
+  await Effect.runPromise(service.install(input));
+  await Effect.runPromise(library.revise(AGENT_ID, skillId, 2, "source"));
+  const edit = skillMarkdown("Extra.", "Edited child.");
+  const target = join(workspace, ".claude/skills", child);
+  context.editBeforeBackup(target, () => writeFile(join(target, "SKILL.md"), edit));
+  const refusal = await failure(service.install(input));
+  assert.equal(refusal, REFUSED);
+  assert.equal(await installedState(context), "modified@2");
+  for (const folder of [".agents/skills", ".claude/skills"]) {
+    assert.equal(await readFile(join(workspace, folder, slug, "SKILL.md"), "utf8"), parentText);
+    assert.equal(
+      await readFile(join(workspace, folder, child, "SKILL.md"), "utf8"),
+      folder === ".claude/skills" ? edit : childText,
+    );
+  }
+  await Effect.runPromise(service.install({ ...input, replaceModified: true }));
+  for (const folder of [".agents/skills", ".claude/skills"])
+    assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
+  return { refusal, afterConfirmation: await installedState(context) };
+});
+
+await scenario(
+  "A held folder of a removed pack child is removed in place and comes back on rollback",
+  async (context) => {
+    const { workspace, slug, skillId, service, library } = context;
+    const input = { agentId: AGENT_ID, skillId };
+    const child = `${slug}-extra`;
+    const childText = skillMarkdown("Extra.", "Child.");
+    const bundle = zipSync({
+      "SKILL.md": Buffer.from(skillMarkdown("First.", "Revision 2.")),
+      [`skills/${child}/SKILL.md`]: Buffer.from(childText),
+      [`skills/${child}/a.md`]: Buffer.from("First note."),
+      [`skills/${child}/z.md`]: Buffer.from("Last note."),
+    });
+    await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
+    await Effect.runPromise(service.install(input));
+    await Effect.runPromise(library.revise(AGENT_ID, skillId, 2, "source"));
+    const held = join(workspace, ".agents/skills", child);
+    const target = join(workspace, ".claude/skills", child);
+    const edit = skillMarkdown("Extra.", "Edited child.");
+    context.heldFolders.add(held);
+    const newer = skillMarkdown("Extra.", "Saved after the removal.");
+    context.editBeforeBackup(target, async () => {
+      assert.equal(existsSync(held), false, "The held folder was removed in place.");
+      await mkdir(held);
+      await writeFile(join(held, "SKILL.md"), newer);
+      await writeFile(join(target, "SKILL.md"), edit);
+    });
+    const refusal = await onWindows(() => failure(service.install(input)));
+    assert.equal(refusal, REFUSED);
+    assert.equal(await readFile(join(held, "SKILL.md"), "utf8"), newer);
+    assert.equal(await readFile(join(held, "a.md"), "utf8"), "First note.");
+    assert.equal(await readFile(join(held, "z.md"), "utf8"), "Last note.");
+    assert.equal(await readFile(join(target, "SKILL.md"), "utf8"), edit);
+    assert.equal(await installedState(context), "modified@2");
+    const replace = await onWindows(() => failure(service.install({ ...input, replaceModified: true })));
+    assert.equal(replace, null);
+    for (const folder of [".agents/skills", ".claude/skills"])
+      assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
+    return { refusal, afterConfirmation: await installedState(context) };
+  },
+);
+
+for (const locked of [false, true])
+  await scenario(
+    `An old disabled copy${locked ? " that cannot be deleted" : ""} of a removed pack child does not block the update`,
+    async (context) => {
+      const { workspace, slug, skillId, service, library } = context;
+      const input = { agentId: AGENT_ID, skillId };
+      const child = `${slug}-extra`;
+      const bundle = zipSync({
+        "SKILL.md": Buffer.from(skillMarkdown("First.", "Revision 2.")),
+        [`skills/${child}/SKILL.md`]: Buffer.from(skillMarkdown("Extra.", "Child.")),
+      });
+      await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
+      await Effect.runPromise(service.install(input));
+      await Effect.runPromise(library.revise(AGENT_ID, skillId, 2, "source"));
+      const leftover = join(workspace, ".openbot/skills-disabled", child);
+      await mkdir(leftover, { recursive: true });
+      await writeFile(join(leftover, "SKILL.md"), skillMarkdown("Extra.", "An older child."));
+      const parent = dirname(leftover);
+      if (locked) await chmod(parent, 0o500);
+      const update = await failure(service.install(input));
+      const kept = existsSync(leftover);
+      await chmod(parent, 0o700);
+      assert.equal(update, null);
+      assert.equal(kept, locked, "The old copy stays only when it cannot be deleted.");
+      for (const folder of [".agents/skills", ".claude/skills"])
+        assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
+      const after = await installedState(context);
+      assert.equal(after, "installed@3");
+      return { update, after };
+    },
+  );
+
+await scenario("A save during an update on overlay storage keeps the edit", async (context) => {
+  const { workspace, slug, skillId, service, library } = context;
+  await writeFile(join(workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 2."));
+  await Effect.runPromise(library.revise(AGENT_ID, skillId, 1, "source"));
+  const edited = skillMarkdown("First.", "Saved during the update.");
+  const target = join(workspace, ".claude/skills", slug);
+  context.editBeforeBackup(target, async () => {
+    await writeFile(join(target, "SKILL.md"), edited);
+    throw Object.assign(new Error("The storage refuses the rename."), { code: "EXDEV" });
+  });
+  const refusal = await failure(service.install({ agentId: AGENT_ID, skillId }));
+  assert.equal(refusal, REFUSED);
+  assert.equal(await readFile(join(target, "SKILL.md"), "utf8"), edited);
+  for (const root of [".agents/skills", ".claude/skills"])
+    assert.deepEqual(await readdir(join(workspace, root)), [slug]);
+  assert.equal(await installedState(context), "modified@1");
+  return { refusal };
+});
+
+await scenario("A save during the repair of a damaged record keeps the edit", async (context) => {
+  const { workspace, slug, skillId, service } = context;
+  const path = join(workspace, ".openbot/skills-lock.json");
+  const lock = JSON.parse(await readFile(path, "utf8"));
+  delete lock.skills[skillId].bundleSha256;
+  const damaged = JSON.stringify(lock);
+  await writeFile(path, damaged);
+  assert.equal(await installedState(context), "needs-repair@1");
+  const edited = skillMarkdown("First.", "Saved during the repair.");
+  const target = join(workspace, ".claude/skills", slug);
+  context.editBeforeBackup(target, () => writeFile(join(target, "SKILL.md"), edited));
+  const refusal = await failure(service.install({ agentId: AGENT_ID, skillId }));
+  assert.equal(refusal, REFUSED);
+  assert.equal(await readFile(join(target, "SKILL.md"), "utf8"), edited);
+  assert.equal(await readFile(path, "utf8"), damaged);
+  const replace = await failure(service.install({ agentId: AGENT_ID, skillId, replaceModified: true }));
+  assert.equal(replace, null);
+  assert.equal(await installedState(context), "installed@1");
+  return { refusal, replace };
 });
 
 await mkdir(".openbot-build", { recursive: true });

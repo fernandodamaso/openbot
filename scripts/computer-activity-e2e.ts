@@ -27,8 +27,14 @@ import {
 } from "@openbot/contracts/team-protocol/computer-activity-v1";
 import { CONNECTORS_ROUTES } from "@openbot/contracts/team-protocol/connectors-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
+import {
+  FOLLOW_UP_CONTROLS_CAPABILITY,
+  FOLLOW_UP_CONTROLS_ROUTES,
+} from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES, FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
+import { ASSISTANCE_CAPABILITY, ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -185,7 +191,21 @@ try {
         avatarHue: null,
       }),
     );
-    agents = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+    agents = new AgentService({
+      store: agentStore,
+      mailbox,
+      browser: agentBrowser,
+      sidebarLayout: sidebar,
+      followUpSources: {
+        active: () => true,
+        canChat: () => true,
+        canUseConnectors: () => false,
+        mailboxes: () => [],
+        readMail: () => Effect.die("The check reads no mail."),
+        githubAvailable: () => false,
+        readPull: () => Effect.die("The check reads no pull request."),
+      },
+    });
     await runCauseEffect(team.configure("E2E Host", OWNER.username, OWNER.password));
     const ownerId = team.getOwnerMemberId();
     assert.ok(ownerId, "The host has no owner.");
@@ -378,6 +398,38 @@ try {
     const afterAction = await phonesFor("turn-after-action", routineReply(agentId, threadId, "turn-after-action"));
     assert.equal(afterAction.owner, false, "The routine reply went to the phone right after an action elsewhere.");
     return { reads: AUTOMATIC_READS, afterReads, afterAction };
+  });
+
+  await step("Automatic Proactivity requests keep the routine push, and a saved server choice is use", async () => {
+    const ownerId = team.getOwnerMemberId();
+    assert.ok(ownerId && server);
+    const capabilityV10 = [FOLLOW_UPS_CAPABILITY, FOLLOW_UP_CONTROLS_CAPABILITY, ASSISTANCE_CAPABILITY].join(",");
+    const proactivity = (path: string, body: unknown) =>
+      wire(port, { method: "POST", path, body, token, capabilityV10 });
+    const before = server.lastMemberUseElsewhere(ownerId, OWNER_PHONE);
+    const requests: [string, unknown][] = [
+      [FOLLOW_UP_ROUTES.status, { preferences: null }],
+      [FOLLOW_UP_ROUTES.server, { change: null }],
+      [FOLLOW_UP_ROUTES.list, {}],
+      [FOLLOW_UP_CONTROLS_ROUTES.list, {}],
+      [ASSISTANCE_ROUTES.list, {}],
+    ];
+    for (const [path, body] of requests) {
+      const answer = await proactivity(path, body);
+      assert.equal(answer.status, 200, `${path} failed: ${JSON.stringify(answer.body)}`);
+      assert.equal(server.lastMemberUseElsewhere(ownerId, OWNER_PHONE), before, `${path} counted as use.`);
+    }
+    hostNow = Math.max(hostNow, Date.now()) + AWAY_AFTER_MS;
+    const afterRequests = await phonesFor("turn-proactivity", routineReply(agentId, threadId, "turn-proactivity"));
+    assert.equal(afterRequests.owner, true, "An automatic Proactivity request hid the routine reply.");
+    const current = await proactivity(FOLLOW_UP_ROUTES.server, { change: null });
+    assert.ok(isDynamicRecord(current.body) && typeof current.body.revision === "number");
+    const choice = { revision: current.body.revision, included: false };
+    const saved = await proactivity(FOLLOW_UP_ROUTES.server, { change: choice });
+    assert.equal(saved.status, 200, `The server choice failed: ${JSON.stringify(saved.body)}`);
+    const used = server.lastMemberUseElsewhere(ownerId, OWNER_PHONE);
+    assert.ok(used !== null && used !== before, "A saved server choice did not count as use.");
+    return { requests: requests.map(([path]) => path), afterRequests, savedChoiceIsUse: true };
   });
 
   await step("A host with no phone of the member is not told again for a while", async () => {

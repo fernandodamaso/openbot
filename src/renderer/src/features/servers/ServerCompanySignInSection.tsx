@@ -500,7 +500,7 @@ export function createServerCompanySignInSection(
                   else void test();
                 }}
               >
-                <div class="custom-provider-form">
+                <div class="custom-provider-form" data-own-save={form.test.status === "passed" ? "done" : "pending"}>
                   <Field label={t("server.companySignIn.redirectUrl")}>
                     <div class="company-sign-in-copy-row">
                       <Input value={panel.settings?.redirectUri ?? ""} readonly />

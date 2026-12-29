@@ -12,6 +12,7 @@ export const messages = defineMessages("error.attachment", {
   "error.attachment.downloadsUnavailable":
     "OpenBot cannot find or make your Downloads folder. Check the folder, then try again.",
   "error.attachment.tooMany": "Choose at most {limit} files.",
+  "error.attachment.hiddenFiles": "More files in this message ({total}): {names}. Update OpenBot to see them.",
   "error.attachment.mediaUnsupported":
     "This server does not support MP3 or MOV attachments. Update OpenBot on the host and retry.",
   "error.attachment.emlUnsupported":

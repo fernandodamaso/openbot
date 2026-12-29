@@ -1,4 +1,5 @@
 import {
+  type AgentColors,
   type AgentEvent,
   type AgentNotificationLevelsSnapshot,
   type ChannelSummary,
@@ -14,6 +15,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { guardedListDecoder } from "@openbot/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { supportsTeamCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
@@ -30,6 +32,7 @@ import type { createRemoteTeamPeer, RemoteTeamPeerActions } from "@openbot/team-
 import { createRemoteConnectionRecovery } from "@openbot/team-client/remote-recovery";
 import {
   listAgentNotificationLevels,
+  readAgentColors,
   readNotificationRules,
   removeNotificationException,
   setAgentNotificationLevel,
@@ -110,6 +113,7 @@ export type WebHostNotice = Extract<
       | "runtime-snapshot"
       | "follow-ups-changed"
       | "agent-access-changed"
+      | "routine-paused"
       | "usage-limit-reached";
   }
 >;
@@ -137,6 +141,8 @@ export interface WebHostConnections {
   demote(demoted: WebHostDemotion): boolean;
   handOver(hostId: string): WebHostHandover | null;
   holdSelected(hostId: string, held: boolean): void;
+  holds(hostId: string): boolean;
+  agentsOf(hostId: string): Promise<ClientAgentSummary[]>;
   reportSelected(hostId: string, state: WebHostState): void;
   refresh(): void;
   hostPresence(hostId: string, online: boolean): void;
@@ -148,6 +154,7 @@ export interface WebHostConnections {
   ): TeamApiRequest | undefined;
   notificationSettings(hostId: string): Promise<WebHostNotificationSettings>;
   agentPicture(hostId: string, agentId: string, source: string): Promise<string>;
+  agentColors(hostId: string): Promise<AgentColors>;
   setAgentNotificationLevel(
     hostId: string,
     input: SetAgentNotificationLevelInput,
@@ -585,6 +592,13 @@ export function createWebHostConnections(options: {
       if (previous !== hostId) sync();
     },
     demote: adopt,
+    holds,
+    async agentsOf(hostId) {
+      const entry = entries.get(hostId);
+      if (!entry) return [];
+      await settleAgents(entry);
+      return entry.agents;
+    },
     handOver(hostId) {
       const entry = entries.get(hostId);
       const { peer, actions, releaseLock, compatibility } = entry ?? {};
@@ -659,6 +673,11 @@ export function createWebHostConnections(options: {
       return readAgentPicture(options.accountId, hostId, agentId, source, () =>
         request("GET", agentPicturePath(agentId, source), agentPictureDataUrl),
       );
+    },
+    async agentColors(hostId) {
+      const { entry, request } = hostRequest(hostId);
+      if (!entry.capabilities?.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
+      return runTeamEffect(readAgentColors(request).pipe(Effect.mapError((error) => error.cause)));
     },
     async setAgentNotificationLevel(hostId, input) {
       const { entry, request } = hostRequest(hostId);

@@ -4,7 +4,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS, isNoAnswerNotice, type RoutineRun } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  isNoAnswerNotice,
+  type RoutineRun,
+  routineRunConversationEventItemType,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { completeLines, readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
@@ -79,6 +84,7 @@ const ONCE_INSTRUCTION = "Check the open orders and report.";
 const SKIP_INSTRUCTION = "Check the new mail and report.";
 const REMINDER_INSTRUCTION = "Send the renewal reminder.";
 const RESTART_NOTE = "Do the routine again now.";
+const HOUR_MS = 60 * 60_000;
 
 interface TurnEntry {
   text: string;
@@ -119,7 +125,15 @@ interface UnrecoveredRestart {
   turns: number;
 }
 
+interface LateRun {
+  status: string;
+  error: string | null;
+  delivery: string;
+  turns: number;
+}
+
 const report: {
+  lateRuns: Record<string, LateRun>;
   firstRestart?: FirstRestart;
   secondRestart?: SecondRestart;
   newerSlotRestart?: NewerSlotRestart;
@@ -127,7 +141,7 @@ const report: {
   checks: { name: string; passed: boolean; detail?: string }[];
   passed: boolean;
   error?: string;
-} = { unrecoveredRestarts: [], checks: [], passed: false };
+} = { lateRuns: {}, unrecoveredRestarts: [], checks: [], passed: false };
 
 function turns(instruction: string): TurnEntry[] {
   return readJsonLines<unknown>(fakeLog).filter(
@@ -260,6 +274,136 @@ async function checkNewerSlotRuns(
 
 function deliveryStatus(service: Service, deliveryId: string | null): string {
   return (deliveryId && service.mailbox.getDelivery(deliveryId)?.delivery.status) || "missing";
+}
+
+async function queuedRun(agentId: string, routineId: string, lateMs: number): Promise<RoutineRun> {
+  makeDue(service, [routineId]);
+  const run = await waitFor(
+    "a routine run to wait in the queue",
+    () => runs(service, agentId, routineId).find((entry) => entry.status === "queued" && entry.deliveryId),
+    30_000,
+  );
+  service.database.connection
+    .prepare("UPDATE projection_routine_runs SET scheduled_for = ? WHERE run_id = ?")
+    .run(new Date(Date.now() - lateMs).toISOString(), run.id);
+  return run;
+}
+
+async function lateRunEnd(name: string, run: RoutineRun): Promise<LateRun> {
+  const ended = await waitFor(
+    `the late run to end (${name})`,
+    () =>
+      runs(service, run.agentId, run.routineId).find(
+        (entry) => entry.id === run.id && !["queued", "running"].includes(entry.status),
+      ),
+    30_000,
+  );
+  const result = {
+    status: ended.status,
+    error: ended.error,
+    delivery: deliveryStatus(service, ended.deliveryId),
+    turns: turns(run.instruction).length,
+  };
+  report.lateRuns[name] = result;
+  return result;
+}
+
+function skippedTooLate({ status, error, delivery, turns: started }: LateRun): boolean {
+  return (
+    status === "cancelled" &&
+    error === sourceText("status.agent.routineSkippedTooLate") &&
+    delivery === "cancelled" &&
+    started === 0
+  );
+}
+
+async function checkRunsThatWaitedTooLong(agentId: string) {
+  const setThreadLimit = (taskLimit: number) => runCauseEffect(service.agents.updateAgent({ agentId, taskLimit }));
+  const schedule = { kind: "daily", time: "09:00" } as const;
+  const everyQuarter = {
+    kind: "interval",
+    amount: 15,
+    unit: "minutes",
+    anchorAt: "2026-01-01T00:00:00.000Z",
+  } as const;
+  const create = (
+    name: string,
+    missedPolicy: "skip" | "run-once" = "skip",
+    timing: typeof schedule | typeof everyQuarter = schedule,
+  ) =>
+    service.agents.createRoutine({
+      agentId,
+      name,
+      instruction: `LATE ${name}.`,
+      active: true,
+      timezone: "UTC",
+      schedule: timing,
+      missedPolicy,
+    }).id;
+  const [blocker, stale, runOnce, sameSlot, minutesLate, beforeUpdate] = [
+    create("blocker"),
+    create("day before"),
+    create("run once", "run-once"),
+    create("same slot"),
+    create("minutes late", "skip", everyQuarter),
+    create("queued before the update"),
+  ];
+  await setThreadLimit(1);
+  await writeFile(fakeHold, "");
+  makeDue(service, [blocker]);
+  await waitFor("the run that does not end", () => turns("LATE blocker.").length === 1, 30_000);
+  await rm(fakeHold);
+  const staleRun = await queuedRun(agentId, stale, 26 * HOUR_MS);
+  const runOnceRun = await queuedRun(agentId, runOnce, 26 * HOUR_MS);
+  const sameSlotRun = await queuedRun(agentId, sameSlot, 2 * HOUR_MS);
+  const minutesLateRun = await queuedRun(agentId, minutesLate, HOUR_MS / 3);
+  await setThreadLimit(4);
+  const skipped = await lateRunEnd("day before", staleRun);
+  pass("A queued run whose next slot came does not start", skippedTooLate(skipped), JSON.stringify(skipped));
+  const cards = (await runCauseEffect(service.agents.readConversation(agentId))).messages;
+  const cancelledCard = routineRunConversationEventItemType("cancelled", stale, staleRun.id);
+  pass(
+    "The chat shows that the skipped run ended",
+    cards.some((message) => message.itemType === cancelledCard),
+  );
+  for (const [name, run] of [
+    ["run once", runOnceRun],
+    ["same slot", sameSlotRun],
+    ["minutes late", minutesLateRun],
+  ] as const) {
+    const late = await lateRunEnd(name, run);
+    pass(`A late run still starts: ${name}`, late.status === "succeeded" && late.turns === 1, JSON.stringify(late));
+  }
+
+  await setThreadLimit(1);
+  const beforeRestart = await queuedRun(agentId, stale, 26 * HOUR_MS);
+  await close(service);
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  const afterRestart = await lateRunEnd("day before, after a restart", beforeRestart);
+  pass("A restart does not start that run either", skippedTooLate(afterRestart), JSON.stringify(afterRestart));
+
+  await writeFile(fakeHold, "");
+  makeDue(service, [blocker]);
+  await waitFor("the second run that does not end", () => turns("LATE blocker.").length === 2, 30_000);
+  await rm(fakeHold);
+  const beforeUpdateRun = await queuedRun(agentId, beforeUpdate, 26 * HOUR_MS);
+  await close(service);
+  const olderVersion = new DatabaseSync(service.database.path);
+  const forgotten = olderVersion
+    .prepare("DELETE FROM orchestration_command_receipts WHERE command_id = 'routine:late-run-check'")
+    .run();
+  olderVersion.prepare("DELETE FROM orchestration_events WHERE command_id = 'routine:late-run-check'").run();
+  olderVersion.close();
+  assert.equal(forgotten.changes, 1);
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  const updated = await lateRunEnd("queued before the update", beforeUpdateRun);
+  pass(
+    "A run that waited before the update still starts",
+    updated.status === "succeeded" && updated.turns === 1,
+    JSON.stringify(updated),
+  );
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
@@ -519,6 +663,8 @@ try {
     await initialized;
     await checkNewerSlotRuns(name, orders.id, once.id, cut, waiting, turnsAtGate);
   }
+
+  await checkRunsThatWaitedTooLong(reminders.id);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

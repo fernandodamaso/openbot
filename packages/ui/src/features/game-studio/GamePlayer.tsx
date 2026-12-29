@@ -1,10 +1,24 @@
 import type { GameProblem } from "@openbot/contracts/game-studio";
-import { AppWindow, Button, IconButton, Maximize2, Minimize2, Play, Progress, RotateCcw } from "@openbot/ui";
+import type { StudioAnswerFields, StudioAppPatch } from "@openbot/contracts/studio-apps";
+import {
+  AppWindow,
+  Button,
+  IconButton,
+  Maximize2,
+  Minimize2,
+  MousePointerClick,
+  Play,
+  Progress,
+  RotateCcw,
+  UsersRound,
+  X,
+} from "@openbot/ui";
 import { Dynamic, Portal } from "@solidjs/web";
-import { createEffect, createSignal, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
 import controller from "../../assets/game-studio/controller.webp";
 import { useText } from "../../text";
-import { ChatVisual } from "../conversation/ChatVisual";
+import type { ChatVisualPick } from "../conversation/ChatVisual";
+import { GameStage } from "./GameStage";
 import { GameActionsSlot } from "./game-actions-slot";
 import { UNFINISHED_IDEA } from "./starters";
 
@@ -25,6 +39,7 @@ export interface GamePreview {
   revision: string;
   src?: string;
   html?: string;
+  saved?: Record<string, string> | undefined;
 }
 
 export interface GameScreenAction {
@@ -61,10 +76,20 @@ export function GamePlayer(props: {
   phase: GamePhase;
   preview: GamePreview | undefined;
   pending: boolean;
+  improving?: boolean | undefined;
   downloading?: number | null | undefined;
   problem?: GameProblem | undefined;
   canAsk: boolean;
   onFix: () => void;
+  pageBroken?: boolean | undefined;
+  onFixPage?: (() => void) | undefined;
+  onDismissPage?: (() => void) | undefined;
+  onPageError?: ((text: string) => void) | undefined;
+  onSave?: ((patch: StudioAppPatch) => void) | undefined;
+  onAnswer?: ((form: string, fields: StudioAnswerFields) => void) | undefined;
+  picking?: boolean | undefined;
+  onPickingChange?: ((picking: boolean) => void) | undefined;
+  onPick?: ((pick: ChatVisualPick) => void) | undefined;
   onKeepGoing: (request: string) => void;
   onRetryBuild: () => void;
   screenAction?: GameScreenAction | undefined;
@@ -75,12 +100,18 @@ export function GamePlayer(props: {
 }) {
   const { t } = useText();
   const actionsSlot = useContext(GameActionsSlot);
+  const [forPeople, setForPeople] = createSignal(false);
+  const [pair, setPair] = createSignal(false);
   let enterFullscreen: (() => void) | undefined;
   const screenAction = (): GameScreenAction =>
     props.screenAction ?? { kind: "fullScreen", run: () => enterFullscreen?.() };
   const inWindow = () => props.phase === "window" || props.phase === "windowUpdated";
   const canPlayHere = () => inWindow() || (props.phase === "ready" && props.screenAction?.kind === "window");
   const running = () => (props.phase === "playing" || props.phase === "updated" ? props.preview : undefined);
+  const runningRevision = createMemo(() => running()?.revision);
+  createEffect(runningRevision, () => {
+    setForPeople(false);
+  });
   const downloading = () => (props.phase === "making" ? (props.downloading ?? undefined) : undefined);
   const coverText = () => {
     const { phase, problem } = props;
@@ -125,13 +156,29 @@ export function GamePlayer(props: {
         </Button>
       }
     >
-      <Button type="button" variant="secondary" disabled={!props.canAsk} onClick={props.onFix}>
+      <Button type="button" variant="default" disabled={!props.canAsk} onClick={props.onFix}>
         {t("app.gameStudio.issue")}
       </Button>
     </Show>
   );
+  const PageNotice = () => (
+    <Show when={props.pageBroken && props.phase === "playing"}>
+      <div class="game-player-notice">
+        <p>{t("app.gameStudio.playBroken")}</p>
+        <Button type="button" variant="default" disabled={!props.canAsk} onClick={props.onFixPage}>
+          {t("app.gameStudio.issue")}
+        </Button>
+        <IconButton type="button" variant="ghost" label={t("common.close")} onClick={() => props.onDismissPage?.()}>
+          <X aria-hidden="true" />
+        </IconButton>
+      </div>
+    </Show>
+  );
   const Notice = () => (
-    <Show when={props.phase === "ready" || props.phase === "playing" || inWindow() ? props.problem : undefined}>
+    <Show
+      when={props.phase === "ready" || props.phase === "playing" || inWindow() ? props.problem : undefined}
+      fallback={<PageNotice />}
+    >
       {(problem) => (
         <div class="game-player-notice">
           <p>{t(problem() === "broken" ? "app.gameStudio.changeBroken" : PROBLEM_TEXT[problem()])}</p>
@@ -166,6 +213,9 @@ export function GamePlayer(props: {
               </Show>
               <Show when={props.phase === "ready"}>
                 <OpenButton size="lg" label={t("app.gameStudio.play")} />
+                <Show when={props.improving}>
+                  <p class="studio-cover-note">{t("app.gameStudio.improving")}</p>
+                </Show>
               </Show>
               <Show when={inWindow()}>
                 <Button type="button" onClick={props.onPlay}>
@@ -197,21 +247,47 @@ export function GamePlayer(props: {
       >
         {(preview) => (
           <div class="game-player-stage">
-            <ChatVisual
-              title={props.name}
-              fill
-              standalone
+            <GameStage
+              name={props.name}
+              page={preview}
+              pair={pair() && forPeople()}
               fullscreenRef={(enter) => (enterFullscreen = enter)}
-              focusOnLoad={() => document.activeElement === document.body}
-              remoteContent
-              html={preview.html}
-              src={preview.src}
+              onPeople={() => setForPeople(true)}
+              onAnswer={props.onAnswer}
+              onSave={props.onSave}
+              onPageError={props.onPageError}
+              picking={props.picking}
+              onPick={props.onPick}
               onOpenLink={props.onOpenLink}
               isAppShortcut={props.isAppShortcut}
             />
             <Show when={actionsSlot()} keyed>
               {(slot) => (
                 <Portal mount={slot}>
+                  <Show when={forPeople()}>
+                    <IconButton
+                      type="button"
+                      variant="ghost"
+                      label={t("app.gameStudio.tryTogether")}
+                      aria-pressed={pair() ? "true" : "false"}
+                      onClick={() => setPair((value) => !value)}
+                    >
+                      <UsersRound aria-hidden="true" />
+                    </IconButton>
+                  </Show>
+                  <Show when={props.onPickingChange}>
+                    {(change) => (
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        label={t("app.gameStudio.point")}
+                        aria-pressed={props.picking ? "true" : "false"}
+                        onClick={() => change()(!props.picking)}
+                      >
+                        <MousePointerClick aria-hidden="true" />
+                      </IconButton>
+                    )}
+                  </Show>
                   <Show when={props.phase === "playing"}>
                     <IconButton
                       type="button"
@@ -238,12 +314,19 @@ export function GamePlayer(props: {
           </div>
         )}
       </Show>
-      <div class="game-player-update" role="status">
+      <div class="game-player-update" role="status" data-pointing={props.picking ? "" : undefined}>
         <Show when={props.phase === "updated"}>
           <OpenButton label={t("app.gameStudio.playNew")} />
         </Show>
         <Show when={running()}>
-          <Notice />
+          <Show when={props.picking} fallback={<Notice />}>
+            <div class="game-player-notice">
+              <p>{t("app.gameStudio.pointHint")}</p>
+              <Button type="button" variant="secondary" onClick={() => props.onPickingChange?.(false)}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+          </Show>
         </Show>
       </div>
     </section>

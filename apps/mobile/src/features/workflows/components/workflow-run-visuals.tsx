@@ -15,6 +15,7 @@ import { useCSSVariable } from "uniwind";
 import { formatRunDuration } from "@/features/workflows/model/workflow-duration";
 import { stepStatusLabel } from "@/features/workflows/model/workflow-steps";
 import { useLoopingMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { CircleCheck, CircleX, LoaderCircle, UserRoundCheck } from "@/shared/ui/icons";
@@ -29,7 +30,6 @@ const STROKE = 1.5;
 const DASH = 5;
 const MARCH_MS = 1200;
 const COMET_MS = 1100;
-const COMET_EASE = Easing.bezier(0.23, 1, 0.32, 1);
 const RUN_CONNECTOR_WIDTH = 28;
 const CONNECTOR_HEIGHT = 6;
 
@@ -93,7 +93,7 @@ export function RunConnector({ tone }: { tone: RunTone }) {
     comet.set(0);
     if (moving) {
       march.set(withRepeat(withTiming(-2 * DASH, { duration: MARCH_MS, easing: Easing.linear }), -1));
-      comet.set(withRepeat(withTiming(1, { duration: COMET_MS, easing: COMET_EASE }), -1));
+      comet.set(withRepeat(withTiming(1, { duration: COMET_MS, easing: EASE_OUT }), -1));
     }
     return () => {
       cancelAnimation(march);

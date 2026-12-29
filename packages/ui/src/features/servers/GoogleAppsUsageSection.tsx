@@ -362,6 +362,7 @@ function LimitRows(props: {
               type="text"
               inputmode="numeric"
               class="server-settings-credits-input"
+              data-own-save="done"
               aria-labelledby="google-apps-limit-value"
               invalid={limitOf(shown()) === null}
               disabled={props.disabled}

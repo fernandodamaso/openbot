@@ -21,7 +21,7 @@ Code: `apps/auth-api/src/server/hosted-absence-cache.ts`, `hosted-server-service
 
 | Key | Written by | Read by |
 | --- | --- | --- |
-| `route-absent:<hostId>` | `routeState` (`not_hosted`, replica or primary), status (confirmed absence), register (free host ID) | `routeState` |
+| `route-absent:<hostId>` | `routeState` and `routeTarget` (`not_hosted`, replica or primary), status (confirmed absence), register (free host ID) | `routeState` |
 | `absent:<serverId>` | status (primary-confirmed absence, or a `deleted` row), register (free host ID) | status |
 | `reservation-free:<hostId>` | register (primary read finds no row) | register |
 

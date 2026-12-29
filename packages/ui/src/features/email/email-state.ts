@@ -8,6 +8,7 @@ import {
   emailFolderNameAllowed,
 } from "@openbot/contracts/ipc";
 import { sendersOf } from "@openbot/team-client/email-senders";
+import { inTagOrder } from "@openbot/team-client/email-tag-order";
 import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { useText } from "../../text";
 import { toast } from "../../toast";
@@ -178,7 +179,10 @@ export function createEmailView(
     data.threads.filter((item) => inScope(item.accountId) && filterMatches(state.filter, item, data.keptUnread)),
   );
   const bySender = (item: EmailListItem) => state.sender === null || item.from.address.toLowerCase() === state.sender;
-  const visible = createMemo(() => fromAnyone().filter(bySender));
+  const visible = createMemo(() => {
+    const shown = fromAnyone().filter(bySender);
+    return data.sort === "tags" ? inTagOrder(shown, tags()) : shown;
+  });
   const senders = createMemo(() => sendersOf(fromAnyone()));
   const filterCount = (filter: EmailFilter) =>
     data.threads.filter(
@@ -443,6 +447,17 @@ export function createEmailView(
     const current = overview();
     return current ? placeSources(current, place).filter((entry) => inScope(entry.accountId) && entry.unread > 0) : [];
   };
+  const tagFilter = () => (data.tag === null ? undefined : tagById(data.tag));
+  const isFiltered = () => state.filter !== "all" || state.sender !== null || data.tag !== null;
+  const canFilterTags = () => tags().length > 0 && data.place.kind !== "tag";
+  const clearFilters = () => {
+    setState((draft) => {
+      draft.searching = false;
+      draft.filter = "all";
+      draft.sender = null;
+    });
+    model.clearListing();
+  };
   const canMarkRead = (place: EmailPlace) => unreadSources(place).length > 0;
   const markRead = (place: EmailPlace) => {
     for (const entry of unreadSources(place)) model.markRead(entry.accountId, entry.path);
@@ -639,6 +654,10 @@ export function createEmailView(
     showAllInboxes,
     setFilter,
     setSender,
+    tagFilter,
+    isFiltered,
+    canFilterTags,
+    clearFilters,
     setSearching,
     setComposing,
     openDraft,

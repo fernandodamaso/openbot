@@ -16,14 +16,14 @@ and a yield between pages, because `DatabaseSync` and the walk run on the main t
 cached for 60 seconds per scope, a scan in progress is shared, and a delete, clear or agent delete
 drops the cache. Lists stop at `STORAGE_LIMITS` and set `truncated`; the breakdown still counts
 every byte. App Studio apps have their own group in Storage and in the Library. The size of an app
-includes its saved versions in `app-studio-history`. The game engine counts as a runtime, and
+includes its saved versions in `app-studio-history` and its data in `app-studio-data`. The game engine counts as a runtime, and
 Storage > Clean up removes it on this computer.
 
 A delete does not change the schema. `MailboxStore.deleteStoredFile` sets `deletedAt` on the stored
 attachment, persists, and queues the file path, not the transfer folder, in the file-deletion outbox.
 It keeps a path that another live record uses, and it deletes only a real path under the Transfers
-folder. `resolveAttachment` then returns null, so a file card shows "File not found" and a generated image
-shows its unavailable state. An older app ignores the field. Clear removes the remote-server caches and the `logs/remote`,
+folder. `resolveAttachment` then returns null, so a picture card shows "Image unavailable" after its tries and a
+generated image shows its unavailable state. An older app ignores the field. Clear removes the remote-server caches and the `logs/remote`,
 `logs/update`, `logs/providers`, `logs/agents` and `logs/main` files; it does not enter `logs/remote/transfers`. Runtimes are read-only.
 
 Data retention deletes old history on a server. `createRetentionPolicyStore` keeps the policy in
@@ -138,7 +138,7 @@ before any request. The instance transfer does not carry the folders.
 The optional `dashboard-v1` capability (`team-protocol/dashboard-v1.ts`, protocol 10 only) adds
 `POST /v1/dashboard` and `POST /v1/dashboard/actions` for the Dashboard, one grid of cards for each
 host. Only agents add cards and change their content, with the deferred `openbot.dashboard` tool. Users
-move, resize and remove cards. The host keeps the cards in `openbot-dashboard-v1.json` in its user
+move, resize and remove cards, and sort them into [tabs](#dashboard-card-tabs). The host keeps the cards in `openbot-dashboard-v1.json` in its user
 data (`src/backend/dashboard-store.ts`), and `src/main/dashboard-service.ts` applies each change for
 the `storage:get-dashboard` and `storage:change-dashboard` IPC of this computer and for the route.
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
@@ -211,9 +211,52 @@ by default. A trend without settings keeps the two-column default. An update kee
 A client with `dashboard-number-forms-v1` also
 needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
 and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
-and version 1 for plain cards. Older apps keep a file with a newer version intact. A refresh command
+and version 1 for plain cards. A card with buttons uses version 4, and a Dashboard with card tabs uses
+version 5. Older apps keep a file with a newer version intact. A refresh command
 returns the full number form in one JSON object with `number` or `numbers`. The value text of the
 desktop card scales with the card size.
+
+A card can have up to 3 `buttons`, each with a label, a message, a place (`top`, `side` or `bottom`)
+and an optional `primary` mark. Only agents write them, with `openbot.dashboard`; the user asks for a
+button, or for a different place, in the chat. An automatic update keeps the buttons. The host sends
+them only to a client that has the client-only `dashboard-buttons-v1` capability;
+`dashboardCardWithoutButtons` removes them for other clients. A text card can also have buttons in its
+Markdown, as `[Approve](action:approve-42 "primary")`, the same form as on a page. A client that does
+not know the form shows the label as text. A click opens a box with the message, where the user can
+change the text and the agent. Nothing goes to an agent before the user presses **Send**. The phone
+app shows all buttons under the card, and a tap opens the chat of the agent with the message as a
+draft. A member needs `chat` access to the agent of the card to see its buttons.
+
+### Dashboard card tabs
+
+A Dashboard can sort its cards into up to 40 named tabs (`tabs` in the snapshot, `tabId` on a card). A
+card with no `tabId` is in **Overview**, which users cannot rename or delete. All members share the tabs.
+`POST /v1/dashboard/actions` also takes `add-tab`, `rename-tab`, `move-tab`, `remove-tab` and `place` (a
+card into a tab, or `null` for Overview). To delete a tab moves its cards to Overview. An agent gives
+`tab`, a name, when it adds or updates a card, and the host makes the tab when no tab has that name.
+
+`dashboard-card-tabs-v1` is a client-only capability, because the host list of protocol 10 is full. The
+host sends `tabs`, also when it is empty, and `tabId` only to a client that has it. Released clients
+refuse an unknown card field. A client shows the tabs only when the snapshot has `tabs`, so with an older
+host the Dashboard keeps one grid. An action on tabs without the capability gets 400.
+
+Any member can add a tab. To rename, move or delete a tab, a member needs `chat` access to the agent of
+each card in it; otherwise the answer is 403. A tab that holds only cards of agents that the member
+cannot see is not in the snapshot, and an action on it gets 404. The tabs stay when an agent is removed.
+
+The desktop and the web client show the tabs and the pages in a list at the left
+(`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. A
+click in the list also opens the view in the tab row of the header, where users close, reorder and rename
+it (`DashboardTabs.tsx`); the open tabs stay on the client. Below 721 px the list is hidden, and the "+"
+menu of the row has all views and **New tab**. The phone shows the tabs in its tab row and can move a card; users make
+and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
+enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
+
+The search field above that list opens a dialog with the same parts as the global search
+(`SearchDialogParts.tsx`). It looks only in the cards and pages that the client already has, so it needs
+no route (`dashboard-search.ts`). The header has a search button when the list is not visible.
+
+### Dashboard pages
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages
@@ -304,6 +347,9 @@ chart format for chat, Dashboard cards and Markdown reports. A card stores the l
 fence. The Team API sends this source unchanged. The optional display settings go before the CSV
 header. Their values have no commas, so an older reader skips the settings and draws the base
 chart with the same data. The reader uses a setting only when the chart and its columns support it.
+When a line, area, bar, pie, funnel or radar chart has no header, the reader keeps the first line as
+data if each cell after the label is a number. A first line with only years, such as `City,2026`, is
+a header. The legend does not show when no series has a name.
 A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
 values. A forecast starts after the last observed row. The row label must be unique.
 
@@ -510,6 +556,16 @@ click on a file that was not found, and then opens the answered path. A read, a 
 never search, so an open file cannot change to another file with the same name. An older host does not
 have the capability, and the client keeps the message that the file is missing.
 
+`file-ranges-v1` lets the desktop play a video or audio file of the file preview while it downloads. Only the
+host sends the name. `POST /v1/file-info` takes `{ kind: "workspace", agentId, path, exactPath }` or
+`{ kind: "shared", path }`, with the access rules of the file routes, and answers `{ name, size, version }`.
+`GET /v1/workspace-files` and `GET /v1/shared-files` then take `offset`, `length` (at most 8 MB) and `version`, and
+send only those bytes. A file that changed after the client read its information answers 409, so one playback never
+mixes the bytes of two versions. The 100 MB limit of the file routes stays. The desktop main process gives the
+player an `openbot-remote-attachment://<server>/file-<hash>?size=<bytes>` address
+(`src/main/remote-file-streams.ts`) and uses the piece cache and the read-ahead of chat attachments. For an older
+host, the desktop downloads the full file first. The web client and the phone also download the full file.
+
 ### Conversation files
 
 `conversation-file-search-v1` adds `POST /v1/conversation-files/search` with `{ query, cursor, limit? }`.
@@ -557,6 +613,9 @@ On an older host, the client skips this request. The web client uses live voice 
 live voice. `POST /v1/live-voice/start` takes `{ agentId, sdp, voice? }`: the client's WebRTC offer of
 one audio track and the `oai-events` data channel. The host starts a Codex process with its own Codex
 sign-in, or the Codex account of the agent, and answers `{ sessionId, sdp }` with the answer of OpenAI.
+After an idle stop of the shared Codex process, the call does not wait for that process
+(`prepareBackgroundProfile`, #40889). The host starts it at the same time only when the agent uses
+Codex, so the first request does not wait for it later.
 Audio goes between the client and OpenAI, never through the host. The member must be able to chat with
 the agent. Each request that the voice sends to the agent goes into the chat as the member's message.
 The start needs an open event connection of the same logical session, or it answers 409. A missing
@@ -587,7 +646,10 @@ The host sends each new `handoff_request` directly to the selected agent through
 queue. Codex also starts a short relay turn on the temporary voice thread for each handoff. The
 relay only replies "Sent to the agent.", and Codex adds that reply to the handoff, so the voice
 sees each delegation as answered. With client-managed handoffs (0.89.0), no delegation got a
-reply, and after some minutes the voice stopped passing requests on (#31291). The spoken answer
+reply, and after some minutes the voice stopped passing requests on (#31291). The call uses
+`codexResponseHandoffMode: "commentary"`, because Codex sends the reply as text to speak by default.
+The reply can still make the voice speak, so the voice instructions limit it to one confirmation of
+two or three words, and to nothing after the user asks for a silent handoff (#44004). The spoken answer
 still comes from the host through `appendSpeech`. The agent keeps its own thread, tools and
 permissions.
 
@@ -598,6 +660,11 @@ for the final words. It can send the request sooner if the words match the hando
 changed for 0.5 seconds. The comparison ignores letter case, spaces and sentence endings.
 The host uses the order in which the user and voice started to speak. A progress update for an
 earlier request does not end a new request.
+
+An update waits until the voice is quiet. A newer update of the same turn replaces an update that
+waits, and the answer replaces both. A replaced update does not count as said. The voice is quiet at
+the end of its transcript, or when it gives no words for 4 seconds (2 seconds if it did not start).
+Answers and question cards are never replaced.
 
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
@@ -645,6 +712,16 @@ and only with chat access to the agent. The client asks the server of the call, 
 selected another server. At a change of server, the web client clears only the unsent texts of the server that
 the user leaves, so the words are there when the user comes back.
 
+When the host does not have `live-voice-unsent-words-v1`, the phone finds the words itself
+(`apps/mobile/src/features/chat/model/gpt-live-words.ts`). It selects the source one time, at the start of
+the call, so the words are never kept twice. It collects the transcripts of the call. Words count as sent only
+when they show in a new user message of the chat: `delegation.created` alone does not prove it, because the
+host can still drop that request. Earlier lines count as sent when they and all that was said after them fit
+the limits of `liveVoicePrompt`. At the end of a call the microphone goes off at once, and the phone waits up
+to 2 seconds for the last transcript and the last request before it stops the session. It does not wait when
+the server is offline or the app is not active. It leaves out a goodbye, and keeps the lines that the voice
+answered, as the host does. The desktop app and the web client have no such fallback.
+
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
@@ -656,7 +733,8 @@ language field and OpenAI ends a call that has one. The user can still speak a d
 
 A list without the spoken language makes very short speech worse than no list. Thus the client sends
 an empty list when it knows only English from the app and the system (`liveVoiceLanguages`): that is
-the default of most computers and does not show what the user speaks. Gemini live voice gets no list.
+the default of most computers and does not show what the user speaks. In that case Preferred languages
+shows Automatic, and the user can choose English there to send it. Gemini live voice gets no list.
 `gemini-4-live` has `inputAudioTranscription.languageCodes`, but Google describes automatic detection
 only for an empty list, and no test with a real call shows the effect of the codes.
 
@@ -676,6 +754,35 @@ view: a main chat call ends when a thread opens in its place, and a thread call 
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
 moment, and a member has no known chat access until the client reads the levels again; a thread call
 stays open then. The host checks the access for each request.
+
+### Spoken replies
+
+The phone's own voice conversation sends each request through `spoken-message-v1`. The host adds a
+note to the prompt that asks for one or two short spoken sentences (`SPOKEN_NOTE` in
+`src/backend/agent/delivery-content.ts`).
+
+The Claude client keeps the text of a turn until it knows if the text is an answer or a progress
+note, so the chat gets it late. For a turn with a spoken message, the client also sends each piece of
+text at once (`openbot/spokenText`). `SpokenReplies` (`src/backend/agent/spoken-replies.ts`) masks it
+as the chat text is masked, with the same hold-back, and the host sends it as the `spoken-reply`
+event (`team-protocol/spoken-reply-v1.ts`): `{ agentId, threadId, turnId, part, offset, text, ended }`.
+`text` replaces the part from `offset`. Each progress note and the answer is its own part. The event
+is not stored and does not change the chat. It goes only to the member who spoke, on connections with
+`spoken-message-v1`. It has no capability of its own, because the capability list of protocol 10 is
+full. A client that does not know the event ignores it, as each unknown optional event. The phone
+reads the text aloud. When an event is missing before the voice starts, or the host is older, the
+phone reads the chat messages.
+
+The phone ends a turn early when the recognized text ends as a sentence and 20% of the pause from
+Settings has passed, but not before 0.3 seconds (0.5 seconds for a recognizer that streams its text,
+0.7 seconds for the Android recognizer). It then listens for the rest of the full pause. Words that
+come in that time go to the agent as a second message, which steers the running turn, and the first
+answer does not play. When the phone cannot hear the user during playback, the answer waits until
+the full pause has passed. A channel always waits for the full pause, and so does a goodbye that ends
+the call.
+
+When the first sentence of an answer is long, the phone starts with a part of it: up to the first
+comma or other clause end, or at most 48 characters.
 
 ### Gemini live voice
 
@@ -812,7 +919,9 @@ after 30 minutes. `POST /v1/instance-transfer/apply` takes `{ token, keys, inclu
 and answers the new agents by id and name, which the client reads with the agent list.
 `POST /v1/instance-transfer/discard` releases the token. `instance-transfer-v1` export has no chat
 history; the desktop export screen offers "Include chat history" only for this computer's server and
-a host with `instance-transfer-chunks-v1`. On desktop, main opens both dialogs and moves
+a host with `instance-transfer-chunks-v1`. A host without it ignores the messages in a file and does not
+say so, so each client looks for message parts in the ZIP directory of the chosen file and puts a notice
+first in the preview warnings (`withMessagesLeftOutNotice`). On desktop, main opens both dialogs and moves
 the file (`instance-transfer:*` is server-scoped). The web client does not show the Transfer section: its
 downloads are limited to 10 MB.
 
@@ -864,9 +973,13 @@ before it sends it (`error.import.transferHostUpdate`).
 Server settings > Transfer > Copy to another server joins the two directions in one step, on the
 desktop only. It shows when the user administers two or more servers with `instance-transfer-v1`,
 this computer's included. `instance-transfer:copy` is scoped to the destination and takes
-`{ fromServerId, agentIds }`. Main exports the agents of the source with their workspace files and
-server settings and without chat history to a temporary file. As in a file export, the file also has
-the channels that have a selected agent as a member and the Shared folder. Each apply adds the
+`{ fromServerId, agentIds, includeFiles, includeHistory }`. Main exports the agents of the source with
+their server settings, and with their workspace files unless `includeFiles` is `false`, to a temporary
+file. With `includeHistory`, the file also has the chats, the side threads and the channel messages. The
+"Chat history" switch is off at the start. The dialog shows it only when the source and the destination
+are this computer or have `instance-transfer-chunks-v1`: an older source cannot export messages, and an
+older destination ignores them. Main refuses a copy with `includeHistory` for any other server.
+As in a file export, the file also has the channels that have a selected agent as a member and the Shared folder. Each apply adds the
 channels again as new channels. Main then keeps only the settings of the copied agents in the file
 (`InstanceTransferService.keepCopiedSettings`, with `@openbot/team-client/instance-transfer-copy`): the
 routine flows between them, the places on their routine canvas, and the workflows with a step for one
@@ -888,8 +1001,8 @@ with `instance-transfer-v1`. The phone downloads the file from the source with t
 keeps the same settings as the desktop (`copiedTransferUpload` in `@openbot/team-client`, which decodes
 only the Base64 of the manifest and the end of the file), sends it to the destination with the upload
 route, and applies all of its agents with the settings. The phone uses
-only `instance-transfer-v1`, so the file is at most 100 MB. The file stays in memory on the phone and
-is not written to its storage. A token that the destination keeps when the page closes before the
+only `instance-transfer-v1`, so the file is at most 100 MB and has no chat history. The file stays in
+memory on the phone and is not written to its storage. A token that the destination keeps when the page closes before the
 apply is discarded.
 
 The first upload or export after startup clears `instance-transfer-uploads/` before it writes
@@ -1093,6 +1206,10 @@ newer format only when `hostFormat` is at least that format.
 Format 6 adds `runIn` on an agent step (see [Workflows](agents.md#workflows)). Only a graph with the
 value `thread` has this format. A host before it ignores the field and uses the main chat, so a client
 shows the switch only when `hostFormat` is 6 or higher.
+
+Format 7 adds trigger fields behind a step that declares answer fields. Only a graph with a step that
+reads such a name has this format. A host before it fails that step, so the editor offers these names,
+and checks names against them, only when `hostFormat` is 7 or higher (`WorkflowAnswerScope`).
 
 Format 2 adds the output `message` and `{{name}}` in the output title, labels and person. A host of
 format 1 sends the input and keeps `{{...}}` text as it is, so a client shows the message field only
@@ -1366,7 +1483,9 @@ can chat with the agent may approve, as with Archive in the thread menu.
 `reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
 agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
 turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same
-strings that a member gets live in `turn-progress`, masked when the host records them. The host does
+strings that a member gets live in `turn-progress`, masked when the host records them. `trace` also has
+two optional numbers when the agent reported them: the model calls of the turn (`modelRequests`) and the
+measured time of a tool (`durationMs`). A client that does not know them ignores them. The host does
 not send the tool name, the command, the agents that a message went to, the tokens or the cost.
 Channel messages get no steps. One reply has at most 32 KiB of steps (`REPLY_STEPS_BYTES_LIMIT`),
 and the first steps stay. An event stays below 1 MiB and a response below the WebRTC frame budget:
@@ -1555,6 +1674,18 @@ The sidebar and the avatars of the desktop, the web client and the phone show th
 as working. When the field is present, a client does not put work outside the agent's own chat into
 that chat. A host without the capability never sends it, so a client shows what it showed before.
 
+### Channel turns
+
+`agent-channel-turns-v1` (protocol 10) tells a client that an agent works on a channel task (see
+`team-protocol/agent-channel-turns-v1.ts`). It adds `channelTurns` beside the frozen keys of the
+`snapshot` of the `runtime-snapshot` event: one entry for each running channel turn, with `botId`,
+`channelId`, `threadId` and `turnId`. `workingAgents` says only that an agent works, and `channelTurns`
+says in which channel. The backend sends a new runtime snapshot when a channel turn starts or ends,
+also when the agent works in another chat at the same time. The host adds the field only for a
+connection that advertises the capability, and filters it by agent as the rest of the snapshot, as it
+does for the `channel-task` queue hold. Only a client sends this name. A client shows "Working in" with
+the first channel of the agent that is in its own channel list. An older host never sends the field.
+
 ### Queue window
 
 `queue-window-v1` keeps the queue snapshot of a long-lived agent inside one WebRTC frame. The
@@ -1599,9 +1730,9 @@ either one.
 `browser-user-control-v1` lets any member who can see a tab take it from its agent and give it back:
 `POST /v1/browser/user-control` (state), `/take` and `/release`, each with `{ tabId }` except the
 state, and each answering with the held tab ids. While a person holds a tab, the owning agent's
-browser tool calls on it wait until the release. The host refuses a take while a secret request is
-active on the tab, and releases the holds of a session when it ends. Each change sends
-`browser-user-control-changed { tabIds }`.
+browser tool calls on it wait until the release, for at most 10 minutes. The host refuses a take while
+a secret request is active on the tab, and releases the holds of a session when it ends. Each change
+sends `browser-user-control-changed { tabIds }`.
 
 `browser-teach-v1` (protocol 9 only) lets a member show a task in an agent's tab that they can see:
 `POST /v1/browser/teach/start` (`{ tabId }`, answers `{}`) takes the tab for the member and starts
@@ -1647,7 +1778,8 @@ with `reason: "sign-in-blocked"`. The host adds that reason beside the frozen ta
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`, only for a client with
 `browser-sign-in`. A client decodes a present reason and refuses an unknown one. The takeover card in
 the desktop app shows the button for a web tab. With the reason, the card asks only for the sign-in
-on this computer and has no "I'm done" button. A sign-in that sets cookies completes the takeover of
+on this computer and has no "I'm done" button. A browser tool that this takeover blocks tells the
+agent to name that button, not "I'm done". A sign-in that sets cookies completes the takeover of
 that tab.
 The window does not send by itself. A site can show more steps after it sets its session cookie, for
 example a verification code on a page with no sign-in word in its address, so only Done sends
@@ -1672,6 +1804,19 @@ keeps the other pairs of that origin, and loads the tab again when it set a cook
 desktop uses this route when the server advertises the capability, and `browser-sign-in` with
 cookies only for an older server. The host never sends the values back or records them.
 
+`browser-sign-in-site-v1` (protocol 10) adds `POST /v1/browser/sign-in/site` with the same body and
+answer as `browser-sign-in-storage-v1`. Some sites keep the session on another subdomain than the
+sign-in page, for example `manager.line.biz` and `chat.line.biz` with host-only cookies after a sign-in
+on `account.line.biz` (#27903). With this capability the desktop also sends the cookies of the other
+subdomains of the tab's registrable domain (`browserSignInCookieFitsSite` in
+`src/backend/browser-policy.ts`: `tldts` `getDomain` with private suffixes kept apart; an IP address or
+a host with no registrable domain keeps the host scope). Cookies of the tab's host come first in the
+150-cookie limit. The host applies the same check against the tab's host and refuses cookies of other
+sites. The page storage keeps the exact origin, as above. The sign-in window, the takeover card and the
+message after Done name the registrable domain. A client does not send this name
+(`TEAM_HOST_ONLY_CAPABILITIES`), so the route does not ask for it. A sign-in that passes through another
+registrable domain (for example `access.line.me`) still sends only the cookies of the tab's site.
+
 `browser-http-sign-in` (protocol 10) is for a site that asks for its sign-in in its own prompt (HTTP
 Basic or Digest), not in a page field (#8462). Before it, Electron cancelled such a prompt, and the
 tab and the takeover showed only the empty 401 page. The host records a prompt only for a page load
@@ -1688,6 +1833,36 @@ closes the prompt, and a cancel keeps the page. The desktop and the web client s
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
 
+`browser-local-http-sign-in` (protocol 10) also lets the prompt show for a plain HTTP page on the
+local network (#27997), such as a camera, a router or a NAS. The host decides this from the URL host
+only, with no DNS lookup (`isLocalNetworkHost` in `packages/contracts/src/local-network-host.ts`):
+loopback, the private, CGNAT and link-local IPv4 ranges, IPv6 ULA and link-local addresses, and the
+names `localhost`, `*.local`, `*.lan`, `*.home.arpa`, `*.internal` and single-label names. A tab
+whose browser profile uses a proxy never gets the prompt over HTTP. The released `browser-http-sign-in` decoder
+refuses the whole list when one origin is not HTTPS, so the host removes each `http:` prompt for a
+connection without the new capability, in both routes and in `browser-http-sign-in-changed`. The tab
+routes, the open answer and `browser-changed` do not carry `httpSignIn`: the frozen tab keys of each
+protocol leave it out. Such a connection cannot answer an `http:` prompt (404). Only the client sends
+this capability (`TEAM_CLIENT_ONLY_CAPABILITIES`): an `http:` prompt comes only from a host that knows
+it, so for such a prompt the client adds `origin` to the answer (`remoteHttpSignInAnswer`), and the
+host refuses an answer for a prompt of another origin, or with no `origin` for an `http:` prompt. The prompt says that the
+connection is not secure. For a Basic or Digest prompt on any other plain HTTP page, the host sends
+no prompt, and a snapshot gives the agent a `blocked` `http-sign-in` challenge that tells it to send
+the user to their own browser.
+
+`browser-app-links` (protocol 10) tells the person that a page tried to open another app, such as
+`globalprotectcallback:`, `zoommtg:` or `mailto:` (#30373). The browser opens no app: the navigation and
+permission policy did not change, and before this the click showed nothing. The host notes the try
+(`#noteAppLink` in `src/backend/browser-host.ts`) for a link, a redirect, a popup and a frame, only while
+a person watches or controls the tab, and once for each scheme until the page changes. After a note, the
+page gets no other note until a person or the agent presses in it, reloads it or navigates it, so a script or a page
+that reloads itself cannot fill the screen with messages (on mobile, each note is a sheet). A tab with
+secure input gets no note. An app link can hold a sign-in token, so neither the link nor its scheme
+leaves the host: `POST /v1/browser/app-links` (empty body) answers with `{ tabs: [{ tabId, id }] }`, and
+each change sends `browser-app-links-changed` with the same list, filtered like the page state. The
+desktop and the web client show a message above the page, and mobile shows a sheet with Close. A peer
+without the capability shows nothing, as before.
+
 `browser-vault-skip-v1` (protocol 9 only) adds `vaultSkip` beside the frozen takeover projection, in
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`. The host sets it on a password
 or code card when the host did not fill a saved login (#7262): `agent-script` or `field-kind` when
@@ -1696,6 +1871,8 @@ the agent named a saved login, `login-choice` when several fit or the named one 
 manager could not be read. It names no login, account or value. With no saved login for the site, the
 card has no reason, because asking the user is the usual step. The host does not read the vault only
 to choose a reason: a password manager sync would delay the card.
+Since #14181 and #44149, a call that names a saved login gets the `agent-script` and `field-kind` reasons as an error,
+with no card. The `field-kind` value stays in the contract for released hosts.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own
@@ -1730,7 +1907,9 @@ or `PASSIVE_PATTERNS`. Use from another session of the member stops the phone pu
 and use keeps a hosted server running. A client sends some `POST` reads by itself: on a timer, on a
 host event such as `runtime-snapshot`, or when a page loads. Put each such read route in
 `PASSIVE_TEAM_API_ROUTES` in the change that adds it, so that an open client that nobody uses does not stop the
-phone push. Keep a route that changes data out of the list. `scripts/computer-activity-e2e.ts` checks
+phone push. Keep a route that changes data out of the list. `/v1/follow-ups/status` and
+`/v1/follow-ups/server` are exceptions, because clients send both by themselves; the route calls
+`clientUsed` when the server request saves a choice of the person. `scripts/computer-activity-e2e.ts` checks
 both cases through the Team API.
 
 ### Focus use
@@ -1801,6 +1980,8 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-task-limit-v1` | Agent task limit: how many tasks run at the same time, 1 to 4, or the host default | `agentAdmin` |
 | `agent-new-chat-v1` | Whether the agent starts a new chat itself when its chat gets long. The read gives the agent's choice or the host default; a change saves the agent's choice. Protocol 9 only | `agentAdmin` |
 | `agent-plan-card-v1` | Whether the agent shows its plan before a long task; reads the value that applies on the host. Protocol 9 only | `agentAdmin` |
+| `agent-auto-continue-v1` | Whether the agent continues unfinished work after its reply (`/v1/admin/agents/auto-continue`, `/update`). On by default. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
+| `agent-compaction-size-v1` | The size at which the chats of one agent compact (`/v1/admin/agents/compaction-size`, `/update`). `compactChatsAt` is a whole number from 100,000 to 1,000,000, or `null` for the size of the provider. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
 | `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-email-send-v1` | Whether the agent sends email without asking (`/v1/admin/agents/email-send`, `/update`). The read gives `emailEnabled` and `sendWithoutAsking`; while email is off on the host, both are false and the clients hide the switch. The value is the same consent as "Send, don't ask again" and the `sendMode` of `email_mailboxes` (`agentsSendWithoutAsking` of `email-preferences.json`). Owners and admins only. Protocol 10 only | `agentAdmin` |
 | `agent-memory-source-v1` | The memory source of the agent: OpenBot, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that OpenBot saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
@@ -1891,7 +2072,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-environment-v1` | Read and set the environment variables that each process of the host's Claude, Codex and Gemini starts with. Protocol 9 only | `hostAdmin` |
 | `provider-account-models-v1` | Read the models that each account after the first of the host's providers serves and the provider's own sign-in does not, for the model picker of that account. Protocol 9 only | `hostAdmin` |
 | `provider-account-speeds-v1` | Read the speeds that each account after the first has for the models that the provider's own sign-in also serves, for the speed menu of an agent on that account. Protocol 10 only | `hostAdmin` |
-| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped, for its notification. A person's Stop gives none. Protocol 10 only | none: the channel list and the thread list read it |
+| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped (`stoppedWork`), for its notification. A person's Stop gives none. A host that knows it also sends the work that ended with an error as the optional field `failedWork`, which a client from before it ignores. Protocol 10 only | none: the channel list and the thread list read it |
 | `model-visibility-v1` | Read every model of one provider of the host, and set which of them the model picker shows. Every member reads which models the picker folds under Older models or labels New. Protocol 9 only | `hostAdmin` |
 | `model-visibility-kept-v1` | Every member reads the models that an admin turned off and that the model list keeps because an agent uses them. A client shows each one only in a model choice that holds it. Protocol 10 only | none: the model list reads it |
 | `model-steering-v1` | Every member reads which models of a provider that reports steering for each agent (a custom ACP agent) take a message into the running turn. A model that is not listed does not steer: the client shows "Send now" for it, and the host queues the message. Protocol 9 only | `hostAdmin` |
@@ -1953,8 +2134,13 @@ When the account is an owner or admin of the active remote server, the server se
 and the server has no agent, the workspace shows `ServerOnboarding` before the first-agent form, on
 desktop (`WorkspaceServerOnboarding`) and on the web (`WebWorkspace`). It shows the host's providers
 through `hostSetupProviderProps`, and Continue stays blocked until a provider is connected. The form
-then opens with that provider. The choice stays in memory for the server; it is not written to the
-setup file of this computer. A member, the local server, and a host without `providers-v1` open the
+then opens with that provider. Continue also saves the provider as the default of the server
+(`saveServerDefault`), through `default-model-v1` or `provider-default-v1`, so an import and other agents
+with no named provider start on it. It is not written to the setup file of this computer. On a host with
+`default-model-v1`, the picker starts on the saved default when that provider is ready. A provider that the
+picker selected itself does not replace a saved default that can run; the built-in default, ChatGPT with no
+model, counts only while ChatGPT is connected. When the save fails, a notice says where to set the default, and the
+form still opens. A host without `provider-default-v1` keeps its default. A member, the local server, and a host without `providers-v1` open the
 form directly.
 
 `host-voice-model-v1` gives the dictation model of the host to a remote admin
@@ -2012,7 +2198,8 @@ desktop does not use that list.
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
 the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
-agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A save starts the turns that a
+agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A value above 8 also raises the
+number of unfinished threads that an agent can start (#20682). A save starts the turns that a
 higher limit lets start. `openbot status` shows the limit that runs.
 
 `host-agent-limit-v1` reads and sets the most agents on the host (`openbot-host-agent-limit-v1.json`,
@@ -2283,12 +2470,19 @@ is the `claude-compact-window-v1` value: Claude Code compacts by itself. The oth
 `openbot-context-compaction-sizes-v1.json` (`{ version: 1, sizes: { <provider>: tokens } }`). A
 provider without a saved size uses 200,000; `null` is the model limit. OpenBot compacts a chat when
 its context reaches 80% of `min(model context window, size / 0.8)`, so at the size. The context
-meter shows that share as `autoCompactAt`. A change applies to the next usage report, without a
+meter shows that share as `autoCompactAt`. A change applies to the next message of an open chat, without a
 restart. The Context section of each of these provider pages in Server settings → Providers sets it
 for this computer, for a joined server, on the web client and in the mobile app. A client gates
 the section for a provider other than Claude on this capability; with only
 `claude-compact-window-v1` it shows the Claude section only. Instance transfer copies the sizes of
 the other providers.
+
+One agent can have its own size: "Compact chats at" in the agent settings, Advanced (`compactChatsAt` of
+the agent, #6193). It replaces the provider size for all chats of that agent, also when it is larger. With no
+value the agent uses the provider size. `ContextCompaction.#sizeFor` reads it for the providers that OpenBot compacts,
+and `claudeCompactWindow` in `agent-service.ts` reads it for Claude Code. The clients show the row only for an
+agent on one of these providers; an agent keeps its size when it moves to another provider and back. A copy
+of the agent and an instance transfer keep it. A joined server reads and changes it with `agent-compaction-size-v1`.
 
 `media-approval-credits-v1` reads and sets the credit approval limit of the host's agents
 (`openbot-media-approval-credits-v1.json`; `credits` is a whole number from 0 to 100,000, default 50).
@@ -2463,7 +2657,12 @@ default on) and can cancel a restart that waits. The host still advertises the c
 setting is off, so the client can show why. A Host Manager tenant refuses the routes. The client
 reads the status again every second while a check, a download or a restart runs. An admin can also
 set the host's automatic download and automatic install when idle through the settings route; an
-automatic install is a schedule with no requester.
+automatic install is a schedule with no requester. It is on by default in the desktop app and off by
+default on a self-installed server. In the desktop app it also waits for the person at the computer and
+checks the release again before the install (`src/main/unattended-update-policy.ts`, see
+[Automatic installs](../RELEASING.md#automatic-installs)). Members get no `waiting` notice for it,
+because it can wait for days; they get the `restarting` notice. `waitingFor` in `host-update-v1` shows
+the added reasons as other work.
 
 `server-update-flow.tsx` reads the update status once on each connection of a member with update access.
 The sidebar header then shows an update button next to the server name. Each time the user enters a server
@@ -2555,7 +2754,7 @@ An agent that works for a member keeps to the member's levels too. In a turn tha
 started, `list_agents` lists, and `send_message` reaches, only the agents where the member has `chat`
 or more (`OpenBotToolRouter.#reachableAgents`). An agent that the member cannot use reads as an
 unknown id, so the refusal does not name it. The message that such an agent sends to another agent,
-its automatic result, the note about a failed request, its interrupt notice and a task that it starts
+its automatic result, the note about a failed request and a task that it starts
 keep the IDs of those members (`requesterIds` in the stored message), so each next agent in the chain
 keeps to the same levels. The field is optional JSON in `message_json`: there is no migration, and an
 older build ignores it. This is a routing rule for the OpenBot tools, not a wall between agents: an
@@ -2880,6 +3079,18 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   webhook) and removes the order metadata from the server subscription. The 0 trial invoice is a
   `first_purchase` sales fact of 0, and the charge on the trial end is a `renewal`. Apps before the
   promotion ignore `trialEnd`; Stripe Checkout still shows the trial.
+- Default billing interval: the account service decides if an order starts with monthly or yearly
+  billing. `BillingService.defaultInterval()` uses a hash of the account ID and the test name
+  (`apps/auth-api/src/server/checkout-interval.ts`), so each surface shows the same default. The
+  optional field `defaultInterval` carries it in `GET /v1/me/license`, in the hosted server plans and
+  in the data of the pricing page. An app that does not know the field, and an app with an older
+  account service, start with yearly billing. The Worker setting `CHECKOUT_DEFAULT_INTERVAL` ends the
+  test with no client release: `month` or `year` gives that default to everyone. No value splits the
+  accounts 50/50. A choice of the user, and an order link that names its interval, win over the
+  default. The server never replaces the interval of an order.
+  Run `bun apps/auth-api/scripts/checkout-interval-e2e.ts` to check this; the report is in
+  `.openbot-build/checkout-interval/`. [ANALYTICS.md](../../ANALYTICS.md#default-billing-interval-test)
+  tells how to read the result.
 - The 1-user tier refuses `POST /v1/me/license/users` with 409 `license_one_user`.
   `POST /v1/me/license/plan` sells upgrades only: Starter to Team monthly or yearly, and
   Team monthly to yearly. It bills the difference now (`always_invoice`,
@@ -3089,6 +3300,11 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   a network error, so `HostedSiteDesktopService` repeats and explains an upload as on the desktop app's own
   server. While the desktop app is signed out, the tools and **Server settings → Sites** ask for a sign-in.
   Publishing of Dashboard pages and sharing of App Studio games are not available on an extra server.
+- **Install commands.** `create_server_install_command` on an extra server takes the same way (#44263). The
+  child asks the owner first. It then sends `POST /v2/server-claims`, which `LocalServers` permits only with no query
+  and no body. The desktop app makes the claim with its own `HostedServerDesktopService`, so its watch for the
+  new server also starts. A used claim signs a computer in to the account, so do not permit more paths below
+  `/v2/server-claims`. While the desktop app is signed out, the tool asks for a sign-in.
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.
@@ -3320,6 +3536,21 @@ A client connects to a live host with as few serial round trips as it can.
   timeout share one running check for each link (`#probeLink` in `team-webrtc-client-transport.ts`). WebRTC can report a connected
   link while large packets are lost. When the check closes the link, all requests that still wait on it
   end, and the client connects again. The web and phone clients check the path after a timeout too.
+- Chromium blocks system sleep while a WebRTC connection is open, also with no traffic. From Chromium
+  161 (Electron 47), the disabled feature `WebRtcSuspendInhibition` stops that. Before it, on macOS
+  only, `mac-webrtc-sleep-block.ts` sets the level of that power assertion to off each time a
+  connection opens and each minute, but not while a connection is in use. It does not release the
+  assertion, so Chromium can release it later. The key `AssertionId` is from a private header of Apple; `verify-macos-package.ts` makes the
+  same calls on a real Mac before a release. After the update to Electron 47, delete
+  `macWebRtcSleepBlock`, its check and `hasWebRtcDevices`, but keep `preventMacAppNap`: without the
+  assertion, macOS can slow down a hidden app. `connection-sleep-hold.ts` blocks sleep itself while a
+  connection is in use. Only a request that runs for 5 s counts, so the regular short reads do not
+  keep the computer awake. The hold ends 5 minutes after the last use, so it stays between two parts of
+  a transfer and between two commands of an agent. Chromium takes one assertion for the whole app, so
+  the hold also covers a Google Meet call of an agent, which runs in a hidden, muted tab. On these Macs a
+  connected device also counts (`hasWebRtcDevices`), but only while Chromium would block sleep for it:
+  not over the encrypted WebSocket relay, which closes the WebRTC connection, and not after the path is
+  lost, when the host keeps the session for 10 minutes so that the device can come back.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

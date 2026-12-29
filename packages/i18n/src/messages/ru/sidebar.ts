@@ -176,6 +176,13 @@ export const messages = {
     many: "Ждут вас: {count} чатов",
     other: "Ждут вас: {count} чата",
   },
+  "sidebar.openRequests.title": "Открытые запросы",
+  "sidebar.openRequests.label": {
+    one: "Вас ждёт {count} открытый запрос",
+    few: "Вас ждут {count} открытых запроса",
+    many: "Вас ждут {count} открытых запросов",
+    other: "Вас ждут {count} открытого запроса",
+  },
   "sidebar.unread.title": "Непрочитанные",
   "sidebar.unread.label": {
     one: "Непрочитанные: {count} чат",

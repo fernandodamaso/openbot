@@ -9,7 +9,7 @@
       "deleteObjectsTransition": {
         "condition": {
           "type": "Age",
-          "maxAge": 2764800
+          "maxAge": 31708800
         }
       }
     }

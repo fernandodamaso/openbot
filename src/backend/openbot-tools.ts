@@ -44,6 +44,7 @@ import {
 import { DASHBOARD_PAGE_TOOL_DESCRIPTION, dashboardPageToolSchema } from "./agent/dashboard-page-tools";
 import { dashboardToolSchema } from "./agent/dashboard-tools";
 import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
+import { DELEGATE_TASK_TOOL, delegateTaskToolSchema } from "./agent/delegate-task-tool";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
 import { readDocumentToolShape } from "./agent/document-reader";
 import { EMAIL_TOOL_DEFINITIONS } from "./agent/email-tool";
@@ -78,6 +79,7 @@ import {
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
 import { startNewChatToolSchema } from "./agent/start-new-chat-tool";
 import { PREVIOUS_GAME_FILE_TOOL } from "./agent/studio-history";
+import { STUDIO_VISITOR_DATA_TOOL } from "./agent/studio-visitor-data";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, answerTeammateQuestionToolSchema } from "./agent/teammate-question-relay";
 import { READ_USAGE_TOOL, readUsageToolSchema } from "./agent/usage-tool";
 import { readVideoToolShape } from "./agent/video-reader";
@@ -126,57 +128,52 @@ interface OpenBotToolDefinition {
 }
 
 const VISUAL_PAGE_RULES = [
-  "One HTML document, inline CSS and scripts. With remote content off, scripts and CDN/http(s) loads wait for Run page. No local paths, cookies, storage or popups. Web links open externally.",
-  "Fluid reply width (360px on phones), transparent html/body, no outer card or banner. Fixed px chart heights, natural page height, never 100vh or 100%. Edges clip: use borders, not outlines or shadows.",
-  "Theme on :root, body font/color set: --background (transparent), --foreground, --muted-foreground, --muted, --card, --card-foreground, --border, --accent, --destructive, --success, --chart-1 to --chart-8, --radius, --font-sans, --font-mono.",
+  "Single self-contained HTML (inline CSS/JS; no local paths/cookies/storage/popups; remote scripts wait for Run page).",
+  "Fluid width (360px mobile), transparent html/body, fixed px chart heights, natural height (no 100vh/100%), borders not shadows.",
+  ":root vars: --background, --foreground, --muted-foreground, --muted, --card, --card-foreground, --border, --accent, --destructive, --success, --chart-1..8, --radius, --font-sans, --font-mono.",
 ].join(" ");
 
-const VISUAL_PAGE_ACTIONS = [
-  "On click, openbotPage.sendMessage(text) drafts a message for the user to send, openbotPage.copyText(text) copies (navigator.clipboard fails),",
-  `openbotPage.setContext(text) quotes state with the next message (max ${CHAT_VISUAL_CONTEXT_LIMIT} characters, empty clears). Check each exists: mobile and old apps lack it. Full screen and image zoom are built in.`,
-].join(" ");
+const VISUAL_PAGE_ACTIONS = `Optional openbotPage helpers (check existence): sendMessage(text), copyText(text), setContext(text, <=${CHAT_VISUAL_CONTEXT_LIMIT} chars).`;
 
 const userComputerToolShape = {
   action: z.enum(USER_COMPUTER_ACTIONS),
-  machine: z.string().optional().describe("Computer name, if several."),
+  machine: z.string().optional().describe("Computer name if multiple."),
   command: z.string().optional(),
-  cwd: z.string().optional().describe("run: working folder; default home."),
-  timeoutMs: z.number().int().optional().describe("run: 1000-600000; default 120000."),
-  path: z.string().optional().describe("File or folder; ~ is home."),
+  cwd: z.string().optional().describe("run: cwd (default home)."),
+  timeoutMs: z.number().int().optional().describe("run: 1000-600000 (default 120000)."),
+  path: z.string().optional().describe("File/folder path (~ = home)."),
   text: z.string().optional(),
-  append: z.boolean().optional().describe("write_file: add at the end."),
-  target: z.string().optional().describe("open: a URL or path."),
-  name: z.string().optional().describe("rename_machine: the new name."),
+  append: z.boolean().optional().describe("write_file: append."),
+  target: z.string().optional().describe("open: URL or path."),
+  name: z.string().optional().describe("rename_machine: new name."),
   tool: z.string().optional(),
   arguments: z.unknown().optional(),
 };
 
 export const htmlRenderToolSchema = z.object({
-  html: z.string().min(1).max(CHAT_VISUAL_HTML_LIMIT).describe("A complete, self-contained HTML document."),
-  title: z.string().trim().min(1).max(CHAT_VISUAL_TITLE_LIMIT).describe("A short name for the page."),
+  html: z.string().min(1).max(CHAT_VISUAL_HTML_LIMIT).describe("Self-contained HTML document."),
+  title: z.string().trim().min(1).max(CHAT_VISUAL_TITLE_LIMIT),
   height: z
     .number()
     .int()
     .min(CHAT_VISUAL_MIN_HEIGHT)
     .max(CHAT_VISUAL_MAX_HEIGHT)
     .optional()
-    .describe(
-      `The highest frame height in CSS pixels, ${CHAT_VISUAL_MIN_HEIGHT}-${CHAT_VISUAL_MAX_HEIGHT}. Omit it to fit the whole page.`,
-    ),
+    .describe(`Max frame px (${CHAT_VISUAL_MIN_HEIGHT}-${CHAT_VISUAL_MAX_HEIGHT}); omit to auto-fit.`),
 });
 
 const backdropBubbleColor = z.string().regex(/^#[0-9a-fA-F]{6}$/u, "Use a #rrggbb color.");
 
 export const setBackdropToolSchema = z.object({
-  html: z.string().min(1).max(CHAT_VISUAL_HTML_LIMIT).describe("A full self-contained HTML document."),
-  title: z.string().trim().min(1).max(CHAT_VISUAL_TITLE_LIMIT).describe("A short scene name."),
+  html: z.string().min(1).max(CHAT_VISUAL_HTML_LIMIT).describe("Self-contained HTML document."),
+  title: z.string().trim().min(1).max(CHAT_VISUAL_TITLE_LIMIT),
   bubbles: z
     .object({
-      yours: backdropBubbleColor.optional().describe("The user's bubbles."),
-      agents: backdropBubbleColor.optional().describe("Your bubbles."),
+      yours: backdropBubbleColor.optional(),
+      agents: backdropBubbleColor.optional(),
     })
     .optional()
-    .describe("Bubble colors that match the scene."),
+    .describe("Matching #rrggbb bubble colors."),
 });
 
 const CHAT_VISUAL_PREVIEW_MIN_WIDTH = 240;
@@ -184,7 +181,7 @@ const CHAT_VISUAL_PREVIEW_MAX_WIDTH = 1_600;
 export const CHAT_VISUAL_PREVIEW_DEFAULT_WIDTH = 728;
 
 export const htmlPreviewToolSchema = z.object({
-  html: z.string().min(1).max(CHAT_VISUAL_HTML_LIMIT).describe("A complete, self-contained HTML document."),
+  html: z.string().min(1).max(CHAT_VISUAL_HTML_LIMIT).describe("Self-contained HTML document."),
   width: z
     .number()
     .int()
@@ -192,9 +189,9 @@ export const htmlPreviewToolSchema = z.object({
     .max(CHAT_VISUAL_PREVIEW_MAX_WIDTH)
     .optional()
     .describe(
-      `The page width in CSS pixels, ${CHAT_VISUAL_PREVIEW_MIN_WIDTH}-${CHAT_VISUAL_PREVIEW_MAX_WIDTH}. The default is ${CHAT_VISUAL_PREVIEW_DEFAULT_WIDTH}, the desktop reply column; use 360 to check a phone.`,
+      `CSS px (${CHAT_VISUAL_PREVIEW_MIN_WIDTH}-${CHAT_VISUAL_PREVIEW_MAX_WIDTH}; default ${CHAT_VISUAL_PREVIEW_DEFAULT_WIDTH}, phone 360).`,
     ),
-  appearance: z.enum(["dark", "light"]).optional().describe("The app theme to draw with. The default is dark."),
+  appearance: z.enum(["dark", "light"]).optional().describe("Theme (default dark)."),
 });
 
 const uiIdentifier = /^[A-Za-z0-9.:-][A-Za-z0-9_.:-]{0,63}$/;
@@ -207,17 +204,12 @@ function uiTextSchema(limit: number) {
 }
 
 const uiLabelSchema = uiTextSchema(UI_BLOCK_LIMITS.label);
-const actionStyle = z.enum(UI_ACTION_STYLES).optional().describe("The default is secondary.");
+const actionStyle = z.enum(UI_ACTION_STYLES).optional().describe("Default: secondary.");
 const uiActionSchema = z.strictObject({
   id: uiBlockIdSchema,
   label: uiLabelSchema,
   style: actionStyle,
-  confirm: z
-    .boolean()
-    .optional()
-    .describe(
-      "The desktop and web apps ask again before they send this. Apps that show only the plain question do not.",
-    ),
+  confirm: z.boolean().optional().describe("Require second click on desktop/web."),
 });
 const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOptions);
 
@@ -231,23 +223,19 @@ export const routineReportFailureToolSchema = z.object({
 export const ACKNOWLEDGE_REQUEST_ACTIONS = { start: "start", alternative: "alternative", cancel: "cancel" } as const;
 
 export const acknowledgeRequestToolSchema = z.object({
-  message: uiTextSchema(UI_BLOCK_LIMITS.title).describe(
-    "One short sentence: you are on it, and what the work is. Such as: On it. This is my plan for the 502 on staging.",
-  ),
+  message: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Short plan intro sentence."),
   steps: z
     .array(
       z.strictObject({
-        label: uiLabelSchema.describe("One or two words in your reply language."),
-        step: uiTextSchema(UI_BLOCK_LIMITS.text).describe("What you will do, in one line."),
+        label: uiLabelSchema.describe("1-2 words."),
+        step: uiTextSchema(UI_BLOCK_LIMITS.text).describe("One-line step."),
       }),
     )
     .min(1)
     .max(4),
   startLabel: uiLabelSchema,
   cancelLabel: uiLabelSchema,
-  alternativeLabel: uiLabelSchema
-    .optional()
-    .describe("A smaller option that the user may prefer, such as Only find the cause."),
+  alternativeLabel: uiLabelSchema.optional().describe("Optional smaller alternative."),
 });
 
 const confirmationLine = z.strictObject({
@@ -256,41 +244,36 @@ const confirmationLine = z.strictObject({
 });
 const confirmationMenu = z.strictObject({
   label: uiLabelSchema,
-  select: uiBlockIdSchema.describe("Key for the selected text in values. Do not use action."),
-  options: uiChoices.describe("Put the default option first."),
+  select: uiBlockIdSchema.describe("Key in values (not action)."),
+  options: uiChoices.describe("Default first."),
 });
 const confirmationField = z.union([confirmationLine, confirmationMenu]);
 const holdDuration = z.number().int().min(UI_BLOCK_LIMITS.holdMinMs).max(UI_BLOCK_LIMITS.holdMaxMs);
 const confirmationSchema = z.strictObject({
   type: z.literal("confirm"),
   title: uiTextSchema(UI_BLOCK_LIMITS.title),
-  danger: z.boolean().optional().describe("Warn and make the user hold the primary button."),
+  danger: z.boolean().optional().describe("Require holding primary button."),
   confirmHold: holdDuration.optional(),
   fields: z.array(confirmationField).max(UI_BLOCK_LIMITS.confirmFields).optional(),
-  preview: uiTextSchema(UI_BLOCK_LIMITS.preview).optional().describe("Markdown to review."),
+  preview: uiTextSchema(UI_BLOCK_LIMITS.preview).optional().describe("Markdown preview."),
   actions: z
     .array(uiActionSchema)
     .min(1)
     .max(UI_BLOCK_LIMITS.actions)
-    .describe("Never Hold, Later or Keep open: the card has Skip."),
+    .describe("No Hold/Later/Skip (Skip is built in)."),
 });
 
 export const askUiToolSchema = z.object({
-  blockId: uiBlockIdSchema.optional().describe("Set by OpenBot if omitted."),
+  blockId: uiBlockIdSchema.optional(),
   block: confirmationSchema,
 });
 
-const apiKeyNameSchema = z
-  .string()
-  .regex(API_KEY_NAME_PATTERN)
-  .describe("The environment variable name of the key, such as OPENAI_API_KEY: A-Z, 0-9 and _, up to 64 characters.");
+const apiKeyNameSchema = z.string().regex(API_KEY_NAME_PATTERN).describe("Env var name, e.g. OPENAI_API_KEY.");
 
 export const requestApiKeyToolSchema = z.strictObject({
   name: apiKeyNameSchema,
-  title: uiTextSchema(UI_BLOCK_LIMITS.title).describe(
-    "What the key is for, in the user's language, such as OpenAI API key for the image script.",
-  ),
-  placeholder: uiLabelSchema.optional().describe("A hint for the field, such as sk-…. Never a real key."),
+  title: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
+  placeholder: uiLabelSchema.optional().describe("Hint, e.g. sk-… (never real key)."),
   submit: uiLabelSchema.optional(),
 });
 
@@ -299,8 +282,11 @@ export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema })
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z
     .string()
-    .regex(/^[A-Za-z0-9_-]{1,128}$/u)
-    .describe("The draft id from create_draft, such as r123456789."),
+    .trim()
+    .min(1)
+    .max(512)
+    .refine((value) => value !== "." && value !== ".." && !/\p{Cs}/u.test(value), "Invalid Gmail draft id.")
+    .describe("Draft id from create_draft."),
 });
 
 export const sendOutlookDraftToolSchema = z.strictObject({
@@ -310,29 +296,29 @@ export const sendOutlookDraftToolSchema = z.strictObject({
     .min(1)
     .max(512)
     .refine((value) => value !== "." && value !== "..", "Invalid Outlook draft id.")
-    .describe("The draft id from Outlook Mail create_draft."),
+    .describe("Draft id from Outlook Mail create_draft."),
 });
 
 export const saveGmailAttachmentsToolSchema = z.strictObject({
   id: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,128}$/u)
-    .describe("A Gmail thread or message id."),
+    .describe("Gmail thread or message id."),
 });
 
 export const requestLocationToolSchema = z.strictObject({
-  reason: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Why you need it, in the user's language."),
+  reason: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
 });
 
-const healthReasonSchema = uiTextSchema(UI_BLOCK_LIMITS.title).describe("Why you need it, in the user's language.");
+const healthReasonSchema = uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language.");
 const healthTimeSchema = z.iso.datetime({ offset: true });
 
 export const readHealthToolSchema = z.strictObject({
   reason: healthReasonSchema,
   types: z.array(z.enum(HEALTH_TYPES)).min(1).max(HEALTH_TYPES.length),
   start: healthTimeSchema,
-  end: healthTimeSchema.optional().describe("The default is now."),
-  interval: z.enum(HEALTH_INTERVALS).optional().describe("The default is day."),
+  end: healthTimeSchema.optional().describe("Default: now."),
+  interval: z.enum(HEALTH_INTERVALS).optional().describe("Default: day."),
 });
 
 export const writeHealthToolSchema = z.strictObject({
@@ -355,25 +341,16 @@ export const writeHealthToolSchema = z.strictObject({
 
 export const saveApiKeyToolSchema = z.strictObject({
   name: apiKeyNameSchema,
-  key: z.string().trim().min(1).max(VAULT_API_KEY_LIMIT).describe("The value, as you got it."),
-  notes: z
-    .string()
-    .max(VAULT_NOTES_LIMIT)
-    .optional()
-    .describe("What the key is for. Never a secret. Omit it to keep the saved notes."),
+  key: z.string().trim().min(1).max(VAULT_API_KEY_LIMIT),
+  notes: z.string().max(VAULT_NOTES_LIMIT).optional().describe("Purpose (never secret); omit to keep."),
 });
 
 export const webSearchToolSchema = z.strictObject({
-  query: z.string().trim().min(1).max(1_000).describe("The whole question, with its context."),
+  query: z.string().trim().min(1).max(1_000),
 });
 
 export const serverInstallCommandToolSchema = z.strictObject({
-  name: z
-    .string()
-    .trim()
-    .min(INPUT_LIMITS.serverNameMin)
-    .max(INPUT_LIMITS.serverName)
-    .describe("The server name, such as the host name."),
+  name: z.string().trim().min(INPUT_LIMITS.serverNameMin).max(INPUT_LIMITS.serverName),
 });
 
 export const sendToChannelToolSchema = z.strictObject({
@@ -381,9 +358,7 @@ export const sendToChannelToolSchema = z.strictObject({
   text: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
   recipientAgentIds: z.array(z.string().min(1).max(INPUT_LIMITS.identifier)).max(INPUT_LIMITS.hostAgents).optional(),
   paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).max(INPUT_LIMITS.attachments).optional(),
-  historyScope: channelHistoryScopeSchema
-    .describe("Limit the earlier channel messages that members get to a time window and to runs.")
-    .optional(),
+  historyScope: channelHistoryScopeSchema.describe("Optional history window/run filter.").optional(),
   note: z.boolean().optional(),
 });
 
@@ -409,14 +384,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   ...MCP_SERVER_TOOL_DEFINITIONS,
   {
     name: "list_sites",
-    description:
-      "List the static sites of this OpenBot server, with its site limit and the slots in use. Use this before retrying a hosting mutation.",
+    description: "List static sites on this OpenBot server with limit and used slots.",
     shape: {},
   },
   {
     name: "publish_site",
-    description:
-      "Publish a new static site after the user explicitly asks to publish it. The source must be inside this agent's workspace or OpenBot Shared.",
+    description: "Publish a new static site on explicit user request (source inside workspace or OpenBot Shared).",
     shape: {
       sourcePath: z.string().min(1).max(INPUT_LIMITS.path),
       title: z.string().min(1).max(120),
@@ -426,8 +399,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "replace_site",
-    description:
-      "Replace an owned static site after the user explicitly asks to replace it. This keeps the URL and resets expiry to 30 days.",
+    description: "Replace an owned static site on explicit request (keeps URL, resets 30-day expiry).",
     shape: {
       siteId: z.string().min(1).max(INPUT_LIMITS.identifier),
       sourcePath: z.string().min(1).max(INPUT_LIMITS.path),
@@ -438,13 +410,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "delete_site",
-    description: "Delete an owned static site after the user explicitly asks to delete it.",
+    description: "Delete an owned static site on explicit user request.",
     shape: { siteId: z.string().min(1).max(INPUT_LIMITS.identifier) },
   },
   {
     name: "attach_files_to_response",
-    description:
-      'Attach existing local files, such as screenshots, charts, reports or ZIP archives, to the current response for the user. OpenBot copies each file and shows image previews in the conversation. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
+    description: "Attach local files to reply (optional Library folder).",
     shape: {
       paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
       folder: libraryFolderArgument.optional(),
@@ -452,20 +423,19 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_library_folders",
-    description:
-      "List your Library folders by path, with the id, name and stored path of each file in them, your files in no folder, and workflow files. Pass folder to list one folder. Change folders and move files with organize_library.",
+    description: "List Library folders/files (ids and stored paths) and workflow files; pass folder for one folder.",
     shape: listLibraryFoldersToolSchema.shape,
   },
   {
     name: "organize_library",
     description:
-      'Organize your Library folders and their files, by the folder paths and file ids from list_library_folders, such as "Reports/2026". create makes folder and each missing level, and puts files in it. rename gives folder the new name. move puts folder and its subfolders into to, or at the top level with no to. delete removes folder and its subfolders; their files stay in the Library, in no folder. place puts files into to, and makes a missing folder; with no to, it takes files out of their folders. No action changes a file on disk. Delete or rename only a folder that the user asked you to change.',
+      "Organize Library folders/files using ids/paths from list_library_folders (no disk changes): create (makes folder + places files), rename, move (into to or top level), delete (keeps files unfiled), place (into to or unfile). Only rename/delete on request.",
     shape: organizeLibraryToolSchema.shape,
   },
   {
     name: "dashboard",
     description:
-      'Dashboard cards. list with cardId includes chart lines. Add/remove only on request. add needs title, request (user words), refresh and chart (lines), number (optional caption, change, progress, trend, sparkline), 2-4 numbers or text. By cardId: update title/request/content, move before a card/last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s; no model or agent calls in it (a routine can write a file it prints). Print chart lines, number with caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or Markdown text, never empty: with no rows, say so; failed read: exit 1. refresh null stops.',
+      'Dashboard cards (add/remove on request). list(cardId) returns chart lines. add needs title, request, refresh {command,everySeconds:10-86400} (no model; prints chart lines, number[+caption], JSON or Markdown; exit 1 on failure), and one of chart/number/numbers(2-4)/text. buttons (if asked, max 3; a click offers message) replace the set, [] clears. Text cards also take [Approve](action:id "primary"). By cardId: update, move(before), resize(cols/rows 1-4), remove; refresh:null stops. tab (add/update): listed name, or new if asked.',
     shape: dashboardToolSchema.shape,
   },
   {
@@ -475,19 +445,21 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   PLAYTEST_GAME_TOOL,
   PREVIOUS_GAME_FILE_TOOL,
+  STUDIO_VISITOR_DATA_TOOL,
   {
     name: "html_preview",
-    description: `Privately preview HTML before html_render. Check the screenshot, height and console and fix errors. ${VISUAL_PAGE_RULES}`,
+    description: `Preview HTML privately before html_render; inspect screenshot/console and fix errors. ${VISUAL_PAGE_RULES}`,
     shape: htmlPreviewToolSchema.shape,
   },
   {
     name: "html_render",
-    description: `Show HTML above your reply, or in it where its link is alone on a line. Only members who can see you see it. Do not repeat it. Frame fits content unless height caps it. ${VISUAL_PAGE_RULES} ${VISUAL_PAGE_ACTIONS}`,
+    description: `Render HTML above reply (or inline via its link alone on a line). Do not repeat it. ${VISUAL_PAGE_RULES} ${VISUAL_PAGE_ACTIONS}`,
     shape: htmlRenderToolSchema.shape,
   },
   {
     name: "set_backdrop",
-    description: `Put a full-screen HTML scene behind the user's whole OpenBot window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
+    description:
+      "Set a full-screen sandboxed HTML backdrop behind the OpenBot window (on request only; replaces previous). No controls or text; plain center; follow resize; animate via requestAnimationFrame and honor prefers-reduced-motion.",
     shape: setBackdropToolSchema.shape,
   },
   {
@@ -502,197 +474,187 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_capture_sources",
-    description:
-      "List the displays and windows of this computer that capture_screen can capture: display ids, desktop bounds in points, scale factors, and window ids and titles.",
+    description: "List host displays (ids, bounds, scale) and windows (ids, titles) for capture_screen.",
     shape: {},
   },
   {
     name: "capture_screen",
     description:
-      "Capture one display, one window, or a region of one display of this computer, and get the image. The user approves each capture first, and sees the image in this conversation. Only members who can see you see it. Call list_capture_sources first to get ids and bounds. A region uses desktop points.",
+      "Capture a display, window, or desktop-point region on this computer (user approves each capture). Call list_capture_sources first.",
     shape: captureScreenToolShape,
   },
   {
     name: USER_COMPUTER_TOOL,
     description:
-      "Act on the shared computer of the person who sent this message (not the one that runs you): run commands, read, write or list files, open URLs, take screenshots, list or rename their computers. They may approve each action.",
+      "Act on the requester's shared computer (run commands, files, open URLs, screenshots, list/rename machines; user may approve).",
     shape: userComputerToolShape,
   },
   {
     name: "web_search",
     description:
-      "Search the web for current facts. Returns a short answer with source URLs. One question per call. To read or use a page, use openbot_browser.",
+      "Search the web for current facts (one question; returns answer + URLs). Use openbot_browser to open pages.",
     shape: webSearchToolSchema.shape,
   },
   {
     name: "create_server_install_command",
     description:
-      'Make a one-time command that installs OpenBot as a server on a Linux computer or VPS, signed in to the user\'s account. Get the SSH address from the user. Run it as root over SSH; it asks nothing and ends with "OpenBot is connected to your account." It works once, for 15 minutes: never save, show or share it.',
+      "Generate a one-time 15-min root SSH install command linking a Linux computer/VPS to the user's OpenBot account. Never save, show, or share it.",
     shape: serverInstallCommandToolSchema.shape,
   },
   {
     name: "read_video",
-    description:
-      "Watch a video link, such as Facebook, Instagram, TikTok, X or YouTube: title, author, counts, description, a timed transcript and still frames. Use it for what a video says or shows. Public videos only.",
+    description: "Read a public video URL (YouTube, X, TikTok, Instagram, Facebook): metadata, transcript, and frames.",
     shape: readVideoToolShape,
   },
   {
     name: "read_image",
-    description:
-      "Look at a local PNG or JPEG image, such as a photo. Returns it upright, made smaller when large, with its size.",
+    description: "Inspect a local PNG/JPEG image upright with its dimensions.",
     shape: readImageToolShape,
   },
   {
     name: "read_document",
-    description:
-      "Read the text of a local PDF file, such as a PDF that the user attached. Returns up to 30 pages for each call, with page numbers. It does not read text in pictures or scans.",
+    description: "Read text from a local PDF file (up to 30 pages/call, with page numbers; no OCR on scans).",
     shape: readDocumentToolShape,
   },
   {
     name: "list_sections",
-    description:
-      "List sidebar sections (folders), their stable ids, and assigned agents and channels before choosing message recipients or grouping.",
+    description: "List sidebar sections (folders) with stable ids and assigned agents/channels.",
     shape: {},
   },
   {
     name: "create_section",
-    description:
-      "Create a sidebar section (folder) to group agents and channels, inside parentId if set. List sections first; reuse a matching one.",
+    description: "Create a sidebar section (folder), optionally inside parentId. List sections first.",
     shape: createSectionToolSchema.shape,
   },
   {
     name: "move_section",
-    description:
-      "Move a sidebar section (folder) and all it holds into parentId. Null parentId moves it to the top level.",
+    description: "Move a sidebar section into parentId (null = top level).",
     shape: moveSectionToolSchema.shape,
   },
   {
     name: "rename_section",
-    description: "Rename an existing custom sidebar section.",
+    description: "Rename a custom sidebar section.",
     shape: renameSectionToolSchema.shape,
   },
   {
     name: "delete_section",
-    description: "Delete a custom sidebar section, not its agents; they and its folders move up one level.",
+    description: "Delete a custom sidebar section; its agents and subfolders move up one level.",
     shape: deleteSectionToolSchema.shape,
   },
   {
     name: "assign_agent_section",
-    description: "Move an agent or channel (id as agentId) into a sidebar section. Null sectionId ungroups it.",
+    description: "Assign an agent or channel (as agentId) to a sidebar section (null ungroups).",
     shape: assignAgentSectionToolSchema.shape,
   },
   {
     name: "list_channels",
-    description:
-      "List open channels: id, name, lead, members, instructions (first 300 characters). Folders are not channels.",
+    description: "List open channels (id, name, lead, members, instructions preview). Folders are not channels.",
     shape: listChannelsToolSchema.shape,
   },
   {
     name: "send_to_channel",
     description:
-      "Post a request into a channel when the user gives it work. Members do not see this conversation: write the whole brief. paths attaches local files. recipientAgentIds names members; without it, the lead chooses. Results come back here. In a channel task, use channel_assign or channel_transfer. For a progress update or notice that asks nobody to act, set note: true: it posts your text as you, starts no work and returns nothing.",
+      "Post a request to a channel (write full brief; optional paths and recipientAgentIds; results return here). Set note: true for no-action notices. In channel tasks, use channel_assign/channel_transfer.",
     shape: sendToChannelToolSchema.shape,
   },
   {
     name: "create_channel",
-    description:
-      "Create a channel: a shared chat where member agents take requests and work together, with an optional picture. Returns the channel.",
+    description: "Create a shared channel for member agents, with optional icon or image.",
     shape: createChannelToolSchema.shape,
   },
   {
     name: "update_channel",
-    description:
-      "Change or archive a channel from openbot.list_channels, including its picture. Pass only the values to change. Returns the channel.",
+    description: "Update or archive a channel from list_channels (pass only changed fields).",
     shape: updateChannelToolSchema.shape,
   },
   {
     name: "list_agents",
-    description:
-      "List local agents: name, title, description (300 chars; read_agent: all), status, queuedMessages, queued{Thread,Channel}Messages, queuedBecause, turnStartedAt, waitingFor (user), waitingForAgents, lastActivityAt, openWaits. No changed files.",
+    description: "List local agents with id, name, title, description, status, queues, and waits. Read-only.",
     shape: {},
   },
   {
     name: "list_models",
     description:
-      "List the models each provider offers: id, name, reasoning efforts, and the default model that create_agent uses for a provider only. With no query, each provider lists its default, the models in use and its first models; omittedModels counts the rest. A provider with more than one account lists them: id, label and state, its own sign-in (id default) first. Read-only.",
+      "List provider models (id, name, efforts, defaults) and accounts (default first); to change or switch an agent's or your own model/provider, call update_profile next. Pass query to search all models. Read-only.",
     shape: listModelsToolSchema.shape,
   },
   {
-    name: READ_USAGE_TOOL,
+    name: DELEGATE_TASK_TOOL,
     description:
-      "Read the plan usage (quota) left on each provider account: percent and reset time per window. yours marks your account. unavailable and notReported mean unknown. Some minutes old. Read-only.",
+      "Run a scoped subagent job on any connected provider or model (from list_models). Pass a self-contained task with no secrets and a short task title (no provider/model prefix). Call in parallel for independent subtasks; set tools: false for pure reasoning.",
+    shape: delegateTaskToolSchema.shape,
+  },
+  {
+    name: READ_USAGE_TOOL,
+    description: "Read provider account quota remaining (percent and reset per window; read-only).",
     shape: readUsageToolSchema.shape,
   },
   {
     name: "interrupt_agent",
     description:
-      "Stop another agent's current turn when that turn works on your message, and cancel your requests still queued for it. The agent receives a notice from you with the reason. You cannot stop work that the user, a routine, a channel, or another agent started. To give new work, call send_message after this tool.",
+      "Stop another agent's turn working on your message and cancel your queued requests for it (not user/routine/channel/other-agent work).",
     shape: interruptAgentToolSchema.shape,
   },
   {
     name: ANSWER_TEAMMATE_QUESTION_TOOL,
-    description:
-      "Answer a teammate's question that OpenBot sent you, only from the user's words or your own request. answers: one string for each question, in order.",
+    description: "Answer a teammate's relayed question using only the user's words or your request (answers in order).",
     shape: answerTeammateQuestionToolSchema.shape,
   },
   {
     name: "read_agent",
     description:
-      "Read the setup of one local OpenBot agent, or your own when you omit agentId: profile, provider, model, reasoning effort, account, backup models, the model it returns to after a usage limit or a provider error, access, permissions, Computer Use, notifications, browser profile, installed skills, routines, and the MCP servers it gets. Read-only. Call it before you change another agent.",
+      "Read one local agent's config (omit agentId for self): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. Read-only.",
     shape: readAgentToolSchema.shape,
   },
   {
     name: "create_agent",
     description:
-      "Create a persistent local OpenBot agent when the user asks for a new teammate. Choose its profile from the user's request and supply its first task. The new agent gets your provider, model, effort and account. Set provider, model, or reasoningEffort only when the user asks for different ones; call list_models first. Use update_profile for an existing agent. After it exists, add skills with install_local_skill and routines with create_routine as needed. A new agent gets your own access and Computer Use limits. Pass folders that its work needs outside its workspace.",
+      "Create a persistent local agent with its profile and first task (inherits your provider/model/effort/account/access/Computer Use unless specified; call list_models first). Add skills/routines after; pass extra host folders if needed.",
     shape: createAgentToolSchema.shape,
   },
   {
     name: "update_profile",
     description:
-      "Update a local OpenBot agent’s name, title, description, avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications from the user’s request. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. For an avatar color, use avatarHue. For an image, use avatarPath with a PNG, JPEG, or WebP copy up to 512 KB. Call list_models before you change a model, an account, or the backup models. A new model, provider or account applies from the agent's next turn; other fields apply now. While it works, access with a provider change fails. backupModels replaces the whole list. To give several agents the same settings, use update_agents.",
+      "Update a local agent's or your own profile, avatar (avatarHue/avatarPath), provider/model/effort/account, backupModels (replaces list), access (workspace only), computerUse (false only), or notifications. Call list_models before model/account/backup changes; runtime changes apply next turn. Batch: update_agents.",
     shape: updateProfileToolSchema.shape,
   },
   {
     name: "update_agents",
     description:
-      "Give several local OpenBot agents the same provider, model, reasoning effort, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile and its own change, one after the other. A failure for one agent does not stop the others and does not undo the earlier changes. The result has updated and failed counts and, for each agent id, ok with its new settings or the error. A provider or model that list_models does not list fails the whole call. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model.",
+      "Apply provider/model/effort/backupModels/access(workspace)/computerUse(false)/notifications to multiple agents in one call (per-agent results; report failures). Call list_models first.",
     shape: updateAgentsToolSchema.shape,
   },
   {
     name: "set_browser_profile",
-    description:
-      "Move local agents to one browser profile when the user asks. A profile holds sign-ins and cookies, which its agents share. The owner approves each change on a card. Moved agents lose their open tabs.",
+    description: "Move local agents to a shared browser profile (owner approves; closes moved agents' open tabs).",
     shape: setBrowserProfileToolSchema.shape,
   },
   {
     name: "add_agent_folders",
     description:
-      "Let a local agent, or yourself, change files in more folders on the computer that runs OpenBot, when the user asks. The owner approves them on a card. For a new agent, use folders of create_agent.",
+      "Grant an agent write access to extra host folders (owner approves). For new agents, use create_agent.folders.",
     shape: addAgentFoldersToolSchema.shape,
   },
   {
     name: "set_commit_co_author",
-    description:
-      "Turn the OpenBot co-author trailer in the git commits of all agents off or on, when the user asks. The owner approves a card.",
+    description: "Toggle the OpenBot git commit co-author trailer for all agents (owner approves).",
     shape: setCommitCoAuthorToolSchema.shape,
   },
   {
     name: "delete_agent",
-    description:
-      "Delete other local agents with their chats, files and provider history when the user asks. The owner approves each call on a card; no undo. A busy agent cannot be deleted. The result gives ok or an error per agent.",
+    description: "Delete other idle local agents with their chats/files/history (owner approves; irreversible).",
     shape: deleteAgentToolSchema.shape,
   },
   {
     name: "start_new_chat",
     description:
-      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. For yourself: when this chat is long and its messages no longer matter, or when a routine asks for it. First save what you need with remember or in a file. The user still sees earlier messages; find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. In a channel task, it resets your context there after the task. Your settings must allow it.",
+      "Reset chat context for yourself or another allowed agentId after this turn ends (save memories/files first; earlier history remains searchable). Must be enabled in settings.",
     shape: startNewChatToolSchema.shape,
   },
   {
     name: "list_routines",
     description:
-      "List routines for this agent, or for another local agent when agentId is provided. Use this before updating or deleting a routine. routines has the schedule routines; webhookRoutines has the webhook routines with their event type, filters and URL.",
+      "List scheduled (routines) and webhook (webhookRoutines) routines for self or agentId before updating/deleting.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
@@ -701,16 +663,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_routine",
     description:
-      "Create a scheduled routine, one agent's instruction, for this agent or for another local agent when agentId is provided. For several steps in one graph, use edit_workflow. It is active by default. Without a timezone, it uses the timezone of the person whose message this turn answers, or the server timezone when that is unknown. Interval, advanced-every, and custom schedules must not run more often than every 3 minutes. For a one-time reminder or task, use a once schedule: it runs one time and then pauses the routine.",
+      "Create an active scheduled routine for self or agentId (multi-step graphs: edit_workflow). Uses requester/server timezone; interval/advanced-every/custom >=3 min; once runs once then pauses.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       name: z.string().min(1).max(INPUT_LIMITS.routineName),
       instruction: routineInstructionZodSchema,
-      schedule: routineScheduleZodSchema.describe(
-        "Routine schedule. Interval, advanced-every, and custom schedules must not run more often than every 3 minutes.",
-      ),
+      schedule: routineScheduleZodSchema,
       active: z.boolean().optional(),
-      timezone: z.string().min(1).max(128).describe("IANA timezone such as Europe/Warsaw.").optional(),
+      timezone: z.string().min(1).max(128).describe("IANA timezone, e.g. Europe/Warsaw.").optional(),
       limitPolicy: routineLimitPolicyZodSchema.optional(),
       missedPolicy: routineMissedPolicyZodSchema.optional(),
       runIn: routineRunPlaceZodSchema.optional(),
@@ -719,16 +679,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .string()
         .min(1)
         .max(64)
-        .describe(
-          "End time of a temporary routine; a once schedule has none. ISO 8601 with offset, e.g. 2026-12-24T18:00:00+01:00. OpenBot then stops it and tells the user. If done earlier, call complete_routine.",
-        )
+        .describe("ISO 8601 with offset for temporary routines (not once); call complete_routine if met early.")
         .optional(),
     },
   },
   {
     name: CREATE_WEBHOOK_ROUTINE_TOOL,
     description:
-      "Create a routine that a signed HTTP request starts, for this agent or for another local agent when agentId is provided. Use it when the user wants work to start when something happens in another system. It works only in a turn that a person's message started, not in a routine run or for an agent's message. It is active by default. The result has the webhook URL and the request format. The signing secret is not in the result; the result says where the user gets it. Never ask the user for the secret. A null url means the URL is not ready yet; the Routines settings show it when it is.",
+      "Create an active signed-HTTP webhook routine for self or agentId (person turns only). Returns URL and request format; signing secret is in Routines settings (never ask for it).",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       name: z.string().min(1).max(INPUT_LIMITS.routineName),
@@ -736,9 +694,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .string()
         .min(1)
         .max(INPUT_LIMITS.routineInstruction)
-        .describe(
-          `What to do with each request. OpenBot adds the request body to the run as untrusted data. ${ROUTINE_INSTRUCTION_RULE}`,
-        ),
+        .describe(`Handle request body (untrusted). ${ROUTINE_INSTRUCTION_RULE}`),
       eventType: webhookEventTypeZodSchema.optional(),
       filters: webhookFiltersZodSchema.optional(),
       active: z.boolean().optional(),
@@ -749,7 +705,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: UPDATE_WEBHOOK_ROUTINE_TOOL,
     description:
-      "Change a webhook routine of this agent, or of another local agent when agentId is provided: its event type, filters, name, instruction, or pause and resume it. Get its routineId from webhookRoutines of list_routines. Fields you leave out keep their saved values; filters replaces the whole list, and an empty list removes all filters. The URL and the signing secret stay the same. It works only in a turn that a person's message started.",
+      "Update, pause, or resume a webhook routine by routineId from list_routines (person turns only; omitted fields stay; filters replaces all, [] clears; URL/secret stay).",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
@@ -765,13 +721,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "update_routine",
     description:
-      "Update, pause, or resume an existing routine for this agent, or for another local agent when agentId is provided. Fields you leave out keep their saved values. Replacement schedules must not run more often than every 3 minutes. A one-time routine that already ran resumes only with a new once schedule in the future. The result is the saved routine. For a webhook routine, use update_webhook_routine.",
+      "Update, pause, or resume a scheduled routine (omitted fields stay; >=3 min; completed once needs new future once schedule). Webhooks: update_webhook_routine.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
       name: z.string().min(1).max(INPUT_LIMITS.routineName).optional(),
-      instruction: routineInstructionZodSchema.optional(),
-      schedule: routineScheduleZodSchema.describe("Routine schedule.").optional(),
+      instruction: routineInstructionZodSchema.describe("New text").optional(),
+      schedule: routineScheduleZodSchema.optional(),
       active: z.boolean().optional(),
       limitPolicy: routineLimitPolicyZodSchema.optional(),
       missedPolicy: routineMissedPolicyUpdateZodSchema.optional(),
@@ -781,15 +737,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .string()
         .max(64)
         .nullable()
-        .describe(
-          "ISO 8601 with offset; null removes it. A once schedule has none. Only a person's message can extend or remove it, or resume an ended routine.",
-        )
+        .describe("ISO 8601 with offset; null removes (person turns only to extend/remove/resume).")
         .optional(),
     },
   },
   {
     name: "delete_routine",
-    description: "Delete an existing routine for this agent, or for another local agent when agentId is provided.",
+    description: "Delete a routine for self or agentId.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
@@ -797,8 +751,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "test_routine",
-    description:
-      "Queue one manual test run of an existing routine for this agent, or for another local agent when agentId is provided.",
+    description: "Queue one manual test run of a routine for self or agentId.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
@@ -806,8 +759,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: COMPLETE_ROUTINE_TOOL,
-    description:
-      "End a routine with an end time when its condition is met early, such as when the awaited reply came. It stops for good; answer the user in the same turn. Only a person can resume it.",
+    description: "Permanently stop a temporary routine (with endsAt) when met early; answer the user in the same turn.",
     shape: {
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
     },
@@ -815,46 +767,43 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
-      "Only when nothing is for the user: a scheduled, script or webhook routine run, a teammate's update, a task report, or an event for a wait you keep open. Write no text before or with it; it sends no notification. A requested reminder, message or result is a report, unless the task's conditions say to send nothing. A Test run shows your answer.",
+      "Suppress reply/notification when nothing is reportable in a routine, teammate update, task report, or wait event (write no text with it; Test runs still show).",
     shape: { forNextAgent: z.string().optional() },
   },
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
-      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news.",
+      "Mark a routine run failed when a required service/file/server is unavailable (still write your answer; not for completed runs with bad news).",
     shape: {
-      reason: z.string().max(INPUT_LIMITS.routineFailureReason).optional().describe("Why, one line."),
+      reason: z.string().max(INPUT_LIMITS.routineFailureReason).optional().describe("One-line reason."),
       withdraw: z.boolean().optional(),
     },
   },
   {
     name: AWAIT_EVENT_TOOL,
     description:
-      "Open a wait when the current request waits for something outside this turn that takes over about 15 minutes, such as a long build or a later check. OpenBot shows the wait to the user until you close it. The next run of one of your routines wakes the wait, or a local script event that names its waitId. The run that wakes it repeats the request and your note. Give routineId to let only that routine wake it. Then tell the user what you wait for and end your turn.",
+      "Open a wait for external work taking >15 min (woken by routine run or script event with waitId; pass routineId to restrict). Tell the user and end turn.",
     shape: awaitEventToolSchema.shape,
   },
   {
     name: CLOSE_WAIT_TOOL,
-    description:
-      "Close an open wait when its request is done, or when it can no longer be done. Leave it open to wait for the next run again. Give agentId to close a finished wait of another local agent.",
+    description: "Close an open wait when done or impossible (pass agentId for another local agent).",
     shape: closeWaitToolSchema.shape,
   },
   {
     name: LIST_WAITS_TOOL,
-    description:
-      "List your open waits, or another local agent's when you give agentId: waitId, note, openedAt, routineId (null: any of its routines wakes it), and wokenAt. Use it to find and close waits whose request is done. Read-only.",
+    description: "List open waits for self or agentId. Read-only.",
     shape: listWaitsToolSchema.shape,
   },
   {
     name: START_TASK_TOOL,
     description:
-      "Start a task: your thread with its own context, shown in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start one. Set provider, model or reasoningEffort (see list_models) only when asked.",
+      "Start a background task thread; final reply reports here. The brief must stand alone: it can't see this chat.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: MESSAGE_TASK_TOOL,
-    description:
-      "Send a follow-up to a task you started. It runs after its current turn; its answer shows here. An archived task opens again.",
+    description: "Follow up on your task; expectsReply false: FYI.",
     shape: messageTaskToolSchema.shape,
   },
   {
@@ -864,14 +813,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: ARCHIVE_THREADS_TOOL,
-    description:
-      "When the user asks, archive your finished threads, also user and routine ones, by history_search taskIds. The user approves a card.",
+    description: "Archive finished threads by history_search taskIds on user request (user approves).",
     shape: archiveThreadsToolSchema.shape,
   },
   ...MEMORY_RECALL_TOOL_DEFINITIONS,
   {
     name: "remember",
-    description: `Stage one durable memory for this agent, up to ${INPUT_LIMITS.agentMemoryText} characters. memoryId corrects or merges a saved memory. New entries are searchable unless inclusion is essential. A site, host or URL, shows it on its pages. Commits only if the turn completes.`,
+    description: "Stage durable memory (commits on turn end; optional memoryId/site).",
     shape: {
       text: z.string().min(1).max(INPUT_LIMITS.agentMemoryText),
       memoryId: z.string().optional(),
@@ -881,14 +829,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "forget_memory",
-    description:
-      "Stage deletion of one saved memory when the user asks you to forget it, or it is wrong or merged into another. At the limit, old memories are archived. Commits only if the turn completes.",
+    description: "Stage deletion of a saved memory by memoryId (commits on turn end).",
     shape: { memoryId: z.string().min(1) },
   },
   {
     name: "ask_user",
-    description:
-      "Ask the user 1–3 short questions and wait for answers. Option labels are the choice text the user sees. Use it, not a message, to clarify or to choose.",
+    description: "Ask user 1–3 short questions and wait.",
     shape: {
       questions: z
         .array(
@@ -897,12 +843,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
             header: z.string().max(INPUT_LIMITS.promptHeader).optional(),
             question: z.string().min(1).max(INPUT_LIMITS.promptQuestion),
             detail: z.string().max(INPUT_LIMITS.promptQuestion).optional(),
-            isSecret: z
-              .boolean()
-              .optional()
-              .describe(
-                "Masks a private answer, such as a one-time code. Not for an API key or a token: use request_api_key.",
-              ),
+            isSecret: z.boolean().optional().describe("Mask input."),
             options: z
               .array(
                 z.looseObject({
@@ -921,210 +862,147 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "acknowledge_request",
-    description: [
-      "Only when your instructions say that the user turned on the plan card: show a short acknowledgement and your plan in one card and wait. Else never call it.",
-      "Call it first, before other tools, for work over a minute: a fix, a build, research, or a change in many files.",
-      "Do not call it for a quick answer, a question, a small change, a routine run, a teammate's request, or work that the user already approved in this chat.",
-      "The card has your start button, an optional alternative and a cancel button. It can start by itself after a wait the user set.",
-      'The result is JSON {"status":"answered","actionId":…}: "start" means do the plan; "alternative" means do only the alternative; "cancel" means do not start and ask in one sentence what the user wants;',
-      '"_text" with "text" means follow the user\'s words. {"status":"skipped"} or {"status":"expired"} means do not start; answer briefly.',
-      "Write in the user's language. It does not work in an external chat. Only members who can see you see it.",
-    ].join(" "),
+    description:
+      'Only when plan card is enabled in instructions: show plan card first for >1 min work and wait (not quick/small/routine/teammate/approved work or external chats; user language). Result: {"status":"answered","actionId":"start"|"alternative"|"cancel"|"_text"}, skipped, or expired. skipped/expired: do not start.',
     shape: acknowledgeRequestToolSchema.shape,
   },
   {
     name: "ask_ui",
-    description: [
-      "Show a confirm card for an action or a draft in its preview, up to 4 buttons, and wait. Put facts in your reply, questions or choices in ask_user.",
-      'Result: {"status":"answered","actionId","values"}: actionId is the button; values maps select keys to options;',
-      'actionId "_text" with "text" is a typed answer. {"status":"skipped"}: no decision, do not act. {"status":"expired"}: turn ended.',
-      "OpenBot adds Skip (X on phones): never add Hold, Later, Keep open or Cancel. Name a no after the action, like Do not merge, never danger. Keep draft saves edits, Skip drops them.",
-      "Only the server owner or admins press danger or confirm buttons. Provider approvals still apply.",
-      "Ids: 1-64 of A-Z a-z 0-9 _.:-, no _ first. Fields are plain text. Only members who can see you see it.",
-      'Example: {"block":{"type":"confirm","title":"Send to Ann?","fields":[{"label":"To","value":"ann@example.com"}],"preview":"Hi Ann","actions":[{"id":"send","label":"Send","style":"primary"},{"id":"edit_preview","label":"Edit"},{"id":"keep","label":"Keep draft"}]}}.',
-    ].join(" "),
+    description:
+      'Show a confirm card with optional Markdown preview and 1-4 buttons and wait (facts in reply, questions in ask_user). For an editable draft, add an action with id edit_preview; the result returns the edited preview. Result: {"status":"answered","actionId","values"} (or "_text"+"text"), skipped, or expired. skipped/expired: do not act. Skip is built in (never add Hold/Later/Cancel; name refusals after the action, never danger). Owner/admin only for danger/confirm. Ids: 1-64 [A-Za-z0-9_.:-], no leading _.',
     shape: askUiToolSchema.shape,
   },
   {
     name: "request_api_key",
-    description: [
-      "Ask the user for an API key, token or password that your task needs, and wait. The user enters it in a secure form; OpenBot saves it outside your workspace, for all agents or only you; you never get the value.",
-      'Result JSON: {"status":"saved","name","path"}; {"status":"skipped"} when the user closed the form; or {"status":"expired"} when the turn ended first.',
-      "Quote the key path: OPENAI_API_KEY=\"$(cat '<path>')\" python app.py. Pass a password by file or stdin (sshpass -f), not as an argument. Never print, trace (set -x), log, copy or store it in the workspace.",
-      "Call list_api_keys first: do not ask again for a saved key. A new answer replaces the saved key. Only the server owner or an admin can answer. Not in an external chat.",
-    ].join(" "),
+    description:
+      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
     shape: requestApiKeyToolSchema.shape,
   },
   {
     name: "send_gmail_draft",
-    description: [
-      "Send a Gmail draft that Gmail create_draft wrote. OpenBot shows the user its sender, recipients, subject and body, and sends it only when the server owner or an admin presses Send.",
-      'Result: {"status":"sent","messageId","threadId"}, {"actionId":"cancel"} when not sent, or {"status":"expired"}.',
-      "A draft changed after the card is not sent. Needs Gmail signed in; not in external chats.",
-    ].join(" "),
+    description:
+      'Send a Gmail draft from create_draft after owner/admin Send approval. Result: {"status":"sent","messageId","threadId"}, {"actionId":"cancel"}, or expired. Refuses modified drafts; not external chats.',
     shape: sendGmailDraftToolSchema.shape,
   },
   {
     name: "send_outlook_draft",
-    description: [
-      "Send an Outlook draft from create_draft after showing sender, recipients, subject and body for owner or admin Send approval.",
-      'Result: {"status":"sent","messageId","conversationId"}, {"actionId":"cancel"}, or {"status":"expired"}.',
-      "Refuses changed drafts. Needs Outlook Mail signed in; not in external chats.",
-    ].join(" "),
+    description:
+      'Send an Outlook draft from create_draft after owner/admin Send approval. Result: {"status":"sent","messageId","conversationId"}, {"actionId":"cancel"}, or expired. Refuses modified drafts; not external chats.',
     shape: sendOutlookDraftToolSchema.shape,
   },
   {
     name: "save_gmail_attachments",
     description:
-      'Save the attachments of a Gmail thread or message in your workspace, up to 10 files and 50 MB. Result: {"saved":[paths],"notSaved":[names]}. Not in external chats.',
+      'Save Gmail thread/message attachments to workspace (<=10 files, 50 MB). Result: {"saved":[paths],"notSaved":[names]}. Not external chats.',
     shape: saveGmailAttachmentsToolSchema.shape,
   },
   {
     name: "request_location",
     description:
-      'Ask the user for their current location when the request needs where they are, such as places near them or local weather. This computer\'s location is not theirs. Result: "shared" with latitude, longitude, accuracyMeters and capturedAt, or with a typed place; "declined"; or "expired". Not in a channel or an external chat.',
+      'Ask the user for their current location (not in channels/external chats). Result: "shared" (lat/lng/accuracy/capturedAt or place), "declined", or "expired".',
     shape: requestLocationToolSchema.shape,
   },
   {
     name: "read_health",
-    description: [
-      "Read the user's Apple Health data on their iPhone when the request needs it. The user allows it on the phone.",
-      "Units: steps count; distance m; activeEnergy, dietaryEnergy kcal; heartRate, restingHeartRate bpm; heartRateVariability ms; sleep, mindfulMinutes min; weight kg; bodyFat %; water mL; caffeine mg; protein, carbohydrates, fat g.",
-      `You get a sum, or average, min and max, for each period; sleep minutes by stage; up to ${HEALTH_LIMITS.workouts} workouts. At most ${HEALTH_LIMITS.values} values (types other than workouts × periods) and ${HEALTH_LIMITS.rangeDays} days.`,
-      'Result: "shared" with data and noData; "declined"; or "expired". Not in a channel or an external chat.',
-    ].join(" "),
+    description: `Read iPhone Apple Health data (user approves; not channels/external chats; <=${HEALTH_LIMITS.values} values, ${HEALTH_LIMITS.rangeDays}d, ${HEALTH_LIMITS.workouts} workouts). Units: steps count; distance m; activeEnergy/dietaryEnergy kcal; heartRate/restingHeartRate bpm; heartRateVariability ms; sleep/mindfulMinutes min; weight kg; bodyFat %; water mL; caffeine mg; protein/carbohydrates/fat g. Result: "shared"|"declined"|"expired"|"waiting" (repeat call when later message says shared).`,
     shape: readHealthToolSchema.shape,
   },
   {
     name: "write_health",
-    description: [
-      "Save entries in the user's Apple Health on their iPhone when the user asks you to log something. The user allows it on the phone.",
-      "value in the units of read_health; start defaults to now. sleep, mindfulMinutes and workouts need start and end, at most 24 hours apart; workouts need activity. No future times.",
-      'Result: "saved" with a status for each entry (saved, denied, failed); "declined"; or "expired". Not in a channel or an external chat.',
-    ].join(" "),
+    description:
+      'Log entries to iPhone Apple Health on request (user approves; not channels/external chats). Units match read_health; start defaults to now; sleep/mindfulMinutes/workouts need start+end <=24h (workouts need activity); no future times. Result: "saved"|"declined"|"expired"|"waiting" (later message says what was saved; do not repeat).',
     shape: writeHealthToolSchema.shape,
   },
   {
     name: "list_api_keys",
-    description:
-      'List the API keys you can use, from request_api_key or the Vault ("source":"vault"): the name and the file path of each. Values are never shown.',
+    description: 'List usable API keys (name and path; source "vault" for Vault keys). Never returns values.',
     shape: {},
   },
   {
     name: "save_api_key",
-    description: [
-      "Save a key, token or password that you have, such as one the user pasted, in the OpenBot Vault for every agent; list_api_keys gives its path.",
-      "It replaces a Vault key with this name and deletes your own key with this name.",
-      'Returns {"status":"added"|"updated","name","path"}, never the key. Do not repeat the key. Only for a request of a person in your OpenBot chat.',
-    ].join(" "),
+    description:
+      'Save a pasted key/token/password to OpenBot Vault for all agents (person OpenBot chat only; never repeat key). Returns {"status":"added"|"updated","name","path"}.',
     shape: saveApiKeyToolSchema.shape,
   },
   {
     name: "remove_api_key",
-    description:
-      "Delete one API key that the user saved for you. Use it only when the user asks, or when the user replaced the key with a new one in another way.",
+    description: "Delete a saved API key on user request.",
     shape: removeApiKeyToolSchema.shape,
   },
   {
     name: "suggest_marketplace_app",
     description:
-      "Call this when the user needs an outside service, such as Notion or Slack, and your shell or browser cannot do it. It shows a card in the chat to connect the app; only the user connects it. For an installed app, it tests it and returns the fix, such as a Sign in card or setup steps. An unknown name returns the list of apps.",
+      "Show a connect/fix card for an external service (e.g. notion, brave-search) when shell/browser cannot handle it. Unknown id returns app list.",
     shape: {
-      app: z.string().min(1).max(63).describe("The app id, such as notion or brave-search."),
+      app: z.string().min(1).max(63).describe("App id, e.g. notion."),
     },
   },
   {
     name: "show_setting",
     description:
-      "When the user asks how to do something in OpenBot or for a feature, find the setting that does it and show a card that opens it: a row of OpenBot Settings or your agent settings, or the steps of a server action. Only the user changes it. Words return matches; then call again with one id.",
+      "Find an OpenBot/agent setting by keywords, then call again with one id to show a card that opens it (only user changes it).",
     shape: {
-      setting: z
-        .string()
-        .min(1)
-        .max(200)
-        .describe("A setting id from an earlier result, or a few words for the feature, such as dark mode or speech."),
+      setting: z.string().min(1).max(200).describe("Setting id or feature keywords."),
     },
   },
   {
     name: "send_feedback",
     description:
-      "Preview an OpenBot bug or idea in English for public GitHub submission. OpenBot adds diagnostics. The user approves. For bugs you find, set found_by=agent and verification. Omit unknowns.",
+      "Preview an OpenBot bug/idea in English for public GitHub submission (diagnostics added; user approves). Set found_by=agent and verification for bugs you find; omit unknowns.",
     shape: {
       kind: z.enum(["bug", "idea"]),
-      title: z
-        .string()
-        .min(1)
-        .max(200)
-        .describe("Short summary. For bugs name the operation, symptom and error code. No prefix or private data."),
-      text: z.string().min(1).max(1000).describe("Expected and actual behavior with exact error, or desired feature."),
-      details: z
-        .string()
-        .min(1)
-        .max(1000)
-        .describe("Numbered steps taken and last working version if known, or problem the idea solves.")
-        .optional(),
+      title: z.string().min(1).max(200).describe("Short summary (bugs: op, symptom, error; no private data)."),
+      text: z.string().min(1).max(1000).describe("Expected vs actual + error, or desired feature."),
+      details: z.string().min(1).max(1000).describe("Steps + last working version, or problem solved.").optional(),
       type: z.enum(FEATURE_REQUEST_TYPES).describe("Ideas only.").optional(),
       area: z.enum(BUG_REPORT_AREAS).optional(),
       severity: z.enum(BUG_REPORT_SEVERITIES).optional(),
-      occurrences: z.number().int().positive().describe("Exact count. Twice means 2, omit frequency.").optional(),
-      frequency: z.enum(BUG_REPORT_FREQUENCIES).describe("Only if explicit. Never infer from count.").optional(),
-      regression: z.enum(BUG_REPORT_REGRESSIONS).describe("Did it work before?").optional(),
+      occurrences: z.number().int().positive().describe("Exact count (omit frequency).").optional(),
+      frequency: z.enum(BUG_REPORT_FREQUENCIES).describe("Only if explicit.").optional(),
+      regression: z.enum(BUG_REPORT_REGRESSIONS).optional(),
       verification: z
         .enum(["observed", "reproduced", "at_risk", "external", "uncertain"])
-        .describe(
-          "observed for a direct mismatch, reproduced after a safe check, at_risk for a crash or possible lost work.",
-        )
+        .describe("observed: direct mismatch; reproduced: after safe check; at_risk: crash or possible lost work.")
         .optional(),
-      operation: z.string().max(80).describe("Exact failed OpenBot tool name without arguments.").optional(),
+      operation: z.string().max(80).describe("Failed OpenBot tool name.").optional(),
       found_by: z.enum(FEEDBACK_FINDERS).optional(),
       surface: z.enum(FEEDBACK_SURFACES).optional(),
-      same_as: z.number().int().positive().describe("Comment on the user's own sent issue").optional(),
+      same_as: z.number().int().positive().describe("User's existing issue number.").optional(),
     },
   },
   {
     name: "withdraw_feedback",
-    description:
-      "Remove a report that the user sent from GitHub, when they ask. The user approves first. To correct one, remove it, then send it again.",
-    shape: { issue: z.number().int().min(1).describe("Its issue number.") },
+    description: "Remove a user's sent GitHub feedback report when asked (user approves).",
+    shape: { issue: z.number().int().min(1) },
   },
   {
     name: "react_to_user_message",
-    description:
-      "Add one emoji reaction to the current user message for a clear emotional moment, such as a win, affection, gratitude, humor, sadness, disappointment or frustration. An emoji in the written answer is not a reaction.",
-    shape: { emoji: z.string().min(1).max(64).describe("Exactly one complete Unicode emoji.") },
+    description: "Add one Unicode emoji reaction to the current user message for a clear emotional moment.",
+    shape: { emoji: z.string().min(1).max(64) },
   },
   {
     name: "pin_message",
-    description:
-      "Pin or unpin one finished message of this chat in the pin list of the chat header. You cannot unpin a person's pin.",
+    description: "Pin or unpin a finished message in the chat header (cannot unpin user pins).",
     shape: {
       quote: z
         .string()
         .min(1)
         .max(500)
-        .describe(
-          "Exact part of the message text; the newest message that contains it is the target. Omit for the current user message.",
-        )
+        .describe("Exact substring of target message (omit for current user message).")
         .optional(),
-      pinned: z.boolean().describe("False to unpin. Default true.").optional(),
+      pinned: z.boolean().describe("Default true; false unpins.").optional(),
     },
   },
   {
     name: "send_message",
-    description:
-      "Send a message and optional local files to OpenBot agents. On a reply, pass the original message id as replyToMessageId. For an agent's new chat: start_new_chat with agentId.",
+    description: "Message OpenBot agents (optional local file paths). Pass replyToMessageId when replying.",
     shape: {
       recipientAgentIds: z.array(z.string()).min(1).max(32),
       text: z.string().min(1).max(100_000),
       paths: z.array(z.string()).max(10).optional(),
       replyToMessageId: z.string().nullable().optional(),
-      newThreadTitle: z.string().describe("New work in a new thread of one recipient.").optional(),
-      expectsReply: z
-        .boolean()
-        .describe(
-          "Default true: OpenBot sends the result back. False for information that needs no answer, such as a status or your result; it ends it.",
-        )
-        .optional(),
+      newThreadTitle: z.string().describe("Start a new thread on one recipient.").optional(),
+      expectsReply: z.boolean().describe("Default true; false for one-way updates.").optional(),
     },
   },
 ];

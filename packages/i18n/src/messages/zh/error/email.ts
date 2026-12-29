@@ -5,11 +5,17 @@ export const messages = {
   "error.email.serverTooOld": "该服务器不支持邮件，请更新运行它的电脑上的 OpenBot。",
   "error.email.tooLargeToSend": "此邮件太大，无法发送到此客户端。",
   "error.email.auth": "邮件服务器不接受此用户名和密码。",
+  "error.email.imapOff":
+    "此邮箱账户的 IMAP 已关闭，因此 OpenBot 无法读取它。请在邮件服务商的设置中开启 IMAP，或确认你的邮箱套餐包含 IMAP。",
   "error.email.appPassword":
     "此服务商需要应用专用密码，而不是你的普通密码。请在账户设置中创建应用专用密码，并在这里使用。",
   "error.email.appPasswordRefused":
     "服务商不接受此用户名或应用专用密码。请检查这两项：普通密码无法使用，而且“服务器设置”中的用户名可能与你的邮箱地址不同。",
   "error.email.oauthOnly": "此服务商只接受自己的登录方式，不接受密码。OpenBot 暂时无法连接它。",
+  "error.email.signInAgain": "Microsoft 已结束此邮箱的登录。请在邮件页面重新登录。",
+  "error.email.microsoftRefused":
+    "Microsoft 未打开此邮箱。请选择此地址对应的 Microsoft 账户，并检查 Outlook 设置中是否已开启 IMAP。如果是工作或学校账户，请让管理员开启 IMAP。",
+  "error.email.microsoftDeclined": "Microsoft 登录未完成。如果是工作或学校账户，可能需要管理员先批准 OpenBot。",
   "error.email.network": "OpenBot 无法连接到邮件服务器。请检查服务器名称、端口和网络连接。",
   "error.email.tls": "邮件服务器没有提供有效的安全连接。请检查服务器名称和安全设置。",
   "error.email.timeout": "邮件服务器没有及时响应。请重试。",

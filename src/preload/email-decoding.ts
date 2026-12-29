@@ -17,6 +17,7 @@ import {
   isEmailSettings,
   isEmailSignatureCardList,
   isEmailSignatureResult,
+  isEmailSignInResult,
   isEmailSuggestResult,
   isEmailTemplateLibrary,
   isEmailTemplateResult,
@@ -27,6 +28,7 @@ import { isBoolean } from "@openbot/contracts/runtime-values";
 
 export const decodeEmailSettings = guardedDecoder(isEmailSettings, "email feature settings response");
 export const decodeEmailOverview = guardedDecoder(isEmailOverview, "email overview response");
+export const decodeEmailSignInResult = guardedDecoder(isEmailSignInResult, "email sign-in response");
 export const decodeEmailDetectResult = guardedDecoder(isEmailDetectResult, "email settings response");
 export const decodeEmailAccountResult = guardedDecoder(isEmailAccountResult, "email account response");
 export const decodeEmailApplyResult = guardedDecoder(isEmailApplyResult, "email change response");

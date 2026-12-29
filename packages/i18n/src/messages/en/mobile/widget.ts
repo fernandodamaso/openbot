@@ -23,11 +23,13 @@ export const messages = defineMessages("mobile.widget", {
   "mobile.widget.routines.failed": "Last run failed: {name}",
   "mobile.widget.locked.title": "OpenBot is locked",
   "mobile.widget.locked.detail": "Open OpenBot and unlock it to see your agents.",
+  "mobile.widget.appLock.title": "App lock is on",
+  "mobile.widget.appLock.detail": "Turn it off in OpenBot Settings to use this widget.",
   "mobile.widget.signedOut.title": "Sign in to OpenBot",
   "mobile.widget.signedOut.detail": "Sign in to see your agents here.",
   "mobile.widget.actions.ask": "Ask {name}",
   "mobile.widget.actions.choose.title": "Choose an agent for shortcuts",
-  "mobile.widget.actions.choose.detail": "Choose it in OpenBot Settings > Shortcuts.",
+  "mobile.widget.actions.choose.detail": "Choose it in OpenBot Settings > Widgets and shortcuts.",
   "mobile.widget.actions.camera": "Take a photo",
   "mobile.widget.actions.photos": "Add photos",
   "mobile.widget.actions.dictate": "Dictate",
@@ -91,6 +93,8 @@ export const messages = defineMessages("mobile.widget", {
     "Touch and hold the Home Screen, tap Edit, then Add Widget. Find OpenBot and add {widget}. Then touch and hold the widget, tap Edit Widget and choose this widget.",
   "mobile.widget.custom.settings.howAndroid":
     "Touch and hold the Home Screen and tap Widgets. Find OpenBot, drag Custom widget to the Home Screen and choose this widget. To change it later on Android 12 or later, touch and hold the widget and open its settings.",
+  "mobile.widget.custom.settings.appLock":
+    "App lock is on, so your widgets stay empty on the Home Screen. To use them, turn it off in Settings > Privacy and security > App lock.",
   "mobile.widget.custom.refresh.title": "Updates",
   "mobile.widget.custom.refresh.auto": "Update automatically",
   "mobile.widget.custom.refresh.interval": "Update",

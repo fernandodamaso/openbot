@@ -141,7 +141,7 @@ enum HealthModuleError: Error {
 
 final class HealthReader {
   private let store: HKHealthStore
-  private let calendar = Calendar.current
+  private let calendar = HealthReader.gregorianCalendar()
   private let start: Date
   private let end: Date
   private let interval: String
@@ -156,8 +156,17 @@ final class HealthReader {
       interval: options.interval,
       start: Date(timeIntervalSince1970: options.start / 1000),
       end: Date(timeIntervalSince1970: options.end / 1000),
-      calendar: Calendar.current
+      calendar: calendar
     )
+  }
+
+  private static func gregorianCalendar() -> Calendar {
+    let phone = Calendar.current
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = phone.timeZone
+    calendar.firstWeekday = phone.firstWeekday
+    calendar.minimumDaysInFirstWeek = phone.minimumDaysInFirstWeek
+    return calendar
   }
 
   static func buckets(interval: String, start: Date, end: Date, calendar: Calendar) -> [DateInterval] {
@@ -182,9 +191,9 @@ final class HealthReader {
 
   private var intervalComponents: DateComponents {
     switch interval {
-    case "week": return DateComponents(day: 7)
-    case "month": return DateComponents(month: 1)
-    default: return DateComponents(day: 1)
+    case "week": return DateComponents(calendar: calendar, day: 7)
+    case "month": return DateComponents(calendar: calendar, month: 1)
+    default: return DateComponents(calendar: calendar, day: 1)
     }
   }
 

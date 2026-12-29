@@ -17,7 +17,13 @@ export const loggedEvents = async (log: string, event: string): Promise<number> 
 export const waitForEvents = (log: string, event: string, total: number): Promise<true> =>
   waitForProvider(`the logged event ${event}`, async () => (await loggedEvents(log, event)) >= total, 10_000);
 
-export async function startWork(client: AgentClient, thread: string, log: string, text = "work"): Promise<RunningTurn> {
+export async function startWork(
+  client: AgentClient,
+  thread: string,
+  log: string,
+  text = "work",
+  userLanguageSample?: string,
+): Promise<RunningTurn> {
   const result: TurnResult = { reply: "", error: null, status: null };
   let completed = false;
   let listener: ((notification: AppServerNotification) => void) | undefined;
@@ -44,7 +50,7 @@ export async function startWork(client: AgentClient, thread: string, log: string
   const response = await runCauseEffect(
     client.request(
       "turn/start",
-      { threadId: thread, input: [{ type: "text", text, text_elements: [] }] },
+      { threadId: thread, userLanguageSample, input: [{ type: "text", text, text_elements: [] }] },
       (value) => value,
     ),
   );

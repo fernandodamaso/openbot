@@ -64,6 +64,32 @@ export type SidebarLayoutAction =
   | { type: "move-agent"; agentId: string; sectionId: string | null; beforeAgentId: string | null }
   | { type: "nest"; sectionId: string; parentId: string | null; beforeSectionId: string | null };
 
+export function sidebarFolderPinMove(
+  layout: SidebarLayoutSnapshot,
+  move: Extract<SidebarLayoutAction, { type: "move-agent" }>,
+  rows: readonly { id: string; kind: string }[],
+  folderPins: readonly { id: string; kind: string }[] | undefined,
+  naturalOrder: () => readonly string[],
+): typeof move | null {
+  const { agentId, sectionId, beforeAgentId } = move;
+  if (!folderPins?.length || !sectionId || !beforeAgentId || layout.agentAssignments[agentId] !== sectionId)
+    return move;
+  const pinned = (row: { id: string; kind: string } | undefined) =>
+    row && folderPins.some((pin) => pin.id === row.id && pin.kind === row.kind);
+  if (!pinned(rows.find((row) => row.id === agentId))) return move;
+  const index = rows.findIndex((row) => row.id === beforeAgentId);
+  if (index < 1 || pinned(rows[index])) return move;
+  if (rows[index - 1]?.id === agentId) return null;
+  const above = rows.slice(0, index);
+  const folderStart = above.findLastIndex((row) => layout.agentAssignments[row.id] !== sectionId) + 1;
+  const lastPin = above.slice(folderStart).findLast((row) => row.id !== agentId && pinned(row));
+  if (!lastPin) return move;
+  const allChats = new Set([...layout.agentOrder, ...naturalOrder()]);
+  const order = [...allChats].filter((id) => id !== agentId && layout.agentAssignments[id] === sectionId);
+  const place = Math.max(order.indexOf(beforeAgentId), order.indexOf(lastPin.id) + 1);
+  return { ...move, beforeAgentId: order[place] ?? null };
+}
+
 export function sidebarFolderParents(layout: Pick<SidebarLayoutSnapshot, "sections" | "order">): Map<string, string> {
   const known = new Map(layout.sections.map((section) => [section.id, section]));
   const rank = new Map(layout.order.map((sectionId, index) => [sectionId, index]));

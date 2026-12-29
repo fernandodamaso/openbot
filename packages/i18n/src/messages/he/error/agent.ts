@@ -140,6 +140,8 @@ export const messages = {
     "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו, ולכן המשימה נעצרה. יש לבדוק את חיבור האינטרנט ולשלוח הודעה כדי להמשיך.",
   "error.agent.compactionConnectionLostAddress":
     "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו, ולכן המשימה נעצרה. יש לבדוק את חיבור האינטרנט. יש לוודא גם ש-{variable} תחת משתנים בהגדרות של {provider} הוא כתובת ה-API של שירות המודלים שלך, ולרוב היא מסתיימת ב-/v1. לאחר מכן יש לשלוח הודעה.",
+  "error.agent.offlineRunsAgain":
+    "{provider} לא הצליח להשיב כי אין למחשב הזה חיבור לאינטרנט. ההודעה תופעל שוב כשהחיבור יחזור.",
   "error.agent.compactionLoopStopped":
     "{provider} דחס את ההקשר שוב ושוב, ובכל פעם הוא נשאר מלא מדי כדי להמשיך, ולכן OpenBot עצר את התור הזה. בחר מודל עם חלון הקשר גדול יותר. אם אתה או הסוכן שיניתם מתי {provider} דוחס, בטל את השינוי.",
   "error.agent.compactionLoopFreshSession":
@@ -170,6 +172,8 @@ export const messages = {
     "תוכנה אחרת עדיין משתמשת בתיקייה של הסוכן הזה, למשל תוכנה שהסוכן הפעיל. יש לסגור את התוכנה הזו או להפעיל מחדש את המחשב שהסוכן הזה פועל בו, ואז למחוק את הסוכן שוב.",
   "error.agent.deleteFolderNoPermission":
     "ל-OpenBot אין הרשאה להסיר חלק מהקבצים בתיקייה של הסוכן הזה. יש לבקש ממנהל המחשב שהסוכן הזה פועל בו להסיר אותם, ואז למחוק את הסוכן שוב.",
+  "error.agent.deleteFolderPartlyRefused":
+    "ל-OpenBot אין הרשאה להסיר חלק מהקבצים בתיקייה של הסוכן הזה. הסוכן לא נמחק, אבל ייתכן שחלק מהקבצים שלו כבר הוסרו. יש לבקש ממנהל המחשב שהסוכן הזה פועל בו להסיר את שאר הקבצים, ואז למחוק את הסוכן שוב.",
   "error.agent.deletedFolderHeld":
     "תוכנה אחרת עדיין משתמשת בתיקייה של סוכן שנמחק. סגרו את התוכנה הזו ו-OpenBot יסיר את התיקייה בעצמו.",
   "error.agent.deletedFolderRefused":
@@ -231,6 +235,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "המטען ארוך מ-{limit} תווים.",
   "error.agent.automationRateLimited":
     "סקריפטים מקומיים הריצו את השגרות של הסוכן הזה {limit} פעמים בשעה האחרונה. יש לנסות שוב מאוחר יותר.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "אצל הספק הזה, „סביבת עבודה בלבד” זמין רק ב-macOS. יש לבחור „לשאול קודם” או „גישה מלאה” בהגדרות הסוכן.",
   "error.agent.workspaceOnlyMacOnly":
     "מצב סביבת עבודה בלבד זמין לספק הזה רק ב-macOS. יש לבחור גישה מלאה בהגדרות הסוכן.",
   "error.agent.lowMemory":
@@ -300,6 +306,12 @@ export const messages = {
   "error.agent.terminalNoAgent": "התיקייה של הסוכן הזה לא נמצאת במחשב הזה.",
   "error.agent.terminalFailed": "לא ניתן היה להפעיל את המסוף.",
   "error.agent.retryUnavailable": "אי אפשר לנסות שוב את התור הזה עכשיו.",
+  "error.agent.retryAfterWork": "הסוכן כבר ביצע חלק מהעבודה בתור הזה. עצור אותו ושלח שוב את ההודעה.",
+  "error.agent.retryWorksAgain": "הסוכן שוב עובד. ההודעה לא נשלחה שוב.",
   "error.agent.retryModelUnavailable": "המודל הזה לא זמין עכשיו לסוכן הזה.",
   "error.agent.memorySourceAccount": "יש להתחבר קודם לאפליקציית הזיכרון עבור הסוכן הזה.",
+  "error.agent.subagentTimedOut": "פג הזמן הקצוב של תת-הסוכן.",
+  "error.agent.subagentStartFailed": "הפעלת השרשור של תת-הסוכן נכשלה.",
+  "error.agent.subagentDisconnected": "הספק של תת-הסוכן התנתק.",
+  "error.agent.subagentFailed": "תת-הסוכן נכשל.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -9,7 +9,7 @@ import { makeGitWorkspace, messageNames, observedQuery, removeRun, startClaudeAg
 import { argument } from "./script-arguments";
 
 const userSetup = argument("setup") === "on";
-const MODEL = argument("model") ?? "claude-haiku-5-5";
+const MODEL = argument("model") ?? "claude-sonnet-5-6";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-agent-smoke");
 
 const TURNS: Array<{ step: string; prompt: string; expect: string[] }> = [

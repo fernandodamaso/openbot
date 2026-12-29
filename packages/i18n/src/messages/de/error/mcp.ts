@@ -7,6 +7,10 @@ export const messages = {
   "error.mcp.linkOwner":
     "Die Server lassen sich nicht verknüpfen. Prüfe, ob beide im selben Eigentümerkonto veröffentlicht sind.",
   "error.mcp.linkCheckFailed": "OpenBot konnte die Serverkonten nicht prüfen. Versuche es später erneut.",
+  "error.mcp.linkUnavailable":
+    "Dieser Server lässt sich nicht mit anderen Servern verknüpfen. Veröffentliche ihn zuerst in deinem Konto.",
+  "error.mcp.linkUnpublished":
+    "{name} lässt sich nicht mit anderen Servern verknüpfen. Öffne auf dem Computer dieses Servers Servereinstellungen > Mitglieder und aktiviere Server veröffentlichen.",
   "error.mcp.linkCallNotSent":
     "Der Aufruf wurde nicht ausgeführt, weil dieser Server keine Verbindung zum verknüpften Server herstellen konnte. Ein neuer Versuch ist sicher. Wenn das weiterhin passiert, prüfe, ob der andere Server online ist und unter „Server links“ noch als verknüpft angezeigt wird.",
   "error.mcp.linkCallUnconfirmed":

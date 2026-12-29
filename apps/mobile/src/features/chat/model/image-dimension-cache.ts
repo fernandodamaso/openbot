@@ -1,10 +1,15 @@
+import { File, Paths } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
+import { createListeners } from "@/shared/lib/listeners";
 import type { ImageDimensions } from "./image-dimensions";
 
-export interface DimensionStorage {
-  read(): string | null;
-  write(text: string): void;
+interface DimensionStorage {
+  read(): Promise<string | null> | string | null;
+  write(text: string): Promise<void> | void;
+  remove?: () => Promise<void> | void;
 }
 
+const STORAGE_NAME = "chat-image-dimensions-v1.json";
 const LIMIT = 500;
 const SAVE_DELAY_MS = 1_000;
 const DRAFT_PREFIX = "mobile-draft-attachment-";
@@ -24,39 +29,59 @@ function decodeSavedSizes(value: unknown): [string, ImageDimensions][] {
   });
 }
 
-export function createImageDimensionCache(storage: DimensionStorage) {
+function createImageDimensionCache(storage: DimensionStorage) {
   const sizes = new Map<string, ImageDimensions>();
-  let loaded = false;
-  let savePending = false;
+  const { subscribe, notify } = createListeners();
+  let loadStarted = false;
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let generation = 0;
+  let writeQueue: Promise<void> = Promise.resolve();
 
-  function load() {
-    if (loaded) return;
-    loaded = true;
-    try {
-      const text = storage.read();
-      for (const [id, size] of text ? decodeSavedSizes(JSON.parse(text)) : []) sizes.set(id, size);
-    } catch {
-      sizes.clear();
-    }
+  function enqueueWrite(work: () => Promise<void>): void {
+    writeQueue = writeQueue.then(work, work).catch(() => undefined);
   }
 
-  function save() {
-    savePending = false;
+  function startLoad() {
+    if (loadStarted) return;
+    loadStarted = true;
+    const expected = generation;
+    void writeQueue
+      .then(() => (generation === expected ? storage.read() : null))
+      .then((text) => {
+        if (generation !== expected || !text) return;
+        let changed = false;
+        for (const [id, size] of decodeSavedSizes(JSON.parse(text))) {
+          if (!sizes.has(id)) {
+            sizes.set(id, size);
+            changed = true;
+          }
+        }
+        if (changed) notify();
+      })
+      .catch(() => undefined);
+  }
+
+  function save(expected: number) {
+    saveTimer = null;
+    if (generation !== expected) return;
     const entries = [...sizes]
       .filter(([id]) => !id.startsWith(DRAFT_PREFIX))
       .map(([id, size]) => [id, size.width, size.height]);
-    try {
-      storage.write(JSON.stringify(entries));
-    } catch {}
+    const serialized = JSON.stringify(entries);
+    enqueueWrite(async () => {
+      if (generation !== expected) return;
+      await storage.write(serialized);
+    });
   }
 
   return {
+    subscribe,
     get(id: string): ImageDimensions | null {
-      load();
+      startLoad();
       return sizes.get(id) ?? null;
     },
     remember(id: string, size: ImageDimensions) {
-      load();
+      startLoad();
       const known = sizes.get(id);
       if (known?.width === size.width && known.height === size.height) return;
       sizes.delete(id);
@@ -65,9 +90,44 @@ export function createImageDimensionCache(storage: DimensionStorage) {
         const oldest = sizes.keys().next().value;
         if (oldest !== undefined) sizes.delete(oldest);
       }
-      if (id.startsWith(DRAFT_PREFIX) || savePending) return;
-      savePending = true;
-      setTimeout(save, SAVE_DELAY_MS);
+      notify();
+      if (id.startsWith(DRAFT_PREFIX) || saveTimer !== null) return;
+      const expected = generation;
+      saveTimer = setTimeout(() => save(expected), SAVE_DELAY_MS);
+    },
+    clear() {
+      generation += 1;
+      loadStarted = true;
+      if (saveTimer !== null) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      sizes.clear();
+      notify();
+      const remove = storage.remove;
+      if (remove) enqueueWrite(async () => remove());
     },
   };
+}
+
+function dimensionFile() {
+  return new File(Paths.cache, STORAGE_NAME);
+}
+
+export const chatImageDimensionCache = createImageDimensionCache({
+  read: async () => {
+    const file = dimensionFile();
+    if (!file.exists) return null;
+    return file.text();
+  },
+  write: async (text) => {
+    await dimensionFile().write(text);
+  },
+  remove: async () => {
+    await FileSystem.deleteAsync(dimensionFile().uri, { idempotent: true });
+  },
+});
+
+export function deleteImageDimensionCache(): void {
+  chatImageDimensionCache.clear();
 }

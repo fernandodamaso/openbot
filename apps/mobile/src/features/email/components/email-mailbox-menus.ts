@@ -2,13 +2,7 @@ import type { EmailAccount, EmailFolder, EmailOverview, EmailTag } from "@openbo
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { Alert } from "react-native";
 import type { EmailMailbox } from "@/features/email/model/email-mailbox-store";
-import {
-  type EmailFolderEntry,
-  folderDeletable,
-  folderTree,
-  sortedTags,
-  TAG_COLORS,
-} from "@/features/email/model/email-model";
+import { type EmailFolderEntry, folderTree, sortedTags, TAG_COLORS } from "@/features/email/model/email-model";
 import {
   openAccountPage,
   openConnect,
@@ -36,10 +30,8 @@ function group(id: string, subactions: MenuAction[]): MenuAction[] {
   return subactions.length > 0 ? [{ id, title: "", displayInline: true, subactions }] : [];
 }
 
-function folderSiblings(overview: EmailOverview | null, entry: EmailFolderEntry, drafts: boolean): string[] {
-  return folderTree(overview, entry.folder.accountId, drafts)
-    .filter((candidate) => candidate.parent === entry.parent)
-    .map((candidate) => candidate.folder.path);
+function folderSiblings(tree: readonly EmailFolderEntry[], entry: EmailFolderEntry): string[] {
+  return tree.filter((candidate) => candidate.parent === entry.parent).map((candidate) => candidate.folder.path);
 }
 
 function moveItems(index: number, total: number, t: MobileTranslate): MenuAction[] {
@@ -59,10 +51,15 @@ function moveItems(index: number, total: number, t: MobileTranslate): MenuAction
   ];
 }
 
-export function folderMenuActions(entry: EmailFolderEntry, context: MailboxMenuContext): MenuAction[] {
-  const { t, overview } = context;
+export function folderMenuActions(
+  entry: EmailFolderEntry,
+  tree: readonly EmailFolderEntry[],
+  context: MailboxMenuContext,
+): MenuAction[] {
+  const { t } = context;
   const folder = entry.folder;
-  const siblings = folderSiblings(overview, entry, context.drafts);
+  const siblings = folderSiblings(tree, entry);
+  const deletable = folder.total === 0 && !tree.some((candidate) => candidate.parent === folder.path);
   return [
     ...group("edit", [
       { id: "new-inside", title: t("mobile.email.folders.newInside"), image: "folder.badge.plus" },
@@ -81,7 +78,7 @@ export function folderMenuActions(entry: EmailFolderEntry, context: MailboxMenuC
     ),
     ...group(
       "delete",
-      folderDeletable(overview, folder, context.drafts)
+      deletable
         ? [
             {
               id: "delete",
@@ -107,13 +104,14 @@ export function runFolderAction(
   else if (id === "read") mailbox.markFolderRead(folder.accountId, folder.path);
   else if (id === "up" || id === "down") {
     const overview = mailbox.store.getState().overview;
-    const siblings = folderSiblings(overview, entry, context.drafts);
+    const tree = folderTree(overview, folder.accountId, context.drafts);
+    const siblings = folderSiblings(tree, entry);
     const index = siblings.indexOf(folder.path) + (id === "up" ? -1 : 1);
     if (index < 0 || index >= siblings.length) return;
     const next = movedTo(siblings, folder.path, index);
     const groupPaths = new Set(siblings);
     let position = 0;
-    const paths = folderTree(overview, folder.accountId, context.drafts).map((candidate) =>
+    const paths = tree.map((candidate) =>
       groupPaths.has(candidate.folder.path) ? (next[position++] ?? candidate.folder.path) : candidate.folder.path,
     );
     mailbox.reorderFolders(folder.accountId, paths);
@@ -122,14 +120,19 @@ export function runFolderAction(
 
 function confirmDeleteFolder(mailbox: EmailMailbox, folder: EmailFolder): void {
   const { t } = currentText();
-  Alert.alert(t("mobile.email.folders.deleteTitle", { name: folder.name }), t("mobile.email.folders.deleteBody"), [
-    { text: t("common.cancel"), style: "cancel" },
-    {
-      text: t("mobile.email.folders.delete"),
-      style: "destructive",
-      onPress: () => mailbox.deleteFolder(folder.accountId, folder.path),
-    },
-  ]);
+  Alert.alert(
+    t("mobile.email.folders.deleteTitle", { name: folder.name }),
+    t("mobile.email.folders.deleteBody"),
+    [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("mobile.email.folders.delete"),
+        style: "destructive",
+        onPress: () => mailbox.deleteFolder(folder.accountId, folder.path),
+      },
+    ],
+    { cancelable: true },
+  );
 }
 
 export function tagMenuActions(tag: EmailTag, context: MailboxMenuContext): MenuAction[] {
@@ -172,10 +175,15 @@ export function runTagAction(
     mailbox.reorderTags(movedTo(ids, tag.id, index));
   } else if (id === "delete") {
     const { t } = currentText();
-    Alert.alert(t("mobile.email.tags.deleteTitle", { name: tag.name }), t("mobile.email.tags.deleteBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("mobile.email.tags.delete"), style: "destructive", onPress: () => mailbox.deleteTag(tag.id) },
-    ]);
+    Alert.alert(
+      t("mobile.email.tags.deleteTitle", { name: tag.name }),
+      t("mobile.email.tags.deleteBody"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("mobile.email.tags.delete"), style: "destructive", onPress: () => mailbox.deleteTag(tag.id) },
+      ],
+      { cancelable: true },
+    );
   }
 }
 

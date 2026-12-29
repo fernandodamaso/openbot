@@ -34,6 +34,12 @@ export const messages = {
   "update.scheduled.title": "{name} 님이 OpenBot 업데이트를 예약했어요",
   "update.scheduled.automaticTitle": "OpenBot이 업데이트를 설치해요",
   "update.scheduled.whenIdle": "에이전트가 대기 상태가 되면 OpenBot이 다시 시작돼요.",
+  "update.scheduled.whenAway": "자리를 비우고 에이전트가 대기 상태이면 OpenBot이 다시 시작돼요.",
+  "update.automatic.onTitle": "이제 자리를 비운 동안 OpenBot이 업데이트를 설치해요",
+  "update.automatic.onDescription":
+    "에이전트가 대기 상태이고 열려 있거나 저장되지 않은 항목이 없을 때까지 기다려요. 이 기능은 끌 수 있어요.",
+  "update.automatic.offerTitle": "자리를 비운 동안 OpenBot이 업데이트를 설치할 수 있어요",
+  "update.automatic.offerDescription": "자동 업데이트를 켜면 항상 최신 수정 사항을 받을 수 있어요.",
   "update.scheduled.now": "업데이트 다운로드가 끝나면 OpenBot이 다시 시작돼요.",
   "update.scheduled.cancel": "업데이트 취소",
   "update.scheduled.cancelFailed": "업데이트를 취소하지 못했어요.",

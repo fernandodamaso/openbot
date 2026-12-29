@@ -55,6 +55,9 @@ const ATTACHMENT_FOLDERS =
 const LINKED_FOLDER_REFUSED =
   "the file is behind a linked folder, and this agent has Workspace only access; the user can add the folder that the link points to in this agent's settings, under Folders";
 
+const UNCONFIRMED_FILE =
+  "OpenBot could not confirm that the file it opened is the file at this path; attach it again, and if that does not help, tell the user where the file is";
+
 const sentToTeammate = (message: ConversationMessage) => message.exchange?.direction === "outgoing";
 const shownInChat = (message: ConversationMessage) => !sentToTeammate(message);
 const shownAndNotSentByPerson = (message: ConversationMessage) => shownInChat(message) && message.source !== "user";
@@ -457,12 +460,10 @@ export class AttachmentGateway {
               (handle) =>
                 Effect.gen(function* () {
                   const openedMetadata = yield* attachmentCall(() => handle.stat());
-                  if (
-                    !openedMetadata.isFile() ||
-                    openedMetadata.dev !== authorizedMetadata.dev ||
-                    openedMetadata.ino !== authorizedMetadata.ino
-                  ) {
-                    return yield* attachmentFailure(new Error("The attachment changed while it was being opened."));
+                  const sameIdentity =
+                    openedMetadata.dev === authorizedMetadata.dev && openedMetadata.ino === authorizedMetadata.ino;
+                  if (!openedMetadata.isFile() || !(sameIdentity || (yield* reopensSameFile(resolved, handle)))) {
+                    return yield* attachmentFailure(new Error(UNCONFIRMED_FILE));
                   }
                   retained = true;
                   return { path: resolved, handle };
@@ -481,6 +482,20 @@ export class AttachmentGateway {
     return yield* attachmentFailure(new SourceRefused(scope, [...new Set(reasons)].join("; ")));
   });
 }
+
+const reopensSameFile = Effect.fnUntraced(function* (path: string, handle: GeneratedAttachmentSource["handle"]) {
+  if (process.platform !== "win32") return false;
+  if ((yield* attachmentCall(() => realpath(path))) !== path) return false;
+  return yield* Effect.acquireUseRelease(
+    attachmentCall(() => open(path, constants.O_RDONLY | constants.O_NOFOLLOW)),
+    (reopened) =>
+      attachmentCall(async () => {
+        const [first, second] = await Promise.all([handle.stat({ bigint: true }), reopened.stat({ bigint: true })]);
+        return second.isFile() && second.ino !== 0n && first.dev === second.dev && first.ino === second.ino;
+      }),
+    (reopened) => attachmentCall(() => reopened.close()).pipe(Effect.orDie),
+  );
+});
 
 type OpenedSource = Result.Result<GeneratedAttachmentSource, AttachmentOperationError>;
 

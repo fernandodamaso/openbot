@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "מודלים זמינים לאחר שה-CLI של סוכן מתחבר.",
   "conversation.header.modelNextTurn": "אחרי התור הזה",
   "conversation.header.modelNextTurnDetail": "{running} מסיים את התור הזה. {next} מתחיל מהתור הבא.",
-  "conversation.header.modelAfterThreads": "אחרי השרשורים הצדדיים",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} מתחיל כשהשרשורים הצדדיים מסתיימים. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterWork": "אחרי העבודה האחרת",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} מתחיל כשהעבודה האחרת של הסוכן מסתיימת, כמו שרשור צדדי או משימה בערוץ. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterBackground": "אחרי העבודה ברקע",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} מתחיל כשהעבודה ברקע מסתיימת. עד אז {running} עונה להודעות חדשות.",
   "conversation.header.modelKeepRunning": "להשאיר את {running}",
   "conversation.header.modelSwitching": "מחליף…",
   "conversation.sidePanel.label": "פאנל צד",

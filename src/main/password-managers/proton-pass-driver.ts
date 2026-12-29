@@ -500,7 +500,7 @@ export class ProtonPassDriver implements PasswordManagerDriver, PasswordVault {
       return null;
     }).pipe(Effect.mapError(({ cause }) => new PasswordVaultError({ cause })));
     if (!value) return null;
-    registerSecretValue(value, { allowShort: true });
+    registerSecretValue(value, { allowShort: true, oneTimeCode: kind === "totp" });
     return value;
   }).bind(this);
 

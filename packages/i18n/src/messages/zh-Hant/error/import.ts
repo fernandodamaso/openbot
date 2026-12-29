@@ -51,6 +51,14 @@ export const messages = {
     one: "{name}：{count} 個技能不會匯入，因為其資料夾名稱是完整的電腦路徑。",
     other: "{name}：{count} 個技能不會匯入，因為其資料夾名稱是完整的電腦路徑。",
   },
+  "error.import.agentsWithoutItems": {
+    other:
+      "匯出中有 {count} 個助手沒有技能和自動化任務（{names}）。如果原來有，請重新匯出，並改為匯入新檔案。每次匯入都會新增助手的新副本。",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "{count} 個技能不會匯入，因為匯出的清單中沒有它們（助手：{names}）。如需這些技能，請重新匯出，並改為匯入新檔案。",
+  },
   "error.import.onlyFullPaths":
     "匯出中的所有檔名都是完整的電腦路徑，因此無法匯入任何內容。請使用 OpenBot 匯出助手重新匯出。",
   "error.import.transferChannelThreadsLeftOut": "{name} 的討論串不會轉移，只轉移其主聊天。",
@@ -83,6 +91,10 @@ export const messages = {
     "傳輸檔案必須小於 64 GB，且不超過 500,000 個檔案。請關閉工作區檔案，或匯出更少的助手。",
   "error.import.transferHostUpdate":
     "此伺服器只接受小於 2 GB 且不超過 50,000 個檔案的傳輸檔案。請更新伺服器以傳送更大的檔案。",
+  "error.import.transferCopyHistoryUnavailable":
+    "其中一台伺服器無法複製對話記錄。請在該伺服器上更新 OpenBot，或關閉「對話記錄」。",
+  "error.import.transferMessagesHostUpdate":
+    "此伺服器執行的是舊版 OpenBot，無法匯入對話和頻道訊息。要保留這些訊息，請先更新伺服器，再匯入此檔案。",
   "error.import.transferAgentInvalid": "檔案中的助手 {number} 無效，因此已跳過。",
   "error.import.transferSettingsInvalid": "檔案中的應用設定無效，因此沒有匯入。",
   "error.import.transferModelMissing":

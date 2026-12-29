@@ -16,11 +16,21 @@ export type ServerLinkNode = {
   asleep: boolean;
 };
 
-export type ServerLinkState = "off" | "linking" | "linked" | "waiting" | "ineligible" | "unverified";
+export type ServerLinkState =
+  | "off"
+  | "linking"
+  | "linked"
+  | "waiting"
+  | "ineligible"
+  | "unverified"
+  | "unpublished"
+  | "unknown";
 
 export interface ServerLinksProps {
   servers: readonly ServerLinkNode[];
   state: (first: string, second: string) => ServerLinkState;
+  savedOn: (first: string, second: string) => string;
+  unpublished: (first: string, second: string) => string;
   busy: boolean;
   onToggle: (first: string, second: string, on: boolean) => void;
   onLinkAll: (on: boolean) => void;
@@ -231,13 +241,16 @@ export function ServerLinks(props: ServerLinksProps) {
   const center = () => (hub() ? point(0) : centroid(layout().points));
   const pairs = (): Pair[] =>
     props.servers.flatMap((a, i) =>
-      props.servers.slice(i + 1).map((b, j) => ({
-        a,
-        b,
-        from: point(i),
-        to: point(i + j + 1),
-        key: pairKey(a.id, b.id),
-      })),
+      props.servers
+        .slice(i + 1)
+        .map((b, j) => ({
+          a,
+          b,
+          from: point(i),
+          to: point(i + j + 1),
+          key: pairKey(a.id, b.id),
+        }))
+        .filter((pair) => props.state(pair.a.id, pair.b.id) !== "unknown"),
     );
   const touchesHere = (pair: Pair) => pair.a.id === here()?.id || pair.b.id === here()?.id;
   const drawn = () =>
@@ -259,10 +272,15 @@ export function ServerLinks(props: ServerLinksProps) {
     const state = props.state(a.id, b.id);
     const asleep = a.asleep ? a : b.asleep ? b : null;
     if (state === "linking") return t("server.links.linking");
+    if (state === "unpublished")
+      return t("error.mcp.linkUnpublished", { name: (props.unpublished(a.id, b.id) === a.id ? a : b).name });
     if (state === "ineligible") return t("error.mcp.linkOwner");
     if (state === "unverified") return t("error.mcp.linkCheckFailed");
     if (state === "linked") return t("server.links.linked");
-    if (state === "waiting") return t("server.links.waiting", { name: asleep?.name ?? b.name });
+    if (state === "waiting") {
+      const [saved, unchecked] = props.savedOn(a.id, b.id) === a.id ? [a, b] : [b, a];
+      return t("server.links.unchecked", { saved: saved.name, name: unchecked.name });
+    }
     return asleep ? t("server.links.isAsleep", { name: asleep.name }) : t("server.links.notLinked");
   };
   const hereStatus = (server: ServerLinkNode) => {

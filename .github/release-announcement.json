@@ -1,10 +1,10 @@
 {
-  "version": "0.96.9",
+  "version": "0.97.0",
   "highlights": [
-    "Update your joined server to 0.96.9 to use the server fixes.",
-    "Agents with Computer Use can take screenshots again on Macs where 0.96.8 refused them.",
-    "The app connects to a joined server again by itself when the connection breaks during sign-in.",
-    "An agent can finish a request that needs several workflow runs.",
-    "OpenBot starts faster and stays smoother while agents write long replies."
+    "Update your joined server to 0.97.0, and check that any duplicated \"Ask first\" agent still uses \"Ask first\" under Permissions.",
+    "Switch between multiple OpenBot accounts in the desktop app, and write to an offline joined server while OpenBot holds your messages until it returns.",
+    "Connect Outlook.com, Hotmail, Live, and Microsoft 365 mailboxes in Email, and organize Dashboard cards into tabs with action buttons.",
+    "Make surveys and multiplayer games with room codes in App Studio, and point at any part of an app to change it.",
+    "The desktop app installs updates automatically while you are away and plugged in, starts faster, and uses less CPU and memory."
   ]
 }

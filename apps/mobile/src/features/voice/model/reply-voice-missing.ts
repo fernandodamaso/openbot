@@ -17,5 +17,6 @@ export function showReplyVoiceMissing(): void {
       { text: t("common.cancel"), style: "cancel" },
       { text: t("mobile.chat.composer.voiceSettings"), onPress: openReplyVoices },
     ],
+    { cancelable: true },
   );
 }

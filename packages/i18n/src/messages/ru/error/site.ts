@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "dist/ в Astro должен быть настоящей папкой.",
   "error.site.astroDistOutside": "dist/ в Astro должен оставаться внутри папки проекта.",
   "error.site.directoryOutsideRoot": "Каталоги сайта должны находиться внутри корня исходников.",
-  "error.site.siteTooLarge": "Сайт превышает лимит в 10 МБ.",
+  "error.site.siteTooLarge": "Сайт превышает лимит в 25 МБ.",
   "error.site.missingIndex": "В корне сайта должен быть файл index.html.",
   "error.site.symlink": "Символические ссылки не разрешены: {name}",
   "error.site.unsupportedEntry": "Элемент сайта не поддерживается: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "Учётные данные, закрытые ключи и исходный код сервера не разрешены: {path}",
   "error.site.fileType": "Этот тип файла не разрешён: {path}",
   "error.site.fileOutsideRoot": "Файлы сайта должны находиться внутри корня исходников: {path}",
-  "error.site.fileTooLarge": "Файл превышает лимит в 10 МБ: {path}",
+  "error.site.fileTooLarge": "Файл превышает лимит в 25 МБ: {path}",
   "error.site.uploadReleased":
     "OpenBot освободил место для сайта. При следующей публикации загрузка начнётся заново. {reason}",
   "error.site.uploadUnconfirmed":

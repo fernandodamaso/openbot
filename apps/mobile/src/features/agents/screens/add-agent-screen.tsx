@@ -5,8 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { AgentAppearancePicker, type AgentColorValue } from "@/features/agents/components/agent-appearance-picker";
 import { AgentRuntimeFields } from "@/features/agents/components/agent-runtime-fields";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
-import { showProviderSetupFailure } from "@/features/agents/components/provider-setup-failure";
+import { NewAgentNotice } from "@/features/agents/components/new-agent-notice";
+import { showNoProviderReady, showProviderSetupFailure } from "@/features/agents/components/provider-setup-failure";
 import { newAvatarSeed } from "@/features/agents/model/avatar-candidates";
+import type { NewAgentModelChoice, NewAgentReadiness } from "@/features/agents/model/new-agent-readiness";
+import { useNewAgentReadiness } from "@/features/agents/model/use-new-agent-readiness";
 import { useMobileWorkspace, useMobileWorkspaceReader } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { SaveError } from "@/shared/components/save-error";
@@ -21,10 +24,13 @@ import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 
 type AgentRuntimeChoice = Pick<CreateAgentInput, "provider" | "model" | "reasoningEffort">;
 
+const HOST_CHOOSES: NewAgentReadiness = { state: "ready", other: null };
+
 export function AddAgentScreen() {
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceReader();
   const [serverId] = useState(() => workspace().activeServer.id);
+  const { readiness, check: checkReadiness } = useNewAgentReadiness(serverId);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [runtime, setRuntime] = useState<AgentRuntimeChoice>({});
@@ -52,7 +58,7 @@ export function AddAgentScreen() {
     if (finished) router.back();
   }, [finished]);
 
-  async function submit(): Promise<void> {
+  async function submit(chosen?: NewAgentModelChoice): Promise<void> {
     if (nameMissing) {
       setTriedCreate(true);
       void haptics.notification("error");
@@ -62,22 +68,42 @@ export function AddAgentScreen() {
     pending.current = true;
     setSaving(true);
     clear();
+    const hostChooses = !chosen && runtime.provider === undefined;
+    let other: NewAgentModelChoice | null = null;
     try {
+      const checked = hostChooses ? await checkReadiness() : HOST_CHOOSES;
+      if (checked.state === "blocked") {
+        showNoProviderReady(serverId, workspace().canManageProviders(serverId), checked.freeModels);
+        pending.current = false;
+        setSaving(false);
+        return;
+      }
+      if (checked.state === "ready") other = checked.other;
       await workspace().createAgent({
         name: name.trim(),
         description: description.trim(),
         avatarSeed,
         avatarHue: avatarColor.hue,
         avatarColor: avatarColor.color,
-        ...(workspace().activeServer.id === serverId ? runtime : {}),
+        serverId,
+        automaticRuntime: !chosen && checked.state === "other",
+        ...(chosen ?? (checked.state === "other" ? checked.other : runtime)),
       });
       void haptics.notification("success");
       setFinished(true);
     } catch (cause) {
-      if (!showProviderSetupFailure(cause, serverId, workspace().canManageProviders(serverId)))
-        fail(cause, errorMessage(cause, t("mobile.agent.add.failed")));
       pending.current = false;
       setSaving(false);
+      const retry = other;
+      if (
+        !showProviderSetupFailure(
+          cause,
+          serverId,
+          workspace().canManageProviders(serverId),
+          retry ? { provider: retry.provider, create: () => void submit(retry) } : null,
+        )
+      )
+        fail(cause, errorMessage(cause, t("mobile.agent.add.failed")));
     }
   }
 
@@ -103,6 +129,7 @@ export function AddAgentScreen() {
         pendingLabel={t("mobile.agent.add.creating")}
         onSave={() => void submit()}
       />
+      <NewAgentNotice serverId={serverId} readiness={runtime.provider === undefined ? readiness : HOST_CHOOSES} />
       <AgentAppearancePicker
         seed={avatarSeed}
         hue={avatarColor.hue}

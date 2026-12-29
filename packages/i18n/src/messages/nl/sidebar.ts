@@ -135,6 +135,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Heeft je nodig",
   "sidebar.waiting.label": { one: "Heeft je nodig, {count} chat", other: "Heeft je nodig, {count} chats" },
+  "sidebar.openRequests.title": "Open verzoeken",
+  "sidebar.openRequests.label": {
+    one: "Heeft je nodig, {count} open verzoek",
+    other: "Heeft je nodig, {count} open verzoeken",
+  },
   "sidebar.unread.title": "Ongelezen",
   "sidebar.unread.label": { one: "Ongelezen, {count} chat", other: "Ongelezen, {count} chats" },
   "sidebar.unread.actions": "Acties voor Ongelezen",

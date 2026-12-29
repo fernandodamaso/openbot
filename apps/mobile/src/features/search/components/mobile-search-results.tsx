@@ -46,7 +46,7 @@ function continuesSearch(previous: readonly unknown[] | undefined, next: readonl
   return now.startsWith(before) || before.startsWith(now);
 }
 
-function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
+function useSearchSettings(channelsSupported: boolean, hasHiddenChats: boolean): MobileSearchSetting[] {
   const { t } = useText();
   const serverName = useMobileWorkspace().activeServer.name;
   return useMemo(() => {
@@ -61,7 +61,7 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
         : []),
       { id: "gestures", title: t("mobile.settings.gestures.title"), detail: t("mobile.settings.gestures.drawerSwipe") },
       { id: "language", title: t("mobile.settings.language.title"), detail: app },
-      { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: app },
+      { id: "haptics", title: t("mobile.settings.feedback.haptics"), detail: t("mobile.settings.gestures.title") },
     ];
     pages.push(
       { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },
@@ -69,8 +69,12 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
         ? [{ id: "liveActivities" as const, title: t("mobile.settings.liveActivities.title"), detail: app }]
         : []),
       { id: "privacy", title: t("mobile.settings.privacy.title"), detail: app },
+      { id: "appLock", title: t("mobile.appLock.title"), detail: t("mobile.settings.privacy.title") },
+      { id: "widgetsShortcuts", title: t("mobile.settings.widgetsShortcuts.title"), detail: app },
       { id: "conversations", title: t("mobile.settings.conversations.title"), detail: app },
-      { id: "hiddenChats", title: t("mobile.settings.conversations.hiddenChats"), detail: app },
+      ...(hasHiddenChats
+        ? [{ id: "hiddenChats" as const, title: t("mobile.settings.conversations.hiddenChats"), detail: serverName }]
+        : []),
       ...(channelsSupported
         ? [{ id: "deletedChannels" as const, title: t("mobile.app.route.deletedChannels"), detail: serverName }]
         : []),
@@ -82,7 +86,7 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
       { id: "serverUsage", title: t("mobile.server.drawer.usage"), detail: serverName },
     );
     return pages;
-  }, [t, serverName, channelsSupported]);
+  }, [t, serverName, channelsSupported, hasHiddenChats]);
 }
 
 export function MobileSearchResults({
@@ -100,6 +104,7 @@ export function MobileSearchResults({
   const {
     activeAgents,
     activeServer,
+    hiddenAgents,
     hiddenChannelIds,
     searchMessages,
     canSearchFiles,
@@ -121,7 +126,10 @@ export function MobileSearchResults({
     [channelState.supported, channelState.channels, hiddenChannelIds],
   );
   const agentsById = useMemo(() => new Map(activeAgents.map((agent) => [agent.id, agent])), [activeAgents]);
-  const settings = useSearchSettings(channelState.supported);
+  const hasHiddenChats =
+    hiddenAgents.length > 0 ||
+    channelState.channels.some((channel) => !channel.archived && hiddenChannelIds.includes(channel.id));
+  const settings = useSearchSettings(channelState.supported, hasHiddenChats);
 
   const [hostQuery, setHostQuery] = useState("");
   useEffect(() => {

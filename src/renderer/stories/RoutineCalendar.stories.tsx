@@ -149,6 +149,51 @@ const MANY_ROUTINES: StoryRoutine[] = Array.from({ length: 40 }, (_, index) => {
   );
 });
 
+const FREQUENT_MINUTES = [10, 30, 60, 15, 120, 60, 30, 15];
+
+const FREQUENT_ROUTINES: StoryRoutine[] = [
+  "Notion watcher",
+  "Inbox check",
+  "Server backup",
+  "Price check",
+  "Uptime of the customer portal and the partner API",
+  "Build status",
+  "Support queue",
+  "Payment alerts",
+].map((name, index) => {
+  const minutes = FREQUENT_MINUTES[index] ?? 60;
+  return routine(
+    `frequent-${index}`,
+    name,
+    [STORY_AGENTS[index % STORY_AGENTS.length]],
+    {
+      kind: "interval",
+      amount: minutes < 60 ? minutes : minutes / 60,
+      unit: minutes < 60 ? "minutes" : "hours",
+      anchorAt: "2026-10-01T00:00:00.000Z",
+    },
+    { paused: index === 1, failedOn: index === 2 || index === 6 ? ["2026-10-14"] : [] },
+  );
+});
+
+function frequentRuns(routines: StoryRoutine[]): RoutineCalendarRun[] {
+  const first = zonedInstant(addDays(NOW.toISOString().slice(0, 10), -7), "00:00", WARSAW).getTime();
+  return routines.flatMap((item, index) => {
+    const minutes = FREQUENT_MINUTES[index] ?? 60;
+    return Array.from({ length: (21 * 24 * 60) / minutes }, (_, run): RoutineCalendarRun => {
+      const at = new Date(first + run * minutes * 60_000);
+      const failed = item.failedOn?.includes(at.toISOString().slice(0, 10)) && at.getUTCHours() === 5;
+      const past = at.getTime() < NOW.getTime();
+      return {
+        id: `${item.id}-${run}`,
+        routineId: item.id,
+        at: at.toISOString(),
+        status: past ? (failed ? "failed" : "completed") : item.paused ? "paused" : "active",
+      };
+    });
+  });
+}
+
 const meta = {
   title: "Routines/Calendar",
   component: RoutineCalendar,
@@ -202,6 +247,25 @@ export const ManyRoutinesDay: Story = {
 
 export const ManyRoutinesMonth: Story = {
   args: { ...ManyRoutines.args, initialView: "month" },
+};
+
+export const FrequentRoutines: Story = {
+  args: {
+    routines: [...ROUTINES, ...FREQUENT_ROUTINES],
+    runs: [...runsFor(ROUTINES, NOW, WARSAW), ...frequentRuns(FREQUENT_ROUTINES)],
+  },
+};
+
+export const FrequentRoutinesDay: Story = { args: { ...FrequentRoutines.args, initialView: "day" } };
+
+export const FrequentRoutinesMonth: Story = { args: { ...FrequentRoutines.args, initialView: "month" } };
+
+export const OnlyFrequentRoutinesDay: Story = {
+  args: {
+    routines: FREQUENT_ROUTINES.slice(0, 1),
+    runs: frequentRuns(FREQUENT_ROUTINES.slice(0, 1)),
+    initialView: "day",
+  },
 };
 
 export const NoRunsThisWeek: Story = { args: { runs: [] } };

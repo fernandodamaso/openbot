@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Модели появятся после подключения CLI агента.",
   "conversation.header.modelNextTurn": "После этого хода",
   "conversation.header.modelNextTurnDetail": "{running} завершит этот ход. {next} начнёт со следующего.",
-  "conversation.header.modelAfterThreads": "После боковых тредов",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} начнёт, когда боковые треды завершатся. До тех пор новые сообщения ждут.",
+  "conversation.header.modelAfterWork": "После другой работы",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} начнёт, когда агент закончит другую работу, например боковой тред или задачу в канале. До тех пор новые сообщения ждут.",
+  "conversation.header.modelAfterBackground": "После фоновой работы",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} начнёт, когда фоновая работа завершится. До тех пор на новые сообщения отвечает {running}.",
   "conversation.header.modelKeepRunning": "Оставить {running}",
   "conversation.header.modelSwitching": "Переключение…",
   "conversation.sidePanel.label": "Боковая панель",

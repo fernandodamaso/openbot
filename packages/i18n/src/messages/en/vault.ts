@@ -109,7 +109,7 @@ export const messages = defineMessages("vault", {
     "OpenBot encrypts the Vault with the secret storage of the system. Set up a keyring, then open this page again.",
   "vault.unreadableTitle": "OpenBot cannot read the Vault",
   "vault.unreadableDescription":
-    "The Vault file is on this computer, but OpenBot cannot decrypt it. This can occur when the system keychain changes. Reset the Vault to start again with no items.",
+    "The Vault file is still there, but OpenBot cannot decrypt it. This can occur when the system keychain or keyring is locked or changed. On the computer that keeps this Vault, unlock the keychain or keyring, then quit OpenBot and open it again. Reset the Vault only if that does not help.",
   "vault.link.group": "Payment accounts",
   "vault.link.name": "Link",
   "vault.link.connect": "Connect",
@@ -123,7 +123,8 @@ export const messages = defineMessages("vault", {
     "Agents can no longer ask to pay with Link. Your Link account and its cards stay as they are.",
   "vault.reset": "Reset Vault",
   "vault.resetTitle": "Reset the Vault?",
-  "vault.resetDescription": "OpenBot deletes the Vault file and all items in it. You cannot undo this.",
+  "vault.resetDescription":
+    "Before you reset, unlock the system keychain or keyring, then quit OpenBot and open it again. A reset deletes the Vault file and all items in it. You cannot undo this.",
   "vault.request.private": "Goes to your Vault. {agent} never sees it.",
   "vault.request.privateUnnamed": "Goes to your Vault. The agent never sees it.",
   "vault.request.addLogin": "Add login",

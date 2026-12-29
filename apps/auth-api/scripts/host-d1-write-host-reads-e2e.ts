@@ -423,7 +423,7 @@ async function serverListReadsHost({ target }: Prepared) {
   );
 }
 
-async function routeHostReadsHost({ target }: Prepared) {
+async function routeTargetReadsHost({ target }: Prepared) {
   const routes: IngressRoute[] = [
     { platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM },
     { platform: "discord", guildId: DISCORD_GUILD },
@@ -431,11 +431,11 @@ async function routeHostReadsHost({ target }: Prepared) {
     { platform: "webhook", routeId: WEBHOOK_ROUTE },
   ];
   for (const route of routes) {
-    const found = await traced(target, () => target.plane({ write: true }).routeHost(route));
+    const found = await traced(target, () => target.plane({ write: true }).routeTarget(route));
     check(
-      `routeHost (${route.platform}): the route is found on HOST_DB`,
-      hostRead(found) && found.result.ok && found.result.value === HOST,
-      { ...evidence(found), hostId: found.result.ok ? found.result.value : null },
+      `routeTarget (${route.platform}): the route is found on HOST_DB`,
+      hostRead(found) && found.result.ok && found.result.value.hostId === HOST,
+      { ...evidence(found), target: found.result.ok ? found.result.value : null },
     );
   }
   const staleReplica = migrated("migrations-hosts");
@@ -447,12 +447,31 @@ async function routeHostReadsHost({ target }: Prepared) {
     }),
   );
   const fallback = await traced(target, () =>
-    target.plane({ write: true }).routeHost({ platform: "webhook", routeId: WEBHOOK_ROUTE }),
+    target.plane({ write: true }).routeTarget({ platform: "webhook", routeId: WEBHOOK_ROUTE }),
   );
   check(
-    "routeHost: a route that the HOST_DB replica does not show yet is found on the HOST_DB primary",
-    hostRead(fallback) && fallback.result.ok && fallback.result.value === HOST && staleSql.length === 1,
-    { ...evidence(fallback), hostId: fallback.result.ok ? fallback.result.value : null, replicaReads: staleSql.length },
+    "routeTarget: a route that the HOST_DB replica does not show yet is found on the HOST_DB primary",
+    hostRead(fallback) && fallback.result.ok && fallback.result.value.hostId === HOST && staleSql.length === 1,
+    { ...evidence(fallback), target: fallback.result.ok ? fallback.result.value : null, replicaReads: staleSql.length },
+  );
+  seedSignalHomes(target.host);
+  const partialReplica = migrated("migrations-hosts");
+  partialReplica
+    .prepare(
+      "INSERT INTO slack_workspace_routes(team_id, host_id, account_id, app_id, bot_user_id, connected_at) VALUES (?, ?, ?, ?, 'U-bot', 1)",
+    )
+    .run(SLACK_TEAM, HOST, OWNER.id, SLACK_APP);
+  setReplicaRoute(target.hostTruth, sqliteD1(partialReplica));
+  const partial = await traced(target, () =>
+    target.plane({ write: true }).routeTarget({ platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM }),
+  );
+  check(
+    "routeTarget: a host row that the HOST_DB replica does not show yet gives the home of the HOST_DB primary",
+    hostRead(partial) &&
+      partial.result.ok &&
+      partial.result.value.hostId === HOST &&
+      partial.result.value.home?.id === "b",
+    { ...evidence(partial), target: partial.result.ok ? partial.result.value : null },
   );
 }
 
@@ -1052,7 +1071,10 @@ function ownerTruth(hostReadStart: HostReadStart): MembershipTruth {
         state: "valid",
         membership: { membership_id: "membership-owner", role: "owner" },
         hostReadStart,
+        members: null,
       }),
+    compareRows: () => undefined,
+    countRows: () => Effect.void,
     members: () => Effect.succeed({ state: "unavailable" }),
   };
 }
@@ -1196,11 +1218,11 @@ async function unsetFlow() {
   const members = await runOperation(plane.listMembers(OWNER.id, HOST));
   const hosts = await runOperation(plane.listHosts(OWNER.id));
   const copiedHosts = await runOperation(target.plane({ copiedHosts: true }).listHosts(OWNER.id));
-  const routeHosts = [
-    await runOperation(plane.routeHost({ platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM })),
-    await runOperation(plane.routeHost({ platform: "discord", guildId: DISCORD_GUILD })),
-    await runOperation(plane.routeHost({ platform: "telegram", botId: BOT_ID, chatId: TELEGRAM_CHAT })),
-    await runOperation(plane.routeHost({ platform: "webhook", routeId: WEBHOOK_ROUTE })),
+  const routeTargets = [
+    await runOperation(plane.routeTarget({ platform: "slack", appId: SLACK_APP, teamId: SLACK_TEAM })),
+    await runOperation(plane.routeTarget({ platform: "discord", guildId: DISCORD_GUILD })),
+    await runOperation(plane.routeTarget({ platform: "telegram", botId: BOT_ID, chatId: TELEGRAM_CHAT })),
+    await runOperation(plane.routeTarget({ platform: "webhook", routeId: WEBHOOK_ROUTE })),
   ];
   await runOperation(plane.issueDiscordRoute(HOST, token));
   const guilds = await runOperation(
@@ -1266,7 +1288,7 @@ async function unsetFlow() {
     members.length === 1 &&
     hosts.length === 1 &&
     copiedHosts.length === 1 &&
-    routeHosts.every((hostId) => hostId === HOST) &&
+    routeTargets.every((found) => found.hostId === HOST) &&
     guilds.join() === DISCORD_GUILD &&
     telegram.chats.join() === TELEGRAM_CHAT &&
     emailable.hostName === HOST_NAME &&
@@ -1319,7 +1341,7 @@ const readScenarios: [string, (prepared: Prepared) => Promise<void>][] = [
   ["pendingOwnerTransfer", pendingOwnerTransferReadsHost],
   ["listMembers", memberListReadsHost],
   ["listHosts", serverListReadsHost],
-  ["routeHost", routeHostReadsHost],
+  ["routeTarget", routeTargetReadsHost],
   ["Discord routes", discordRouteReadsHost],
   ["issueTelegramRoute", telegramRouteReadsHost],
   ["issueIngressTickets", (prepared) => ingressRoutesReadHost(prepared)],

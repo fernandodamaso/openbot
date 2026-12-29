@@ -9,7 +9,8 @@ import {
 } from "react-native-reanimated";
 import { haptics } from "@/shared/lib/haptics";
 import { isStackImage } from "../model/attachment-groups";
-import { PLACEHOLDER_IMAGE, savesToPhotos, useAttachmentFile } from "./attachment-preview";
+import type { ImageDimensions } from "../model/image-dimensions";
+import { PLACEHOLDER_IMAGE, savesToPhotos, shareLocalAttachment, useAttachmentFile } from "./attachment-preview";
 import { ImageViewer, type ImageViewerPage } from "./image-viewer";
 
 export function isViewableImage(attachment: AttachmentSummary) {
@@ -109,6 +110,51 @@ function ConversationImageViewer({
       onCopy={page && savesToPhotos(page.attachment) ? file.copyImage : undefined}
       onSave={page && savesToPhotos(page.attachment) ? file.saveToPhotos : undefined}
       onIndexChange={setIndex}
+      onDismissed={onDismissed}
+    />
+  );
+}
+
+export interface LocalImage {
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  dimensions: ImageDimensions | null;
+}
+
+export function LocalImageViewer({
+  serverId,
+  image,
+  onDismissed,
+}: {
+  serverId: string;
+  image: LocalImage;
+  onDismissed: () => void;
+}) {
+  const hiddenSource = useSharedValue<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const attachment: AttachmentSummary = {
+    id: image.uri,
+    name: image.name,
+    size: image.size,
+    kind: "image",
+    mimeType: image.mimeType,
+    previewKind: "image",
+    previewUrl: null,
+    ...image.dimensions,
+  };
+  return (
+    <ImageViewer
+      serverId={serverId}
+      pages={[{ key: image.uri, attachment, origin: null, originRadius: 0, localUri: image.uri }]}
+      initialIndex={0}
+      hiddenSource={hiddenSource}
+      busy={sharing}
+      onShare={() => {
+        setSharing(true);
+        void shareLocalAttachment(image).finally(() => setSharing(false));
+      }}
       onDismissed={onDismissed}
     />
   );

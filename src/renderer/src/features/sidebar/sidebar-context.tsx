@@ -1,10 +1,16 @@
-import type { ServerSummary, SidebarLayoutAction, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
+import {
+  LOCAL_SERVER_ID,
+  type ServerSummary,
+  type SidebarLayoutAction,
+  type SidebarLayoutSnapshot,
+  type SidebarPinsSnapshot,
+} from "@openbot/contracts/ipc";
 import {
   SIDEBAR_FOLDER_PINS_CAPABILITY,
   SIDEBAR_PINS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { currentText } from "@openbot/ui/text";
-import { createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
@@ -21,35 +27,54 @@ import { defaultSidebarLayout } from "./sidebar-sections";
 const Sidebar = createSimpleContext({
   name: "Sidebar",
   init: () => {
-    const { servers, activeServerId, activeServerSupportsCapability } = useServers();
+    const { servers, activeServerId, activeServerSupportsCapability, workspaceAccountId } = useServers();
+    const accountPrefix = () => {
+      const accountId = workspaceAccountId();
+      return accountId ? `${accountId}:` : "";
+    };
+    const preferenceScope = (serverId: string) =>
+      !serverId || serverId === LOCAL_SERVER_ID ? serverId : `${accountPrefix()}${serverId}`;
+    const scopeServerId = (scope: string) =>
+      scope.startsWith(accountPrefix()) ? scope.slice(accountPrefix().length) : scope;
+    const scopeServer = (scope: string) =>
+      preferenceScope(scopeServerId(scope)) === scope
+        ? servers().find((server) => server.id === scopeServerId(scope))
+        : undefined;
 
     const [sidebarLayout, setSidebarLayout] = createSignal<SidebarLayoutSnapshot>(defaultSidebarLayout());
     const [sidebarPeopleOrderByServer, setSidebarPeopleOrderByServer] = createSignal<SidebarPeopleOrderByServer>(
       readSidebarPeopleOrder(),
     );
     const preferences = createSidebarPreferences({
-      scope: activeServerId,
+      scope: () => preferenceScope(activeServerId()),
       folderPinsSupported: () =>
         serverSupportsCapability(
           servers().find((server) => server.id === activeServerId()),
           SIDEBAR_FOLDER_PINS_CAPABILITY,
         ),
       sync: {
-        supports: (serverId) =>
-          serverSupportsCapability(
-            servers().find((server) => server.id === serverId),
-            SIDEBAR_PINS_CAPABILITY,
-          ),
-        supportsFolderPins: (serverId) =>
-          serverSupportsCapability(
-            servers().find((server) => server.id === serverId),
-            SIDEBAR_FOLDER_PINS_CAPABILITY,
-          ),
-        read: (serverId) => sidebarPort().agent.getSidebarPins(serverId),
-        set: (serverId, pins) => sidebarPort().agent.setSidebarPins(pins, serverId),
-        seed: (serverId, pins) => sidebarPort().agent.seedSidebarPins(pins, serverId),
+        supports: (scope) => serverSupportsCapability(scopeServer(scope), SIDEBAR_PINS_CAPABILITY),
+        supportsFolderPins: (scope) => serverSupportsCapability(scopeServer(scope), SIDEBAR_FOLDER_PINS_CAPABILITY),
+        read: (scope) => sidebarPort().agent.getSidebarPins(scopeServerId(scope)),
+        set: (scope, pins) => sidebarPort().agent.setSidebarPins(pins, scopeServerId(scope)),
+        seed: (scope, pins) => sidebarPort().agent.seedSidebarPins(pins, scopeServerId(scope)),
       },
     });
+
+    const activeServerPreferences = () => ({ serverId: activeServerId(), scope: preferenceScope(activeServerId()) });
+    function adoptServerPreferences({ serverId, scope }: { serverId: string; scope: string }): void {
+      if (scope !== serverId) preferences.adoptScope(serverId, scope);
+    }
+    createEffect(activeServerPreferences, adoptServerPreferences);
+
+    function syncActiveServerPins(): Promise<void> {
+      adoptServerPreferences(activeServerPreferences());
+      return preferences.syncActiveServerPins();
+    }
+
+    function receiveServerPins(serverId: string, snapshot: SidebarPinsSnapshot): void {
+      preferences.receiveServerPins(preferenceScope(serverId), snapshot);
+    }
 
     const sidebarPeopleOrder = createMemo(() => sidebarPeopleOrderByServer()[activeServerId()] ?? []);
 
@@ -92,6 +117,8 @@ const Sidebar = createSimpleContext({
       mutateSidebarLayout,
       applySidebarLayoutAction,
       ...preferences,
+      syncActiveServerPins,
+      receiveServerPins,
       sidebarPeopleOrder,
       reorderSidebarPeople,
     };

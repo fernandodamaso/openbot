@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,6 +37,7 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V3_CAPABILITY,
+  CHANNEL_TASK_WAITS_V4_CAPABILITY,
   TEAM_CHANNEL_ATTENTION_CAPABILITY,
   teamCapabilityHeaders,
 } from "@openbot/contracts/team-protocol/current";
@@ -48,16 +49,20 @@ import {
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { createFormat, translateFor } from "@openbot/i18n";
 import { decodeChannelThreadPage } from "@openbot/team-client/channel-thread-pages";
+import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@openbot/team-client/live-activity-seal";
 import { defaultNotificationDefaults, notificationException } from "@openbot/team-client/notification-rules";
+import { openPushNotification, pushNotificationKeys } from "@openbot/team-client/push-notification-seal";
 import { Effect } from "effect";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
+import { CHANNEL_REPLY_ID_PREFIX } from "../src/backend/channel-replies";
 import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../src/backend/storage-usage";
+import type { StoredPushRegistration } from "../src/main/push-notification-store";
 import { decodeNotificationOpenedEvent } from "../src/preload/app-decoding";
 import { channelAssignment, channelTask } from "./channel-service-e2e-support";
 import { type E2eStep, makeStep } from "./e2e-report";
@@ -138,6 +143,7 @@ const { createRendererForwarders } = await import("../src/main/renderer-forwarde
 const { HostService } = await import("../src/main/host-service");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
+const { PushNotificationService } = await import("../src/main/push-notifications");
 const { BrowserWindow } = await import("electron");
 const mainWindow = new BrowserWindow();
 
@@ -145,7 +151,7 @@ const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "A remote host's channel list. This check reads the local host; the forwarder reads a remote list through the same decoder that the Team API steps use.",
-    "Phone push. A channel reply sends no phone notification, as before channels were deprecated.",
+    "Phone push of a channel reply. Only failed channel work sends a phone notification; the relay send is a local stand-in.",
     "A channel file row. The fixture channel has no file; the scanner reads channel files as it reads chat files.",
     "The channel files of a member who cannot see the channel. The owner sees every channel here.",
   ],
@@ -373,6 +379,7 @@ try {
       getFormat: () => createFormat("en"),
       desktopNotificationsEnabled: () => true,
       notificationPreviewEnabled: () => false,
+      agentPicture: () => null,
       ownAgentNotificationLevels: () => new Map(),
       ownNotificationRules: () => ownRules,
     });
@@ -813,6 +820,244 @@ try {
       besideMutedStop: contents(besideMutedStop),
       replyBesideMutedStop: contents(replyBesideMutedStop),
     };
+  });
+
+  await step("Work that fails notifies one time on the desktop and the phone (#39644)", async () => {
+    const v10 = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    const older = v10.filter((capability) => capability !== CHANNEL_STOPPED_WORK_CAPABILITY);
+    const failing = await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId: randomUUID(),
+          draft: {
+            name: "Failing work",
+            title: "",
+            instructions: "",
+            members: [{ agentId: agent.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        host.channelActor(),
+      ),
+    );
+    const side = randomUUID();
+    const created = await wire(port, {
+      method: "POST",
+      path: CHANNEL_THREADS_ROUTES.command,
+      capabilities: v10,
+      protocol: TEAM_PROTOCOL_V10,
+      token,
+      body: { type: "create", operationId: randomUUID(), threadId: side, channelId: failing.id, title: "Side work" },
+    });
+    assert.equal(created.status, 200, `The thread failed: ${JSON.stringify(created.body)}`);
+    assert.ok(agents);
+    const secret = randomBytes(LIVE_ACTIVITY_SECRET_BYTES);
+    const pushes: { title: string; body: string; threadId: string | null }[] = [];
+    let savedPhones: readonly StoredPushRegistration[] = [];
+    const phones = new PushNotificationService({
+      agents,
+      channelFailures: agents,
+      failedChannelWork: (failure) => host.failedChannelWork(failure),
+      store: {
+        list: () => [...savedPhones],
+        replace: (registrations) =>
+          Effect.sync(() => {
+            savedPhones = registrations;
+          }),
+      },
+      send: (request) =>
+        Effect.sync(() => {
+          const opened = openPushNotification(request.push.sealed, "phone-server", pushNotificationKeys(secret));
+          assert.ok(opened);
+          pushes.push({ title: opened.title, body: opened.body, threadId: opened.threadId });
+          return "sent" as const;
+        }),
+      hiddenAgentIds: () => new Set(),
+      memberActive: () => true,
+      lastUseElsewhere: () => null,
+      atHostComputer: () => false,
+      liveActivityShows: () => false,
+      randomBytes: (size) => new Uint8Array(randomBytes(size)),
+    });
+    phones.start();
+    phones.register(
+      "phone",
+      { memberId: "phone-member", protocol: TEAM_PROTOCOL_V10, capabilities: new Set(v10) },
+      {
+        platform: "android",
+        value: {
+          serverId: "phone-server",
+          token: "android-token-".padEnd(40, "x"),
+          secret: encodeLiveActivityBytes(secret),
+          locale: "en",
+          away: true,
+          level: "all",
+          mutedUntil: null,
+          preview: false,
+          sound: "default",
+        },
+      },
+    );
+    const settle = () => new Promise((settled) => setTimeout(settled, 300));
+    const from = { shown: shown.length, pushes: pushes.length };
+    const since = async (channelId: string, target = forwarders) => {
+      changed(channelId, target);
+      await settle();
+      const result = {
+        shown: shown.slice(from.shown).map((item) => [item.title, item.body]),
+        pushes: pushes.slice(from.pushes),
+      };
+      from.shown = shown.length;
+      from.pushes = pushes.length;
+      return result;
+    };
+    const none = { shown: [], pushes: [] };
+    const startWork = (channelId: string, fields: Partial<ChannelTask> = {}, others: ChannelTask[] = []) => {
+      const task = newTask("Write the report.", { channelId, ...fields });
+      const assignment = newAssignment(task, { turnId: randomUUID(), deliveryId: randomUUID() });
+      channels.store.update(channels.store.get(channelId), { tasks: [...others, task], assignments: [assignment] });
+      return { task, turnId: assignment.turnId ?? "", deliveryId: assignment.deliveryId ?? "" };
+    };
+    const threadOf = (channelId: string) => channels.store.context(channelId, agent.id).threadId;
+    const endTurn = (channelId: string, turnId: string) =>
+      channels.event({
+        type: "turn-completed",
+        agentId: agent.id,
+        threadId: threadOf(channelId),
+        turnId,
+        status: "failed",
+      });
+    const readWire = async (capabilities: readonly string[]) => {
+      const request = { capabilities, protocol: TEAM_PROTOCOL_V10, token };
+      const list = await wire(port, { ...request, method: "GET", path: CHANNEL_ROUTES.list });
+      const threads = await wire(port, { ...request, method: "POST", path: CHANNEL_THREADS_ROUTES.list, body: {} });
+      const options = { channelAttention: true, channelStoppedWork: true };
+      const response = (path: string, body: unknown) => teamSideRouteCodec(path)?.response(path, 200, body, options);
+      const summary = decodeChannelSummaries(response(CHANNEL_ROUTES.list, list.body)).find(
+        (item) => item.id === failing.id,
+      );
+      const thread = decodeChannelThreadPage(response(CHANNEL_THREADS_ROUTES.list, threads.body)).threads.find(
+        (item) => item.id === side,
+      );
+      return {
+        channel: summary?.failedWork?.map((failure) => failure.agentId),
+        thread: thread?.failedWork?.map((failure) => failure.agentId),
+        stopped: summary?.stoppedWork?.length ?? 0,
+      };
+    };
+    const cancel = (channelId: string, taskId: string) =>
+      runCauseEffect(
+        channels.command(
+          { type: "cancel", operationId: randomUUID(), channelId, taskId, recipientAgentId: null },
+          host.channelActor(),
+        ),
+      );
+    const title = english("notification.channelTitle", { agent: agent.name, channel: failing.name });
+    const sideTitle = english("notification.channelTitle", { agent: agent.name, channel: "Side work" });
+    const body = english("notification.failed");
+
+    const first = startWork(failing.id);
+    assert.deepEqual(await since(failing.id), none, "Running work notified.");
+    const restarted = createForwarders();
+    endTurn(failing.id, first.turnId);
+    const turn = await since(failing.id);
+    assert.deepEqual(turn, {
+      shown: [[title, body]],
+      pushes: [{ title, body, threadId: threadOf(failing.id) }],
+    });
+    shown.at(-1)?.click();
+    assert.equal(lastOpened().channelId, failing.id);
+
+    channels.store.update(channels.store.get(failing.id), {
+      messages: [
+        agentMessage(failing.id, agent, "Half of the rep", {
+          status: "failed",
+          createdAt: new Date(Date.now() - 5_000).toISOString(),
+        }),
+      ],
+    });
+    assert.deepEqual(await since(failing.id), none, "The cut answer of the same failure notified again.");
+    assert.deepEqual((await since(failing.id, restarted)).shown, [[title, body]], "The first list hid a new failure.");
+    assert.deepEqual(await since(failing.id, createForwarders()), none, "A start showed an old failure.");
+
+    const inSide = startWork(side);
+    await since(side);
+    await runCauseEffect(channels.deliveryFailed(inSide.deliveryId, "The agent did not start."));
+    const sideThread = await since(side);
+    assert.deepEqual(sideThread, {
+      shown: [[sideTitle, body]],
+      pushes: [{ title, body, threadId: threadOf(side) }],
+    });
+    const sent = { current: await readWire(v10), older: await readWire(older) };
+    assert.deepEqual(sent.current, { channel: [agent.id], thread: [agent.id], stopped: 0 });
+    assert.deepEqual(sent.older, { channel: undefined, thread: undefined, stopped: 0 });
+    const hidden = channels.store.list("member", false, new Set([agent.id])).find((item) => item.id === failing.id);
+    assert.equal(hidden?.failedWork, undefined, "A member sees a failure of a hidden agent.");
+    await cancel(failing.id, first.task.id);
+    await cancel(side, inSide.task.id);
+    const cancelled = await readWire(v10);
+    assert.deepEqual(cancelled, { channel: undefined, thread: undefined, stopped: 0 });
+    await since(failing.id);
+
+    const byPerson = newTask("Write the report.", { channelId: failing.id });
+    const cutTurn = newAssignment(byPerson);
+    channels.store.update(channels.store.get(failing.id), { tasks: [byPerson], assignments: [cutTurn] });
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "stop",
+          operationId: randomUUID(),
+          channelId: failing.id,
+          taskId: byPerson.id,
+          recipientAgentId: null,
+        },
+        host.channelActor(),
+      ),
+    );
+    const lateTurnId = randomUUID();
+    channels.store.update(channels.store.get(failing.id), { assignments: [{ ...cutTurn, turnId: lateTurnId }] });
+    endTurn(failing.id, lateTurnId);
+    assert.deepEqual(await since(failing.id), none, "A person's Stop notified as a failure.");
+
+    const parent = newTask("Plan the report.", { channelId: failing.id, state: "waiting" });
+    const requestMessageId = `${CHANNEL_REPLY_ID_PREFIX}${randomUUID()}`;
+    const reply = startWork(
+      failing.id,
+      { parentTaskId: parent.id, rootTaskId: parent.id, requestMessageId, sourceMessageIds: [requestMessageId] },
+      [parent],
+    );
+    endTurn(failing.id, reply.turnId);
+    assert.deepEqual(await since(failing.id), none, "A failed reply that its parent takes back notified.");
+
+    const stopPush = { title, body: english("notification.workStopped"), threadId: threadOf(failing.id) };
+    startWork(failing.id);
+    await runCauseEffect(channels.recover());
+    const cut = await since(failing.id);
+    assert.deepEqual(cut, { shown: [[title, stopPush.body]], pushes: [stopPush] });
+    await runCauseEffect(channels.recover());
+    assert.deepEqual(await since(failing.id), none, "The same stop notified again.");
+    await Effect.runPromise(phones.dispose());
+    startWork(failing.id);
+    const resumed = startWork(failing.id);
+    await runCauseEffect(channels.recover());
+    await cancel(failing.id, resumed.task.id);
+    assert.deepEqual((await since(failing.id)).pushes, [], "A phone got a push before the service started.");
+    phones.start();
+    assert.deepEqual(
+      (await since(failing.id)).pushes,
+      [stopPush],
+      "The stop before the start did not reach the phone.",
+    );
+    await Effect.runPromise(phones.dispose());
+    channels.store.update(channels.store.get(failing.id), {
+      tasks: channels.store.tasks(failing.id).map((task) => ({ ...task, state: "cancelled" as const })),
+      assignments: channels.store
+        .assignments(failing.id)
+        .map((assignment) => ({ ...assignment, state: "interrupted" as const })),
+    });
+    return { turn, sideThread, sent, cancelled, cut };
   });
 
   const codec = teamSideRouteCodec(CHANNEL_ROUTES.command);
@@ -1412,6 +1657,57 @@ try {
           assignments: [{ ...assignment, state: "completed" }],
         });
         await runCauseEffect(mailbox.cancel(agent.id, deliveryId));
+      }
+    },
+  );
+
+  await step(
+    "A running request whose model service is silent names the service, only with channel-task-waits-v4 (#43602)",
+    async () => {
+      const current = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+      assert.ok(current.includes(CHANNEL_TASK_WAITS_V4_CAPABILITY), "A protocol 10 peer lacks it.");
+      const turnId = randomUUID();
+      const task = newTask("Write the launch post", { state: "running" });
+      const assignment = newAssignment(task, { turnId, state: "running" });
+      const released: TeamSideRouteOptions = {
+        channelAttention: true,
+        channelTaskWaits: true,
+        channelTaskWaitsV2: true,
+        channelTaskWaitsV3: true,
+        channelTaskStarts: true,
+      };
+      const options: TeamSideRouteOptions = { ...released, channelTaskWaitsV4: true };
+      const waitsOf = (body: unknown, codecOptions: TeamSideRouteOptions) =>
+        decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, body, codecOptions)).waits ?? null;
+      const releasedNames = current.filter((item) => item !== CHANNEL_TASK_WAITS_V4_CAPABILITY);
+      const readAll = async () => ({
+        local: channels.page(channel.id).waits ?? null,
+        current: waitsOf(await readChannel(current, TEAM_PROTOCOL_V10), options),
+        released: waitsOf(await readChannel(releasedNames, TEAM_PROTOCOL_V10), released),
+        protocol9: waitsOf(await readChannel(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9), released),
+      });
+      const hooks = channels.hooks;
+      const realService = hooks.silentService;
+      let service: string | null = null;
+      hooks.silentService = (id) => (id === turnId ? service : null);
+      try {
+        channels.store.update(channels.store.get(channel.id), { tasks: [task], assignments: [assignment] });
+        const working = await readAll();
+        service = "AtrNas01";
+        const silent = await readAll();
+        const wait = [{ taskId: task.id, agentId: agent.id, reason: "service-silent", service: "AtrNas01" }];
+        const nothing = { local: null, current: null, released: null, protocol9: null };
+        assert.deepEqual({ working, silent }, { working: nothing, silent: { ...nothing, local: wait, current: wait } });
+        const releasedRefuses = refuses({ ...channels.page(channel.id), waits: wait }, released);
+        assert.equal(releasedRefuses, true, "The released codec must never get this wait.");
+        return { working, silent, releasedRefuses };
+      } finally {
+        if (realService) hooks.silentService = realService;
+        else delete hooks.silentService;
+        channels.store.update(channels.store.get(channel.id), {
+          tasks: [{ ...task, state: "completed" }],
+          assignments: [{ ...assignment, state: "completed" }],
+        });
       }
     },
   );

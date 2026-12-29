@@ -10,7 +10,7 @@ const MAX_CHILDREN = 200;
 const MAX_REMEMBERED_CHILDREN = 10_000;
 const UNREADABLE = "unreadable";
 const IDLE_STATUS = "CASCADE_RUN_STATUS_IDLE";
-const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+export const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const childStates = new Map<string, string>();
 
 function rememberChild(key: string, state: string): void {
@@ -110,7 +110,7 @@ function addTokens(total: UsageTokens, call: UsageTokens): void {
     total[key] = (total[key] ?? 0) + (call[key] ?? 0);
 }
 
-function readOnly<A>(path: string, read: (database: DatabaseSync) => A): A {
+export function readOnly<A>(path: string, read: (database: DatabaseSync) => A): A {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
     database.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);

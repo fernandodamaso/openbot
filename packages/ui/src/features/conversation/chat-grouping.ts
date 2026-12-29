@@ -124,7 +124,7 @@ export function groupedMessageIds(message: AgentMessage | undefined): string | u
 function markerMessageIds(marker: ChatActionMarkerModel): string | undefined {
   if (marker.kind === "agent-message-group") return marker.messages.map((entry) => entry.id).join(" ");
   if (marker.kind === "routine-run-group" || marker.kind === "routine-run-cards")
-    return marker.runs.map((entry) => entry.id).join(" ");
+    return marker.runs.flatMap((entry) => [entry.id, ...(entry.marker.foldedReport?.messageIds ?? [])]).join(" ");
   if (marker.kind === "skill-lifecycle") return marker.installMessageIds?.join(" ");
   if (marker.kind === "activity-group" && !marker.expanded)
     return marker.entries.map((entry) => markerMessageIds(entry.marker) ?? entry.id).join(" ");

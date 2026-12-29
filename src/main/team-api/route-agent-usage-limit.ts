@@ -6,6 +6,7 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
+import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -82,6 +83,6 @@ export async function routeAgentUsageLimit(
     providerAccountId: account === DEFAULT_PROVIDER_ACCOUNT_ID ? null : account,
     leaveUsageLimit: true,
   };
-  await runCauseEffect(agents.updateAgent(input, undefined, false));
+  await runCauseEffect(agents.updateAgent(input, undefined, capabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY)));
   return json(200, {});
 }

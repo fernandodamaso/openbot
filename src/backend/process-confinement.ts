@@ -3,6 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contracts/agent-providers";
+import { agentPermissionLevels } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
 import { antigravityAppDataDir, antigravityGeminiHome } from "./antigravity-app-data";
@@ -520,7 +521,7 @@ export function confineSpawnTarget(
       ),
     };
   }
-  throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyMacOnly"));
+  throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyNeedsMac"));
 }
 
 export function canConfineProcesses(): boolean {
@@ -529,6 +530,16 @@ export function canConfineProcesses(): boolean {
 
 export function workspaceOnlyUnavailable(provider: AgentProviderId): boolean {
   return agentProviderDescriptor(provider).workspaceEnforcement === "confined-process" && !canConfineProcesses();
+}
+
+export function startsOwnSandbox(provider: AgentProviderId): boolean {
+  return agentProviderDescriptor(provider).workspaceEnforcement === "tool-sandbox";
+}
+
+export function workspaceOnlyRefusedText(currentProvider: AgentProviderId): string {
+  return agentPermissionLevels(currentProvider).includes("ask")
+    ? sourceText("error.agent.workspaceOnlyNeedsMac")
+    : sourceText("error.agent.workspaceOnlyMacOnly");
 }
 
 function unavailable(tool: string): string {

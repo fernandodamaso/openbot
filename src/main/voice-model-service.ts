@@ -534,6 +534,10 @@ export class VoiceOperationError extends Schema.TaggedError<VoiceOperationError>
   cause: Schema.Defect(),
 }) {}
 
+export function isNotUnderstood(cause: unknown): boolean {
+  return cause instanceof Error && cause.message === sourceText("error.voice.notUnderstood");
+}
+
 const { io: voiceIO } = causeHelpers(VoiceOperationError);
 
 const DOWNLOAD_STALL_MS = 60_000;

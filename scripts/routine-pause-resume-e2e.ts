@@ -9,11 +9,15 @@ import {
   type ConversationMessage,
   isTurnFailureNotice,
   type Routine,
+  routinePausedNotice,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Fiber } from "effect";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
+import type { RoutineRunsOn } from "../src/backend/agent/routine-failure-streak";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { parseCreateRoutine, parseUpdateRoutine } from "../src/main/ipc/agent-inputs";
@@ -36,11 +40,20 @@ type Fixture = Awaited<ReturnType<typeof openFixture>>;
 
 async function openFixture(root: string, checkScriptSkips = () => Effect.succeed(false)) {
   const events: AgentEvent[] = [];
+  const failedSignIns: Pick<RoutineRunsOn, "provider" | "accountId">[] = [];
+  const runsOn: RoutineRunsOn = {
+    provider: "codex",
+    accountId: null,
+    choice: "codex/first-model",
+    limitEndsAt: null,
+  };
   const host = await openRoutineFixture(root, {
     profile: { name: "Pause fixture", description: "Synthetic pause fixture", avatarSeed: "routine-pause" },
     hooks: {
       emit: (event) => events.push(event),
       checkScriptSkips,
+      routineRunsOn: () => ({ ...runsOn }),
+      signInFailed: (account) => failedSignIns.push(account),
       redactMcp: (text) => text.replace("test-private-value", "[redacted]"),
     },
   });
@@ -49,7 +62,11 @@ async function openFixture(root: string, checkScriptSkips = () => Effect.succeed
     const thread = store.get(agentId)?.threadId ?? null;
     return database.readConversation(agentId, thread).messages.filter(isTurnFailureNotice);
   }
-  return { ...host, events, notices };
+  function pauseNotices() {
+    const thread = store.get(agentId)?.threadId ?? null;
+    return database.readConversation(agentId, thread).messages.filter((message) => routinePausedNotice(message));
+  }
+  return { ...host, events, notices, pauseNotices, runsOn, failedSignIns };
 }
 
 const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
@@ -119,23 +136,74 @@ async function settleDelivery(
   assert.equal(scheduler.reconcileDeliveries(agentId, [delivery]), false);
 }
 
-async function settleScheduled(id: string, outcome: "failed" | "completed" | "reported" | "interrupted" | "test") {
+async function passHeld(id: string) {
+  const { agentId, runs } = current();
+  const nextAt = routine(id).failureHold?.nextAt;
+  const before = runs.listRuns(agentId, id, 1)[0]?.id;
+  let skipped = 0;
+  while (nextAt && routine(id).trigger.nextRunAt < nextAt) {
+    const due = new Date(routine(id).trigger.nextRunAt);
+    setSystemTime(due);
+    await pass(due);
+    skipped += 1;
+    assert.equal(runs.listRuns(agentId, id, 1)[0]?.id, before, "A held time starts no run.");
+  }
+  return skipped;
+}
+
+async function settleScheduled(
+  id: string,
+  outcome: "failed" | "completed" | "reported" | "interrupted" | "test",
+  cause?: CauseCode,
+  everyMinutes = 15,
+) {
   const { agentId, runs, scheduler } = current();
+  if (outcome !== "test") await passHeld(id);
   const next = new Date(routine(id).trigger.nextRunAt);
   setSystemTime(outcome === "test" ? new Date(next.getTime() - 60_000) : next);
   if (outcome === "test") await runCauseEffect(scheduler.test({ agentId, routineId: id }));
   else await pass(next);
-  const run = runs.listRuns(agentId, id, 1)[0];
-  assert.ok(run?.deliveryId && run.status === "queued");
+  const run = runs.listRuns(agentId, id, 50).find(({ status }) => status === "queued");
+  assert.ok(run?.deliveryId);
   const status = outcome === "test" ? "failed" : outcome === "reported" ? "completed" : outcome;
   const error = status === "failed" ? "Provider error." : outcome === "reported" ? "Task failed." : null;
+  if (cause) scheduler.noteFailureCause(run.deliveryId, cause);
   await settleDelivery(run.deliveryId, `turn-${run.id}`, status, error);
   assert.equal(runs.run(run.id)?.error, error);
-  assert.equal(routine(id).active, true);
+  if (!routine(id).active) return run.deliveryId;
   const after = new Date(routine(id).trigger.nextRunAt);
-  assert.equal(after.getTime() - next.getTime(), outcome === "test" ? 0 : 15 * 60_000);
+  assert.equal(after.getTime() - next.getTime(), outcome === "test" ? 0 : everyMinutes * 60_000);
   return run.deliveryId;
 }
+
+function createEvery(name: string, minutes: number): string {
+  return current().scheduler.create(
+    parseCreateRoutine({
+      agentId: current().agentId,
+      name,
+      instruction: "Prepare the scheduled report.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "interval", amount: minutes, unit: "minutes", anchorAt: new Date().toISOString() },
+    }),
+    { recordConversationEvent: false },
+  ).id;
+}
+
+async function failUntilPaused(id: string, cause: CauseCode, minutes: number) {
+  const startedAt = Date.parse(routine(id).trigger.nextRunAt);
+  const gaps: number[] = [];
+  let last = startedAt;
+  while (routine(id).active) {
+    assert.ok(gaps.length < 500, "The routine must pause.");
+    await settleScheduled(id, "failed", cause, minutes);
+    gaps.push((Date.now() - last) / 60_000);
+    last = Date.now();
+  }
+  return { failures: gaps.length, gaps: gaps.slice(1), days: (last - startedAt) / 86_400_000 };
+}
+
+const pausedEvents = () => current().events.filter((event) => event.type === "routine-paused");
 
 try {
   let cronId = "";
@@ -412,7 +480,7 @@ try {
     await settleScheduled(id, "failed");
     const warnings = current().notices();
     assert.equal(warnings.length, 1);
-    const expected = sourceText("error.backend.routineProviderFailures", { name: "Report [redacted]" });
+    const expected = sourceText("error.backend.routineProviderFailuresSlowed", { name: "Report [redacted]" });
     assert.equal(warnings[0]?.text, expected);
     const desktop = toAgentMessages(warnings);
     assert.equal(desktop[0]?.actionMarker?.kind, "no-answer");
@@ -443,7 +511,7 @@ try {
     assert.equal(current().notices().length, 2);
     assert.equal(
       current().notices().at(-1)?.text,
-      sourceText("error.backend.routineProviderFailures", { name: "Edited report" }),
+      sourceText("error.backend.routineProviderFailuresSlowed", { name: "Edited report" }),
     );
     assert.deepEqual(current().errors, []);
     return { warnings: current().notices().length, runs: runs(id).length, active: routine(id).active };
@@ -533,6 +601,327 @@ try {
     assert.equal(current().notices().length, 0);
     assert.deepEqual(current().errors, []);
     return { warnings: warnings().length, active: routine(id).active };
+  });
+
+  await step("Sign-in failures slow a frequent routine step by step, then pause it with one alert", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "sign-in"));
+    const id = createEvery("Report test-private-value", 5);
+    const { failures, gaps, days } = await failUntilPaused(id, "authentication", 5);
+    assert.deepEqual(gaps, [5, 5, 30, 60, 120, 240, 480, 720], "The wait grows and never passes its cap.");
+    assert.ok(days >= 1 && days < 1.5, "The pause comes after one day.");
+    const paused = routine(id);
+    assert.equal(paused.active, false);
+    assert.deepEqual(paused.failureHold, { state: "paused", kind: "sign-in", failures, nextAt: null });
+    assert.equal(current().failedSignIns.length, failures);
+    for (const account of current().failedSignIns)
+      assert.deepEqual(
+        account,
+        { provider: "codex", accountId: null },
+        "Each failed sign-in clears the last good answer of its account.",
+      );
+    assert.equal(paused.ended, undefined, "Old clients read a normal pause.");
+    assert.deepEqual(pausedEvents(), [
+      {
+        type: "routine-paused",
+        agentId: current().agentId,
+        routineId: id,
+        name: "Report [redacted]",
+        reason: "sign-in",
+      },
+    ]);
+    const [notice, ...others] = current().pauseNotices();
+    assert.ok(notice && others.length === 0);
+    assert.deepEqual(routinePausedNotice(notice), { action: "sign-in", provider: "codex", routineId: id });
+    assert.ok(notice.text.includes("Report [redacted]") && !notice.text.includes("test-private-value"));
+    await pass(new Date(Date.now() + 3 * 86_400_000));
+    assert.equal(pausedEvents().length, 1);
+
+    await reopen(join(root, "sign-in"));
+    assert.deepEqual(routine(id).failureHold, paused.failureHold, "The reason stays after a restart.");
+    assert.equal(current().pauseNotices().length, 1);
+    current().scheduler.resumeFixed(current().agentId, { provider: "claude", accountId: null });
+    assert.equal(routine(id).active, false, "A sign-in to another provider fixes nothing.");
+    setSystemTime(new Date(Date.now() + 60_000));
+    current().scheduler.resumeFixed(current().agentId, { provider: "codex", accountId: null });
+    const resumed = routine(id);
+    assert.equal(resumed.active, true);
+    assert.equal(resumed.failureHold, undefined);
+    assert.ok(Date.parse(resumed.trigger.nextRunAt) > Date.now());
+    const runsBefore = runs(id).length;
+    await pass(new Date());
+    assert.equal(runs(id).length, runsBefore, "Resume does not start a run at once.");
+    await settleScheduled(id, "failed", "authentication", 5);
+    assert.equal(routine(id).failureHold, undefined, "Resume starts a new count.");
+    assert.deepEqual(current().errors, []);
+    return { failures, gaps, days, text: notice.text };
+  });
+
+  await step("Only a sign-in on the account that failed ends the wait or the pause of a routine", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "sign-in-account"));
+    const own = { provider: "codex", accountId: null } as const;
+    const second = { provider: "codex", accountId: "second-account" } as const;
+    const signIn = (account: typeof own | typeof second) => {
+      setSystemTime(new Date(Date.now() + 60_000));
+      current().scheduler.resumeFixed(current().agentId, account);
+    };
+    Object.assign(current().runsOn, second);
+    const id = createEvery("Second account report", 5);
+    for (let run = 0; run < 3; run++) await settleScheduled(id, "failed", "authentication", 5);
+    const hold = routine(id).failureHold;
+    assert.equal(hold?.state, "slowed");
+    signIn(own);
+    assert.deepEqual(routine(id).failureHold, hold, "A sign-in on another account ended the wait.");
+    signIn(second);
+    assert.notDeepEqual(routine(id).failureHold, hold, "A sign-in on the failed account did not end the wait.");
+
+    await reopen(join(root, "sign-in-account-paused"));
+    Object.assign(current().runsOn, second);
+    const pausedId = createEvery("Paused second account report", 1_440);
+    await failUntilPaused(pausedId, "authentication", 1_440);
+    assert.deepEqual(current().failedSignIns.at(-1), second);
+    signIn(own);
+    assert.equal(routine(pausedId).active, false, "A sign-in on another account turned the routine on.");
+    signIn(second);
+    assert.equal(routine(pausedId).active, true, "A sign-in on the failed account did not turn the routine on.");
+
+    await reopen(join(root, "sign-in-account-earlier-record"));
+    const savedBefore = createEvery("Report with an earlier record", 1_440);
+    await failUntilPaused(savedBefore, "authentication", 1_440);
+    const key = `routine:failure-streak:${savedBefore}`;
+    const { database } = current();
+    const saved = database.commandResult(key);
+    assert.ok(isDynamicRecord(saved) && saved.accountId === null);
+    const { accountId: _account, ...earlier } = saved;
+    database.deleteEventsAndReceipt(key);
+    database.dispatch(
+      key,
+      [
+        {
+          aggregateType: "routine-run",
+          aggregateId: savedBefore,
+          eventType: "routine.failure-streak",
+          payload: earlier,
+        },
+      ],
+      () => earlier,
+    );
+    assert.equal(routine(savedBefore).failureHold?.state, "paused", "A record with no account was not read.");
+    signIn(second);
+    assert.equal(routine(savedBefore).active, false, "A record with no account followed another account.");
+    signIn(own);
+    assert.equal(routine(savedBefore).active, true, "A record with no account did not follow the own sign-in.");
+    assert.deepEqual(current().errors, []);
+    return { hold };
+  });
+
+  await step("Failed retries of one scheduled run count as one failure", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "retried-run"));
+    const { agentId, mailbox, scheduler } = current();
+    const id = createEvery("Retried report", 5);
+    const failRetry = async (deliveryId: string, turnId: string, cause: CauseCode) => {
+      await runCauseEffect(mailbox.requeueFailed(deliveryId));
+      const queued = mailbox.getDelivery(deliveryId)?.delivery;
+      assert.ok(queued);
+      scheduler.reconcileDeliveries(agentId, [queued]);
+      scheduler.noteFailureCause(deliveryId, cause);
+      await settleDelivery(deliveryId, turnId, "failed", "The retry failed.");
+    };
+    const count = () => {
+      const saved = current().database.commandResult(`routine:failure-streak:${id}`);
+      assert.ok(isDynamicRecord(saved));
+      return { count: saved.count, kindCount: saved.kindCount, kind: saved.kind };
+    };
+    const first = await settleScheduled(id, "failed", "billing", 5);
+    const before = count();
+    for (let retry = 1; retry <= 4; retry++) await failRetry(first, `retry-${retry}`, "billing");
+    assert.deepEqual(count(), before, "A retry added a failure.");
+    assert.equal(routine(id).failureHold ?? null, null, "Retries of one run slowed the routine.");
+    assert.equal(current().notices().length, 0, "Retries of one run warned the user.");
+    await failRetry(first, "retry-sign-in", "authentication");
+    assert.deepEqual(count(), { count: 1, kindCount: 1, kind: "sign-in" });
+    const second = await settleScheduled(id, "failed", "authentication", 5);
+    assert.deepEqual(count(), { count: 2, kindCount: 2, kind: "sign-in" });
+    await failRetry(first, "retry-late", "authentication");
+    await failRetry(second, "retry-second", "authentication");
+    assert.deepEqual(count(), { count: 2, kindCount: 2, kind: "sign-in" }, "A late retry added a failure.");
+    await settleScheduled(id, "failed", "authentication", 5);
+    assert.equal(routine(id).failureHold?.state, "slowed");
+    assert.deepEqual(current().errors, []);
+    return count();
+  });
+
+  await step("Failures of a daily routine do not say that it runs less often", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "daily-failures"));
+    const id = createEvery("Daily failing report", 1_440);
+    for (let run = 0; run < 3; run++) await settleScheduled(id, "failed", "provider_unavailable", 1_440);
+    assert.equal(routine(id).active, true);
+    assert.equal(routine(id).failureHold ?? null, null, "The wait delays no run, so the routine is not slowed.");
+    const text = current().notices().at(-1)?.text;
+    assert.equal(text, sourceText("error.backend.routineProviderFailures", { name: "Daily failing report" }));
+    assert.deepEqual(current().errors, []);
+    return { text };
+  });
+
+  await step("The deletion of an agent deletes the failure records of its routines", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "deleted-agent"));
+    const id = createEvery("Report of a deleted agent", 5);
+    for (let run = 0; run < 3; run++) await settleScheduled(id, "failed", "authentication", 5);
+    const key = `routine:failure-streak:${id}`;
+    const { agentId, database, store } = current();
+    const before = database.commandResult(key);
+    assert.ok(isDynamicRecord(before), "The failures left no record.");
+    await runCauseEffect(store.deleteAgent(agentId));
+    assert.equal(database.commandResult(key) ?? null, null, "The deleted agent left a failure record.");
+    return { recordDeleted: true };
+  });
+
+  await step("A restart keeps the slow rate, and a success ends it", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "restart"));
+    const id = createEvery("Slow report", 5);
+    for (let run = 0; run < 4; run++) await settleScheduled(id, "failed", "billing", 5);
+    const hold = routine(id).failureHold;
+    assert.equal(hold?.state, "slowed");
+    assert.equal(Date.parse(hold.nextAt ?? "") - Date.now(), 60 * 60_000);
+    await reopen(join(root, "restart"));
+    assert.deepEqual(routine(id).failureHold, hold);
+    await runCauseEffect(current().scheduler.test({ agentId: current().agentId, routineId: id }));
+    const manual = current()
+      .runs.listRuns(current().agentId, id)
+      .find((run) => run.status === "queued");
+    assert.ok(manual?.deliveryId, "A manual run is never held.");
+    await settleDelivery(manual.deliveryId, "manual-turn", "failed", "Provider error.");
+    assert.deepEqual(routine(id).failureHold, hold, "A failed manual run does not count.");
+    assert.equal(await passHeld(id), 11);
+    await settleScheduled(id, "completed", undefined, 5);
+    assert.equal(routine(id).failureHold, undefined);
+    const last = Date.now();
+    await settleScheduled(id, "failed", "billing", 5);
+    assert.equal(Date.now() - last, 5 * 60_000, "The normal rate returns at once.");
+    assert.equal(pausedEvents().length, 0);
+    return { hold };
+  });
+
+  for (const repair of ["restart", "clock check"] as const)
+    await step(`Failures under a wrong future clock end with the correction: ${repair}`, async () => {
+      const folder = join(root, `wrong-clock-${repair.replace(" ", "-")}`);
+      setSystemTime(at("08:01"));
+      await reopen(folder);
+      const id = createEvery("Report under a wrong clock", 5);
+      const wrong = new Date(at("08:01").getTime() + 30 * 86_400_000);
+      setSystemTime(wrong);
+      current().scheduler.skipMissed(wrong);
+      for (let run = 0; run < 3; run++) await settleScheduled(id, "failed", "billing", 5);
+      assert.equal(routine(id).failureHold?.state, "slowed");
+      const corrected = at("08:32");
+      setSystemTime(corrected);
+      assert.equal(
+        routine(id).failureHold?.nextAt,
+        routine(id).trigger.nextRunAt,
+        "The wait of a wrong clock moved the next run.",
+      );
+      if (repair === "restart") {
+        await reopen(folder);
+        current().scheduler.skipMissed(corrected);
+      } else current().scheduler.clockMovedBack(corrected);
+      assert.equal(routine(id).failureHold, undefined, "The wait of a wrong clock stayed.");
+      const nextRunAt = routine(id).trigger.nextRunAt;
+      assert.ok(Date.parse(nextRunAt) - corrected.getTime() <= 5 * 60_000, `The next run is at ${nextRunAt}.`);
+      const { failures } = await failUntilPaused(id, "billing", 5);
+      assert.ok(failures > 3, "The failures of a wrong clock paused the routine.");
+      assert.deepEqual(current().errors, []);
+      return { nextRunAt, failures };
+    });
+
+  await step("A slow schedule is never made faster, and another model ends the wait", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "daily"));
+    const id = createEvery("Daily report", 1_440);
+    const { failures, gaps, days } = await failUntilPaused(id, "model_not_found", 1_440);
+    assert.deepEqual([failures, gaps, days], [3, [1_440, 1_440], 2]);
+    const notice = current().pauseNotices()[0];
+    assert.equal(notice && routinePausedNotice(notice)?.action, "change-model");
+    current().scheduler.resumeFixed(current().agentId);
+    assert.equal(routine(id).active, false, "The same model fixes nothing.");
+    current().runsOn.choice = "codex/second-model";
+    setSystemTime(new Date(Date.now() + 60_000));
+    current().scheduler.resumeFixed(current().agentId);
+    assert.equal(routine(id).active, true);
+    return { failures, days };
+  });
+
+  await step("Network failures and usage limits do not pause a good routine early", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "temporary"));
+    const id = createEvery("Network report", 5);
+    for (let run = 0; run < 12; run++) await settleScheduled(id, "failed", "network", 5);
+    assert.equal(routine(id).active, true);
+    assert.equal(Date.parse(routine(id).failureHold?.nextAt ?? "") - Date.now(), 60 * 60_000);
+    await settleScheduled(id, "completed", undefined, 5);
+    assert.equal(routine(id).failureHold, undefined);
+    const limitEndsAt = Date.now() + 25 * 60_000;
+    current().runsOn.limitEndsAt = limitEndsAt;
+    for (let run = 0; run < 3; run++) await settleScheduled(id, "failed", "usage_limit", 5);
+    const nextAt = Date.parse(routine(id).failureHold?.nextAt ?? "");
+    assert.ok(nextAt >= limitEndsAt && nextAt < limitEndsAt + 5 * 60_000);
+    await settleScheduled(id, "completed", undefined, 5);
+    const long = createEvery("Network report each six hours", 360);
+    const { failures, days } = await failUntilPaused(long, "network", 360);
+    assert.deepEqual([failures, days], [57, 14]);
+    const notice = current().pauseNotices()[0];
+    assert.equal(notice && routinePausedNotice(notice)?.action, "resume");
+    return { failures, days };
+  });
+
+  await step("An agent that reports failures gets the longest time before the pause", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "reported"));
+    const id = createEvery("Reported failures", 360);
+    let count = 0;
+    while (routine(id).active) {
+      await settleScheduled(id, "reported", undefined, 360);
+      count += 1;
+    }
+    assert.equal(count, 29);
+    const notice = current().pauseNotices()[0];
+    assert.equal(notice && routinePausedNotice(notice)?.action, "open");
+    return { failures: count };
+  });
+
+  await step("A routine that the store cannot save does not run in a loop", async () => {
+    setSystemTime(at("08:01"));
+    await reopen(join(root, "broken"));
+    const id = createEvery("Broken report", 5);
+    const healthy = createEvery("Healthy report", 5);
+    current().database.connection.exec(
+      `CREATE TRIGGER broken_routine BEFORE INSERT ON projection_routine_runs
+       WHEN NEW.routine_id = '${id}' BEGIN SELECT RAISE(ABORT, 'broken'); END`,
+    );
+    const start = Date.parse(routine(id).trigger.nextRunAt);
+    const tries: number[] = [];
+    for (let now = start; now < start + 60 * 60_000; ) {
+      setSystemTime(new Date(now));
+      await pass(new Date(now));
+      await cancelQueued();
+      const next = Date.parse(current().scheduler.nextDueAt() ?? "");
+      assert.ok(next > now, "The timer must not start again at once.");
+      tries.push((next - now) / 1_000);
+      now = next;
+    }
+    assert.ok(tries.length < 40, `${tries.length} passes in one hour`);
+    assert.equal(current().errors.length, 1, "One report for one broken routine.");
+    assert.ok(runs(healthy).length >= 10, "The other routine keeps its times.");
+    current().database.connection.exec("DROP TRIGGER broken_routine");
+    const repairedAt = new Date(Date.now() + 15 * 60_000);
+    setSystemTime(repairedAt);
+    await pass(repairedAt);
+    assert.equal(runs(id).length, 1, "The routine continues after the repair.");
+    return { passes: tries.length };
   });
 
   report.passed = true;

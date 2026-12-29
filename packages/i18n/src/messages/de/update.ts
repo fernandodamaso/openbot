@@ -34,6 +34,13 @@ export const messages = {
   "update.scheduled.title": "{name} hat ein OpenBot-Update geplant",
   "update.scheduled.automaticTitle": "OpenBot installiert ein Update",
   "update.scheduled.whenIdle": "OpenBot startet neu, wenn die Agenten inaktiv sind.",
+  "update.scheduled.whenAway": "OpenBot startet neu, wenn du weg bist und die Agenten inaktiv sind.",
+  "update.automatic.onTitle": "OpenBot installiert Updates jetzt, wenn du weg bist",
+  "update.automatic.onDescription":
+    "OpenBot wartet, bis die Agenten inaktiv sind und nichts offen oder ungespeichert ist. Du kannst das ausschalten.",
+  "update.automatic.offerTitle": "OpenBot kann Updates installieren, wenn du weg bist",
+  "update.automatic.offerDescription":
+    "Schalte automatische Updates ein, damit du immer die neuesten Korrekturen hast.",
   "update.scheduled.now": "OpenBot startet neu, sobald das Update heruntergeladen wurde.",
   "update.scheduled.cancel": "Update abbrechen",
   "update.scheduled.cancelFailed": "Das Update konnte nicht abgebrochen werden.",

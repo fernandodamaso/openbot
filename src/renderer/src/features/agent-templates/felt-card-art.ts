@@ -1,7 +1,8 @@
 import { tintRamp } from "@norbert_bodziony/bloub/plush";
 import type { BloubAvatarProfile } from "@openbot/ui/bloub-avatar";
 import openBotMark from "../../assets/felt-card/openbot-mark.svg?url";
-import { CARD_PLACEMENTS, type CardArt, cardShadowColor, loadCardImage } from "./card-art";
+import { loadImageUrl } from "../../avatar-canvas";
+import { CARD_PLACEMENTS, type CardArt, cardShadowColor } from "./card-art";
 
 const WORLDS = import.meta.glob<string>("../../assets/felt-card/world/*.webp", {
   eager: true,
@@ -20,22 +21,27 @@ const EYES = import.meta.glob<string>("../../assets/felt-card/eyes/*.webp", {
 
 export async function loadFeltCardArt(profile: BloubAvatarProfile): Promise<CardArt> {
   const worldUrl = WORLDS[`../../assets/felt-card/world/${profile.shape}.webp`];
-  const bodyUrl = BODIES[`../../assets/felt-card/felt/${profile.shape}.webp`];
-  const loadEyesUrl = EYES[`../../assets/felt-card/eyes/${profile.shape}-${profile.expression}.webp`];
-  if (!worldUrl || !bodyUrl || !loadEyesUrl) throw new Error(`The share card has no felt for ${profile.shape}.`);
-  const [world, grey, eyes, mark] = await Promise.all([
-    loadCardImage(worldUrl),
-    loadCardImage(bodyUrl),
-    loadEyesUrl().then(loadCardImage),
-    loadCardImage(openBotMark),
+  if (!worldUrl) throw new Error(`The share card has no felt for ${profile.shape}.`);
+  const [world, layers, mark] = await Promise.all([
+    loadImageUrl(worldUrl),
+    loadFeltLayers(profile),
+    loadImageUrl(openBotMark),
   ]);
   return {
     world,
-    layers: [tinted(grey, profile.color), eyes],
+    layers,
     mark,
     placement: CARD_PLACEMENTS[profile.shape],
     shadowColor: cardShadowColor(profile.color),
   };
+}
+
+export async function loadFeltLayers(profile: BloubAvatarProfile): Promise<CanvasImageSource[]> {
+  const bodyUrl = BODIES[`../../assets/felt-card/felt/${profile.shape}.webp`];
+  const loadEyesUrl = EYES[`../../assets/felt-card/eyes/${profile.shape}-${profile.expression}.webp`];
+  if (!bodyUrl || !loadEyesUrl) throw new Error(`There is no felt for ${profile.shape}.`);
+  const [grey, eyes] = await Promise.all([loadImageUrl(bodyUrl), loadEyesUrl().then(loadImageUrl)]);
+  return [tinted(grey, profile.color), eyes];
 }
 
 function tinted(grey: HTMLImageElement, color: string): HTMLCanvasElement {

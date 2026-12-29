@@ -99,7 +99,11 @@ const TASK_COUNTS_SQL = `SELECT
     json_group_array(json_object(
       'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.unexpectedStop.at')
     )) FILTER (WHERE json_extract(task_json, '$.state') = 'paused'
-      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')) AS stopped
+      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')) AS stopped,
+    json_group_array(json_object(
+      'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.failure.at')
+    )) FILTER (WHERE json_extract(task_json, '$.state') = 'failed'
+      AND json_extract(task_json, '$.failure.revision') = json_extract(task_json, '$.revision')) AS failed
   FROM projection_channel_tasks WHERE channel_id = ?`;
 
 const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
@@ -109,6 +113,7 @@ interface TaskCounts {
   running: number;
   open: number;
   stoppedWork: ChannelStoppedWork[];
+  failedWork: ChannelStoppedWork[];
 }
 
 function stoppedWorkOf(stopped: unknown): ChannelStoppedWork[] {
@@ -532,6 +537,7 @@ export class ChannelStore {
       running: Number(row?.running ?? 0),
       open: Number(row?.open ?? 0),
       stoppedWork: stoppedWorkOf(row?.stopped),
+      failedWork: stoppedWorkOf(row?.failed),
     };
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
     return counts;
@@ -629,7 +635,33 @@ export class ChannelStore {
     const hiddenAgentIdsJson = hiddenAgentIds.size === 0 ? null : JSON.stringify([...hiddenAgentIds].sort());
     const keepsCounts = this.#keepsCounts();
     const names = this.agentNames();
-    const parents = new Map(this.listedIds().map((id) => [id, this.get(id)] as const));
+    const parents = new Map<string, Channel>();
+    for (const parentRow of databaseRows(
+      cachedStatement(
+        connection,
+        `SELECT channel_json FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NULL ORDER BY rowid`,
+      ).all(),
+    )) {
+      const parent = decodeChannel(JSON.parse(requiredStringColumn(parentRow, "channel_json")));
+      parents.set(parent.id, parent);
+    }
+    const contextsByChannel = new Map<string, ChannelThread[]>();
+    for (const contextRow of databaseRows(
+      cachedStatement(
+        connection,
+        `SELECT channel_id, agent_id, thread_id FROM projection_channel_contexts
+          WHERE channel_id IN (SELECT channel_id FROM projection_channels WHERE ${PARENT_CHANNEL_SQL} IS NOT NULL)
+          ORDER BY agent_id`,
+      ).all(),
+    )) {
+      const channelId = requiredStringColumn(contextRow, "channel_id");
+      const list = contextsByChannel.get(channelId) ?? [];
+      list.push({
+        agentId: requiredStringColumn(contextRow, "agent_id"),
+        threadId: requiredStringColumn(contextRow, "thread_id"),
+      });
+      contextsByChannel.set(channelId, list);
+    }
     return rows
       .flatMap((row) => {
         const thread = decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json")));
@@ -653,10 +685,11 @@ export class ChannelStore {
           activeTasks: tasks.running,
           openTasks: tasks.open,
           ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
+          ...(tasks.failedWork.length ? { failedWork: tasks.failedWork } : {}),
           lastMessage: latest ? channelPreview(latest, names) : null,
           threads: channel.archived
             ? []
-            : this.contexts(channel.id).filter((context) =>
+            : (contextsByChannel.get(channel.id) ?? []).filter((context) =>
                 channel.members.some((member) => member.agentId === context.agentId),
               ),
         };
@@ -768,6 +801,7 @@ export class ChannelStore {
         activeTasks: tasks.running,
         openTasks: tasks.open,
         ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
+        ...(tasks.failedWork.length ? { failedWork: tasks.failedWork } : {}),
         lastMessage: latest ? channelPreview(latest, names) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),
@@ -1035,6 +1069,19 @@ export class ChannelStore {
     ).map((row) => decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))));
   }
 
+  latestAgentTurnAssignment(channelId: string, agentId: string): ChannelAssignment | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.database.connection,
+        `SELECT assignment_json FROM projection_channel_assignments
+          WHERE channel_id = ? AND json_extract(assignment_json, '$.agentId') = ?
+            AND json_extract(assignment_json, '$.turnId') IS NOT NULL
+          ORDER BY rowid DESC LIMIT 1`,
+      ).get(channelId, agentId),
+    );
+    return row ? decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))) : null;
+  }
+
   allAssignmentsInStates(states: readonly ChannelAssignment["state"][]): ChannelAssignment[] {
     if (!states.length) return [];
     return databaseRows(
@@ -1052,10 +1099,10 @@ export class ChannelStore {
   channelIdsWithTaskInState(states: readonly ChannelTask["state"][]): string[] {
     if (!states.length) return [];
     const placeholders = states.map(() => "?").join(", ");
-    return this.database.connection
-      .prepare(
-        `SELECT DISTINCT channel_id FROM projection_channel_tasks WHERE json_extract(task_json, '$.state') IN (${placeholders})`,
-      )
+    return cachedStatement(
+      this.database.connection,
+      `SELECT DISTINCT channel_id FROM projection_channel_tasks WHERE json_extract(task_json, '$.state') IN (${placeholders})`,
+    )
       .all(...states)
       .map((row) => requiredStringColumn(row, "channel_id"));
   }
@@ -1064,11 +1111,10 @@ export class ChannelStore {
     if (!states.length) return false;
     const placeholders = states.map(() => "?").join(", ");
     return (
-      this.database.connection
-        .prepare(
-          `SELECT 1 FROM projection_channel_assignments WHERE json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
-        )
-        .get(...states) !== undefined
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM projection_channel_assignments WHERE json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
+      ).get(...states) !== undefined
     );
   }
 
@@ -1076,13 +1122,12 @@ export class ChannelStore {
     if (!states.length) return false;
     const placeholders = states.map(() => "?").join(", ");
     return (
-      this.database.connection
-        .prepare(
-          `SELECT 1 FROM projection_channel_assignments
-            WHERE json_extract(assignment_json, '$.agentId') = ?
-              AND json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
-        )
-        .get(agentId, ...states) !== undefined
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM projection_channel_assignments
+          WHERE json_extract(assignment_json, '$.agentId') = ?
+            AND json_extract(assignment_json, '$.state') IN (${placeholders}) LIMIT 1`,
+      ).get(agentId, ...states) !== undefined
     );
   }
 
@@ -1094,18 +1139,17 @@ export class ChannelStore {
     const placeholders = states.map(() => "?").join(", ");
     const ranking = states.map((_, index) => `WHEN ? THEN ${index}`).join(" ");
     return databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT assignments.assignment_json AS assignment_json, channels.channel_json AS channel_json
-             FROM projection_channel_assignments AS assignments
-             JOIN projection_channels AS channels ON channels.channel_id = assignments.channel_id
-            WHERE json_extract(assignments.assignment_json, '$.agentId') = ?
-              AND json_extract(assignments.assignment_json, '$.state') IN (${placeholders})
-              AND COALESCE(json_extract(channels.channel_json, '$.archived'), 0) = 0
-            ORDER BY CASE json_extract(assignments.assignment_json, '$.state') ${ranking} END,
-                     assignments.rowid`,
-        )
-        .all(agentId, ...states, ...states),
+      cachedStatement(
+        this.database.connection,
+        `SELECT assignments.assignment_json AS assignment_json, channels.channel_json AS channel_json
+           FROM projection_channel_assignments AS assignments
+           JOIN projection_channels AS channels ON channels.channel_id = assignments.channel_id
+          WHERE json_extract(assignments.assignment_json, '$.agentId') = ?
+            AND json_extract(assignments.assignment_json, '$.state') IN (${placeholders})
+            AND COALESCE(json_extract(channels.channel_json, '$.archived'), 0) = 0
+          ORDER BY CASE json_extract(assignments.assignment_json, '$.state') ${ranking} END,
+                   assignments.rowid`,
+      ).all(agentId, ...states, ...states),
     )
       .map((row) => ({
         assignment: decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))),
@@ -1883,6 +1927,7 @@ export class ChannelStore {
       (db) => {
         this.#forgetCounts(channelId);
         this.#forgetWork(channelId);
+        this.#completedMessageChanges.delete(channelId);
         this.#unreadableChannels.delete(channelId);
         this.#validatedMessages.delete(channelId);
         this.#replaceMemberFolders(db, channelId, null);

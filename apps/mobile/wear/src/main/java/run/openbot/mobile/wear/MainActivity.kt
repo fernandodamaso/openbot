@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import run.openbot.mobile.wear.data.WatchStore
 import run.openbot.mobile.wear.ui.WearApp
 
@@ -11,8 +12,9 @@ class MainActivity : ComponentActivity() {
   private val store: WatchStore by lazy { WatchStore.get(this) }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    installSplashScreen()
     super.onCreate(savedInstanceState)
-    store.open(intent)
+    if (savedInstanceState == null) store.open(intent)
     setContent { WearApp(store) }
   }
 

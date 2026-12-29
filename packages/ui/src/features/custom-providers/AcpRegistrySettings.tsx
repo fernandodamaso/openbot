@@ -183,6 +183,7 @@ export function AcpRegistrySettings(props: {
       >
         <Field label={t("customProvider.registry.search")}>
           <Input
+            role="searchbox"
             value={state.query}
             onValueChange={(query) =>
               setState((s) => {

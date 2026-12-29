@@ -1,15 +1,15 @@
 import { Typography } from "heroui-native";
 import { StyleSheet, type TextStyle, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeInDown, FadeOutUp } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
 const ENTER_MS = 260;
 const EXIT_MS = 180;
 const SLOT_FADE_MS = 160;
 const DIGIT_TEXT = "0123456789";
-const ROLL_EASING = Easing.bezier(0.23, 1, 0.32, 1);
-const DIGIT_IN = FadeInDown.duration(ENTER_MS).easing(ROLL_EASING);
-const DIGIT_OUT = FadeOutUp.duration(EXIT_MS).easing(ROLL_EASING);
+const DIGIT_IN = FadeInDown.duration(ENTER_MS).easing(EASE_OUT);
+const DIGIT_OUT = FadeOutUp.duration(EXIT_MS).easing(EASE_OUT);
 const SLOT_IN = FadeIn.duration(SLOT_FADE_MS);
 
 function DigitSlot({ digit, style, still }: { digit: string; style: TextStyle; still: boolean }) {

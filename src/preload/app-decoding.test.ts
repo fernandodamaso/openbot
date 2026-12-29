@@ -1,6 +1,7 @@
 import type {
   AccountDeletionStatus,
   AccountSession,
+  AgentPictureRequest,
   AppAppearancePreference,
   AppInfo,
   ApprovalAutomationPreference,
@@ -9,6 +10,8 @@ import type {
   CentralAuthState,
   MobileConnectedDevice,
   NotificationOpenedEvent,
+  SavedAccount,
+  SavedAccountsState,
   UpdateStatus,
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
@@ -16,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeAccountDeletionStatus,
   decodeAccountSessions,
+  decodeAgentPictureRequest,
   decodeAnalyticsPreference,
   decodeAppAppearancePreference,
   decodeAppBehaviorPreference,
@@ -23,6 +27,7 @@ import {
   decodeAppLanguagePreference,
   decodeApprovalAutomationPreference,
   decodeAppSetupState,
+  decodeBillingPaymentDue,
   decodeBillingPlanChangePreview,
   decodeBillingState,
   decodeCentralAuthState,
@@ -47,6 +52,7 @@ import {
   decodePendingEmailLink,
   decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
+  decodeSavedAccountsState,
   decodeSentMessageStats,
   decodeTelemetryPreference,
   decodeUpdatePreference,
@@ -86,6 +92,14 @@ const updateStatus = {
   errorCode: null,
 } satisfies UpdateStatus;
 
+const agentPictureRequest = {
+  requestId: "request-1",
+  avatarSeed: "agent-1",
+  avatarHue: 215,
+  avatarColor: null,
+  photo: null,
+} satisfies AgentPictureRequest;
+
 const detectedServer = {
   id: "ollama",
   name: "Ollama",
@@ -111,6 +125,14 @@ const codeSent = {
   resendAvailableAt: 1,
 } satisfies CentralAuthState;
 
+const savedAccount = {
+  id: "user-2",
+  email: "second@example.com",
+  name: null,
+  avatarUrl: null,
+  expired: false,
+} satisfies SavedAccount;
+
 const voiceServer = {
   address: "http://studio.local:8000/v1",
   hasApiKey: true,
@@ -129,6 +151,7 @@ const behavior = {
   showInDock: true,
   keepAwake: null,
   keepAwakeOnBattery: null,
+  keepAwakeOfferAnswered: null,
   quitGuard: null,
   useGpu: null,
   useGpuAtStart: null,
@@ -169,6 +192,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
       showInDock: true,
       keepAwake: null,
       keepAwakeOnBattery: null,
+      keepAwakeOfferAnswered: null,
       quitGuard: "always",
       useGpu: false,
       useGpuAtStart: true,
@@ -351,6 +375,16 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   ],
   ["code sent", decodeCentralAuthState, codeSent],
   [
+    "saved accounts",
+    decodeSavedAccountsState,
+    { accounts: [savedAccount], complete: true, adding: null } satisfies SavedAccountsState,
+  ],
+  [
+    "saved accounts with a sign-in",
+    decodeSavedAccountsState,
+    { accounts: [], complete: false, adding: codeSent } satisfies SavedAccountsState,
+  ],
+  [
     "code sent with every option",
     decodeCentralAuthState,
     {
@@ -496,6 +530,27 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { ...updateStatus, phase: "downloading", requiredVersion: "0.70.0" } satisfies UpdateStatus,
   ],
   [
+    "update status after an automatic install",
+    decodeUpdateStatus,
+    { ...updateStatus, installedAutomatically: true, automaticRefusal: "outside_rollout" } satisfies UpdateStatus,
+  ],
+  [
+    "update status during an automatic install",
+    decodeUpdateStatus,
+    { ...updateStatus, phase: "installing", installingAutomatically: true } satisfies UpdateStatus,
+  ],
+  [
+    "default update preference",
+    decodeUpdatePreference,
+    {
+      autoDownload: true,
+      allowRemoteUpdates: true,
+      autoInstall: true,
+      autoInstallIsDefault: true,
+      earlyAccess: false,
+    },
+  ],
+  [
     "update preference",
     decodeUpdatePreference,
     { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, earlyAccess: true },
@@ -517,6 +572,12 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { serverId: "local", workflowId: "workflow-1" } satisfies WorkflowNotificationOpenedEvent,
   ],
   ["opened follow-ups", decodeFollowUpsOpenedEvent, { serverId: "local" }],
+  ["agent picture request", decodeAgentPictureRequest, agentPictureRequest],
+  [
+    "agent picture request with a photo",
+    decodeAgentPictureRequest,
+    { ...agentPictureRequest, photo: { mimeType: "image/webp", bytes: new Uint8Array([1]) } },
+  ],
   ["chat windows", decodeChatWindowTargets, [{ serverId: "local", agentId: "agent-1" }]],
   ["a back swipe", decodeNavigationSwipe, "back"],
   ["a forward swipe", decodeNavigationSwipe, "forward"],
@@ -676,6 +737,18 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["an unknown account status", decodeCentralAuthState, { status: "banned" }],
   ["signed out with an unknown reason", decodeCentralAuthState, { status: "signed_out", reason: "expired" }],
   ["signed in without a user", decodeCentralAuthState, { status: "signed_in" }],
+  ["saved accounts with no list", decodeSavedAccountsState, { complete: true, adding: null }],
+  ["saved accounts with no complete flag", decodeSavedAccountsState, { accounts: [savedAccount], adding: null }],
+  [
+    "a saved account with no expired flag",
+    decodeSavedAccountsState,
+    { accounts: [{ ...savedAccount, expired: undefined }], complete: true, adding: null },
+  ],
+  [
+    "saved accounts with a wrong sign-in",
+    decodeSavedAccountsState,
+    { accounts: [], complete: true, adding: { ...codeSent, expiresAt: "soon" } },
+  ],
   ["code sent with a text expiry", decodeCentralAuthState, { ...codeSent, expiresAt: "soon" }],
   ["Mobile Connect ticket without data", decodeMobileConnectTicket, { expiresAt: 1 }],
   ["an invalid phone link host", decodeMobileConnectedDevices, [{ ...connectedDevice, connectLinkHostId: false }]],
@@ -703,6 +776,16 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     { serverId: "local", agentId: "agent-1", threadId: null, channelId: 7 },
   ],
   ["opened follow-ups without a server", decodeFollowUpsOpenedEvent, {}],
+  [
+    "agent picture request with a color that is not hex",
+    decodeAgentPictureRequest,
+    { ...agentPictureRequest, avatarColor: "url(x)" },
+  ],
+  [
+    "agent picture request with an SVG photo",
+    decodeAgentPictureRequest,
+    { ...agentPictureRequest, photo: { mimeType: "image/svg+xml", bytes: new Uint8Array([1]) } },
+  ],
   ["opened workflow notification without a workflow", decodeWorkflowNotificationOpenedEvent, { serverId: "local" }],
   ["a chat window without an agent", decodeChatWindowTargets, [{ serverId: "local" }]],
   ["chat windows that are not a list", decodeChatWindowTargets, { serverId: "local", agentId: "agent-1" }],
@@ -830,6 +913,13 @@ describe("pending Marketplace listing", () => {
     ["an id that is not text", { kind: "agent", id: 42 }],
   ])("refuses %s", (_name, value) => {
     expect(decodePendingMarketplaceListing(value)).toBeNull();
+  });
+});
+
+describe("saved accounts", () => {
+  it("drops a session token", () => {
+    const state = { accounts: [{ ...savedAccount, sessionToken: "secret" }], complete: true, adding: null };
+    expect(decodeSavedAccountsState(state)).toEqual({ accounts: [savedAccount], complete: true, adding: null });
   });
 });
 
@@ -1021,5 +1111,20 @@ describe("plan change preview decoding", () => {
     ["a period end that is text", { ...upgrade, periodEnd: "soon" }],
   ])("refuses an upgrade with %s", (_name, value) => {
     expect(() => decodeBillingPlanChangePreview(value)).toThrow("Invalid plan change response.");
+  });
+});
+
+describe("payment status decoding", () => {
+  it("keeps the products with a payment that is past due", () => {
+    expect(decodeBillingPaymentDue({ products: [] })).toEqual({ products: [] });
+    expect(decodeBillingPaymentDue({ products: ["server", "card"], extra: 1 })).toEqual({ products: ["server"] });
+  });
+
+  it.each([
+    ["no products", {}],
+    ["text for the products", { products: "server" }],
+    ["no object", null],
+  ])("refuses a response with %s", (_name, value) => {
+    expect(() => decodeBillingPaymentDue(value)).toThrow("Invalid payment status response.");
   });
 });

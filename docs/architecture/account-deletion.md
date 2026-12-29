@@ -55,6 +55,8 @@ scheduling, it cancels the deletion. Otherwise it:
    (`referral_codes`, `referrals`), the daily feedback counts and the extension sign-in snooze.
    The `users` row stays, so `ON DELETE CASCADE` never runs: a new table with account data needs its
    own delete here (`DELETE_CLOSED_ACCOUNT_ROWS_SQL`). `company_sign_in_users` is in `HOST_DB`.
+   The payment reminders (`billing_payment_reminders`) go with the
+   `clear_closed_account_billing_payment_reminders` trigger, which runs when `deleted_at` is set.
 
 When a step fails, the job logs the attempt and the error code, and moves
 `deletion_scheduled_at` later with exponential backoff and jitter (10 minutes doubled for each

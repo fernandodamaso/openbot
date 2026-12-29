@@ -54,6 +54,11 @@ export const OfflineNotice: Story = {
       phase="waiting"
       initial
       remainingSeconds={20}
+      detail="The computer is probably asleep or turned off, or OpenBot is closed on it. OpenBot connects again automatically when it is back."
+      nextStep="If it stays offline, ask its owner to start it."
+      lastOnline={Date.parse("2026-12-24T08:12:00Z")}
+      waitingMessages={2}
+      onEditWaiting={fn()}
       onRetry={fn()}
       upsell={{ onSeePlans: fn() }}
     />
@@ -67,6 +72,11 @@ export const OfflineNoticeCompact: Story = {
       phase="waiting"
       initial={false}
       remainingSeconds={20}
+      detail="The computer is probably asleep or turned off, or OpenBot is closed on it. OpenBot connects again automatically when it is back."
+      nextStep="If it stays offline, ask its owner to start it."
+      lastOnline={Date.parse("2026-12-24T08:12:00Z")}
+      waitingMessages={2}
+      onEditWaiting={fn()}
       onRetry={fn()}
       upsell={{ onSeePlans: fn() }}
     />

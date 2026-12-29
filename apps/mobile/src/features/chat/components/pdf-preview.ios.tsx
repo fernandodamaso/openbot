@@ -14,6 +14,7 @@ export function PdfPreview({ uri, title, insets }: DocumentPreviewProps) {
       javaScriptEnabled={false}
       contentInset={{ top: insets.top, bottom: insets.bottom }}
       contentInsetAdjustmentBehavior="never"
+      decelerationRate="normal"
       onShouldStartLoadWithRequest={(request) => {
         if (request.url.startsWith("file:")) return true;
         if (/^https?:/u.test(request.url)) void Linking.openURL(request.url);

@@ -259,6 +259,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Pilih file dengan nama yang lebih pendek.",
   "mobile.chat.attachment.damaged": "Lampiran rusak. Pilih lagi.",
   "mobile.chat.attachment.tooLarge": "{name} lebih besar dari {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Di ponsel ini, total ukuran file dalam satu pesan maksimal {limit}. Kirim file lainnya dalam pesan baru.",
   "mobile.chat.attachment.cameraPermission": "Izinkan akses kamera di Pengaturan untuk mengambil foto.",
   "mobile.chat.attachment.cameraUnavailable": "Perangkat ini tidak memiliki kamera.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -492,7 +494,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Gagal membagikan gambar",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Berbagi banyak gambar memerlukan aplikasi versi terbaru.",
   "mobile.chat.fileGallery.count": { other: "{count} file" },
-  "mobile.chat.fileGallery.seeAll": { other: "Lihat semua {count} file" },
   "mobile.chat.fileGallery.position": "{current} dari {total}",
   "mobile.chat.fileGallery.options": "Opsi file",
   "mobile.chat.fileGallery.downloadAll": "Unduh semua",
@@ -587,7 +588,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Menunggu pesan yang tidak terkirim",
   "mobile.chat.outbox.retryHeld": "Coba kirim ulang pesan yang tidak terkirim",
   "mobile.chat.outbox.failed": "Tidak terkirim",
+  "mobile.chat.outbox.expired": "Pesan ini sudah menunggu lebih dari 24 jam. Kirim sekarang?",
+  "mobile.chat.outbox.sendNow": "Kirim sekarang",
   "mobile.chat.outbox.cancelSend": "Jangan kirim",
+  "mobile.chat.outbox.cancelTitle": "Jangan kirim pesan ini?",
+  "mobile.chat.outbox.cancelBody":
+    "Pesan ini dan filenya akan dihapus dari ponsel ini. Setelah itu, pesan yang menunggunya dapat dikirim.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Server mungkin sudah menerima pesan ini. Pesan ini hanya dihapus dari ponsel ini. Setelah itu, pesan yang menunggunya dapat dikirim.",
   "mobile.chat.outbox.menuHint": "Menampilkan opsi untuk pesan ini.",
   "mobile.chat.outbox.unconfirmed":
     "Belum dikonfirmasi. Periksa obrolan, lalu sentuh dan tahan pesan untuk mengedit atau membatalkannya.",
@@ -602,6 +610,7 @@ export const messages = {
   "mobile.chat.reply.to": "Balas: {text}",
   "mobile.chat.reply.attachment": "Lampiran",
   "mobile.chat.reply.unavailable": "Pesan tidak tersedia",
+  "mobile.chat.reply.showOriginal": "Tampilkan pesan asli",
   "mobile.chat.reply.stillWorking": "Masih mengerjakan ini",
   "mobile.chat.question.inputRequired": "Perlu masukan. {question}",
   "mobile.chat.activity.waitingForAnswer": "Menunggu jawaban Anda",
@@ -652,6 +661,12 @@ export const messages = {
   "mobile.chat.activity.starting": "Memulai {provider}…",
   "mobile.chat.activity.waitingForProvider": "Menunggu {provider}…",
   "mobile.chat.providerSilent": { other: "{provider} belum mengirim pembaruan selama {count} menit." },
+  "mobile.chat.noAnswerTitle": "Belum ada jawaban",
+  "mobile.chat.noAnswerRetry":
+    "{provider} tidak mengirim apa pun selama beberapa menit. Coba lagi akan menghentikan giliran ini dan mengirim ulang pesan Anda.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} tidak mengirim apa pun selama beberapa menit. Tidak dapat mencoba lagi karena agen mungkin sudah mengerjakan sebagian tugas. Tunggu, atau hentikan.",
+  "mobile.chat.noAnswerStop": "Hentikan",
   "mobile.chat.thinking.titleLive": "Berpikir",
   "mobile.chat.thinking.titleDone": "Berpikir selama {duration}",
   "mobile.chat.thinking.summary": "Berpikir selama {duration} · {steps}",
@@ -698,6 +713,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Permintaan berakhir",
   "mobile.chat.queue.providerRestart": "Menunggu {provider} dimulai ulang",
   "mobile.chat.queue.signIn": "Menunggu Anda masuk ke {provider}",
+  "mobile.chat.queue.serverBusy": "Menunggu memori kosong di host",
+  "mobile.chat.queue.turnLimit": "Menunggu utas kosong di host",
+  "mobile.chat.queue.agentBusy": "Menunggu pekerjaan lain agen ini",
+  "mobile.chat.queue.oneTurn": "Menunggu giliran lain agen ini",
   "mobile.chat.queue.usageLimit": "Batas penggunaan tercapai",
   "mobile.chat.queue.usageLimitResets": "Batas penggunaan tercapai · Direset {time}",
   "mobile.chat.providerSignIn.title": "Anda belum masuk ke {provider}",
@@ -706,6 +725,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Sedang bekerja",
   "mobile.chat.queue.replyState.replied": "Membalas",
   "mobile.chat.queue.replyState.failed": "Gagal",
+  "mobile.chat.queue.replyState.interrupted": "Terputus",
   "mobile.chat.queue.repliesReadNext": "Selanjutnya, {name} membaca balasan.",
   "mobile.chat.queue.repliesWaitForAll": "{name} membaca balasan setelah semua rekan tim selesai.",
   "mobile.chat.queue.repliesHide": "Sembunyikan daftar ini",
@@ -823,12 +843,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Bagikan sekali",
   "mobile.chat.healthRequest.save": "Simpan sekali",
   "mobile.chat.healthRequest.alwaysAllow": "Selalu izinkan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Selalu izinkan rutinitas ini",
   "mobile.chat.healthRequest.decline": "Jangan bagikan",
   "mobile.chat.healthRequest.declineSave": "Jangan simpan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Agen ini membaca data Apple Health Anda tanpa bertanya selama Anda menggunakan aplikasi.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Agen ini menyimpan data ke Apple Health tanpa bertanya selama Anda menggunakan aplikasi.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Rutinitas ini membaca data Apple Health Anda tanpa bertanya selama obrolan ini terbuka.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Rutinitas ini menyimpan data ke Apple Health tanpa bertanya selama obrolan ini terbuka.",
   "mobile.chat.healthRequest.askEveryTime": "Selalu tanya",
   "mobile.chat.healthRequest.reading": "Membaca Apple Health…",
   "mobile.chat.healthRequest.loading": "Memuat permintaan Apple Health…",

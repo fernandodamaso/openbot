@@ -52,8 +52,11 @@ export const messages = {
   "conversation.header.modelsUnavailable": "助手 CLI 连接后即可使用模型。",
   "conversation.header.modelNextTurn": "这一轮之后",
   "conversation.header.modelNextTurnDetail": "{running} 完成本轮后，{next} 从下一轮开始。",
-  "conversation.header.modelAfterThreads": "侧边话题之后",
-  "conversation.header.modelAfterThreadsDetail": "侧边话题完成后，{next} 开始。在那之前，新消息会等待。",
+  "conversation.header.modelAfterWork": "其他工作之后",
+  "conversation.header.modelAfterWorkDetail":
+    "助手的其他工作（例如侧边话题或频道任务）完成后，{next} 开始。在那之前，新消息会等待。",
+  "conversation.header.modelAfterBackground": "后台任务之后",
+  "conversation.header.modelAfterBackgroundDetail": "后台任务完成后，{next} 开始。在那之前，由 {running} 回复新消息。",
   "conversation.header.modelKeepRunning": "保留 {running}",
   "conversation.header.modelSwitching": "正在切换…",
   "conversation.sidePanel.label": "侧边栏",

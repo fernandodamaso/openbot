@@ -37,6 +37,9 @@ export const messages = {
   "mobile.car.voice.reading": "읽는 중",
   "mobile.car.voice.sending": "보내는 중",
   "mobile.car.voice.unavailable": "OpenBot에 음성 대화가 설정되지 않았어요.",
+  "mobile.car.voice.needsUnlock":
+    "OpenBot이 아직 음성 설정을 읽을 수 없어요. 휴대폰 잠금을 해제한 다음 다시 시도하세요.",
+  "mobile.car.voice.needsUnlockShort": "휴대폰 잠금을 해제한 다음 다시 시도하세요",
   "mobile.car.voice.needsVoiceMatch":
     "차에서 대화하려면 휴대폰에서 OpenBot을 열고 설정 > {section} > {page}에서 {setting}을(를) 켜세요.",
   "mobile.car.voice.needsVoiceMatchShort": "휴대폰의 OpenBot에서 {setting}을(를) 켜세요",

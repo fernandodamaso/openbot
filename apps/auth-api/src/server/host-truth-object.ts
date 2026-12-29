@@ -14,7 +14,10 @@ export type HostTruthMembership = {
   user_id: string;
   role: RemoteMemberRole;
   status: "active" | "revoked";
+  created_at?: number | null;
 };
+
+export type HostTruthMemberRow = Omit<HostTruthMembership, "created_at"> & { created_at: number };
 
 export type HostTruthSession = {
   session_id: string;
@@ -99,6 +102,7 @@ export type HostTruthMembershipAnswer =
       membership: { membership_id: string; role: RemoteMemberRole } | null;
       host_bookmark: string | null;
       truth_source?: HostTruthDatabase;
+      members?: HostTruthMemberRow[] | null;
     };
 
 export type HostTruthMembersAnswer =
@@ -165,6 +169,8 @@ const HOST_TRUTH_ENDING_MS = 5 * 60_000;
 
 const HOST_TRUTH_MARK_SLACK_MS = 2_000;
 
+const HOST_TRUTH_LISTED_MEMBERS = 1_000;
+
 const HOST_FIELDS = [
   "owner_user_id",
   "auth_epoch",
@@ -187,7 +193,7 @@ const TRUTH_SCHEMA = [
     auth_epoch INTEGER NOT NULL, machine_token_hash TEXT, device_public_key TEXT, signal_home TEXT,
     deleted INTEGER NOT NULL, bookmark TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS truth_membership (membership_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
-    role TEXT NOT NULL, status TEXT NOT NULL, bookmark TEXT NOT NULL) WITHOUT ROWID`,
+    role TEXT NOT NULL, status TEXT NOT NULL, bookmark TEXT NOT NULL, created_at INTEGER) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS truth_session (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
     membership_id TEXT NOT NULL, auth_session_hash TEXT, expires_at INTEGER NOT NULL, bookmark TEXT NOT NULL) WITHOUT ROWID`,
 ];
@@ -273,6 +279,19 @@ ON CONFLICT(slot) DO UPDATE SET owner_user_id = excluded.owner_user_id, auth_epo
 
 const MEMBERSHIPS = "SELECT membership_id, user_id, role, status FROM truth_membership";
 
+const DATED_MEMBERSHIPS = "SELECT membership_id, user_id, role, status, created_at FROM truth_membership";
+
+const LISTED_MEMBERSHIPS = `${DATED_MEMBERSHIPS} LIMIT ?`;
+
+const MEMBERSHIP_COLUMNS = "PRAGMA table_info(truth_membership)";
+
+const ADD_MEMBERSHIP_DATE = "ALTER TABLE truth_membership ADD COLUMN created_at INTEGER";
+
+const STORE_DATED_MEMBERSHIP = `INSERT INTO truth_membership(membership_id, user_id, role, status, bookmark, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(membership_id) DO UPDATE SET user_id = excluded.user_id, role = excluded.role, status = excluded.status,
+  bookmark = excluded.bookmark, created_at = coalesce(excluded.created_at, truth_membership.created_at)`;
+
 const STORE_MEMBERSHIP = `INSERT INTO truth_membership(membership_id, user_id, role, status, bookmark) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(membership_id) DO UPDATE SET user_id = excluded.user_id, role = excluded.role, status = excluded.status,
   bookmark = excluded.bookmark`;
@@ -323,6 +342,7 @@ export class HostTruthTables {
   #outboxSchema: boolean;
   #flushSchema: boolean;
   #sourceSchema: boolean;
+  #memberDates: boolean | undefined;
   #source: HostTruthDatabase | undefined;
   #bookmark: string | null | undefined;
   #flushedAt: number | null | undefined;
@@ -587,6 +607,48 @@ export class HostTruthTables {
     };
   }
 
+  readMemberRows(userId: string): HostTruthMembershipAnswer {
+    const answer = this.readMembership(userId);
+    return answer.state === "valid" ? { ...answer, members: this.#listedMembers() } : answer;
+  }
+
+  #listedMembers(): HostTruthMemberRow[] | null {
+    if (!this.#hasMemberDates()) return null;
+    const stored = this.#sql.exec<HostTruthMembership>(LISTED_MEMBERSHIPS, HOST_TRUTH_LISTED_MEMBERS + 1).toArray();
+    if (stored.length > HOST_TRUTH_LISTED_MEMBERS) return null;
+    const dated = stored.flatMap((row) =>
+      typeof row.created_at === "number" ? [{ ...row, created_at: row.created_at }] : [],
+    );
+    return dated.length === stored.length ? dated : null;
+  }
+
+  #hasMemberDates(): boolean {
+    if (!this.#schema) return false;
+    this.#memberDates ??= this.#sql
+      .exec<{ name: string }>(MEMBERSHIP_COLUMNS)
+      .toArray()
+      .some((column) => column.name === "created_at");
+    return this.#memberDates;
+  }
+
+  #storedMemberships(): HostTruthMembership[] {
+    return this.#sql.exec<HostTruthMembership>(this.#hasMemberDates() ? DATED_MEMBERSHIPS : MEMBERSHIPS).toArray();
+  }
+
+  #prepareMemberDates(memberships: readonly HostTruthMembership[]): boolean {
+    if (this.#hasMemberDates()) return true;
+    if (!memberships.some((row) => typeof row.created_at === "number")) return false;
+    this.#sql.exec(ADD_MEMBERSHIP_DATE);
+    this.#memberDates = undefined;
+    return true;
+  }
+
+  #storeMembership(membership: HostTruthMembership, bookmark: string, dated: boolean): void {
+    const row = [membership.membership_id, membership.user_id, membership.role, membership.status, bookmark];
+    if (dated) this.#sql.exec(STORE_DATED_MEMBERSHIP, ...row, membership.created_at ?? null);
+    else this.#sql.exec(STORE_MEMBERSHIP, ...row);
+  }
+
   readMembers(): HostTruthMembersAnswer {
     if (!this.#schema && this.#primaryHasNoHost && this.#staleAt() === null) return { state: "deleted" };
     const answer = this.read();
@@ -736,12 +798,8 @@ export class HostTruthTables {
   }
 
   #writeMemberships(memberships: readonly HostTruthMembership[], bookmark: string): string[] {
-    const current = new Map(
-      this.#sql
-        .exec<HostTruthMembership>(MEMBERSHIPS)
-        .toArray()
-        .map((row) => [row.membership_id, row]),
-    );
+    const current = new Map(this.#storedMemberships().map((row) => [row.membership_id, row]));
+    const dated = this.#prepareMemberDates(memberships);
     const changes: string[] = [];
     for (const membership of memberships) {
       const stored = current.get(membership.membership_id);
@@ -749,15 +807,11 @@ export class HostTruthTables {
       const changed = stored
         ? differentFields(stored, membership, MEMBERSHIP_FIELDS, "membership")
         : ["membership.added"];
-      if (changed.length === 0) continue;
-      this.#sql.exec(
-        STORE_MEMBERSHIP,
-        membership.membership_id,
-        membership.user_id,
-        membership.role,
-        membership.status,
-        bookmark,
-      );
+      const storedDate = stored?.created_at ?? null;
+      const newDate = typeof membership.created_at === "number" && membership.created_at !== storedDate;
+      if (changed.length === 0 && !newDate) continue;
+      if (newDate && storedDate !== null) changed.push("membership.created_at");
+      this.#storeMembership(membership, bookmark, dated);
       changes.push(...changed);
     }
     if (current.size > 0) {
@@ -874,7 +928,7 @@ export class HostTruthTables {
     if (!this.#schema) return { host: null, memberships: [], sessions: [], differences, stale_at };
     return {
       host: this.#host(),
-      memberships: this.#sql.exec<HostTruthMembership>(MEMBERSHIPS).toArray(),
+      memberships: this.#storedMemberships(),
       sessions: this.#sql.exec<HostTruthSession>(SESSIONS).toArray(),
       differences,
       stale_at,

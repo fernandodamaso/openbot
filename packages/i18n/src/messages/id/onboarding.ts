@@ -119,6 +119,8 @@ export const messages = {
   "onboarding.server.label": "Pilih penyedia AI untuk server ini",
   "onboarding.server.hint": "Data masuk tetap ada di server ini.",
   "onboarding.server.continue": "Lanjutkan",
+  "onboarding.server.saveFailed": "OpenBot tidak dapat menyimpan penyedia AI untuk {server}.",
+  "onboarding.server.saveFailedHint": "Pilih di Pengaturan server → Penyedia.",
   "onboarding.chat.title": "Halo, saya OpenBot.",
   "onboarding.chat.plan": "Apakah Anda sudah membayar salah satu dari ini?",
   "onboarding.chat.plans.free": "Belum, mulai gratis",
@@ -174,6 +176,28 @@ export const messages = {
     "Bolehkah saya memberi tahu Anda saat tugas selesai atau saya membutuhkan jawaban Anda?",
   "onboarding.chat.notify.yes": "Ya, beri tahu saya",
   "onboarding.chat.notify.no": "Tidak, saya akan memeriksanya sendiri",
+  "onboarding.chat.morning.question": "Haruskah saya melakukannya lagi besok pagi?",
+  "onboarding.chat.morning.detail":
+    "Pertama kali: {when}. Terakhir kali: {last}. Anda dapat menghentikannya kapan saja.",
+  "onboarding.chat.morning.yes": "Ya, lakukan setiap pagi",
+  "onboarding.chat.morning.done": "Selesai. Berikutnya: {when}.",
+  "onboarding.chat.morning.saved": "Selesai. Sudah disimpan.",
+  "onboarding.chat.morning.end": "Terakhir kali: {date}.",
+  "onboarding.chat.morning.endMissing":
+    "Sudah disimpan, tetapi tanpa hari terakhir. OpenBot akan mencoba lagi menetapkan hari terakhir.",
+  "onboarding.chat.morning.local":
+    "Komputer ini harus menyala dengan OpenBot terbuka. Jika sedang tidur pada waktu itu, saya mengerjakan tugas saat komputer bangun.",
+  "onboarding.chat.morning.remote":
+    "Komputer yang menjalankan {server} harus menyala dengan OpenBot terbuka. Jika sedang tidur pada waktu itu, saya mengerjakan tugas saat komputer bangun.",
+  "onboarding.chat.morning.phone": "Kirim hasilnya ke ponsel saya",
+  "onboarding.chat.morning.time": "Ubah waktunya",
+  "onboarding.chat.morning.weekly": "Sekali seminggu saja",
+  "onboarding.chat.morning.undo": "Urungkan",
+  "onboarding.chat.morning.ok": "Sudah pas",
+  "onboarding.chat.morning.failed": "Itu tidak berhasil.",
+  "onboarding.chat.morning.retry": "Coba lagi.",
+  "onboarding.chat.morning.instruction":
+    "{task}\n\nIni mengulang tugas dari obrolan kita. Gunakan yang sudah Anda ketahui dan jangan bertanya lagi. Beri tahu saya hanya hal yang baru sejak terakhir kali. Jika tidak ada yang baru, jawab dengan satu baris singkat.",
   "onboarding.chat.phone.question": "Apakah Anda juga ingin mengobrol dengan saya dari ponsel?",
   "onboarding.chat.phone.no": "Jangan sekarang",
   "onboarding.chat.phone.later": "Anda dapat membuka kode QR dari obrolan kita.",

@@ -14,16 +14,16 @@ import { SettingsSwitch } from "@/features/settings/components/settings-controls
 import { type MobileText, useText } from "@/shared/lib/text";
 
 const KIND_TEXT = {
-  input: ["mobile.settings.notificationRules.kind.input", "mobile.settings.notificationRules.kind.inputHint"],
-  approval: ["mobile.settings.notificationRules.kind.approval", "mobile.settings.notificationRules.kind.approvalHint"],
-  "sign-in": ["mobile.settings.notificationRules.kind.signIn", "mobile.settings.notificationRules.kind.signInHint"],
-  browser: ["mobile.settings.notificationRules.kind.browser", "mobile.settings.notificationRules.kind.browserHint"],
-  reply: ["mobile.settings.notificationRules.kind.reply", "mobile.settings.notificationRules.kind.replyHint"],
-  failed: ["mobile.settings.notificationRules.kind.failed", "mobile.settings.notificationRules.kind.failedHint"],
-  workflow: ["mobile.settings.notificationRules.kind.workflow", "mobile.settings.notificationRules.kind.workflowHint"],
-  channel: ["mobile.settings.notificationRules.kind.channel", "mobile.settings.notificationRules.kind.channelHint"],
-  thread: ["mobile.settings.notificationRules.kind.thread", "mobile.settings.notificationRules.kind.threadHint"],
-} as const satisfies Record<NotificationKind, readonly [MobileTextKey, MobileTextKey]>;
+  input: "mobile.settings.notificationRules.kind.input",
+  approval: "mobile.settings.notificationRules.kind.approval",
+  "sign-in": "mobile.settings.notificationRules.kind.signIn",
+  browser: "mobile.settings.notificationRules.kind.browser",
+  reply: "mobile.settings.notificationRules.kind.reply",
+  failed: "mobile.settings.notificationRules.kind.failed",
+  workflow: "mobile.settings.notificationRules.kind.workflow",
+  channel: "mobile.settings.notificationRules.kind.channel",
+  thread: "mobile.settings.notificationRules.kind.thread",
+} as const satisfies Record<NotificationKind, MobileTextKey>;
 
 export const RULE_LEVEL_KEYS = {
   default: "mobile.settings.notificationRules.level.default",
@@ -55,7 +55,7 @@ export function muteEndText(until: number, format: MobileText["format"]): string
 }
 
 function kindsSummary(kinds: readonly NotificationKind[], text: MobileText): string {
-  const titles = NOTIFICATION_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => text.t(KIND_TEXT[kind][0]));
+  const titles = NOTIFICATION_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => text.t(KIND_TEXT[kind]));
   if (titles.length === 0) return text.t("mobile.settings.notificationRules.level.nothing");
   if (titles.length <= SUMMARY_KIND_LIMIT) return text.format.list(titles);
   return text.t("mobile.settings.notificationRules.summary.more", {
@@ -95,35 +95,30 @@ export function exceptionSummary(exception: NotificationException, now: number, 
 export function NotificationKindSections({
   kinds,
   disabled,
-  needsFooter,
   updatesFooter,
   onToggle,
 }: {
   kinds: readonly NotificationKind[];
   disabled: boolean;
-  needsFooter?: string;
   updatesFooter?: string;
   onToggle: (kind: NotificationKind, on: boolean) => void;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
-  const row = (kind: NotificationKind) => {
-    const [title, hint] = KIND_TEXT[kind];
-    return (
-      <SettingsRow key={kind} description={t(hint)}>
-        <SettingsSwitch
-          value={kinds.includes(kind)}
-          disabled={disabled}
-          label={t(title)}
-          dark={theme === "dark"}
-          onValueChange={(on) => onToggle(kind, on)}
-        />
-      </SettingsRow>
-    );
-  };
+  const row = (kind: NotificationKind) => (
+    <SettingsRow key={kind}>
+      <SettingsSwitch
+        value={kinds.includes(kind)}
+        disabled={disabled}
+        label={t(KIND_TEXT[kind])}
+        dark={theme === "dark"}
+        onValueChange={(on) => onToggle(kind, on)}
+      />
+    </SettingsRow>
+  );
   return (
     <>
-      <SettingsSection title={t("mobile.settings.notificationRules.needsTitle")} footer={needsFooter}>
+      <SettingsSection title={t("mobile.settings.notificationRules.needsTitle")}>
         {NOTIFICATION_KINDS.filter((kind) => NEEDS_ME_NOTIFICATION_KINDS.includes(kind)).map(row)}
       </SettingsSection>
       <SettingsSection title={t("mobile.settings.notificationRules.updatesTitle")} footer={updatesFooter}>

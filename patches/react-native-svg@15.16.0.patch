@@ -1,0 +1,34 @@
+diff --git a/android/src/main/java/com/horcrux/svg/VirtualView.java b/android/src/main/java/com/horcrux/svg/VirtualView.java
+index 4d718063da89404e685654dfd2986a76afde23c2..19a9cdc25e2cf2eb23bdedb3592524c7546958df 100644
+--- a/android/src/main/java/com/horcrux/svg/VirtualView.java
++++ b/android/src/main/java/com/horcrux/svg/VirtualView.java
+@@ -21,10 +21,7 @@ import com.facebook.react.bridge.ReadableType;
+ import com.facebook.react.common.ReactConstants;
+ import com.facebook.react.uimanager.DisplayMetricsHolder;
+ import com.facebook.react.uimanager.PointerEvents;
+-import com.facebook.react.uimanager.UIManagerHelper;
+-import com.facebook.react.uimanager.events.EventDispatcher;
+ import com.facebook.react.views.view.ReactViewGroup;
+-import com.horcrux.svg.events.SvgOnLayoutEvent;
+ 
+ import java.util.ArrayList;
+ import javax.annotation.Nullable;
+@@ -608,18 +605,6 @@ public abstract class VirtualView extends ReactViewGroup {
+         setBottom(Math.min(bottom, root.getHeight()));
+       }
+     }
+-    EventDispatcher eventDispatcher =
+-        UIManagerHelper.getEventDispatcherForReactTag(mContext, getId());
+-    if (eventDispatcher != null) {
+-      eventDispatcher.dispatchEvent(
+-        new SvgOnLayoutEvent(
+-          UIManagerHelper.getSurfaceId(VirtualView.this),
+-          this.getId(),
+-          left,
+-          top,
+-          width,
+-          height));
+-    }
+   }
+ 
+   RectF getClientRect() {

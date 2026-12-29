@@ -90,6 +90,7 @@ export function eventAgents(activeTurns: AgentRuntimeSnapshot["activeTurns"] = [
     resolveAvatar: unused("resolveAvatar"),
     readConversation: unused("readConversation"),
     readConversationFor: unused("readConversationFor"),
+    readConversationHeaderFor: unused("readConversationHeaderFor"),
     readConversationMetadataFor: unused("readConversationMetadataFor"),
     readConversationPageFor: unused("readConversationPageFor"),
     searchConversationMessages: unused("searchConversationMessages"),

@@ -61,6 +61,13 @@ because turns and messages also send these events. When the account service answ
 `webhook_route_conflict` (the ID is revoked or belongs to another host or account), the backend gives
 the routine a new route ID, keeps the secret, and registers the new ID. The URL changes.
 
+A host that was removed from the account and registered again has no routes there. The account
+service then issues a webhook ticket with an empty route list. `SignalIngress` does not accept this
+as a success: it asks for a sync of all routes and tries the ticket again with a backoff. When the
+account service refuses the host credential, the ingress registers the host again one time, also when
+only webhook routes use the socket. A `host_removed` answer sets the `removed` field of the event
+status, and the routine shows "Connect again".
+
 A routine delete, a change to `schedule`, and an agent or channel delete all call
 `revokeRoutineWebhooks`. It writes the route ID to `projection_webhook_route_revocations` and removes
 the trigger row in the same transaction. `syncRoutes` drains the queue: the account service marks
@@ -163,6 +170,15 @@ asks the account service for a GitHub route ticket that names the repositories o
 triggers, and the `ingress` socket sends it to Signal. The account service checks the repositories
 with the host's GitHub sign-in; D1 keeps none of them. Signal gives each event to every host that
 watches its repository, and the host answers with `github-delivery-result`.
+
+The route needs a host credential. While a GitHub trigger is active, `SignalIngress` asks
+`WebhookRelay.repairHost` to register the host before it opens the socket when the credential is
+missing, and once more after a `host_unauthorized` answer. It is an automatic register, so a removed
+host stays removed. The GitHub catalog then has `hostRemoved`, and the trigger shows **Connect again**
+on that computer (`events:connect-again`). A later refusal in the same run gives `hostRefused`: OpenBot does not replace the credential again, so two
+copies of one server do not take it from each other, and the trigger shows the general warning with
+**Connect again**. For other faults the catalog has `reconnecting`. The fields are optional: older
+clients drop them and show the general warning.
 
 `Workflows.receiveGitHub` records each delivery in `workflow_github_deliveries`, without the body,
 the newest 50 per trigger (`WORKFLOW_GITHUB_DELIVERY_LIMIT`). A delivery ID that is there already

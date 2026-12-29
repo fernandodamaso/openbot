@@ -5,6 +5,7 @@ import {
   answeredPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
+import { localeDirection } from "@openbot/i18n";
 import {
   Bubble,
   BubbleContent,
@@ -31,22 +32,34 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { firstTextDirection } from "../content-direction";
 import { useCardAccent } from "../features/conversation/CardAgent";
 import {
   MarkdownInlineText,
   MarkdownMessageText,
+  markdownDirection,
   markdownPlainText,
 } from "../features/conversation/MarkdownMessageText";
 import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../features/conversation/send-shortcut";
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
+import { DirectedText } from "../features/conversation/ui-blocks/DirectedText";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
-import { optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
+import {
+  choiceNamed,
+  ignoreEarlyPointerAnswers,
+  optionIndexForKey,
+} from "../features/conversation/ui-blocks/ui-block-support";
 
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
   answer: (text: string) => boolean;
   step: () => { current: number; total: number };
+}
+
+export interface SentQuestionAnswers {
+  answers: Record<string, string[]>;
+  accepted: () => Promise<boolean>;
 }
 
 export interface QuestionPromptBubbleProps {
@@ -68,8 +81,10 @@ export interface QuestionPromptBubbleProps {
   elementRef?: (element: HTMLDivElement | undefined) => void;
   sendShortcut?: SendShortcut | undefined;
   onSubmit: (answers: Record<string, string[]>) => Promise<boolean>;
+  sent?: SentQuestionAnswers | undefined;
   resetOnSubmit?: boolean;
   quietSubmit?: boolean;
+  ignoresEarlyClicks?: boolean;
   onResolutionPresented?: () => void;
   onOpenLink: (url: string) => void;
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
@@ -95,6 +110,18 @@ function acceptsComposerAnswer(question: AgentPromptQuestion): boolean {
   return !question.isSecret && question.id !== MCP_ELICITATION_DECISION_QUESTION_ID;
 }
 
+function enteredAnswers(questions: readonly AgentPromptQuestion[], answers: Record<string, string[]>) {
+  const picks: Record<string, string[]> = {};
+  const drafts: Record<string, string> = {};
+  for (const question of questions) {
+    const labels = new Set(question.options?.map((option) => option.label));
+    const values = answers[question.id] ?? [];
+    picks[question.id] = values.filter((value) => labels.has(value));
+    drafts[question.id] = values.find((value) => !labels.has(value)) ?? "";
+  }
+  return { picks, drafts };
+}
+
 const hasOptions = (question: AgentPromptQuestion) => (question.options?.length ?? 0) > 0;
 
 function motionDuration(element: HTMLElement, property: string, fallback: number): number {
@@ -107,7 +134,7 @@ function motionDuration(element: HTMLElement, property: string, fallback: number
 
 function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
   return (
-    <div class="question-prompt-body">
+    <div class="question-prompt-body message-markdown">
       <MarkdownMessageText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
     </div>
   );
@@ -135,23 +162,35 @@ interface PromptState {
 }
 
 export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
-  const { t, format, sourceText } = useText();
+  const { t, format, sourceText, locale } = useText();
+  const interfaceDirection = () => localeDirection(locale());
   const cardAccent = useCardAccent();
   const optionText = (question: AgentPromptQuestion, text: string) =>
     question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? sourceText(text) : text;
   const total = () => props.questions.length;
+  const cardDirection = () => {
+    for (const { question } of props.questions) {
+      const direction = markdownDirection(question);
+      if (direction) return direction;
+    }
+    return undefined;
+  };
   const questionLabel = (text: string) => (props.plainText ? text : markdownPlainText(text));
   const isBlockQuestion = (text: string) => !props.plainText && text.trim().includes("\n");
   const allowsText = (question: AgentPromptQuestion) => !hasOptions(question) || props.allowCustomAnswer !== false;
   const answerLimit = () => Math.min(props.answerLimit ?? INPUT_LIMITS.promptAnswerText, INPUT_LIMITS.promptAnswerText);
+  const sent = untrack(() => props.sent);
+  const entered = sent && untrack(() => enteredAnswers(props.questions, sent.answers));
   const [state, setState] = createStore<PromptState>({
-    step: untrack(() => (props.resolution ? props.questions.length : 0)),
-    picks: untrack(() =>
-      Object.fromEntries(Object.entries(props.initialPicks ?? {}).map(([id, values]) => [id, [...values]])),
+    step: untrack(() => (props.resolution ? props.questions.length : sent ? props.questions.length - 1 : 0)),
+    picks: untrack(
+      () =>
+        entered?.picks ??
+        Object.fromEntries(Object.entries(props.initialPicks ?? {}).map(([id, values]) => [id, [...values]])),
     ),
-    drafts: untrack(() => ({ ...props.drafts })),
+    drafts: untrack(() => ({ ...props.drafts, ...entered?.drafts })),
     holding: false,
-    submitting: false,
+    submitting: sent !== undefined,
     advancing: false,
     announced: "",
     sent: null,
@@ -175,8 +214,14 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return page < step ? "prev" : page === step ? "current" : "next";
   };
 
-  function answerOf(question: AgentPromptQuestion): string[] {
+  function typedAnswer(question: AgentPromptQuestion): string {
     const typed = allowsText(question) ? (state.drafts[question.id]?.trim() ?? "") : "";
+    if (question.id !== MCP_ELICITATION_DECISION_QUESTION_ID) return typed;
+    return choiceNamed(typed, question.options, sourceText);
+  }
+
+  function answerOf(question: AgentPromptQuestion): string[] {
+    const typed = typedAnswer(question);
     const picked = state.picks[question.id] ?? [];
     if (!question.multiSelect) return typed ? [typed] : picked.slice(0, 1);
     const labels = (question.options ?? []).map((option) => option.label).filter((label) => picked.includes(label));
@@ -222,26 +267,48 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     },
   );
 
-  function measureStage(step = resolved() ? total() : state.step): (() => void) | undefined {
-    const target = stage;
-    const page = target?.children[step];
-    if (!target?.isConnected || !(page instanceof HTMLElement)) return undefined;
-    const height = `${Math.ceil(Number.parseFloat(getComputedStyle(page).height) || page.offsetHeight)}px`;
+  let lastStageHeight = "";
+
+  function applyStageHeight(target: HTMLDivElement, rawHeight: number): (() => void) | undefined {
+    const height = `${Math.ceil(rawHeight)}px`;
+    if (height === lastStageHeight && target.style.height === height) return undefined;
     return () => {
+      lastStageHeight = height;
       target.style.height = height;
     };
   }
 
-  function fitStage(step?: number) {
-    measureStage(step)?.();
+  function measureStage(step = resolved() ? total() : state.step, measuredHeight?: number): (() => void) | undefined {
+    const target = stage;
+    const page = target?.children[step];
+    if (!target?.isConnected || !(page instanceof HTMLElement)) return undefined;
+    const rawHeight =
+      measuredHeight !== undefined && measuredHeight > 0
+        ? measuredHeight
+        : Number.parseFloat(getComputedStyle(page).height) || page.offsetHeight;
+    return applyStageHeight(target, rawHeight);
+  }
+
+  function fitStage(step?: number, measuredHeight?: number) {
+    measureStage(step, measuredHeight)?.();
   }
 
   createEffect(
     () => props.questions,
     () => {
       if (!stage) return;
-      const observer = new ResizeObserver(() => fitStage());
-      for (const page of Array.from(stage.children)) observer.observe(page);
+      const observer = new ResizeObserver((entries) => {
+        const target = stage;
+        if (!target?.isConnected) return;
+        const step = resolved() ? total() : state.step;
+        const activePage = target.children[step];
+        if (!(activePage instanceof HTMLElement)) return;
+        const entry = entries.find((item) => item.target === activePage);
+        if (!entry) return;
+        const boxHeight = entry.borderBoxSize?.[0]?.blockSize;
+        fitStage(step, boxHeight && boxHeight > 0 ? boxHeight : undefined);
+      });
+      for (const page of Array.from(stage.children)) observer.observe(page, { box: "border-box" });
       queueStageFit(() => measureStage());
       return () => observer.disconnect();
     },
@@ -301,9 +368,13 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       draft.holding = false;
       draft.submitting = true;
     });
+    await finishSubmit(result, () => props.onSubmit(result));
+  }
+
+  async function finishSubmit(result: Record<string, string[]>, accepted: () => Promise<boolean>): Promise<void> {
     let completed = false;
     try {
-      completed = await props.onSubmit(result);
+      completed = await accepted();
     } catch {
       completed = false;
     }
@@ -409,6 +480,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return true;
   }
 
+  onSettled(() => {
+    if (sent) void finishSubmit(sent.answers, sent.accepted);
+    if (card && props.ignoresEarlyClicks) ignoreEarlyPointerAnswers(card, () => !resolved());
+  });
+
   onSettled(() =>
     props.registerComposerAnswer?.({
       available: composerAnswerAvailable,
@@ -482,14 +558,16 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
 
   function QuestionText(textProps: { question: string }) {
     return (
-      <Show when={!props.plainText} fallback={textProps.question}>
-        <MarkdownInlineText
-          body={textProps.question}
-          agents={[]}
-          onSelectAgent={() => {}}
-          onOpenLink={props.onOpenLink}
-        />
-      </Show>
+      <bdi dir={markdownDirection(textProps.question) ?? "auto"}>
+        <Show when={!props.plainText} fallback={textProps.question}>
+          <MarkdownInlineText
+            body={textProps.question}
+            agents={[]}
+            onSelectAgent={() => {}}
+            onOpenLink={props.onOpenLink}
+          />
+        </Show>
+      </bdi>
     );
   }
 
@@ -516,8 +594,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                     <StatusMark status={givenStatus(earlier)} />
                   </span>
                   <span class="ui-block-option-text">
-                    {questionLabel(earlier.question)}{" "}
-                    <span class="question-prompt-given-value">{givenAnswer(earlier)}</span>
+                    <span>
+                      <bdi dir={markdownDirection(earlier.question) ?? "auto"}>{questionLabel(earlier.question)}</bdi>
+                    </span>{" "}
+                    <span class="question-prompt-given-value">
+                      <DirectedText text={givenAnswer(earlier)} />
+                    </span>
                   </span>
                 </li>
               )}
@@ -538,14 +620,14 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               </Questionnaire.Title>
             </Show>
             <Show when={total() > 1}>
-              <span class="ui-block-aside question-prompt-position" aria-hidden="true">
+              <span class="ui-block-aside question-prompt-position" dir={interfaceDirection()} aria-hidden="true">
                 {t("app.questionnaire.step", { current: pageProps.page + 1, total: total() })}
               </span>
             </Show>
             <Show when={detail(question())}>
               {(text) => (
                 <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
-                  {text()}
+                  <DirectedText text={text()} />
                 </Questionnaire.Description>
               )}
             </Show>
@@ -596,11 +678,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                   </Show>
                   <span class="ui-block-option-text">
                     <span class="ui-block-option-label question-prompt-option-label">
-                      {optionText(question(), option.label)}
+                      <DirectedText text={optionText(question(), option.label)} />
                     </span>
                     <Show when={option.description}>
                       <span class="ui-block-option-meta question-prompt-option-description">
-                        {optionText(question(), option.description)}
+                        <DirectedText text={optionText(question(), option.description)} />
                       </span>
                     </Show>
                   </span>
@@ -644,6 +726,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         class={inputProps.class}
         ref={(element: HTMLInputElement) => inputProps.onElement?.(element)}
         type={question().isSecret ? "password" : "text"}
+        dir={question().isSecret ? undefined : firstTextDirection([state.drafts[question().id] ?? ""])}
         value={state.drafts[question().id] ?? ""}
         placeholder={inputProps.placeholder ?? t("prompt.question.privatePlaceholder")}
         aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
@@ -761,11 +844,11 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               </h2>
             </Show>
             <span class="ui-block-outcome" role={answered() ? undefined : "status"} data-status={status()}>
-              {outcome()}
+              <DirectedText text={outcome()} />
             </span>
             <Show when={answeredBy() && props.questions.at(-1) === question()}>
               <span class="ui-block-subtitle" aria-hidden="true">
-                {statusTitle()}
+                <bdi dir={interfaceDirection()}>{statusTitle()}</bdi>
               </span>
             </Show>
           </div>
@@ -793,7 +876,9 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         <Show when={unsentAnswer(question())}>
           {(text) => (
             <div class="question-prompt-unsent">
-              <span>{text()}</span>
+              <span>
+                <DirectedText text={text()} />
+              </span>
               <CopyButton
                 iconOnly
                 value={text()}
@@ -850,6 +935,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         >
           <Questionnaire.Root
             class="question-prompt-form"
+            dir={cardDirection()}
             current={index() + 1}
             total={total()}
             disabled={locked()}
@@ -910,7 +996,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                           }
                         >
                           <Spinner size="sm" />
-                          {t("common.sending")}
+                          <span dir={interfaceDirection()}>{t("common.sending")}</span>
                         </Show>
                       </Button>
                     </Show>

@@ -3,6 +3,7 @@ import {
   MOBILE_MCP_SIGN_IN_RETURN,
   mcpSignInReturnClient,
   mcpSignInReturnQuery,
+  mobileMcpSignInReturnUrl,
 } from "@openbot/contracts/mcp-sign-in-return";
 import { sourceText as hostText, matchingSourceKeys } from "@openbot/i18n/source";
 import { dismissAuthSession, openAuthSessionAsync } from "expo-web-browser";
@@ -23,6 +24,7 @@ import { relayPage } from "@/features/servers/model/provider-admin";
 import { useRelayStatusRetry } from "@/features/servers/model/use-relay-status-retry";
 import { supportLog } from "@/features/support/model/support-log";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { retryEvery, retryNotSent, stoppedBeforeSend } from "@/features/workspace/model/connection-waits";
 import { useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 
@@ -91,6 +93,7 @@ export function useMcpSignInRelay(serverId: string) {
   const activeFlow = useRef<string | null>(null);
   const returnPending = useRef(false);
   const completing = useRef<string | null>(null);
+  const latestQuery = useRef("");
   const stopReturn = useRef<(() => void) | null>(null);
   const loopback = useRef<LoopbackSignInReturn | null>(null);
   const returnSessionOpenedAt = useRef(0);
@@ -135,16 +138,23 @@ export function useMcpSignInRelay(serverId: string) {
   }
 
   async function finish(flowId: string, query: string): Promise<void> {
+    latestQuery.current = query;
     if (completing.current === flowId) return;
     completing.current = flowId;
     setError(null);
     setPasting(true);
     try {
-      await mcpSignInRelay(serverId).complete(flowId, query);
+      await retryNotSent(
+        () => mcpSignInRelay(serverId).complete(flowId, latestQuery.current),
+        retryEvery(RELAY_POLL_MS),
+        () => mounted.current && activeFlow.current === flowId,
+      );
     } catch (cause) {
+      if (!mounted.current && returnPending.current && stoppedBeforeSend(cause))
+        deliverMcpSignInReturn(mobileMcpSignInReturnUrl(latestQuery.current));
+      if (!mounted.current || activeFlow.current !== flowId) return;
       completing.current = null;
       returnByPaste();
-      if (!mounted.current) return;
       setError(errorMessage(cause, t("mobile.marketplace.app.connectFailed")));
       setPasting(false);
     }
@@ -196,10 +206,10 @@ export function useMcpSignInRelay(serverId: string) {
     });
   }
 
-  async function signIn(config: McpServerConfig, followUp = false): Promise<void> {
+  async function signIn(target: McpServerConfig | { email: string }, followUp = false): Promise<void> {
     setError(null);
     const relay = mcpSignInRelay(serverId);
-    const flowId = await relay.start(config);
+    const flowId = "email" in target ? await relay.startEmail(target.email) : await relay.start(target);
     activeFlow.current = flowId;
     returnPending.current = false;
     completing.current = null;

@@ -159,8 +159,9 @@ export function channelWorkers(
   agents: readonly AgentProfile[],
   fallbackName: string,
   pausedAgentIds: ReadonlySet<string>,
+  ownTurnAgentIds: readonly string[] = [],
 ): ChannelWorker[] {
-  const ids = new Set<string>();
+  const ids = new Set(ownTurnAgentIds);
   const active = new Set<string>();
   const starting = new Set(page.startingTaskIds);
   for (const task of page.tasks) {
@@ -210,6 +211,7 @@ export function stoppedChannelTasks(page: ChannelPage): ChannelTask[] {
 }
 
 export function channelWaitMessageId(page: ChannelPage, wait: ChannelTaskWait): string | null {
+  if (wait.reason === "service-silent") return null;
   const messageId = page.tasks.find((task) => task.id === wait.taskId)?.requestMessageId;
   return messageId && page.messages.some((entry) => entry.id === messageId) ? messageId : null;
 }

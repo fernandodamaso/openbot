@@ -7,6 +7,7 @@ import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/age
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { createSwitchChoice } from "./switch-choice";
 
 export type HostSharedInstructionsCalls = Pick<
   OpenBotDesktopApi["hostAdmin"],
@@ -39,6 +40,8 @@ export function ServerSharedInstructionsSetting(
   const [saved, setSaved] = createSignal<HostSharedInstructions | null>(null);
   const [draft, setDraft] = createSignal<HostSharedInstructions | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
+  const choice = createSwitchChoice(() => props.serverId);
+  const newest = new Map<string, HostSharedInstructions>();
   let generation = 0;
 
   const unsaved = () => {
@@ -56,6 +59,7 @@ export function ServerSharedInstructionsSetting(
         (next) => {
           if (current !== generation) return;
           const typed = unsaved();
+          newest.set(serverId, next);
           setSaved(next);
           setDraft((previous) => (typed && previous ? { ...previous, enabled: next.enabled } : next));
         },
@@ -81,25 +85,24 @@ export function ServerSharedInstructionsSetting(
     },
   );
 
-  function store(next: HostSharedInstructions): Promise<boolean> {
+  function store(build: (current: HostSharedInstructions) => HostSharedInstructions): Promise<boolean> {
     const serverId = props.serverId;
-    const request = generation;
+    const host = calls();
     return props.run("sharedInstructions", async () => {
-      const stored = await calls().setSharedInstructions(next, serverId);
-      if (request !== generation) return;
+      const current = newest.get(serverId);
+      if (!current) return;
+      const stored = await host.setSharedInstructions(build(current), serverId);
+      newest.set(serverId, stored);
+      if (untrack(() => props.serverId) !== serverId) return;
+      generation += 1;
       setSaved(stored);
-      setDraft((current) => (current ? { ...current, enabled: stored.enabled } : stored));
+      setDraft((previous) => (previous ? { ...previous, enabled: stored.enabled } : stored));
     });
   }
 
-  async function toggle(enabled: boolean): Promise<void> {
-    const current = saved();
-    if (!current || enabled === current.enabled) return;
-    const request = generation;
-    setDraft((previous) => (previous ? { ...previous, enabled } : previous));
-    const stored = await store({ ...current, enabled });
-    if (!stored && request === generation)
-      setDraft((previous) => (previous ? { ...previous, enabled: current.enabled } : previous));
+  function toggle(enabled: boolean): void {
+    if (!saved()) return;
+    choice.choose(enabled, () => store((current) => ({ ...current, enabled })));
   }
 
   function change(field: SharedInstructionsField, text: string): void {
@@ -112,12 +115,12 @@ export function ServerSharedInstructionsSetting(
     const current = saved();
     if (!next || !current || sameText(next, current)) return;
     if (instructionsTooLong(next.aboutUser, TEXT_LIMIT) || instructionsTooLong(next.rules, TEXT_LIMIT)) return;
-    const stored = await store({ ...next, enabled: current.enabled });
+    const stored = await store((server) => ({ ...next, enabled: server.enabled }));
     const latest = draft();
     if (stored && latest && !sameText(latest, next)) await save();
   }
 
-  const enabled = () => draft()?.enabled ?? false;
+  const enabled = () => choice.shown(draft()?.enabled ?? false);
   const aboutUser = () => draft()?.aboutUser ?? "";
   const rules = () => draft()?.rules ?? "";
   const loading = () => draft() === null;
@@ -139,7 +142,7 @@ export function ServerSharedInstructionsSetting(
           size="default"
           checked={enabled()}
           disabled={switchUnavailable()}
-          onChange={(next) => void toggle(next)}
+          onChange={toggle}
           label={t("server.settings.customBehavior")}
           description={t("server.settings.customBehaviorDescription")}
         />
@@ -156,6 +159,7 @@ export function ServerSharedInstructionsSetting(
                 disabled={loading()}
                 value={aboutUser()}
                 onValueChange={(text) => change("aboutUser", text)}
+                data-own-save={aboutUser() === saved()?.aboutUser ? "done" : "pending"}
                 onBlur={() => void save()}
               />
               <InstructionsLimit text={aboutUser()} limit={TEXT_LIMIT} />
@@ -171,6 +175,7 @@ export function ServerSharedInstructionsSetting(
                 disabled={loading()}
                 value={rules()}
                 onValueChange={(text) => change("rules", text)}
+                data-own-save={rules() === saved()?.rules ? "done" : "pending"}
                 onBlur={() => void save()}
               />
               <InstructionsLimit text={rules()} limit={TEXT_LIMIT} />

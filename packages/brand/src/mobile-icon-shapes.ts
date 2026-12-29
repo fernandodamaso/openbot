@@ -230,10 +230,6 @@ export const mobileIconShapes = {
   ],
   Shield: [shield],
   ShieldAlert: [shield, path("M10 6.5V10m0 3v.1")],
-  SquareMenu: [
-    ["rect", { x: "2.25", y: "2.25", width: "15.5", height: "15.5", rx: "3.25" }],
-    path("M6 6.5h8M6 10h8m-8 3.5h8"),
-  ],
   SquareMousePointer: [
     path(
       "M17.75 8V5.5a3.25 3.25 0 0 0-3.25-3.25h-9A3.25 3.25 0 0 0 2.25 5.5v9a3.25 3.25 0 0 0 3.25 3.25H8M8.25 8.25l10 3.5-4.75 1.75-1.75 4.75Zm5.25 5.25 4.25 4.25",

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
@@ -5,6 +6,7 @@ const WINDOW_TOKENS = 200_000;
 const FULL_TOKENS = 180_000;
 const COMPACTED_TOKENS = 20_000;
 const NEARLY_FULL_TOKENS = 150_000;
+const LONG_TURN_TOKENS = [FULL_TOKENS, NEARLY_FULL_TOKENS];
 
 const VERSION = process.env.FAKE_VERSION ?? "2.4.5";
 
@@ -24,6 +26,10 @@ const setup = (sessionId: string | undefined) => ({
   },
 });
 const failing = new Set<string>();
+const nothingToCompact = new Set<string>();
+const small = new Set<string>();
+const compactsOnce = new Set<string>();
+const nearlyFull = new Set<string>();
 const UNMARKED = {
   "Unmarked summary.": { before: FULL_TOKENS, summary: "## Goal\n- Unmarked summary text", used: FULL_TOKENS },
   "Unmarked refusal.": { before: FULL_TOKENS, summary: "", used: 0 },
@@ -33,8 +39,24 @@ const UNMARKED = {
 type UnmarkedCompaction = (typeof UNMARKED)[keyof typeof UNMARKED];
 const unmarked = new Map<string, UnmarkedCompaction>();
 const noWindow = new Set<string>();
+const longTurns = new Map<string, number>();
 let sessions = 0;
 let compactions = 0;
+
+function compactionError(sessionId: string) {
+  if (nothingToCompact.has(sessionId)) return { type: "compaction.unavailable", message: "Nothing to compact yet" };
+  if (failing.has(sessionId)) return { type: "compaction.failed", message: "The summary failed." };
+  return null;
+}
+
+function restoreAlreadyCompact(sessionId: string) {
+  const compact = readFileSync(process.env.FAKE_LOG ?? "", "utf8")
+    .split("\n")
+    .some((line) => line.includes(`"${sessionId}"`) && line.includes("Already compact."));
+  if (!compact) return;
+  nothingToCompact.add(sessionId);
+  small.add(sessionId);
+}
 
 logEntry({ event: "start", pid: process.pid });
 serveFakeAcpAgent({
@@ -53,6 +75,7 @@ serveFakeAcpAgent({
   },
   "session/load": (request, peer) => {
     logEntry({ event: "session-load", sessionId: request.params.sessionId });
+    restoreAlreadyCompact(request.params.sessionId ?? "");
     peer.reply(request, setup(request.params.sessionId));
   },
   "session/set_model": (request, peer) => peer.reply(request, {}),
@@ -63,8 +86,8 @@ serveFakeAcpAgent({
     const first = blocks[0]?.text ?? "";
     if (first.startsWith("/compact")) {
       compactions += 1;
-      const failed = failing.has(sessionId);
-      logEntry({ event: "compact", sessionId, blocks: blocks.length, text: first, failed });
+      const error = compactionError(sessionId);
+      logEntry({ event: "compact", sessionId, blocks: blocks.length, text: first, failed: error !== null });
       if (noWindow.has(sessionId)) {
         peer.say(sessionId, "## Goal\n- Unmarked summary text");
         peer.reply(request, { stopReason: "end_turn" });
@@ -81,20 +104,28 @@ serveFakeAcpAgent({
         sessionUpdate: "session_info_update",
         _meta: {
           "opencode/compaction": {
-            status: failed ? "failed" : "completed",
+            status: error ? "failed" : "completed",
             messageId: `msg-compaction-${compactions}`,
             reason: "manual",
-            ...(failed ? { error: { type: "compaction.failed", message: "The summary failed." } } : {}),
+            ...(error ? { error } : {}),
           },
         },
       });
-      if (!failed)
+      if (!error && compactsOnce.has(sessionId)) nothingToCompact.add(sessionId);
+      else if (!error && !longTurns.has(sessionId))
         peer.update(sessionId, { sessionUpdate: "usage_update", used: COMPACTED_TOKENS, size: WINDOW_TOKENS });
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     const text = blocks.map((block) => block.text ?? "").join(" ");
     if (text.includes("Fail first.")) failing.add(sessionId);
+    if (text.includes("Already compact.") || text.includes("Too small.")) nothingToCompact.add(sessionId);
+    if (text.includes("Already compact.")) small.add(sessionId);
+    if (text.includes("Compacts once.")) compactsOnce.add(sessionId);
+    if (text.includes("Nearly full.")) {
+      nothingToCompact.add(sessionId);
+      nearlyFull.add(sessionId);
+    }
     for (const [name, compaction] of Object.entries(UNMARKED))
       if (text.includes(name)) unmarked.set(sessionId, compaction);
     logEntry({ event: "prompt", sessionId, text: text.slice(-120) });
@@ -112,11 +143,20 @@ serveFakeAcpAgent({
       });
       return;
     }
-    const used = text.includes("After the summary.")
-      ? COMPACTED_TOKENS
-      : text.includes("Known window.")
-        ? NEARLY_FULL_TOKENS
-        : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
+    const longTurn = longTurns.get(sessionId) ?? 0;
+    if (text.includes("Long turn.")) {
+      longTurns.set(sessionId, longTurn + 1);
+      const used = LONG_TURN_TOKENS[longTurn % LONG_TURN_TOKENS.length] ?? FULL_TOKENS;
+      peer.update(sessionId, { sessionUpdate: "usage_update", used, size: WINDOW_TOKENS });
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
+    const used =
+      text.includes("After the summary.") || small.has(sessionId)
+        ? COMPACTED_TOKENS
+        : text.includes("Known window.") || nearlyFull.has(sessionId)
+          ? NEARLY_FULL_TOKENS
+          : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
     peer.update(sessionId, { sessionUpdate: "usage_update", used, size: WINDOW_TOKENS });
     peer.reply(request, { stopReason: "end_turn" });
   },

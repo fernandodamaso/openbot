@@ -189,10 +189,15 @@ export function MessagingConnectorPage({
     });
   const offerAgent = (connection: MessagingConnection) => {
     if (!workspace) return;
-    Alert.alert(t(workspace.agentPromptTitle), t(workspace.agentPromptBody, { workspace: connection.workspaceName }), [
-      { text: t("mobile.server.connectors.later"), style: "cancel" },
-      { text: t("mobile.server.connectors.addAgent"), onPress: () => addAgent(connection) },
-    ]);
+    Alert.alert(
+      t(workspace.agentPromptTitle),
+      t(workspace.agentPromptBody, { workspace: connection.workspaceName }),
+      [
+        { text: t("mobile.server.connectors.later"), style: "cancel" },
+        { text: t("mobile.server.connectors.addAgent"), onPress: () => addAgent(connection) },
+      ],
+      { cancelable: true },
+    );
   };
   const connect = (place: "group" | "direct" | null) => {
     const before = new Set(connections.map((connection) => connection.workspaceId));

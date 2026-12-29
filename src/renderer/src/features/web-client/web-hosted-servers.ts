@@ -9,8 +9,8 @@ import {
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
 import type { HostedServersDesktopApi } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { measureRegionalLatency } from "@openbot/ui/features/billing/custom-server";
-import { currentText } from "@openbot/ui/text";
 import type { AddServerResume } from "../servers/AddServerOverlay";
 import { savedPromotionCode } from "./web-billing";
 import { errorMessage } from "./web-request-error";
@@ -46,7 +46,7 @@ export function createWebHostedServerCalls(accountFetch: typeof fetch): HostedSe
   ): Promise<T> {
     const value = await (await send(path, init)).json().catch(() => null);
     const decoded = decode(value);
-    if (!decoded) throw new Error(currentText().sourceText("error.auth.invalidHostedServer"));
+    if (!decoded) throw new Error(sourceText("error.auth.invalidHostedServer"));
     return decoded;
   }
 

@@ -30,6 +30,7 @@
 :root[data-openbot-ambient-motion-paused]
   :is(
     .agent-row-thinking-dots i,
+    .team-typing-dots i,
     .agent-activity-shine,
     .agent-activity-shine-text,
     .image-generation-glow,
@@ -37,13 +38,29 @@
     .computer-control-dot,
     .trace-row[data-running] .trace-span-name,
     .trace-bar[data-running],
+    .trace-spinner,
     .task-list-item[data-state="active"] .task-list-item-text,
+    .task-list-mark[data-state="active"],
+    .subagents-status[data-state="running"] .subagents-status-icon,
+    .chat-action-target-status-in-progress .ui-marker-icon svg,
     .awaiting-replies-item[data-state="active"] .awaiting-replies-state-label,
-    [data-wait-state="resuming"] .open-waits-row-state
+    [data-wait-state="resuming"] .open-waits-row-state,
+    [data-naming],
+    .composer-spinner,
+    .composer-dictation-caret,
+    .context-meter-ring[data-compacting] .ui-radial-progress-chart,
+    .ui-spinner,
+    .ui-progress-fill[data-indeterminate],
+    .ui-toast-loading-icon,
+    .ui-skeleton,
+    .ui-plush-body,
+    .ui-plush-eye,
+    .ui-plush-eyes
   ) {
   animation-play-state: paused;
 }
 
+:root[data-openbot-ambient-motion-paused] .ui-plush-ball,
 :root[data-openbot-ambient-motion-paused] .task-list-title[data-showing="task"] .task-list-title-task-text {
   animation-play-state: running, paused;
 }
@@ -1147,6 +1164,12 @@
   align-items: center;
   gap: 8px;
   margin: 2px 0 4px;
+}
+
+.composer-attachments:has(> :nth-child(11)) {
+  max-height: 196px;
+  padding-top: 8px;
+  overflow-y: auto;
 }
 
 .composer-attachment {

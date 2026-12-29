@@ -119,15 +119,22 @@ export class ModelCatalog {
     client: AgentClient,
     catalog: ProviderModelCatalog = {},
     timeoutMs?: number,
-    options: { localPiModels?: true } = {},
+    options: { localPiModels?: true; newProcess?: true } = {},
   ) {
+    const { newProcess, ...params } = options;
     const serverModels = new Map<string, ModelListResponse["data"][number]>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
     do {
       const response = yield* client.request(
         "model/list",
-        { limit: 100, includeHidden: true, ...options, ...(cursor ? { cursor } : {}) },
+        {
+          limit: 100,
+          includeHidden: true,
+          ...params,
+          ...(newProcess && catalog.listFixedAtStart ? { newProcess } : {}),
+          ...(cursor ? { cursor } : {}),
+        },
         decodeModelListResponse,
         providerCheckTimeoutMs(timeoutMs ?? (catalog.slowList ? this.#options.requestTimeoutMs : 5_000)),
       );
@@ -284,7 +291,7 @@ export class ModelCatalog {
   readonly relist = Effect.fn("ModelCatalog.relist")(function* (
     this: ModelCatalog,
     provider: AgentProvider,
-    options: { quiet?: boolean; onQuietFailure?: () => void; onlyFirstList?: boolean } = {},
+    options: { quiet?: boolean; onQuietFailure?: () => void; onlyFirstList?: boolean; newProcess?: true } = {},
   ) {
     const client = this.#options.client(provider);
     const catalog = BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog ?? {};
@@ -292,7 +299,9 @@ export class ModelCatalog {
     const alreadyListed = () => options.onlyFirstList === true && this.#listedProviders.has(provider);
     if (alreadyListed()) return false;
     const startedAt = performance.now();
-    const result = yield* Effect.result(this.read(client, catalog, this.#options.requestTimeoutMs));
+    const result = yield* Effect.result(
+      this.read(client, catalog, this.#options.requestTimeoutMs, options.newProcess ? { newProcess: true } : {}),
+    );
     if (this.#options.client(provider) !== client) return false;
     const durationMs = Math.round(performance.now() - startedAt);
     if (Result.isFailure(result)) {

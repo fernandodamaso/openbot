@@ -1,3 +1,4 @@
+import { knownImageSize } from "@openbot/contracts/image-size";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
@@ -71,6 +72,8 @@ const BLUR_INTENSITY = 50;
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
 const UNKNOWN_SIZE = { width: 3, height: 4 } as const;
+const ANDROID_MAX_BITMAP_BYTES = 100 * 1024 * 1024;
+const BYTES_PER_PIXEL = 4;
 
 const PHASE_OPENING = 0;
 const PHASE_OPEN = 1;
@@ -88,6 +91,13 @@ export interface ImageViewerPage {
   attachment: AttachmentSummary;
   origin: AnimatedRef | null;
   originRadius: number;
+  localUri?: string;
+}
+
+function drawsAtFullSize(attachment: AttachmentSummary): boolean {
+  if (Platform.OS !== "android") return true;
+  const size = knownImageSize(attachment);
+  return size !== null && size.width * size.height * BYTES_PER_PIXEL <= ANDROID_MAX_BITMAP_BYTES;
 }
 
 interface ViewerMotion {
@@ -596,6 +606,7 @@ export function ImageViewer({
                 key={page.key}
                 serverId={serverId}
                 attachment={page.attachment}
+                localUri={page.localUri}
                 dimensions={sizeOf(page)}
                 slot={slot}
                 current={slot === shown}
@@ -805,6 +816,7 @@ function ViewerThumbnail({
 function ViewerPicture({
   serverId,
   attachment,
+  localUri,
   dimensions,
   slot,
   current,
@@ -817,6 +829,7 @@ function ViewerPicture({
 }: {
   serverId: string;
   attachment: AttachmentSummary;
+  localUri: string | undefined;
   dimensions: ImageDimensions;
   slot: number;
   current: boolean;
@@ -827,9 +840,10 @@ function ViewerPicture({
   motion: ViewerMotion;
   onSize: (key: string, size: ImageDimensions) => void;
 }) {
-  const file = useAttachmentFile(serverId, attachment, current, true);
-  const copy = useAttachmentFile(serverId, attachment, true, false, true);
-  const uri = file.uri ?? copy.uri;
+  const remote = localUri === undefined;
+  const file = useAttachmentFile(serverId, attachment, current && remote, true);
+  const copy = useAttachmentFile(serverId, attachment, remote, false, true);
+  const uri = localUri ?? file.uri ?? copy.uri;
   const [loaded, setLoaded] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   useAnimatedReaction(
@@ -897,8 +911,8 @@ function ViewerPicture({
             source={uri}
             placeholder={copy.uri ? { uri: copy.uri } : thumbhashPlaceholder(attachment)}
             placeholderContentFit="cover"
-            contentFit="cover"
-            allowDownscaling={!zoomed}
+            contentFit={remote ? "cover" : "contain"}
+            allowDownscaling={!zoomed || !(remote || drawsAtFullSize(attachment))}
             transition={0}
             accessible={false}
             style={StyleSheet.absoluteFill}

@@ -1,5 +1,5 @@
-import { DASHBOARD_CARDS_VIEW } from "@openbot/contracts/dashboard-page-document";
-import type { DashboardPageSummary } from "@openbot/contracts/ipc";
+import { DASHBOARD_CARDS_VIEW, dashboardTabView } from "@openbot/contracts/dashboard-page-document";
+import type { DashboardCardTab, DashboardPageSummary } from "@openbot/contracts/ipc";
 import { Chip } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ComponentRef, type ReactNode, useRef } from "react";
@@ -25,6 +25,7 @@ function tabsOf(
   pages: readonly DashboardPageSummary[],
   mainPageId: string | null,
   cardsTitle: string | null,
+  cardTabs: readonly DashboardCardTab[],
 ): DashboardTab[] {
   const pageTab = (page: DashboardPageSummary): DashboardTab => ({
     view: page.id,
@@ -34,17 +35,15 @@ function tabsOf(
   });
   const main = pages.filter((page) => page.id === mainPageId).map(pageTab);
   const others = pages.filter((page) => page.id !== mainPageId).map(pageTab);
-  const cards: DashboardTab[] = cardsTitle
-    ? [
-        {
-          view: DASHBOARD_CARDS_VIEW,
-          title: cardsTitle,
-          marks: [],
-          icon: (color) => <LayoutDashboard color={color} size={ICON_SIZE} />,
-        },
-      ]
-    : [];
-  return [...main, ...cards, ...others];
+  const cardTab = (view: string, title: string): DashboardTab => ({
+    view,
+    title,
+    marks: [],
+    icon: (color) => <LayoutDashboard color={color} size={ICON_SIZE} />,
+  });
+  const cards = cardsTitle ? [cardTab(DASHBOARD_CARDS_VIEW, cardsTitle)] : [];
+  const named = cardTabs.map((tab) => cardTab(dashboardTabView(tab.id), tab.name));
+  return [...main, ...cards, ...named, ...others];
 }
 
 export function DashboardPageTabs({
@@ -52,20 +51,24 @@ export function DashboardPageTabs({
   mainPageId,
   activeView,
   showCards,
+  cardTabs,
   onSelect,
 }: {
   pages: readonly DashboardPageSummary[];
   mainPageId: string | null;
   activeView: string;
   showCards: boolean;
+  cardTabs: readonly DashboardCardTab[];
   onSelect: (view: string) => void;
 }) {
   const { t } = useText();
   const { openingGesture } = useAppDrawer();
   const [foreground, background] = useThemeColor(["foreground", "background"]);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  if (pages.length === 0) return null;
-  const tabs = tabsOf(pages, mainPageId, showCards ? t("dashboard.tabs.cards") : null);
+  if (pages.length === 0 && cardTabs.length === 0) return null;
+  const grouped = cardTabs.length > 0;
+  const cardsTitle = grouped ? t("dashboard.cardTabs.overview") : showCards ? t("dashboard.tabs.cards") : null;
+  const tabs = tabsOf(pages, mainPageId, cardsTitle, cardTabs);
   const markLabel = { main: t("dashboard.switcher.main"), live: t("dashboard.switcher.live") };
   return (
     <ScrollView

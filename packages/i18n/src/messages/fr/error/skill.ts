@@ -59,10 +59,14 @@ export const messages = {
     "La compétence propre {slug} de cet agent est une révision plus ancienne de cette compétence. Remplacez ses fichiers par cette révision, puis ajoutez de nouveau la compétence.",
   "error.skill.managedSlug":
     "OpenBot donne à chaque agent sa propre compétence {slug}. Donnez un autre nom à cette compétence.",
+  "error.skill.managedReadOnly":
+    "La compétence intégrée {slug} est en lecture seule. Pour ajouter des règles personnelles, ouvrez Instructions dans les paramètres de l’agent.",
   "error.skill.templateMarkdownTooLarge": "{name} : SKILL.md dépasse 64 Ko. Raccourcissez-le avant la publication.",
   "error.skill.localNoRevisions": "La compétence locale n’a aucune révision publiée.",
   "error.skill.localNotFound":
     "Cette compétence locale n’existe pas. Vérifiez son ID dans la liste des compétences locales.",
+  "error.skill.localIdNear":
+    "Aucune compétence locale n’a l’ID {id}. La compétence {name} a l’ID {nearId}, presque identique. S’il s’agit de cette compétence, réessayez avec son ID.",
   "error.skill.localRevisionNotFound":
     "Cette compétence locale n’a pas de révision {revision}. Sa dernière révision est {latest}.",
   "error.skill.localRevisionDamaged":

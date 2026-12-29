@@ -74,6 +74,12 @@ export const NotInstalled: Story = {
   },
 };
 
+export const NotInstalledAgain: Story = {
+  args: {
+    updateStatus: status({ phase: "ready", progress: 100, message: sourceText("error.update.notInstalledAgain") }),
+  },
+};
+
 export const NeedsAdministrator: Story = {
   args: {
     updateStatus: status({ phase: "ready", progress: 100, message: sourceText("error.update.needsAdministrator") }),

@@ -184,6 +184,11 @@ import {
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+  type RoutineFailureHoldEntry,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
+import {
   decodeRoutinePauseReasons,
   ROUTINE_PAUSE_REASONS_ROUTES,
   type RoutinePauseReasonEntry,
@@ -202,7 +207,7 @@ import { Effect, Schema } from "effect";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 import { decodeChannelThreadPage, readChannelThreadPages } from "./channel-thread-pages";
 import type { RemoteFileUpload, RemoteFileUploadSource } from "./file-upload";
-import { copyTransfer } from "./instance-transfer-copy";
+import { copyTransfer, type TransferFileReader, withMessagesLeftOutNotice } from "./instance-transfer-copy";
 import {
   createOnceAgentRoutine,
   createOnceChannelRoutine,
@@ -766,18 +771,23 @@ export const downloadInstanceTransfer = Effect.fn("TeamClient.downloadInstanceTr
   );
 });
 
-export function copiedTransferUpload(upload: RemoteFileUpload): RemoteFileUpload | null {
-  const { base64 } = upload;
+function uploadReader({ base64 }: RemoteFileUpload): TransferFileReader {
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
   const read = (offset: number, length: number) => {
     const first = Math.floor(offset / 3);
     const bytes = base64ToBytes(base64.slice(first * 4, Math.ceil((offset + length) / 3) * 4));
     return bytes.subarray(offset - first * 3, offset - first * 3 + length);
   };
-  const copy = copyTransfer({ size: Math.floor((base64.length * 3) / 4) - padding, read });
+  return { size: Math.floor((base64.length * 3) / 4) - padding, read };
+}
+
+export function copiedTransferUpload(upload: RemoteFileUpload): RemoteFileUpload | null {
+  const { base64 } = upload;
+  const file = uploadReader(upload);
+  const copy = copyTransfer(file);
   if (!copy) return null;
   const kept = Math.floor(copy.offset / 3);
-  const rest = read(kept * 3, copy.offset - kept * 3);
+  const rest = file.read(kept * 3, copy.offset - kept * 3);
   const changed = new Uint8Array(rest.length + copy.tail.length);
   changed.set(rest);
   changed.set(copy.tail, rest.length);
@@ -961,6 +971,16 @@ export const stageInstanceTransfer = Effect.fn("TeamClient.stageInstanceTransfer
     }),
   );
 });
+
+export const stageInstanceTransferWithoutMessages = Effect.fn("TeamClient.stageInstanceTransferWithoutMessages")(
+  function* (
+    request: TeamApiRequest,
+    upload: RemoteFileUpload,
+  ): Effect.fn.Return<InstanceTransferPreview, TeamRequestError> {
+    const preview = yield* stageInstanceTransfer(request, upload);
+    return withMessagesLeftOutNotice(preview, uploadReader(upload));
+  },
+);
 
 export const applyInstanceTransferFullCopy = Effect.fn("TeamClient.applyInstanceTransferFullCopy")(function* (
   request: TeamApiRequest,
@@ -1232,6 +1252,22 @@ export function listRoutinePauseReasons(request: TeamApiRequest, agentId: string
   return request("POST", ROUTINE_PAUSE_REASONS_ROUTES.list, decodeRoutinePauseReasons, { agentId });
 }
 
+export function withRoutineFailureHolds<R extends { id: string; active: boolean }>(
+  routines: readonly R[],
+  entries: readonly RoutineFailureHoldEntry[],
+): R[] {
+  if (entries.length === 0) return [...routines];
+  const holdOf = new Map(entries.map((entry) => [entry.routineId, entry.hold]));
+  return routines.map((routine) => {
+    const failureHold = holdOf.get(routine.id);
+    return failureHold && routine.active === (failureHold.state === "slowed") ? { ...routine, failureHold } : routine;
+  });
+}
+
+export function listRoutineFailureHolds(request: TeamApiRequest, agentId: string): Promise<RoutineFailureHoldEntry[]> {
+  return request("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, { agentId }).catch(() => []);
+}
+
 export function teamAgentRoutinesApi(
   request: TeamApiRequest,
   runPlaces: () => boolean = () => false,
@@ -1239,6 +1275,7 @@ export function teamAgentRoutinesApi(
   pauseReasons: () => boolean = () => false,
   checkScripts: () => boolean = () => false,
   endTimes: () => boolean = () => false,
+  failureHolds: () => boolean = () => false,
 ): TeamAgentRoutinesApi {
   const send: RoutinesOncePost = (path, decode, body) => request("POST", path, decode, body);
   const withRunPlace = async (
@@ -1256,7 +1293,7 @@ export function teamAgentRoutinesApi(
     return { ...routine, runIn: place.runIn };
   };
   const listRoutines = async (agentId: string): Promise<Routine[]> => {
-    const [list, places, reasons, extra, scripts, ends] = await Promise.all([
+    const [list, places, reasons, extra, scripts, ends, holds] = await Promise.all([
       request("GET", TEAM_API_ROUTES.agent.routines(agentId), decodeRoutines),
       runPlaces()
         ? request("POST", ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId })
@@ -1269,13 +1306,17 @@ export function teamAgentRoutinesApi(
       endTimes()
         ? request("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }).catch(() => [])
         : Promise.resolve([]),
+      failureHolds() ? listRoutineFailureHolds(request, agentId) : Promise.resolve([]),
     ]);
-    return withRoutineEndTimes(
-      withRoutineCheckScripts(
-        [...withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), ...extra],
-        scripts,
+    return withRoutineFailureHolds(
+      withRoutineEndTimes(
+        withRoutineCheckScripts(
+          [...withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), ...extra],
+          scripts,
+        ),
+        ends,
       ),
-      ends,
+      holds,
     );
   };
   const requireEndTimes = (endsAt: string | null | undefined) => {

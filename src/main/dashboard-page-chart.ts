@@ -5,6 +5,7 @@ import {
   chatChartHeading,
   chatChartReferences,
   chatChartRowNote,
+  chatChartViewSpec,
   parseChatChart,
 } from "@openbot/contracts/chat-chart";
 
@@ -21,6 +22,8 @@ export const STATIC_CHART_STYLE = `
 .figure { margin: 0; position: relative; font-variant-numeric: tabular-nums; }
 .figure + .figure { margin-top: 20px; }
 .figure figcaption { font-weight: 600; margin-bottom: 8px; }
+.chart-view + .chart-view { margin-top: 16px; }
+.chart-view-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
 .figure svg { direction: ltr; display: block; width: 100%; max-width: 960px; height: auto; overflow: visible; }
 .figure text { fill: var(--muted-foreground); font-size: 11px; font-family: var(--font-sans); }
 .figure .grid-line { stroke: var(--line); stroke-dasharray: 4 4; }
@@ -147,8 +150,12 @@ function svgOpen(height: number): string {
   return `<svg viewBox="0 0 ${WIDTH} ${round(height)}" aria-hidden="true">`;
 }
 
+function pointName(label: string, series: string): string {
+  return series === "" ? label : `${label} · ${series}`;
+}
+
 function legend(names: readonly string[]): string {
-  if (names.length < 2) return "";
+  if (names.length < 2 || names.every((name) => name === "")) return "";
   const items = names.map((name, index) => `<li class="${seriesClass(index)}"><i></i>${escapeText(name)}</li>`);
   return `<ul class="legend">${items.join("")}</ul>`;
 }
@@ -311,7 +318,7 @@ function lineChart(spec: ChatChartSpec, area: boolean): string {
         .map((row, index) => {
           const value = row[seriesIndex];
           if (value === null || value === undefined || labels.length > 120) return "";
-          return `<circle cx="${round(x(index))}" cy="${round(y(totals[index]?.[seriesIndex] ?? value))}" r="6" fill="transparent">${tooltip(`${labels[index] ?? ""} · ${name}: ${withUnit(fullNumber.format(value), spec.unit)}`)}</circle>`;
+          return `<circle cx="${round(x(index))}" cy="${round(y(totals[index]?.[seriesIndex] ?? value))}" r="6" fill="transparent">${tooltip(`${pointName(labels[index] ?? "", name)}: ${withUnit(fullNumber.format(value), spec.unit)}`)}</circle>`;
         })
         .join("");
       return `<g class="${seriesClass(seriesIndex)}">${shapes}${tips}</g>`;
@@ -342,7 +349,10 @@ function intervalBars(spec: ChatChartSpec, x: Position, y: Position, width: numb
       const row = spec.rows[index] ?? [];
       const tip = row.flatMap((cell, column) => {
         if (column === 0) return [cellText(cell)];
-        return cell === null ? [] : [`${spec.columns[column] ?? ""}: ${withUnit(cellText(cell), spec.unit)}`];
+        if (cell === null) return [];
+        const name = spec.columns[column] ?? "";
+        const value = withUnit(cellText(cell), spec.unit);
+        return [name === "" ? value : `${name}: ${value}`];
       });
       const dimensions = `x="${left}" y="${top}" width="${width}" height="${height}" rx="2"`;
       if ("median" in mark) {
@@ -420,7 +430,7 @@ function verticalBars(spec: ChatChartSpec): string {
             const height = Math.max(Math.abs(y(from) - y(to)), value === 0 ? 0 : 1);
             const start = spec.stacked ? x(index) - group / 2 : x(index) - group / 2 + barWidth * offset;
             const tip = tooltip(
-              `${labels[index] ?? ""}${series.length > 1 ? ` · ${series[seriesIndex] ?? ""}` : ""}: ${withUnit(fullNumber.format(value), spec.unit)}`,
+              `${pointName(labels[index] ?? "", series.length > 1 ? (series[seriesIndex] ?? "") : "")}: ${withUnit(fullNumber.format(value), spec.unit)}`,
             );
             if (plot?.kind === "lollipop")
               return lollipop(seriesIndex, start + barWidth / 2, y(from), start + barWidth / 2, y(to), tip);
@@ -469,7 +479,7 @@ function horizontalBars(spec: ChatChartSpec): string {
           const y = spec.stacked || series.length === 1 ? top : top + thickness * seriesIndex;
           if (spec.stacked) start += width;
           const tip = tooltip(
-            `${labels[index] ?? ""}${series.length > 1 ? ` · ${series[seriesIndex] ?? ""}` : ""}: ${withUnit(fullNumber.format(value), spec.unit)}`,
+            `${pointName(labels[index] ?? "", series.length > 1 ? (series[seriesIndex] ?? "") : "")}: ${withUnit(fullNumber.format(value), spec.unit)}`,
           );
           if (spec.plot?.kind === "lollipop")
             return lollipop(seriesIndex, x, y + thickness / 2, x + width, y + thickness / 2, tip);
@@ -688,5 +698,14 @@ export function staticChartHtml(source: string, language: string | undefined, fo
   if (spec === null) return null;
   const title = chatChartHeading(spec);
   const caption = title ? `<figcaption>${escapeText(title)}</figcaption>` : "";
+  if (spec.views && spec.views.length > 1) {
+    const sections = spec.views
+      .map((view, index) => {
+        const viewSpec = chatChartViewSpec(spec, index);
+        return `<section class="chart-view"><h4 class="chart-view-title">${escapeText(view.label)}</h4>${chartBody(viewSpec, forecastLabel)}${chartNotes(viewSpec, forecastLabel)}</section>`;
+      })
+      .join("");
+    return `<figure class="figure">${caption}${sections}</figure>`;
+  }
   return `<figure class="figure">${caption}${chartBody(spec, forecastLabel)}${chartNotes(spec, forecastLabel)}</figure>`;
 }

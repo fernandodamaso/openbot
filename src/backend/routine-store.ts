@@ -777,17 +777,22 @@ export class RoutineStore {
       .filter((routine) => !excludedOwnerIds.has(routine.ownerId));
   }
 
-  nextDueAt(excludedOwnerIds: ReadonlySet<string> = new Set()): string | null {
+  nextDueAt(
+    excludedOwnerIds: ReadonlySet<string> = new Set(),
+    waitingRoutineIds: readonly string[] = [],
+  ): string | null {
     const { triggerTable, routineTable, ownerColumn, endTimeColumns } = this.tables;
     const skip = excludedOwnerIds.size > 0;
     const skipOwners = skip ? `AND routine.${ownerColumn} NOT IN (SELECT value FROM json_each(?))` : "";
+    const skipRoutines =
+      waitingRoutineIds.length > 0 ? "AND routine.routine_id NOT IN (SELECT value FROM json_each(?))" : "";
     const statement = cachedStatement(
       this.database.connection,
       `SELECT next_run_at FROM (
          SELECT trigger.next_run_at AS next_run_at
          FROM ${triggerTable} trigger
          CROSS JOIN ${routineTable} routine ON routine.routine_id = trigger.routine_id
-         WHERE routine.active = 1 ${skipOwners}
+         WHERE routine.active = 1 ${skipOwners} ${skipRoutines}
          ${
            endTimeColumns
              ? `UNION ALL
@@ -798,8 +803,9 @@ export class RoutineStore {
 }
        ) ORDER BY next_run_at LIMIT 1`,
     );
-    const excluded = JSON.stringify([...excludedOwnerIds]);
-    const row = skip ? statement.get(...(endTimeColumns ? [excluded, excluded] : [excluded])) : statement.get();
+    const owners = skip ? [JSON.stringify([...excludedOwnerIds])] : [];
+    const waiting = skipRoutines ? [JSON.stringify(waitingRoutineIds)] : [];
+    const row = statement.get(...owners, ...waiting, ...(endTimeColumns ? owners : []));
     return row && isString(row.next_run_at) ? row.next_run_at : null;
   }
 

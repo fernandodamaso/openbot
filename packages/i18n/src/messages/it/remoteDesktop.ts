@@ -82,6 +82,9 @@ export const messages = {
   "remoteDesktop.host.deny": "Rifiuta",
   "remoteDesktop.host.startedTitle": "Controllo remoto avviato",
   "remoteDesktop.host.startedBody": "{name} ora controlla questo computer.",
+  "remoteDesktop.host.publishedForPhoneTitle": "Il tuo telefono può usare questo computer",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot ha pubblicato questo computer per il telefono del tuo account. Per interrompere, disattiva «Pubblica il server» in Impostazioni server > Membri.",
   "remoteDesktop.host.trayTooltip": "OpenBot: controllo remoto attivo",
   "remoteDesktop.host.trayControlledBy": "{name} controlla questo computer",
   "remoteDesktop.host.stopAll": "Interrompi tutto il controllo remoto",

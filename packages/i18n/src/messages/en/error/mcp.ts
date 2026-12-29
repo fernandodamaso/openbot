@@ -7,6 +7,8 @@ export const messages = defineMessages("error.mcp", {
   "error.mcp.linkOwner": "Cannot link these servers. Check that both are published to the same owner account.",
   "error.mcp.linkCheckFailed": "OpenBot could not check the server accounts. Try again later.",
   "error.mcp.linkUnavailable": "This server cannot link with other servers. Publish it to your account first.",
+  "error.mcp.linkUnpublished":
+    "{name} cannot link with other servers. On the computer of that server, open Server settings > Members and turn on Publish this server.",
   "error.mcp.linkCallNotSent":
     "The call did not run, because this server could not connect to the linked server. It is safe to try again. If this continues, check that the other server is online and that “Server links” still shows it as linked.",
   "error.mcp.linkCallUnconfirmed":

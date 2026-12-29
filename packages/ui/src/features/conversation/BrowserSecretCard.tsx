@@ -47,6 +47,7 @@ export function BrowserSecretCard(props: {
   const variant = () => props.variant ?? "card";
   const method = () => props.request.secret?.method;
   const digits = () => props.request.secret?.digits ?? 6;
+  const letters = () => method() === "otp" && props.request.secret?.letters === true;
   const password = () => method() === "password";
   const title = () =>
     password()
@@ -152,10 +153,11 @@ export function BrowserSecretCard(props: {
           <OtpInput
             value={value()}
             length={digits()}
-            numeric
+            numeric={!letters()}
+            letters={letters()}
             masked
             size="compact"
-            label={t("browser.secret.codeLength", { digits: digits() })}
+            label={t(letters() ? "browser.secret.codeCharacters" : "browser.secret.codeLength", { digits: digits() })}
             status={error() ? "error" : pending() ? "verifying" : "idle"}
             errorMessage={error()}
             onChange={(next) => {

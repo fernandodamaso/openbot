@@ -1,21 +1,32 @@
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
-import { router } from "expo-router";
-import { Typography } from "heroui-native";
 import { useUniwind } from "uniwind";
 import { fileLimitText, MOBILE_LARGE_FILE_BYTES } from "@/features/chat/model/large-files";
 import { PreferenceSwitchSection } from "@/features/settings/components/preference-switch-section";
-import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
 import { ComposerPicture } from "@/features/settings/components/settings-pictures";
-import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import {
+  saveAcpNotesDisplayPreference,
+  saveMemoryChangesDisplayPreference,
+  saveSubagentsDisplayPreference,
+  saveThinkingDisplayPreference,
+  useAcpNotesDisplayPreference,
+  useMemoryChangesDisplayPreference,
+  useSubagentsDisplayPreference,
+  useThinkingDisplayPreference,
+} from "@/features/settings/model/chat-details";
 import { saveLargeFilePreference, useLargeFilePreference } from "@/features/settings/model/large-files";
 import { useMotionPreferences } from "@/features/settings/model/motion";
 import { saveMotionPreference } from "@/features/settings/model/motion-storage";
 import { savePhotoQualityPreference, usePhotoQualityPreference } from "@/features/settings/model/photo-quality";
+import {
+  saveRoutineCollapsePreference,
+  useRoutineCollapsePreference,
+} from "@/features/settings/model/routine-collapse";
+import { saveFullVisualPreference, useFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { EyeOff, Hand } from "@/shared/ui/icons";
 
 export function ConversationsSettingsScreen() {
   const text = useText();
@@ -30,22 +41,10 @@ export function ConversationsSettingsScreen() {
 
   return (
     <SettingsContent>
-      <SettingsSection>
-        <SettingsRow leading={<RowIcon icon={Hand} />} onPress={() => router.push("/settings/gestures")}>
-          <Typography.Paragraph>{t("mobile.settings.gestures.title")}</Typography.Paragraph>
-        </SettingsRow>
-        <SettingsRow leading={<RowIcon icon={EyeOff} />} onPress={() => router.push("/settings/hidden-chats")}>
-          <Typography.Paragraph>{t("mobile.settings.conversations.hiddenChats")}</Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
       <SettingsSection
         title={t("mobile.settings.conversations.messageField")}
         failure={failure}
-        footer={
-          reduced
-            ? t("mobile.settings.conversations.compactComposerReduced")
-            : t("mobile.settings.conversations.compactFooter")
-        }
+        footer={reduced ? t("mobile.settings.conversations.compactComposerReduced") : undefined}
       >
         <SettingsPictureChoice<boolean>
           label={t("mobile.settings.conversations.messageField")}
@@ -69,24 +68,76 @@ export function ConversationsSettingsScreen() {
           }}
         />
       </SettingsSection>
+      <ReplyDetailsSection dark={dark} />
       <PreferenceSwitchSection
         title={t("mobile.settings.conversations.media")}
-        label={t("mobile.settings.conversations.largeFiles")}
-        footer={t("mobile.settings.conversations.largeFilesFooter", {
-          small: fileLimitText(text, MOBILE_ATTACHMENT_BYTES),
-          large: fileLimitText(text, MOBILE_LARGE_FILE_BYTES),
-        })}
-        preference={largeFiles}
-        save={saveLargeFilePreference}
-        dark={dark}
-      />
-      <PreferenceSwitchSection
-        label={t("mobile.settings.conversations.fullQualityPhotos")}
-        footer={t("mobile.settings.conversations.fullQualityPhotosFooter")}
-        preference={photoQuality}
-        save={savePhotoQualityPreference}
+        switches={[
+          {
+            label: t("mobile.settings.conversations.largeFiles"),
+            description: t("mobile.settings.conversations.largeFilesFooter", {
+              small: fileLimitText(text, MOBILE_ATTACHMENT_BYTES),
+              large: fileLimitText(text, MOBILE_LARGE_FILE_BYTES),
+            }),
+            preference: largeFiles,
+            save: saveLargeFilePreference,
+          },
+          {
+            label: t("mobile.settings.conversations.fullQualityPhotos"),
+            preference: photoQuality,
+            save: savePhotoQualityPreference,
+          },
+        ]}
         dark={dark}
       />
     </SettingsContent>
+  );
+}
+
+function ReplyDetailsSection({ dark }: { dark: boolean }) {
+  const { t } = useText();
+  const thinking = useThinkingDisplayPreference();
+  const subagents = useSubagentsDisplayPreference();
+  const memoryChanges = useMemoryChangesDisplayPreference();
+  const acpNotes = useAcpNotesDisplayPreference();
+  const routineCollapse = useRoutineCollapsePreference();
+  const fullVisual = useFullVisualPreference();
+  return (
+    <PreferenceSwitchSection
+      title={t("mobile.settings.appearance.replyDetails")}
+      switches={[
+        {
+          label: t("mobile.settings.appearance.showThinking"),
+          preference: thinking,
+          save: saveThinkingDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.showSubagents"),
+          preference: subagents,
+          save: saveSubagentsDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.showMemoryChanges"),
+          preference: memoryChanges,
+          save: saveMemoryChangesDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.showAcpNotes"),
+          description: t("mobile.settings.appearance.showAcpNotesFooter"),
+          preference: acpNotes,
+          save: saveAcpNotesDisplayPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.fullVisuals"),
+          preference: fullVisual,
+          save: saveFullVisualPreference,
+        },
+        {
+          label: t("mobile.settings.appearance.collapseRoutines"),
+          preference: routineCollapse,
+          save: saveRoutineCollapsePreference,
+        },
+      ]}
+      dark={dark}
+    />
   );
 }

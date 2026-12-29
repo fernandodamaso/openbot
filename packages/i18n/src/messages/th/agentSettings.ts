@@ -102,6 +102,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากเกิดข้อผิดพลาดจากผู้ให้บริการ",
+  "agentSettings.backupModels.copy": "คัดลอกไปยังเอเจนต์ที่ใช้ {model}",
+  "agentSettings.backupModels.copyTitle": { other: "คัดลอกไปยังเอเจนต์ {count} ตัวไหม" },
+  "agentSettings.backupModels.copyDescription":
+    "การดำเนินการนี้จะแทนที่โมเดลสำรองของเอเจนต์เหล่านี้ด้วยรายการของ {name} โมเดลหลักของเอเจนต์จะไม่เปลี่ยน",
+  "agentSettings.backupModels.copyConfirm": "คัดลอกรายการ",
+  "agentSettings.backupModels.copyReading": "กำลังตรวจสอบเอเจนต์…",
+  "agentSettings.backupModels.copyNone": "ไม่มีเอเจนต์อื่นที่ใช้ {model} ที่ต้องใช้รายการนี้",
+  "agentSettings.backupModels.copyUnread": "ตรวจสอบ {names} ไม่ได้",
+  "agentSettings.backupModels.copyFailed": "คัดลอกไปยัง {names} ไม่ได้: {reason}",
   "agentSettings.groups.brain": "สมอง",
   "agentSettings.groups.knows": "ความรู้",
   "agentSettings.groups.does": "การทำงาน",
@@ -241,6 +250,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "เอเจนต์เริ่มแชทใหม่",
   "agentSettings.agentNewChat.description":
     "ให้เอเจนต์เริ่มแชทใหม่เมื่อแชทยาวเกินไป โดยจะบันทึกโน้ตไว้ก่อน เอเจนต์อื่นก็เริ่มแชทใหม่ให้เอเจนต์นี้ได้เช่นกัน",
+  "agentSettings.autoContinue.title": "ทำงานที่ยังไม่เสร็จต่อ",
+  "agentSettings.autoContinue.description":
+    "หลังจากตอบ OpenBot จะตรวจว่าคำขอเสร็จแล้วหรือไม่ และอาจเริ่มเอเจนต์อีกครั้ง เมื่อปิด เอเจนต์จะหยุดหลังจากตอบ",
+  "agentSettings.compactionSize.provider": "เหมือนผู้ให้บริการ",
   "agentSettings.quickAcknowledgement.title": "แสดงแผนก่อนงานที่ใช้เวลานาน",
   "agentSettings.quickAcknowledgement.description": "ก่อนเริ่มงานที่ใช้เวลานาน เอเจนต์จะแสดงแผนของตน",
   "agentSettings.emailSendWithoutAsking.title": "ส่งอีเมลโดยไม่ถาม",

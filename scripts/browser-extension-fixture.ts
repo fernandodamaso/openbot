@@ -33,7 +33,7 @@ export async function buildTestExtension(
       manifest_version: 3,
       name,
       version: "1.0.0",
-      permissions: ["debugger", "tabs", "tabGroups"],
+      permissions: ["debugger", "tabs", "tabGroups", "storage"],
       background: { service_worker: "background.js", type: "module" },
       ...manifest,
     }),

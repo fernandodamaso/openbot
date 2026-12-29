@@ -104,6 +104,10 @@ export function holdsInnerFence(raw: string): boolean {
 }
 
 export function settledBeforeNestedMarkdown(tokens: readonly { type: string; raw: string }[], settled: number): number {
-  const nested = tokens.slice(0, settled).findIndex((token) => token.type === "code" && holdsInnerFence(token.raw));
-  return nested === -1 ? settled : nested;
+  const limit = Math.min(settled, tokens.length);
+  for (let index = 0; index < limit; index += 1) {
+    const token = tokens[index];
+    if (token?.type === "code" && holdsInnerFence(token.raw)) return index;
+  }
+  return settled;
 }

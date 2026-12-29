@@ -354,6 +354,7 @@ export interface FilePreview {
   previewKind: FilePreviewKind;
   bytes: Uint8Array | null;
   pageUrl?: string;
+  mediaUrl?: string;
 }
 
 const previewOrigin = "openbot-visual://preview/";
@@ -362,6 +363,12 @@ const previewIdentifier = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 export function isFilePreviewPageUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value.startsWith(previewOrigin)) return false;
   return previewIdentifier.test(value.slice(previewOrigin.length));
+}
+
+const remoteFileMediaUrl = /^openbot-remote-attachment:\/\/[A-Za-z0-9._~%-]+\/file-[a-f0-9]{64}\?size=[1-9]\d{0,15}$/u;
+
+export function isRemoteFileMediaUrl(value: unknown): value is string {
+  return typeof value === "string" && remoteFileMediaUrl.test(value);
 }
 
 export function filePreviewKindForFile(name: string, mimeType: string): FilePreviewKind {

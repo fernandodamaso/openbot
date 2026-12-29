@@ -70,6 +70,43 @@ async function chooseBackdrop(page: Page, name: string) {
   await page.getByRole("option", { name, exact: true }).click();
 }
 
+async function chooseChatWidth(page: Page, name: string) {
+  await openSettings(page);
+  await page.getByRole("button", { name: new RegExp(`^${en["settings.chatWidth.title"]} `) }).click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
+
+async function shownChatWidth(page: Page): Promise<number> {
+  const column = page.locator(".conversation-panel > .conversation-scroll > .virtual-chat-list");
+  await column.waitFor();
+  return column.evaluate((element) => element.getBoundingClientRect().width);
+}
+
+async function checkChatWidth(page: Page) {
+  const previousSize = page.viewportSize();
+  await page.setViewportSize({ width: 2560, height: 1300 });
+  try {
+    const widths = { narrow: 0, default: 0, full: 0 };
+    for (const option of ["narrow", "full", "default"] as const) {
+      await chooseChatWidth(page, en[`settings.chatWidth.${option}`]);
+      await closeSettings(page);
+      widths[option] = await shownChatWidth(page);
+      await page.screenshot({ path: resolve(OUT, `chat-width-${option}.png`) });
+    }
+    assert.equal(widths.narrow, 960, "Narrow does not keep the chat in a 960 px column.");
+    assert.ok(widths.narrow < widths.default, "Default is not wider than Narrow.");
+    assert.ok(widths.default < widths.full, "Full is not wider than Default.");
+    await chooseChatWidth(page, en["settings.chatWidth.narrow"]);
+    await closeSettings(page);
+    await page.reload();
+    assert.equal(await shownChatWidth(page), widths.narrow, "The chat width did not stay after a reload.");
+    return widths;
+  } finally {
+    if (previousSize) await page.setViewportSize(previousSize);
+    else await (await page.context().newCDPSession(page)).send("Emulation.clearDeviceMetricsOverride");
+  }
+}
+
 async function chooseTransparentWindow(page: Page, next: boolean) {
   await openSettings(page);
   const toggle = page.getByRole("switch", { name: en["settings.appearance.transparentWindow.title"] });
@@ -151,6 +188,8 @@ assert.equal(
 );
 const original = await savedPreference(page);
 const originalBackdrop = await page.evaluate(() => localStorage.getItem("openbot:chat-backdrop"));
+const originalTextStyle = await page.evaluate(() => localStorage.getItem("openbot:text-style"));
+let chatWidths: Awaited<ReturnType<typeof checkChatWidth>> | null = null;
 const results = [];
 const glass = [];
 try {
@@ -188,6 +227,7 @@ try {
     results.push({ appearance: "system", system, shown });
   }
   await page.emulateMedia({ colorScheme: null });
+  chatWidths = await checkChatWidth(page);
 
   if (platform === "darwin") {
     const computerLight = light?.shown.systemLight;
@@ -257,14 +297,21 @@ try {
     else localStorage.setItem(key, saved);
     return true;
   }, originalBackdrop);
-  if (restoreBackdrop) await page.reload();
+  const restoreTextStyle = await page.evaluate((saved) => {
+    const key = "openbot:text-style";
+    if (localStorage.getItem(key) === saved) return false;
+    if (saved === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, saved);
+    return true;
+  }, originalTextStyle);
+  if (restoreBackdrop || restoreTextStyle) await page.reload();
   const backdropRestored = await page.evaluate(
     (saved) => localStorage.getItem("openbot:chat-backdrop") === saved,
     originalBackdrop,
   );
-  const report = { original, hadBackdrop: originalBackdrop !== null, backdropRestored, results, glass };
+  const report = { original, hadBackdrop: originalBackdrop !== null, backdropRestored, results, chatWidths, glass };
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await close();
   assert.ok(backdropRestored, "The original backdrop was not restored.");
 }
-logger.info(`Checked Light, Dark, System and Transparent window. Wrote ${resolve(OUT, "report.json")}.`);
+logger.info(`Checked Light, Dark, System, Chat width and Transparent window. Wrote ${resolve(OUT, "report.json")}.`);

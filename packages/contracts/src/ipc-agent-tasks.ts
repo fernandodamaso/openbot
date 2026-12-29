@@ -9,11 +9,17 @@ import {
   isConversationSnapshot,
 } from "./ipc-conversations";
 import { isQueueDelivery, type QueueDelivery } from "./ipc-queue";
-import { isDynamicRecord, isOneOf } from "./runtime-values";
+import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export const AGENT_TASK_LIMIT_MAX = 4;
 export const HOST_AGENT_TASK_LIMIT_MAX = 64;
 export const AGENT_TASK_LIMIT_DEFAULT = 4;
+
+const MAX_ERROR_LINK_LENGTH = 8192;
+
+export function isAgentErrorLink(value: unknown): value is string {
+  return isString(value) && value.length <= MAX_ERROR_LINK_LENGTH && URL.parse(value)?.protocol === "https:";
+}
 
 export function isAgentTaskLimit(value: unknown): value is number {
   return integerInRange(value, 1, AGENT_TASK_LIMIT_MAX);
@@ -104,6 +110,7 @@ export interface AgentTask {
   activeTurnId: string | null;
   progress: string | null;
   error: string | null;
+  errorLink?: string;
   queuedMessages: AgentTaskQueuedMessage[];
   queue?: QueueDelivery[];
   awaitedReplies?: AgentTaskAwaitedReply[];
@@ -261,6 +268,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.activeTurnId === null || isIdentifier(value.activeTurnId)) &&
     (value.progress === null || isBoundedString(value.progress, INPUT_LIMITS.agentTaskProgress)) &&
     (value.error === null || isBoundedString(value.error, INPUT_LIMITS.agentTaskError)) &&
+    (value.errorLink === undefined || isAgentErrorLink(value.errorLink)) &&
     Array.isArray(value.queuedMessages) &&
     value.queuedMessages.every(isAgentTaskQueuedMessage) &&
     (value.queue === undefined || (Array.isArray(value.queue) && value.queue.every(isQueueDelivery))) &&

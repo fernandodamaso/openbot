@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.unreadableTitle": "OpenBot не может прочитать Vault",
+  "vault.unreadableDescription":
+    "Файл Vault на месте, но OpenBot не может его расшифровать. Так бывает, когда связка ключей системы заблокирована или изменилась. На компьютере, где хранится этот Vault, разблокируйте связку ключей, затем выйдите из OpenBot и откройте его снова. Сбрасывайте Vault, только если это не помогло.",
+  "vault.reset": "Сбросить Vault",
+  "vault.resetTitle": "Сбросить Vault?",
+  "vault.resetDescription":
+    "Перед сбросом разблокируйте связку ключей системы, затем выйдите из OpenBot и откройте его снова. Сброс удаляет файл Vault и все элементы в нём. Это действие нельзя отменить.",
   "vault.cardLimit.payment": "Лимит на платёж (USD)",
   "vault.cardLimit.day": "Лимит на день (USD)",
   "vault.cardLimit.overDay": "Это больше дневного лимита.",

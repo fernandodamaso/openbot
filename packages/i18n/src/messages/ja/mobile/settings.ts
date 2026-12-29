@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "言語",
   "mobile.settings.language.row": "アプリの言語",
   "mobile.settings.language.system": "システムの設定",
-  "mobile.settings.language.footer":
-    "「システムの設定」は、スマートフォンの設定で最初に表示される言語に従います。まだ翻訳されていないテキストは英語で表示されます。",
   "mobile.settings.language.restartTitle": "OpenBot を再起動しますか？",
   "mobile.settings.language.restartBody":
     "この言語は逆方向に読みます。OpenBot を次に起動したときに画面の向きが切り替わります。再起動後も画面がおかしい場合は、App スイッチャーで OpenBot を閉じてから開き直してください。",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "Web サイト",
   "mobile.settings.about.privacy": "プライバシーポリシー",
   "mobile.settings.home.profile": "プロフィール",
-  "mobile.settings.home.preferences": "環境設定",
   "mobile.settings.home.about": "OpenBot について",
   "mobile.settings.home.support": "サポート",
-  "mobile.settings.home.supportHint": "ヘルプとサポートログの保存",
-  "mobile.settings.home.account": "アカウント",
   "mobile.settings.billing.title": "お支払い",
   "mobile.settings.billing.planCount": { other: "{count} 件のプラン" },
   "mobile.settings.billing.noPlans": "プランなし",
@@ -59,9 +54,8 @@ export const messages = {
   "mobile.settings.support.message": "X でメッセージを送る",
   "mobile.settings.support.issues": "GitHub で問題を報告",
   "mobile.settings.support.helpFooter":
-    "何がいつ起きたかをお知らせください。Discord のチケットまたは GitHub の Issue にサポートログのファイルを添付してください。",
+    "Discord のチケットまたは GitHub の Issue にサポートログのファイルを添付してください。",
   "mobile.settings.support.log": "サポートログ",
-  "mobile.settings.support.show": "ログを表示",
   "mobile.settings.support.save": "ログファイルを保存",
   "mobile.settings.support.events": { other: "{count} 件のイベント" },
   "mobile.settings.support.clear": "ログを消去",
@@ -91,15 +85,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "切断",
   "mobile.settings.sessions.disconnectFailed": "デバイスの接続を解除できませんでした。",
   "mobile.settings.dictation.footer":
-    "音声会話や音声入力で、端末の音声認識に話す言語です。「自動」は、入力に使っているキーボードの言語を使い、なければスマートフォンの設定の言語のうち、対応している最初の言語を使います。",
-  "mobile.settings.dictation.serviceFooter":
-    "音声会話や音声入力で話す言語です。「自動」では、音声サービスが言語を判別します。",
+    "「自動」は、入力に使っているキーボードの言語を使い、なければスマートフォンの設定の言語のうち、対応している最初の言語を使います。",
+  "mobile.settings.dictation.serviceFooter": "「自動」では、音声サービスが言語を判別します。",
+  "mobile.settings.dictation.modelFooter":
+    "「自動」では、モデルが言語を判別します。言語を選ぶと、ほかの言語で話した内容もその言語で書かれることがあります。",
   "mobile.settings.dictation.automatic": "自動",
   "mobile.settings.dictation.otherEngineInUse":
     "音声認識には {model} を使用中です。このモデルは音声入力の言語を使いません。この言語で音声入力するには、端末の音声認識を使ってください。",
   "mobile.settings.dictation.usePhoneRecognizer": "端末の音声認識を使う",
   "mobile.settings.appearance.title": "外観",
-  "mobile.settings.appearance.footer": "「システム」はデバイスの外観に従います。",
   "mobile.settings.appearance.saveFailed": "外観を保存できませんでした。もう一度お試しください。",
   "mobile.settings.appearance.system": "システム",
   "mobile.settings.appearance.light": "ライト",
@@ -124,8 +118,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "グレー",
   "mobile.settings.appIcon.color.white": "ホワイト",
   "mobile.settings.appearance.textSize": "文字サイズ",
-  "mobile.settings.appearance.textSizeFooter":
-    "アプリ内の文字サイズを、電話の設定の文字サイズに加えて変更します。メニュー、タブバー、ナビゲーションバーなど、システムが描く部分は電話の設定のみを使います。",
   "mobile.settings.appearance.messageColor": "メッセージの色",
   "mobile.settings.appearance.messageColorNone": "色なし",
   "mobile.settings.appearance.messageColorAgent": "エージェントの色",
@@ -135,21 +127,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "彩度",
   "mobile.settings.appearance.messageColorLightness": "明度",
   "mobile.settings.appearance.messageColorFooter":
-    "「エージェントの色」では、エージェントとのチャットで自分のメッセージにそのエージェントの色を使います。「カスタムの色」では、すべてのチャットで選んだ色を使います。カスタムの色はアカウントのチャットの色で、ほかのデバイスやサーバーのメンバーにも表示されます。文字の色は読みやすいように変わります。",
+    "カスタムの色はアカウントのチャットの色で、ほかのデバイスやサーバーのメンバーにも表示されます。",
   "mobile.settings.appearance.bubbleStyle": "吹き出しのスタイル",
   "mobile.settings.appearance.bubbleStyleSolid": "塗りつぶし",
   "mobile.settings.appearance.bubbleStyleTint": "淡色",
   "mobile.settings.appearance.seeThroughBubbles": "透ける吹き出し",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "エージェントの吹き出しと色のない吹き出しから背景が透けて見えます。背景がないときは、吹き出しは常に不透明です。",
-  "mobile.settings.appearance.tab.colors": "カラー",
-  "mobile.settings.appearance.tab.chat": "チャット",
-  "mobile.settings.appearance.preview.routines": "ルーティンの実行 3 回",
-  "mobile.settings.appearance.preview.thinking": "4 秒間考えました",
-  "mobile.settings.appearance.preview.memory": "記憶を 1 件保存しました",
+  "mobile.settings.appearance.seeThroughBubblesNote": "背景がないときは、吹き出しは常に不透明です。",
   "mobile.settings.appearance.backdrop.title": "背景",
-  "mobile.settings.appearance.backdrop.footer":
-    "このスマートフォンのホームとチャットの後ろに表示されます。エージェントが設定することもでき、チャットの「元に戻す」で前の背景に戻せます。",
   "mobile.settings.appearance.backdrop.none": "なし",
   "mobile.settings.appearance.backdrop.pond": "鯉の池",
   "mobile.settings.appearance.backdrop.jellyfish": "クラゲ",
@@ -160,28 +144,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "エージェントのページ",
   "mobile.settings.appearance.backdrop.agentPageNote": "エージェントが設定",
   "mobile.settings.appearance.backdrop.photo": "写真",
-  "mobile.settings.appearance.backdrop.photoChoose": "写真から選択",
   "mobile.settings.appearance.backdrop.photoChange": "もう一度タップすると別の写真を選べます",
   "mobile.settings.appearance.backdrop.strength": "背景の強さ",
   "mobile.settings.appearance.backdrop.calm": "控えめ",
   "mobile.settings.appearance.backdrop.vivid": "鮮やか",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "控えめな背景にすると、長い返信も読みやすくなります。ホームの上部で最もよく見えます。",
   "mobile.settings.appearance.backdrop.previewQuestion": "リリースノートを書いてくれる？",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "下書きです。エージェントが設定した背景が、スマートフォンにも表示されるようになりました。",
   "mobile.settings.appearance.chatBackground": "チャットの背景",
   "mobile.settings.appearance.chatBackgroundDefault": "デフォルト",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "テーマごとに色を保持します。文字が読みにくい色は、暗くまたは明るくなります。",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "背景はチャットの背景に代わって表示されます。色を使うには、背景で「なし」を選択してください。",
   "mobile.settings.appearance.collapseRoutines": "ルーティンのアクティビティを折りたたむ",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "チャット内で連続するルーティンのイベントを、折りたたんだ1行で表示します。行をタップすると表示されます。",
   "mobile.settings.appearance.replyDetails": "返信の詳細",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "詳細をオフにすると、チャットでその行が非表示になります。エージェントは引き続き思考し、サブエージェントを実行し、記憶を保存します。",
   "mobile.settings.appearance.showThinking": "エージェントの思考を表示",
   "mobile.settings.appearance.showSubagents": "サブエージェントを表示",
   "mobile.settings.appearance.showMemoryChanges": "保存した記憶を表示",
@@ -189,30 +164,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Gemini、Grok などの ACP エージェントがステップの間に書くメモをチャットメッセージとして表示します。メモにはエージェントの思考が含まれることがあります。",
   "mobile.settings.appearance.fullVisuals": "ビジュアルのプレビューを全体表示",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "エージェントのビジュアル、HTML プレビュー、図をチャットに全体の高さで表示します。オフのときは高いものが途中で切れます。タップすると全体を表示します。",
-  "mobile.settings.gestures.title": "ジェスチャー",
+  "mobile.settings.gestures.title": "ジェスチャーと触覚",
   "mobile.settings.gestures.drawerSwipe": "戻るスワイプでサイドバーを開く",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "オフにすると、メインタブで戻るスワイプをしたときにエージェント一覧に戻ります。",
   "mobile.settings.lowPower.title": "低電力モード",
   "mobile.settings.lowPower.on": "オン",
   "mobile.settings.lowPower.automatic": "自動",
   "mobile.settings.lowPower.off": "オフ",
   "mobile.settings.lowPower.auto": "自動低電力モード",
   "mobile.settings.lowPower.startLevel": "オンにする残量",
-  "mobile.settings.lowPower.autoFooter":
-    "スマートフォンのバッテリー節約がオンの間もオンになります。バッテリー残量の低下でオンになった場合は、充電するとオフになります。",
+  "mobile.settings.lowPower.autoFooter": "スマートフォンのバッテリー節約がオンの間もオンになります。",
   "mobile.settings.lowPower.reduceTitle": "低電力モードで減らすもの",
-  "mobile.settings.lowPower.motionText":
-    "エージェントの顔、作業中の点、返信の文字送り、背景が止まります。スワイプと画面の切り替えはそのままです。",
   "mobile.settings.lowPower.chats": "チャットの先読み",
-  "mobile.settings.lowPower.chatsText": "チャットは開いたときに読み込まれます。",
   "mobile.settings.lowPower.files": "大きいファイル",
-  "mobile.settings.lowPower.filesText": "{size}を超えるファイルは、タップするまで待ちます。",
   "mobile.settings.lowPower.refresh": "バックグラウンド更新",
-  "mobile.settings.lowPower.refreshText": "チャットはアプリを開いたときに更新されます。",
-  "mobile.settings.lowPower.hapticsText": "返信の表示中は振動しません。",
   "mobile.settings.lowPower.unchangedFooter":
     "通知、メッセージ、通話は通常どおり動作します。エージェントの速度は変わりません。",
   "mobile.settings.lowPower.notice.on": "低電力モードはオンです",
@@ -226,30 +190,17 @@ export const messages = {
   "mobile.settings.animations.fullMotion": "フルモーション",
   "mobile.settings.animations.reduced": "軽減",
   "mobile.settings.animations.motionFooter":
-    "「軽減」はアプリ全体の動きを減らし、下のアニメーションをオフのままにします。スマートフォンの設定で「視差効果を減らす」がオンのときも、アプリは動きを減らします。",
+    "スマートフォンの設定で「視差効果を減らす」がオンのときも、アプリは動きを減らします。",
   "mobile.settings.animations.agentFaces": "エージェントの表情アニメーション",
-  "mobile.settings.animations.agentFacesFooter":
-    "エージェントが作業中や待機中に、アバターの表情が動きます。オフにすると、表情は動かず、ようこそ画面と空のホーム画面のキャラクターも浮遊しなくなります。",
   "mobile.settings.animations.textReveal": "返信のアニメーション",
-  "mobile.settings.animations.textRevealFooter":
-    "返信が一語ずつ表示され、吹き出しがなめらかに大きくなります。オフにすると、テキストは届いた時点で表示されます。",
   "mobile.settings.animations.searchTransitions": "検索結果のアニメーション",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "検索結果と検索メッセージは、変わるときに短いぼかしでフェードイン・フェードアウトします。動きを減らしているときはフェードのみです。オフにすると、すぐに切り替わります。",
-  "mobile.settings.feedback.footer": "このデバイスでのアプリ操作の触覚フィードバックです。",
   "mobile.settings.feedback.haptics": "触覚フィードバック",
   "mobile.settings.feedback.replies": "返信の触覚フィードバック",
-  "mobile.settings.feedback.repliesFooter":
-    "チャットにエージェントの返信が表示される間の振動です。ほかの触覚フィードバックはオンのままです。",
   "mobile.settings.feedback.retry": "触覚フィードバックの設定をもう一度保存",
   "mobile.settings.liveActivities.title": "ライブアクティビティ",
-  "mobile.settings.liveActivities.footer":
-    "OpenBot の実行中、エージェントの作業、メッセージ、質問、承認をロック画面と Dynamic Island に表示します。",
   "mobile.settings.liveActivities.toggle": "エージェントのアクティビティを表示",
   "mobile.settings.liveActivities.retry": "ライブアクティビティの設定をもう一度保存",
   "mobile.settings.liveUpdates.title": "ライブアップデート",
-  "mobile.settings.liveUpdates.footer":
-    "エージェントの作業、メッセージ、質問、承認をステータスバーとロック画面に表示します。",
   "mobile.settings.liveUpdates.retry": "ライブアップデートの設定をもう一度保存",
   "mobile.settings.notifications.title": "通知",
   "mobile.settings.notifications.toggle": "通知を許可",
@@ -307,34 +258,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "エージェントの通知（{sound}）",
   "mobile.settings.notifications.channelSilent": "エージェントの通知（サウンドなし）",
   "mobile.settings.notificationRules.needsTitle": "エージェントが自分を必要とするとき",
-  "mobile.settings.notificationRules.needsFooter":
-    "これらはあなたを待ちます。あなたが答えるまでエージェントは止まったままです。",
   "mobile.settings.notificationRules.updatesTitle": "更新",
   "mobile.settings.notificationRules.updatesFooter": "選択はすべてのデバイスに適用されます。",
   "mobile.settings.notificationRules.kind.input": "質問",
-  "mobile.settings.notificationRules.kind.inputHint": "エージェントが質問して待ちます。",
   "mobile.settings.notificationRules.kind.approval": "承認",
-  "mobile.settings.notificationRules.kind.approvalHint": "エージェントがコマンドの許可を待ちます。",
   "mobile.settings.notificationRules.kind.signIn": "サインインの依頼",
-  "mobile.settings.notificationRules.kind.signInHint": "プロバイダーまたはサイトでサインインが必要です。",
   "mobile.settings.notificationRules.kind.browser": "ブラウザーの引き継ぎ",
-  "mobile.settings.notificationRules.kind.browserHint": "エージェントが一つの手順のためにブラウザーを渡します。",
   "mobile.settings.notificationRules.kind.reply": "タスクの返信",
-  "mobile.settings.notificationRules.kind.replyHint": "エージェントがタスクを終えて返信します。",
   "mobile.settings.notificationRules.kind.failed": "失敗",
-  "mobile.settings.notificationRules.kind.failedHint": "エラーでタスクが止まります。",
   "mobile.settings.notificationRules.kind.workflow": "ルーティンの結果",
-  "mobile.settings.notificationRules.kind.workflowHint": "ルーティンまたはワークフローが終わります。",
   "mobile.settings.notificationRules.kind.channel": "チャンネルのメッセージ",
-  "mobile.settings.notificationRules.kind.channelHint": "参加しているチャンネルの新しいメッセージ。",
   "mobile.settings.notificationRules.kind.thread": "スレッドの返信",
-  "mobile.settings.notificationRules.kind.threadHint": "フォローしているサイドスレッドの返信。",
   "mobile.settings.notificationRules.onlyMyAgents": "自分のエージェントのみ",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "ロールが他のメンバーだけに与えたエージェントをミュートします。質問と承認もミュートされます。",
   "mobile.settings.notificationRules.exceptionsTitle": "例外",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "エージェント、サーバー、チャンネルごとに種類、デバイス、ミュートを設定できます。",
   "mobile.settings.notificationRules.add": "例外を追加",
   "mobile.settings.notificationRules.agents": "エージェント",
   "mobile.settings.notificationRules.channels": "チャンネル",
@@ -342,9 +280,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "{server} の通知設定を読み込めませんでした。",
   "mobile.settings.notificationRules.devicesTitle": "デバイス間",
   "mobile.settings.notificationRules.awayOnly": "離席中のみスマートフォンに送る",
-  "mobile.settings.notificationRules.awayOnlyHint": "コンピューターを使っている間、スマートフォンは静かなままです。",
   "mobile.settings.notificationRules.awayAfter": "離席とみなすまで",
-  "mobile.settings.notificationRules.awayFooter": "コンピューターでキーボードやマウスの操作がない時間です。",
   "mobile.settings.notificationRules.away.seconds30": "30秒",
   "mobile.settings.notificationRules.away.minutes1": "1分",
   "mobile.settings.notificationRules.away.minutes2": "2分",
@@ -400,7 +336,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailedBody": "サーバーへの接続を確認して、もう一度お試しください。",
   "mobile.settings.notificationRules.unsupported":
     "この通知設定を使うには、このサーバーの OpenBot を更新してください。",
-  "mobile.settings.privacy.title": "プライバシー",
+  "mobile.settings.privacy.title": "プライバシーとセキュリティ",
   "mobile.settings.privacy.footer":
     "このスマートフォンの機能の使用状況と接続結果は、常に OpenBot の分析基盤に送信されます。オン: アカウント ID とメールアドレスとともに送信。オフ: ランダムなインストール ID のみとともに送信。メッセージの内容とファイルは送信されません。",
   "mobile.settings.privacy.analytics": "分析データをアカウントに関連付ける",
@@ -409,12 +345,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "非表示のチャット",
   "mobile.settings.conversations.largeFiles": "大きなファイルを自動でダウンロード",
   "mobile.settings.conversations.largeFilesFooter":
-    "{small} を超える画像、動画、音声は、タップしたときだけダウンロードされます。オンにすると、{large} まですぐにダウンロードします。モバイルデータを多く使う場合があります。",
+    "{small}〜{large} のファイルをタップなしでダウンロードします。モバイルデータを多く使う場合があります。",
   "mobile.settings.conversations.messageField": "メッセージ欄",
   "mobile.settings.conversations.compact": "コンパクト",
   "mobile.settings.conversations.fullSize": "フルサイズ",
-  "mobile.settings.conversations.compactFooter":
-    "「コンパクト」では、キーボードが閉じている間メッセージ欄が小さなバーになります。",
   "mobile.settings.conversations.compactComposerReduced":
     "アニメーションまたはスマートフォンの設定で視差効果が減らされているため、メッセージ欄はフルサイズのままです。",
   "mobile.settings.conversations.media": "写真とファイル",
@@ -424,14 +358,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "スレッド",
   "mobile.settings.conversations.swipeBrowser": "ブラウザー",
   "mobile.settings.conversations.swipeOff": "オフ",
-  "mobile.settings.conversations.swipeFooter":
-    "エージェントのチャットで「戻る」と逆方向にスワイプすると、これが開きます。メッセージ上で同じ方向にスワイプすると、メッセージの時刻が表示されます。",
   "mobile.settings.conversations.pullInfo": "上に引いて情報を表示",
-  "mobile.settings.conversations.pullInfoFooter":
-    "チャット、チャンネル、スレッドで最新のメッセージより先まで上に引いて離すと、その情報が開きます。",
   "mobile.settings.conversations.fullQualityPhotos": "写真を元の画質で送信",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "オフの場合、アプリは各写真の小さいコピー(長辺 最大 2048 ピクセル)を送信します。遅い接続でも早く届きます。元の写真を送信するにはオンにしてください。",
   "mobile.settings.profile.nameUnsafe": "名前から改行と制御文字を削除してください。",
   "mobile.settings.profile.nameLength": "表示名は 3〜20 文字にしてください。",
   "mobile.settings.profile.saveFailed": "変更を保存できませんでした。もう一度お試しください。",
@@ -444,7 +372,6 @@ export const messages = {
   "mobile.settings.profile.name": "名前",
   "mobile.settings.profile.namePlaceholder": "名前を入力",
   "mobile.settings.profile.email": "メール",
-  "mobile.settings.profile.security": "セキュリティ",
   "mobile.settings.profile.accountSessions": "アカウントのセッション",
   "mobile.settings.profile.signOutTitle": "サインアウトしますか？",
   "mobile.settings.profile.signOutBody": "デスクトップの OpenBot で新しいコードをスキャンして再接続してください。",
@@ -556,17 +483,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} 秒",
   "mobile.settings.voice.interruptions.title": "話して割り込む",
   "mobile.settings.voice.conversation": "会話",
-  "mobile.settings.voice.interruptions.footer":
-    "音声会話でエージェントの返答中に話すと、返答が止まり、エージェントがあなたの話を聞きます。短い音だけなら返答は続きます。ヘッドホン、または電話がエコーを除去できる場合はスピーカーで使えます。",
   "mobile.settings.voice.languages.title": "優先する言語",
-  "mobile.settings.voice.languages.rowFooter":
-    "これらの言語に強いモデルが、モデルのページの先頭に「おすすめ」として表示されます。GPT Live Voice も、これらの言語で話されるものとして聞き取ります。",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "これらの言語に強いモデルが、モデルのページの先頭に「おすすめ」として表示されます。話す言語は「音声入力の言語」で設定します。GPT Live Voice も、これらの言語で話されるものとして聞き取ります。",
   "mobile.settings.voice.languages.search": "言語を検索",
   "mobile.settings.voice.languages.chosen": "あなたの言語",
   "mobile.settings.voice.languages.all": "すべての言語",
-  "mobile.settings.voice.languages.footer": "OpenBot は、これらの言語に最も強い音声モデルを提案します。",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot は、これらの言語に最も強い音声モデルを提案します。GPT Live Voice も、これらの言語で話されるものとして聞き取ります。",
   "mobile.settings.voice.languages.noMatches": "検索に一致する言語がありません。",
   "mobile.settings.voice.languages.two": "{first}、{second}",
   "mobile.settings.voice.languages.more": "{first}、{second} ほか {count}",
@@ -643,7 +565,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "エージェントとの音声会話では、このスマートフォンの代わりに GPT Live Voice が聞き取り、話します。サーバーを実行しているコンピューターの Codex（ChatGPT）のサインインを使います。あなたの声はこのスマートフォンと OpenAI の間で送られ、OpenAI がエージェントの返信を話します。対応したサーバーが必要です。ほかのサーバーではこのスマートフォンの音声を使います。",
+    "エージェントとの音声会話では、このスマートフォンの代わりに GPT Live Voice が聞き取り、話します。サーバーを実行しているコンピューターの Codex（ChatGPT）のサインインを使います。あなたの声はこのスマートフォンと OpenAI の間で送られ、OpenAI がエージェントの返信を話します。",
   "mobile.settings.voice.gptLive.automatic": "自動",
   "mobile.settings.voice.gptLive.choiceFooter":
     "次の音声会話で OpenAI がこの声で話します。「自動」では OpenAI が声を選びます。「音声会話」で独自の声を持つエージェントは、その声を使います。",
@@ -652,8 +574,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "次の音声会話から適用されます。「自動」では標準モデルのままです。古いバージョンの OpenBot のサーバーも標準モデルを使います。",
   "mobile.settings.voice.gptLive.serversTitle": "サーバー",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "サインインが必要なサーバーをタップすると、Codex を ChatGPT アカウントに接続できます。サーバーのサインインはオーナーと管理者にだけ表示されます。",
   "mobile.settings.voice.gptLive.account": "GPT ライブ音声のアカウント",
   "mobile.settings.voice.gptLive.status.ready": "準備完了",
   "mobile.settings.voice.gptLive.status.supported": "対応",
@@ -732,6 +652,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "プロセスを停止できませんでした。",
   "mobile.settings.agents.processes.stopTitle": "このプログラムを停止しますか？",
   "mobile.settings.agents.processes.stopLabel": "プロセス {pid} を停止",
+  "mobile.settings.widgetsShortcuts.title": "ウィジェットとショートカット",
   "mobile.settings.quickActions.title": "アプリアイコンのメニュー",
   "mobile.settings.quickActions.footer":
     "OpenBotのアイコンを長押しすると、これらの操作が表示されます。最大{count}個までオンにできます。",
@@ -839,7 +760,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "招待リンクを読み込めませんでした。",
   "mobile.settings.invite.unavailable": "このアカウントサーバーでは招待リンクを使用できません。",
   "mobile.settings.voice.cues.title": "開始音と終了音",
-  "mobile.settings.voice.cues.footer": "音声会話の開始時と終了時、そしてあなたが話す番になるたびに短い音を鳴らします。",
   "mobile.settings.voice.profile.title": "自分の声だけ",
   "mobile.settings.voice.profile.on": "オン",
   "mobile.settings.voice.profile.off": "オフ",

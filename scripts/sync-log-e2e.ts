@@ -1175,6 +1175,23 @@ try {
     return result;
   });
 
+  await step("page: a reply that arrives with a change of its older source keeps its reference", async () => {
+    await pageClient.barrier();
+    assert.equal(agentRows.get("a1"), undefined, "The source message is already in the window.");
+    assert.equal(agentRows.references().has("a1"), false, "The source message is already a reference.");
+    const source = { ...message("a1", "assistant", 3, "First answer, changed.", "turn-1") };
+    writeAgentMessages(visibleAgent.id, [
+      source,
+      { ...message("a7", "assistant", 31, "Report.", "turn-7"), replyToMessageId: "a1" },
+    ]);
+    await until(agentRows, () => agentRows.get("a7") !== undefined);
+    const result = await pagesMatch("reply with a changed source");
+    assert.deepEqual([...result.references].sort(), ["a1", "u1"]);
+    assert.equal(agentRows.get("a1"), undefined, "The older source message is in the latest window.");
+    assert.equal(agentRows.references().get("a1")?.text, source.text, "The reference has the old text.");
+    return result;
+  });
+
   await step("page: an older agent page rebuilt from sync equals the HTTP older page and its references", async () => {
     await pageClient.barrier();
     const latest = await httpAgentPage(agentRows.rows().length);

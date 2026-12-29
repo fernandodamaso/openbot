@@ -30,6 +30,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
+import { useAgentDockPlacement } from "../agent-dock/AgentDockHost";
 import { agentDockPort } from "../agent-dock/agent-dock-port";
 import {
   type AgentDockPlacement,
@@ -64,6 +65,11 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
   const screenSupport = () =>
     preference().shown && preference().placement === "screen" ? platform.appInfo()?.aboveAppsSupport : undefined;
   const aboveApps = () => preference().shown && preference().placement === "screen";
+  const placement = useAgentDockPlacement();
+  const autoHideDescriptionKey = () =>
+    placement() === "screen" && preference().display.kind === "window"
+      ? "settings.agentDock.autoHide.descriptionOverWindow"
+      : "settings.agentDock.autoHide.description";
   const seats = createMemo(() => {
     const server = props.model.server;
     return server
@@ -176,7 +182,7 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             disabled={!aboveApps()}
             onChange={(autoHide) => setAgentDockPreference({ autoHide })}
             label={i18n.t("settings.agentDock.autoHide.title")}
-            description={i18n.t("settings.agentDock.autoHide.description")}
+            description={i18n.t(autoHideDescriptionKey())}
           />
           <SwitchField
             data-settings-row="settings.agentDock.edgeStrip.title"

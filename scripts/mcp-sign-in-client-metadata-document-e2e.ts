@@ -88,8 +88,10 @@ const report: {
 
 type Refusal = false | "access" | "redirect" | "refresh-grant";
 
+type Registration = boolean | "null-fields";
+
 async function fakeServer(
-  registration: boolean,
+  registration: Registration,
   refused: Refusal = false,
   document = true,
   publicTools = false,
@@ -123,7 +125,8 @@ async function fakeServer(
           issuer: base,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
-          ...(registration ? { registration_endpoint: `${base}/register` } : {}),
+          ...(registration === true ? { registration_endpoint: `${base}/register` } : {}),
+          ...(registration === "null-fields" ? { registration_endpoint: null, introspection_endpoint: null } : {}),
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported:
@@ -231,7 +234,7 @@ function probe(
 
 async function runCase(
   name: string,
-  registration: boolean,
+  registration: Registration,
   refused: Refusal = false,
   document = true,
   storedDocument = false,
@@ -374,6 +377,8 @@ async function runTestConnection(
         keysFromPerson: () => Effect.succeed(true),
         requestSignIn: (row) => Effect.sync(() => void agentCards.push(row.id)),
         inAgentTask: setup.inAgentTask ?? false,
+        personReads: true,
+        toolsChecked: () => undefined,
         added: () => Effect.void,
         removed: () => Effect.void,
       }),
@@ -1005,6 +1010,18 @@ async function main(): Promise<void> {
       `the stored client names ${port.storedRedirectUris?.join()}`,
     );
     report.cases.push(port);
+
+    const nullFields = await runCase("null-metadata-fields", "null-fields");
+    check(nullFields, nullFields.attempts[0]?.error === null, `the sign-in failed: ${nullFields.attempts[0]?.error}`);
+    check(nullFields, nullFields.attempts[0]?.toolCount === 1, "the tools were not listed after the sign-in");
+    check(
+      nullFields,
+      nullFields.pageClientIds.join() === CLIENT_METADATA_URL,
+      `the pages named ${nullFields.pageClientIds.join()}`,
+    );
+    check(nullFields, nullFields.afterRestart?.error === null, `after a restart: ${nullFields.afterRestart?.error}`);
+    check(nullFields, nullFields.signedIn, "no token is stored after the sign-in");
+    report.cases.push(nullFields);
 
     const both = await runCase("registration-preferred", true);
     check(both, both.attempts[0]?.error === null, `the sign-in failed: ${both.attempts[0]?.error}`);

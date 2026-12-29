@@ -1,6 +1,6 @@
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { memo, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { HueDot, SenderPicture, TagChip } from "@/features/email/components/email-marks";
@@ -12,7 +12,8 @@ import {
 } from "@/features/email/components/email-thread-menu";
 import { type EmailListItem, emailRowTime, type SenderPictures, senderName } from "@/features/email/model/email-model";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
-import { type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import type { MenuComponentRef } from "@/shared/components/menu-view";
+import { RowContextMenu } from "@/shared/components/row-context-menu";
 import { SwipeActionRow } from "@/shared/components/swipe-action-row";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
@@ -33,13 +34,13 @@ export interface EmailThreadRowProps {
   draft: boolean;
   canArchive: boolean;
   pictures: SenderPictures;
-  width: number | undefined;
+  width: number;
   onOpen: (item: EmailListItem) => void;
   onAction: (item: EmailListItem, id: string) => void;
 }
 
 export const EmailThreadRow = memo(
-  EmailThreadRowContent,
+  RecycledThreadRow,
   (previous, next) =>
     previous.item === next.item &&
     previous.accountHue === next.accountHue &&
@@ -53,6 +54,14 @@ export const EmailThreadRow = memo(
     sameThreadMenu(next.item, previous.menuContext, next.menuContext),
 );
 
+function RecycledThreadRow(props: EmailThreadRowProps) {
+  const { key } = props.item;
+  const [slot, setSlot] = useState({ key, touched: false, instance: 0 });
+  if (slot.key !== key) setSlot({ key, touched: false, instance: slot.instance + (slot.touched ? 1 : 0) });
+  const onTouched = useCallback(() => setSlot((current) => ({ ...current, touched: true })), []);
+  return <EmailThreadRowContent key={slot.instance} {...props} onTouched={onTouched} />;
+}
+
 function EmailThreadRowContent({
   item,
   accountHue,
@@ -64,15 +73,14 @@ function EmailThreadRowContent({
   width,
   onOpen,
   onAction,
-}: EmailThreadRowProps) {
+  onTouched,
+}: EmailThreadRowProps & { onTouched: () => void }) {
   const { t, format } = useText();
   const tags = threadTags(item, menuContext);
-  const actions = threadMenuActions(item, menuContext, { archive: canArchive });
+  const loadActions = () => threadMenuActions(item, menuContext, { archive: canArchive });
   const { theme } = useUniwind();
   const { openingGesture } = useAppDrawer();
   const menuRef = useRef<MenuComponentRef | null>(null);
-  const [measured, setMeasured] = useState<number>();
-  const rowWidth = width ?? measured;
   const [accent, accentForeground, foreground, muted] = useThemeColor([
     "accent",
     "accent-foreground",
@@ -121,7 +129,7 @@ function EmailThreadRowContent({
       ]}
       onAccessibilityAction={(event) => onAction(item, event.nativeEvent.actionName)}
       className="flex-row py-2.5 pr-4 pl-1.5"
-      style={({ pressed }) => ({ width: rowWidth, opacity: pressed ? 0.6 : 1, backgroundColor: String(sheet) })}
+      style={({ pressed }) => ({ width, opacity: pressed ? 0.6 : 1, backgroundColor: String(sheet) })}
       onPress={() => {
         void haptics.selection();
         onOpen(item);
@@ -210,46 +218,44 @@ function EmailThreadRowContent({
   );
 
   return (
-    <View onLayout={width === undefined ? (event) => setMeasured(event.nativeEvent.layout.width) : undefined}>
-      <SwipeActionRow
-        openingGesture={openingGesture}
-        backSwipeWidth={rowWidth}
-        background={String(sheet)}
-        closeLabel={t("common.close")}
-        menu={{
-          label: t("mobile.email.swipe.more"),
-          icon: <Ellipsis color={String(foreground)} size={22} />,
-          background: String(control),
-          foreground,
-          colorScheme,
-          actions,
-          onAction: (id) => onAction(item, id),
-        }}
-        action={
-          canArchive
-            ? {
-                label: t("mobile.email.action.archive"),
-                icon: <Archive color={String(accentForeground)} size={22} />,
-                background: String(warning),
-                foreground: accentForeground,
-                onCommit: archive,
-              }
-            : undefined
-        }
+    <SwipeActionRow
+      actionsOnDemand
+      onTouched={onTouched}
+      openingGesture={openingGesture}
+      backSwipeWidth={width}
+      background={String(sheet)}
+      closeLabel={t("common.close")}
+      menu={{
+        label: t("mobile.email.swipe.more"),
+        icon: <Ellipsis color={String(foreground)} size={22} />,
+        background: String(control),
+        foreground,
+        colorScheme,
+        loadActions,
+        onAction: (id) => onAction(item, id),
+      }}
+      action={
+        canArchive
+          ? {
+              label: t("mobile.email.action.archive"),
+              icon: <Archive color={String(accentForeground)} size={22} />,
+              background: String(warning),
+              foreground: accentForeground,
+              leaves: true,
+              onCommit: archive,
+            }
+          : undefined
+      }
+    >
+      <RowContextMenu
+        ref={menuRef}
+        colorScheme={colorScheme}
+        loadActions={loadActions}
+        onAction={(id) => onAction(item, id)}
+        onHeld={onTouched}
       >
-        {rowWidth === undefined ? (
-          row
-        ) : (
-          <MenuView
-            {...(isAndroid ? { ref: menuRef, colorScheme } : null)}
-            shouldOpenOnLongPress
-            actions={actions}
-            onPressAction={(event) => onAction(item, event.nativeEvent.event)}
-          >
-            {row}
-          </MenuView>
-        )}
-      </SwipeActionRow>
-    </View>
+        {row}
+      </RowContextMenu>
+    </SwipeActionRow>
   );
 }

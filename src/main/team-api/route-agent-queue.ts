@@ -18,6 +18,10 @@ import {
 import { AGENT_CHANNEL_REQUESTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-requests-v1";
 import { TEAM_QUEUE_WINDOW_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  RELEASED_MESSAGE_ATTACHMENTS,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
+import {
   decodeQueueEditRequest,
   QueueEditRejectedError,
   TEAM_QUEUE_EDIT_CAPABILITY,
@@ -32,6 +36,7 @@ import { HttpError } from "./http-error";
 import type { AgentRouteTarget, RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   type AgentListing,
+  attachmentIds,
   memberSender,
   readJson,
   readListedAgentBody,
@@ -131,13 +136,20 @@ export async function routeAgentQueue(
   const snapshot = (value: QueueSnapshot) =>
     json(200, queueResponse(context.protocol, context.capabilities, value, channelRequestView));
 
+  const shown = context.capabilities.has(MESSAGE_ATTACHMENTS_CAPABILITY) ? undefined : RELEASED_MESSAGE_ATTACHMENTS;
+
   if (method === "POST" && action === "queue/edit") {
     if (context.protocol < 3 || !context.capabilities.has(TEAM_QUEUE_EDIT_CAPABILITY))
       throw new HttpError(400, sourceText("error.team.queueEditUnsupported"));
     try {
       return snapshot(
         await runCauseEffect(
-          agents.editQueuedMessage(agentId, decodeQueueEditRequest(await readJson(request)), memberSender(member)),
+          agents.editQueuedMessage(
+            agentId,
+            decodeQueueEditRequest(await readJson(request)),
+            memberSender(member),
+            shown,
+          ),
         ),
       );
     } catch (error) {
@@ -176,10 +188,11 @@ export async function routeAgentQueue(
           agentId,
           deliveryId: stringField(body, "deliveryId"),
           text: stringField(body, "text", true, INPUT_LIMITS.messageText),
-          keepAttachmentIds: stringArray(body, "keepAttachmentIds"),
-          attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+          keepAttachmentIds: attachmentIds(body, "keepAttachmentIds"),
+          attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
         } satisfies UpdateQueuedMessageInput,
         memberSender(member),
+        shown,
       ),
     );
     return empty(204);

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,6 +26,9 @@ const crashAgainMarker = join(root, "crash-again");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const PANIC = "panic: Segmentation fault at address 0x40";
 const COMPLETE_ANSWER = "Complete answer.";
+const NEXT_START_FILE = "next-start";
+const REQUEST_TIMEOUT_MS = 1_000;
+const START_LIMIT_MS = 10 * REQUEST_TIMEOUT_MS;
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -43,6 +47,23 @@ const STAND_IN_CLAUDE = claudeProgram({
   body: `${claudeTranscript(projectsDir)}
 const log = (entry) => fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
 log({ start: true });
+const nextStart = join(process.cwd(), ${JSON.stringify(NEXT_START_FILE)});
+const startMode = fs.existsSync(nextStart) ? fs.readFileSync(nextStart, "utf8") : "normal";
+fs.rmSync(nextStart, { force: true });
+let heldMessages = startMode === "normal" ? null : [];
+if (startMode === "slow-hook") {
+  const hook = { type: "system", hook_id: "hook", hook_name: "SessionStart:startup", hook_event: "SessionStart" };
+  write({ ...hook, subtype: "hook_started" });
+  setTimeout(() => {
+    write({ ...hook, subtype: "hook_response", outcome: "success" });
+    const messages = heldMessages;
+    heldMessages = null;
+    for (const message of messages) {
+      if (message.type === "user") turn(message);
+      else write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+    }
+  }, ${START_LIMIT_MS + 4_000});
+}
 const begin = (message, text) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
@@ -91,6 +112,10 @@ const turn = (message) => {
   begin(message, "Done.");
   finish(message, "Done.");
 };`,
+  onMessage: `if (heldMessages) {
+      heldMessages.push(message);
+      continue;
+    }`,
 });
 
 interface CaseResult {
@@ -101,6 +126,12 @@ interface CaseResult {
   completeAnswer: boolean;
   shownErrors: string[];
   providerErrors: string[];
+}
+
+interface ChannelStartResult {
+  statuses: string[];
+  errors: (string | null)[];
+  taskErrors: (string | null)[];
 }
 
 interface StartResult {
@@ -116,6 +147,8 @@ const report: {
   crashAfterText?: CaseResult;
   crashAtStart?: CaseResult;
   crashTwice?: CaseResult;
+  silentStart?: ChannelStartResult;
+  slowHookStart?: ChannelStartResult;
   passed: boolean;
   failures: string[];
   error?: string;
@@ -136,7 +169,7 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   clientFactory: (_provider, cli) => {
     claudeCli = cli;
-    return new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL);
+    return new ClaudeStandIn(new ClaudeAgentClient(cli, undefined, REQUEST_TIMEOUT_MS), CLAUDE_MODEL);
   },
 });
 function countLoopTurns() {
@@ -200,6 +233,46 @@ async function startTogether(cli: AgentCliInfo): Promise<StartResult> {
     loop.stop();
     await Promise.all([first, second, stopped].map((client) => runCauseEffect(client.stop()).catch(() => {})));
   }
+}
+
+async function channelStart(mode: "silent" | "slow-hook"): Promise<ChannelStartResult> {
+  const { id: agentId, workspacePath } = await runCauseEffect(
+    agents.createAgent({
+      name: `Start ${mode}`,
+      description: "Checks a Claude process that does not answer when it starts.",
+      avatarSeed: mode,
+      avatarHue: null,
+      initialMessage: "First message.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  await waitFor(`the first turn of ${mode} to end`, () => idle(agentId));
+  writeFileSync(join(workspacePath, NEXT_START_FILE), mode);
+  const channelId = randomUUID();
+  const author = { id: "local", name: "Alex" };
+  const operation = () => ({ channelId, operationId: randomUUID() });
+  const draft = { name: mode, title: "", instructions: "", leadAgentId: agentId, members: [{ agentId }] };
+  await runCauseEffect(agents.channels.command({ ...operation(), type: "save", draft }, author));
+  const target = { recipientAgentId: agentId, replyToMessageId: null, attachmentDraftIds: [] };
+  for (const text of ["Channel message one.", "Channel message two."])
+    await runCauseEffect(agents.channels.command({ ...operation(), type: "send", text, ...target }, author));
+  const deliveries = () =>
+    agents.channels.store
+      .assignments(channelId)
+      .flatMap(({ deliveryId }) => (deliveryId ? (mailbox.getDelivery(deliveryId)?.delivery ?? []) : []));
+  await waitFor(
+    `both channel messages of ${mode} to end`,
+    () =>
+      deliveries().length === 2 &&
+      deliveries().every(({ status }) => !["queued", "starting", "running"].includes(status)),
+    START_LIMIT_MS + 20_000,
+  ).catch(() => {});
+  return {
+    statuses: deliveries().map(({ status }) => status),
+    errors: deliveries().map(({ error }) => error ?? null),
+    taskErrors: agents.channels.store.tasks(channelId).map(({ error }) => error ?? null),
+  };
 }
 
 const errors: { agentId: string | null; message: string }[] = [];
@@ -283,6 +356,14 @@ try {
   if (leaked(report.crashTwice)) report.failures.push("crash twice: the shown error has the CLI's crash text.");
   report.crashAtStart = await runCase("crash-at-start");
   check("crash at start", report.crashAtStart);
+  [report.silentStart, report.slowHookStart] = await Promise.all([channelStart("silent"), channelStart("slow-hook")]);
+  const notOpened = sourceText("error.provider.acpSessionOpenTimedOut", { provider: "Claude" });
+  if (report.silentStart.statuses.join() !== "failed,completed")
+    report.failures.push(`silent start: the channel messages ended as ${report.silentStart.statuses.join()}.`);
+  if (report.silentStart.errors[0] !== notOpened || report.silentStart.taskErrors[0] !== notOpened)
+    report.failures.push("silent start: the channel does not say that Claude did not open the chat.");
+  if (report.slowHookStart.statuses.join() !== "completed,completed")
+    report.failures.push(`slow start hook: the channel messages ended as ${report.slowHookStart.statuses.join()}.`);
   if (!claudeCli) throw new Error("No Claude client was made.");
   report.startsTogether = await startTogether(claudeCli);
   const { starts, loopTurns, refusedAfterStop, aliveAfterStop, startedAfterStop } = report.startsTogether;

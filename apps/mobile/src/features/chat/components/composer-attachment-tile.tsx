@@ -2,14 +2,14 @@ import { Image } from "expo-image";
 import { Typography } from "heroui-native";
 import { useState } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
-import Animated, { cubicBezier, Easing, Keyframe, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { Keyframe, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { X } from "@/shared/ui/icons";
 import { attachmentTypeLabel } from "./attachment-preview";
 import type { ChatAttachment } from "./use-chat-attachments";
 
 const ATTACHMENT_TILE_SIZE = 112;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const TILE_ENTER = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
   100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE_OUT },
@@ -22,7 +22,6 @@ const TILE_EXIT = new Keyframe({
 })
   .duration(160)
   .reduceMotion(ReduceMotion.System);
-const PRESS_EASING = cubicBezier(0.23, 1, 0.32, 1);
 const TILE_REFLOW = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
 export function localPreviewUri(item: Pick<ChatAttachment, "mimeType" | "uri" | "base64">): string | null {
@@ -80,7 +79,7 @@ export function ComposerAttachmentTile({
             transform: [{ scale: pressed ? 0.97 : 1 }],
             transitionProperty: "transform",
             transitionDuration: 120,
-            transitionTimingFunction: PRESS_EASING,
+            transitionTimingFunction: EASE_OUT_CSS,
           }}
         >
           {image ? (

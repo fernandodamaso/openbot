@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ServerSummary } from "@openbot/contracts/ipc";
@@ -197,6 +197,15 @@ try {
   await step("The damaged database file stays in place", async () => {
     const path = join(created.userData, "openbot.db");
     assert.ok(existsSync(path), `${path} is gone.`);
+    return { path };
+  });
+
+  await step("The server starts again after the damaged database is moved away", async () => {
+    const path = join(created.userData, "openbot.db");
+    renameSync(path, join(created.userData, "moved-damaged.db"));
+    await page.evaluate((id) => window.openbot.localServers.restart(id), created.serverId);
+    assert.ok(childPids(created.entryId).length > 0, "The server did not start.");
+    assert.ok(existsSync(path), "The server made no new database.");
     return { path };
   });
 

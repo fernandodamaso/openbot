@@ -90,7 +90,7 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     const context = element?.getContext("2d");
     if (!element || !context) return;
     const drawnFor = stream;
-    const bitmap = await createImageBitmap(new Blob([new Uint8Array(next.image)], { type: "image/jpeg" }));
+    const bitmap = await createImageBitmap(new Blob([frameBytes(next.image)], { type: "image/jpeg" }));
     if (drawnFor !== stream) {
       bitmap.close();
       return;
@@ -506,6 +506,14 @@ const CLIPBOARD_EVENTS = ["paste", "copy", "cut"] as const;
 const CLIPBOARD_UNSUPPORTED_TOAST = "browser-live-view-clipboard-unsupported";
 
 type CopyAnswer = { text: string } | "tooLarge" | null;
+
+function isNotSharedBuffer(bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> {
+  return typeof SharedArrayBuffer === "undefined" || !(bytes.buffer instanceof SharedArrayBuffer);
+}
+
+function frameBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return isNotSharedBuffer(bytes) ? bytes : new Uint8Array(bytes);
+}
 
 async function fileData(file: File): Promise<AttachmentDataInput> {
   return {

@@ -28,6 +28,14 @@ export const messages = {
   "server.connection.planHint": "계정 설정을 열어 서버 요금제를 확인하세요.",
   "server.connection.loadingHint": "서버를 불러오는 동안 다른 서버를 선택할 수 있어요.",
   "server.connection.cachedHint": "불러온 내용과 초안은 유지돼요. 다시 연결되면 서버 작업이 재개돼요.",
+  "server.connection.waitingMessages": { other: "{name}이(가) 돌아오면 메시지 {count}개가 전송돼요." },
+  "server.connection.editWaiting": "초안으로 이동",
+  "server.connection.offlineReason":
+    "컴퓨터가 절전 모드이거나 꺼져 있거나 OpenBot이 닫혀 있을 수 있어요. 컴퓨터가 돌아오면 OpenBot이 자동으로 다시 연결해요.",
+  "server.connection.offlineOwnerStep":
+    "Mac 또는 Windows 컴퓨터라면 해당 컴퓨터의 OpenBot 설정에서 ‘{setting}’을 켜세요. ‘{publish}’가 켜져 있는지도 확인하세요.",
+  "server.connection.offlineMemberStep": "계속 오프라인이면 소유자에게 컴퓨터를 켜 달라고 요청하세요.",
+  "server.connection.lastOnline": "마지막 온라인: {time}",
   "server.connection.computerOffline":
     "{name}이(가) 오프라인이에요. 그 컴퓨터가 켜져 있고 OpenBot이 열려 있는지, 서버 설정 > 멤버에서 이 서버 게시가 켜져 있는지 확인하세요.",
   "server.connection.conversationFailed": "대화를 불러올 수 없었어요. 다시 시도해 주세요.",
@@ -468,7 +476,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "제한 없음",
   "server.settings.turnLimitsLoadFailed": "이 서버의 스레드 제한을 불러올 수 없습니다.",
   "server.settings.agentTaskLimit": "에이전트별 병렬 스레드",
-  "server.settings.agentTaskLimitDescription": "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다.",
+  "server.settings.agentTaskLimitDescription":
+    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다. 8보다 크게 설정하면 에이전트가 스스로 시작할 수 있는 스레드도 늘어납니다.",
   "server.settings.agentTaskLimitDefault": "기본값({count})",
   "server.settings.agentLimit": "이 서버의 에이전트",
   "server.settings.agentLimitDescription": {
@@ -857,6 +866,15 @@ export const messages = {
   "server.update.reason.temporarySpace": "서버의 임시 파일을 위한 여유 공간",
   "server.update.reason.initialization": "OpenBot 시작",
   "server.update.reason.openQuestion": "에이전트 질문에 대한 답변",
+  "server.update.reason.computerInUse": "컴퓨터 사용 종료",
+  "server.update.reason.unsavedWork": "저장되지 않은 텍스트나 파일",
+  "server.update.reason.openWindow": "열려 있는 OpenBot 창",
+  "server.update.reason.openTerminal": "열려 있는 터미널",
+  "server.update.reason.voiceCall": "음성 통화 또는 녹음",
+  "server.update.reason.battery": "전원 어댑터 연결",
+  "server.update.reason.routineDue": "곧 시작되는 루틴",
+  "server.update.reason.releaseCheck": "릴리스 확인",
+  "server.update.reason.clientUse": "이 서버를 사용 중인 사람",
   "server.update.reason.other": "기타 작업",
   "server.restartNotice.waitingTitle": "업데이트를 설치하기 위해 {name}이(가) 다시 시작돼요",
   "server.restartNotice.waitingVersionTitle": "OpenBot {version}을(를) 설치하기 위해 {name}이(가) 다시 시작돼요",
@@ -947,7 +965,7 @@ export const messages = {
   "server.computer.approve.computerUse": "이 컴퓨터의 마우스, 키보드, 화면 사용: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "거부",
   "server.computer.approve.allow": "허용",
-  "server.computer.approve.always": "이 에이전트 항상 허용",
+  "server.computer.approve.always": "공유를 끌 때까지 이 에이전트 허용",
   "server.settings.computerName": "컴퓨터 이름",
   "server.settings.computerNameDescription":
     "에이전트가 이 컴퓨터를 이 이름으로 불러요. 공유하는 모든 서버에 같은 이름이 보여요. 비워 두면 시스템 이름을 사용해요.",

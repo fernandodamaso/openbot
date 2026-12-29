@@ -8,8 +8,10 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   AGENT_RUNTIME_TEXT_LIMIT,
+  type AgentEvent,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationMessage,
+  isQueuedMessageReceipt,
   latestTurnAnswer,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
@@ -147,6 +149,9 @@ let limited = false;`,
       if (!next) return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
       steerable.delete(params.expectedTurnId);
       reply(message, { turnId: params.expectedTurnId });
+      const item = { type: "userMessage", id: params.clientUserMessageId, content: params.input };
+      write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
+      write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
       return next();
     }`,
   onMessage: `
@@ -975,6 +980,196 @@ async function checkRepeatedMessages() {
   );
 }
 
+async function checkReplyReceipt() {
+  const sender = (await create("Answerer")).id;
+  const recipient = (await create("Asker")).id;
+  const call = (target: string, text: string, replyToMessageId?: string) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [target], text, expectsReply: false, replyToMessageId },
+  });
+  const send = async (agentId: string, step: string, calls: ReturnType<typeof call>[]) => {
+    const plan = { ...JSON.parse(readFileSync(planFile, "utf8")), [step]: calls.map((item) => [item]) };
+    writeFileSync(planFile, JSON.stringify(plan));
+    await runCauseEffect(agents.sendMessage({ agentId, text: `STEP:${step}` }, PERSON));
+    const entries = await waitFor(`the ${step} tool results`, () => {
+      const found = toolLogs().filter((item) => item.step === step);
+      return found.length === calls.length ? found : null;
+    });
+    await idle(agentId);
+    return entries.map(({ result }) => {
+      const text = result?.contentItems.map((item) => item.text).join("\n") ?? "";
+      return { success: result?.success === true, text };
+    });
+  };
+  const receiptOf = (result: { success: boolean; text: string } | undefined) => {
+    const receipt = result?.success ? JSON.parse(result.text) : null;
+    return isQueuedMessageReceipt(receipt) ? receipt : null;
+  };
+  const [request] = await send(recipient, "receipt-request", [call(sender, "Check the report.")]);
+  const original = receiptOf(request);
+  assert.ok(original, request?.text);
+  await idle(sender);
+  const replies = () =>
+    agents.listQueue(recipient).deliveries.filter((item) => item.replyToMessageId === original.messageId);
+
+  database.connection.exec(`
+    CREATE TEMP TRIGGER reject_reply BEFORE INSERT ON projection_mailbox_messages
+    WHEN NEW.reply_to_message_id IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'Test mailbox write failure'); END
+  `);
+  try {
+    const [rejected] = await send(sender, "receipt-rejected", [call(recipient, "Rejected.", original.messageId)]);
+    pass(
+      "A failed mailbox write reports failure and saves no reply",
+      !!rejected && !rejected.success && replies().length === 0,
+      rejected?.text,
+    );
+  } finally {
+    database.connection.exec("DROP TRIGGER reject_reply");
+  }
+
+  const shownToSender = new Map<string, string | undefined>();
+  const shownTexts = new Set<string>();
+  const recordShown = (event: AgentEvent) => {
+    const messages =
+      event.type === "conversation" || event.type === "agent-task-conversation"
+        ? event.snapshot.messages
+        : event.type === "conversation-page"
+          ? event.page.messages
+          : [];
+    for (const { exchange, text } of messages) {
+      shownTexts.add(text);
+      if (exchange?.direction === "outgoing") shownToSender.set(exchange.messageId, exchange.deliveries[0]?.status);
+    }
+  };
+  agents.on("event", recordShown);
+  const read = database.deletedConversationMessageIds;
+  let failuresLeft = 0;
+  let failsFor = (_threadId: string) => false;
+  const failRefreshes = (agentId: string, count: number, when: () => boolean) => {
+    const failingThread = store.ensureThreadIdNow(agentId);
+    failsFor = (threadId) => threadId === failingThread && when();
+    failuresLeft = count;
+  };
+  const afterNextReply = () => {
+    const saved = replies().length;
+    return () => replies().length > saved;
+  };
+  database.deletedConversationMessageIds = (threadId) => {
+    if (failuresLeft > 0 && failsFor(threadId)) {
+      failuresLeft -= 1;
+      throw new Error("database disk image is malformed");
+    }
+    return read.call(database, threadId);
+  };
+  try {
+    failRefreshes(sender, 2, afterNextReply());
+    const reply = call(recipient, "Report checked.", original.messageId);
+    const [sent, repeated] = await send(sender, "receipt-refresh", [reply, reply]);
+    const receipt = receiptOf(sent);
+    pass("A failed chat refresh keeps the successful send result", failuresLeft === 0 && !!receipt, sent?.text);
+    await idle(recipient);
+    const [delivery] = replies();
+    pass(
+      "A repeated call returns the same receipt and delivers the reply once",
+      receiptOf(repeated)?.messageId === receipt?.messageId &&
+        replies().length === 1 &&
+        delivery?.id === receipt?.deliveries[0]?.id &&
+        delivery?.status === "completed",
+      repeated?.text,
+    );
+    const chat = await runCauseEffect(agents.readConversation(sender));
+    pass(
+      "The sender sees one copy after the chat refreshes",
+      chat.messages.filter((message) => message.exchange?.messageId === receipt?.messageId).length === 1,
+    );
+
+    failRefreshes(recipient, 1, afterNextReply());
+    const late = call(recipient, "Checked again.", original.messageId);
+    const [saved] = await send(sender, "receipt-recipient", [late]);
+    const savedId = receiptOf(saved)?.messageId;
+    pass(
+      "A failed refresh of the recipient's chat keeps the successful send result",
+      failuresLeft === 0 && !!savedId,
+      saved?.text,
+    );
+    await idle(recipient);
+    pass(
+      "The recipient still gets that reply once",
+      replies()
+        .filter((item) => item.text === late.args.text)
+        .map((item) => item.status)
+        .join() === "completed",
+    );
+
+    const last = call(recipient, "All done.", original.messageId);
+    const lastReply = () => replies().find((item) => item.text === last.args.text);
+    failRefreshes(sender, 1, () => lastReply()?.status === "completed");
+    const [ended] = await send(sender, "receipt-ended", [last]);
+    const endedId = receiptOf(ended)?.messageId;
+    assert.ok(endedId, ended?.text);
+    await idle(recipient);
+    await waitFor("the failed refresh", () => failuresLeft === 0);
+    await waitFor(
+      "the sender's chat to show the finished reply",
+      () => shownToSender.get(endedId) === "completed",
+      3_000,
+    );
+    pass("A failed sender refresh at the end of the recipient's turn is repaired", true);
+
+    const startBusyTurn = async () => {
+      const previous = agents.listQueue(recipient).deliveries.map(({ id }) => id);
+      const plan = { ...JSON.parse(readFileSync(planFile, "utf8")), "receipt-busy": ["steer"] };
+      writeFileSync(planFile, JSON.stringify(plan));
+      await runCauseEffect(agents.sendMessage({ agentId: recipient, text: "STEP:receipt-busy" }, MEMBER));
+      return waitFor("the recipient to start work", () =>
+        agents.listQueue(recipient).deliveries.find((item) => item.status === "running" && !previous.includes(item.id)),
+      );
+    };
+    for (const [chat, agentId] of [
+      ["sender", sender],
+      ["recipient", recipient],
+    ] as const) {
+      const active = await startBusyTurn();
+      failRefreshes(agentId, 1, afterNextReply());
+      const text = `One more for the ${chat}.`;
+      const [steered] = await send(sender, `receipt-steered-${chat}`, [call(recipient, text, original.messageId)]);
+      pass(
+        `A failed ${chat} refresh does not interrupt a reply to a busy recipient`,
+        failuresLeft === 0 && receiptOf(steered)?.deliveries[0]?.status === "running",
+        steered?.text,
+      );
+      await idle(recipient);
+      pass(
+        `The busy recipient gets the reply in the current turn after a failed ${chat} refresh`,
+        replies().some((item) => item.text === text && item.turnId === active.turnId && item.status === "completed"),
+      );
+    }
+
+    const plan = { ...JSON.parse(readFileSync(planFile, "utf8")), "receipt-thread": ["steer", "release"] };
+    writeFileSync(planFile, JSON.stringify(plan));
+    const { id: taskId } = await runCauseEffect(
+      agents.startTask({ agentId: recipient, text: "STEP:receipt-thread" }, PERSON),
+    );
+    const threadTurn = await waitFor("the thread to start work", () => agents.readTask(recipient, taskId).activeTurnId);
+    const addition = "Add the prices to the thread.";
+    failRefreshes(recipient, 1, () =>
+      mailbox
+        .findDeliveriesByTurn(recipient, threadTurn)
+        .some(({ delivery }) => delivery.text === addition && delivery.status === "running"),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: recipient, taskId, text: addition }, PERSON));
+    await waitFor("the message to join the thread", () => failuresLeft === 0);
+    await waitFor("the thread to show the message", () => shownTexts.has(addition), 3_000);
+    pass("A failed main chat refresh does not hide a message that joined a thread", true);
+    await writeFile(`${releasePrefix}receipt-thread-1`, "");
+    await waitFor("the thread to finish", () => agents.readTask(recipient, taskId).activeTurnId === null);
+  } finally {
+    agents.off("event", recordShown);
+    database.deletedConversationMessageIds = read;
+  }
+}
+
 async function checkTeammateReads() {
   const coordinator = await create("Coordinator");
   const worker = await create("Worker");
@@ -1147,6 +1342,7 @@ async function checkStudioToolsAfterHelpers() {
   const teammate = await create("Teammate");
   const playtest = { tool: "playtest_game", args: {} };
   const previousFile = { tool: "previous_game_file", args: {} };
+  const visitorData = { tool: "app_visitor_data", args: { what: "answers" } };
   writeFileSync(
     planFile,
     JSON.stringify({
@@ -1157,6 +1353,13 @@ async function checkStudioToolsAfterHelpers() {
       "studio-unknown-file": previousFile,
       "studio-agent-test": playtest,
       "studio-agent-file": previousFile,
+      "studio-person-data": visitorData,
+      "studio-unknown-data": visitorData,
+      "studio-agent-data": visitorData,
+      "ask-studio-data": {
+        tool: "send_message",
+        args: { recipientAgentIds: [project.id], text: "STEP:studio-agent-data", expectsReply: false },
+      },
       "ask-studio-test": {
         tool: "send_message",
         args: { recipientAgentIds: [project.id], text: "STEP:studio-agent-test", expectsReply: false },
@@ -1176,7 +1379,7 @@ async function checkStudioToolsAfterHelpers() {
     const result = await stepResult(step);
     return result.text.includes("Only a person's request in ");
   };
-  for (const tool of ["test", "file"]) {
+  for (const tool of ["test", "file", "data"]) {
     for (const origin of ["person", "unknown"]) {
       await runCauseEffect(agents.sendMessage({ agentId: project.id, text: `STEP:studio-${origin}-${tool}` }, PERSON));
       pass(
@@ -1417,6 +1620,7 @@ try {
     `${personToHelper.text} ${personChain.text}`,
   );
 
+  await checkReplyReceipt();
   await checkTeammateReads();
 
   await checkTeammateThreads();

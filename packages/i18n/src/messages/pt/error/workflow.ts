@@ -24,6 +24,8 @@ export const messages = {
   "error.workflow.handoffFailed": "O OpenBot não conseguiu enviar esta etapa ao agente.",
   "error.workflow.agentStepEnded": "A mensagem ao agente foi removida antes da resposta.",
   "error.workflow.agentStepStopped": "O agente parou antes de responder a esta etapa. Execute a etapa novamente.",
+  "error.workflow.questionClosed":
+    "A pergunta desta etapa foi fechada antes de alguém responder. Execute a etapa novamente.",
   "error.workflow.conditionUnclear": "O modelo não respondeu sim ou não.",
   "error.workflow.answerInvalid":
     "A resposta não tinha os campos que esta etapa pede: {fields}. Execute a etapa novamente.",

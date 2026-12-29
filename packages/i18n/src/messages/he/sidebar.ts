@@ -146,6 +146,12 @@ export const messages = {
     two: "זקוקים לך, שני צ'אטים",
     other: "זקוקים לך, {count} צ'אטים",
   },
+  "sidebar.openRequests.title": "בקשות פתוחות",
+  "sidebar.openRequests.label": {
+    one: "זקוקים לך, בקשה פתוחה אחת",
+    two: "זקוקים לך, שתי בקשות פתוחות",
+    other: "זקוקים לך, {count} בקשות פתוחות",
+  },
   "sidebar.unread.title": "לא נקראו",
   "sidebar.unread.label": { one: "לא נקראו, צ'אט אחד", two: "לא נקראו, שני צ'אטים", other: "לא נקראו, {count} צ'אטים" },
   "sidebar.unread.actions": "פעולות לא נקראו",

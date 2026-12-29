@@ -92,7 +92,7 @@ export function ServerSignalHomeSetting(
   function choose(choice: string | null): void {
     const current = settings();
     if (choice === null || !current || choice === (current.preferred ?? AUTOMATIC)) return;
-    save("signalHome", (serverId) => calls().setSignalHome(choice === AUTOMATIC ? null : choice, serverId));
+    void save("signalHome", (serverId) => calls().setSignalHome(choice === AUTOMATIC ? null : choice, serverId));
   }
 
   return (

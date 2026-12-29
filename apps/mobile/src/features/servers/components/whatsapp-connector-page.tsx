@@ -78,10 +78,12 @@ function numberNote({ t, format }: MobileText, connection: MessagingConnection, 
 
 function FailureNoticeSettings({
   notices,
+  languageForAll,
   busy,
   onChange,
 }: {
   notices: WhatsAppFailureNotices;
+  languageForAll: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
@@ -107,6 +109,7 @@ function FailureNoticeSettings({
       </SettingsGroupRow>
       <SettingsGroupRow>
         <SettingsRow
+          supportingText={languageForAll ? t("common.statusMessages.languageHint") : undefined}
           trailing={
             <SettingsPicker
               value={notices.language}
@@ -158,7 +161,7 @@ export function WhatsAppConnectorPage({
   const overview = reference === "http/401" || reference === "http/403" ? undefined : query.data;
   const reconnectOffers = useReconnectOffers(overview?.connections ?? []);
   if (!overview) return <ConnectorLoading query={query} />;
-  const { connections, accounts, keepsOrchestrator: keepOrchestrator = false } = overview;
+  const { connections, accounts, keepsOrchestrator: keepOrchestrator = false, noticeLanguageForAll } = overview;
   const serverId = server.id;
   const status = whatsappStatus(connections, agents);
   const attention = whatsappAttentionCount(connections, agents);
@@ -200,47 +203,55 @@ export function WhatsAppConnectorPage({
     ]);
   };
   const senderOptions = (workspaceId: string, sender: WhatsAppSender, name: string) =>
-    Alert.alert(name, senderDetail(sender), [
-      { text: t("common.cancel"), style: "cancel" as const },
-      ...(sender.kind !== "group" || sender.everyMessage === undefined || sender.readOnly
-        ? []
-        : [
-            {
-              text: t(
-                sender.everyMessage
-                  ? "mobile.server.connectors.whatsapp.answerMentionsOnly"
-                  : "mobile.server.connectors.whatsapp.answerEveryMessage",
-              ),
-              onPress: () =>
-                run(() =>
-                  setWhatsAppGroupEveryMessage(
-                    { workspaceId, groupId: sender.id, everyMessage: !sender.everyMessage },
-                    serverId,
+    Alert.alert(
+      name,
+      senderDetail(sender),
+      [
+        { text: t("common.cancel"), style: "cancel" as const },
+        ...(sender.kind !== "group" || sender.everyMessage === undefined || sender.readOnly
+          ? []
+          : [
+              {
+                text: t(
+                  sender.everyMessage
+                    ? "mobile.server.connectors.whatsapp.answerMentionsOnly"
+                    : "mobile.server.connectors.whatsapp.answerEveryMessage",
+                ),
+                onPress: () =>
+                  run(() =>
+                    setWhatsAppGroupEveryMessage(
+                      { workspaceId, groupId: sender.id, everyMessage: !sender.everyMessage },
+                      serverId,
+                    ),
                   ),
+              },
+            ]),
+        ...(sender.readOnly === undefined
+          ? []
+          : [
+              {
+                text: t(
+                  sender.readOnly
+                    ? "mobile.server.connectors.whatsapp.allowWork"
+                    : "mobile.server.connectors.whatsapp.makeReadOnly",
                 ),
-            },
-          ]),
-      ...(sender.readOnly === undefined
-        ? []
-        : [
-            {
-              text: t(
-                sender.readOnly
-                  ? "mobile.server.connectors.whatsapp.allowWork"
-                  : "mobile.server.connectors.whatsapp.makeReadOnly",
-              ),
-              onPress: () =>
-                run(() =>
-                  setWhatsAppSenderReadOnly({ workspaceId, senderId: sender.id, readOnly: !sender.readOnly }, serverId),
-                ),
-            },
-          ]),
-      {
-        text: t("mobile.server.connectors.whatsapp.removeSender"),
-        style: "destructive" as const,
-        onPress: () => run(() => removeWhatsAppSender({ workspaceId, senderId: sender.id }, serverId)),
-      },
-    ]);
+                onPress: () =>
+                  run(() =>
+                    setWhatsAppSenderReadOnly(
+                      { workspaceId, senderId: sender.id, readOnly: !sender.readOnly },
+                      serverId,
+                    ),
+                  ),
+              },
+            ]),
+        {
+          text: t("mobile.server.connectors.whatsapp.removeSender"),
+          style: "destructive" as const,
+          onPress: () => run(() => removeWhatsAppSender({ workspaceId, senderId: sender.id }, serverId)),
+        },
+      ],
+      { cancelable: true },
+    );
   const senderDetail = (sender: WhatsAppSender) => {
     if (sender.readOnly) return t("mobile.server.connectors.whatsapp.readOnlyDetail");
     if (sender.kind === "group" && sender.everyMessage)
@@ -270,6 +281,7 @@ export function WhatsAppConnectorPage({
         { text: t("mobile.server.connectors.whatsapp.deny"), style: "destructive", onPress: () => answer(false) },
         { text: t("mobile.server.connectors.whatsapp.approve"), onPress: () => answer(true) },
       ],
+      { cancelable: true },
     );
   };
   const deniedIn = (workspaceId: string, settings: WhatsAppAccount) => {
@@ -373,6 +385,7 @@ export function WhatsAppConnectorPage({
             {settings?.failureNotices ? (
               <FailureNoticeSettings
                 notices={settings.failureNotices}
+                languageForAll={noticeLanguageForAll}
                 busy={action.busy}
                 onChange={(failureNotices) =>
                   run(() =>
@@ -385,6 +398,7 @@ export function WhatsAppConnectorPage({
               serverId={serverId}
               connection={connection}
               noticeLanguage={settings?.failureNotices?.language}
+              noticeLanguageForAll={noticeLanguageForAll}
               disabled={action.busy}
             />
             {connection.state === "invalid_token" || connection.state === "secret_storage_unavailable" ? (

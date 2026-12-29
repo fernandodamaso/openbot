@@ -11,6 +11,7 @@ export const messages = {
   "error.attachment.noApp": "这台电脑上没有应用打开此文件。请先下载，然后在文件管理器中打开。",
   "error.attachment.downloadsUnavailable": "OpenBot 找不到或无法创建你的“下载”文件夹。请检查该文件夹，然后重试。",
   "error.attachment.tooMany": "最多选择 {limit} 个文件。",
+  "error.attachment.hiddenFiles": "此消息中的其他文件（{total}）：{names}。请更新 OpenBot 以查看。",
   "error.attachment.mediaUnsupported": "该服务器不支持 MP3 或 MOV 附件。请在主机上更新 OpenBot 后重试。",
   "error.attachment.emlUnsupported": "该服务器不支持 EML 附件。请在主机上更新 OpenBot 后重试。",
   "error.attachment.zipUnsupported": "该服务器不支持 ZIP 附件。请在主机上更新 OpenBot 后重试。",

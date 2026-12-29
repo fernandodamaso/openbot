@@ -62,6 +62,7 @@ export const messages = {
   "files.library.otherFiles": "기타 파일",
   "files.library.searchIn": "{name}에서 검색",
   "files.library.empty": "여기에 파일이 없어요",
+  "files.library.leftOut": "일부 파일은 표시되지 않아요. 라이브러리에는 파일이 최대 {limit}개까지 표시돼요.",
   "files.library.recent": "최근",
   "files.library.unsorted": "폴더 밖",
   "files.library.favorites": "즐겨찾기",

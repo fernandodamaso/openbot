@@ -42,6 +42,7 @@ const FAILURE_OPERATIONS: Record<MobileEventName, Operation> = {
   voice_conversation_action: "voice",
   voice_turn: "voice",
   onboarding_step: "other",
+  computer_setup_action: "other",
   onboarding_completed: "other",
 };
 
@@ -230,6 +231,7 @@ export class MobileAnalytics {
     name: N,
     properties: MobileEventProperties<N>,
     run: () => Promise<T>,
+    failed?: (error: unknown) => MobileEventProperties<N>,
   ): Promise<T> {
     const scope = this.scope();
     const started = performance.now();
@@ -240,6 +242,7 @@ export class MobileAnalytics {
     } catch (error) {
       scope.track(name, {
         ...properties,
+        ...failed?.(error),
         result: "failed",
         failure_code: "operation_failed",
         cause_code: classifyFailure(error),

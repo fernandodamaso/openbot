@@ -126,6 +126,8 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "対応が必要",
   "sidebar.waiting.label": { other: "対応が必要なチャット {count} 件" },
+  "sidebar.openRequests.title": "未対応のリクエスト",
+  "sidebar.openRequests.label": { other: "対応が必要なリクエスト {count} 件" },
   "sidebar.unread.title": "未読",
   "sidebar.unread.label": { other: "未読のチャット {count} 件" },
   "sidebar.unread.actions": "未読の操作",

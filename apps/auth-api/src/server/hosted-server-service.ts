@@ -87,6 +87,7 @@ import {
   rememberHostedList,
 } from "./hosted-list-cache";
 import { BACKEND_TEAM_ROLE_ID, createHostedPoolAlert, type HostedPoolAlert } from "./hosted-pool-alert";
+import { ARCHIVED_SQL, routeHostState } from "./hosted-route-state";
 import {
   clientBookmarkD1,
   d1Wrote,
@@ -169,8 +170,6 @@ const CLAIM_OPEN_SQL = `(hosted_servers.auth_session_id IS NULL OR NOT EXISTS(
 const OPEN_STATUSES_SQL = "('active', 'trialing', 'past_due', 'unpaid', 'paused')";
 const HAS_POOL_DATA_SQL = `(operator_host IS NOT NULL OR EXISTS(SELECT 1 FROM hosted_server_archives a
   WHERE a.server_id = hosted_servers.server_id AND a.deleted_at IS NULL))`;
-const ARCHIVED_SQL = `EXISTS(SELECT 1 FROM hosted_server_archives a
-  WHERE a.server_id = hosted_servers.server_id AND a.deleted_at IS NULL AND a.restored_at IS NULL)`;
 const POOL_RESTORE_SQL = `(operator_host IS NOT NULL AND observed_state = 'starting' AND ${ARCHIVED_SQL})`;
 
 const SERVER_PLAN_FACTS_SQL = `SELECT server_id, user_id, status IN ${OPEN_STATUSES_SQL} AS open,
@@ -454,6 +453,7 @@ const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, nam
 export type HostedServerBilling = Pick<
   BillingService,
   | "catalog"
+  | "defaultInterval"
   | "license"
   | "createCheckout"
   | "closeCheckout"
@@ -604,7 +604,8 @@ export class HostedServerService {
       user: AuthUser,
     ): Effect.fn.Return<HostedServerCatalog, HostedFailure, HostedServerDependencies> {
       const { billing } = yield* hostedValidate(() => this.#requireAvailable(user));
-      return yield* billing.catalog().pipe(Effect.mapError(hostedFailure));
+      const catalog = yield* billing.catalog().pipe(Effect.mapError(hostedFailure));
+      return { ...catalog, defaultInterval: billing.defaultInterval(user.id) };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -1403,21 +1404,15 @@ export class HostedServerService {
             .bind(hostId)
             .first<HostedServerRow>(),
         );
-      const state = (row: HostedServerRow | null): RouteHostState => {
-        if (!row) return "not_hosted";
-        if (row.desired_state === "stopped" || (row.observed_state === "awaiting_payment" && !row.archived))
-          return "ended";
-        return row.desired_state === "idle" ? "sleeping" : "starting";
-      };
       if (!dependencies.d1Cuts) {
-        const replica = state(yield* read(replicaD1(dependencies.hosts)));
+        const replica = routeHostState(yield* read(replicaD1(dependencies.hosts)));
         if (replica !== "ended") return replica;
-        return state(yield* read(primaryD1(dependencies.hosts)));
+        return routeHostState(yield* read(primaryD1(dependencies.hosts)));
       }
       const now = dependencies.now();
       if (yield* knownRouteAbsent(dependencies.absence, hostId, now)) return "not_hosted";
-      const replica = state(yield* read(replicaD1(dependencies.hosts)));
-      const confirmed = replica === "ended" ? state(yield* read(primaryD1(dependencies.hosts))) : replica;
+      const replica = routeHostState(yield* read(replicaD1(dependencies.hosts)));
+      const confirmed = replica === "ended" ? routeHostState(yield* read(primaryD1(dependencies.hosts))) : replica;
       if (confirmed === "not_hosted") yield* rememberRouteAbsent(dependencies.absence, hostId, now);
       return confirmed;
     },

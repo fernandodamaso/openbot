@@ -67,7 +67,7 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Telegram で回答し、チームに依頼します",
   "status.messaging.whatsappGroupFailed": "リクエストを完了できませんでした。",
   "status.messaging.whatsappNoAgent":
-    "ここで回答できるエージェントはまだいません。OpenBot で WhatsApp Orchestrator を追加してください。",
+    "ここで回答できるエージェントはまだいません。OpenBot で マーケットプレイス > アプリ > WhatsApp を開き、WhatsApp Orchestrator を追加してください。",
   "status.messaging.whatsappApprovalMenu": "承認する場合は 1、拒否する場合は 2 と返信してください。",
   "status.messaging.whatsappStopMenu": "停止するには「stop」と返信してください。",
   "status.messaging.whatsappQuotedMedia": "添付ファイル",

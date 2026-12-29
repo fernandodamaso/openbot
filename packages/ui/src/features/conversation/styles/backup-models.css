@@ -170,3 +170,22 @@
   color: var(--openbot-danger);
   font-size: var(--openbot-text-sm);
 }
+
+.backup-models-copy-agents {
+  display: flex;
+  max-height: 240px;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  padding: var(--openbot-space-3);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.backup-models-copy-agent {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}

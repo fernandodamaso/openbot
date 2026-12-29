@@ -1,11 +1,18 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
-import { type DashboardCard, dashboardCardChart } from "@openbot/contracts/ipc";
+import { dashboardActionSubject } from "@openbot/contracts/dashboard-page-document";
+import {
+  type DashboardCard,
+  type DashboardCardButton,
+  type DashboardCardTab,
+  dashboardCardChart,
+} from "@openbot/contracts/ipc";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type AccessibilityActionInfo, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import { MarkdownActionsContext } from "@/features/chat/components/chat-dashboard-links";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
 import { cardAgeText, useMinuteClock } from "@/features/dashboard/model/card-age";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
@@ -26,12 +33,20 @@ export interface CardTitleAccessibility {
   onAction: (actionName: string) => void;
 }
 
+export interface DashboardCardChoice {
+  label: string;
+  action: string;
+}
+
 export interface DashboardCardActions {
   agentName: string | undefined;
   canAct: boolean;
   onRefresh: ((card: DashboardCard) => Promise<boolean>) | undefined;
   onAskUpdate: (card: DashboardCard) => void;
+  onMessage: (card: DashboardCard, request: string, choice?: DashboardCardChoice) => void;
   onRemove: (card: DashboardCard) => void;
+  tabs: readonly DashboardCardTab[];
+  onPlace: (card: DashboardCard, tabId: string | null) => void;
 }
 
 function chartHeight(card: DashboardCard) {
@@ -97,6 +112,8 @@ function CardRefresh({ card, title, actions }: { card: DashboardCard; title: str
   );
 }
 
+const TAB_ACTION = "tab:";
+
 function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCardActions }) {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -108,21 +125,42 @@ function CardMenu({ card, actions }: { card: DashboardCard; actions: DashboardCa
       image: "trash",
       attributes: { destructive: true },
     };
-    if (!actions.agentName) return [remove];
+    const tabAction = (tabId: string, title: string): MenuAction => ({
+      id: `${TAB_ACTION}${tabId}`,
+      title,
+      state: (card.tabId ?? "") === tabId ? "on" : "off",
+    });
+    const place: MenuAction[] =
+      actions.tabs.length === 0
+        ? []
+        : [
+            {
+              id: "place",
+              title: t("dashboard.cardTabs.move"),
+              image: "folder",
+              subactions: [
+                tabAction("", t("dashboard.cardTabs.overview")),
+                ...actions.tabs.map((tab) => tabAction(tab.id, tab.name)),
+              ],
+            },
+          ];
+    if (!actions.agentName) return [...place, remove];
     const askUpdate: MenuAction = {
       id: "askUpdate",
       title: t("dashboard.card.askUpdate", { agent: actions.agentName }),
       image: "arrow.clockwise",
     };
-    return [askUpdate, remove];
-  }, [actions.agentName, t]);
+    return [...place, askUpdate, remove];
+  }, [actions.agentName, actions.tabs, card.tabId, t]);
   return (
     <MenuView
       {...(isAndroid ? { colorScheme: theme === "dark" ? ("dark" as const) : ("light" as const) } : null)}
       actions={menu}
       onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "askUpdate") actions.onAskUpdate(card);
-        else if (nativeEvent.event === "remove") actions.onRemove(card);
+        const { event } = nativeEvent;
+        if (event === "askUpdate") actions.onAskUpdate(card);
+        else if (event === "remove") actions.onRemove(card);
+        else if (event.startsWith(TAB_ACTION)) actions.onPlace(card, event.slice(TAB_ACTION.length) || null);
       }}
       style={{ width: MENU_BUTTON_SIZE, height: MENU_BUTTON_SIZE }}
     >
@@ -205,16 +243,61 @@ function CardHeader({
   );
 }
 
+function CardText({ card, text, actions }: { card: DashboardCard; text: string; actions: DashboardCardActions }) {
+  const { t } = useText();
+  const [foreground] = useThemeColor(["foreground"]);
+  const choices = {
+    disabled: !actions.canAct,
+    state: () => null,
+    choose: (action: string, label: string) => {
+      const part = dashboardActionSubject(text, action);
+      const request = part === "" ? label : t("dashboard.doc.choice.row", { choice: label, part });
+      actions.onMessage(card, request, { label, action });
+    },
+  };
+  return (
+    <MarkdownActionsContext value={choices}>
+      <ChatMarkdown body={text} color={foreground} compact finished selectable={false} />
+    </MarkdownActionsContext>
+  );
+}
+
+function CardButtons({
+  card,
+  buttons,
+  actions,
+}: {
+  card: DashboardCard;
+  buttons: readonly DashboardCardButton[];
+  actions: DashboardCardActions;
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {buttons.map((button) => (
+        <Button
+          key={button.label}
+          size="sm"
+          variant={button.primary ? "primary" : "secondary"}
+          onPress={() => actions.onMessage(card, button.message)}
+        >
+          <Button.Label numberOfLines={1}>{button.label}</Button.Label>
+        </Button>
+      ))}
+    </View>
+  );
+}
+
 function CardBody({
   card,
   chart,
   showTable,
+  actions,
 }: {
   card: DashboardCard;
+  actions: DashboardCardActions;
   chart: ChatChartSpec | null;
   showTable: boolean;
 }) {
-  const [foreground] = useThemeColor(["foreground"]);
   const body = card.body;
   switch (body.kind) {
     case "stat":
@@ -222,7 +305,7 @@ function CardBody({
     case "numbers":
       return <DashboardNumbers numbers={body} />;
     case "text":
-      return <ChatMarkdown body={body.text} color={foreground} compact finished selectable={false} />;
+      return <CardText card={card} text={body.text} actions={actions} />;
     case "chart":
       return (
         <DashboardChart
@@ -272,7 +355,8 @@ export function DashboardCardView({
           <DashboardChartToggle showTable={showTable} title={title} onToggle={() => setShowTable((shown) => !shown)} />
         ) : null}
       </CardHeader>
-      <CardBody card={card} chart={chart} showTable={showTable} />
+      <CardBody card={card} chart={chart} showTable={showTable} actions={actions} />
+      {actions.canAct && card.buttons ? <CardButtons card={card} buttons={card.buttons} actions={actions} /> : null}
     </CardFrame>
   );
 }

@@ -145,8 +145,10 @@ export const dispatchShortcut = Effect.fn("Browser.dispatchShortcut")(function* 
     if (!modifier) return yield* browserFailure(new Error(`Invalid browser shortcut: ${shortcut}`));
     modifierNames.push(modifier);
   }
-  const { text: keyText, ...normalized } = yield* browserSync(() => normalizeKey(key));
   const modifiers = modifierMask(modifierNames);
+  const { text: keyText, ...normalized } = yield* browserSync(() =>
+    normalizeKey(key, (modifiers & SHIFT_MODIFIER) !== 0),
+  );
   const shiftOnly = modifiers === SHIFT_MODIFIER;
   const character = keyText ?? (key.length === 1 ? (shiftOnly ? shiftedLetter(key) : key) : undefined);
   const keyInfo = shiftOnly && keyText === undefined && character ? { ...normalized, key: character } : normalized;
@@ -260,6 +262,15 @@ const US_KEYS: ReadonlyMap<string, UsKey> = new Map<string, UsKey>([
   ),
 ]);
 
+const PLAIN_CHARACTERS = charactersByCode(false);
+const SHIFTED_CHARACTERS = charactersByCode(true);
+
+function charactersByCode(shift: boolean): ReadonlyMap<string, string> {
+  return new Map(
+    [...US_KEYS].filter(([, usKey]) => usKey.shift === shift).map(([character, usKey]) => [usKey.code, character]),
+  );
+}
+
 const PHYSICAL_KEY_CODES: ReadonlyMap<string, number> = new Map<string, number>([
   ...[...US_KEYS.values()].map((usKey): [string, number] => [usKey.code, usKey.keyCode]),
   ...[..."0123456789"].map((digit): [string, number] => [`Numpad${digit}`, 96 + Number(digit)]),
@@ -280,10 +291,16 @@ export function printableKeyCode(key: string, code: string): number | undefined 
 }
 
 const MAX_KEYED_TEXT = 128;
+const MAX_KEYED_RICH_TEXT = 500;
+
+function needsRichTextKeys(text: string): boolean {
+  return !COMBINING_SCRIPT.test(text) && [...text].some((character) => !US_KEYS.has(character));
+}
 
 const EDITOR_COMPLETED_TEXT = /[\n\r([{'"`<]/;
 
-interface TextChecks {
+interface TextOptions {
+  readonly richText?: boolean;
   readonly keyArrived?: Effect.Effect<boolean, BrowserOperationError>;
   readonly saveText?: Effect.Effect<void, BrowserOperationError>;
   readonly beforeNext?: (typed: number, total: number) => Effect.Effect<void, BrowserOperationError>;
@@ -293,22 +310,27 @@ export const dispatchText = Effect.fn("Browser.dispatchText")(function* (
   send: SendCommand,
   text: string,
   sessionId?: string,
-  checks: TextChecks = {},
+  options: TextOptions = {},
 ) {
-  if (text.length === 0 || text.length > MAX_KEYED_TEXT || EDITOR_COMPLETED_TEXT.test(text)) {
+  const limit = options.richText && needsRichTextKeys(text) ? MAX_KEYED_RICH_TEXT : MAX_KEYED_TEXT;
+  if (text.length === 0 || text.length > limit || EDITOR_COMPLETED_TEXT.test(text)) {
     yield* send("Input.insertText", { text }, sessionId);
     return;
   }
-  yield* dispatchKeyedText(send, text, sessionId, checks);
+  yield* dispatchKeyedText(send, text, sessionId, options);
 });
 
 export const dispatchKeyedText = Effect.fn("Browser.dispatchKeyedText")(function* (
   send: SendCommand,
   text: string,
   sessionId?: string,
-  checks: TextChecks = {},
+  options: TextOptions = {},
 ) {
+  const { richText = false, ...checks } = options;
   const characters = [...text];
+  const inserted = richText
+    ? focusedTextPieces(text).flatMap((piece) => [...piece.text].map(() => piece.combining))
+    : characters.map((character) => !US_KEYS.has(character));
   let typed = 0;
   const beforePiece = Effect.suspend(() =>
     typed > 0 && checks.beforeNext ? checks.beforeNext(typed, characters.length) : Effect.void,
@@ -325,7 +347,7 @@ export const dispatchKeyedText = Effect.fn("Browser.dispatchKeyedText")(function
   let pending = "";
   let keyed = false;
   for (const [index, character] of characters.entries()) {
-    if (!US_KEYS.has(character)) {
+    if (inserted[index]) {
       pending += character;
       continue;
     }
@@ -471,14 +493,17 @@ function modifierKeyCode(modifier: string): number | undefined {
   return KEY_ALIASES[modifier.toLowerCase()]?.[2];
 }
 
-function normalizeKey(key: string): {
+function normalizeKey(
+  name: string,
+  shift: boolean,
+): {
   key: string;
   code: string;
   windowsVirtualKeyCode?: number | undefined;
   nativeVirtualKeyCode?: number | undefined;
   text?: string;
 } {
-  const alias = KEY_ALIASES[key.toLowerCase()];
+  const alias = KEY_ALIASES[name.toLowerCase()];
   if (alias) {
     const nativeVirtualKeyCode = macNativeVirtualKeyCode(alias[0]);
     return {
@@ -489,12 +514,14 @@ function normalizeKey(key: string): {
       ...(nativeVirtualKeyCode === undefined ? {} : { nativeVirtualKeyCode }),
     };
   }
-  if (!/^[\w\-.,/;='[\]`]{1,20}$/u.test(key)) throw new Error(`Unsupported browser key: ${key}`);
-  const upper = key.length === 1 ? key.toUpperCase() : key;
-  const usKey = key.length === 1 ? US_KEYS.get(key) : undefined;
+  if (!/^[\w\-.,/;='[\]`]{1,20}$/u.test(name)) throw new Error(`Unsupported browser key: ${name}`);
+  const text = (shift ? SHIFTED_CHARACTERS : PLAIN_CHARACTERS).get(name);
+  const key = text ?? name;
+  const usKey = US_KEYS.get(key);
   return {
+    ...(text === undefined ? {} : { text }),
     key,
-    code: key.length === 1 && /[a-z]/i.test(key) ? `Key${upper}` : upper,
+    code: usKey?.code ?? name,
     ...(usKey ? { windowsVirtualKeyCode: usKey.keyCode } : {}),
   };
 }

@@ -4,6 +4,10 @@ import type { messages as source } from "../../en/mobile/email";
 
 export const messages = {
   "mobile.email.list.unsearchable": "{mailboxes} 的郵件伺服器無法搜尋郵件。請在郵件供應商的網頁電子郵件中搜尋。",
+  "mobile.email.filter.anyTag": "任何標籤",
+  "mobile.email.sort.label": "排序方式",
+  "mobile.email.sort.date": "日期",
+  "mobile.email.sort.tags": "標籤",
   "mobile.email.thread.content": "郵件內容",
   "mobile.email.thread.showPictures": "顯示圖片",
 } as const satisfies PartialTranslation<typeof source>;

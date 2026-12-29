@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "Astro dist/ moet een echte map zijn.",
   "error.site.astroDistOutside": "Astro dist/ moet in de projectmap blijven.",
   "error.site.directoryOutsideRoot": "Sitemappen moeten in de hoofdmap van de bron blijven.",
-  "error.site.siteTooLarge": "De site is groter dan de limiet van 10 MB.",
+  "error.site.siteTooLarge": "De site is groter dan de limiet van 25 MB.",
   "error.site.missingIndex": "De hoofdmap van de site moet index.html bevatten.",
   "error.site.symlink": "Symlinks zijn niet toegestaan: {name}",
   "error.site.unsupportedEntry": "Niet-ondersteund item in de site: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "Inloggegevens, privésleutels en serverbroncode zijn niet toegestaan: {path}",
   "error.site.fileType": "Dit bestandstype is niet toegestaan: {path}",
   "error.site.fileOutsideRoot": "Sitebestanden moeten in de hoofdmap van de bron blijven: {path}",
-  "error.site.fileTooLarge": "Een bestand is groter dan de limiet van 10 MB: {path}",
+  "error.site.fileTooLarge": "Een bestand is groter dan de limiet van 25 MB: {path}",
   "error.site.uploadReleased":
     "OpenBot heeft de plek voor de site vrijgegeven. Bij de volgende publicatie begint een nieuwe upload. {reason}",
   "error.site.uploadUnconfirmed":

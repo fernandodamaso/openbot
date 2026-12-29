@@ -1,12 +1,7 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 
 const WINDOW_READ_TOOL = "get_window_state";
-const ZOOM_TOOL = "zoom";
-const SCRIPT_TOOL = "run_script";
-const UNMARKED_PICTURE_TOOLS = new Set([ZOOM_TOOL, SCRIPT_TOOL, "verify_state"]);
-const WINDOW_PICTURE_TOOLS = new Set([WINDOW_READ_TOOL, "run_steps", ...UNMARKED_PICTURE_TOOLS]);
-const PICTURE_FILE_OPTION = "screenshot_out_file";
-const ZOOM_CAPTION = "✅ Zoomed region captured";
+const WINDOW_PICTURE_TOOLS = new Set([WINDOW_READ_TOOL, "run_steps"]);
 
 const PICTURE_FIELDS = new Set([
   "screenshot_width",
@@ -28,39 +23,22 @@ export function takesWindowPicture(tool: string): boolean {
   return WINDOW_PICTURE_TOOLS.has(tool);
 }
 
-export function writesPictureInScript(tool: string, line: string): boolean {
-  return tool === SCRIPT_TOOL && line.includes(PICTURE_FILE_OPTION);
-}
-
-export function withoutLockedScreenPicture(
-  tool: string,
-  answer: DynamicRecord,
-  scriptWritesPicture = false,
-): DynamicRecord | null {
+export function withoutLockedScreenPicture(tool: string, answer: DynamicRecord): DynamicRecord | null {
   const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
   if (!result || !Array.isArray(result.content)) return null;
   const content: readonly unknown[] = result.content;
-  if (UNMARKED_PICTURE_TOOLS.has(tool)) {
-    if (!scriptWritesPicture && !content.some(isPicture)) return null;
-    const note = textItem(scriptWritesPicture ? LOCKED_SCREEN_NOTE + LOCKED_SCREEN_FILE_NOTE : LOCKED_SCREEN_NOTE);
-    if (tool === ZOOM_TOOL) return { ...answer, result: { content: [note], isError: true } };
-    return { ...answer, result: { ...result, content: [...content.filter((item) => !isPicture(item)), note] } };
-  }
   const structured = isDynamicRecord(result.structuredContent) ? result.structuredContent : {};
   const state = windowStateIn(structured);
-  const copiedFromScreen = state.screenshot_composited === true;
-  const kept = withoutZooms(copiedFromScreen ? withoutWindowPicture(content, state.screenshot_file_path) : content);
-  if (!copiedFromScreen && kept.length === content.length) return null;
+  if (state.screenshot_composited !== true) return null;
+  const kept = withoutWindowPicture(content, state.screenshot_file_path);
   const note =
-    copiedFromScreen && typeof state.screenshot_file_path === "string"
-      ? LOCKED_SCREEN_NOTE + LOCKED_SCREEN_FILE_NOTE
-      : LOCKED_SCREEN_NOTE;
+    typeof state.screenshot_file_path === "string" ? LOCKED_SCREEN_NOTE + LOCKED_SCREEN_FILE_NOTE : LOCKED_SCREEN_NOTE;
   return {
     ...answer,
     result: {
       ...result,
       content: [...kept, textItem(note)],
-      ...(copiedFromScreen ? { structuredContent: withoutPictureFields(structured, note) } : {}),
+      structuredContent: withoutPictureFields(structured, note),
       ...(tool === WINDOW_READ_TOOL && kept.length === 0 ? { isError: true } : {}),
     },
   };
@@ -84,11 +62,6 @@ function withoutWindowPicture(content: readonly unknown[], filePath: unknown): r
     return content.filter((item) => !textOf(item)?.endsWith(`screenshot written to ${filePath}`));
   const picture = content.findIndex(isPicture);
   return content.filter((_item, index) => index !== picture);
-}
-
-function withoutZooms(content: readonly unknown[]): readonly unknown[] {
-  const isCaption = (item: unknown) => textOf(item)?.startsWith(ZOOM_CAPTION) === true;
-  return content.filter((item, index) => !isCaption(item) && !(isPicture(item) && isCaption(content[index + 1])));
 }
 
 function isPicture(item: unknown): boolean {

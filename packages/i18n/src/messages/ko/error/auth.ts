@@ -9,6 +9,7 @@ export const messages = {
     "이 네트워크의 방화벽 또는 프록시가 OpenBot의 {host} 접속을 막았어요. 네트워크 관리자에게 {host} 허용을 요청한 후 다시 시도해 주세요.",
   "error.auth.signInFirst": "먼저 OpenBot에 로그인해 주세요.",
   "error.auth.signInRequired": "로그인이 필요해요.",
+  "error.auth.accountNotSaved": "OpenBot이 이 계정을 저장하지 못했어요. 다시 로그인해 보세요.",
   "error.auth.chatColorUnavailable": "계정 서비스가 아직 채팅 색상을 지원하지 않아요. 나중에 다시 시도해 주세요.",
   "error.auth.accountChangedDuringRegister": "이 서버를 등록하는 동안 로그인한 계정이 바뀌었어요.",
   "error.auth.hostCredentialUnavailable": "원격 호스트 자격 증명을 사용할 수 없어요. 호스트를 다시 등록해 주세요.",
@@ -23,6 +24,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "계정 서비스가 올바르지 않은 서버 코드를 반환했어요.",
   "error.auth.invalidAccountDeletion": "계정 서비스가 올바르지 않은 계정 삭제 상태를 반환했어요.",
   "error.auth.codeNotSent": "OpenBot이 로그인 코드를 보내지 못했어요.",
+  "error.auth.computerLinkLimit": "이 이메일을 너무 많이 요청했어요. 나중에 다시 시도하세요.",
+  "error.auth.computerLinkUnavailable": "이 계정 서비스는 이메일을 보낼 수 없어요.",
+  "error.auth.computerLinkFailed": "OpenBot이 이메일을 보내지 못했어요. 나중에 다시 시도하세요.",
   "error.auth.emailUndeliverable": "이 주소로 보낸 이메일이 반송되었어요. 주소를 확인하거나 다른 이메일을 사용하세요.",
   "error.auth.hostedServerSessionProtected":
     "이 서버의 세션은 연결을 해제할 수 없어요. 서버를 삭제하려면 결제를 열어 주세요.",

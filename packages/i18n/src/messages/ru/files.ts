@@ -97,6 +97,7 @@ export const messages = {
   "files.library.otherFiles": "Другие файлы",
   "files.library.searchIn": "Поиск в «{name}»",
   "files.library.empty": "Здесь нет файлов",
+  "files.library.leftOut": "Некоторые файлы не показаны. Библиотека показывает до {limit} файлов.",
   "files.library.recent": "Недавние",
   "files.library.unsorted": "Вне папок",
   "files.library.favorites": "Избранное",

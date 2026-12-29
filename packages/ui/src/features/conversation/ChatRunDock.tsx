@@ -1,5 +1,5 @@
 import { type AgentTask, type ConversationSubagent, routineCardMessageId } from "@openbot/contracts/ipc";
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import type { AgentMessage, RoutineRunMarkerModel } from "../../data";
 import { useText } from "../../text";
 import { routineCards } from "./chat-grouping";
@@ -82,7 +82,9 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     return element?.querySelector<HTMLElement>(".subagents-group-header, .subagents-row") ?? element ?? undefined;
   }
 
-  function update(): void {
+  let updateFrame = 0;
+
+  function runUpdate(): void {
     const scroller = deps.scrollElement();
     const { subagentCards, routineIds, offPage } = untrack(cards);
     if (!scroller || (!subagentCards.length && !routineIds.length)) {
@@ -105,6 +107,32 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     setSubagentsAway(!!awaySubagents);
   }
 
+  function update(): void {
+    const scroller = deps.scrollElement();
+    const { subagentCards, routineIds } = untrack(cards);
+    if (!scroller || (!subagentCards.length && !routineIds.length)) {
+      if (updateFrame !== 0) {
+        cancelAnimationFrame(updateFrame);
+        updateFrame = 0;
+      }
+      setRoutineAway(false);
+      setSubagentsAway(false);
+      return;
+    }
+    if (updateFrame !== 0) return;
+    updateFrame = requestAnimationFrame(() => {
+      updateFrame = 0;
+      runUpdate();
+    });
+  }
+
+  onCleanup(() => {
+    if (updateFrame !== 0) {
+      cancelAnimationFrame(updateFrame);
+      updateFrame = 0;
+    }
+  });
+
   function cardHeader(id: string | undefined): DOMRect | undefined {
     const scroller = deps.scrollElement();
     const element = id ? header(id) : undefined;
@@ -118,8 +146,7 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
   createEffect(
     () => [cards(), deps.drawnRows?.(), deps.hidden?.()] as const,
     () => {
-      const frame = requestAnimationFrame(update);
-      return () => cancelAnimationFrame(frame);
+      update();
     },
   );
 
@@ -134,7 +161,6 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
         : undefined,
     subagentCardId: () => subagentAnchor,
     routineHeader: () => cardHeader(routineAnchor),
-    subagentHeader: () => cardHeader(subagentAnchor),
   };
 }
 
@@ -198,11 +224,7 @@ export function ChatRunDock(props: {
   return (
     <>
       <RunDock group={routines()} cardHeader={props.dock.routineHeader} onReveal={revealRun} menu={menu} />
-      <RunDock
-        group={subagents()}
-        cardHeader={props.dock.subagentHeader}
-        onReveal={() => void reveal(props.dock.subagentCardId())}
-      />
+      <RunDock group={subagents()} onReveal={() => void reveal(props.dock.subagentCardId())} />
     </>
   );
 }

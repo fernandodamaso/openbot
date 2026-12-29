@@ -69,6 +69,7 @@ export const messages = {
   "files.library.otherFiles": "其他檔案",
   "files.library.searchIn": "在 {name} 中搜尋",
   "files.library.empty": "這裡沒有檔案",
+  "files.library.leftOut": "部分檔案未顯示。檔案庫最多顯示 {limit} 個檔案。",
   "files.library.recent": "最近",
   "files.library.unsorted": "未歸檔",
   "files.library.favorites": "收藏",

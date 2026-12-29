@@ -4,7 +4,6 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useStat
 import { type AccessibilityActionEvent, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   Extrapolation,
   interpolate,
   LayoutAnimationConfig,
@@ -12,11 +11,13 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { ReservedRegionsProvider, useReservedRegions } from "react-native-reserved-regions";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { EASE_OUT, PANEL_SPRING } from "@/shared/lib/motion-values";
 import { isAndroid } from "@/shared/lib/platform";
 import { type SplitPaneMode, setSplitPanePreference, useSplitPanePreference } from "@/shared/lib/split-pane-preference";
 import { END_X } from "@/shared/lib/text-direction";
@@ -30,7 +31,6 @@ const DETAIL_MIN_WIDTH = 380;
 const PANE_RAIL_WIDTH = 76;
 const HANDLE_WIDTH = 24;
 const RESIZE_STEP = 40;
-const PANE_EASE = Easing.bezier(0.23, 1, 0.32, 1);
 
 export interface SplitLayout {
   mode: SplitPaneMode;
@@ -144,7 +144,7 @@ function SplitColumns({
     if (chosen && animating) return;
     shownWidth.set(
       chosen
-        ? withTiming(paneWidth, { duration: 280, easing: PANE_EASE, reduceMotion: ReduceMotion.System })
+        ? withTiming(paneWidth, { duration: 280, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
         : paneWidth,
     );
   }, [splitShown, paneWidth, preference, compactHeld, shownWidth]);
@@ -182,7 +182,13 @@ function SplitColumns({
           ? Math.round(Math.min(limit, Math.max(PANE_MIN_WIDTH, released)))
           : draggedWidth;
       const target = next === "rail" ? railWidth : (foldX ?? nextWidth ?? listWidth);
-      shownWidth.set(withTiming(target, { duration: 280, easing: PANE_EASE, reduceMotion: ReduceMotion.System }));
+      shownWidth.set(
+        withSpring(target, {
+          ...PANEL_SPRING,
+          velocity: event.velocityX * END_X,
+          reduceMotion: ReduceMotion.System,
+        }),
+      );
       dragging.set(false);
       scheduleOnRN(commit, next, nextWidth, target);
     });

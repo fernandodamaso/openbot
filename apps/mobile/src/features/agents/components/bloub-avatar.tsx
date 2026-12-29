@@ -26,6 +26,7 @@ import { type PlushArt, recordPlush } from "@/features/agents/model/plush/plush-
 import { PLUSH_BODY_SCALE } from "@/features/agents/model/plush/plush-felt";
 import { type PlushGeometry, plushGeometry } from "@/features/agents/model/plush/plush-frames";
 import {
+  discardFailedPlushPicture,
   loadPlushPicture,
   type PlushPictureSpec,
   plushPictureName,
@@ -336,6 +337,34 @@ function usePlushPicture(spec: PlushPictureSpec): string | null {
   return known ?? (loaded?.name === name ? loaded.uri : null);
 }
 
+function usePlushPictureRecovery(spec: PlushPictureSpec) {
+  const wanted = useRef(spec);
+  wanted.current = spec;
+  const redrawn = useRef<string | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const [lostPicture, setLostPicture] = useState<{ name: string } | null>(null);
+  const lost = lostPicture?.name === plushPictureName(spec) && !savedPlushPicture(spec);
+  const onLoad = () => {
+    redrawn.current = null;
+  };
+  const onError = () => {
+    const name = plushPictureName(spec);
+    if (redrawn.current === name) return;
+    redrawn.current = name;
+    discardFailedPlushPicture(spec);
+    void loadPlushPicture(spec).then((uri) => {
+      if (plushPictureName(wanted.current) !== name) return;
+      if (uri) {
+        setReloads((count) => count + 1);
+        return;
+      }
+      redrawn.current = null;
+      setLostPicture({ name });
+    });
+  };
+  return { reloads, lost, onLoad, onError };
+}
+
 function PlushPicture({
   seed,
   hue,
@@ -348,7 +377,9 @@ function PlushPicture({
   crossfade = false,
   onDisplay,
 }: PlushPictureSpec & { size: number; crossfade?: boolean; onDisplay?: () => void }) {
-  const drawn = usePlushPicture({ seed, hue, color, mood, thinkingDots, size, pixels, saturation });
+  const spec = { seed, hue, color, mood, thinkingDots, size, pixels, saturation };
+  const drawn = usePlushPicture(spec);
+  const { reloads, lost, onLoad, onError } = usePlushPictureRecovery(spec);
   const side = size * PLUSH_BODY_SCALE;
   const identity = `${seed}|${hue ?? ""}|${color ?? ""}`;
   const last = useRef<{ identity: string; uri: string } | null>(null);
@@ -356,11 +387,14 @@ function PlushPicture({
   const uri = drawn ?? (last.current?.identity === identity ? last.current.uri : null);
   return (
     <Image
+      key={reloads}
       accessible={false}
-      source={uri ? { uri } : null}
+      source={uri && !lost ? { uri } : null}
       recyclingKey={identity}
       cachePolicy="memory"
       transition={crossfade ? 150 : 0}
+      onLoad={onLoad}
+      onError={drawn ? onError : undefined}
       onDisplay={onDisplay}
       style={{ width: side, height: side }}
     />

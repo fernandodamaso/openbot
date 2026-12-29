@@ -167,6 +167,7 @@ export function decodeAgentSummaries(value: unknown): RemoteAgent[] {
 export interface MobileConversationRead {
   unreadCount: number;
   firstUnreadMessageId: string | null;
+  throughMessageId?: string | null;
 }
 
 export function decodeConversationReads(value: unknown): Record<string, MobileConversationRead> {
@@ -182,7 +183,8 @@ export function decodeConversationReads(value: unknown): Record<string, MobileCo
       throw new Error("The server returned an invalid read state.");
     }
     const firstUnreadMessageId = isString(readState.firstUnreadMessageId) ? readState.firstUnreadMessageId : null;
-    reads[agentId] = { unreadCount: readState.unreadCount, firstUnreadMessageId };
+    const throughMessageId = isString(readState.throughMessageId) ? readState.throughMessageId : null;
+    reads[agentId] = { unreadCount: readState.unreadCount, firstUnreadMessageId, throughMessageId };
   }
   return reads;
 }

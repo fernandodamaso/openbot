@@ -91,6 +91,9 @@ function ServerCopy(props: { serverId: string; options: ServerCopyOptions; onClo
       error={store.state.error}
       includeFiles={store.state.includeFiles}
       onIncludeFilesChange={(includeFiles) => store.setIncludeFiles(includeFiles)}
+      historyAvailable={store.historyAvailable()}
+      includeHistory={store.state.includeHistory}
+      onIncludeHistoryChange={(includeHistory) => store.setIncludeHistory(includeHistory)}
       onCopy={(agentIds) => store.copy(agentIds)}
       onOpenServer={openServer()}
       onClose={props.onClose}

@@ -17,8 +17,8 @@ import {
   loadInstanceTransferSummary,
   readInstanceTransferExportPart,
   sha256Hex,
-  stageInstanceTransfer,
   stageInstanceTransferInParts,
+  stageInstanceTransferWithoutMessages,
   type TeamApiRequest,
 } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
@@ -92,7 +92,7 @@ export function createWebInstanceTransferCalls(options: {
       if (file.size > INSTANCE_TRANSFER_REMOTE_BYTES)
         throw new Error(currentText().t("error.import.transferRemoteTooLarge"));
       return runTeamEffect(
-        stageInstanceTransfer(request, {
+        stageInstanceTransferWithoutMessages(request, {
           name: file.name,
           mimeType: "application/zip",
           base64: await readBase64(file),

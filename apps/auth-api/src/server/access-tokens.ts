@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Effect, Schema } from "effect";
 import { decodeBase64Url, deriveSecret, encodeBase64Url, importHmacSha256Key } from "./crypto";
 import type { WorkerBindings } from "./types";
@@ -31,6 +32,18 @@ export interface IssuedAccessToken {
 }
 
 const keys = new Map<string, CryptoKey>();
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+type VerifiedAccessToken =
+  | { readonly status: "valid"; readonly sessionId: string; readonly userId: string; readonly expiresAt: number }
+  | { readonly status: "invalid" };
+
+const requestAccessTokens = new AsyncLocalStorage<Map<string, VerifiedAccessToken>>();
+
+export function withRequestAccessTokenCache<T>(run: () => T): T {
+  return requestAccessTokens.run(new Map(), run);
+}
 
 const accessTokenKey = Effect.fn("AccessTokens.key")(function* (secret: string, usage: "sign" | "verify") {
   const cacheKey = `${usage}:${secret}`;
@@ -74,10 +87,10 @@ export const issueAccessToken = Effect.fn("AccessTokens.issue")(function* (
     exp: Math.min(now + lifetimeMs, session.expiresAt),
     iat: now,
   };
-  const body = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const body = encodeBase64Url(textEncoder.encode(JSON.stringify(payload)));
   const signed = `${ACCESS_TOKEN_PREFIX}${body}`;
   const key = yield* accessTokenKey(secret, "sign");
-  const signature = yield* Effect.tryPromise(() => crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signed)));
+  const signature = yield* Effect.tryPromise(() => crypto.subtle.sign("HMAC", key, textEncoder.encode(signed)));
   return {
     accessToken: `${signed}.${encodeBase64Url(new Uint8Array(signature))}`,
     expiresAt: payload.exp,
@@ -98,31 +111,43 @@ function tokenParts(token: string): { signed: string; body: string; signature: U
 
 function decodeBody(body: string): AccessTokenPayload | null {
   try {
-    const decoded = decodePayload(new TextDecoder().decode(decodeBase64Url(body)));
+    const decoded = decodePayload(textDecoder.decode(decodeBase64Url(body)));
     return decoded._tag === "Some" ? decoded.value : null;
   } catch {
     return null;
   }
 }
 
-export const checkAccessToken = Effect.fn("AccessTokens.check")(
-  function* (secret: string, token: string, now: number) {
+const verifyAccessToken = Effect.fn("AccessTokens.verify")(
+  function* (secret: string, token: string) {
     const parts = tokenParts(token);
-    if (!parts) return { status: "invalid" } satisfies AccessTokenCheck;
+    if (!parts) return { status: "invalid" } satisfies VerifiedAccessToken;
     const key = yield* accessTokenKey(secret, "verify");
     const valid = yield* Effect.tryPromise(() =>
-      crypto.subtle.verify("HMAC", key, parts.signature, new TextEncoder().encode(parts.signed)),
+      crypto.subtle.verify("HMAC", key, parts.signature, textEncoder.encode(parts.signed)),
     );
-    if (!valid) return { status: "invalid" } satisfies AccessTokenCheck;
+    if (!valid) return { status: "invalid" } satisfies VerifiedAccessToken;
     const payload = decodeBody(parts.body);
-    if (!payload) return { status: "invalid" } satisfies AccessTokenCheck;
-    if (now >= payload.exp) return { status: "expired" } satisfies AccessTokenCheck;
+    if (!payload) return { status: "invalid" } satisfies VerifiedAccessToken;
     return {
       status: "valid",
       sessionId: payload.sid,
       userId: payload.uid,
       expiresAt: payload.exp,
-    } satisfies AccessTokenCheck;
+    } satisfies VerifiedAccessToken;
   },
-  Effect.orElseSucceed(() => ({ status: "invalid" }) satisfies AccessTokenCheck),
+  Effect.orElseSucceed(() => ({ status: "invalid" }) satisfies VerifiedAccessToken),
 );
+
+export const checkAccessToken = Effect.fn("AccessTokens.check")(function* (secret: string, token: string, now: number) {
+  const cache = requestAccessTokens.getStore();
+  const cacheKey = cache ? `${secret}\0${token}` : undefined;
+  let verified = cacheKey !== undefined ? cache?.get(cacheKey) : undefined;
+  if (!verified) {
+    verified = yield* verifyAccessToken(secret, token);
+    if (cache && cacheKey !== undefined) cache.set(cacheKey, verified);
+  }
+  if (verified.status === "invalid") return verified satisfies AccessTokenCheck;
+  if (now >= verified.expiresAt) return { status: "expired" } satisfies AccessTokenCheck;
+  return verified satisfies AccessTokenCheck;
+});

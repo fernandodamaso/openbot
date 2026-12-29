@@ -46,6 +46,36 @@ export class ProviderSessions {
     );
   }
 
+  activeProviderExternalSessionIds(threadIds: readonly string[]): {
+    byThreadProvider: Map<string, string>;
+    activeThreads: Set<string>;
+  } {
+    const byThreadProvider = new Map<string, string>();
+    const activeThreads = new Set<string>();
+    if (threadIds.length === 0) return { byThreadProvider, activeThreads };
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT thread_id, provider, external_session_id
+           FROM projection_provider_sessions
+           WHERE state = 'active' AND thread_id IN (SELECT value FROM json_each(?))
+           ORDER BY created_at DESC, last_event_sequence DESC`,
+        )
+        .all(JSON.stringify(threadIds)),
+    );
+    for (const row of rows) {
+      const threadId = requiredStringColumn(row, "thread_id");
+      const provider = requiredStringColumn(row, "provider");
+      if (!isAgentProvider(provider)) continue;
+      activeThreads.add(threadId);
+      const key = `${threadId}\0${provider}`;
+      if (!byThreadProvider.has(key)) {
+        byThreadProvider.set(key, requiredStringColumn(row, "external_session_id"));
+      }
+    }
+    return { byThreadProvider, activeThreads };
+  }
+
   listProviderSessions(threadId: string): ProviderSession[] {
     return databaseRows(
       this.#core.connection

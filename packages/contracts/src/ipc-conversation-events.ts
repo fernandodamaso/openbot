@@ -376,6 +376,32 @@ export function signInFailureProvider(message: ConversationMessage): AgentProvid
   return isAgentProvider(provider) ? provider : null;
 }
 
+export const ROUTINE_PAUSED_ITEM_TYPE_PREFIX = "routine-paused:";
+export const ROUTINE_FIX_ACTIONS = ["sign-in", "change-model", "open", "resume"] as const;
+export type RoutineFixAction = (typeof ROUTINE_FIX_ACTIONS)[number];
+
+export interface RoutinePausedNotice {
+  action: RoutineFixAction;
+  provider: AgentProviderId | null;
+  routineId: string;
+}
+
+export function routinePausedItemType({ action, provider, routineId }: RoutinePausedNotice): string {
+  return `${ROUTINE_PAUSED_ITEM_TYPE_PREFIX}${action}:${provider ?? ""}:${routineId}`;
+}
+
+export function routinePausedNotice(
+  message: Pick<ConversationMessage, "author" | "itemType">,
+): RoutinePausedNotice | null {
+  if (message.author !== "assistant" || !message.itemType?.startsWith(ROUTINE_PAUSED_ITEM_TYPE_PREFIX)) return null;
+  const [name, provider, ...rest] = message.itemType.slice(ROUTINE_PAUSED_ITEM_TYPE_PREFIX.length).split(":");
+  const routineId = rest.join(":");
+  if (!routineId) return null;
+  const known = isAgentProvider(provider) ? provider : null;
+  const action = ROUTINE_FIX_ACTIONS.find((candidate) => candidate === name);
+  return { action: !action || (action === "sign-in" && !known) ? "open" : action, provider: known, routineId };
+}
+
 export const AGENT_EXCHANGE_ITEM_TYPE = "agent-exchange";
 
 export function isContextResetMarker(message: ConversationMessage): boolean {

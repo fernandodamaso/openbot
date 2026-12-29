@@ -62,6 +62,8 @@ export const messages = {
   "channel.conversation.waitLimit": "في الانتظار - وصل {name} إلى حد الاستخدام",
   "channel.conversation.waitLimitReset": "في الانتظار - وصل {name} إلى حد الاستخدام حتى {reset}",
   "channel.conversation.askSomeoneElse": "اسأل عضوًا آخر",
+  "channel.conversation.serviceSilent":
+    "ينتظر {name} {service} الذي لم يرسل أي شيء منذ عدة دقائق. انتظر، أو أوقف العمل.",
   "channel.conversation.waitWork": "في الانتظار - يبدأ {name} عند انتهاء عمله الحالي",
   "channel.conversation.waitStart": "في الانتظار - لم يبدأ {name} بعد",
   "channel.conversation.waitRestart": "في الانتظار - يُعاد تشغيل {name} بعد انتهاء المهام الجارية",
@@ -81,6 +83,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "يبدأ عند انتهاء مهمة قيد التشغيل",
   "channel.conversation.waitReasonFolder": "يستخدم {holder} المجلد {folder} أولًا",
   "channel.conversation.waitReasonBrowser": "يستخدم {holder} المتصفح أولًا",
+  "channel.conversation.serviceSilentReason": "لم يرسل {service} أي شيء منذ عدة دقائق",
   "channel.conversation.waitReasonWork": "يبدأ عند انتهاء عمله الحالي",
   "channel.conversation.waitReasonStart": "لم يبدأ بعد",
   "channel.conversation.waitReasonRestart": "يُعاد تشغيله بعد انتهاء المهام الجارية",

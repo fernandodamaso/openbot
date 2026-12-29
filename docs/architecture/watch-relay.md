@@ -254,6 +254,13 @@ app, and it works when the phone app is closed.
   - On Android, the phone sends the text of `mobile.watch.android.*` under the key names that the
     watch reads, so the watch says "phone" and not "iPhone". A host sends the Apple text, so the
     Wear app keeps the phone values of these keys (`TextKey.PHONE_KEYS`) when it merges.
+  - Before the first snapshot, the watch has no text from the phone. The first screen and the Tile then
+    use the built-in text in `apps/mobile/wear/src/main/res/values*/watch_text.xml`.
+    `bun run i18n:check --fix` writes these files from the catalog (`scripts/mobile-native-names.ts`).
+- Round screens: Google Play refuses text that the screen edge cuts. Long text is one list item for each
+  line (`longText`), and a line that does not fit the circle gets smaller and fades (`staysInsideRound`).
+  Check a layout change on a 192 dp and a 227 dp round emulator with `hw.lcd.circular=true`, at font
+  scale 1.0 and 1.24.
 - Watch storage: the signing key is an Android Keystore P-256 key (StrongBox when available). The
   credentials are encrypted with a Keystore AES-GCM key. The snapshot, the pictures and the Tile data
   are in the app storage. `android:allowBackup` is `false`. Sign-out deletes all of it.

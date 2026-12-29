@@ -1,3 +1,4 @@
+import type { BillingInterval } from "@openbot/contracts/billing";
 import type { CancelFeedback } from "@openbot/contracts/cancel-feedback";
 import type {
   LicenseCheckoutRequest,
@@ -34,6 +35,8 @@ export interface LicenseStoreEvent {
     | "over_limit_shown";
   result?: "succeeded" | "failed";
   direction?: "up" | "down";
+  interval?: BillingInterval;
+  default_interval?: BillingInterval;
 }
 
 interface LicenseStoreState {
@@ -128,11 +131,19 @@ export function createLicenseStore(
   return {
     state,
     load,
-    openCheckout: (request: LicenseCheckoutRequest) =>
-      run("checkout", { action: "checkout_opened" }, async (api) => {
-        await api.openCheckout(request);
-        return undefined;
-      }),
+    openCheckout: (request: LicenseCheckoutRequest, defaultInterval?: BillingInterval) =>
+      run(
+        "checkout",
+        {
+          action: "checkout_opened",
+          ...(request.interval ? { interval: request.interval } : {}),
+          ...(defaultInterval ? { default_interval: defaultInterval } : {}),
+        },
+        async (api) => {
+          await api.openCheckout(request);
+          return undefined;
+        },
+      ),
     setUsers: (users: number) => {
       const current = state.license?.license?.users;
       const event: Omit<LicenseStoreEvent, "result"> = { action: "users_change_requested" };
@@ -145,7 +156,10 @@ export function createLicenseStore(
       run("renewal", { action: cancel ? "cancel_requested" : "renewal_resumed" }, (api) =>
         api.setRenewal({ cancel, ...(feedback ? { feedback } : {}) }),
       ),
-    track: (action: "buy_opened" | "cancel_kept" | "over_limit_shown") => track?.({ action }),
+    track: (action: "buy_opened" | "cancel_kept" | "over_limit_shown") => {
+      const defaultInterval = action === "buy_opened" ? state.license?.defaultInterval : undefined;
+      track?.({ action, ...(defaultInterval ? { default_interval: defaultInterval } : {}) });
+    },
     clearActionError: () =>
       setState((draft) => {
         draft.actionError = null;

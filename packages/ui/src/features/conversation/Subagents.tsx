@@ -1,3 +1,5 @@
+import { ProviderLogo, type ProviderLogoVariant } from "@openbot/brand";
+import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import type { ConversationSubagent, ConversationSubagentStatus } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { Button, TriangleAlert, X } from "@openbot/ui";
@@ -24,6 +26,10 @@ const STATE_LABEL = {
 
 const GENERAL_AGENT_TYPE = "general-purpose";
 
+function subagentProviderLogo(provider: ConversationSubagent["provider"]): ProviderLogoVariant | undefined {
+  return provider && isKnownAgentProvider(provider) ? provider : undefined;
+}
+
 export interface SubagentGroupProps {
   subagents: readonly ConversationSubagent[];
   selectedId?: string | null | undefined;
@@ -47,11 +53,12 @@ export function subagentGroupModel(
         id,
         status,
         title,
+        provider: subagentProviderLogo(subagent.provider),
         startedAt,
         endedAt,
         stateLabel,
-        glyph: step?.kind,
-        text: status === "failed" && subagent.error ? sourceText(subagent.error) : (step?.text ?? stateLabel),
+        glyph: step?.kind === "text" ? undefined : step?.kind,
+        text: status === "failed" && subagent.error ? sourceText(subagent.error) : step?.text || stateLabel,
         description: onOpen ? t("chat.subagents.open", { title, state: stateLabel.toLocaleLowerCase() }) : undefined,
         onOpen: onOpen ? () => onOpen(id) : undefined,
       };
@@ -67,6 +74,7 @@ export function SubagentGroup(props: SubagentGroupProps) {
 
 export interface SubagentPanelProps {
   subagent: ConversationSubagent | undefined;
+  left?: boolean | undefined;
   agentName: string;
   onClosePanel: () => void;
   resizer?: JSX.Element;
@@ -75,7 +83,9 @@ export interface SubagentPanelProps {
 export function SubagentPanel(props: SubagentPanelProps) {
   const { t, sourceText } = useText();
   const duration = useDuration();
-  const now = createClock(() => props.subagent?.status === "running");
+  const stateKnown = () => !props.left || props.subagent?.status !== "running";
+  const now = createClock(() => props.subagent?.status === "running" && stateKnown());
+  const panelProvider = () => (props.subagent ? subagentProviderLogo(props.subagent.provider) : undefined);
   return (
     <aside
       id="subagent-panel"
@@ -99,14 +109,23 @@ export function SubagentPanel(props: SubagentPanelProps) {
         {(subagent) => (
           <section class="subagents-panel-detail" aria-label={subagent().title}>
             <div class="subagents-panel-head">
-              <RunStatusIcon status={subagent().status} label={t(STATE_LABEL[subagent().status])} />
+              <Show when={stateKnown()}>
+                <RunStatusIcon status={subagent().status} label={t(STATE_LABEL[subagent().status])} />
+              </Show>
+              <Show when={panelProvider()}>
+                {(provider) => (
+                  <span class="subagents-provider" aria-hidden="true">
+                    <ProviderLogo provider={provider()} class="subagents-provider-logo" />
+                  </span>
+                )}
+              </Show>
               <h3 dir="auto">{subagent().title}</h3>
             </div>
             <p class="subagents-panel-meta">
               {[
                 subagent().agentType === GENERAL_AGENT_TYPE ? null : subagent().agentType,
-                t(STATE_LABEL[subagent().status]),
-                duration(elapsedMs(subagent(), now())),
+                stateKnown() ? t(STATE_LABEL[subagent().status]) : null,
+                stateKnown() ? duration(elapsedMs(subagent(), now())) : null,
                 t("chat.subagents.stepCount", { count: subagent().steps.length }),
               ]
                 .filter(Boolean)
@@ -123,32 +142,35 @@ export function SubagentPanel(props: SubagentPanelProps) {
                   </p>
                 )}
               </Show>
-              <ol class="subagents-step-list" aria-label={t("chat.subagents.steps", { title: subagent().title })}>
-                <For each={subagent().steps} keyed={(step) => step.id}>
-                  {(step, index) => {
-                    const live = () => subagent().status === "running" && index() === subagent().steps.length - 1;
-                    return (
-                      <li class="subagents-step" data-kind={step().kind}>
-                        <StepGlyph kind={step().kind} class="subagents-step-glyph" />
-                        <span
-                          class={["subagents-step-text", { "agent-activity-label": live() }]}
-                          dir={step().kind === "command" ? "ltr" : "auto"}
-                        >
-                          {step().text}
-                          <Show when={live()}>
-                            <ActivityShine text={step().text} />
-                          </Show>
-                        </span>
-                      </li>
-                    );
-                  }}
-                </For>
-              </ol>
+              <Show when={subagent().steps.length > 0}>
+                <ol class="subagents-step-list" aria-label={t("chat.subagents.steps", { title: subagent().title })}>
+                  <For each={subagent().steps} keyed={(step) => step.id}>
+                    {(step, index) => {
+                      const live = () =>
+                        stateKnown() && subagent().status === "running" && index() === subagent().steps.length - 1;
+                      return (
+                        <li class="subagents-step" data-kind={step().kind}>
+                          <StepGlyph kind={step().kind} class="subagents-step-glyph" />
+                          <span
+                            class={["subagents-step-text", { "agent-activity-label": live() }]}
+                            dir={step().kind === "command" ? "ltr" : "auto"}
+                          >
+                            {step().text}
+                            <Show when={live()}>
+                              <ActivityShine text={step().text} />
+                            </Show>
+                          </span>
+                        </li>
+                      );
+                    }}
+                  </For>
+                </ol>
+              </Show>
               <Show when={subagent().error}>
                 {(error) => (
                   <p class="subagents-error">
                     <TriangleAlert class="subagents-error-icon" aria-hidden="true" />
-                    {sourceText(error())}
+                    <span>{sourceText(error())}</span>
                   </p>
                 )}
               </Show>

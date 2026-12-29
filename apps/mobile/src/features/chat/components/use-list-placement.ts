@@ -8,9 +8,11 @@ interface PlacementInput {
   requested: number;
   focusId: string | null;
   focusUnread: boolean;
+  focusGlides: boolean;
   focusIndex: number;
   readerMoved: boolean;
   showsArrivals: boolean;
+  detached: boolean;
 }
 
 interface Placement {
@@ -18,6 +20,7 @@ interface Placement {
   generation: number;
   index: number | null;
   focusId: string | null;
+  glides: boolean;
 }
 
 interface Drawn extends PlacementInput {
@@ -26,7 +29,9 @@ interface Drawn extends PlacementInput {
 }
 
 function arrivalOf(drawn: Drawn, next: PlacementInput) {
-  return next.showsArrivals && drawn.rows !== next.rows ? firstAddedRow(drawn.rows, next.rows) : null;
+  return next.showsArrivals && !drawn.detached && drawn.rows !== next.rows
+    ? firstAddedRow(drawn.rows, next.rows)
+    : null;
 }
 
 function arrivalShowsFocus(drawn: Drawn, next: PlacementInput): boolean {
@@ -39,7 +44,7 @@ function needsPlacement(drawn: Drawn, next: PlacementInput): boolean {
   if (drawn.conversationKey !== next.conversationKey || drawn.requested !== next.requested) return true;
   if (drawn.rows.length === 0) return next.rows.length > 0;
   if (rowsReplaced(drawn.rows, next.rows)) return true;
-  if (next.focusId === null || next.focusId === drawn.placement.focusId) return false;
+  if (next.focusGlides || next.focusId === null || next.focusId === drawn.placement.focusId) return false;
   if (!next.focusUnread) return true;
   return drawn.placement.focusId === null && !next.readerMoved && !arrivalShowsFocus(drawn, next);
 }
@@ -53,6 +58,7 @@ function nextPlacement(drawn: Drawn | null, next: PlacementInput): Placement {
     generation,
     index: focused ? next.focusIndex : null,
     focusId: next.focusId,
+    glides: focused && next.focusGlides,
   };
 }
 

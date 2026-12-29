@@ -150,6 +150,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Herinnering toevoegen",
   "mobile.agent.info.routinePaused": "Gepauzeerd",
   "mobile.agent.info.noRoutines": "Nog geen routines.",
+  "mobile.agent.info.webhooksForAdmins": "Alleen de servereigenaar of een beheerder ziet webhookroutines.",
   "mobile.agent.info.addRoutine": "Routine toevoegen",
   "mobile.agent.info.skillsUnsupported": "Deze host ondersteunt geen vaardigheden. Werk OpenBot bij op de host.",
   "mobile.agent.info.noSkills": "Nog geen vaardigheden.",
@@ -238,18 +239,20 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ondertekeningsgeheim",
   "mobile.agent.webhook.secretHidden": "Ondertekeningsgeheim, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopieer dit geheim nu. Het wordt niet opnieuw getoond.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kan het ondertekeningsgeheim van deze routine niet lezen en weigert daarom elk verzoek. Genereer het geheim opnieuw en geef het nieuwe geheim aan de afzender.",
   "mobile.agent.webhook.copySecret": "Kopieer geheim",
   "mobile.agent.webhook.secretUrl": "URL met geheim",
   "mobile.agent.webhook.copySecretUrl": "URL met geheim kopiëren",
   "mobile.agent.webhook.secretUrlHint":
     "Geef deze URL aan een afzender die de OpenBot-handtekening niet kan maken, zoals Tally of Gumroad. Deze accepteert elke JSON-body of een formulierbody.",
   "mobile.agent.webhook.copyFailed": "Kan niet kopiëren. Probeer het opnieuw.",
-  "mobile.agent.webhook.rotate": "Ondertekeningsgeheim opnieuw genereren",
+  "mobile.agent.webhook.newSecret": "Nieuw geheim",
   "mobile.agent.webhook.events": "Gebeurtenissen",
   "mobile.agent.webhook.filterEvents": "Gebeurtenissen filteren",
   "mobile.agent.webhook.eventsAll": "Alle gebeurtenissen",
   "mobile.agent.webhook.filterCount": { one: "{count} filter", other: "{count} filters" },
-  "mobile.agent.webhook.rotateTitle": "Het ondertekeningsgeheim opnieuw genereren?",
+  "mobile.agent.webhook.rotateTitle": "Ondertekeningsgeheim opnieuw genereren?",
   "mobile.agent.webhook.rotateBody": "Het huidige geheim werkt niet meer. De host weigert verzoeken die het gebruiken.",
   "mobile.agent.webhook.rotateConfirm": "Opnieuw genereren",
   "mobile.agent.webhook.rotateFailed": "Kan het geheim niet opnieuw genereren. Probeer het opnieuw.",
@@ -318,6 +321,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuut",
   "mobile.agent.record.timeZone": "Tijdzone",
   "mobile.agent.record.missedPolicy": "Als de server uitstond op het geplande tijdstip",
+  "mobile.agent.record.missedPolicyBusy": "Als de server uitstond of bezig was op het geplande tijdstip",
   "mobile.agent.record.missedPolicy.skip": "Deze run overslaan",
   "mobile.agent.record.missedPolicy.runOnce": "Eenmaal uitvoeren als de server terug is",
   "mobile.agent.record.checkScript": "Controlescript",
@@ -396,7 +400,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limiet ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Reset op {time}",
   "mobile.agent.runtime.pendingWait":
-    "Dit model begint als het huidige werk van de agent klaar is, ook in zijthreads. Tot dan wachten nieuwe berichten.",
+    "Dit model begint als het huidige werk van de agent klaar is, ook in zijthreads. Tot dan wachten nieuwe berichten. Tijdens achtergrondwerk beantwoordt het huidige model ze.",
   "mobile.agent.runtime.keepCurrent": "Huidig model houden",
   "mobile.agent.access.title": "Toegang",
   "mobile.agent.access.label": "Agenttoegang",
@@ -455,6 +459,18 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "mobile.agent.backupModels.copy": "Kopiëren naar agents met {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "mobile.agent.backupModels.copyConfirm": "Lijst kopiëren",
+  "mobile.agent.backupModels.copyReading": "Agents controleren…",
+  "mobile.agent.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "mobile.agent.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "mobile.agent.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "mobile.agent.busyMessage.label": "Tijdens werk",
   "mobile.agent.busyMessage.footer":
     "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
@@ -483,6 +499,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-mail verzenden zonder te vragen",
   "mobile.agent.emailSend.footer":
     "De agent verzendt e-mail vanuit je accounts zonder bevestigingskaart. Je ziet elke verzonden e-mail in de chat.",
+  "mobile.agent.autoContinue.label": "Onafgemaakt werk voortzetten",
+  "mobile.agent.autoContinue.footer":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
+  "mobile.agent.compactionSize.provider": "Zelfde als aanbieder",
   "mobile.agent.planCard.label": "Plan tonen vóór lange taken",
   "mobile.agent.planCard.footer":
     "Vóór een lange taak toont de agent zijn plan. Hij begint na 10 s, of als je op Starten drukt.",
@@ -711,6 +731,15 @@ export const messages = {
   "mobile.agent.add.providerSetupAsk":
     "Vraag de eigenaar van de server hem in te stellen en probeer het daarna opnieuw.",
   "mobile.agent.add.openProviders": "Aanbieders openen",
+  "mobile.agent.add.connecting": "Verbinden met {server}. OpenBot maakt de agent zodra er verbinding is.",
+  "mobile.agent.add.otherProvider": "{unavailable} is niet klaar op deze server. Deze agent gebruikt {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Er is geen aanbieder klaar op deze server. Log in bij een aanbieder of gebruik een gratis model.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Er is geen aanbieder klaar op deze server. Vraag de eigenaar van de server om er een in te stellen.",
+  "mobile.agent.add.useFreeModel": "Gratis model gebruiken",
+  "mobile.agent.add.useOther": "{provider} gebruiken",
+  "mobile.agent.add.useOtherHint": "Je kunt nu {provider} gebruiken voor deze agent.",
   "mobile.agent.edit.loading": "Agent laden…",
   "mobile.agent.edit.gone": "Deze agent is niet meer beschikbaar op deze host.",
   "mobile.agent.edit.failed": "OpenBot kan deze agent niet bijwerken.",

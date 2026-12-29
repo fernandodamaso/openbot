@@ -11,6 +11,7 @@ export const messages = {
   "common.statusMessages.failed": "ล้มเหลว",
   "common.statusMessages.noAnswer": "ไม่มีคำตอบเป็นข้อความ",
   "common.statusMessages.hint": "เว้นช่องว่างไว้เพื่อใช้ข้อความเริ่มต้น",
+  "common.statusMessages.languageHint": "OpenBot ใช้ภาษานี้สำหรับข้อความอัตโนมัติจากหมายเลขนี้ เช่น รหัสสำหรับคนใหม่",
   "common.cancel": "ยกเลิก",
   "common.save": "บันทึก",
   "common.close": "ปิด",

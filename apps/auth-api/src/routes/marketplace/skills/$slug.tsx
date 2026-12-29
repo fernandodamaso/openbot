@@ -15,11 +15,12 @@ export const Route = createFileRoute("/marketplace/skills/$slug")({
     return { ...page, skill, textCatalog: page.locale };
   },
   head: ({ match, loaderData }) => {
-    if (!loaderData) return marketplaceMissingHead(match.error);
+    if (!loaderData) return marketplaceMissingHead(match.error, match.context.siteUrl);
     const skill = loaderData.skill;
     return marketplaceListingHead(
       {
         kind: "skill",
+        id: skill.slug,
         path: marketplaceListingPath({ kind: "skill", id: skill.slug }),
         text: loaderData.text,
         cardUrl: skill.cardUrl,

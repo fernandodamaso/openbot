@@ -28,7 +28,9 @@ const REPLY_FLUSH_TAIL_MS = 500;
 
 export function replyFlushes(words: readonly string[], from: number): boolean {
   let remaining = REPLY_FLUSH_TAIL_MS;
-  for (const word of words.slice(from)) {
+  for (let index = from; index < words.length; index += 1) {
+    const word = words[index];
+    if (word === undefined) continue;
     remaining -= replyWordDelay(word);
     if (remaining < 0) return true;
   }
@@ -94,6 +96,21 @@ function wordCount(token: Token): number {
   return count;
 }
 
+const rowWordCounts = new WeakMap<Tokens.TableCell[], number>();
+
+function rowWordCount(row: Tokens.TableCell[]): number {
+  let count = rowWordCounts.get(row);
+  if (count === undefined) {
+    count = row.reduce((total, cell) => {
+      const words: string[] = [];
+      collectWords(cell.tokens, words);
+      return total + words.length;
+    }, 0);
+    rowWordCounts.set(row, count);
+  }
+  return count;
+}
+
 const blockWords = new WeakMap<Token, readonly string[]>();
 
 function wordsOfBlock(token: Token): readonly string[] {
@@ -143,7 +160,12 @@ export function createReplyReveal(tokens: Token[]) {
           }
           result.push({ ...token, items });
         } else if (isTable(token)) {
-          const cells = (row: Tokens.TableCell[]) => row.map((cell) => ({ ...cell, tokens: visit(cell.tokens) }));
+          const cells = (row: Tokens.TableCell[]) => {
+            const count = rowWordCount(row);
+            if (remaining <= count) return row.map((cell) => ({ ...cell, tokens: visit(cell.tokens) }));
+            remaining -= count;
+            return row;
+          };
           const header = cells(token.header);
           const rows: Tokens.TableCell[][] = [];
           for (const row of token.rows) {
@@ -180,6 +202,11 @@ export function createReplyReveal(tokens: Token[]) {
 }
 
 const finishedReveals = new WeakMap<Token[], ReturnType<typeof createReplyReveal>>();
+const NO_WORDS: string[] = [];
+
+export function staticReplyReveal(tokens: Token[]): ReturnType<typeof createReplyReveal> {
+  return { words: NO_WORDS, at: () => tokens };
+}
 
 export function finishedReplyReveal(tokens: Token[]): ReturnType<typeof createReplyReveal> {
   let reveal = finishedReveals.get(tokens);

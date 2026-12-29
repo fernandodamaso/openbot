@@ -30,7 +30,7 @@ export function WebAgentSettings(props: {
   initialDraft?: FirstAgentDraft;
   onDraftChange?: (draft: FirstAgentDraft) => void;
   onClose: () => void;
-  onSaved: (agentId: string) => Promise<void>;
+  onSave: () => (agentId: string) => Promise<void>;
 }) {
   const { t } = useText();
   const [state, setState] = createStore<{
@@ -144,13 +144,14 @@ export function WebAgentSettings(props: {
       draft.error = null;
     });
     let created = false;
+    const finishSave = props.onSave();
     try {
       if (checkFirst) {
         const existing = (await props.runtime.listAgents(true)).find((agent) => !isStudioProject(agent));
         if (disposed) return;
         if (existing) {
           created = true;
-          await props.onSaved(existing.id);
+          await finishSave(existing.id);
           props.onClose();
           return;
         }
@@ -176,7 +177,7 @@ export function WebAgentSettings(props: {
       });
       created = true;
       if (!disposed) {
-        await props.onSaved(agent.id);
+        await finishSave(agent.id);
         props.onClose();
       }
     } catch {

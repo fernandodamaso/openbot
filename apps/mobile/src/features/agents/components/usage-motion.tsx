@@ -1,9 +1,9 @@
 import { type PropsWithChildren, useState } from "react";
 import type { ViewStyle } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 
-const EASING = cubicBezier(0.23, 1, 0.32, 1);
 const BAR_MS = 240;
 const VALUE_MS = 220;
 const LOADING_MS = 160;
@@ -25,7 +25,7 @@ export function UsageValue({ value, children }: PropsWithChildren<{ value: strin
           : {
               animationName: reducedMotion ? VALUE_FADE : VALUE_IN,
               animationDuration: VALUE_MS,
-              animationTimingFunction: EASING,
+              animationTimingFunction: EASE_OUT_CSS,
             }
       }
     >
@@ -50,7 +50,7 @@ export function UsageBar({
         {
           transitionProperty: ["height", "width", "opacity"],
           transitionDuration: reducedMotion ? 0 : BAR_MS,
-          transitionTimingFunction: EASING,
+          transitionTimingFunction: EASE_OUT_CSS,
         },
       ]}
     />
@@ -64,7 +64,7 @@ export function UsageLoading({ loading, children }: PropsWithChildren<{ loading:
         opacity: loading ? 0.55 : 1,
         transitionProperty: "opacity",
         transitionDuration: LOADING_MS,
-        transitionTimingFunction: EASING,
+        transitionTimingFunction: EASE_OUT_CSS,
       }}
     >
       {children}

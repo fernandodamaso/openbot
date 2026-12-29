@@ -34,9 +34,11 @@ function lookup<T>(
   read: (attachmentIds: ReadonlySet<string>) => ReadonlyMap<string, T>,
   attachmentIds: ReadonlySet<string>,
 ): ReadonlyMap<string, T> {
-  return Effect.runSync(
-    Effect.try(() => read(attachmentIds)).pipe(Effect.orElseSucceed((): ReadonlyMap<string, T> => new Map())),
-  );
+  try {
+    return read(attachmentIds);
+  } catch {
+    return new Map();
+  }
 }
 
 function createAttachmentFactCache<T>(

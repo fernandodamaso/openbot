@@ -81,6 +81,9 @@ export const messages = {
   "remoteDesktop.host.deny": "Weigeren",
   "remoteDesktop.host.startedTitle": "Bediening op afstand gestart",
   "remoteDesktop.host.startedBody": "{name} bedient deze computer nu.",
+  "remoteDesktop.host.publishedForPhoneTitle": "Je telefoon kan deze computer gebruiken",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot heeft deze computer gepubliceerd voor de telefoon in je account. Zet Publiceer deze server uit in Serverinstellingen > Leden om dit te stoppen.",
   "remoteDesktop.host.trayTooltip": "OpenBot: bediening op afstand is aan",
   "remoteDesktop.host.trayControlledBy": "{name} bedient deze computer",
   "remoteDesktop.host.stopAll": "Alle bediening op afstand stoppen",

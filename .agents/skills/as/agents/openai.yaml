@@ -1,6 +1,6 @@
 interface:
   display_name: "As"
   short_description: "Short name for merge-as"
-  default_prompt: "Use $as to select the GitHub account for the work on this branch."
+  default_prompt: "Use $as to select the GitHub account for the work on this branch. A second account uses a fine-grained token limited to selected repositories."
 policy:
   allow_implicit_invocation: false

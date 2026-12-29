@@ -3,6 +3,7 @@ import type { AuthenticationCreds, SignalCreds, SocketConfig } from '../Types';
 import { type BinaryNode } from '../WABinary';
 export declare const generateLoginNode: (userJid: string, config: SocketConfig) => proto.IClientPayload;
 export declare const generateRegistrationNode: ({ registrationId, signedPreKey, signedIdentityKey }: SignalCreds, config: SocketConfig) => proto.ClientPayload;
+export declare const isCodeLinkPending: (creds: Pick<AuthenticationCreds, 'pairingCode' | 'account'>) => boolean;
 export declare const configureSuccessfulPairing: (stanza: BinaryNode, { advSecretKey, signedIdentityKey, signalIdentities }: Pick<AuthenticationCreds, 'advSecretKey' | 'signedIdentityKey' | 'signalIdentities'>) => {
     creds: Partial<AuthenticationCreds>;
     reply: BinaryNode;

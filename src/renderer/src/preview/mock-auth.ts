@@ -10,6 +10,8 @@ import type {
   CompanySignInSettings,
   MobileConnectLink,
   OpenBotDesktopApi,
+  SavedAccount,
+  SavedAccountsState,
 } from "@openbot/contracts/ipc";
 import type { OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { sourceText } from "@openbot/i18n/source";
@@ -17,6 +19,7 @@ import { clone, type Listener, type MockRuntime } from "./mock-support";
 
 export interface MockAuthOptions {
   authState?: CentralAuthState;
+  savedAccounts?: SavedAccount[];
   incomingOwnerTransfers?: OwnerTransfer[];
   accountDeletion?: AccountDeletionStatus;
 }
@@ -95,21 +98,49 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
     emit(authListeners, state);
   }
 
+  const accountsListeners = new Set<Listener<SavedAccountsState>>();
+  let accounts: SavedAccountsState = {
+    accounts: clone(options.savedAccounts ?? []),
+    complete: true,
+    adding: null,
+  };
+  function setAccounts(next: SavedAccountsState): void {
+    accounts = next;
+    emit(accountsListeners, clone(accounts));
+  }
+  function activateAccount(user: CentralAuthUser): void {
+    const active = authState.status === "signed_in" ? authState.user : null;
+    const others = accounts.accounts.filter((account) => account.id !== user.id);
+    const parked = active && active.id !== user.id ? [{ ...savedAccount(active), expired: false }] : [];
+    emitAuthState({ status: "signed_in", user });
+    setAccounts({ accounts: [...others, ...parked], complete: true, adding: null });
+  }
+  function codeSent(email: string): CentralAuthState {
+    return {
+      status: "code_sent",
+      challengeId: "mock-challenge",
+      email,
+      expiresAt: Date.now() + 600_000,
+      resendAvailableAt: Date.now() + 60_000,
+      developmentCode: "2345-6789",
+    };
+  }
+
   const auth: OpenBotDesktopApi["auth"] = {
     getState: async () => clone(authState),
-    retry: async () => clone(authState),
+    retry: async () => clone(accounts.adding ?? authState),
     requestEmailCode: async (email) => {
-      authState = {
-        status: "code_sent",
-        challengeId: "mock-challenge",
-        email,
-        expiresAt: Date.now() + 600_000,
-        resendAvailableAt: Date.now() + 60_000,
-        developmentCode: "2345-6789",
-      };
-      return clone(authState);
+      const next = codeSent(email);
+      if (accounts.adding) setAccounts({ ...accounts, adding: next });
+      else authState = next;
+      return clone(next);
     },
     verifyEmailCode: async () => {
+      if (accounts.adding) {
+        const addedEmail = accounts.adding.status === "code_sent" ? accounts.adding.email : "new@example.com";
+        activateAccount({ id: `user-${addedEmail}`, email: addedEmail, name: null, avatarUrl: null });
+        return clone(authState);
+      }
       const email = authState.status === "code_sent" ? authState.email : "person@example.com";
       const user: CentralAuthUser = {
         id: "user-1",
@@ -207,7 +238,26 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
       emitAuthState(authState);
       return clone(authState);
     },
-    openCompanySignIn: async () => clone(authState),
+    getAccounts: async () => clone(accounts),
+    confirmAccount: async (accountId) => {
+      const account = accounts.accounts.find((candidate) => candidate.id === accountId);
+      if (account?.expired) await auth.switchAccount(accountId);
+      return account?.expired === false;
+    },
+    switchAccount: async (accountId) => {
+      const account = accounts.accounts.find((candidate) => candidate.id === accountId);
+      if (!account) return;
+      if (!account.expired) {
+        activateAccount({ id: account.id, email: account.email, name: account.name, avatarUrl: account.avatarUrl });
+      } else if (authState.status === "signed_in") {
+        setAccounts({ ...accounts, adding: codeSent(account.email) });
+      } else {
+        emitAuthState(codeSent(account.email));
+      }
+    },
+    startAddingAccount: async () => setAccounts({ ...accounts, adding: { status: "signed_out" } }),
+    cancelAddingAccount: async () => setAccounts({ ...accounts, adding: null }),
+    openCompanySignIn: async () => clone(accounts.adding ?? authState),
     openHumanCheck: async () => true,
     getCompanySignIn: async () => clone(companySignIn),
     testCompanySignIn: async (input) => {
@@ -265,12 +315,23 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
       authListeners.add(listener);
       return () => authListeners.delete(listener);
     },
+    onAccountsChanged: (listener) => {
+      accountsListeners.add(listener);
+      return () => accountsListeners.delete(listener);
+    },
     onOwnerTransfersChanged: () => () => undefined,
     onExtensionSignInRequestsChanged: () => () => undefined,
   };
 
   return {
     auth,
-    dispose: () => authListeners.clear(),
+    dispose: () => {
+      authListeners.clear();
+      accountsListeners.clear();
+    },
   };
+}
+
+function savedAccount({ id, email, name, avatarUrl }: CentralAuthUser): Omit<SavedAccount, "expired"> {
+  return { id, email, name, avatarUrl };
 }

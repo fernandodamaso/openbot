@@ -56,29 +56,49 @@ function decode(stored: string | null): DrawerToolLayout {
   return { order: completeOrder(saved), hidden: [...new Set([...toolIds(fields.get("hidden")), ...added])] };
 }
 
-function read(): DrawerToolLayout {
-  try {
-    return decode(SecureStore.getItem(key));
-  } catch {
-    return decode(null);
+export const useDrawerToolLayout = create<DrawerToolLayout>(() => decode(null));
+
+let hydrated = false;
+const pendingOps: ((layout: DrawerToolLayout) => DrawerToolLayout)[] = [];
+
+void SecureStore.getItemAsync(key)
+  .then((stored) => {
+    hydrated = true;
+    let next = decode(stored);
+    const hadPending = pendingOps.length > 0;
+    for (const apply of pendingOps.splice(0)) next = apply(next);
+    useDrawerToolLayout.setState(next);
+    if (hadPending) SecureStore.setItemAsync(key, JSON.stringify(next)).catch(() => undefined);
+  })
+  .catch(() => {
+    hydrated = true;
+    pendingOps.length = 0;
+  });
+
+function update(transform: (layout: DrawerToolLayout) => DrawerToolLayout): void {
+  const next = transform(useDrawerToolLayout.getState());
+  useDrawerToolLayout.setState(next);
+  if (!hydrated) {
+    pendingOps.push(transform);
+    return;
   }
-}
-
-export const useDrawerToolLayout = create<DrawerToolLayout>(read);
-
-function save(change: Partial<DrawerToolLayout>): void {
-  useDrawerToolLayout.setState(change);
-  const { order, hidden } = useDrawerToolLayout.getState();
+  const { order, hidden } = next;
   SecureStore.setItemAsync(key, JSON.stringify({ order, hidden })).catch(() => undefined);
 }
 
 export function reorderDrawerTools(shown: readonly DrawerToolId[]): void {
-  const { order } = useDrawerToolLayout.getState();
-  const queue = [...shown];
-  save({ order: order.map((id) => (shown.includes(id) ? (queue.shift() ?? id) : id)) });
+  update((layout) => {
+    const queue = [...shown];
+    return {
+      ...layout,
+      order: layout.order.map((id) => (shown.includes(id) ? (queue.shift() ?? id) : id)),
+    };
+  });
 }
 
 export function setDrawerToolPinned(id: DrawerToolId, pinned: boolean): void {
-  const { hidden } = useDrawerToolLayout.getState();
-  save({ hidden: pinned ? hidden.filter((candidate) => candidate !== id) : [...new Set([...hidden, id])] });
+  update((layout) => ({
+    ...layout,
+    hidden: pinned ? layout.hidden.filter((candidate) => candidate !== id) : [...new Set([...layout.hidden, id])],
+  }));
 }

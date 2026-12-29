@@ -130,6 +130,20 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
+  "agentSettings.backupModels.copy": "Копировать агентам с {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Скопировать {count} агенту?",
+    few: "Скопировать {count} агентам?",
+    many: "Скопировать {count} агентам?",
+    other: "Скопировать {count} агента?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Резервные модели этих агентов будут заменены списком {name}. Их собственная модель не изменится.",
+  "agentSettings.backupModels.copyConfirm": "Копировать список",
+  "agentSettings.backupModels.copyReading": "Проверка агентов…",
+  "agentSettings.backupModels.copyNone": "Другим агентам с {model} этот список не нужен.",
+  "agentSettings.backupModels.copyUnread": "Не удалось проверить: {names}.",
+  "agentSettings.backupModels.copyFailed": "Не удалось скопировать: {names}. {reason}",
   "agentSettings.groups.brain": "Мозг",
   "agentSettings.groups.knows": "Знает",
   "agentSettings.groups.does": "Делает",
@@ -312,6 +326,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Агент начинает новые чаты",
   "agentSettings.agentNewChat.description":
     "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки. Другие агенты тоже могут начать для него новый чат.",
+  "agentSettings.autoContinue.title": "Продолжать незавершённую работу",
+  "agentSettings.autoContinue.description":
+    "После ответа OpenBot проверяет, выполнен ли запрос, и может снова запустить агента. Если выключено, агент останавливается после ответа.",
+  "agentSettings.compactionSize.provider": "Как у провайдера",
   "agentSettings.quickAcknowledgement.title": "Показывать план перед долгими задачами",
   "agentSettings.quickAcknowledgement.description": "Перед долгой задачей агент показывает свой план.",
   "agentSettings.emailSendWithoutAsking.title": "Отправлять письма без вопроса",

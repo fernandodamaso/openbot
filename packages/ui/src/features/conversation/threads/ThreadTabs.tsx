@@ -3,7 +3,7 @@ import { sourceTextValues } from "@openbot/i18n";
 import { Archive, ContextMenu, Input, SlidingTabs, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, flush, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, flush, onSettled, Show } from "solid-js";
 import { createDragScrollStep } from "../../../components/createDragScroll";
 import { modelPickerFit } from "../model-picker-fit";
 import { ThreadStatusText, ThreadTabIcon, threadAttention } from "./ThreadStatusMark";
@@ -499,6 +499,17 @@ export function ThreadTabs(props: ThreadHeaderProps) {
     renameAt = performance.now();
     setRenaming({ id, title: thread.title, width: end - start, left: start - area.getBoundingClientRect().left });
   };
+  createEffect(
+    () => props.renameRequest,
+    (id) => {
+      if (id === undefined) return;
+      const frame = requestAnimationFrame(() => {
+        startRename(id);
+        props.onRenameStarted?.();
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+  );
   const finishRename = (value: string | null, refocus: boolean) => {
     const edit = renaming();
     if (!edit) return;

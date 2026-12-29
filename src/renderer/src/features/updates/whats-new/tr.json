@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.97.0 sürümüne güncelleyin.",
+      "Bu sürümden önce “Önce sor” yetkisine sahip bir ajanı kopyaladıysanız, İzinler altındaki ayarlarından kopyayı “Önce sor” olarak ayarlayın. Mevcut sohbetleriniz ve dosyalarınız etkilenmez."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Masaüstü uygulamasında birden fazla OpenBot hesabı kullanın. Hesaplar arasında geçiş yapmak veya yeni hesap eklemek için sol alttaki sunucu menüsünü açın.",
+          "Çevrimdışıdayken katıldığınız bir sunucuya yazın. OpenBot mesajlarınızı tutar ve sunucu geri geldiğinde sırayla gönderir.",
+          "Bekleyen tüm soruları ve onayları tek bir yerde görün. Listeden yanıtlamak veya sohbeti açmak için kenar çubuğunda “Sizi bekliyor” seçeneğini seçin.",
+          "E-posta bölümünde Outlook.com, Hotmail, Live ve Microsoft 365 posta kutularını bağlayın. Adresinizi girin, Bağlan seçeneğini seçin ve Microsoft sayfasında oturum açın.",
+          "Pano kartlarını sekmeler halinde düzenleyin ve kartlara eylem düğmeleri ekleyin. Bir kartı sekmeye sürükleyin, tüm sekmelerde arama yapın veya bir ajandan düğme eklemesini isteyin.",
+          "App Studio’da anketler ve çok oyunculu oyunlar yapın. Anket yanıtlarını e-tablo olarak toplayın, oda koduyla arkadaşlarınızı davet edin veya değiştirmek için uygulamanın herhangi bir kısmına işaret edin.",
+          "Ajanlar, görevleri diğer bağlanan sağlayıcılara ve modellere devredebilir. Canlı ilerleme durumu ve sağlayıcı logoları doğrudan sohbet içinde görünür.",
+          "Dynamic Island’ı her ekranda istediğiniz yere sürükleyin. Çentiği olan bir MacBook’ta, yüzdürmek için dışarı veya takmak için üst orta kısmın yakınına geri sürükleyin.",
+          "Ajanlar artık yüklediğiniz konuşma modelini kullanarak WhatsApp sesli mesajlarının metnini alır. Yazmak yerine WhatsApp üzerinden bir ajanla konuşabilirsiniz."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Masaüstü uygulaması artık siz uzaktayken ve fişe takılıyken güncelleştirmeleri otomatik olarak yükler. Açık çalışma kalmayana kadar bekler ve bunu Ayarlar › Güncelleme bölümünden kapatabilirsiniz.",
+          "Tek bir mesaja 50 adede kadar dosya ekleyin. Önceden sınır 10’du.",
+          "OpenBot daha hızlı başlar, sohbet görsellerini ve Kitaplık küçük resimlerini daha hızlı yükler ve uzun oturumlar sırasında daha az CPU ve bellek kullanır.",
+          "Bilgisayar Kullanımı artık bir ajanın oturum açtığınız Chrome’u kullanabilmesi için chrome://inspect/#remote-debugging adresinden Chrome uzaktan hata ayıklamayı kendiniz açmanızı ister."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "“Önce sor” ajanını kopyalamak artık kopyada “Önce sor” ayarını korur. Önceden kopya “Tam erişim” ile başlıyordu.",
+          "Bir ajan çalışırken gönderilen mesajlar, önceki rutin raporlarının üzerinde görünmek yerine sohbetin alt kısmında doğru sırada kalır.",
+          "Bir sağlayıcı oturum açmayı reddettiğinde veya ücretsiz model sınırına ulaştığında mesajlar artık kaybolmaz. Siz oturum açana veya başka bir model seçene kadar kuyrukta beklerler.",
+          "Artık tekrar tekrar başarısız olan rutinler, tek bir net bildirim ve nedeni düzeltmek için bir düğmeyle yavaşlar ve duraklatılır.",
+          "Kaydedilmiş bir parola veya API anahtarı 1 ila 3 karakter uzunluğunda olduğunda normal metin artık gizlenmiş olarak gösterilmez."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.9 sürümüne güncelleyin."],

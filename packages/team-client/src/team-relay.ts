@@ -19,18 +19,25 @@ const ACK = 255;
 const PING = 254;
 const PONG = 253;
 const KEEPALIVE_MS = 20_000;
-const WINDOW_BYTES = 512 * 1024;
-const ACK_BYTES = 16 * 1024;
+const WINDOW_BYTES = 768 * 1024;
+const PRIORITY_RESERVE_BYTES = 128 * 1024;
+const ACK_BYTES = 32 * 1024;
 const TAG_BYTES = 16;
 const TEXT = 128;
 const encoder = new TextEncoder();
+let decoder: TextDecoder | null = null;
+
+function decodeUtf8Strict(bytes: Uint8Array): string {
+  decoder ??= new TextDecoder("utf-8", { fatal: true });
+  return decoder.decode(bytes);
+}
 
 interface RelayOptions {
   role: "client" | "host";
   signalUrl: string;
   connectionId: string;
   grant: string;
-  accept: () => boolean;
+  accept: () => boolean | "standby";
   connected: (binding: { localFingerprint: string; remoteFingerprint: string }) => void;
   data: (channel: Channel, data: string | ArrayBuffer) => void;
   progress?: (received: number) => void;
@@ -122,6 +129,11 @@ export class TeamRelay {
     return this.#selected && !this.#closed;
   }
 
+  promote(): void {
+    if (this.#closed || !this.#session) return;
+    if (!this.#selected) this.#select();
+  }
+
   ping(): number {
     this.#write(Uint8Array.of(PING));
     return this.#records;
@@ -148,7 +160,10 @@ export class TeamRelay {
   }
 
   #select() {
-    if (!this.#session || !this.#options.accept()) return this.close();
+    if (!this.#session || this.#selected || this.#closed) return;
+    const decision = this.#options.accept();
+    if (decision === "standby") return;
+    if (!decision) return this.close();
     clientRuntime.clearTimeout(this.#deadline);
     this.#selected = true;
     this.#lastReceived = performance.now();
@@ -196,7 +211,7 @@ export class TeamRelay {
     if (header === ACK) {
       if (record.length !== 5) return this.#fail();
       const bytes = new DataView(record.buffer, record.byteOffset).getUint32(1);
-      if (bytes < ACK_BYTES || bytes > this.#outstanding) return this.#fail();
+      if (bytes < 16 * 1024 || bytes > this.#outstanding) return this.#fail();
       this.#outstanding -= bytes;
       this.#wake();
       return;
@@ -211,9 +226,11 @@ export class TeamRelay {
       if (!this.open) return;
     }
     const payload = record.subarray(1);
-    const decoded = assembly.push(
-      header & TEXT ? new TextDecoder("utf-8", { fatal: true }).decode(payload) : Uint8Array.from(payload).buffer,
-    );
+    const binaryPayload =
+      payload.buffer instanceof ArrayBuffer
+        ? payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength)
+        : Uint8Array.from(payload).buffer;
+    const decoded = assembly.push(header & TEXT ? decodeUtf8Strict(payload) : binaryPayload);
     this.#received += payload.length;
     this.#unacknowledged += record.length;
     if (this.#unacknowledged >= ACK_BYTES) {
@@ -231,7 +248,11 @@ export class TeamRelay {
     if (!this.#session || !this.open || this.#socket.readyState !== WebSocket.OPEN)
       throw new Error(sourceText("error.remote.channelNotOpen"));
     const sealed = this.#session.tx.next().encrypt(record);
-    this.#socket.send(Uint8Array.from(sealed).buffer);
+    this.#socket.send(
+      sealed.byteOffset === 0 && sealed.byteLength === sealed.buffer.byteLength
+        ? sealed.buffer
+        : sealed.buffer.slice(sealed.byteOffset, sealed.byteOffset + sealed.byteLength),
+    );
   }
 
   #wake(): void {
@@ -258,12 +279,13 @@ export class TeamRelay {
       const frames = encodeTeamWebRtcPayload(data, SIGNAL_TEAM_RELAY_FRAME_LIMIT - TAG_BYTES - 1, undefined, {
         deflate,
       });
+      const windowLimit = channel === "files" ? WINDOW_BYTES - PRIORITY_RESERVE_BYTES : WINDOW_BYTES;
       for (const frame of frames) {
         const payload = typeof frame === "string" ? encoder.encode(frame) : new Uint8Array(frame);
         const record = new Uint8Array(payload.length + 1);
         record[0] = CHANNELS.indexOf(channel) | (typeof frame === "string" ? TEXT : 0);
         record.set(payload, 1);
-        while (this.open && this.#outstanding + record.length > WINDOW_BYTES) await this.#waitForAck();
+        while (this.open && this.#outstanding + record.length > windowLimit) await this.#waitForAck();
         this.#write(record);
         this.#outstanding += record.length;
       }

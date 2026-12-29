@@ -1,6 +1,7 @@
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
 import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
+import { TeamStoreError } from "./team-store";
 
 interface GoogleHostTicket {
   ticket: string;
@@ -16,9 +17,17 @@ export interface GoogleHostOptions {
   hostId: () => string | null;
   credential: (hostId: string) => string | null;
   signedIn: () => boolean;
+  localServerDeleted: boolean;
   register: () => Effect.Effect<void, { readonly cause: unknown }>;
   issueTicket: (hostId: string) => Effect.Effect<GoogleHostTicket, CentralAuthOperationError>;
   warn: (message: string, cause: unknown) => void;
+}
+
+function lastingRefusal(failure: { readonly cause: unknown }): Error | null {
+  if (hasAuthCode(failure, "host_removed")) return new Error(sourceText("error.backend.googleSignInHostRemoved"));
+  if (hasAuthCode(failure, "host_owner_mismatch"))
+    return new Error(sourceText("error.backend.googleSignInOtherAccount"));
+  return failure.cause instanceof TeamStoreError ? new Error(failure.cause.message) : null;
 }
 
 export function googleHost(options: GoogleHostOptions): GoogleHost {
@@ -42,17 +51,16 @@ export function googleHost(options: GoogleHostOptions): GoogleHost {
       const current = registeredHost();
       if (current && current.credential !== refusedCredential) return current;
       if (!options.signedIn()) return yield* Effect.fail(refusal());
-      const accepted = yield* options.register().pipe(
-        Effect.as(true),
-        Effect.catch(({ cause }) =>
-          Effect.sync(() => {
-            options.warn("This host could not be registered for the Google sign-in.", cause);
-            return false;
-          }),
-        ),
-      );
+      if (options.localServerDeleted)
+        return yield* Effect.fail(new Error(sourceText("error.backend.googleSignInServerDeleted")));
+      const registration = yield* Effect.result(options.register());
+      if (Result.isFailure(registration)) {
+        options.warn("This host could not be registered for the Google sign-in.", registration.failure.cause);
+        const lasting = options.signedIn() ? lastingRefusal(registration.failure) : null;
+        return yield* Effect.fail(lasting ?? refusal());
+      }
       const registered = registeredHost();
-      if (!accepted || !registered) return yield* Effect.fail(refusal());
+      if (!registered) return yield* Effect.fail(refusal());
       return registered;
     },
     (operation) => lock.withPermit(Effect.uninterruptible(operation)),

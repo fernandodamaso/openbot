@@ -14,7 +14,6 @@ export const messages = {
   "mobile.app.route.about": "關於 OpenBot",
   "mobile.app.route.support": "取得支援",
   "mobile.app.route.supportLog": "支援日誌",
-  "mobile.app.route.hiddenChats": "已隱藏的聊天",
   "mobile.app.route.share": "分享",
   "mobile.app.route.deletedChannels": "被刪除的頻道",
   "mobile.app.route.cropPhoto": "移動和縮放",
@@ -93,4 +92,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "謝謝，我們會閱讀每一條訊息。",
   "mobile.app.rate.openFailed": "無法開啟頁面。",
   "mobile.app.notification.unreadable": "你有一條新通知。開啟 OpenBot 檢視。",
+  "mobile.app.screenError.title": "無法開啟此螢幕",
 } as const satisfies PartialTranslation<typeof source>;

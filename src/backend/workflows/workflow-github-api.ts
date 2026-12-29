@@ -58,6 +58,12 @@ export interface WorkflowGitHubRecentEvent {
   body: DynamicRecord;
 }
 
+export interface WorkflowGitHubAccess {
+  connected: boolean;
+  missing: string[];
+  eventsOff: string[];
+}
+
 export interface WorkflowGitHubApi {
   attachFiles(change: WorkflowGitHubChange): Effect.Effect<WorkflowGitHubChange>;
   change(change: WorkflowGitHubChange): Effect.Effect<WorkflowGitHubChangeResult, WorkflowGitHubApiFailure>;

@@ -48,9 +48,12 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "此智能体自有的 {slug} 技能是此技能的旧修订版本。请用此修订版本替换其文件，然后再次添加此技能。",
   "error.skill.managedSlug": "OpenBot 会为每个智能体提供自带的 {slug} 技能。请为此技能换一个名称。",
+  "error.skill.managedReadOnly": "内置技能 {slug} 为只读。如需添加个人规则，请在智能体设置中打开“指令”。",
   "error.skill.templateMarkdownTooLarge": "{name}：SKILL.md 超过 64 KB。发布之前请缩短它。",
   "error.skill.localNoRevisions": "本地技能没有已发布的修订。",
   "error.skill.localNotFound": "此本地技能不存在。请在本地技能列表中核对其 ID。",
+  "error.skill.localIdNear":
+    "没有 ID 为 {id} 的本地技能。技能 {name} 的 ID {nearId} 几乎相同。如果你指的是该技能，请用它的 ID 重试。",
   "error.skill.localRevisionNotFound": "此本地技能没有修订版本 {revision}。最新的修订版本是 {latest}。",
   "error.skill.localRevisionDamaged":
     "此技能的修订版本 {revision} 已损坏。请从技能文件夹重新保存。如果失败，请先复制其文件夹，卸载该技能，然后用副本重新创建。",

@@ -8,6 +8,7 @@ export const messages = {
     "ไฟร์วอลล์หรือพร็อกซีในเครือข่ายนี้บล็อกไม่ให้ OpenBot เชื่อมต่อ {host} ขอให้ผู้ดูแลเครือข่ายอนุญาต {host} แล้วลองอีกครั้ง",
   "error.auth.signInFirst": "ลงชื่อเข้าใช้ OpenBot ก่อน",
   "error.auth.signInRequired": "ต้องลงชื่อเข้าใช้",
+  "error.auth.accountNotSaved": "OpenBot บันทึกบัญชีนี้ไม่ได้ ลองลงชื่อเข้าใช้อีกครั้ง",
   "error.auth.chatColorUnavailable": "บริการบัญชียังไม่รองรับสีแชท ลองอีกครั้งภายหลัง",
   "error.auth.accountChangedDuringRegister": "บัญชีที่ลงชื่อเข้าใช้เปลี่ยนไประหว่างลงทะเบียนเซิร์ฟเวอร์นี้",
   "error.auth.hostCredentialUnavailable": "ไม่มีข้อมูลรับรองของโฮสต์ระยะไกล ลงทะเบียนโฮสต์อีกครั้ง",
@@ -21,6 +22,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "บริการบัญชีส่งการอ้างสิทธิ์เซิร์ฟเวอร์ที่ไม่ถูกต้องกลับมา",
   "error.auth.invalidAccountDeletion": "บริการบัญชีส่งสถานะการลบบัญชีที่ไม่ถูกต้องกลับมา",
   "error.auth.codeNotSent": "OpenBot ไม่สามารถส่งรหัสลงชื่อเข้าใช้ได้",
+  "error.auth.computerLinkLimit": "คุณขออีเมลนี้บ่อยเกินไป ลองอีกครั้งภายหลัง",
+  "error.auth.computerLinkUnavailable": "บริการบัญชีนี้ส่งอีเมลไม่ได้",
+  "error.auth.computerLinkFailed": "OpenBot ส่งอีเมลไม่ได้ ลองอีกครั้งภายหลัง",
   "error.auth.emailUndeliverable": "อีเมลที่ส่งไปยังที่อยู่นี้ถูกตีกลับ ตรวจสอบที่อยู่หรือใช้อีเมลอื่น",
   "error.auth.hostedServerSessionProtected":
     "ไม่สามารถยกเลิกการเชื่อมต่อเซสชันของเซิร์ฟเวอร์นี้ได้ หากต้องการลบเซิร์ฟเวอร์ ให้เปิดการเรียกเก็บเงิน",

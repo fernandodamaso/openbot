@@ -76,6 +76,9 @@ export const messages = {
   "remoteDesktop.host.deny": "ปฏิเสธ",
   "remoteDesktop.host.startedTitle": "เริ่มการควบคุมระยะไกลแล้ว",
   "remoteDesktop.host.startedBody": "{name} กำลังควบคุมคอมพิวเตอร์เครื่องนี้",
+  "remoteDesktop.host.publishedForPhoneTitle": "โทรศัพท์ของคุณใช้คอมพิวเตอร์เครื่องนี้ได้แล้ว",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot เผยแพร่คอมพิวเตอร์เครื่องนี้ให้โทรศัพท์ในบัญชีของคุณ หากต้องการหยุด ให้ปิด “เผยแพร่เซิร์ฟเวอร์นี้” ใน การตั้งค่าเซิร์ฟเวอร์ > สมาชิก",
   "remoteDesktop.host.trayTooltip": "OpenBot: การควบคุมระยะไกลเปิดอยู่",
   "remoteDesktop.host.trayControlledBy": "{name} กำลังควบคุมคอมพิวเตอร์เครื่องนี้",
   "remoteDesktop.host.stopAll": "หยุดการควบคุมระยะไกลทั้งหมด",

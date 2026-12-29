@@ -136,6 +136,7 @@ function workspaceValue(workload: Workload) {
     sidebar: null,
     conversations,
     capabilities: ["chat-channels"],
+    remoteChatContent: true,
     drawer: null,
     channels: { channels, pages },
   };

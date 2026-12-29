@@ -23,6 +23,7 @@ const WINDOW_MANAGER = join(ROOT, "scripts/cua-driver-foreground-input-e2e-wm.py
 const OWN_WINDOWS = join(ROOT, "scripts/computer-use-own-windows-electron.ts");
 const WINDOW_TITLE = "OpenBot foreground input e2e";
 const DEADLINE_MS = 20_000;
+const HIDDEN_IN_FOREGROUND = ["parallel_mouse_drag", "set_agent_cursor"];
 
 const PROBE_MAIN = `
 const { app, BrowserWindow } = require("electron");
@@ -37,13 +38,6 @@ app.whenReady().then(async () => {
   }, 200);
 });
 `;
-
-interface ScriptReport {
-  listed: boolean;
-  namedInInstructions: boolean;
-  refused: boolean;
-  typedBySteps: string;
-}
 
 interface Report {
   display: string;
@@ -61,7 +55,7 @@ interface Report {
   }[];
   masterDevices: string[];
   hovers: { sent: DynamicRecord; refused: boolean; typed: string }[];
-  scripts: ScriptReport | null;
+  typedByRuntimeSteps: string | null;
   heldKeyboard: { shown: string; sent: string; typed: string; answer: string }[];
   passed: boolean;
 }
@@ -149,12 +143,12 @@ function deliveryOf(answer: DynamicRecord): { mode: unknown; path: unknown } {
   return { mode: delivery.mode ?? content.delivery_mode ?? null, path: delivery.path ?? content.path ?? null };
 }
 
-async function scriptsCase(
+async function runtimeStepsCase(
   directory: string,
   display: string,
   target: DynamicRecord,
   typedText: () => string,
-): Promise<ScriptReport> {
+): Promise<string> {
   const runtime = new CuaDriverRuntime({
     executable: DRIVER,
     endpoint: { kind: "unix-socket", directory: join(directory, "runtime") },
@@ -176,20 +170,12 @@ async function scriptsCase(
     await client.connect(
       new StdioClientTransport({ command: config.command, args: config.args, env, stderr: "ignore" }),
     );
-    const { tools } = await client.listTools();
-    const script = await client.callTool({ name: "run_script", arguments: { script: "return 1" } });
     const before = typedText();
     await client.callTool({
       name: "run_steps",
       arguments: { ...target, steps: [{ tool: "type_text", args: { text: "g" } }] },
     });
-    const typedBySteps = await waitFor(() => (typedText() === before ? null : typedText()), "the text of run_steps");
-    return {
-      listed: tools.some((tool) => tool.name === "run_script"),
-      namedInInstructions: (client.getInstructions() ?? "").includes("run_script"),
-      refused: script.isError === true,
-      typedBySteps,
-    };
+    return await waitFor(() => (typedText() === before ? null : typedText()), "the text of run_steps");
   } finally {
     await client.close().catch(() => undefined);
     await Effect.runPromise(runtime.stop());
@@ -278,7 +264,7 @@ async function main(): Promise<void> {
     calls: [],
     masterDevices: [],
     hovers: [],
-    scripts: null,
+    typedByRuntimeSteps: null,
     heldKeyboard: [],
     passed: false,
   };
@@ -323,7 +309,7 @@ async function main(): Promise<void> {
     const listed = await client.request({ method: "list" });
     const tools = isDynamicRecord(listed.result) && Array.isArray(listed.result.tools) ? listed.result.tools : [];
     const names = tools.flatMap((tool) => (isDynamicRecord(tool) && typeof tool.name === "string" ? [tool.name] : []));
-    report.hiddenTools = ["parallel_mouse_drag", "set_agent_cursor_enabled"].filter((name) => !names.includes(name));
+    report.hiddenTools = HIDDEN_IN_FOREGROUND.filter((name) => !names.includes(name));
     report.deliveryModeTools = tools.flatMap((tool) =>
       isDynamicRecord(tool) &&
       typeof tool.name === "string" &&
@@ -333,7 +319,7 @@ async function main(): Promise<void> {
         ? [tool.name]
         : [],
     );
-    assert.ok(!names.includes("parallel_mouse_drag"), "parallel_mouse_drag stays hidden in foreground mode.");
+    assert.deepEqual(report.hiddenTools, HIDDEN_IN_FOREGROUND, "The hidden tools stay hidden in foreground mode.");
     assert.ok(report.deliveryModeTools.includes("type_text"), "type_text advertises delivery_mode.");
 
     const lines = client;
@@ -389,18 +375,22 @@ async function main(): Promise<void> {
     }
     const at = { x: 100, y: 100, target: { kind: "window", pid, window_id: windowId } };
     const typeStep = { tool: "type_text", args: { text: "x" } };
-    const hoverSteps: DynamicRecord[] = [
-      { tool: "move_cursor", args: at },
-      { tool: "hover", ...at },
-      { hover: at },
-      { mouse_move: at },
-    ];
+    const hoverSteps: DynamicRecord[] = [{ tool: "hover", args: at }, { tool: "hover", ...at }, { hover: at }];
     const hovers = [
-      { name: "move_cursor", args: at },
+      { name: "hover", args: at },
       ...hoverSteps.map((step) => ({
         name: "run_steps",
         args: { pid, window_id: windowId, steps: [typeStep, step] },
       })),
+      {
+        name: "run_steps",
+        args: {
+          steps: [
+            { tool: "type_text", args: { pid, window_id: windowId, text: "x" } },
+            { tool: "hover", args: { x: 100, y: 100 } },
+          ],
+        },
+      },
     ];
     await client.request({ method: "call", name: "get_window_state", args: { pid, window_id: windowId } });
     for (const { name, args } of hovers) {
@@ -410,12 +400,8 @@ async function main(): Promise<void> {
     }
     process.env.DISPLAY = display;
     delete process.env.WAYLAND_DISPLAY;
-    report.scripts = await scriptsCase(work, display, { pid, window_id: windowId }, () => typed);
-    assert.deepEqual(
-      report.scripts,
-      { listed: false, namedInInstructions: false, refused: true, typedBySteps: "abcdefg" },
-      "The runtime offers run_steps and not run_script.",
-    );
+    report.typedByRuntimeSteps = await runtimeStepsCase(work, display, { pid, window_id: windowId }, () => typed);
+    assert.equal(report.typedByRuntimeSteps, "abcdefg", "run_steps types through the runtime.");
     report.masterDevices = execFileSync("python3", ["-I", WINDOW_MANAGER, "masters"], { env, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);

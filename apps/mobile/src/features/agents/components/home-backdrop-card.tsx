@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { HomeBackdropBand, useChatBackdropBase } from "@/features/chat/components/chat-backdrop-layer";
 
@@ -59,8 +59,13 @@ function useCardFill({ background, serverId, cardServer, settled }: CardFill) {
 
 export function HomeCardTop(props: CardFill) {
   const fill = useCardFill(props);
+  const { height } = useWindowDimensions();
   if (!props.card) return null;
-  return <Animated.View pointerEvents="none" style={[styles.top, fill]} />;
+  return (
+    <Animated.View pointerEvents="none" style={[styles.top, fill]}>
+      <Animated.View style={[styles.body, { height }, fill]} />
+    </Animated.View>
+  );
 }
 
 export function HomeCardRow({ children, ...props }: PropsWithChildren<CardFill>) {
@@ -88,4 +93,5 @@ const styles = StyleSheet.create({
     borderTopRightRadius: HOME_CARD_RADIUS,
     borderCurve: "continuous",
   },
+  body: { position: "absolute", left: 0, right: 0, top: HOME_CARD_RADIUS },
 });

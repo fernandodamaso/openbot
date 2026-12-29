@@ -34,6 +34,12 @@ export const messages = {
   "update.scheduled.title": "جدول {name} تحديثًا لـ OpenBot",
   "update.scheduled.automaticTitle": "يثبّت OpenBot تحديثًا",
   "update.scheduled.whenIdle": "يعيد OpenBot التشغيل عندما يكون الوكلاء في وضع الخمول.",
+  "update.scheduled.whenAway": "يعيد OpenBot التشغيل عندما تكون بعيدًا ويكون الوكلاء في وضع الخمول.",
+  "update.automatic.onTitle": "يثبّت OpenBot الآن التحديثات أثناء غيابك",
+  "update.automatic.onDescription":
+    "ينتظر حتى يكون الوكلاء في وضع الخمول ولا يكون هناك شيء مفتوح أو غير محفوظ. يمكنك إيقاف ذلك.",
+  "update.automatic.offerTitle": "يمكن لـ OpenBot تثبيت التحديثات أثناء غيابك",
+  "update.automatic.offerDescription": "فعّل التحديثات التلقائية لتحصل دائمًا على أحدث الإصلاحات.",
   "update.scheduled.now": "يعيد OpenBot التشغيل عند اكتمال تنزيل التحديث.",
   "update.scheduled.cancel": "إلغاء التحديث",
   "update.scheduled.cancelFailed": "تعذّر إلغاء التحديث.",

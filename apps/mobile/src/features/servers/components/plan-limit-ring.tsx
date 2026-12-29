@@ -2,11 +2,12 @@ import type { PlanLimitRow, PlanLimitTone } from "@openbot/team-client/plan-limi
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useId } from "react";
 import { View } from "react-native";
-import Animated, { Easing, ReduceMotion, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Defs, G, Mask, Rect } from "react-native-svg";
 import { useCSSVariable } from "uniwind";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { planLimitWindowKey } from "@/features/servers/model/plan-limits";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
 const STROKE_RATIO = 2.25 / 34;
 const SPACING_RATIO = 4.5 / 34;
@@ -19,7 +20,6 @@ export const PLAN_LIMIT_TONE_TEXT = {
 } as const satisfies Record<PlanLimitTone, string>;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const FILL_DURATION_MS = 600;
 
 export function RingArc({

@@ -75,9 +75,12 @@ export function createWebUsageLimits(options: {
       (limits().agentFailedModels ?? []).some(
         (failed) => failed.agentId === agentId && sameAgentModelChoice(failed, choice),
       ),
+    heldModels: limits,
     poolHasRoom: (agentId: string) => (limits().agentsWithPoolRoom ?? []).includes(agentId),
     startsOnBackup: (agentId: string) => (limits().agentsWaitingForBackup ?? []).includes(agentId),
     waited,
     wait: (agentId: string, resetsAt: number | null) => setWaited((current) => ({ ...current, [agentId]: resetsAt })),
+    askAgain: (agentId: string) =>
+      setWaited((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== agentId))),
   };
 }

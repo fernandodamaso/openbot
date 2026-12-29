@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,12 +45,16 @@ import run.openbot.mobile.wear.core.WatchPhoneReason
 import run.openbot.mobile.wear.core.WatchText
 import run.openbot.mobile.wear.core.WatchWait
 
+private const val DETAIL_LINES = 3
+
 fun Modifier.colorBackground(hex: String): Modifier =
   background(Brush.verticalGradient(listOf(WatchTones.hex(hex).copy(alpha = 0.55f), Color.Black)))
 
 @Composable
 fun ColorBackdrop(hex: String, content: @Composable () -> Unit) {
-  Box(Modifier.fillMaxSize().background(Color.Black).colorBackground(hex)) { content() }
+  CompositionLocalProvider(LocalTint provides WatchTones.hex(hex)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).colorBackground(hex)) { content() }
+  }
 }
 
 @Composable
@@ -107,15 +111,15 @@ fun AgentPage(agent: WatchAgent, nav: NavHostController) {
       }
       roundItem(spec) { StateCapsule(agent) }
       when (val wait = agent.wait) {
-        is WatchWait.Approval -> approvalContent(spec, agent, wait.wait, nav, text, state.canAct)
-        is WatchWait.Question -> questionContent(spec, agent, wait.wait, nav, fullText = null)
+        is WatchWait.Approval -> approvalContent(spec, lines, agent, wait.wait, nav, text, state.canAct)
+        is WatchWait.Question -> questionContent(spec, lines, agent, wait.wait, nav, whole = false)
         is WatchWait.Phone -> phoneWaitContent(spec, lines, agent, wait.reason, wait.text, text, state.canAct)
         WatchWait.Unknown -> phoneWaitContent(spec, lines, agent, null, null, text, state.canAct)
         null ->
           if (agent.state == WatchAgentState.Idle) {
-            idleContent(spec, agent, nav, text) { messageFits = it }
+            idleContent(spec, lines, agent, nav, text) { messageFits = it }
           } else {
-            workingContent(spec, agent, text, state.canAct) { confirmStop = true }
+            workingContent(spec, lines, agent, text, state.canAct) { confirmStop = true }
           }
       }
     }
@@ -125,6 +129,7 @@ fun AgentPage(agent: WatchAgent, nav: NavHostController) {
 
 private fun TransformingLazyColumnScope.approvalContent(
   spec: TransformationSpec,
+  lines: TextLines,
   agent: WatchAgent,
   wait: WatchApprovalWait,
   nav: NavHostController,
@@ -132,9 +137,9 @@ private fun TransformingLazyColumnScope.approvalContent(
   canAct: Boolean,
 ) {
   item(key = "body") {
-    PreviewCard(spec, wait.body, lines = 3, onOpen = { nav.go(RouteKind.Detail, agent.key) }, monospaced = true)
+    PreviewCard(spec, lines, wait.body, limit = 3, onOpen = { nav.go(RouteKind.Detail, agent.key) }, kind = LongTextKind.Code)
   }
-  if (!wait.whole) roundItem(spec) { Note(text(TextKey.APPROVAL_TOO_LONG), WatchTones.Orange) }
+  if (!wait.whole) note(spec, lines, "too-long", text(TextKey.APPROVAL_TOO_LONG), WatchTones.Orange)
   if (wait.whole) {
     item(key = "allow") {
       val armed = rememberArmed(wait.requestId)
@@ -174,31 +179,19 @@ private fun TransformingLazyColumnScope.phoneWaitContent(
       WatchPhoneReason.Takeover -> text.optional(TextKey.TAKEOVER_ON_PHONE)
       WatchPhoneReason.Approval, null -> text.optional(TextKey.APPROVAL_ON_PHONE)
     }
-  if (note != null) {
-    roundItem(spec) { Note(note, if (question == null) Color.White else WatchTones.Secondary) }
-  }
+  if (note != null) note(spec, lines, "note", note, if (question == null) Color.White else WatchTones.Secondary)
   item { OpenOnPhoneButton(spec, agent, canAct) }
 }
 
 private fun TransformingLazyColumnScope.workingContent(
   spec: TransformationSpec,
+  lines: TextLines,
   agent: WatchAgent,
   text: WatchText,
   canAct: Boolean,
   onStop: () -> Unit,
 ) {
-  agent.detail?.let { detail ->
-    roundItem(spec) {
-      Text(
-        detail,
-        style = MaterialTheme.typography.bodyMedium,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-      )
-    }
-  }
+  agent.detail?.let { detail -> longText(spec, lines, "detail", detail, align = TextAlign.Center, limit = DETAIL_LINES) }
   agent.updated?.let { updated ->
     roundItem(spec) { Text(updated, style = MaterialTheme.typography.bodyExtraSmall, color = WatchTones.Secondary) }
   }
@@ -210,7 +203,7 @@ private fun TransformingLazyColumnScope.workingContent(
         R.drawable.ui_stop,
         onStop,
         enabled = canAct,
-        colors = tonalColors(WatchTones.Red),
+        colors = softWarningColors(WatchTones.Red),
       )
     }
   }
@@ -218,6 +211,7 @@ private fun TransformingLazyColumnScope.workingContent(
 
 private fun TransformingLazyColumnScope.idleContent(
   spec: TransformationSpec,
+  lines: TextLines,
   agent: WatchAgent,
   nav: NavHostController,
   text: WatchText,
@@ -226,10 +220,10 @@ private fun TransformingLazyColumnScope.idleContent(
   val message = agent.message
   if (message != null) {
     item(key = "message") {
-      PreviewCard(spec, message, lines = 3, onOpen = { nav.go(RouteKind.Detail, agent.key) }, onFits = onFits)
+      PreviewCard(spec, lines, message, limit = 3, onOpen = { nav.go(RouteKind.Detail, agent.key) }, onFits = onFits)
     }
   } else {
-    roundItem(spec) { Note(text(TextKey.REPLY_NONE)) }
+    note(spec, lines, "none", text(TextKey.REPLY_NONE))
   }
   if (agent.reply != null) {
     item {
@@ -283,7 +277,16 @@ private fun StopDialog(agent: WatchAgent, visible: Boolean, nav: NavHostControll
         WatchIcon(R.drawable.ui_stop, size = 24.dp)
       }
     },
-    dismissButton = { AlertDialogDefaults.DismissButton(onClick = onDismiss) },
+    dismissButton = {
+      val tint = WatchTones.hex(agent.color)
+      AlertDialogDefaults.DismissButton(
+        onClick = onDismiss,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+          containerColor = tint.copy(alpha = SOFT_CONTAINER_ALPHA),
+          contentColor = WatchTones.soft(tint),
+        ),
+      )
+    },
   )
 }
 
@@ -303,7 +306,7 @@ fun AgentDetailScreen(agent: WatchAgent, nav: NavHostController) {
         is WatchWait.Approval -> approvalDetail(spec, lines, agent, wait.wait, nav, text, state.canAct)
         is WatchWait.Question -> {
           roundItem(spec) { DetailTitle(agent.name) }
-          questionContent(spec, agent, wait.wait, nav, fullText = lines)
+          questionContent(spec, lines, agent, wait.wait, nav, whole = true)
         }
         else -> {
           roundItem(spec) { DetailTitle(agent.name) }
@@ -357,14 +360,7 @@ private fun TransformingLazyColumnScope.approvalDetail(
   }
   longText(spec, lines, "body", wait.body, LongTextKind.Code)
   wait.location?.takeIf { it.isNotEmpty() }?.let { location ->
-    roundItem(spec) {
-      Text(
-        text(TextKey.APPROVAL_WHERE, mapOf("path" to location)),
-        style = MaterialTheme.typography.bodyExtraSmall.copy(fontFamily = FontFamily.Monospace),
-        color = WatchTones.Secondary,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-      )
-    }
+    longText(spec, lines, "where", text(TextKey.APPROVAL_WHERE, mapOf("path" to location)), LongTextKind.Code, WatchTones.Secondary)
   }
   wait.why?.takeIf { it.isNotEmpty() }?.let { why -> longText(spec, lines, "why", why, LongTextKind.Small) }
   if (wait.whole) {
@@ -381,12 +377,7 @@ private fun TransformingLazyColumnScope.approvalDetail(
       )
     }
   } else {
-    roundItem(spec) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        WatchIcon(R.drawable.ui_smartphone, tint = WatchTones.Orange, size = 14.dp)
-        Text(text(TextKey.APPROVAL_TOO_LONG), style = MaterialTheme.typography.bodyExtraSmall, color = WatchTones.Orange)
-      }
-    }
+    note(spec, lines, "too-long", text(TextKey.APPROVAL_TOO_LONG), WatchTones.Orange)
     item { OpenOnPhoneButton(spec, agent, canAct) }
   }
   item(key = "deny") {

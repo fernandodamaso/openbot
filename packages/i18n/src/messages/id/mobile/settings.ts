@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "Bahasa",
   "mobile.settings.language.row": "Bahasa aplikasi",
   "mobile.settings.language.system": "Bawaan sistem",
-  "mobile.settings.language.footer":
-    "Bawaan sistem mengikuti bahasa pertama di pengaturan ponsel Anda. Teks yang belum diterjemahkan ditampilkan dalam bahasa Inggris.",
   "mobile.settings.language.restartTitle": "Mulai ulang OpenBot?",
   "mobile.settings.language.restartBody":
     "Bahasa ini memiliki arah baca yang berbeda. Arah tampilan berubah saat OpenBot dimulai ulang. Jika tampilan masih salah setelah dimulai ulang, tutup OpenBot di pengalih aplikasi dan buka kembali.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "Situs web",
   "mobile.settings.about.privacy": "Kebijakan privasi",
   "mobile.settings.home.profile": "Profil",
-  "mobile.settings.home.preferences": "Preferensi",
   "mobile.settings.home.about": "Tentang OpenBot",
   "mobile.settings.home.support": "Dukungan",
-  "mobile.settings.home.supportHint": "Dapatkan bantuan dan simpan log dukungan",
-  "mobile.settings.home.account": "Akun",
   "mobile.settings.billing.title": "Tagihan",
   "mobile.settings.billing.planCount": { other: "{count} paket" },
   "mobile.settings.billing.noPlans": "Tidak ada paket",
@@ -144,10 +139,8 @@ export const messages = {
   "mobile.settings.support.discordHint": "Cara tercepat untuk mendapatkan bantuan",
   "mobile.settings.support.message": "Kirim pesan kepada kami di X",
   "mobile.settings.support.issues": "Laporkan masalah di GitHub",
-  "mobile.settings.support.helpFooter":
-    "Beri tahu kami apa yang terjadi dan kapan. Lampirkan file log dukungan ke tiket Discord atau isu GitHub Anda.",
+  "mobile.settings.support.helpFooter": "Lampirkan file log dukungan ke tiket Discord atau isu GitHub Anda.",
   "mobile.settings.support.log": "Log dukungan",
-  "mobile.settings.support.show": "Tampilkan log",
   "mobile.settings.support.save": "Simpan file log",
   "mobile.settings.support.events": { other: "{count} peristiwa" },
   "mobile.settings.support.clear": "Bersihkan log",
@@ -177,15 +170,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "Putuskan koneksi",
   "mobile.settings.sessions.disconnectFailed": "Gagal memutuskan koneksi perangkat.",
   "mobile.settings.dictation.footer":
-    "Bahasa yang Anda gunakan dengan pengenal ucapan ponsel dalam percakapan suara dan saat mendikte. Otomatis menggunakan bahasa papan ketik Anda, lalu bahasa pertama yang didukung dalam pengaturan ponsel.",
-  "mobile.settings.dictation.serviceFooter":
-    "Bahasa yang Anda gunakan dalam percakapan suara dan saat mendikte. Otomatis mengizinkan layanan suara mendeteksi bahasanya.",
+    "Otomatis menggunakan bahasa papan ketik Anda, lalu bahasa pertama yang didukung dalam pengaturan ponsel.",
+  "mobile.settings.dictation.serviceFooter": "Otomatis mengizinkan layanan suara mendeteksi bahasanya.",
+  "mobile.settings.dictation.modelFooter":
+    "Otomatis mengizinkan model mendeteksi bahasanya. Jika Anda memilih satu bahasa, ucapan dalam bahasa lain juga bisa ditulis dalam bahasa itu.",
   "mobile.settings.dictation.automatic": "Otomatis",
   "mobile.settings.dictation.otherEngineInUse":
     "Pengenalan ucapan menggunakan {model}. Model ini tidak menggunakan pengaturan Bahasa dikte. Untuk mendikte dalam bahasa ini, gunakan Pengenal ucapan ponsel.",
   "mobile.settings.dictation.usePhoneRecognizer": "Gunakan pengenal ucapan ponsel",
   "mobile.settings.appearance.title": "Tampilan",
-  "mobile.settings.appearance.footer": "Sistem mengikuti tampilan perangkat Anda.",
   "mobile.settings.appearance.saveFailed": "Gagal menyimpan tampilan. Coba lagi.",
   "mobile.settings.appearance.system": "Sistem",
   "mobile.settings.appearance.light": "Terang",
@@ -211,8 +204,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "Abu-abu",
   "mobile.settings.appIcon.color.white": "Putih",
   "mobile.settings.appearance.textSize": "Ukuran teks",
-  "mobile.settings.appearance.textSizeFooter":
-    "Menyesuaikan ukuran teks di aplikasi selain ukuran teks di pengaturan ponsel Anda. Bagian yang ditampilkan sistem, seperti menu, bilah tab, dan bilah navigasi, hanya mengikuti pengaturan ponsel.",
   "mobile.settings.appearance.messageColor": "Warna pesan",
   "mobile.settings.appearance.messageColorNone": "Tanpa warna",
   "mobile.settings.appearance.messageColorAgent": "Warna agen",
@@ -222,21 +213,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "Saturasi",
   "mobile.settings.appearance.messageColorLightness": "Tingkat terang",
   "mobile.settings.appearance.messageColorFooter":
-    "Dengan Warna agen, pesan Anda dalam obrolan agen menggunakan warna agen tersebut. Dengan Warna khusus, pesan Anda di semua obrolan menggunakan warna pilihan Anda. Warna khusus ini adalah warna obrolan akun Anda. Perangkat lain dan orang di server Anda juga melihatnya. Warna teks menyesuaikan agar tetap mudah dibaca.",
+    "Warna khusus ini adalah warna obrolan akun Anda. Perangkat lain dan orang di server Anda juga melihatnya.",
   "mobile.settings.appearance.bubbleStyle": "Gaya gelembung",
   "mobile.settings.appearance.bubbleStyleSolid": "Pekat",
   "mobile.settings.appearance.bubbleStyleTint": "Semburat",
   "mobile.settings.appearance.seeThroughBubbles": "Gelembung tembus pandang",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "Latar jendela terlihat di balik gelembung agen dan gelembung tanpa warna. Tanpa latar jendela, gelembung selalu buram.",
-  "mobile.settings.appearance.tab.colors": "Warna",
-  "mobile.settings.appearance.tab.chat": "Obrolan",
-  "mobile.settings.appearance.preview.routines": "3 pelaksanaan rutinitas",
-  "mobile.settings.appearance.preview.thinking": "Berpikir selama 4 detik",
-  "mobile.settings.appearance.preview.memory": "Menyimpan 1 memori",
+  "mobile.settings.appearance.seeThroughBubblesNote": "Tanpa latar jendela, gelembung selalu buram.",
   "mobile.settings.appearance.backdrop.title": "Latar jendela",
-  "mobile.settings.appearance.backdrop.footer":
-    "Muncul di belakang Beranda dan obrolan di ponsel ini. Agen dapat mengaturnya untuk Anda. Pilih Urungkan di obrolan untuk mengembalikan latar sebelumnya.",
   "mobile.settings.appearance.backdrop.none": "Tidak ada",
   "mobile.settings.appearance.backdrop.pond": "Kolam koi",
   "mobile.settings.appearance.backdrop.jellyfish": "Ubur-ubur",
@@ -247,28 +230,19 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "Halaman agen",
   "mobile.settings.appearance.backdrop.agentPageNote": "Diatur oleh agen",
   "mobile.settings.appearance.backdrop.photo": "Foto",
-  "mobile.settings.appearance.backdrop.photoChoose": "Pilih dari foto Anda",
   "mobile.settings.appearance.backdrop.photoChange": "Ketuk lagi untuk memilih foto lain",
   "mobile.settings.appearance.backdrop.strength": "Intensitas latar jendela",
   "mobile.settings.appearance.backdrop.calm": "Lembut",
   "mobile.settings.appearance.backdrop.vivid": "Cerah",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "Latar jendela yang lembut membuat balasan panjang mudah dibaca. Latar paling terlihat di bagian atas Beranda.",
   "mobile.settings.appearance.backdrop.previewQuestion": "Bisa tulis catatan rilisnya?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Ini drafnya: latar jendela yang diatur agen kini juga muncul di ponsel Anda.",
   "mobile.settings.appearance.chatBackground": "Latar obrolan",
   "mobile.settings.appearance.chatBackgroundDefault": "Bawaan",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Setiap tema menyimpan warnanya sendiri. Warna yang membuat teks sulit dibaca akan dibuat lebih gelap atau lebih terang.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "Latar jendela menggantikan latar obrolan. Pilih Tidak ada pada latar jendela untuk menggunakan warna.",
   "mobile.settings.appearance.collapseRoutines": "Ciutkan aktivitas rutinitas",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Peristiwa rutinitas yang berurutan di obrolan muncul dalam satu baris tertutup. Ketuk baris untuk menampilkannya.",
   "mobile.settings.appearance.replyDetails": "Detail balasan",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "Nonaktifkan detail untuk menyembunyikan barisnya di obrolan. Agen tetap menalar, menjalankan subagen, dan menyimpan memori.",
   "mobile.settings.appearance.showThinking": "Tampilkan pemikiran agen",
   "mobile.settings.appearance.showSubagents": "Tampilkan subagen",
   "mobile.settings.appearance.showMemoryChanges": "Tampilkan memori tersimpan",
@@ -276,30 +250,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Tampilkan catatan yang ditulis Gemini, Grok, dan agen ACP lainnya di antara langkah sebagai pesan obrolan. Beberapa catatan berisi penalaran agen.",
   "mobile.settings.appearance.fullVisuals": "Tampilkan pratinjau visual lengkap",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "Visual, pratinjau HTML, atau diagram dari agen ditampilkan dengan tinggi penuh di obrolan. Jika opsi ini nonaktif, yang tinggi dipotong dan Anda dapat mengetuknya untuk melihat seluruhnya.",
-  "mobile.settings.gestures.title": "Gerakan",
+  "mobile.settings.gestures.title": "Gerakan dan haptik",
   "mobile.settings.gestures.drawerSwipe": "Geser kembali untuk membuka bilah sisi",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "Jika opsi ini nonaktif, geser kembali dari tab utama untuk kembali ke daftar agen.",
   "mobile.settings.lowPower.title": "Mode daya rendah",
   "mobile.settings.lowPower.on": "Aktif",
   "mobile.settings.lowPower.automatic": "Otomatis",
   "mobile.settings.lowPower.off": "Mati",
   "mobile.settings.lowPower.auto": "Mode daya rendah otomatis",
   "mobile.settings.lowPower.startLevel": "Aktifkan pada",
-  "mobile.settings.lowPower.autoFooter":
-    "Mode ini juga aktif selama penghemat baterai ponsel Anda aktif. Setelah baterai lemah, mode ini mati saat Anda mengisi daya ponsel.",
+  "mobile.settings.lowPower.autoFooter": "Mode ini juga aktif selama penghemat baterai ponsel Anda aktif.",
   "mobile.settings.lowPower.reduceTitle": "Kurangi dalam mode daya rendah",
-  "mobile.settings.lowPower.motionText":
-    "Wajah agen, titik kerja, pengetikan balasan, dan latar berhenti. Geseran dan perpindahan layar tetap ada.",
   "mobile.settings.lowPower.chats": "Memuat obrolan lebih awal",
-  "mobile.settings.lowPower.chatsText": "Obrolan dimuat saat Anda membukanya.",
   "mobile.settings.lowPower.files": "File besar",
-  "mobile.settings.lowPower.filesText": "File di atas {size} menunggu ketukan.",
   "mobile.settings.lowPower.refresh": "Penyegaran latar belakang",
-  "mobile.settings.lowPower.refreshText": "Obrolan diperbarui saat Anda membuka aplikasi.",
-  "mobile.settings.lowPower.hapticsText": "Tidak ada getaran saat balasan muncul.",
   "mobile.settings.lowPower.unchangedFooter":
     "Notifikasi, pesan, dan panggilan berfungsi seperti biasa. Agen Anda tetap bekerja dengan kecepatan penuh.",
   "mobile.settings.lowPower.notice.on": "Mode daya rendah aktif",
@@ -313,30 +276,17 @@ export const messages = {
   "mobile.settings.animations.fullMotion": "Gerakan penuh",
   "mobile.settings.animations.reduced": "Dikurangi",
   "mobile.settings.animations.motionFooter":
-    "Opsi Dikurangi mengurangi gerakan di seluruh aplikasi dan menonaktifkan animasi di bawah. Aplikasi juga mengurangi gerakan jika Kurangi Gerakan aktif di pengaturan ponsel Anda.",
+    "Aplikasi juga mengurangi gerakan jika Kurangi Gerakan aktif di pengaturan ponsel Anda.",
   "mobile.settings.animations.agentFaces": "Animasi wajah agen",
-  "mobile.settings.animations.agentFacesFooter":
-    "Wajah avatar agen bergerak saat agen bekerja dan beristirahat. Jika opsi ini nonaktif, wajah tetap diam dan karakter di layar sambutan serta beranda kosong berhenti melayang.",
   "mobile.settings.animations.textReveal": "Animasikan balasan",
-  "mobile.settings.animations.textRevealFooter":
-    "Balasan muncul kata demi kata dan gelembungnya membesar dengan mulus. Jika opsi ini nonaktif, teks muncul saat diterima.",
   "mobile.settings.animations.searchTransitions": "Animasikan hasil pencarian",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "Saat berubah, hasil dan pesan pencarian memudar dan muncul kembali dengan efek buram singkat. Saat gerakan dikurangi, hanya efek pudar yang digunakan. Jika opsi ini nonaktif, perubahan tampil seketika.",
-  "mobile.settings.feedback.footer": "Umpan balik sentuhan untuk tindakan di aplikasi pada perangkat ini.",
   "mobile.settings.feedback.haptics": "Haptik",
   "mobile.settings.feedback.replies": "Haptik balasan",
-  "mobile.settings.feedback.repliesFooter":
-    "Getaran singkat saat balasan agen muncul di obrolan. Haptik lain tetap aktif.",
   "mobile.settings.feedback.retry": "Coba simpan lagi pengaturan haptik",
   "mobile.settings.liveActivities.title": "Aktivitas Langsung",
-  "mobile.settings.liveActivities.footer":
-    "Menampilkan pekerjaan agen, pesan, pertanyaan, dan persetujuan di Layar Terkunci dan Dynamic Island saat OpenBot berjalan.",
   "mobile.settings.liveActivities.toggle": "Tampilkan aktivitas agen",
   "mobile.settings.liveActivities.retry": "Coba simpan lagi pengaturan Aktivitas Langsung",
   "mobile.settings.liveUpdates.title": "Pembaruan langsung",
-  "mobile.settings.liveUpdates.footer":
-    "Menampilkan pekerjaan agen, pesan, pertanyaan, dan persetujuan di bilah status dan layar kunci.",
   "mobile.settings.liveUpdates.retry": "Coba simpan lagi pengaturan pembaruan langsung",
   "mobile.settings.notifications.title": "Notifikasi",
   "mobile.settings.notifications.toggle": "Izinkan notifikasi",
@@ -392,35 +342,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "Notifikasi agen ({sound})",
   "mobile.settings.notifications.channelSilent": "Notifikasi agen (tanpa suara)",
   "mobile.settings.notificationRules.needsTitle": "Saat agen memerlukan saya",
-  "mobile.settings.notificationRules.needsFooter":
-    "Ini menunggu Anda. Agen tidak dapat melanjutkan hingga Anda menjawab.",
   "mobile.settings.notificationRules.updatesTitle": "Pembaruan",
   "mobile.settings.notificationRules.updatesFooter": "Pilihan Anda berlaku di semua perangkat Anda.",
   "mobile.settings.notificationRules.kind.input": "Pertanyaan",
-  "mobile.settings.notificationRules.kind.inputHint": "Agen mengajukan pertanyaan dan menunggu jawaban Anda.",
   "mobile.settings.notificationRules.kind.approval": "Persetujuan",
-  "mobile.settings.notificationRules.kind.approvalHint": "Agen menunggu izin Anda untuk menjalankan perintah.",
   "mobile.settings.notificationRules.kind.signIn": "Permintaan masuk",
-  "mobile.settings.notificationRules.kind.signInHint": "Penyedia atau situs meminta Anda masuk.",
   "mobile.settings.notificationRules.kind.browser": "Penyerahan kendali browser",
-  "mobile.settings.notificationRules.kind.browserHint":
-    "Agen menyerahkan kendali browser kepada Anda untuk satu langkah.",
   "mobile.settings.notificationRules.kind.reply": "Balasan tugas",
-  "mobile.settings.notificationRules.kind.replyHint": "Agen menyelesaikan tugas dan membalas.",
   "mobile.settings.notificationRules.kind.failed": "Kegagalan",
-  "mobile.settings.notificationRules.kind.failedHint": "Tugas terhenti karena kesalahan.",
   "mobile.settings.notificationRules.kind.workflow": "Hasil rutinitas",
-  "mobile.settings.notificationRules.kind.workflowHint": "Rutinitas atau alur kerja selesai.",
   "mobile.settings.notificationRules.kind.channel": "Pesan saluran",
-  "mobile.settings.notificationRules.kind.channelHint": "Ada pesan baru di saluran yang Anda ikuti.",
   "mobile.settings.notificationRules.kind.thread": "Balasan utas",
-  "mobile.settings.notificationRules.kind.threadHint": "Ada balasan di utas samping yang Anda ikuti.",
   "mobile.settings.notificationRules.onlyMyAgents": "Hanya agen saya",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "Bisukan agen yang hanya tersedia bagi anggota lain berdasarkan peran. Ini juga membisukan pertanyaan dan permintaan persetujuan mereka.",
   "mobile.settings.notificationRules.exceptionsTitle": "Pengecualian",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "Agen, server, atau saluran dapat memiliki jenis notifikasi, perangkat, dan pengaturan bisu sendiri.",
   "mobile.settings.notificationRules.add": "Tambahkan pengecualian",
   "mobile.settings.notificationRules.agents": "Agen",
   "mobile.settings.notificationRules.channels": "Saluran",
@@ -428,9 +364,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "Gagal memuat pengaturan notifikasi {server}.",
   "mobile.settings.notificationRules.devicesTitle": "Antarperangkat",
   "mobile.settings.notificationRules.awayOnly": "Kirim ke ponsel hanya saat saya pergi",
-  "mobile.settings.notificationRules.awayOnlyHint": "Ponsel Anda tetap senyap saat Anda menggunakan komputer.",
   "mobile.settings.notificationRules.awayAfter": "Anggap pergi setelah",
-  "mobile.settings.notificationRules.awayFooter": "Durasi tanpa masukan papan ketik atau mouse di komputer.",
   "mobile.settings.notificationRules.away.seconds30": "30 detik",
   "mobile.settings.notificationRules.away.minutes1": "1 menit",
   "mobile.settings.notificationRules.away.minutes2": "2 menit",
@@ -488,7 +422,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailedBody": "Periksa koneksi ke server dan coba lagi.",
   "mobile.settings.notificationRules.unsupported":
     "Perbarui OpenBot di server ini untuk menggunakan pengaturan notifikasi ini.",
-  "mobile.settings.privacy.title": "Privasi",
+  "mobile.settings.privacy.title": "Privasi dan keamanan",
   "mobile.settings.privacy.footer":
     "Data penggunaan fitur dan hasil koneksi dari ponsel ini selalu dikirim ke layanan analitik OpenBot. Jika aktif, data menyertakan ID akun dan email Anda. Jika nonaktif, data hanya menyertakan ID instalasi acak. Isi pesan dan file tidak dikirim.",
   "mobile.settings.privacy.analytics": "Tautkan analitik ke akun saya",
@@ -497,12 +431,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "Obrolan tersembunyi",
   "mobile.settings.conversations.largeFiles": "Unduh file besar secara otomatis",
   "mobile.settings.conversations.largeFilesFooter":
-    "Gambar, video, dan audio berukuran lebih dari {small} hanya diunduh saat Anda mengetuknya. Aktifkan untuk langsung mengunduh file hingga {large}. Ini dapat menghabiskan banyak data seluler.",
+    "Mengunduh file dari {small} hingga {large} tanpa ketukan. Ini dapat menghabiskan banyak data seluler.",
   "mobile.settings.conversations.messageField": "Kolom pesan",
   "mobile.settings.conversations.compact": "Ringkas",
   "mobile.settings.conversations.fullSize": "Ukuran penuh",
-  "mobile.settings.conversations.compactFooter":
-    "Ringkas mengubah kolom pesan menjadi bilah kecil saat papan ketik ditutup.",
   "mobile.settings.conversations.compactComposerReduced":
     "Gerakan dikurangi di Animasi atau pengaturan ponsel Anda sehingga kolom pesan tetap berukuran penuh.",
   "mobile.settings.conversations.media": "Foto dan file",
@@ -512,14 +444,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "Utas",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Nonaktif",
-  "mobile.settings.conversations.swipeFooter":
-    "Geser ke arah berlawanan dari gerakan Kembali di obrolan agen untuk membuka ini. Gerakan yang sama pada pesan menampilkan waktu pesan.",
   "mobile.settings.conversations.pullInfo": "Tarik ke atas untuk melihat info",
-  "mobile.settings.conversations.pullInfoFooter":
-    "Di obrolan, saluran, atau utas, tarik ke atas melewati pesan terbaru lalu lepaskan untuk membuka infonya.",
   "mobile.settings.conversations.fullQualityPhotos": "Kirim foto dengan kualitas penuh",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "Jika opsi ini nonaktif, aplikasi mengirim salinan yang lebih kecil dari setiap foto, maksimal 2048 piksel pada sisi terpanjang. Foto lebih cepat sampai melalui koneksi lambat. Aktifkan untuk mengirim foto asli.",
   "mobile.settings.profile.nameUnsafe": "Hapus jeda baris dan karakter kontrol dari nama Anda.",
   "mobile.settings.profile.nameLength": "Gunakan 3–20 karakter untuk nama tampilan Anda.",
   "mobile.settings.profile.saveFailed": "Gagal menyimpan perubahan. Coba lagi.",
@@ -532,7 +458,6 @@ export const messages = {
   "mobile.settings.profile.name": "Nama",
   "mobile.settings.profile.namePlaceholder": "Tambahkan nama Anda",
   "mobile.settings.profile.email": "Email",
-  "mobile.settings.profile.security": "Keamanan",
   "mobile.settings.profile.accountSessions": "Sesi akun",
   "mobile.settings.profile.signOutTitle": "Keluar dari akun?",
   "mobile.settings.profile.signOutBody": "Hubungkan kembali dengan memindai kode baru dari OpenBot di komputer Anda.",
@@ -646,17 +571,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds} dtk",
   "mobile.settings.voice.interruptions.title": "Sela dengan berbicara",
   "mobile.settings.voice.conversation": "Percakapan",
-  "mobile.settings.voice.interruptions.footer":
-    "Dalam percakapan suara, bicara saat agen membalas untuk menghentikan balasan dan membuat agen mendengarkan Anda. Jika Anda hanya mengeluarkan suara singkat, balasan berlanjut. Fitur ini berfungsi dengan headphone atau melalui pengeras suara jika ponsel dapat meredam gema.",
   "mobile.settings.voice.languages.title": "Bahasa pilihan",
-  "mobile.settings.voice.languages.rowFooter":
-    "Model yang menguasai bahasa ini ditampilkan di urutan pertama sebagai saran di halaman model. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "Model yang menguasai bahasa ini ditampilkan di urutan pertama sebagai saran di halaman model. Untuk mengatur bahasa yang Anda ucapkan, gunakan Bahasa dikte. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "mobile.settings.voice.languages.search": "Cari bahasa",
   "mobile.settings.voice.languages.chosen": "Bahasa Anda",
   "mobile.settings.voice.languages.all": "Semua bahasa",
-  "mobile.settings.voice.languages.footer": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "mobile.settings.voice.languages.noMatches": "Tidak ada bahasa yang cocok dengan pencarian.",
   "mobile.settings.voice.languages.two": "{first} dan {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} +{count}",
@@ -738,7 +658,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "Suara langsung GPT",
   "mobile.settings.voice.gptLive.footer":
-    "Dalam percakapan suara dengan agen, suara langsung GPT mengambil alih fungsi mendengarkan dan berbicara dari ponsel ini. Fitur ini menggunakan sesi masuk Codex (ChatGPT) di komputer yang menjalankan server. Suara Anda dikirim antara ponsel ini dan OpenAI, lalu OpenAI membacakan balasan agen. Fitur ini memerlukan server yang mendukungnya. Server lain menggunakan suara ponsel ini.",
+    "Dalam percakapan suara dengan agen, suara langsung GPT mengambil alih fungsi mendengarkan dan berbicara dari ponsel ini. Fitur ini menggunakan sesi masuk Codex (ChatGPT) di komputer yang menjalankan server. Suara Anda dikirim antara ponsel ini dan OpenAI, lalu OpenAI membacakan balasan agen.",
   "mobile.settings.voice.gptLive.automatic": "Otomatis",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI menggunakan suara ini dalam percakapan suara Anda berikutnya. Jika Anda memilih Otomatis, OpenAI memilih suaranya. Agen yang memiliki suara sendiri di Percakapan suara menggunakan suara tersebut.",
@@ -747,8 +667,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "Berlaku untuk percakapan suara Anda berikutnya. Otomatis mempertahankan model standar. Server dengan versi OpenBot yang lebih lama juga menggunakan model standar.",
   "mobile.settings.voice.gptLive.serversTitle": "Server",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "Ketuk server yang memerlukan proses masuk untuk menghubungkan Codex dengan akun ChatGPT. Hanya pemilik atau admin yang dapat melihat data masuk server.",
   "mobile.settings.voice.gptLive.account": "Akun suara langsung GPT",
   "mobile.settings.voice.gptLive.status.ready": "Siap",
   "mobile.settings.voice.gptLive.status.supported": "Didukung",
@@ -828,6 +746,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "Proses tidak dapat dihentikan.",
   "mobile.settings.agents.processes.stopTitle": "Hentikan program ini?",
   "mobile.settings.agents.processes.stopLabel": "Hentikan proses {pid}",
+  "mobile.settings.widgetsShortcuts.title": "Widget dan pintasan",
   "mobile.settings.quickActions.title": "Menu ikon aplikasi",
   "mobile.settings.quickActions.footer":
     "Sentuh dan tahan ikon OpenBot untuk melihat tindakan ini. Anda dapat mengaktifkan hingga {count} tindakan.",
@@ -936,8 +855,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "Gagal memuat tautan undangan Anda.",
   "mobile.settings.invite.unavailable": "Tautan undangan tidak tersedia di server akun ini.",
   "mobile.settings.voice.cues.title": "Suara mulai dan selesai",
-  "mobile.settings.voice.cues.footer":
-    "Putar suara singkat saat percakapan suara dimulai, saat berakhir, dan setiap kali Anda mendapat giliran berbicara.",
   "mobile.settings.voice.profile.title": "Hanya suara saya",
   "mobile.settings.voice.profile.on": "Aktif",
   "mobile.settings.voice.profile.off": "Nonaktif",

@@ -26,6 +26,9 @@ export const messages = {
   "preview.tooLarge.title": "File terlalu besar untuk ditampilkan dalam pratinjau",
   "preview.tooLarge.description":
     "Ukuran maksimum untuk pratinjau adalah 100 MB. Anda dapat membuka file ini di aplikasi bawaannya.",
+  "preview.tooLarge.pageDescription":
+    "Halaman HTML ditampilkan di sini hingga {megabytes} MB. Buka file di luar OpenBot untuk melihatnya.",
+  "preview.opening": "Membuka {name}…",
   "preview.spreadsheet.readFailed": "Gagal membaca spreadsheet ini.",
   "preview.spreadsheet.tooLarge":
     "Spreadsheet ini terlalu besar untuk ditampilkan dalam pratinjau. Buka atau unduh file untuk melihatnya secara lengkap.",

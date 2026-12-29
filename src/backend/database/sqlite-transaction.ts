@@ -1,8 +1,16 @@
 import type { DatabaseSync } from "node:sqlite";
+import { createOpenBotLogger } from "@openbot/logging";
+
+const logger = createOpenBotLogger("sqlite-transaction");
 
 const MAX_KEPT_COMMIT_DURATIONS = 10_000;
 let commitDurations: number[] = [];
 const commitObservers = new WeakMap<DatabaseSync, () => void>();
+const transactionOwners = new WeakMap<DatabaseSync, TransactionOwner>();
+
+interface TransactionOwner {
+  running: boolean;
+}
 
 export function observeCommits(db: DatabaseSync, observer: () => void): void {
   commitObservers.set(db, observer);
@@ -25,23 +33,57 @@ function commitTransaction(db: DatabaseSync): void {
   commitObservers.get(db)?.();
 }
 
+function transactionOwner(db: DatabaseSync): TransactionOwner {
+  const known = transactionOwners.get(db);
+  if (known) return known;
+  const owner = { running: false };
+  transactionOwners.set(db, owner);
+  return owner;
+}
+
+export function rollbackAbandonedTransaction(db: DatabaseSync): void {
+  if (!db.isTransaction || transactionOwner(db).running) return;
+  db.exec("ROLLBACK");
+  logger.warn("Rolled back a database transaction that an earlier failure left open");
+}
+
 export function withTransaction<T>(db: DatabaseSync, work: () => T): T {
-  const nested = db.isTransaction;
-  if (nested) db.exec("SAVEPOINT openbot_savepoint");
-  else beginTransaction(db);
+  rollbackAbandonedTransaction(db);
+  return db.isTransaction ? withSavepoint(db, work) : withOwnTransaction(db, work);
+}
+
+function withSavepoint<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("SAVEPOINT openbot_savepoint");
   try {
     const result = work();
-    if (nested) db.exec("RELEASE openbot_savepoint");
-    else commitTransaction(db);
+    db.exec("RELEASE openbot_savepoint");
     return result;
   } catch (error) {
-    rollback(db, nested);
+    rollback(db, true);
     throw error;
   }
 }
 
-export async function withTransactionAsync<T>(db: DatabaseSync, work: () => Promise<T>): Promise<T> {
+function withOwnTransaction<T>(db: DatabaseSync, work: () => T): T {
+  const owner = transactionOwner(db);
   beginTransaction(db);
+  owner.running = true;
+  try {
+    const result = work();
+    commitTransaction(db);
+    return result;
+  } catch (error) {
+    rollback(db, false);
+    throw error;
+  } finally {
+    owner.running = false;
+  }
+}
+
+export async function withTransactionAsync<T>(db: DatabaseSync, work: () => Promise<T>): Promise<T> {
+  const owner = transactionOwner(db);
+  beginTransaction(db);
+  owner.running = true;
   try {
     const result = await work();
     commitTransaction(db);
@@ -49,6 +91,8 @@ export async function withTransactionAsync<T>(db: DatabaseSync, work: () => Prom
   } catch (error) {
     rollback(db, false);
     throw error;
+  } finally {
+    owner.running = false;
   }
 }
 

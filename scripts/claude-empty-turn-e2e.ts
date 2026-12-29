@@ -92,10 +92,25 @@ const errorResult = (message, errors) =>
     user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "completed",
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
+const overflowResult = (message) =>
+  write(frame({ type: "result", subtype: "success", is_error: true, result: "Prompt is too long", uuid: randomUUID(),
+    user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "prompt_too_long",
+    api_error_status: 400, duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
+    usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] }));
 const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (text.includes("OVERFLOW-")) {
+    if (text.includes("OVERFLOW-ONCE") && !text.includes("OVERFLOW-ALWAYS") && text.includes("interrupted task progress")) {
+      assistant(message, [{ type: "text", text: "Continued." }]);
+      result(message, "Continued.");
+      return;
+    }
+    toolStep(message, "toolu_overflow_" + randomUUID(), "Bash", { command: "render-first-video" });
+    overflowResult(message);
+    return;
+  }
   if (text.includes("AFTER-STOP")) {
     assistant(message, [{ type: "text", text: "Done." }]);
     result(message, "Done.");
@@ -451,6 +466,23 @@ try {
     if (answered.state !== "completed" || answered.error !== null || answered.replyStatus !== "completed")
       report.failures.push(`a model answer with the text of a block, ${mode}: ${JSON.stringify(answered)}.`);
   }
+  const overflowOnce = await runCase("OVERFLOW-ONCE");
+  const continuedPrompt = prompts().findLast((prompt) => prompt.includes("OVERFLOW-ONCE")) ?? "";
+  if (
+    overflowOnce.status !== "completed" ||
+    overflowOnce.turns !== 2 ||
+    overflowOnce.errors.length > 0 ||
+    overflowOnce.lastAnswer !== "Continued." ||
+    !continuedPrompt.includes("[work steps]\\ntool Bash")
+  )
+    report.failures.push(`a chat that is too long after a step: ${JSON.stringify(overflowOnce)}.`);
+  const overflowAgain = await runCase("OVERFLOW-ALWAYS");
+  if (
+    overflowAgain.status !== "failed" ||
+    overflowAgain.turns !== 2 ||
+    JSON.stringify(overflowAgain.errors) !== JSON.stringify([sourceText("error.provider.claudeContextFull")])
+  )
+    report.failures.push(`a chat that is too long after a step, two times: ${JSON.stringify(overflowAgain)}.`);
 
   const settingsFile = join(claudeConfig, "settings.json");
   const addressSources = [

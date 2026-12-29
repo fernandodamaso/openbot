@@ -34,6 +34,7 @@ export const messages = {
   "menu.trayStopComputerUse": "Остановить: {name}",
   "menu.trayStopAllComputerUse": "Остановить всё управление компьютером",
   "menu.trayMoreComputerUse": "Другие агенты",
+  "menu.resetDynamicIslandPosition": "Сбросить положение",
   "menu.hideDynamicIsland": "Скрыть Dynamic Island",
   "menu.undo": "Отменить",
   "menu.redo": "Повторить",

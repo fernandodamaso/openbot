@@ -408,6 +408,24 @@ const FIXTURES: Fixture[] = [
     steps: { plan: "done" },
   },
   {
+    title: "Trigger fields behind a typed step",
+    pr: "#31199",
+    format: 7,
+    graph: graphOf(
+      [
+        {
+          ...node("start", "trigger", 0, { trigger: "schedule", timezone: "UTC" }),
+          schedule: { kind: "daily", time: "09:00" },
+        },
+        node("rate", "llm", 300, { prompt: "Rate the day.", answer: "priority: high|low" }),
+        node("plan", "llm", 600, { prompt: "Far {{weekday}} is {{priority}}." }),
+      ],
+      [edge("start", "rate"), edge("rate", "plan")],
+    ),
+    replies: ['{"priority":"high"}', "A plan."],
+    steps: { rate: "done", plan: "done" },
+  },
+  {
     title: "Video and audio assets",
     pr: "canvas media clips",
     format: 4,
@@ -655,6 +673,11 @@ try {
     "the trigger fields fill the prompt",
     modelPrompts.some((prompt) => /Plan "\w+day", "\d{4}-\d{2}-\d{2}"\./u.test(prompt)),
     modelPrompts.filter((prompt) => prompt.startsWith("Plan")),
+  );
+  check(
+    "the trigger fields fill the prompt behind a typed step",
+    modelPrompts.some((prompt) => /Far "\w+day" is high\./u.test(prompt)),
+    modelPrompts.filter((prompt) => prompt.startsWith("Far")),
   );
 
   const newerFixture = FIXTURES[0];

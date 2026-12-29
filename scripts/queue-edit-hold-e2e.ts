@@ -46,8 +46,10 @@ function moveClock(ms: number): number {
   return due.length;
 }
 
+const { queueEditEnded, unsentEditText } = await import("../apps/mobile/src/features/chat/model/queue-edit-draft");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { deliveryPromptInput } = await import("../src/backend/agent/delivery-content");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore, QUEUE_EDIT_HOLD_MS } = await import("../src/backend/mailbox-store");
@@ -163,6 +165,22 @@ try {
   assert.equal(status("After me."), "queued", "The message behind the edited one waits.");
   assert.equal(byText("Edit me.")?.editing, true, "The queue shows the edit.");
   step("edit holds the queue", brief());
+  const phoneEdit = { delivery: held, text: "Changed on the phone." };
+  const savedOnPhone = {
+    ...phoneEdit,
+    pendingSave: {
+      action: "save" as const,
+      deliveryId: held.id,
+      editId: "edit-1",
+      text: phoneEdit.text,
+      keepAttachmentIds: [],
+      attachmentDraftIds: [],
+    },
+  };
+  const phoneEnds = (edit: Parameters<typeof queueEditEnded>[0]) =>
+    queueEditEnded(edit, host.agents.listQueue(agent.id));
+  assert.equal(phoneEnds(phoneEdit), false, "The phone keeps the edit of a queued message.");
+  assert.equal(queueEditEnded(phoneEdit, undefined), false, "The phone keeps the edit until the queue is loaded.");
 
   assert.equal(moveClock(QUEUE_EDIT_HOLD_MS / 2), 0, "No wake runs before the time.");
   await waitFor("the queue to settle", settled);
@@ -187,7 +205,34 @@ try {
     "A Save after the time is refused.",
   );
   assert.ok(!turnTexts().some((text) => text.includes("Too late.")), "A refused Save never reaches the agent.");
+  assert.equal(phoneEnds(phoneEdit), true, "The phone ends the edit of a delivered message.");
+  assert.equal(phoneEnds(savedOnPhone), false, "The phone keeps a Save that has no answer.");
+  assert.equal(unsentEditText(phoneEdit, host.agents.listQueue(agent.id)), phoneEdit.text, "Changed text stays.");
+  assert.equal(unsentEditText({ ...phoneEdit, text: held.text }, undefined), null, "Unchanged text is not kept.");
+  const changedElsewhere = { ...held, text: "Changed on another device." };
+  assert.equal(
+    unsentEditText({ ...phoneEdit, text: held.text }, { agentId: agent.id, deliveries: [changedElsewhere] }),
+    null,
+    "Unchanged text is not kept when another device changed the message.",
+  );
+  assert.equal(
+    unsentEditText(phoneEdit, { agentId: agent.id, deliveries: [{ ...held, text: phoneEdit.text }] }),
+    null,
+    "Saved text is not kept.",
+  );
   step("time ends the hold", brief());
+
+  await send("SLOW-0 turn.");
+  await waitFor("the turn before the delete", () => status("SLOW-0 turn.") === "running");
+  await send("Delete me.");
+  const deleted = await waitFor("the message to delete", () => byText("Delete me."));
+  await edit({ action: "begin", deliveryId: deleted.id, editId: "edit-0" });
+  await runCauseEffect(host.agents.cancelQueuedMessage(agent.id, deleted.id));
+  assert.equal(phoneEnds({ ...phoneEdit, delivery: deleted }), true, "The phone ends the edit of a deleted message.");
+  assert.equal(phoneEnds({ ...savedOnPhone, delivery: deleted }), true, "A delete also ends a Save with no answer.");
+  writeFileSync(join(root, "release-0"), "");
+  await waitFor("the queue to settle after the delete", settled);
+  step("a delete ends the phone's edit", brief());
 
   await send("SLOW-2 turn.");
   await waitFor("the second slow turn", () => status("SLOW-2 turn.") === "running");
@@ -443,6 +488,73 @@ try {
     ],
     "People go first, then the oldest work, also when an agent gave the work in a channel.",
   );
+
+  await waitFor("all work to end", idle);
+  turnLimit = 8;
+  const picturePath = (index: number) => join(root, `statement-${index}.png`);
+  for (let index = 1; index <= 51; index++) writeFileSync(picturePath(index), `picture ${index}`);
+  const drafts = async (from: number, through: number) =>
+    (
+      await runCauseEffect(
+        host.agents.prepareAttachments(
+          Array.from({ length: through - from + 1 }, (_, index) => picturePath(from + index)),
+        ),
+      )
+    ).map(({ id }) => id);
+  const sendFiles = (text: string, attachmentDraftIds: string[]) =>
+    runCauseEffect(host.agents.sendMessage({ agentId: agent.id, text, attachmentDraftIds }));
+  await send("SLOW-6 turn.");
+  await waitFor("the sixth slow turn", () => status("SLOW-6 turn.") === "running");
+  await sendFiles("Fifty files.", await drafts(1, 50));
+  await assert.rejects(drafts(1, 51), "One selection of 51 files is refused.");
+  await assert.rejects(
+    sendFiles("Too many files.", [...(await drafts(1, 50)), ...(await drafts(51, 51))]),
+    "A message with 51 files is refused.",
+  );
+  const fifty = await waitFor("the queued message with 50 files", () => byText("Fifty files."));
+  assert.equal(fifty.attachments.length, 50, "The message keeps its 50 files.");
+  const olderSave = {
+    action: "save" as const,
+    deliveryId: fifty.id,
+    editId: "edit-older",
+    text: "Fifty files, edited.",
+    keepAttachmentIds: fifty.attachments.slice(1, 10).map(({ id }) => id),
+    attachmentDraftIds: [],
+  };
+  const olderEdit = (input: Parameters<typeof host.agents.editQueuedMessage>[1]) =>
+    runCauseEffect(host.agents.editQueuedMessage(agent.id, input, undefined, 10));
+  await olderEdit({ action: "begin", deliveryId: fifty.id, editId: "edit-older" });
+  await olderEdit(olderSave);
+  const kept = () => byText("Fifty files, edited.")?.attachments.map(({ id }) => id);
+  const expected = fifty.attachments.slice(1).map(({ id }) => id);
+  assert.deepEqual(kept(), expected, "An edit from an older app removes one shown file and keeps the 40 hidden files.");
+  await olderEdit(olderSave);
+  assert.deepEqual(kept(), expected, "The same Save again changes nothing.");
+  await edit({ action: "begin", deliveryId: fifty.id, editId: "edit-current" });
+  await edit({ ...olderSave, editId: "edit-current", text: "Twelve files.", keepAttachmentIds: expected.slice(0, 12) });
+  assert.equal(byText("Twelve files.")?.attachments.length, 12, "A current app removes any file.");
+  writeFileSync(join(root, "release-6"), "");
+  await waitFor("the message with 12 pictures to complete", () => status("Twelve files.") === "completed");
+  const pictureTurn = turnTexts().find((text) => text.includes("Twelve files.")) ?? "";
+  const twelve = byText("Twelve files.");
+  const delivery = twelve && host.mailbox.getDelivery(twelve.id);
+  assert.ok(delivery, "The delivery with 12 pictures is stored.");
+  const input = deliveryPromptInput(delivery, {
+    agentNames: new Map(),
+    snapshot: { agentId: agent.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+    routineRun: null,
+    provider: "codex",
+  });
+  const directPictures = input.filter((item) => item.type === "localImage").length;
+  const linkedPictures = input.filter((item) => item.type === "mention").length;
+  assert.deepEqual([directPictures, linkedPictures], [10, 2], "Two of the 12 pictures go to the model as paths.");
+  assert.equal(pictureTurn.match(/- statement-\d+\.png: /gu)?.length, 12, "The prompt lists the path of each picture.");
+  assert.ok(pictureTurn.includes("at most 10 pictures directly"), "The prompt says how to see the other pictures.");
+  step("50 files, an edit from an older app and 10 direct pictures", {
+    kept: expected.length,
+    directPictures,
+    linkedPictures,
+  });
 
   report.passed = true;
 } catch (error) {

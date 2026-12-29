@@ -9,7 +9,7 @@ import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndica
 import { ThreadRow } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
-import { sidebarUnreadBadge } from "./sidebar-agent-states";
+import { sidebarChannelBadge } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarPinnedItemKey } from "./sidebar-pins";
 import { useSidebarScope } from "./sidebar-scope";
@@ -113,9 +113,7 @@ export function SidebarPinnedGroup() {
               };
               const channelWait = () => (item.chat.kind === "channel" ? props.channelWaits?.[item.chat.id] : undefined);
               const channelBadge = createMemo(() =>
-                item.chat.kind === "channel"
-                  ? sidebarUnreadBadge(item.chat.channel.unreadCount, channelWait())
-                  : undefined,
+                item.chat.kind === "channel" ? sidebarChannelBadge(item.chat.channel, channelWait()) : undefined,
               );
               const stateLabel = () => {
                 const state = item.chat.kind === "agent" ? props.agentStates[item.chat.id] : channelWait();
@@ -129,7 +127,8 @@ export function SidebarPinnedGroup() {
                   return state ? sidebarAgentStateLabel(state, t, format, sourceText) : "";
                 }
                 const count = item.chat.channel.unreadCount;
-                return [stateLabel(), count > 0 ? t("sidebar.channel.unread", { count }) : ""]
+                const working = channelBadge()?.kind === "working" ? t("common.statusMessages.working") : "";
+                return [stateLabel(), working, count > 0 ? t("sidebar.channel.unread", { count }) : ""]
                   .filter(Boolean)
                   .join(". ");
               };

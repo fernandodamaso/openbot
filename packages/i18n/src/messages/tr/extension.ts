@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "OpenBot'a bağlanıldı",
   "extension.home.settings": "Ayarlar",
   "extension.chat.queued": "Kuyrukta",
+  "extension.browserStep.title": "{name} sizi bekliyor",
+  "extension.browserStep.body": "Bu sohbeti openbot.run üzerinde açın ve tarayıcı adımını orada tamamlayın.",
+  "extension.browserStep.desktopBody":
+    "Bu site sunucudan oturum açmayı kabul etmiyor. Bu sohbeti bilgisayarınızdaki OpenBot masaüstü uygulamasında açın ve orada oturum açın.",
   "extension.chat.sendNowFailed": "Mesaj şu anda gönderilemedi. Ajan işini bitirince alacak.",
   "extension.browser.shareTabs": "Tarayıcı sekmelerini paylaş",
   "extension.browser.shareTabsDescription":

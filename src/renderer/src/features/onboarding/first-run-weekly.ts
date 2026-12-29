@@ -74,7 +74,7 @@ export function focusTasks(t: AppTranslate, focus: OnboardingFocus) {
   }
 }
 
-function weeklyName(text: string) {
+export function routineNameOf(text: string) {
   const line = text.replace(/\s+/gu, " ").trim();
   if (line.length <= INPUT_LIMITS.routineName) return line;
   const start = line.slice(0, INPUT_LIMITS.routineName - 1).replace(/\p{Surrogate}$/u, "");
@@ -105,7 +105,7 @@ export function weeklyFollowUp(t: AppTranslate, focuses: readonly OnboardingFocu
       if (!label || label === skip) return;
       const topic = topics.find((item) => item.label === label);
       return {
-        name: weeklyName(label),
+        name: routineNameOf(label),
         instruction: topic?.instruction(label) ?? label,
         focus: topic?.focus,
       };

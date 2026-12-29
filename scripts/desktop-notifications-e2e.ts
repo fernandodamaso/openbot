@@ -1,34 +1,54 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AgentEvent,
+  type AgentPictureRequest,
+  type AgentRuntimeSnapshot,
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
   NOTIFICATION_KINDS,
   type NotificationKind,
   type NotificationRules,
+  type RoutineFailureKind,
   type ServerNotificationLevel,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { createFormat, translateFor } from "@openbot/i18n";
+import { notificationsShareChat } from "@openbot/team-client/agent-notifications";
 import {
   defaultNotificationDefaults,
   notificationException,
   putNotificationException,
 } from "@openbot/team-client/notification-rules";
+import {
+  REQUEST_REMINDER_CHECK_MS,
+  REQUEST_REMINDER_STEPS_MS,
+  REQUEST_REMINDER_WAKE_WAIT_MS,
+  type RequestReminder,
+} from "@openbot/team-client/request-reminders";
+import { routinePausedAlert } from "@openbot/team-client/routine-failure-text";
 import { Effect } from "effect";
+import type { NativeImage } from "electron";
+import { AttentionRegistry } from "../src/backend/agent/attention-registry";
+import { ProviderSignInWaits } from "../src/backend/agent/provider-sign-in-waits";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
+import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { RequestId } from "../src/backend/protocol";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import type { AgentPictureLookup } from "../src/main/agent-notification-pictures";
 import type { NotificationRelayRequest } from "../src/main/push-notifications";
+import { createRequestReminderStore, startRequestReminders } from "../src/main/request-reminder-service";
+import { decodeAgentPictureRequest } from "../src/preload/app-decoding";
+import { createWebRequestReminders } from "../src/renderer/src/features/web-client/web-request-reminders";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { stubElectron } from "./electron-stub";
 import { idleAgentBrowser, unusedInCheck } from "./provider-fakes/host";
@@ -42,6 +62,7 @@ const english = translateFor("en");
 interface RecordedNotification {
   title: string;
   body: string;
+  icon?: NativeImage;
   closed: boolean;
   click: () => void;
   timeOut: () => void;
@@ -51,13 +72,15 @@ const shown: RecordedNotification[] = [];
 const opened: unknown[] = [];
 const remindersOpened: unknown[] = [];
 const foregroundNotices: unknown[] = [];
+const pictureRequests: AgentPictureRequest[] = [];
+const testPicture = { isEmpty: () => false };
 let focused = false;
 let onShown: (() => void) | undefined;
 
 class RecordingNotification {
   readonly #record: RecordedNotification;
   readonly #listeners = new Map<string, ((details: { reason?: string }) => void)[]>();
-  constructor(options: { title: string; body: string }) {
+  constructor(options: { title: string; body: string; icon?: NativeImage }) {
     this.#record = {
       ...options,
       closed: false,
@@ -99,6 +122,8 @@ stubElectron("desktop-notifications-electron-boundary", APP_VERSION, {
         if (channel === IPC_ENDPOINTS.notifications.opened.channel) opened.push(payload);
         if (channel === IPC_ENDPOINTS.notifications.followUpsOpened.channel) remindersOpened.push(payload);
         if (channel === IPC_ENDPOINTS.notifications.followUpsNotice.channel) foregroundNotices.push(payload);
+        if (channel === IPC_ENDPOINTS.notifications.agentPictureRequested.channel)
+          pictureRequests.push(decodeAgentPictureRequest(payload));
       },
     };
     isDestroyed() {
@@ -109,13 +134,15 @@ stubElectron("desktop-notifications-electron-boundary", APP_VERSION, {
     }
   },
   Notification: RecordingNotification,
+  nativeImage: { createFromBuffer: () => testPicture },
 });
 const { RemoteServerManager } = await import("../src/main/remote-server-manager");
+const { AgentNotificationPictures } = await import("../src/main/agent-notification-pictures");
 const { createRendererForwarders } = await import("../src/main/renderer-forwarders");
 const { desktopRulesAgentEventLevel, desktopShowsAgentEvent } = await import("../src/main/desktop-notifications");
 const { PushNotificationService } = await import("../src/main/push-notifications");
 const { notificationRulesQuietAgents } = await import("../src/main/notification-rule-filters");
-const { BrowserWindow } = await import("electron");
+const { BrowserWindow, nativeImage } = await import("electron");
 const mainWindow = new BrowserWindow();
 
 const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
@@ -245,6 +272,9 @@ try {
     );
     return agent.id;
   });
+  let showsPreview = false;
+  let agentPicture: AgentPictureLookup = () => null;
+  const picture = nativeImage.createFromBuffer(Buffer.alloc(0));
   const forwarders = createRendererForwarders({
     getMainWindow: () => mainWindow,
     getSecondaryWindows: () => [],
@@ -257,7 +287,8 @@ try {
     getTranslate: () => english,
     getFormat: () => createFormat("en"),
     desktopNotificationsEnabled: () => true,
-    notificationPreviewEnabled: () => false,
+    notificationPreviewEnabled: () => showsPreview,
+    agentPicture: (serverId, agent) => agentPicture(serverId, agent),
     ownAgentNotificationLevels: () => ownLevels,
     ownNotificationRules: () => ownRules,
   });
@@ -322,6 +353,32 @@ try {
     assert.deepEqual(remindersOpened, [{ serverId: LOCAL_SERVER_ID }]);
     return { chat: opened.slice(opens), reminders: remindersOpened };
   });
+
+  await step(
+    "A message that the agent wrote on its own shows its short text, or no text without previews",
+    async () => {
+      await setLevel("all");
+      const from = shown.length;
+      const summary = "I wrote an opening message for Atlas.";
+      const notify = async () => {
+        const notice = new Promise<void>((resolve) => {
+          onShown = resolve;
+        });
+        forwarders.notifyAgentMessage(LOCAL_SERVER_ID, finished, summary);
+        await notice;
+        onShown = undefined;
+      };
+      await notify();
+      showsPreview = true;
+      try {
+        await notify();
+      } finally {
+        showsPreview = false;
+      }
+      assert.deepEqual(shownSince(from), [english("notification.finished"), summary]);
+      return { bodies: shownSince(from) };
+    },
+  );
 
   await step("A private follow-up in the active app shows one notice with only the server ID", async () => {
     const from = shown.length;
@@ -624,6 +681,35 @@ try {
     return { shown: shownSince(from) };
   });
 
+  await step("Failed channel work uses the rule of its channel on the computer (#39644)", async () => {
+    const failure: AgentEvent = { ...finished, status: "failed" };
+    const allowed = (rules: NotificationRules, channelWork = true) =>
+      desktopRulesAgentEventLevel(failure, localServer(), true, rules, {
+        now: Date.now(),
+        channelId: "channel-1",
+        channelWork,
+      }) !== null;
+    const phoneOnly = putNotificationException(savedRules(), {
+      ...notificationException("channel", "channel-1", "default"),
+      devices: { computer: false, phone: true },
+    });
+    const result = {
+      allKinds: allowed(savedRules()),
+      phoneOnly: allowed(phoneOnly),
+      withoutFailed: allowed(savedRules(withoutKind("failed"))),
+      withoutChannel: allowed(savedRules(withoutKind("channel"))),
+      ownChat: allowed(savedRules(withoutKind("channel")), false),
+    };
+    assert.deepEqual(result, {
+      allKinds: true,
+      phoneOnly: false,
+      withoutFailed: true,
+      withoutChannel: false,
+      ownChat: true,
+    });
+    return result;
+  });
+
   await step("Saved rules decide the desktop notification of a workflow", async () => {
     const from = shown.length;
     const notice = { kind: "output" as const, workflowId: "workflow-1", workflowTitle: "Report", text: "" };
@@ -639,12 +725,68 @@ try {
     ownRules = quiet;
     forwarders.forwardWorkflowNotice(notice);
     forwarders.forwardWorkflowNotice(approval);
+    forwarders.forwardWorkflowNotice({ ...notice, kind: "failed" });
     ownRules = null;
     assert.deepEqual(
       shownSince(from),
       [english("notification.workflowOutput"), english("notification.workflowApproval")],
       "A workflow approval did not show with Needs me, a mute and Routine results off.",
     );
+    ownRules = savedRules();
+    forwarders.forwardWorkflowNotice({ ...notice, kind: "failed" });
+    ownRules = savedRules(withoutKind("failed"));
+    forwarders.forwardWorkflowNotice({ ...notice, kind: "failed" });
+    ownRules = null;
+    assert.deepEqual(
+      shownSince(from).slice(2),
+      [english("notification.workflowFailed")],
+      "A failed workflow did not follow the kind Failures.",
+    );
+    return { shown: shownSince(from) };
+  });
+
+  await step("A routine that OpenBot paused shows on the desktop and the phone when only requests notify", async () => {
+    const paused = (reason: RoutineFailureKind): AgentEvent => ({
+      type: "routine-paused",
+      agentId,
+      routineId: "routine-1",
+      name: "Morning report",
+      reason,
+    });
+    const texts = [paused("sign-in"), paused("model")].map((event) =>
+      event.type === "routine-paused" ? routinePausedAlert(english, null, event.reason) : "",
+    );
+    const from = shown.length;
+    await setLevel("needs-me");
+    desktop(paused("sign-in"));
+    desktop(paused("model"));
+    assert.deepEqual(shownSince(from), texts);
+    await setLevel("all", true);
+    const sentFrom = sent.length;
+    ownServerLevel = "needs-me";
+    hostEvents.emit("event", paused("sign-in"));
+    await phoneSends(browserStep(98));
+    ownServerLevel = null;
+    assert.equal(sent.length - sentFrom - 1, 1, "The phone did not get one alert.");
+    await setLevel("all");
+    const needsMe = putNotificationException(savedRules(), notificationException("agent", agentId, "needs-me"));
+    ownRules = needsMe;
+    desktop(paused("sign-in"));
+    desktop(paused("model"));
+    ownRules = null;
+    assert.deepEqual(shownSince(from).slice(2), [texts[0]], "Needs me shows sign-ins and no other failures.");
+    const service = agents;
+    assert.ok(service);
+    const hiddenFrom = shown.length;
+    ownRules = savedRules();
+    await runCauseEffect(service.setAgentHidden({ agentId, hidden: true }));
+    desktop(paused("model"));
+    desktop(paused("sign-in"));
+    assert.deepEqual(shownSince(hiddenFrom), [texts[0]], "With saved rules, a hidden agent shows only a sign-in.");
+    await runCauseEffect(service.setAgentHidden({ agentId, hidden: false }));
+    desktop(paused("model"));
+    ownRules = null;
+    assert.deepEqual(shownSince(hiddenFrom), texts, "A shown agent did not show the failed routine.");
     return { shown: shownSince(from) };
   });
 
@@ -729,6 +871,606 @@ try {
       return { shown: shownSince(from), quiet, shownOff, liveActivityQuiet };
     },
   );
+
+  const [FIRST_REMINDER_MS, LAST_REMINDER_MS] = REQUEST_REMINDER_STEPS_MS;
+  const reminderFixture = () => {
+    const clock = { now: Date.now(), check: (): void => undefined, checking: false };
+    const providerAnswers = new Map<RequestId, unknown>();
+    class FakeProvider extends CodexAppServerClient {
+      override get running(): boolean {
+        return true;
+      }
+      override respond(id: RequestId, result: unknown): void {
+        providerAnswers.set(id, result);
+      }
+    }
+    const provider = new FakeProvider("/nonexistent/codex");
+    const events = new EventEmitter<{ event: [AgentEvent]; requestAnswered: [RequestId] }>();
+    const registry = new AttentionRegistry({
+      conversation: {
+        agentForThread: () => agentId,
+        publicThreadId: (_agentId, threadId) => threadId,
+        ensureSnapshot: (_agentId, threadId) => ({
+          agentId,
+          threadId: threadId ?? ids.threadId,
+          activeTurnId: null,
+          revision: 0,
+          messages: [],
+        }),
+        emitConversation: () => {},
+      },
+      browser: {
+        listTabs: () => [],
+        toolCanUseTab: () => false,
+        beginTakeover: () => Effect.succeed(false),
+        endTakeover: () => {},
+      },
+      hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
+      routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
+      emit: (event) => {
+        desktop(event);
+        events.emit("event", event);
+      },
+      emitError: () => {},
+      emitRuntimeSnapshot: () => {},
+      lateAnswerTarget: () => ({}),
+    });
+    const remote = new EventEmitter();
+    const facade = Object.assign(events, {
+      requestWaits: (requestId: RequestId) => registry.requestWaits(requestId),
+      signInWaits: new ProviderSignInWaits(() => true),
+    });
+    const storePath = join(root, "request-reminders.json");
+    let store = createRequestReminderStore(storePath);
+    const remoteReminders: RequestReminder[] = [];
+    const computerReminders: Promise<void>[] = [];
+    let remoteState: "online" | "offline" = "online";
+    const start = () =>
+      startRequestReminders({
+        agents: facade,
+        remoteServers: Object.assign(remote, {
+          list: () => [{ ...localServer(), id: "joined-server", state: remoteState }],
+        }),
+        store,
+        remindPhones: (reminder) => phone.remind(reminder),
+        remindComputer: (reminder) => {
+          if (reminder.serverId === LOCAL_SERVER_ID) computerReminders.push(forwarders.notifyRequestReminder(reminder));
+          else remoteReminders.push(reminder);
+        },
+        requestAnswered: () => {},
+        logger: { warn: () => {} },
+        every: (_intervalMs, run) => {
+          clock.check = run;
+          clock.checking = true;
+          return () => {
+            clock.checking = false;
+          };
+        },
+        now: () => clock.now,
+      });
+    const restart = async () => {
+      store = createRequestReminderStore(storePath);
+      await runCauseEffect(store.load());
+      return start();
+    };
+    const awake = async (ms: number): Promise<void> => {
+      for (const end = clock.now + ms; clock.now < end; ) {
+        clock.now = Math.min(clock.now + REQUEST_REMINDER_CHECK_MS, end);
+        if (clock.checking) clock.check();
+        await Promise.all(computerReminders.splice(0));
+      }
+    };
+    const asleep = async (ms: number): Promise<void> => {
+      clock.now += ms;
+      if (clock.checking) clock.check();
+      await Promise.all(computerReminders.splice(0));
+    };
+    const ask = (id: RequestId, threadId = ids.threadId) =>
+      registry.surfacePrompt(provider, {
+        id,
+        method: "item/tool/requestUserInput",
+        params: {
+          threadId,
+          turnId: `turn-${id}`,
+          itemId: `item-${id}`,
+          questions: [
+            { id: "q", header: "Question", question: "Which one?", isOther: true, isSecret: false, options: null },
+          ],
+        },
+      });
+    const askApproval = (id: RequestId) =>
+      registry.surfaceApproval(
+        provider,
+        {
+          id,
+          method: "item/fileChange/requestApproval",
+          params: { threadId: ids.threadId, turnId: `turn-${id}`, itemId: `item-${id}`, startedAtMs: 0 },
+        },
+        "file-change",
+      );
+    const answer = (requestId: RequestId) =>
+      runCauseEffect(registry.respondToPrompt({ requestId, answers: { q: ["This one"] } }));
+    return {
+      clock,
+      provider,
+      providerAnswers,
+      registry,
+      remote,
+      savedRequests: () => store.get().requests,
+      remoteReminders,
+      start,
+      restart,
+      awake,
+      asleep,
+      ask,
+      askApproval,
+      answer,
+      setRemoteState: (state: typeof remoteState) => {
+        remoteState = state;
+      },
+    };
+  };
+  const stillWaiting = english("notification.requestReminder.one", { request: english("notification.needsInput") });
+
+  await step(
+    "An open question reminds once, and the answer withdraws the reminder and stops the last one",
+    async () => {
+      await setLevel("all");
+      const fixture = reminderFixture();
+      const stop = fixture.start();
+      const from = shown.length;
+      fixture.ask("reminder-1");
+      await fixture.awake(FIRST_REMINDER_MS - REQUEST_REMINDER_CHECK_MS);
+      assert.deepEqual(shownSince(from), [english("notification.needsInput")], "A reminder came before its time.");
+      await fixture.awake(REQUEST_REMINDER_CHECK_MS);
+      assert.deepEqual(shownSince(from), [english("notification.needsInput"), stillWaiting]);
+      await fixture.awake(60 * 60 * 1_000);
+      assert.equal(shown.length, from + 2, "The first reminder came again.");
+      const opens = opened.length;
+      shown[from + 1]?.click();
+      assert.deepEqual(opened.slice(opens), [{ serverId: LOCAL_SERVER_ID, agentId, threadId: ids.threadId }]);
+      await fixture.answer("reminder-1");
+      assert.equal(fixture.providerAnswers.size, 1, "The provider got no answer.");
+      await fixture.awake(LAST_REMINDER_MS);
+      assert.equal(shown.length, from + 2, "An answered question reminded again.");
+      assert.equal(fixture.clock.checking, false, "The checks did not stop when no request was open.");
+      stop();
+      return { shown: shownSince(from), checksStopped: !fixture.clock.checking };
+    },
+  );
+
+  await step("An answer from another client withdraws a reminder that is on the screen", async () => {
+    const fixture = reminderFixture();
+    const stop = fixture.start();
+    const from = shown.length;
+    fixture.ask("reminder-2");
+    await fixture.awake(FIRST_REMINDER_MS);
+    const reminder = shown[from + 1];
+    assert.equal(reminder?.closed, false);
+    await fixture.answer("reminder-2");
+    assert.equal(reminder?.closed, true, "The answered request left its reminder.");
+    stop();
+    return { closed: reminder?.closed };
+  });
+
+  await step("An unanswered request gets the last reminder after 4 hours and no third one", async () => {
+    const fixture = reminderFixture();
+    const stop = fixture.start();
+    const from = shown.length;
+    fixture.ask("reminder-3");
+    await fixture.awake(LAST_REMINDER_MS + REQUEST_REMINDER_CHECK_MS);
+    assert.deepEqual(shownSince(from), [english("notification.needsInput"), stillWaiting, stillWaiting]);
+    await fixture.awake(3 * 24 * 60 * 60 * 1_000);
+    assert.equal(shown.length, from + 3, "A third reminder came.");
+    await fixture.answer("reminder-3");
+    stop();
+    return { shown: shownSince(from) };
+  });
+
+  await step("Several requests of one agent share one reminder", async () => {
+    const fixture = reminderFixture();
+    const stop = fixture.start();
+    const from = shown.length;
+    fixture.ask("reminder-4");
+    await fixture.awake(3 * 60_000);
+    fixture.askApproval("reminder-5");
+    await fixture.awake(3 * 60_000);
+    fixture.ask("reminder-6", "thread-2");
+    await fixture.awake(60 * 60_000);
+    const reminders = shown.slice(from + 3);
+    assert.deepEqual(
+      reminders.map(({ body }) => body),
+      [english("notification.requestReminder.many", { count: 3 })],
+    );
+    await fixture.answer("reminder-4");
+    await fixture.answer("reminder-6");
+    assert.equal(reminders[0]?.closed, false, "The group left while one of its requests still waited.");
+    await runCauseEffect(fixture.registry.respondToApproval({ requestId: "reminder-5", decision: "decline" }));
+    assert.equal(reminders[0]?.closed, true, "The group stayed after its last request was answered.");
+    stop();
+    return { reminders: reminders.map(({ body }) => body) };
+  });
+
+  await step("Muted, Nothing or the app in use: no reminder, also not later", async () => {
+    const reminded: Record<string, number> = {};
+    const quiet = async (name: string, set: () => Promise<void>, unset: () => Promise<void>) => {
+      const fixture = reminderFixture();
+      const stop = fixture.start();
+      await setLevel("all");
+      fixture.ask(`reminder-${name}`);
+      await set();
+      const from = shown.length;
+      await fixture.awake(FIRST_REMINDER_MS);
+      await unset();
+      await fixture.awake(60 * 60_000);
+      reminded[name] = shown.length - from;
+      await fixture.answer(`reminder-${name}`);
+      stop();
+    };
+    await quiet(
+      "muted",
+      () => setLevel("all", true),
+      () => setLevel("all"),
+    );
+    await quiet(
+      "nothing",
+      () => setLevel("nothing"),
+      () => setLevel("all"),
+    );
+    await quiet(
+      "agent",
+      async () => void ownLevels.set(agentId, "nothing"),
+      async () => ownLevels.clear(),
+    );
+    await quiet(
+      "rules",
+      async () => {
+        ownRules = putNotificationException(savedRules(), {
+          ...notificationException("agent", agentId, "default"),
+          mute: { until: null },
+        });
+      },
+      async () => {
+        ownRules = null;
+      },
+    );
+    await quiet(
+      "focused",
+      async () => {
+        focused = true;
+      },
+      async () => {
+        focused = false;
+      },
+    );
+    assert.deepEqual(reminded, { muted: 0, nothing: 0, agent: 0, rules: 0, focused: 0 });
+    return reminded;
+  });
+
+  await step("The phone gets one reminder when the desktop shows none, and no reminder when it does", async () => {
+    const fixture = reminderFixture();
+    const stop = fixture.start();
+    await setLevel("all");
+    fixture.ask("reminder-7");
+    const before = sent.length;
+    await fixture.awake(FIRST_REMINDER_MS);
+    const withDesktop = sent.length - before;
+    await setLevel("all", true);
+    const delivered = new Promise<void>((resolve) => sentWaiters.push(resolve));
+    await fixture.awake(LAST_REMINDER_MS);
+    await delivered;
+    const withoutDesktop = sent.length - before;
+    await setLevel("all");
+    await fixture.answer("reminder-7");
+    stop();
+    assert.deepEqual({ withDesktop, withoutDesktop }, { withDesktop: 0, withoutDesktop: 1 });
+    return { withDesktop, withoutDesktop };
+  });
+
+  await step("A read of the main chat closes only the reminder of the main chat", async () => {
+    const readMainChat = async (id: string, threadId: string) => {
+      const fixture = reminderFixture();
+      const stop = fixture.start();
+      const from = shown.length;
+      fixture.ask(id, threadId);
+      await fixture.awake(FIRST_REMINDER_MS);
+      const reminder = shown.slice(from).find(({ body }) => body === stillWaiting);
+      assert.ok(reminder, "No reminder came.");
+      focused = true;
+      forwarders.closeChatNotifications(LOCAL_SERVER_ID, { agentId });
+      focused = false;
+      const { closed } = reminder;
+      await fixture.answer(id);
+      stop();
+      return closed;
+    };
+    agentStore.restoreThreadIdentity(agentId, ids.threadId, null);
+    const closed = {
+      mainChat: await readMainChat("reminder-main", ids.threadId),
+      routineThread: await readMainChat("reminder-routine", "routine-thread"),
+    };
+    agentStore.restoreThreadIdentity(agentId, null, null);
+    assert.deepEqual(closed, { mainChat: true, routineThread: false });
+    return closed;
+  });
+
+  await step("Requests with no thread from two agents do not share one chat", async () => {
+    const request = (id: string) => ({ agentId: id, threadId: null, title: id, body: "Sign in" });
+    const shared = {
+      oneAgent: notificationsShareChat([request("agent-a"), request("agent-a")]),
+      twoAgents: notificationsShareChat([request("agent-a"), request("agent-b")]),
+    };
+    assert.deepEqual(shared, { oneAgent: true, twoAgents: false });
+    return shared;
+  });
+
+  await step("A cancelled request gets no reminder", async () => {
+    const fixture = reminderFixture();
+    const stop = fixture.start();
+    fixture.ask("reminder-8");
+    const from = shown.length;
+    fixture.registry.cancelRequest(fixture.provider, "reminder-8");
+    await fixture.awake(LAST_REMINDER_MS);
+    assert.deepEqual(shownSince(from), []);
+    stop();
+    return { shown: 0 };
+  });
+
+  await step("Sleep past both reminders gives one reminder, after a short wait", async () => {
+    const fixture = reminderFixture();
+    const stop = fixture.start();
+    fixture.ask("reminder-9");
+    const from = shown.length;
+    await fixture.asleep(9 * 60 * 60_000);
+    assert.deepEqual(shownSince(from), [], "The reminder came at the moment of the wake.");
+    await fixture.awake(REQUEST_REMINDER_WAKE_WAIT_MS);
+    assert.deepEqual(shownSince(from), [stillWaiting]);
+    await fixture.awake(24 * 60 * 60_000);
+    assert.equal(shown.length, from + 1, "The missed reminders came one after the other.");
+    await fixture.answer("reminder-9");
+    stop();
+    return { shown: shownSince(from) };
+  });
+
+  const reminderQuestion = (requestId: number) => {
+    const question = prompt(requestId);
+    assert.ok(question.type === "prompt");
+    const { type: _type, ...pending } = question;
+    const snapshot = (open: boolean): AgentRuntimeSnapshot => ({
+      agents: [],
+      activeTurns: [],
+      work: [],
+      latestMessages: [],
+      failedTurns: [],
+      pendingPrompts: open ? [pending] : [],
+      pendingApprovals: [],
+      pendingBrowserTakeovers: [],
+      attentionComplete: true,
+    });
+    return { question, snapshot };
+  };
+
+  await step("A restart keeps the reminders of a joined server, with no new burst", async () => {
+    const fixture = reminderFixture();
+    const { question, snapshot } = reminderQuestion(70);
+    const count = () => fixture.remoteReminders.length;
+    const saved = async (matches: (requests: { sent: number }[]) => boolean) => {
+      while (!matches(fixture.savedRequests())) await new Promise((resolve) => setImmediate(resolve));
+    };
+    let stop = fixture.start();
+    fixture.remote.emit("agent", "joined-server", question);
+    await fixture.awake(FIRST_REMINDER_MS);
+    assert.equal(count(), 1);
+    stop();
+    await saved((requests) => requests[0]?.sent === 1);
+    const savedText = await readFile(join(root, "request-reminders.json"), "utf8");
+    assert.ok(!savedText.includes("Which one?"), "The saved file has the text of the question.");
+    stop = await fixture.restart();
+    assert.equal(fixture.savedRequests()[0]?.sent, 1, "The restart did not load the saved reminder.");
+    fixture.remote.emit("receivedRuntimeSnapshot", "joined-server", snapshot(true));
+    await fixture.awake(60 * 60_000);
+    assert.equal(count(), 1, "The restart sent the first reminder again.");
+    fixture.setRemoteState("offline");
+    await fixture.awake(LAST_REMINDER_MS);
+    assert.equal(count(), 1, "An offline server reminded.");
+    fixture.setRemoteState("online");
+    await fixture.awake(REQUEST_REMINDER_CHECK_MS);
+    assert.equal(count(), 2, "The last reminder did not come when the server was online again.");
+    fixture.remote.emit("receivedRuntimeSnapshot", "joined-server", snapshot(false));
+    assert.equal(fixture.clock.checking, false);
+    await saved((requests) => requests.length === 0);
+    const left = JSON.parse(await readFile(join(root, "request-reminders.json"), "utf8")).requests;
+    assert.deepEqual(left, [], "An answered request stayed in the file.");
+    stop();
+    return { reminders: count(), left };
+  });
+
+  await step("A server that moves to another web tab keeps its reminder and gives it once", async () => {
+    const stored = new Map<string, string>();
+    const checks = new Map<number, () => void>();
+    const real = {
+      window: globalThis.window,
+      now: Date.now,
+      setInterval: globalThis.setInterval,
+      clearInterval: globalThis.clearInterval,
+    };
+    let now = Date.parse("2026-12-20T10:00:00Z");
+    let timerId = 0;
+    const localStorage = {
+      get length() {
+        return stored.size;
+      },
+      key: (index: number) => [...stored.keys()][index] ?? null,
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    };
+    const awake = (durationMs: number) => {
+      for (const end = now + durationMs; now < end; ) {
+        now = Math.min(now + REQUEST_REMINDER_CHECK_MS, end);
+        for (const check of [...checks.values()]) check();
+      }
+    };
+    const openTab = (...hosts: string[]) => {
+      const held = new Set(hosts);
+      const sent: string[] = [];
+      const reminders = createWebRequestReminders({
+        accountId: "account-e2e",
+        hostOnline: () => true,
+        hostHeld: (hostId) => held.has(hostId),
+        deliver: ({ serverId, step: stage }) => sent.push(`${serverId}:${stage}`),
+      });
+      return { held, sent, reminders };
+    };
+    const { question, snapshot } = reminderQuestion(90);
+    const storedHosts = () =>
+      [...stored]
+        .filter(([key]) => key.startsWith("openbot.web.request-reminders:"))
+        .flatMap(([, value]) => JSON.parse(value).map((entry: { serverId: string }) => entry.serverId))
+        .sort();
+    Object.assign(globalThis, {
+      window: { localStorage },
+      setInterval: (run: () => void) => {
+        timerId += 1;
+        checks.set(timerId, run);
+        return timerId;
+      },
+      clearInterval: (id: number) => void checks.delete(id),
+    });
+    Date.now = () => now;
+    try {
+      const first = openTab("moved-server", "second-server");
+      const second = openTab();
+      first.reminders.observe("moved-server", question);
+      awake(FIRST_REMINDER_MS - 5 * REQUEST_REMINDER_CHECK_MS);
+      first.held.delete("moved-server");
+      second.held.add("moved-server");
+      second.reminders.synced("moved-server", snapshot(true));
+      first.reminders.observe("second-server", question);
+      assert.deepEqual(storedHosts(), ["moved-server", "second-server"], "One tab removed the request of the other.");
+      awake(5 * REQUEST_REMINDER_CHECK_MS);
+      assert.deepEqual(first.sent, [], "The tab that lost the server reminded.");
+      assert.deepEqual(second.sent, ["moved-server:first"], "The move started the wait again.");
+      second.reminders.synced("moved-server", snapshot(false));
+      assert.deepEqual(storedHosts(), ["second-server"]);
+      first.reminders.synced("second-server", snapshot(false));
+      assert.deepEqual(storedHosts(), [], "The first tab saved the answered request again.");
+      awake(LAST_REMINDER_MS + REQUEST_REMINDER_CHECK_MS);
+      assert.deepEqual([...first.sent, ...second.sent], ["moved-server:first"], "An answered request reminded.");
+      first.reminders.dispose();
+      second.reminders.dispose();
+      return { first: first.sent, second: second.sent };
+    } finally {
+      Date.now = real.now;
+      Object.assign(globalThis, {
+        window: real.window,
+        setInterval: real.setInterval,
+        clearInterval: real.clearInterval,
+      });
+    }
+  });
+
+  await step("A notification shows the picture of its agent, and none when there is no picture", async () => {
+    await setLevel("all");
+    const from = shown.length;
+    const asked: (string | undefined)[] = [];
+    try {
+      agentPicture = (serverId, agent) => {
+        asked.push(`${serverId}:${agent?.id}`);
+        return picture;
+      };
+      desktop(routineFinished);
+      agentPicture = () => null;
+      desktop(routineFinished);
+    } finally {
+      agentPicture = () => null;
+    }
+    assert.deepEqual(asked, [`${LOCAL_SERVER_ID}:${agentId}`]);
+    assert.equal(shown[from]?.icon, picture);
+    assert.equal(shown[from + 1]?.icon, undefined);
+    return { asked, icons: shown.slice(from).map((notification) => notification.icon !== undefined) };
+  });
+
+  await step(
+    "The picture service asks the page once, keeps the picture, and survives a photo that it cannot read",
+    async () => {
+      const listed = agents?.listAgents().find((agent) => agent.id === agentId);
+      assert.ok(listed);
+      const from = pictureRequests.length;
+      const service = new AgentNotificationPictures({
+        getMainWindow: () => mainWindow,
+        getAgentService: () => ({
+          resolveAvatar: () => {
+            throw new Error("The photo is not readable.");
+          },
+        }),
+        getRemoteServerManager: () => manager,
+      });
+      const answer = (index: number, png: Uint8Array | null) => {
+        const request = pictureRequests[index];
+        assert.ok(request, "The page got no picture request.");
+        service.answer({ requestId: request.requestId, png });
+      };
+      const first = service.lookup(LOCAL_SERVER_ID, listed);
+      const second = service.lookup(LOCAL_SERVER_ID, listed);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(pictureRequests.length, from + 1, "Two notifications of one agent asked for two drawings.");
+      assert.equal(pictureRequests[from]?.photo, null);
+      service.answer({ requestId: "unknown-request", png: null });
+      answer(from, new Uint8Array([1]));
+      assert.equal(await first, picture);
+      assert.equal(await second, picture);
+      assert.equal(service.lookup(LOCAL_SERVER_ID, listed), picture, "The picture was not kept.");
+      const withPhoto = { ...listed, avatarUrl: `openbot-avatar://agent/${agentId}?v=1` };
+      const unreadable = service.lookup(LOCAL_SERVER_ID, withPhoto);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(pictureRequests[from + 1]?.photo, null, "The page did not draw the avatar in place of the photo.");
+      answer(from + 1, new Uint8Array([1]));
+      assert.equal(await unreadable, picture);
+      const drawnAgain = service.lookup(LOCAL_SERVER_ID, withPhoto);
+      assert.ok(drawnAgain instanceof Promise, "The avatar was kept as the photo.");
+      await new Promise((resolve) => setImmediate(resolve));
+      answer(from + 2, null);
+      assert.equal(await drawnAgain, null);
+      return { requests: pictureRequests.length - from };
+    },
+  );
+
+  await step("An answer or a focused window during the picture work stops the notification", async () => {
+    await setLevel("all");
+    const from = shown.length;
+    const drawn = Promise.withResolvers<NativeImage | null>();
+    try {
+      agentPicture = () => drawn.promise;
+      desktop(prompt(30));
+      desktop({ type: "agent-input-resolved", kind: "prompt", requestId: 30, agentId });
+      desktop(prompt(31));
+      drawn.resolve(picture);
+      const alert = new Promise<void>((resolve) => {
+        onShown = resolve;
+      });
+      await alert;
+      onShown = undefined;
+      assert.deepEqual(shownSince(from), [english("notification.needsInput")]);
+      assert.equal(shown[from]?.icon, picture);
+      desktop({ type: "agent-input-resolved", kind: "prompt", requestId: 31, agentId });
+      assert.equal(shown[from]?.closed, true);
+
+      const late = Promise.withResolvers<NativeImage | null>();
+      agentPicture = () => late.promise;
+      desktop(routineFinished);
+      focused = true;
+      late.resolve(picture);
+      await late.promise;
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(shown.length, from + 1, "A notification came while the user looked at the app.");
+      return { shown: shownSince(from) };
+    } finally {
+      focused = false;
+      onShown = undefined;
+      agentPicture = () => null;
+    }
+  });
 
   await step(
     "Focus clears the notifications left in the notification center, and only when there are some",

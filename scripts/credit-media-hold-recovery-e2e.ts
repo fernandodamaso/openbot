@@ -59,6 +59,8 @@ interface Account {
   failSaves: number;
   failPolls: number;
   pollsDown: boolean;
+  outageAfterStartMs: number;
+  outageUntil: number;
 }
 
 function account(credits: number): Account {
@@ -73,6 +75,8 @@ function account(credits: number): Account {
     failSaves: 0,
     failPolls: 0,
     pollsDown: false,
+    outageAfterStartMs: 0,
+    outageUntil: 0,
   };
 }
 
@@ -84,6 +88,13 @@ const internal = () =>
     message: "The account service could not complete the request.",
     status: 500,
     code: "internal_error",
+  });
+
+const serverDataUnavailable = () =>
+  new CreditMediaGatewayFailed({
+    message: "The server data is not available now. Try again.",
+    status: 503,
+    code: "host_truth_unavailable",
   });
 
 function view(jobId: string, hold: Hold, status: CreditMediaJob["status"]): CreditMediaJob {
@@ -105,6 +116,7 @@ function view(jobId: string, hold: Hold, status: CreditMediaJob["status"]): Cred
 function gateway(state: Account): CreditMediaGateway {
   const job = (jobId: string) =>
     Effect.suspend(() => {
+      if (state.now < state.outageUntil) return Effect.fail(serverDataUnavailable());
       if (state.pollsDown) return Effect.fail(internal());
       if (state.failPolls > 0) {
         state.failPolls -= 1;
@@ -128,6 +140,7 @@ function gateway(state: Account): CreditMediaGateway {
     submit: (request) =>
       Effect.suspend(() => {
         state.posts += 1;
+        if (state.now < state.outageUntil) return Effect.fail(serverDataUnavailable());
         let hold = state.holds.get(request.jobId);
         if (!hold) {
           if (available(state) < PRICE)
@@ -149,6 +162,10 @@ function gateway(state: Account): CreditMediaGateway {
           return Effect.fail(internal());
         }
         hold.providerJobId = `processor-${state.processorSubmits}`;
+        if (state.outageAfterStartMs > 0) {
+          state.outageUntil = state.now + state.outageAfterStartMs;
+          state.outageAfterStartMs = 0;
+        }
         return Effect.succeed(view(request.jobId, hold, "processing"));
       }),
     job,
@@ -176,9 +193,9 @@ function workflowsOf(state: Account) {
   return new CreditMediaWorkflows({ gateway: gateway(state), warn: () => undefined, now: () => state.now });
 }
 
-function makeVideo(workflows: CreditMediaWorkflows) {
+function makeVideo(workflows: CreditMediaWorkflows, jobId = "agent-job") {
   return workflows.make(() => Effect.succeed(null), {
-    jobId: "agent-job",
+    jobId,
     model: MODEL,
     job: {
       model: MODEL.id,
@@ -241,6 +258,24 @@ async function clientChecks() {
     "a job that waits in the processor queue is not sent again",
     Exit.isSuccess(queuedExit) && queued.posts === 1 && queued.processorSubmits === 1,
     { posts: queued.posts, submits: queued.processorSubmits },
+  );
+
+  const outage = account(155);
+  outage.outageAfterStartMs = 15_000;
+  outage.doneAt = outage.now + MINUTE;
+  const outageWorkflows = workflowsOf(outage);
+  const outageExit = await drive(
+    outage,
+    Effect.all(
+      ["job-1", "job-2", "job-3"].map((jobId) => Effect.exit(makeVideo(outageWorkflows, jobId))),
+      { concurrency: "unbounded" },
+    ),
+  );
+  const delivered = Exit.isSuccess(outageExit) ? outageExit.value.filter(Exit.isSuccess).length : 0;
+  check(
+    "when the server data is not available for a short time after the first of three calls at the same time starts, all three calls deliver with one charge each",
+    delivered === 3 && holdStates(outage).join() === "charged,charged,charged" && available(outage) === 155 - 3 * PRICE,
+    { delivered, holds: holdStates(outage), available: available(outage) },
   );
 
   const down = account(155);

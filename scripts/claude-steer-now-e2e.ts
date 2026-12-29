@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { sourceText } from "@openbot/i18n/source";
 import type { AppServerNotification, AppServerRequest } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
@@ -14,8 +15,10 @@ import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { isIdle, waitFor } from "./wait-for";
 
 const HELD = process.argv.find((arg) => arg.startsWith("--held="))?.slice("--held=".length) ?? null;
+const SPOKEN = process.argv.includes("--spoken");
 const HELD_CASES = ["takeover", "api-key", "thinking", "reply", "write", "bash", "bash-early", "bash-refused"];
 if (HELD !== null && !HELD_CASES.includes(HELD)) throw new Error(`Unknown --held=${HELD}.`);
+if (SPOKEN && HELD !== "reply") throw new Error("--spoken needs --held=reply.");
 const HELD_BASH = HELD === "bash" || HELD === "bash-early" || HELD === "bash-refused";
 const HELD_TAKEOVER = HELD === "takeover";
 const HELD_WRITE = HELD === "write";
@@ -23,7 +26,7 @@ const HELD_STREAM = HELD === "thinking" || HELD === "reply" || HELD_WRITE;
 const HELD_API_KEY = HELD === "api-key";
 const WAITS_FOR_PERSON = HELD_TAKEOVER || HELD_API_KEY;
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-steer-now-e2e");
-const REPORT = join(OUT, HELD ? `report-${HELD}.json` : "report.json");
+const REPORT = join(OUT, HELD ? `report-${HELD}${SPOKEN ? "-spoken" : ""}.json` : "report.json");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-steer-now-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
@@ -36,7 +39,9 @@ const hostResultLog = join(root, "host-results.jsonl");
 const backgroundLog = join(root, "background-moves.jsonl");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
-const WORKING_TEXT = "Starting the long command.";
+const SECRET = "sk-ant-api03-Zx81mQpL0vTnRk5Wc7YbJh2Ds9Ge4Uf6Aa3Kx8Mv1Nq5Pt0Ry7Ei2Ow4";
+const WORKING_TEXT = SPOKEN ? `The key is ${SECRET}, so keep it safe.` : "Starting the long command.";
+const HELD_TEXT = SPOKEN ? WORKING_TEXT.slice(0, WORKING_TEXT.indexOf(SECRET) + SECRET.length / 2) : WORKING_TEXT;
 const STEERED_ANSWER = "Answer of the steered message.";
 const STEERED_MESSAGE = "Steered message.";
 const HELD_TOOL_ID = "toolu_held_command";
@@ -86,9 +91,11 @@ const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
+const { modelTextMask } = await import("../src/backend/mcp-redaction");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const SHOWN_WORKING_TEXT = modelTextMask([]).mask(WORKING_TEXT);
 
 const STAND_IN_CLAUDE = claudeProgram({
   version: "2.1.330",
@@ -136,13 +143,15 @@ const holdStream = (message) => {
     content_block: stage === "thinking" ? { type: "thinking", thinking: "" } : { type: "text", text: "" } } }));
   write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_delta", index: 0,
     delta: stage === "thinking" ? { type: "thinking_delta", thinking: "Planning the work." }
-      : { type: "text_delta", text: ${JSON.stringify(WORKING_TEXT)} } } }));
+      : { type: "text_delta", text: ${JSON.stringify(HELD_TEXT)} } } }));
   held = message;
   fs.writeFileSync(${JSON.stringify(holdMarker)}, message.uuid);
 };
 setInterval(() => {
   if (stage !== "reply" || !fs.existsSync(${JSON.stringify(releaseMarker)})) return;
   stage = "tool-input";
+  if (${JSON.stringify(SPOKEN)}) write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_delta", index: 0,
+    delta: { type: "text_delta", text: ${JSON.stringify(WORKING_TEXT.slice(HELD_TEXT.length))} } } }));
   write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_stop", index: 0 } }));
   assistant(held, [{ type: "text", text: ${JSON.stringify(WORKING_TEXT)} }], null);
   write(frame({ type: "stream_event", uuid: randomUUID(), event: { type: "content_block_start", index: 1,
@@ -274,6 +283,7 @@ interface TurnRow {
 
 const report: {
   steerDeliveryId?: string;
+  spokenEvents?: SpokenReplyEvent[];
   priorities?: Array<{
     uuid: string;
     priority: string | null;
@@ -322,7 +332,7 @@ function startService() {
     database
       .readConversationPage(agentId, threadId, { type: "latest" }, 100)
       .messages.map((message) => message.text)
-      .filter((text) => [WORKING_TEXT, STEERED_MESSAGE, STEERED_ANSWER].includes(text));
+      .filter((text) => [SHOWN_WORKING_TEXT, STEERED_MESSAGE, STEERED_ANSWER].includes(text));
   const keyCard = (agentId: string, threadId: string) =>
     database
       .readConversationPage(agentId, threadId, { type: "latest" }, 100)
@@ -339,6 +349,10 @@ function startService() {
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const service = startService();
+const spokenEvents: SpokenReplyEvent[] = [];
+service.agents.on("spokenReply", (event) => {
+  spokenEvents.push(event);
+});
 service.agents.on("event", (event) => {
   if (event.type === "turn-progress")
     progressEvents.push({
@@ -367,7 +381,9 @@ try {
   if (HELD_WRITE) await waitFor("the file change to show while Claude writes it", () => progressEvents.length > 0);
   if (WAITS_FOR_PERSON) await waitFor("the held host tool call to start", () => heldHostToolCalls.length > 0);
   if (HELD_API_KEY) await waitFor("the key card", () => service.keyCard(agent.id, threadId)?.status === "pending");
-  const receipt = await runCauseEffect(service.agents.sendMessage({ agentId: agent.id, text: STEERED_MESSAGE }));
+  const receipt = await runCauseEffect(
+    service.agents.sendMessage({ agentId: agent.id, text: STEERED_MESSAGE, ...(SPOKEN ? { spoken: true } : {}) }),
+  );
   const steerDeliveryId = receipt.deliveries[0]?.id;
   assert.ok(steerDeliveryId, "The steered message has a delivery.");
   report.steerDeliveryId = steerDeliveryId;
@@ -430,10 +446,23 @@ try {
     HELD === "thinking" || HELD_WRITE
       ? [STEERED_MESSAGE, STEERED_ANSWER]
       : HELD === "reply"
-        ? [STEERED_MESSAGE, WORKING_TEXT, STEERED_ANSWER]
+        ? [STEERED_MESSAGE, SHOWN_WORKING_TEXT, STEERED_ANSWER]
         : [WORKING_TEXT, STEERED_MESSAGE, STEERED_ANSWER],
     "The chat shows the steered message and then its answer.",
   );
+  if (SPOKEN) {
+    report.spokenEvents = spokenEvents;
+    const first = spokenEvents.filter((event) => event.part === 0);
+    let heard = "";
+    for (const event of first) {
+      assert.ok(event.offset <= heard.length, "The live text has no hole.");
+      heard = heard.slice(0, event.offset) + event.text;
+      assert.ok(!heard.includes(SECRET.slice(-20)), "The live text does not show the end of a secret.");
+    }
+    assert.equal(heard, SHOWN_WORKING_TEXT, "A spoken steer reads the running reply from its start.");
+    const answer = spokenEvents.filter((event) => event.part === 1).map((event) => event.text);
+    assert.equal(answer.join(""), STEERED_ANSWER, "The phone gets the live text of the steered answer.");
+  }
   if (HELD_WRITE)
     assert.deepEqual(
       report.progressEvents,

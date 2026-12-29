@@ -1,7 +1,6 @@
 import { lstat, mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import {
   hasStudioGame,
   STUDIO_VERSIONS_PAGE,
@@ -9,6 +8,7 @@ import {
   type StudioVersion,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isUuidV4 } from "@openbot/contracts/validation";
 import { Effect } from "effect";
 import git, { type ReadCommitResult } from "isomorphic-git";

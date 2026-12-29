@@ -1,3 +1,64 @@
+diff --git a/build/global-state/routingQueueContext.js b/build/global-state/routingQueueContext.js
+index e30e6369c57582cb602c0fb5df69b142427b42c2..c8c6a44717f8717a70a8fdf21742166667f71785 100644
+--- a/build/global-state/routingQueueContext.js
++++ b/build/global-state/routingQueueContext.js
+@@ -62,7 +62,7 @@ const _router = require("./router");
+ const _routingQueue = require("./routingQueue");
+ const EMPTY = [];
+ let nextMountOrder = 0;
+-let boundRootOrder = 0;
++const openRoots = [];
+ const RoutingQueueApiContext = /*#__PURE__*/ (0, _react().createContext)(undefined);
+ const PendingIntentsContext = /*#__PURE__*/ (0, _react().createContext)(EMPTY);
+ const NavigationPendingContext = /*#__PURE__*/ (0, _react().createContext)(false);
+@@ -126,29 +126,31 @@ function useSetRoutingTransitionMode() {
+     }
+     return api.setTransitionMode;
+ }
++function bindNewestOpenRoot() {
++    const newest = openRoots.reduce((found, root)=>found && found.order > root.order ? found : root, undefined);
++    const navigation = newest?.navigation ?? null;
++    if (_navigationRef.navigationRef.current !== navigation) {
++        _navigationRef.navigationRef.current = navigation;
++    }
++    Object.assign(_router.router, newest?.imperativeRouter ?? _router.unboundRouter);
++}
+ function ImperativeRoutingQueueBridge({ queue }) {
+     const { enqueue, setTransitionMode, mountOrder } = queue;
+     const navigation = (0, _react().use)(_NavigationContainerRefContext.NavigationContainerRefContext);
+     (0, _useClientLayoutEffect.useClientLayoutEffect)(()=>{
+-        if (__DEV__ && boundRootOrder) {
++        if (__DEV__ && openRoots.length > 0) {
+             console.warn('Your app mounted a second time while the first instance was still running. This can happen during an Android Activity relaunch when a configuration change is not listed in `android:configChanges`. Expo Router keeps working, but the app state may reset.');
+         }
+-        const order = mountOrder.current;
+-        if (order < boundRootOrder) {
+-            return;
+-        }
+-        boundRootOrder = order;
+-        // The container provides the app's root navigation object with its route types erased.
+-        const clearNavigationRef = (0, _navigationRef.setNavigationRef)(navigation ?? null);
+-        // The exported router identity must stay stable, so the bridge mutates it in place.
+-        Object.assign(_router.router, (0, _router.createImperativeRouter)(enqueue, setTransitionMode));
++        const root = {
++            order: mountOrder.current,
++            navigation: navigation ?? null,
++            imperativeRouter: (0, _router.createImperativeRouter)(enqueue, setTransitionMode)
++        };
++        openRoots.push(root);
++        bindNewestOpenRoot();
+         return ()=>{
+-            // A newer root may own `router` now. An Android Activity relaunch unmounts the old root last.
+-            if (boundRootOrder === order) {
+-                boundRootOrder = 0;
+-                clearNavigationRef();
+-                Object.assign(_router.router, _router.unboundRouter);
+-            }
++            openRoots.splice(openRoots.indexOf(root), 1);
++            bindNewestOpenRoot();
+         };
+     }, [
+         enqueue,
 diff --git a/ios/LinkPreview/LinkPreviewNativeView.swift b/ios/LinkPreview/LinkPreviewNativeView.swift
 index 766f317ffa2c08b081ceeac6d3ce8ad8b9b524b7..65e0153c15a0689298b014bccd84a3191870b427 100644
 --- a/ios/LinkPreview/LinkPreviewNativeView.swift

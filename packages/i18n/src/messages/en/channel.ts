@@ -50,6 +50,8 @@ export const messages = defineMessages("channel", {
   "channel.conversation.waitLimit": "Waiting - {name} is at its usage limit",
   "channel.conversation.waitLimitReset": "Waiting - {name} is at its usage limit until {reset}",
   "channel.conversation.askSomeoneElse": "Ask someone else",
+  "channel.conversation.serviceSilent":
+    "{name} waits for {service}, which has sent nothing for some minutes. Wait, or stop the work.",
   "channel.conversation.waitWork": "Waiting - {name} starts when its current work ends",
   "channel.conversation.waitStart": "Waiting - {name} has not started yet",
   "channel.conversation.waitRestart": "Waiting - {name} restarts when the running tasks end",
@@ -62,6 +64,7 @@ export const messages = defineMessages("channel", {
   "channel.conversation.waitReasonFull": "Starts when a running task ends",
   "channel.conversation.waitReasonFolder": "{holder} uses the folder {folder} first",
   "channel.conversation.waitReasonBrowser": "{holder} uses the browser first",
+  "channel.conversation.serviceSilentReason": "{service} has sent nothing for some minutes",
   "channel.conversation.waitReasonWork": "Starts when its current work ends",
   "channel.conversation.waitReasonStart": "Has not started yet",
   "channel.conversation.waitReasonRestart": "Restarts when the running tasks end",

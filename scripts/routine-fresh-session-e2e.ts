@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
@@ -55,6 +56,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { SteerUnsupportedError } = await import("../src/backend/agent/queue-controls");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -70,6 +72,7 @@ const QUIET_MARK = "QUIET-CHECK";
 const SUBAGENT_MARK = "SUBAGENT-RUN";
 const TASK_START_MARK = "START-LOG-TASK";
 const TASK_BRIEF_MARK = "LOG-TASK-BRIEF";
+const TAKEOVER_MARK = "TAKEOVER-CHECK";
 const CHANNEL_REQUEST_MARK = "CHANNEL-REQUEST";
 const CHANNEL_ROUTINE_MARK = "CHANNEL-MAIL-CHECK";
 const vaultFixture = {
@@ -79,7 +82,10 @@ const vaultFixture = {
   authenticator: "739182",
   tabId: "routine-tab",
 };
-const browserStep = <T extends object>(tool: "open" | "list_logins" | "submit_secret", args: T) => ({
+const browserStep = <T extends object>(
+  tool: "open" | "list_logins" | "submit_secret" | "request_takeover",
+  args: T,
+) => ({
   tool: "tool_call",
   arguments: { name: `openbot_browser.${tool}`, arguments: args },
 });
@@ -102,6 +108,12 @@ const vaultSteps = [
   submitLogin("password", "#secret"),
   submitLogin("authenticator", "#secret"),
   submitLogin("password", "#secret", "#code"),
+];
+
+const takeoverSteps = [
+  browserStep("open", { url: vaultFixture.origin }),
+  browserStep("request_takeover", { tabId: vaultFixture.tabId }),
+  browserStep("request_takeover", { tabId: vaultFixture.tabId }),
 ];
 
 const FAKE_CODEX = fakeCodexProgram({
@@ -283,7 +295,7 @@ const missing = ({ id, method, params }) => {
         { tool: "start_task", arguments: { title: "Check the logs", brief: ${JSON.stringify(TASK_BRIEF_MARK)} + ": check the logs after the alert and report." } },
       ] : briefed ? [
         { tool: "await_event", arguments: { note: "Log check runs." } },
-      ] : [];
+      ] : current.includes(${JSON.stringify(TAKEOVER_MARK)}) ? ${JSON.stringify(takeoverSteps)} : [];
       return callNext({ calls, finish, threadId: params.threadId, turnId });
     }
     case "turn/interrupt": {
@@ -367,6 +379,7 @@ const unused = () => Effect.die(new Error("Not used by this check."));
 const tabs = new Map<string, BrowserTab>();
 const fills: string[] = [];
 let takeoverRequests = 0;
+let browserChanged: Parameters<AgentBrowserHost["onChanged"]>[0] = () => {};
 const browser: AgentBrowserHost = {
   listTabs: () => Array.from(tabs.values()),
   toolCanUseTab(params, tabId) {
@@ -405,7 +418,7 @@ const browser: AgentBrowserHost = {
       };
     });
   },
-  beginTakeover: unused,
+  beginTakeover: () => Effect.succeed(false),
   endTakeover: () => {},
   resolveUploadTarget: unused,
   handleDynamicTool(params) {
@@ -426,7 +439,10 @@ const browser: AgentBrowserHost = {
   },
   userControlTabFor: () => null,
   awaitUserControlRelease: unused,
-  onChanged: () => () => {},
+  onChanged: (listener) => {
+    browserChanged = listener;
+    return () => {};
+  },
   onControlChanged: () => () => {},
   onDocumentChanged: () => () => {},
   clearControls: () => {},
@@ -442,8 +458,109 @@ const fakeEntries = () => readJsonLines<LogEntry>(fakeLog);
 
 const pass = makePass(report.checks);
 
+async function checkLateBrowserSteps(): Promise<void> {
+  const profile = join(root, "late-browser-steps");
+  const host = openHost(profile, 200);
+  const cards: AgentEvent[] = [];
+  const errors: string[] = [];
+  host.agents.on("event", (event: AgentEvent) => {
+    if (event.type === "browser-takeover-requested" || event.type === "browser-takeover-resolved") cards.push(event);
+    if (event.type === "error") errors.push(event.code);
+  });
+  const waiting = () => host.agents.getRuntimeSnapshot().pendingBrowserTakeovers;
+  try {
+    await runCauseEffect(host.agents.initialize());
+    const agent = await runCauseEffect(
+      host.agents.createAgent({
+        name: "Night",
+        description: "Checks a site at night.",
+        avatarSeed: "night",
+        avatarHue: null,
+        initialMessage: "Hello.",
+      }),
+    );
+    const startRun = async (name: string) => {
+      const routine = host.agents.createRoutine({
+        agentId: agent.id,
+        name,
+        instruction: `${TAKEOVER_MARK} ${name}`,
+        runIn: "chat",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "00:00" },
+      });
+      const again = async () => {
+        const run = await runCauseEffect(host.agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+        await waitFor(
+          `the run of ${name}`,
+          () =>
+            host.agents
+              .listRoutineRuns({ agentId: agent.id, routineId: routine.id })
+              .find((entry) => entry.id === run.id)?.status === "succeeded",
+        );
+      };
+      await again();
+      const thread = () => host.agents.listTasks(agent.id).tasks.find((task) => task.routineId === routine.id);
+      return { again, thread };
+    };
+
+    const answered = await startRun("Answered in the morning");
+    pass(
+      "The browser card of a finished routine run stays open with its thread",
+      waiting().length === 1 && cards.length === 1 && answered.thread()?.state !== "closed",
+    );
+    await answered.again();
+    pass(
+      "The next run closes the old browser card and asks again",
+      waiting().length === 1 &&
+        cards.map((event) => event.type).join() ===
+          "browser-takeover-requested,browser-takeover-resolved,browser-takeover-requested",
+    );
+    const threadId = answered.thread()?.threadId;
+    const requestId = waiting()[0]?.requestId;
+    assert.ok(threadId && requestId !== undefined);
+    const turnsBefore = fakeEntries().filter((entry) => entry.method === "turn/start").length;
+    const chatReplies = async () =>
+      (await runCauseEffect(host.agents.readConversation(agent.id))).messages.filter(
+        (message) => message.author === "assistant" && message.text === "Done.",
+      ).length;
+    const chatRepliesReach = async (count: number) => {
+      const deadline = Date.now() + 20_000;
+      while ((await chatReplies()) < count && Date.now() < deadline) await new Promise((done) => setTimeout(done, 25));
+      return (await chatReplies()) === count;
+    };
+    const welcomeAndTwoReports = 3;
+    pass("Each run reports to the main chat", await chatRepliesReach(welcomeAndTwoReports));
+    await runCauseEffect(host.agents.respondToBrowserTakeover({ requestId, decision: "complete" }));
+    const lateTurn = await waitFor(
+      "the turn of the late answer",
+      () => fakeEntries().filter((entry) => entry.method === "turn/start")[turnsBefore],
+    );
+    pass(
+      "A late I'm done continues the work in the routine thread",
+      host.agents.listTasks(agent.id).tasks.find((task) => task.threadId === threadId)?.state !== "closed" &&
+        Boolean(lateTurn.text?.includes(vaultFixture.tabId)) &&
+        !errors.includes("late_answer_failed"),
+    );
+    pass(
+      "The reply to the late I'm done also comes to the main chat",
+      await chatRepliesReach(welcomeAndTwoReports + 1),
+    );
+
+    const ignored = await startRun("Never answered");
+    pass("An unopened routine thread waits for its browser card", ignored.thread()?.state !== "closed");
+    tabs.clear();
+    browserChanged([], null);
+    await waitFor("the archive after the card closed", () => ignored.thread()?.state === "closed");
+    pass("The unopened routine thread is archived after its card closes", waiting().length === 0);
+  } finally {
+    await runCauseEffect(host.agents.stop()).catch(() => {});
+    host.database.close();
+  }
+}
+
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-function openHost(profile = userData) {
+function openHost(profile = userData, userAnswerLimitMs?: number) {
   const database = new OpenBotDatabase(profile);
   const store = new AgentStore(profile, home, database);
   const mailbox = new MailboxStore(profile, store.sharedRoot, store.database);
@@ -452,6 +569,7 @@ function openHost(profile = userData) {
     mailbox,
     browser,
     preferredProvider: "codex",
+    ...(userAnswerLimitMs === undefined ? {} : { userAnswerLimitMs }),
     passwordVault: {
       connected: () => true,
       loginsFor: (origin) => {
@@ -1258,16 +1376,124 @@ try {
     workerFor(sideRoutine.id).id === sideWorker.id && workerFor(sideRoutine.id).state === "closed",
   );
   const sideInput = { agentId: agent.id, taskId: side.id };
-  await runCauseEffect(agents.closeTask(sideInput));
-  const archivedRun = await runCauseEffect(agents.testRoutine(sideRef));
-  assert.ok(archivedRun.deliveryId);
-  await settled(archivedRun.deliveryId, "archived source");
-  await waitFor("archived source completion", () => runStatus(sideRoutine.id, archivedRun.id) === "succeeded");
-  agents.reopenTask(sideInput);
+  const threads = new AgentThreadStore(store.database);
+  const sideArchived = () => threads.task(side.id)?.closedAt !== null;
+  const placesOf = async (runId: string) => {
+    const ids = new Set([routineCardMessageId(runId), routineReportMessageId(runId)]);
+    const shown = (messages: readonly { id: string }[]) => messages.filter((message) => ids.has(message.id)).length;
+    return { main: shown(await mainMessages()), side: shown(sideMessages()) };
+  };
+  const routineFromSide = (name: string, instruction: string, runIn: "chat" | "thread" = "chat") =>
+    agents.createRoutine(
+      {
+        agentId: agent.id,
+        name,
+        instruction,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "16:30" },
+        runIn,
+      },
+      { sideThreadId: side.threadId },
+    );
+  const runWithArchivedSource = async (routineId: string, status = "succeeded") => {
+    if (!sideArchived()) await runCauseEffect(agents.closeTask(sideInput));
+    const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId }));
+    await waitFor(`${routineId} with an archived source`, () => runStatus(routineId, run.id) === status);
+    return run;
+  };
+  const targetOf = (deliveryId: string | null) => {
+    const turnId = deliveryId && mailbox.getDelivery(deliveryId)?.delivery.turnId;
+    return routineNotices.find((notice) => notice.turn.turnId === turnId)?.turn.routineReport;
+  };
+
+  const quietSide = await runWithArchivedSource(routineFromSide("Quiet side check", `${QUIET_MARK}: side.`).id);
+  const quietPlaces = await placesOf(quietSide.id);
   pass(
-    "Reopening an archived source shows the report in that thread",
-    sideMessages().some((message) => message.id === routineReportMessageId(archivedRun.id)),
+    "A quiet run leaves an archived source archived and posts nothing (#44220)",
+    sideArchived() && quietPlaces.main === 0 && quietPlaces.side === 0,
   );
+  const archivedRun = await runWithArchivedSource(sideRoutine.id);
+  const archivedPlaces = await placesOf(archivedRun.id);
+  pass(
+    "A report opens its archived source and stays out of the main chat (#44220)",
+    !sideArchived() && archivedPlaces.side === 2 && archivedPlaces.main === 0,
+  );
+  await waitFor("the archived source notice", () => targetOf(archivedRun.deliveryId));
+  pass("The notification opens the restored source", targetOf(archivedRun.deliveryId)?.taskId === side.id);
+  const cardOnly = await runWithArchivedSource(routineFromSide("Side card", `${CARD_MARK}: side.`, "thread").id);
+  const cardPlaces = await placesOf(cardOnly.id);
+  pass(
+    "A report kept in the routine thread opens the archived source for its card",
+    !sideArchived() && cardPlaces.side === 1 && cardPlaces.main === 0,
+  );
+  const failedSide = await runWithArchivedSource(
+    routineFromSide("Side failure", "ARCHIVE-FAILURE-CHECK side").id,
+    "failed",
+  );
+  pass("A failed run opens its archived source", !sideArchived() && (await placesOf(failedSide.id)).side === 1);
+
+  const threadRow = () =>
+    sqlite().prepare("SELECT updated_at FROM projection_agent_threads WHERE thread_id = ?").get(side.threadId);
+  const longAgo = new Date(Date.now() - 20 * 86_400_000).toISOString();
+  store.database.connection
+    .prepare("UPDATE projection_agent_threads SET updated_at = ? WHERE thread_id = ?")
+    .run(longAgo, side.threadId);
+  const openSourceRun = await runCauseEffect(agents.testRoutine(sideRef));
+  await waitFor("a report in an open source", () => runStatus(sideRoutine.id, openSourceRun.id) === "succeeded");
+  pass(
+    "A report counts as activity of its open source (#44220)",
+    Date.parse(String(threadRow()?.updated_at)) > Date.parse(longAgo) + 86_400_000,
+  );
+
+  await runCauseEffect(agents.closeTask(sideInput));
+  const fillers: string[] = [];
+  while (threads.openTaskIds(agent.id, "ordinary").length < INPUT_LIMITS.agentTasks)
+    fillers.push(threads.create({ agentId: agent.id, title: "Filler", origin: "user", titleSource: "agent" }).taskId);
+  const fullRun = await runWithArchivedSource(sideRoutine.id);
+  const fullPlaces = await placesOf(fullRun.id);
+  pass(
+    "With no free thread place, the card and the report go to the main chat and no thread is archived",
+    sideArchived() &&
+      fullPlaces.main === 2 &&
+      fullPlaces.side === 0 &&
+      threads.openTaskIds(agent.id, "ordinary").length === INPUT_LIMITS.agentTasks,
+  );
+  for (const taskId of fillers) threads.delete(taskId);
+  agents.reopenTask(sideInput);
+
+  const copiedPath = join(root, "copied.csv");
+  await writeFile(copiedPath, "build,status\n42,green\n");
+  const duringCopy = async (sideThreadId: string, change: () => Promise<unknown>) => {
+    const copying = agents.createRoutine(
+      {
+        agentId: agent.id,
+        name: `Copy check ${sideThreadId.slice(-6)} ${fakeEntries().length}`,
+        instruction: `FILE-CHECK: <${copiedPath}>`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "16:45" },
+      },
+      { sideThreadId },
+    );
+    const stage = mailbox.stageGenerated;
+    let changes = 0;
+    mailbox.stageGenerated = Effect.fn("stageGeneratedAfterChange")(function* (input) {
+      if (input.ownerThreadId === sideThreadId && changes++ === 0) yield* Effect.promise(change);
+      return yield* stage.call(mailbox, input);
+    });
+    const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: copying.id }));
+    await waitFor("the run with a file copy", () => runStatus(copying.id, run.id) === "succeeded");
+    mailbox.stageGenerated = stage;
+    assert.ok(changes > 0, "The source changed during a file copy.");
+    return run.id;
+  };
+  const archivedInCopy = await duringCopy(side.threadId, () => runCauseEffect(agents.closeTask(sideInput)));
+  pass(
+    "A source that is archived while the report copies its files opens again",
+    !sideArchived() && (await placesOf(archivedInCopy)).side === 2,
+  );
+
   await writeFile(fakeHold, "");
   const orphaned = await runCauseEffect(agents.testRoutine(sideRef));
   const orphanDelivery = orphaned.deliveryId;
@@ -1280,12 +1506,21 @@ try {
   await rm(fakeHold);
   await settled(orphanDelivery, "deleted source");
   await waitFor("completion after source deletion", () => runStatus(sideRoutine.id, orphaned.id) === "succeeded");
+  const inMainChat = async (runId: string) =>
+    (await mainMessages()).filter(
+      (message) => message.id === routineCardMessageId(runId) || message.id === routineReportMessageId(runId),
+    ).length;
+  pass("A report of a deleted source goes to the main chat (#44220)", (await inMainChat(orphaned.id)) === 2);
+  await waitFor("the deleted source notice", () => targetOf(orphanDelivery));
+  pass("Its notification opens the main chat", targetOf(orphanDelivery)?.taskId === null);
+  const shortLived = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "A short thread." }));
+  await waitFor("the short thread", () => threads.task(shortLived.id) && !mailbox.taskBusy(agent.id, shortLived.id));
+  const deletedInCopy = await duringCopy(shortLived.threadId, () =>
+    runCauseEffect(agents.deleteTask({ agentId: agent.id, taskId: shortLived.id })),
+  );
   pass(
-    "Deleting a source does not send its reports to the main chat",
-    !(await mainMessages()).some(
-      (message) =>
-        message.id === routineCardMessageId(orphaned.id) || message.id === routineReportMessageId(orphaned.id),
-    ),
+    "A source that is deleted while the report copies its files does not lose the report",
+    threads.task(shortLived.id) === null && (await inMainChat(deletedInCopy)) === 2,
   );
 
   const quietRoutine = agents.createRoutine({
@@ -1344,6 +1579,39 @@ try {
   pass(
     "Chat startup does not restore a removed card",
     !(await mainMessages()).some((message) => message.id === routineCardMessageId(overlap.id)),
+  );
+  await writeFile(fakeHold, "");
+  await writeFile(fakeStartHold, "");
+  const stoppedStep = await runCauseEffect(
+    agents.enqueueRoutineHandoff({
+      run: {
+        id: "stopped-step",
+        routineId: "workflow-stopped-step",
+        routineName: "Stopped step",
+        scheduledFor: new Date().toISOString(),
+      },
+      agentId: agent.id,
+      text: `${QUIET_MARK}: check the inbox.`,
+      inThread: true,
+      idempotencyKey: "workflow-step:stopped-step",
+    }),
+  );
+  await waitFor("the workflow step to start", () => {
+    const step = mailbox.getDelivery(stoppedStep)?.delivery;
+    return step?.status === "starting" && !step.turnId;
+  });
+  const stepStop = runCauseEffect(agents.stopHandoff(agent.id, stoppedStep));
+  await rm(fakeStartHold);
+  await stepStop;
+  const stepAfterStop = await waitFor("the stopped workflow step to end", () => {
+    const step = mailbox.getDelivery(stoppedStep)?.delivery;
+    return step && step.status !== "starting" && step.status !== "running" ? step : null;
+  });
+  await rm(fakeHold);
+  pass(
+    "A stop during the start of a workflow step ends its turn (#12760)",
+    stepAfterStop.status === "interrupted" &&
+      fakeEntries().some((entry) => entry.method === "turn/interrupt" && entry.turnId === stepAfterStop.turnId),
   );
   const repeatRoutine = agents.createRoutine({
     agentId: agent.id,
@@ -2033,6 +2301,8 @@ try {
       .get(closedWaitRun.turnId),
   );
   pass("The answer to a closed wait still shows after a restart (#40777)", await closedWaitRun.answerShown());
+
+  await checkLateBrowserSteps();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

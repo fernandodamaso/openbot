@@ -50,7 +50,7 @@ import {
 } from "./observed-objects";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
-export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 33;
+export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 34;
 const SEND_TIMEOUT_MS = 5_000;
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const ACTIVITY_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -130,6 +130,8 @@ const EMAIL_KINDS = [
   "license",
   "owner_transfer",
   "server_ready",
+  "payment_failed",
+  "computer_link",
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 const EMAIL_RESULTS = ["accepted", "rate_limited", "unknown", "failed"] as const;
@@ -206,6 +208,7 @@ export type AccountAnalyticsEvent =
       direction?: PlanChangeDirection;
       entryPoint?: HostedServerEntryPoint;
       interval?: BillingInterval;
+      defaultInterval?: BillingInterval;
       currency?: BillingCurrency;
       amount?: number | null;
       flow?: (typeof PORTAL_FLOWS)[number];
@@ -389,6 +392,8 @@ function accountEventProperties(event: AccountAnalyticsEvent): AnalyticsProperti
       properties.direction = event.direction;
     if (event.action === "checkout_started" && isOneOf(HOSTED_SERVER_ENTRY_POINTS, event.entryPoint))
       properties.entry_point = event.entryPoint;
+    if (event.action === "checkout_started" && isOneOf(BILLING_INTERVALS, event.defaultInterval))
+      properties.default_interval = event.defaultInterval;
     if (isOneOf(BILLING_INTERVALS, event.interval)) properties.interval = event.interval;
     if (isOneOf(BILLING_CURRENCIES, event.currency)) {
       properties.currency = event.currency;

@@ -6,10 +6,13 @@ import {
   Download,
   DropdownMenu,
   Ellipsis,
+  Eraser,
+  ExternalLink,
   History,
   IconButton,
   LabelTooltip,
   LabelTooltipTrigger,
+  ListChecks,
   PanelLeft,
   PanelRight,
   Pencil,
@@ -25,10 +28,16 @@ import type { AgentDockChatVoice } from "../agent-dock/AgentDockChat";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { PageHeader } from "../window/PageHeader";
 import { GameActionsSlot } from "./game-actions-slot";
-import { type ShareGame, ShareGameDialog } from "./ShareGameDialog";
+import { type RemixGame, type ShareGame, ShareGameDialog } from "./ShareGameDialog";
+import { StudioAnswersDialog } from "./StudioAnswersDialog";
 import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
 import { createStudioDrop, hasStudioFiles, type StudioFileControls } from "./StudioFiles";
-import { DeleteProjectDialog, RenameProjectDialog, type StudioProjectActions } from "./StudioProjectDialogs";
+import {
+  DeleteProjectDialog,
+  EraseDataDialog,
+  RenameProjectDialog,
+  type StudioProjectActions,
+} from "./StudioProjectDialogs";
 import { STUDIO_LIST_ID, type StudioListProject, type StudioListProps, StudioProjectList } from "./StudioProjectList";
 import { StudioStarters } from "./StudioStarters";
 import { EXAMPLE_IDEAS } from "./starters";
@@ -45,12 +54,15 @@ export function StudioFrame(
       historyOpen: boolean;
       onHistory?: (() => void) | undefined;
       onShare?: ShareGame | undefined;
+      onRemix?: RemixGame | undefined;
       hasGame: boolean;
       onSaveApp?: ((id: string) => void) | undefined;
+      onExportWeb?: ((id: string) => void) | undefined;
+      onOpenSavedApp?: ((id: string) => void) | undefined;
       renderProject: (id: string | null) => JSX.Element;
     },
 ) {
-  const { t } = useText();
+  const { t, format } = useText();
   const [narrowList, setNarrowList] = createSignal(false);
   const hasList = () => props.projects.length > 0;
   const listShown = () => hasList() && (props.narrow ? narrowList() : !props.listHidden);
@@ -75,6 +87,9 @@ export function StudioFrame(
   const [sharing, setSharing] = createSignal<StudioListProject>();
   const [renaming, setRenaming] = createSignal<StudioListProject>();
   const [deleting, setDeleting] = createSignal<StudioListProject>();
+  const [erasing, setErasing] = createSignal<StudioListProject>();
+  const [answering, setAnswering] = createSignal<StudioListProject>();
+  const answersLabel = () => t("app.gameStudio.answersCount", { count: props.answerCount ?? 0 });
   const find = (id: string | null) => props.projects.find((project) => project.id === id);
   const rename = () => (props.onRename ? (id: string) => setRenaming(find(id)) : undefined);
   const remove = () => (props.onDelete ? (id: string) => setDeleting(find(id)) : undefined);
@@ -85,7 +100,13 @@ export function StudioFrame(
     if (listOnly()) return t("app.gameStudio.projects");
     return selectedProject()?.name ?? newLabel();
   };
-  const hasGameActions = () => canOpenHistory() || (!!props.onShare && !canShareNow()) || !!props.onSaveApp;
+  const hasGameActions = () =>
+    canOpenHistory() ||
+    (!!props.onShare && !canShareNow()) ||
+    !!props.onSaveApp ||
+    !!props.onExportWeb ||
+    !!props.onOpenSavedApp ||
+    !!props.onEraseData;
   const hasProjectActions = () => !!rename() || !!remove();
   const slot = (id: string | null) =>
     id !== null && props.selected === id && !props.historyOpen ? gameActions() : undefined;
@@ -118,6 +139,23 @@ export function StudioFrame(
         <Show when={showsProject()}>
           <div class="studio-project-actions">
             <div ref={setGameActions} class="studio-game-actions" />
+            <Show when={props.onAnswers && props.answerCount}>
+              <LabelTooltip content={answersLabel()}>
+                <LabelTooltipTrigger
+                  as={Button}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  class="studio-share-button"
+                  aria-label={answersLabel()}
+                  onClick={() => setAnswering(selectedProject())}
+                >
+                  <ListChecks aria-hidden="true" />
+                  <span>{t("app.gameStudio.answers")}</span>
+                  <span class="studio-answer-count">{format.compact(props.answerCount ?? 0)}</span>
+                </LabelTooltipTrigger>
+              </LabelTooltip>
+            </Show>
             <Show when={canShareNow()}>
               <LabelTooltip content={t("app.gameStudio.share")}>
                 <LabelTooltipTrigger
@@ -167,6 +205,32 @@ export function StudioFrame(
                       >
                         <Download aria-hidden="true" />
                         <span>{t("app.gameStudio.saveApp")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onExportWeb}>
+                      <DropdownMenu.Item
+                        onSelectAfterClose={() => {
+                          if (props.selected) props.onExportWeb?.(props.selected);
+                        }}
+                      >
+                        <Download aria-hidden="true" />
+                        <span>{t("app.gameStudio.exportWeb")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onOpenSavedApp}>
+                      <DropdownMenu.Item
+                        onSelectAfterClose={() => {
+                          if (props.selected) props.onOpenSavedApp?.(props.selected);
+                        }}
+                      >
+                        <ExternalLink aria-hidden="true" />
+                        <span>{t("common.open")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onEraseData}>
+                      <DropdownMenu.Item onSelectAfterClose={() => setErasing(selectedProject())}>
+                        <Eraser aria-hidden="true" />
+                        <span>{t("app.gameStudio.eraseData")}</span>
                       </DropdownMenu.Item>
                     </Show>
                     <Show when={hasGameActions() && hasProjectActions()}>
@@ -228,8 +292,23 @@ export function StudioFrame(
         {(project) => (
           <ShareGameDialog
             project={project}
+            others={props.projects.filter((other) => other.id !== project.id)}
             onShare={async (kind, id) => (await props.onShare?.(kind, id)) ?? { kind: "unavailable" }}
+            onRemix={props.onRemix}
             onClose={() => setSharing(undefined)}
+          />
+        )}
+      </Show>
+      <Show when={props.onAnswers && answering()} keyed>
+        {(project) => (
+          <StudioAnswersDialog
+            project={project}
+            count={props.answerCount ?? 0}
+            onRead={(id, from) =>
+              props.onAnswers?.(id, from) ?? Promise.resolve({ answers: [], next: null, total: 0, stale: false })
+            }
+            onClear={props.onClearAnswers}
+            onClose={() => setAnswering(undefined)}
           />
         )}
       </Show>
@@ -239,6 +318,15 @@ export function StudioFrame(
             project={project}
             onRename={async (id, name) => (await props.onRename?.(id, name)) ?? false}
             onClose={() => setRenaming(undefined)}
+          />
+        )}
+      </Show>
+      <Show when={props.onEraseData && erasing()} keyed>
+        {(project) => (
+          <EraseDataDialog
+            project={project}
+            onErase={async (id) => (await props.onEraseData?.(id)) ?? false}
+            onClose={() => setErasing(undefined)}
           />
         )}
       </Show>
@@ -267,6 +355,7 @@ export function GameStudio(props: {
   onDraftChange: (value: string) => void;
   onOpenStarter: (app: StudioStarterApp) => void;
   onSend: () => void;
+  copying?: boolean | undefined;
 }) {
   const { t } = useText();
   const idle = () => !props.voice || props.voice.phase === "idle";
@@ -310,6 +399,11 @@ export function GameStudio(props: {
           onDraftChange={props.onDraftChange}
           onSend={props.onSend}
         />
+        <Show when={props.copying !== undefined}>
+          <p class="studio-copy-hint" role="status">
+            {t(props.copying ? "app.gameStudio.copyReady" : "app.gameStudio.copyHint")}
+          </p>
+        </Show>
         <h2>{t("app.gameStudio.starters")}</h2>
         <StudioStarters disabled={busy()} onOpen={props.onOpenStarter} />
       </div>

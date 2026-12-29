@@ -8,8 +8,8 @@ const CHANGELOG_TITLE = `${CHANGELOG_NAME}: Release Notes for Every Version`;
 export const CHANGELOG_DESCRIPTION =
   "Every OpenBot release, newest first: new features, improvements and fixes, with what to do after you upgrade.";
 const CHANGELOG_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/changelog.jpg",
-  alt: "Good things in the making. OpenBot agents around a paper sun",
+  path: "/social/changelog.png",
+  alt: "Fresh from the workshop. OpenBot agents around a paper sun",
 };
 
 export type ChangelogPlatform = "desktop" | "mobile";
@@ -56,6 +56,7 @@ export interface ChangelogView {
   platform: ChangelogPlatform;
   month: string | null;
   monthPlatforms: ChangelogPlatform[];
+  latestAnchor: string | null;
   index: ChangelogReleaseSummary[];
   releases: ChangelogRelease[];
 }

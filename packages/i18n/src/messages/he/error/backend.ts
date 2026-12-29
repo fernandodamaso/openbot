@@ -193,6 +193,8 @@ export const messages = {
   "error.backend.routineRunGone": "הרצת השגרה הזו כבר אינה קיימת.",
   "error.backend.routineProviderFailures":
     "הבקשות לספק נכשלו בשלוש ההפעלות המתוזמנות האחרונות של ״{name}״. התזמון עדיין פעיל. יש לבדוק את היסטוריית ההפעלות ואת המודל של הסוכן.",
+  "error.backend.routineProviderFailuresSlowed":
+    "הבקשות לספק נכשלו בשלוש ההפעלות המתוזמנות האחרונות של ״{name}״. OpenBot מריץ אותה לעיתים רחוקות יותר עד שהרצה תצליח. יש לבדוק את היסטוריית ההפעלות ואת המודל של הסוכן.",
   "error.backend.routineRunFailedNoReason":
     "ההרצה נעצרה עם שגיאה, אך לא התקבלה סיבה. פתחו את ההרצה כדי לראות מה הסוכן עשה.",
   "error.backend.routineRunNotStarted": "OpenBot לא הצליח לפתוח את התיקייה של הסוכן, ולכן ההרצה הזו לא התחילה.",
@@ -304,6 +306,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "לסוכן הזה כבר יש {count} המתנות פתוחות. יש לסגור המתנה עם openbot.close_wait לפני שפותחים אחרת.",
   "error.backend.agentWaitGone": "ההמתנה הזו אינה פתוחה. הסוכן סגר אותה, או שמישהו ביטל אותה.",
+  "error.backend.agentWaitOtherAgent":
+    "ההמתנה הזו פתוחה, אבל היא שייכת לסוכן אחר. כדי לסגור אותה, יש לקרוא שוב ל-openbot.close_wait עם agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "אין המתנה פתוחה עם המזהה הזה. ההמתנה כבר נסגרה, או שהמזהה שגוי. התוצאה כוללת את ההמתנות הפתוחות.",
   "error.backend.agentWaitNoRequest": "המתנה צריכה הודעה כדי להמשיך. לתור הזה אין הודעה.",
   "error.backend.agentWaitOwnChatOnly":
     "יש לפתוח המתנה בצ'אט שלך או בשרשור צדדי. שיחת ערוץ או הודעות אינה יכולה להמתין.",
@@ -342,6 +348,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "יש להתחבר קודם לחשבון OpenBot. OpenBot צריך אותו כדי להשלים התחברות עם Google.",
   "error.backend.googleSignInUnavailable": "OpenBot לא הצליח להשלים את ההתחברות עם Google. יש לנסות שוב מאוחר יותר.",
+  "error.backend.googleSignInHostRemoved":
+    "ה-OpenBot הזה הוסר מהחשבון שלך, ולכן הוא לא יכול להשלים התחברות עם Google. יש לחבר אותו שוב כדי להמשיך.",
+  "error.backend.googleSignInOtherAccount":
+    "ה-OpenBot הזה שייך לחשבון OpenBot אחר. יש להתחבר עם החשבון הזה כדי לחבר את אפליקציות Google.",
+  "error.backend.googleSignInServerDeleted":
+    "השרת המקומי במחשב הזה נמחק, ולכן הוא לא יכול להשלים התחברות עם Google. יש לשחזר את השרת כדי להמשיך.",
   "error.backend.googleMcpDailyLimit":
     "{service} הגיע למגבלה היומית של OpenBot עבור חשבון Google הזה. השירות יפעל שוב מחר.",
   "error.backend.googleMcpLimited": "Google הגבילה את השימוש ב-{service} לעת עתה. יש לנסות שוב מאוחר יותר.",
@@ -413,6 +425,8 @@ export const messages = {
     "{provider} לא יכול להשתמש בשרת ה-MCP ‏{name} כי הוא לא מקבל את שם הכלי {tool}. ספקים אחרים עדיין יכולים להשתמש ב-{name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי לכלי {tool} שלו יש פורמט קלט ש-{provider} לא תומך בו. הסוכנים של {provider} עובדים בלי {name}. סוכנים עם ספקים אחרים עדיין יכולים להשתמש בו.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} לא מקבל את הכלים האלה של שרת ה-MCP {name}: {tools}. שאר הכלים של {name} עובדים. סוכנים עם ספקים אחרים יכולים להשתמש בכל הכלים שלו.",
   "error.backend.mcpServerToolCheckPending":
     "הסוכנים של {provider} לא משתמשים בשרת ה-MCP {name} בצ׳אט הזה, כי {name} לא שלח את רשימת הכלים שלו בזמן. צ׳אט מאוחר יותר יוכל להשתמש ב-{name} אחרי ש-OpenBot יבדוק את הכלים שלו.",
   "error.backend.mcpServerStartAbandoned":
@@ -438,6 +452,8 @@ export const messages = {
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי השרת לא זמין כרגע. יש להמתין כמה דקות ואז להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} לא הצליח להגיע לשרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולוודא שהכתובת שלו נכונה ושהשרת פועל. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} הגיע לשרת ה-MCP {name}, אבל לא קיבל רשימת כלים שאפשר להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת. יש להמתין דקה ואז לשלוח הודעה חדשה.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי OpenBot לא מצא את התוכנה שלו. אפשר להתחיל צ׳אט חדש כדי לנסות שוב. אם הוא עדיין לא מופעל, יש לפתוח את {name} בחנות, אפליקציות, לבחור עריכה ולבדוק את הפקודה שלו.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -454,6 +470,8 @@ export const messages = {
     "{provider} לא הצליח לקבל את כלי GitHub, כי GitHub לא ענה. יש לפתוח את GitHub בחנות, אפליקציות, ולחבר אותו שוב אם הוא מבקש. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.computerUseNotStarted":
     "{provider} לא הצליח להפעיל שליטה במחשב, ולכן סוכנים לא יכולים להשתמש באפליקציות אחרות כרגע. יש להתחיל צ׳אט חדש כדי לנסות שוב. אם זה נכשל שוב, יש להפעיל מחדש את OpenBot ולבדוק את ההגדרה בהגדרות, שליטה במחשב.",
+  "error.backend.codexAutoReviewRequired":
+    "מדיניות Codex של הארגון מחייבת בדיקה אוטומטית. המערכת של Codex מאשרת או דוחה את הפעולות של הסוכן הזה, ולכן OpenBot לא מבקש אישור מראש.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot לא הצליח להפעיל את חיבור ההתחברות המקומי שלו עבור השרת הזה. יש להפעיל מחדש את OpenBot ולנסות שוב.",
   "error.backend.mcpOAuthSignInNeeded": "ההתחברות לשרת ה-MCP הזה הסתיימה. המשתמש צריך להתחבר אליו שוב ב-OpenBot.",
@@ -462,6 +480,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "שרת ה-MCP צריך לבקשה הזו יותר גישה ממה שההתחברות של OpenBot עם Google יכולה לתת. ההתחברות נשמרת עבור הכלים האחרים, והתחברות חדשה לא יכולה לתת את הגישה הזו. המשתמש יכול לבצע את הפעולה הזו באפליקציה עצמה, למשל בדף האינטרנט שלה, או לשמור ב-OpenBot אפליקציית התחברות משלו עבור השרת הזה.",
   "error.backend.mcpServerUnreachable": "OpenBot לא הצליח להגיע אל השרת. יש לבדוק את ה-URL ואת הרשת.",
+  "error.backend.mcpServerUnreachableAt":
+    "המחשב שמריץ את OpenBot לא הצליח להתחבר אל {host}. יש לוודא שחומת אש, VPN, שרת proxy או מסנן DNS במחשב הזה לא חוסמים את הכתובת הזו.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot לא סומך על אישור האבטחה של השרת הזה. יש לוודא שהמחשב שמריץ את OpenBot סומך עליו. אם סימנת אותו כמהימן אחרי ש-OpenBot נפתח, יש לצאת מ-OpenBot במחשב הזה ולפתוח אותו שוב.",
   "error.backend.mcpLocalServerOff":
@@ -472,6 +492,8 @@ export const messages = {
     "השרת הזה דורש בדיקת דפדפן ששומרת קובץ Cookie. OpenBot לא יכול לשמור את הקובץ הזה, ולכן הוא לא יכול להתחבר. יש לבקש מבעל השרת להסיר את הבדיקה הזו עבור הכתובת הזו, או להשתמש בכתובת אחרת.",
   "error.backend.mcpServerIncompatible":
     "משהו ענה בכתובת הזו, אבל לא כשרת MCP דרך Streamable HTTP. יש לבדוק את ה-URL ולעדכן את האפליקציה שמריצה את השרת.",
+  "error.backend.mcpServerNoToolList":
+    "השרת ענה, אבל לא נתן רשימת כלים ש-OpenBot יכול להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת, ואז לבדוק שוב.",
   "error.backend.mcpServerKeyNotAccepted": "השרת לא קיבל את מפתח ה-API. יש לבדוק את המפתח ולנסות שוב.",
   "error.backend.mcpRemoteBridge":
     "{reason} הפקודה הזו מריצה את הגשר mcp-remote. במקום זאת יש לבחור Streamable HTTP עם ה-URL {url}, ו-OpenBot יתחבר בשבילך.",
@@ -504,6 +526,10 @@ export const messages = {
   "error.backend.dashboardChart": "התרשים בכרטיס אינו תקין.",
   "error.backend.dashboardContent": "הכותרת או התוכן של הכרטיס ריקים או ארוכים מדי.",
   "error.backend.dashboardRefresh": "עדכון אוטומטי צריך פקודה ומרווח זמן בין 10 שניות ליום אחד.",
+  "error.backend.dashboardTabLimit": "לוח המחוונים יכול להכיל רק {limit} לשוניות.",
+  "error.backend.dashboardTabGone": "הלשונית לא קיימת או שכבר נמחקה.",
+  "error.backend.dashboardTabAccess":
+    "בלשונית הזו יש כרטיסים של סוכנים שאין לך אפשרות להשתמש בהם. יש לבקש ממנהל לשנות אותה.",
   "error.backend.dashboardPageLimit": "לוח המחוונים יכול להכיל רק {limit} דפים.",
   "error.backend.dashboardPageGone": "הדף לא קיים או שכבר הוסר.",
   "error.backend.dashboardPagePublishUnavailable": "יש להתחבר ל-OpenBot כדי לפרסם דף.",
@@ -597,8 +623,12 @@ export const messages = {
     "הדף נשאר פתוח כי יש בו שינויים שלא נשמרו. אפשר לשמור אותם, או לסגור את הלשונית כדי לוותר עליהם.",
   "error.backend.browserLowMemory":
     "בשרת הזה נותר מעט זיכרון, ולכן הדפדפן אינו יכול לפתוח לשונית נוספת. יש לסגור לשונית או להמתין לסיום העבודה של סוכנים אחרים.",
+  "error.backend.browserLowMemoryComputer":
+    "במחשב הזה נותר מעט זיכרון, ולכן הדפדפן אינו יכול לפתוח לשונית נוספת. יש לסגור לשונית או להמתין לסיום העבודה של סוכנים אחרים.",
   "error.backend.browserNoMemory":
     "הזיכרון בשרת הזה כמעט נגמר, ולכן הדפדפן אינו יכול לפתוח לשונית כרגע. יש להמתין לסיום העבודה של סוכנים אחרים ולנסות שוב.",
+  "error.backend.browserNoMemoryComputer":
+    "הזיכרון במחשב הזה כמעט נגמר, ולכן הדפדפן אינו יכול לפתוח לשונית כרגע. יש להמתין לסיום העבודה של סוכנים אחרים ולנסות שוב.",
   "error.backend.browserProcessLimit":
     "הדפדפן לא הצליח להריץ את הדף הזה, כנראה כי השרת הזה הגיע למגבלה של {limit} תהליכים ותהליכונים. יש לבקש מבעל השרת להגדיל את המגבלה, למשל את מגבלת התהליכים של הקונטיינר שלו, ולאחר מכן להפעיל מחדש את OpenBot. {detail}",
   "error.backend.browserOpenFailed": "לא ניתן לפתוח את {url}: {reason}",
@@ -615,6 +645,7 @@ export const messages = {
   "error.backend.authDigitsRange": "קודי אימות דורשים 4–12 ספרות.",
   "error.backend.authExpired": "תוקף בקשת האימות פג.",
   "error.backend.authDigitsRequired": "יש להזין את מספר הספרות המבוקש.",
+  "error.backend.authCodeRequired": "יש להזין את הקוד המלא.",
   "error.backend.browserViewProtected": "תצוגת הדפדפן מוגנת בזמן אימות.",
   "error.backend.browserPreviewPageChanged": "דף הדפדפן השתנה במהלך התצוגה המקדימה. יש לנסות שוב.",
   "error.backend.browserInputProtected": "קלט הדפדפן מוגן בזמן אימות.",
@@ -672,6 +703,7 @@ export const messages = {
     "לסוכן הזה כבר יש {count} משימות שלא הסתיימו. יש להתחיל משימה נוספת כשאחת מהן תסתיים.",
   "error.backend.taskOpenLimitReached": "לסוכן הזה יש {count} משימות פתוחות. יש לסגור משימה ואז להתחיל או לפתוח אחרת.",
   "error.backend.taskRemoteUnsupported": "משימות זמינות רק לסוכנים שנמצאים במחשב הזה.",
+  "error.backend.taskFollowUpFailed": "הטיפול בהודעת ההמשך בשעה {time} UTC ב״{title}״ נכשל. {reason}",
   "error.backend.taskMessageFailed": "OpenBot לא הצליח לשלוח את ההודעה למשימה. יש לנסות שוב מאוחר יותר.",
   "error.backend.taskStartFailed": "OpenBot לא הצליח להתחיל את המשימה. יש לבצע את העבודה בתור הזה במקום.",
   "error.backend.uiBlockActionRunning": "OpenBot עדיין מבצע את הפעולה. יש להמתין עד שתסתיים.",

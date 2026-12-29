@@ -124,14 +124,15 @@ interface HostTruthRead {
 const READ_TRUTH = `WITH ids(host_id) AS (SELECT value FROM json_each(?))
 SELECT 'host' AS kind, host_id, owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home,
   updated_at, NULL AS membership_id, NULL AS user_id, NULL AS role, NULL AS status,
-  NULL AS session_id, NULL AS auth_session_hash, NULL AS expires_at
+  NULL AS session_id, NULL AS auth_session_hash, NULL AS expires_at, NULL AS created_at
 FROM remote_hosts WHERE host_id IN (SELECT host_id FROM ids)
 UNION ALL
-SELECT 'membership', host_id, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, role, status, NULL, NULL, NULL
+SELECT 'membership', host_id, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, role, status, NULL, NULL, NULL,
+  created_at
 FROM remote_memberships WHERE host_id IN (SELECT host_id FROM ids)
 UNION ALL
 SELECT 'session', host_id, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, NULL, NULL,
-  session_id, auth_session_hash, expires_at
+  session_id, auth_session_hash, expires_at, NULL
 FROM remote_sessions WHERE host_id IN (SELECT host_id FROM ids) AND ended_at IS NULL`;
 
 const QUEUE_SYNC = `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at, pending_targets)
@@ -242,6 +243,7 @@ const readSnapshots = Effect.fn("HostTruth.readSnapshots")(function* (target: Ho
       user_id: row.user_id,
       role: row.role,
       status: row.status,
+      created_at: row.created_at ?? null,
     }));
     const sessionRows = grouped(rows.filter(isSessionRow), (row) => ({
       session_id: row.session_id,

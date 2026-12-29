@@ -29,6 +29,7 @@ export const messages = {
   "menu.trayStopComputerUse": "{name} を停止",
   "menu.trayStopAllComputerUse": "すべての Computer Use を停止",
   "menu.trayMoreComputerUse": "その他のエージェント",
+  "menu.resetDynamicIslandPosition": "位置をリセット",
   "menu.hideDynamicIsland": "Dynamic Island を隠す",
   "menu.undo": "取り消す",
   "menu.redo": "やり直す",

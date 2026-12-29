@@ -6,8 +6,6 @@ export const messages = {
   "mobile.settings.language.title": "언어",
   "mobile.settings.language.row": "앱 언어",
   "mobile.settings.language.system": "시스템 기본값",
-  "mobile.settings.language.footer":
-    "시스템 기본값은 휴대전화 설정의 첫 번째 언어를 따라요. 아직 번역되지 않은 텍스트는 영어로 표시돼요.",
   "mobile.settings.language.restartTitle": "OpenBot을 다시 시작할까요?",
   "mobile.settings.language.restartBody":
     "이 언어는 반대 방향으로 읽어요. OpenBot을 다시 시작하면 화면 방향이 바뀌어요. 다시 시작한 뒤에도 화면이 이상하면 앱 전환기에서 OpenBot을 닫고 다시 열어 주세요.",
@@ -21,11 +19,8 @@ export const messages = {
   "mobile.settings.about.website": "웹사이트",
   "mobile.settings.about.privacy": "개인정보 처리방침",
   "mobile.settings.home.profile": "프로필",
-  "mobile.settings.home.preferences": "환경설정",
   "mobile.settings.home.about": "OpenBot 정보",
   "mobile.settings.home.support": "지원",
-  "mobile.settings.home.supportHint": "도움을 받고 지원 로그를 저장해요",
-  "mobile.settings.home.account": "계정",
   "mobile.settings.billing.title": "결제",
   "mobile.settings.billing.planCount": { other: "요금제 {count}개" },
   "mobile.settings.billing.noPlans": "요금제 없음",
@@ -58,10 +53,8 @@ export const messages = {
   "mobile.settings.support.discordHint": "가장 빠르게 도움을 받는 방법이에요",
   "mobile.settings.support.message": "X로 메시지 보내기",
   "mobile.settings.support.issues": "GitHub에서 문제 신고",
-  "mobile.settings.support.helpFooter":
-    "무슨 일이 언제 일어났는지 알려 주세요. Discord 티켓이나 GitHub 이슈에 지원 로그 파일을 첨부해 주세요.",
+  "mobile.settings.support.helpFooter": "Discord 티켓이나 GitHub 이슈에 지원 로그 파일을 첨부해 주세요.",
   "mobile.settings.support.log": "지원 로그",
-  "mobile.settings.support.show": "로그 보기",
   "mobile.settings.support.save": "로그 파일 저장",
   "mobile.settings.support.events": { other: "이벤트 {count}건" },
   "mobile.settings.support.clear": "로그 지우기",
@@ -91,15 +84,15 @@ export const messages = {
   "mobile.settings.sessions.disconnect": "연결 해제",
   "mobile.settings.sessions.disconnectFailed": "기기 연결을 해제할 수 없어요.",
   "mobile.settings.dictation.footer":
-    "음성 대화와 받아쓰기에서 휴대폰 음성 인식에 말하는 언어예요. 자동은 입력할 때 쓰는 키보드의 언어를 사용하고, 없으면 휴대전화 설정에서 지원되는 첫 번째 언어를 사용해요.",
-  "mobile.settings.dictation.serviceFooter":
-    "음성 대화와 받아쓰기에서 말하는 언어예요. 자동이면 음성 서비스가 언어를 알아내요.",
+    "자동은 입력할 때 쓰는 키보드의 언어를 사용하고, 없으면 휴대전화 설정에서 지원되는 첫 번째 언어를 사용해요.",
+  "mobile.settings.dictation.serviceFooter": "자동이면 음성 서비스가 언어를 알아내요.",
+  "mobile.settings.dictation.modelFooter":
+    "자동이면 모델이 언어를 알아내요. 언어를 선택하면 다른 언어로 말한 내용도 그 언어로 적힐 수 있어요.",
   "mobile.settings.dictation.automatic": "자동",
   "mobile.settings.dictation.otherEngineInUse":
     "음성 인식에 {model}을(를) 쓰고 있어요. 이 모델은 받아쓰기 언어를 쓰지 않아요. 이 언어로 받아쓰려면 휴대폰 음성 인식을 쓰세요.",
   "mobile.settings.dictation.usePhoneRecognizer": "휴대폰 음성 인식 사용",
   "mobile.settings.appearance.title": "화면 모드",
-  "mobile.settings.appearance.footer": "시스템은 기기의 화면 모드를 따라요.",
   "mobile.settings.appearance.saveFailed": "화면 모드를 저장할 수 없었어요. 다시 시도해 주세요.",
   "mobile.settings.appearance.system": "시스템",
   "mobile.settings.appearance.light": "라이트",
@@ -123,8 +116,6 @@ export const messages = {
   "mobile.settings.appIcon.color.gray": "회색",
   "mobile.settings.appIcon.color.white": "흰색",
   "mobile.settings.appearance.textSize": "글자 크기",
-  "mobile.settings.appearance.textSizeFooter":
-    "휴대폰 설정의 글자 크기에 더해 앱의 글자 크기를 바꿔요. 메뉴, 탭 바, 내비게이션 바처럼 시스템이 그리는 부분은 휴대폰 설정만 사용해요.",
   "mobile.settings.appearance.messageColor": "메시지 색상",
   "mobile.settings.appearance.messageColorNone": "색상 없음",
   "mobile.settings.appearance.messageColorAgent": "에이전트 색상",
@@ -134,21 +125,13 @@ export const messages = {
   "mobile.settings.appearance.messageColorSaturation": "채도",
   "mobile.settings.appearance.messageColorLightness": "밝기",
   "mobile.settings.appearance.messageColorFooter":
-    "에이전트 색상을 선택하면 에이전트 채팅에서 내 메시지가 해당 에이전트의 색상을 사용해요. 사용자 지정 색상을 선택하면 모든 채팅에서 내 메시지가 선택한 색상을 사용해요. 사용자 지정 색상은 계정의 채팅 색상이라서 내 다른 기기와 내 서버의 사람들에게도 보여요. 글자 색은 읽기 쉽도록 바뀌어요.",
+    "사용자 지정 색상은 계정의 채팅 색상이라서 내 다른 기기와 내 서버의 사람들에게도 보여요.",
   "mobile.settings.appearance.bubbleStyle": "말풍선 스타일",
   "mobile.settings.appearance.bubbleStyleSolid": "채우기",
   "mobile.settings.appearance.bubbleStyleTint": "옅게",
   "mobile.settings.appearance.seeThroughBubbles": "투명한 말풍선",
-  "mobile.settings.appearance.seeThroughBubblesNote":
-    "에이전트 말풍선과 색이 없는 말풍선 뒤로 배경이 비쳐 보입니다. 배경이 없으면 말풍선은 항상 불투명합니다.",
-  "mobile.settings.appearance.tab.colors": "색상",
-  "mobile.settings.appearance.tab.chat": "채팅",
-  "mobile.settings.appearance.preview.routines": "루틴 실행 3회",
-  "mobile.settings.appearance.preview.thinking": "4초 동안 생각함",
-  "mobile.settings.appearance.preview.memory": "기억 1개 저장됨",
+  "mobile.settings.appearance.seeThroughBubblesNote": "배경이 없으면 말풍선은 항상 불투명합니다.",
   "mobile.settings.appearance.backdrop.title": "배경",
-  "mobile.settings.appearance.backdrop.footer":
-    "이 휴대폰의 홈과 채팅 뒤에 표시돼요. 에이전트가 대신 설정할 수도 있고, 채팅에서 실행 취소를 누르면 이전 배경으로 돌아가요.",
   "mobile.settings.appearance.backdrop.none": "없음",
   "mobile.settings.appearance.backdrop.pond": "잉어 연못",
   "mobile.settings.appearance.backdrop.jellyfish": "해파리",
@@ -159,27 +142,18 @@ export const messages = {
   "mobile.settings.appearance.backdrop.agentPage": "에이전트 페이지",
   "mobile.settings.appearance.backdrop.agentPageNote": "에이전트가 설정함",
   "mobile.settings.appearance.backdrop.photo": "사진",
-  "mobile.settings.appearance.backdrop.photoChoose": "사진에서 선택",
   "mobile.settings.appearance.backdrop.photoChange": "다시 탭하면 다른 사진을 고를 수 있어요",
   "mobile.settings.appearance.backdrop.strength": "배경 강도",
   "mobile.settings.appearance.backdrop.calm": "차분함",
   "mobile.settings.appearance.backdrop.vivid": "선명함",
-  "mobile.settings.appearance.backdrop.strengthFooter":
-    "차분한 배경은 긴 답장을 읽기 쉽게 해요. 홈 위쪽에서 가장 잘 보여요.",
   "mobile.settings.appearance.backdrop.previewQuestion": "릴리스 노트 써 줄래?",
   "mobile.settings.appearance.backdrop.previewAnswer": "초안이에요. 에이전트가 설정한 배경이 이제 휴대폰에도 표시돼요.",
   "mobile.settings.appearance.chatBackground": "채팅 배경",
   "mobile.settings.appearance.chatBackgroundDefault": "기본값",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "테마마다 고유한 색상을 유지합니다. 글자를 읽기 어려운 색상은 더 어둡거나 밝아집니다.",
   "mobile.settings.appearance.chatBackgroundBackdropFooter":
     "배경이 채팅 배경을 대신해요. 색상을 쓰려면 배경에서 없음을 선택하세요.",
   "mobile.settings.appearance.collapseRoutines": "루틴 활동 접기",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "채팅에서 연속된 루틴 이벤트를 접힌 한 줄로 표시해요. 줄을 탭하면 펼쳐져요.",
   "mobile.settings.appearance.replyDetails": "답장 세부 정보",
-  "mobile.settings.appearance.replyDetailsFooter":
-    "세부 정보를 끄면 채팅에서 해당 행이 숨겨집니다. 에이전트는 계속 생각하고, 하위 에이전트를 실행하고, 기억을 저장합니다.",
   "mobile.settings.appearance.showThinking": "에이전트 생각 표시",
   "mobile.settings.appearance.showSubagents": "하위 에이전트 표시",
   "mobile.settings.appearance.showMemoryChanges": "저장된 기억 표시",
@@ -187,30 +161,19 @@ export const messages = {
   "mobile.settings.appearance.showAcpNotesFooter":
     "Gemini, Grok 및 기타 ACP 에이전트가 단계 사이에 쓰는 메모를 채팅 메시지로 표시합니다. 일부 메모에는 에이전트의 생각이 들어 있습니다.",
   "mobile.settings.appearance.fullVisuals": "시각 자료 미리보기 전체 표시",
-  "mobile.settings.appearance.fullVisualsFooter":
-    "에이전트의 시각 자료, HTML 미리보기, 다이어그램을 채팅에 전체 높이로 표시합니다. 끄면 긴 항목이 잘리며, 탭하면 전체를 볼 수 있습니다.",
-  "mobile.settings.gestures.title": "제스처",
+  "mobile.settings.gestures.title": "제스처 및 햅틱",
   "mobile.settings.gestures.drawerSwipe": "뒤로 스와이프하여 사이드바 열기",
-  "mobile.settings.gestures.drawerSwipeFooter":
-    "이 옵션을 끄면 기본 탭에서 뒤로 스와이프할 때 에이전트 목록으로 돌아갑니다.",
   "mobile.settings.lowPower.title": "저전력 모드",
   "mobile.settings.lowPower.on": "켬",
   "mobile.settings.lowPower.automatic": "자동",
   "mobile.settings.lowPower.off": "끔",
   "mobile.settings.lowPower.auto": "자동 저전력 모드",
   "mobile.settings.lowPower.startLevel": "켜는 잔량",
-  "mobile.settings.lowPower.autoFooter":
-    "휴대폰의 배터리 절약이 켜져 있는 동안에도 켜집니다. 배터리 부족으로 켜진 경우 휴대폰을 충전하면 꺼집니다.",
+  "mobile.settings.lowPower.autoFooter": "휴대폰의 배터리 절약이 켜져 있는 동안에도 켜집니다.",
   "mobile.settings.lowPower.reduceTitle": "저전력 모드에서 줄이기",
-  "mobile.settings.lowPower.motionText":
-    "에이전트 얼굴, 작업 점, 답장 입력 효과, 배경이 멈춥니다. 스와이프와 화면 전환은 그대로입니다.",
   "mobile.settings.lowPower.chats": "채팅 미리 불러오기",
-  "mobile.settings.lowPower.chatsText": "채팅을 열 때 불러옵니다.",
   "mobile.settings.lowPower.files": "큰 파일",
-  "mobile.settings.lowPower.filesText": "{size}보다 큰 파일은 탭할 때까지 기다립니다.",
   "mobile.settings.lowPower.refresh": "백그라운드 새로 고침",
-  "mobile.settings.lowPower.refreshText": "앱을 열 때 채팅이 업데이트됩니다.",
-  "mobile.settings.lowPower.hapticsText": "답장이 나타나는 동안 진동하지 않습니다.",
   "mobile.settings.lowPower.unchangedFooter":
     "알림, 메시지, 통화는 평소처럼 작동합니다. 에이전트는 최고 속도를 유지합니다.",
   "mobile.settings.lowPower.notice.on": "저전력 모드 켜짐",
@@ -223,30 +186,17 @@ export const messages = {
   "mobile.settings.animations.title": "애니메이션",
   "mobile.settings.animations.fullMotion": "전체 동작",
   "mobile.settings.animations.reduced": "줄임",
-  "mobile.settings.animations.motionFooter":
-    "줄임은 앱 전체의 동작을 줄이고 아래 애니메이션을 끈 상태로 유지합니다. 휴대폰 설정에서 동작 줄이기가 켜져 있으면 앱도 동작을 줄입니다.",
+  "mobile.settings.animations.motionFooter": "휴대폰 설정에서 동작 줄이기가 켜져 있으면 앱도 동작을 줄입니다.",
   "mobile.settings.animations.agentFaces": "에이전트 얼굴 애니메이션",
-  "mobile.settings.animations.agentFacesFooter":
-    "에이전트가 작업하거나 쉬는 동안 아바타의 얼굴이 움직여요. 끄면 얼굴이 가만히 있고, 환영 화면과 빈 홈 화면의 캐릭터도 더 이상 떠다니지 않아요.",
   "mobile.settings.animations.textReveal": "답변 애니메이션",
-  "mobile.settings.animations.textRevealFooter":
-    "답변이 단어 단위로 입력되고 말풍선이 부드럽게 커져요. 끄면 텍스트가 도착하는 대로 표시돼요.",
   "mobile.settings.animations.searchTransitions": "검색 결과 애니메이션",
-  "mobile.settings.animations.searchTransitionsFooter":
-    "검색 결과와 검색 메시지가 바뀔 때 짧은 흐림 효과와 함께 나타나고 사라져요. 동작이 줄어든 경우에는 페이드만 적용돼요. 끄면 바로 바뀌어요.",
-  "mobile.settings.feedback.footer": "이 기기에서 앱의 동작에 대한 터치 피드백이에요.",
   "mobile.settings.feedback.haptics": "햅틱",
   "mobile.settings.feedback.replies": "답장 햅틱",
-  "mobile.settings.feedback.repliesFooter":
-    "채팅에 에이전트 답장이 표시되는 동안의 진동입니다. 다른 햅틱은 그대로 켜져 있습니다.",
   "mobile.settings.feedback.retry": "햅틱 설정 다시 저장",
   "mobile.settings.liveActivities.title": "실시간 현황",
-  "mobile.settings.liveActivities.footer":
-    "OpenBot이 실행되는 동안 에이전트 작업, 메시지, 질문, 승인을 잠금 화면과 Dynamic Island에 표시해요.",
   "mobile.settings.liveActivities.toggle": "에이전트 활동 표시",
   "mobile.settings.liveActivities.retry": "실시간 현황 설정 다시 저장",
   "mobile.settings.liveUpdates.title": "실시간 업데이트",
-  "mobile.settings.liveUpdates.footer": "에이전트 작업, 메시지, 질문, 승인을 상태 표시줄과 잠금 화면에 표시해요.",
   "mobile.settings.liveUpdates.retry": "실시간 업데이트 설정 다시 저장",
   "mobile.settings.notifications.title": "알림",
   "mobile.settings.notifications.toggle": "알림 허용",
@@ -302,33 +252,21 @@ export const messages = {
   "mobile.settings.notifications.channel": "에이전트 알림 ({sound})",
   "mobile.settings.notifications.channelSilent": "에이전트 알림 (소리 없음)",
   "mobile.settings.notificationRules.needsTitle": "에이전트가 나를 필요로 할 때",
-  "mobile.settings.notificationRules.needsFooter": "이 항목은 나를 기다려요. 내가 답할 때까지 에이전트가 멈춰 있어요.",
   "mobile.settings.notificationRules.updatesTitle": "업데이트",
   "mobile.settings.notificationRules.updatesFooter": "선택한 내용은 모든 기기에 적용돼요.",
   "mobile.settings.notificationRules.kind.input": "질문",
-  "mobile.settings.notificationRules.kind.inputHint": "에이전트가 무언가를 묻고 기다려요.",
   "mobile.settings.notificationRules.kind.approval": "승인",
-  "mobile.settings.notificationRules.kind.approvalHint": "에이전트가 명령 허용을 기다려요.",
   "mobile.settings.notificationRules.kind.signIn": "로그인 요청",
-  "mobile.settings.notificationRules.kind.signInHint": "제공자나 사이트에 로그인이 필요해요.",
   "mobile.settings.notificationRules.kind.browser": "브라우저 넘겨받기",
-  "mobile.settings.notificationRules.kind.browserHint": "에이전트가 한 단계를 위해 브라우저를 넘겨요.",
   "mobile.settings.notificationRules.kind.reply": "작업 답장",
-  "mobile.settings.notificationRules.kind.replyHint": "에이전트가 작업을 끝내고 답해요.",
   "mobile.settings.notificationRules.kind.failed": "실패",
-  "mobile.settings.notificationRules.kind.failedHint": "오류로 작업이 멈춰요.",
   "mobile.settings.notificationRules.kind.workflow": "루틴 결과",
-  "mobile.settings.notificationRules.kind.workflowHint": "루틴이나 워크플로가 끝나요.",
   "mobile.settings.notificationRules.kind.channel": "채널 메시지",
-  "mobile.settings.notificationRules.kind.channelHint": "참여한 채널의 새 메시지예요.",
   "mobile.settings.notificationRules.kind.thread": "스레드 답장",
-  "mobile.settings.notificationRules.kind.threadHint": "팔로우하는 사이드 스레드의 답장이에요.",
   "mobile.settings.notificationRules.onlyMyAgents": "내 에이전트만",
   "mobile.settings.notificationRules.onlyMyAgentsFooter":
     "역할이 다른 멤버에게만 준 에이전트를 음소거합니다. 질문과 승인도 음소거됩니다.",
   "mobile.settings.notificationRules.exceptionsTitle": "예외",
-  "mobile.settings.notificationRules.exceptionsFooter":
-    "에이전트, 서버, 채널마다 종류, 기기, 무음을 따로 정할 수 있어요.",
   "mobile.settings.notificationRules.add": "예외 추가",
   "mobile.settings.notificationRules.agents": "에이전트",
   "mobile.settings.notificationRules.channels": "채널",
@@ -336,9 +274,7 @@ export const messages = {
   "mobile.settings.notificationRules.loadFailed": "{server}의 알림 설정을 불러오지 못했어요.",
   "mobile.settings.notificationRules.devicesTitle": "기기 간",
   "mobile.settings.notificationRules.awayOnly": "자리를 비웠을 때만 휴대폰으로 보내기",
-  "mobile.settings.notificationRules.awayOnlyHint": "컴퓨터를 쓰는 동안 휴대폰은 조용해요.",
   "mobile.settings.notificationRules.awayAfter": "자리 비움 기준",
-  "mobile.settings.notificationRules.awayFooter": "컴퓨터에서 키보드나 마우스 입력이 없는 시간이에요.",
   "mobile.settings.notificationRules.away.seconds30": "30초",
   "mobile.settings.notificationRules.away.minutes1": "1분",
   "mobile.settings.notificationRules.away.minutes2": "2분",
@@ -390,7 +326,7 @@ export const messages = {
   "mobile.settings.notificationRules.saveFailed": "알림 설정을 저장하지 못했어요",
   "mobile.settings.notificationRules.saveFailedBody": "서버 연결을 확인하고 다시 시도해 주세요.",
   "mobile.settings.notificationRules.unsupported": "이 알림 설정을 쓰려면 이 서버의 OpenBot을 업데이트하세요.",
-  "mobile.settings.privacy.title": "개인정보 보호",
+  "mobile.settings.privacy.title": "개인정보 보호 및 보안",
   "mobile.settings.privacy.footer":
     "이 휴대전화의 기능 사용 현황과 연결 결과는 항상 OpenBot 분석 서비스로 전송돼요. 켜짐: 계정 ID 및 이메일과 함께. 꺼짐: 임의의 설치 ID만 함께. 메시지 내용과 파일은 전송하지 않아요.",
   "mobile.settings.privacy.analytics": "분석 데이터를 내 계정에 연결",
@@ -399,12 +335,10 @@ export const messages = {
   "mobile.settings.conversations.hiddenChats": "숨긴 채팅",
   "mobile.settings.conversations.largeFiles": "큰 파일 자동 다운로드",
   "mobile.settings.conversations.largeFilesFooter":
-    "{small}보다 큰 이미지, 동영상, 오디오는 탭할 때만 다운로드돼요. 켜면 {large}까지 바로 다운로드해요. 모바일 데이터를 많이 쓸 수 있어요.",
+    "{small}~{large} 파일을 탭하지 않아도 다운로드해요. 모바일 데이터를 많이 쓸 수 있어요.",
   "mobile.settings.conversations.messageField": "메시지 입력란",
   "mobile.settings.conversations.compact": "컴팩트",
   "mobile.settings.conversations.fullSize": "전체 크기",
-  "mobile.settings.conversations.compactFooter":
-    "컴팩트는 키보드가 닫혀 있는 동안 메시지 입력란을 작은 막대로 만듭니다.",
   "mobile.settings.conversations.compactComposerReduced":
     "애니메이션 또는 휴대폰 설정에서 동작 줄이기가 켜져 있어 메시지 입력란이 전체 크기로 유지됩니다.",
   "mobile.settings.conversations.media": "사진 및 파일",
@@ -414,14 +348,8 @@ export const messages = {
   "mobile.settings.conversations.swipeThreads": "스레드",
   "mobile.settings.conversations.swipeBrowser": "브라우저",
   "mobile.settings.conversations.swipeOff": "끔",
-  "mobile.settings.conversations.swipeFooter":
-    "에이전트 채팅에서 뒤로와 반대 방향으로 스와이프하면 이 항목이 열립니다. 메시지에서 같은 방향으로 스와이프하면 메시지 시간이 표시됩니다.",
   "mobile.settings.conversations.pullInfo": "위로 당겨 정보 보기",
-  "mobile.settings.conversations.pullInfoFooter":
-    "채팅, 채널 또는 스레드에서 최신 메시지 너머로 위로 당긴 뒤 놓으면 정보가 열립니다.",
   "mobile.settings.conversations.fullQualityPhotos": "사진을 원본 화질로 보내기",
-  "mobile.settings.conversations.fullQualityPhotosFooter":
-    "끄면 앱이 각 사진의 작은 사본(긴 쪽 최대 2048픽셀)을 보냅니다. 느린 연결에서도 더 빨리 도착합니다. 원본 사진을 보내려면 켜세요.",
   "mobile.settings.profile.nameUnsafe": "이름에서 줄바꿈과 제어 문자를 제거해 주세요.",
   "mobile.settings.profile.nameLength": "표시 이름은 3~20자로 입력해 주세요.",
   "mobile.settings.profile.saveFailed": "변경 사항을 저장할 수 없었어요. 다시 시도해 주세요.",
@@ -434,7 +362,6 @@ export const messages = {
   "mobile.settings.profile.name": "이름",
   "mobile.settings.profile.namePlaceholder": "이름 추가",
   "mobile.settings.profile.email": "이메일",
-  "mobile.settings.profile.security": "보안",
   "mobile.settings.profile.accountSessions": "계정 세션",
   "mobile.settings.profile.signOutTitle": "로그아웃할까요?",
   "mobile.settings.profile.signOutBody": "데스크톱의 OpenBot에서 새 코드를 스캔하면 다시 연결할 수 있어요.",
@@ -542,17 +469,12 @@ export const messages = {
   "mobile.settings.voice.pause.seconds": "{seconds}초",
   "mobile.settings.voice.interruptions.title": "말해서 끼어들기",
   "mobile.settings.voice.conversation": "대화",
-  "mobile.settings.voice.interruptions.footer":
-    "음성 대화에서 에이전트가 답하는 동안 말하면 답변이 멈추고 에이전트가 사용자의 말을 듣습니다. 짧은 소리만 내면 답변이 계속됩니다. 헤드폰을 쓰거나, 휴대폰이 에코를 제거할 수 있으면 스피커에서도 작동합니다.",
   "mobile.settings.voice.languages.title": "선호 언어",
-  "mobile.settings.voice.languages.rowFooter":
-    "이 언어를 잘 아는 모델이 모델 페이지 맨 위에 추천으로 표시됩니다. GPT Live Voice도 이 언어를 예상하고 듣습니다.",
-  "mobile.settings.voice.languages.rowFooterDictation":
-    "이 언어를 잘 아는 모델이 모델 페이지 맨 위에 추천으로 표시됩니다. 말하는 언어는 받아쓰기 언어에서 설정하세요. GPT Live Voice도 이 언어를 예상하고 듣습니다.",
   "mobile.settings.voice.languages.search": "언어 검색",
   "mobile.settings.voice.languages.chosen": "내 언어",
   "mobile.settings.voice.languages.all": "모든 언어",
-  "mobile.settings.voice.languages.footer": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
+  "mobile.settings.voice.languages.footer":
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. GPT Live Voice도 이 언어를 예상하고 듣습니다.",
   "mobile.settings.voice.languages.noMatches": "검색과 일치하는 언어가 없습니다.",
   "mobile.settings.voice.languages.two": "{first}, {second}",
   "mobile.settings.voice.languages.more": "{first}, {second} 외 {count}개",
@@ -629,7 +551,7 @@ export const messages = {
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
-    "에이전트와 음성 대화를 할 때 이 휴대폰 대신 GPT Live Voice가 듣고 말합니다. 서버를 실행하는 컴퓨터의 Codex(ChatGPT) 로그인을 사용합니다. 음성은 이 휴대폰과 OpenAI 사이를 오가며, OpenAI가 에이전트의 답변을 말합니다. 이를 지원하는 서버가 필요하며, 다른 서버는 이 휴대폰의 음성을 사용합니다.",
+    "에이전트와 음성 대화를 할 때 이 휴대폰 대신 GPT Live Voice가 듣고 말합니다. 서버를 실행하는 컴퓨터의 Codex(ChatGPT) 로그인을 사용합니다. 음성은 이 휴대폰과 OpenAI 사이를 오가며, OpenAI가 에이전트의 답변을 말합니다.",
   "mobile.settings.voice.gptLive.automatic": "자동",
   "mobile.settings.voice.gptLive.choiceFooter":
     "다음 음성 대화에서 OpenAI가 이 음성으로 말합니다. 자동을 선택하면 OpenAI가 음성을 고릅니다. 음성 대화에 자기 음성이 있는 에이전트는 그 음성을 씁니다.",
@@ -638,8 +560,6 @@ export const messages = {
   "mobile.settings.voice.gptLive.modelFooter":
     "다음 음성 대화부터 적용됩니다. 자동을 선택하면 표준 모델을 유지합니다. 이전 버전의 OpenBot을 쓰는 서버도 표준 모델을 사용합니다.",
   "mobile.settings.voice.gptLive.serversTitle": "서버",
-  "mobile.settings.voice.gptLive.serversFooter":
-    "로그인이 필요한 서버를 탭하면 Codex를 ChatGPT 계정에 연결할 수 있습니다. 서버의 로그인은 소유자나 관리자만 볼 수 있습니다.",
   "mobile.settings.voice.gptLive.account": "GPT 라이브 음성 계정",
   "mobile.settings.voice.gptLive.status.ready": "준비됨",
   "mobile.settings.voice.gptLive.status.supported": "지원됨",
@@ -717,6 +637,7 @@ export const messages = {
   "mobile.settings.agents.processes.stopFailed": "프로세스를 중지할 수 없어요.",
   "mobile.settings.agents.processes.stopTitle": "이 프로그램을 중지할까요?",
   "mobile.settings.agents.processes.stopLabel": "프로세스 {pid} 중지",
+  "mobile.settings.widgetsShortcuts.title": "위젯 및 단축어",
   "mobile.settings.quickActions.title": "앱 아이콘 메뉴",
   "mobile.settings.quickActions.footer":
     "OpenBot 아이콘을 길게 누르면 이 동작이 표시됩니다. 최대 {count}개까지 켤 수 있습니다.",
@@ -820,8 +741,6 @@ export const messages = {
   "mobile.settings.invite.loadFailed": "초대 링크를 불러오지 못했습니다.",
   "mobile.settings.invite.unavailable": "이 계정 서버에서는 초대 링크를 사용할 수 없습니다.",
   "mobile.settings.voice.cues.title": "시작 및 종료 소리",
-  "mobile.settings.voice.cues.footer":
-    "음성 대화가 시작되고 끝날 때, 그리고 말할 차례가 될 때마다 짧은 소리를 재생합니다.",
   "mobile.settings.voice.profile.title": "내 목소리만",
   "mobile.settings.voice.profile.on": "켬",
   "mobile.settings.voice.profile.off": "끔",

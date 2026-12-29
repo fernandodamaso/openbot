@@ -7,7 +7,8 @@ import { agentConversationKey } from "./features/conversation/conversation-keys"
 import { createSimpleContext } from "./simple-context";
 
 export function isConnectionDrop(error: unknown): boolean {
-  return errorReference(error) === "http/503/remote_disconnected";
+  const reference = errorReference(error);
+  return reference === "http/503/remote_disconnected" || reference === "signal/host_unavailable";
 }
 
 const UiErrors = createSimpleContext({

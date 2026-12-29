@@ -3,10 +3,11 @@ import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { Typography } from "heroui-native";
 import { memo, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import Animated, { Easing, FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { AGENT_WAIT_STATE } from "@/features/agents/components/agent-wait-badge";
 import { ThinkingTextGradient } from "@/features/chat/components/thinking-text-gradient";
+import { useContextCompaction } from "@/features/chat/components/use-context-usage";
 import { ThreadAgentAvatar } from "@/features/servers/components/thread-agent-avatar";
 import { agentTaskHoldText, agentTaskStatus } from "@/features/servers/model/agent-task-text";
 import { type ThreadLiveState, threadLiveState } from "@/features/servers/model/thread-list";
@@ -15,6 +16,7 @@ import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -22,7 +24,6 @@ import { typeScale } from "@/shared/lib/type-scale";
 export const THREAD_ROW_EDGE = 20;
 const ROW_MIN_HEIGHT = 44;
 const ARCHIVED_AVATAR = 22;
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const TITLE_IN = FadeIn.duration(260).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
 interface ThreadRowMenu {
@@ -31,6 +32,7 @@ interface ThreadRowMenu {
 }
 
 interface ThreadListRowProps {
+  serverId: string;
   task: AgentTask;
   unread: number;
   wait: MobileAgentWaitReason | null;
@@ -44,6 +46,7 @@ interface ThreadListRowProps {
 export const ThreadListRow = memo(
   ThreadListRowContent,
   (previous, next) =>
+    previous.serverId === next.serverId &&
     previous.task === next.task &&
     previous.unread === next.unread &&
     previous.wait === next.wait &&
@@ -59,6 +62,7 @@ function threadStatusText(
   state: ThreadLiveState,
   unread: number,
   wait: MobileAgentWaitReason | null,
+  compacting: boolean,
   t: MobileTranslate,
   errorMessage: (error: unknown, fallback: string) => string,
 ): string {
@@ -67,12 +71,23 @@ function threadStatusText(
   if (state === "unread") return t("mobile.server.threads.newReplies", { count: unread });
   if (state === "problem")
     return task.error?.trim() ? errorMessage(task.error, agentTaskStatus(task, t)) : agentTaskStatus(task, t);
+  if (state === "waiting" && task.hold === "agent-busy" && compacting) return t("mobile.chat.compaction.running");
   if (state === "waiting")
     return (task.hold && task.hold !== "task-limit" ? agentTaskHoldText(task, 0, t) : null) ?? agentTaskStatus(task, t);
   return task.outcome === "completed" ? t("mobile.server.threads.state.done") : agentTaskStatus(task, t);
 }
 
-function ThreadListRowContent({ task, unread, wait, placement, agent, onPress, menu, slotWidth }: ThreadListRowProps) {
+function ThreadListRowContent({
+  serverId,
+  task,
+  unread,
+  wait,
+  placement,
+  agent,
+  onPress,
+  menu,
+  slotWidth,
+}: ThreadListRowProps) {
   const { t, format, errorMessage } = useText();
   const { theme } = useUniwind();
   const [primaryColor, secondaryColor, mutedColor, accentColor, dangerColor, warningColor] = useCSSVariable([
@@ -97,7 +112,11 @@ function ThreadListRowContent({ task, unread, wait, placement, agent, onPress, m
   const [measuredWidth, setMeasuredWidth] = useState<number>();
   const width = slotWidth ?? measuredWidth;
   const state = threadLiveState(task, unread, wait);
-  const status = threadStatusText(task, state, unread, wait, t, errorMessage);
+  const compaction = useContextCompaction(
+    { serverId, agentId: task.agentId, task: { taskId: task.id, threadId: task.threadId } },
+    task.threadId,
+  );
+  const status = threadStatusText(task, state, unread, wait, compaction?.status === "running", t, errorMessage);
   const statusColor =
     state === "needsYou" ? warning : state === "unread" ? accent : state === "problem" ? danger : muted;
   const when = formatUpdatedAt(task.closedAt ?? task.updatedAt, format);

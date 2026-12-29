@@ -25,6 +25,7 @@ export const messages = {
     "سجّل الدخول إلى حسابك في {name}. يحصل OpenBot على الأدوات التي يمكن لهذا الحساب الوصول إليها، ولا يحصل على أي كلمة مرور.",
   "mcp.signIn.waiting": "جارٍ انتظار المتصفح…",
   "mcp.signIn.continue": "المتابعة إلى {name}",
+  "mcp.signIn.connectAgain": "إعادة التوصيل",
   "mcp.signIn.pageDescription": "هذه الصفحة مفتوحة في المتصفح على {host}. سجّل الدخول هنا.",
   "mcp.signIn.copyHint": "إذا لم تُحمَّل الصفحة، انسخ الرابط وافتحه في متصفح آخر.",
   "mcp.signIn.copyLink": "نسخ الرابط",
@@ -167,6 +168,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "إذا لم يعد المتصفح إلى OpenBot، فانسخ العنوان الذي يعرضه والصقه هنا.",
   "mcp.signIn.relayPasteRequired":
     "لا يمكن لـ OpenBot الحصول على تسجيل الدخول من المتصفح بنفسه. عند الانتهاء، انسخ العنوان الذي يعرضه المتصفح والصقه هنا.",
+  "mcp.signIn.relayStepAllow": "سجّل الدخول واسمح بالوصول.",
+  "mcp.signIn.relayStepNotLoaded": "لا تُحمّل الصفحة الأخيرة. هذا صحيح.",
+  "mcp.signIn.relayStepCopy": "انقر شريط العنوان وانسخ العنوان الكامل.",
+  "mcp.signIn.relayStepPaste": "عد إلى OpenBot والصق العنوان أدناه.",
   "mcp.signIn.relayAddress": "عنوان المتصفح",
   "mcp.signIn.relaySend": "إرسال",
   "mcp.panel.callbackUrlRelayed":

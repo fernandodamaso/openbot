@@ -1,7 +1,5 @@
-import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import { Typography } from "heroui-native";
 import { useUniwind } from "uniwind";
-import { fileLimitText } from "@/features/chat/model/large-files";
 import {
   LOW_POWER_START_LEVELS,
   type LowPowerPart,
@@ -18,8 +16,7 @@ import { useSaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 
 export function LowPowerSettingsScreen() {
-  const text = useText();
-  const { t, format } = text;
+  const { t, format } = useText();
   const dark = useUniwind().theme === "dark";
   const { ready, auto, startLevel, parts } = useLowPowerMode();
   const { failure, fail, clear } = useSaveFailure();
@@ -28,32 +25,12 @@ export function LowPowerSettingsScreen() {
     change();
     void saveLowPowerSettings().catch(fail);
   }
-  const rows: { part: LowPowerPart; label: string; description: string }[] = [
-    {
-      part: "motion",
-      label: t("mobile.settings.animations.title"),
-      description: t("mobile.settings.lowPower.motionText"),
-    },
-    {
-      part: "chats",
-      label: t("mobile.settings.lowPower.chats"),
-      description: t("mobile.settings.lowPower.chatsText"),
-    },
-    {
-      part: "files",
-      label: t("mobile.settings.lowPower.files"),
-      description: t("mobile.settings.lowPower.filesText", { size: fileLimitText(text, MOBILE_ATTACHMENT_BYTES) }),
-    },
-    {
-      part: "refresh",
-      label: t("mobile.settings.lowPower.refresh"),
-      description: t("mobile.settings.lowPower.refreshText"),
-    },
-    {
-      part: "haptics",
-      label: t("mobile.settings.feedback.replies"),
-      description: t("mobile.settings.lowPower.hapticsText"),
-    },
+  const rows: { part: LowPowerPart; label: string }[] = [
+    { part: "motion", label: t("mobile.settings.animations.title") },
+    { part: "chats", label: t("mobile.settings.lowPower.chats") },
+    { part: "files", label: t("mobile.settings.lowPower.files") },
+    { part: "refresh", label: t("mobile.settings.lowPower.refresh") },
+    { part: "haptics", label: t("mobile.settings.feedback.replies") },
   ];
   return (
     <SettingsContent>
@@ -86,8 +63,8 @@ export function LowPowerSettingsScreen() {
         title={t("mobile.settings.lowPower.reduceTitle")}
         footer={t("mobile.settings.lowPower.unchangedFooter")}
       >
-        {rows.map(({ part, label, description }) => (
-          <SettingsRow key={part} description={description}>
+        {rows.map(({ part, label }) => (
+          <SettingsRow key={part}>
             <SettingsSwitch
               value={parts[part]}
               disabled={!ready || !auto}

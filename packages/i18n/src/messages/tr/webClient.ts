@@ -34,7 +34,7 @@ export const messages = {
   "webClient.connect.stepInstall": "OpenBot'u bilgisayarınıza kurun ve açın.",
   "webClient.connect.stepSignIn": "E-posta adresinizle oturum açın.",
   "webClient.connect.stepRemote":
-    "OpenBot'ta Sunucu ayarları > Üyeler bölümünü açın ve Bu sunucuyu yayımla seçeneğini etkinleştirin.",
+    "OpenBot'ta Sunucunun ayarları > Katılımcılar bölümünü açın ve “Bu sunucuyu yayınla” seçeneğini etkinleştirin.",
   "webClient.notice.download": "OpenBot'u indir",
   "webClient.notice.createServer": "Barındırılan sunucu oluştur",
   "webClient.notice.join": "Davetle katıl",

@@ -1,7 +1,7 @@
 import { useUniwind } from "uniwind";
+import { HapticsSection } from "@/features/settings/components/haptics-section";
 import { PreferenceSwitchSection } from "@/features/settings/components/preference-switch-section";
-import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { SettingsContent, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
 import { SwipePicture } from "@/features/settings/components/settings-pictures";
 import {
@@ -23,25 +23,13 @@ export function GesturesSettingsScreen() {
   const drawerSwipe = useDrawerSwipePreference();
   const chatSwipe = useChatSwipePreference();
   const chatPull = useChatPullPreference();
-  const swipeSave = useSaveFailure();
-  const pullSave = useSaveFailure();
+  const { failure, fail, clear } = useSaveFailure();
   const chatSwipeLabel =
     END_X === 1 ? t("mobile.settings.conversations.swipeLeft") : t("mobile.settings.conversations.swipeRight");
 
   return (
     <SettingsContent>
-      <PreferenceSwitchSection
-        label={t("mobile.settings.gestures.drawerSwipe")}
-        footer={t("mobile.settings.gestures.drawerSwipeFooter")}
-        preference={drawerSwipe}
-        save={saveDrawerSwipePreference}
-        dark={dark}
-      />
-      <SettingsSection
-        title={chatSwipeLabel}
-        failure={swipeSave.failure}
-        footer={t("mobile.settings.conversations.swipeFooter")}
-      >
+      <SettingsSection title={chatSwipeLabel} failure={failure}>
         <SettingsPictureChoice<ChatSwipeAction>
           label={chatSwipeLabel}
           value={chatSwipe.action}
@@ -69,25 +57,23 @@ export function GesturesSettingsScreen() {
             },
           ]}
           onChange={(next) => {
-            swipeSave.clear();
-            void saveChatSwipePreference(next).catch(swipeSave.fail);
+            clear();
+            void saveChatSwipePreference(next).catch(fail);
           }}
         />
       </SettingsSection>
-      <SettingsSection failure={pullSave.failure} footer={t("mobile.settings.conversations.pullInfoFooter")}>
-        <SettingsRow>
-          <SettingsSwitch
-            value={chatPull.enabled}
-            disabled={!chatPull.ready}
-            label={t("mobile.settings.conversations.pullInfo")}
-            dark={dark}
-            onValueChange={(enabled) => {
-              pullSave.clear();
-              void saveChatPullPreference(enabled).catch(pullSave.fail);
-            }}
-          />
-        </SettingsRow>
-      </SettingsSection>
+      <PreferenceSwitchSection
+        switches={[
+          {
+            label: t("mobile.settings.gestures.drawerSwipe"),
+            preference: drawerSwipe,
+            save: saveDrawerSwipePreference,
+          },
+          { label: t("mobile.settings.conversations.pullInfo"), preference: chatPull, save: saveChatPullPreference },
+        ]}
+        dark={dark}
+      />
+      <HapticsSection dark={dark} />
     </SettingsContent>
   );
 }

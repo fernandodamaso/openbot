@@ -377,7 +377,7 @@ export function isConversationMessage(value: unknown): value is ConversationMess
     (value.replyToMessageId === undefined || value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     (value.attachments === undefined ||
       (Array.isArray(value.attachments) &&
-        value.attachments.length <= INPUT_LIMITS.attachments &&
+        value.attachments.length <= INPUT_LIMITS.messageAttachments &&
         value.attachments.every(isAttachmentSummary))) &&
     (value.voiceRecording === undefined || isAttachmentSummary(value.voiceRecording)) &&
     (value.delivery === undefined || isConversationDelivery(value.delivery)) &&

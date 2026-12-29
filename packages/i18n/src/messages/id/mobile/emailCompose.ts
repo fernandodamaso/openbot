@@ -107,5 +107,5 @@ export const messages = {
   "mobile.emailCompose.unavailable": "Hubungkan ke server ini untuk menulis email.",
   "mobile.emailCompose.noAccount": "Hubungkan akun email di server ini untuk menulis email.",
   "mobile.emailCompose.notEditable":
-    "Anda tidak dapat mengubah draf ini di ponsel karena draf ini memiliki lampiran atau terlalu panjang.",
+    "Anda tidak dapat mengubah draf ini di ponsel karena draf ini memiliki format atau lampiran, atau terlalu panjang. Ubah di aplikasi email tempat Anda menulisnya.",
 } as const satisfies PartialTranslation<typeof source>;

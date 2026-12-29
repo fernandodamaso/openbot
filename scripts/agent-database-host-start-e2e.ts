@@ -59,6 +59,7 @@ interface Report {
   neverReady?: Case & { elapsedMs: number };
   exitBeforeReady?: Case;
   prewarm?: Case;
+  idleShutdown?: { starts: number; okBefore: boolean; okAfter: boolean };
   repeatedFailure?: { failures: string[]; starts: number; reasons: string[]; recovered: string[] };
   triggers?: TriggerStep[];
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
@@ -705,6 +706,28 @@ try {
   report.prewarm = prewarm;
   assert.equal(prewarm.failure, null);
   assert.equal(prewarm.starts, 1, "the statement after a prewarm started a second host");
+
+  children.length = 0;
+  let idleStarts = 0;
+  const idleSupervisor = new AgentDatabaseSupervisor({
+    spawnHost: () => {
+      idleStarts += 1;
+      return stdioHost(["--disable-warning=ExperimentalWarning", HOST]);
+    },
+    idleShutdownMs: 150,
+  });
+  const idleBefore = await select(idleSupervisor);
+  assert.equal(idleBefore.ok, true);
+  assert.equal(idleStarts, 1);
+  const firstChild = children[0];
+  assert.ok(firstChild);
+  await once(firstChild, "exit", { signal: AbortSignal.timeout(EXIT_DEADLINE_MS) });
+  const idleAfter = await select(idleSupervisor);
+  idleSupervisor.dispose();
+  await waitForExits();
+  report.idleShutdown = { starts: idleStarts, okBefore: idleBefore.ok, okAfter: idleAfter.ok };
+  assert.equal(idleAfter.ok, true, "a request after idle shutdown did not succeed");
+  assert.equal(idleStarts, 2, "a request after idle shutdown did not start a fresh host");
 
   children.length = 0;
   report.deadlines = await checkDeadlines();

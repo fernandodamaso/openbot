@@ -100,6 +100,9 @@ It then allows 45 seconds for the guest form and 45 seconds for the request.
 If Meet does not show the form or confirm the request, check the link and the guest access settings.
 On Windows, OpenBot keeps the call page drawing while the computer is locked or its display is off. Chromium starts a page that loads then with no drawing, so OpenBot turns background throttling off again each time the call tab opens a page. Check this again after an Electron update.
 The host can admit the agent only after Meet shows the request. A timeout does not tell you why Meet stopped.
+OpenBot says that nobody admitted the agent only if Meet still shows the waiting screen after 3 minutes.
+If not, it says that Meet did not confirm the request. The host can have admitted the agent in that case.
+Meet can show a guest a notice that the call is transcribed or recorded. OpenBot does not accept it for you, and the agent does not join. Ask the host to stop the transcription or recording, then select **Reconnect**.
 The card shows “Live” when Meet shows a button that only the call has, such as captions. Without that button, the call page must stay without a waiting text for 3 seconds.
 If Meet refuses guest access, ask the host to check the meeting settings before you try again.
 After a failed request, send `try again`, `try again now`, or `Spróbuj ponownie` in the same agent chat.

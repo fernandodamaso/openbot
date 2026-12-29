@@ -2,8 +2,9 @@ import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { type PlanLimits, withUsageEvent } from "@openbot/team-client/plan-limits";
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { type QueryClient, type QueryFilters, replaceEqualDeep } from "@tanstack/react-query";
-import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
+import { decodeMobileBrowserTabs, mobileAppLinks, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
+import { createGappedRuns } from "@/shared/lib/gapped-runs";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
 import { AGENT_SETTINGS_PARTS, type QueryScope, queryKeys, syncedFollowUps } from "./query-keys";
 import { applyMobileQueueEvent } from "./queue-cache";
@@ -47,6 +48,8 @@ export function applyBrowserEvent(liveState: LiveWorkspaceStore, serverId: strin
     liveState.update("browserPermissions", (current) => ({ ...current, [serverId]: event.requests }));
   } else if (event.type === "browser-http-sign-in-changed") {
     liveState.update("browserHttpSignIns", (current) => ({ ...current, [serverId]: mobileHttpSignIns(event.tabs) }));
+  } else if (event.type === "browser-app-links-changed") {
+    liveState.update("browserAppLinks", (current) => ({ ...current, [serverId]: mobileAppLinks(event.tabs) }));
   }
 }
 
@@ -73,6 +76,35 @@ async function refreshAgentUsageLimits(queryClient: QueryClient, scope: QuerySco
   if (readInProgress) await queryClient.invalidateQueries(filters, { cancelRefetch: false });
 }
 
+const SNAPSHOT_REFRESH_GAP_MS = 30_000;
+const SNAPSHOT_USAGE_LIMITS_GAP_MS = 5_000;
+const snapshotRefreshes = createGappedRuns(SNAPSHOT_REFRESH_GAP_MS);
+const snapshotUsageLimits = createGappedRuns(SNAPSHOT_USAGE_LIMITS_GAP_MS);
+
+function snapshotRefreshKey(scope: QueryScope, serverId: string): string {
+  return JSON.stringify([...scope, serverId]);
+}
+
+function refreshEmailQueries(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.emailSettings(scope, serverId), exact: true });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.emailOverview(scope, serverId), exact: true });
+}
+
+function refreshAfterSnapshot(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  const key = snapshotRefreshKey(scope, serverId);
+  snapshotRefreshes.run(key, () => {
+    refreshAssistance(queryClient, scope, serverId);
+    refreshEmailQueries(queryClient, scope, serverId);
+  });
+  snapshotUsageLimits.run(key, () => void refreshAgentUsageLimits(queryClient, scope, serverId));
+}
+
+export function expectConnectionSnapshot(scope: QueryScope, serverId: string): void {
+  const key = snapshotRefreshKey(scope, serverId);
+  snapshotRefreshes.reset(key);
+  snapshotUsageLimits.reset(key);
+}
+
 export function syncEventQueries(
   queryClient: QueryClient,
   scope: QueryScope,
@@ -90,9 +122,8 @@ export function syncEventQueries(
     void queryClient.resetQueries({ queryKey: queryKeys.followUpServer(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpsReady(scope, serverId) });
   }
-  if (event.type === "follow-ups-changed" || event.type === "runtime-snapshot") {
-    refreshAssistance(queryClient, scope, serverId);
-  }
+  if (event.type === "runtime-snapshot") refreshAfterSnapshot(queryClient, scope, serverId);
+  if (event.type === "follow-ups-changed") refreshAssistance(queryClient, scope, serverId);
   if (event.type === "follow-ups-changed") {
     const server = { queryKey: queryKeys.followUpServer(scope, serverId), exact: true };
     if (!queryClient.getQueryData(server.queryKey) && queryClient.isFetching(server))
@@ -105,11 +136,7 @@ export function syncEventQueries(
     return;
   }
   applyTaskEvent(queryClient, scope, serverId, event);
-  if (event.type === "email-changed" || event.type === "runtime-snapshot") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.emailSettings(scope, serverId), exact: true });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.emailOverview(scope, serverId), exact: true });
-  }
-  if (event.type === "runtime-snapshot") void refreshAgentUsageLimits(queryClient, scope, serverId);
+  if (event.type === "email-changed") refreshEmailQueries(queryClient, scope, serverId);
   if (event.type === "agent-voices-changed") {
     queryClient.setQueryData(queryKeys.agentVoices(scope, serverId), event.agents);
     return;
@@ -201,6 +228,7 @@ export function syncEventQueries(
     for (const queryKey of [
       queryKeys.providerStatus(scope, serverId),
       queryKeys.providerUse(scope, serverId),
+      queryKeys.providerAccounts(scope, serverId),
       queryKeys.providerModels(scope, serverId),
       queryKeys.providerPromptCache(scope, serverId),
       queryKeys.providerCacheExpiryCompaction(scope, serverId),
@@ -333,7 +361,7 @@ function refreshAssistance(queryClient: QueryClient, scope: QueryScope, serverId
   }
 }
 
-function scheduleAgentsChangedQueries(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+export function scheduleAgentsChangedQueries(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
   const scheduled = scheduledAgentsChanged.get(queryClient) ?? new Set<string>();
   scheduledAgentsChanged.set(queryClient, scheduled);
   const id = JSON.stringify([...scope, serverId]);
@@ -346,7 +374,7 @@ function scheduleAgentsChangedQueries(queryClient: QueryClient, scope: QueryScop
   }, AGENTS_CHANGED_QUERIES_MS);
 }
 
-export function invalidateAgentsChangedQueries(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+function invalidateAgentsChangedQueries(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
   forgetRoutineReads(serverId);
   void queryClient.invalidateQueries({ queryKey: queryKeys.serverRoutines(scope, serverId) });
   void queryClient.invalidateQueries({ queryKey: queryKeys.routineWebhooks(serverId) });

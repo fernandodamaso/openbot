@@ -499,6 +499,23 @@ export const AgentTiles: Story = {
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
+export const ChannelStates: Story = {
+  args: {
+    channels: storyChannels.map((channel) => ({
+      ...channel,
+      activeTasks: [1, 4, 6, 13].includes(channel.members.length) ? 1 : 0,
+      unreadCount: [2, 4].includes(channel.members.length) ? 4 : 0,
+    })),
+    channelWaits: { "channel-13": { kind: "waiting", reason: "question", detail: "Which plan do you want?" } },
+    pinnedItems: [
+      { kind: "channel", id: "channel-6" },
+      { kind: "channel", id: "channel-13" },
+      { kind: "channel", id: "channel-2" },
+    ],
+  },
+  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
 export const UsageLimit: Story = {
   args: {
     agentStates: {

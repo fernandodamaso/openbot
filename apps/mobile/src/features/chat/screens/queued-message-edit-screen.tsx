@@ -26,7 +26,6 @@ import { useChatAttachments } from "../components/use-chat-attachments";
 import type { ChatQueueController } from "../components/use-chat-queue";
 import { useQueuedChat } from "../context/queued-messages-context";
 import { showsAsImage } from "../model/attachment-groups";
-import { useComposerDraftSetter } from "../model/composer-drafts";
 
 export function QueuedMessageEditScreen() {
   const { t } = useText();
@@ -42,12 +41,11 @@ export function QueuedMessageEditScreen() {
   const dirty = edit
     ? text !== edit.delivery.text || edit.keepAttachmentIds.length !== edit.delivery.attachments.length || added > 0
     : false;
-  const setChatDraft = useComposerDraftSetter({
-    kind: "agent",
-    serverId: queue?.serverId ?? "",
-    id: queue?.agentId ?? "",
-  });
-  const keptText = edit && text !== edit.delivery.text && text.trim() ? text : null;
+  const setEditScreenOpen = queue?.setEditScreenOpen;
+  useEffect(() => {
+    setEditScreenOpen?.(true);
+    return () => setEditScreenOpen?.(false);
+  }, [setEditScreenOpen]);
 
   const [holding, setHolding] = useState(false);
   const [attachmentsPreparing, setAttachmentsPreparing] = useState(false);
@@ -131,16 +129,13 @@ export function QueuedMessageEditScreen() {
     return (
       <SettingsContent>
         <Typography.Paragraph align="center" className="text-text-secondary">
-          {t(keptText ? "mobile.chat.queue.alreadyReceivedKept" : "mobile.chat.queue.alreadyReceived")}
+          {t(queue.unsentText ? "mobile.chat.queue.alreadyReceivedKept" : "mobile.chat.queue.alreadyReceived")}
         </Typography.Paragraph>
         <SettingsSection>
           <SettingsRow
             disclosure={false}
             disabled={queue.busy}
-            onPress={() => {
-              if (keptText) setChatDraft((current) => (current.trim() ? `${current}\n\n${keptText}` : keptText));
-              exitAfter(queue.discardFinishedEdit(), () => router.back());
-            }}
+            onPress={() => exitAfter(queue.endEdit(), () => router.back())}
           >
             <Typography>{t("common.close")}</Typography>
           </SettingsRow>
@@ -261,7 +256,12 @@ function QueuedEditAttachments({
 }) {
   const { t } = useText();
   const muted = useThemeColor("muted");
-  const attachments = useChatAttachments(queue.attachments, queue.changeAttachments, queue.attachmentSupport);
+  const attachments = useChatAttachments(
+    queue.attachments,
+    queue.changeAttachments,
+    queue.attachmentSupport,
+    queue.attachmentLimit,
+  );
   const busy = queue.busy || attachments.preparing || Boolean(queue.edit?.pendingSave);
   useEffect(() => {
     onPreparingChange(attachments.preparing);
@@ -332,7 +332,7 @@ function KeptAttachmentRow({
 }) {
   const { t } = useText();
   const image = showsAsImage(attachment);
-  const file = useAttachmentFile(serverId, attachment, image);
+  const file = useAttachmentFile(serverId, attachment, image, false, true);
   return (
     <SettingsRow
       leading={<AttachmentThumbnail name={attachment.name} uri={image ? file.uri : null} />}

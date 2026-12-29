@@ -14,6 +14,10 @@ export const messages = {
   "extension.signIn.connected": "تم الاتصال بـ OpenBot",
   "extension.home.settings": "الإعدادات",
   "extension.chat.queued": "في قائمة الانتظار",
+  "extension.browserStep.title": "{name} بانتظارك",
+  "extension.browserStep.body": "افتح هذه الدردشة على openbot.run وأكمل خطوة المتصفح هناك.",
+  "extension.browserStep.desktopBody":
+    "لا يقبل هذا الموقع تسجيل الدخول من الخادم. افتح هذه الدردشة في تطبيق OpenBot لسطح المكتب على حاسوبك، وسجّل الدخول هناك.",
   "extension.chat.sendNowFailed": "تعذّر إرسال الرسالة الآن. سيتلقاها الوكيل عندما ينتهي.",
   "extension.browser.shareTabs": "مشاركة علامات تبويب المتصفح",
   "extension.browser.shareTabsDescription":

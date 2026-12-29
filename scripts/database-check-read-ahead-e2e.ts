@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, rmSync, statSync, writeFile
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
-import type { AgentDatabaseHostMessage } from "../src/backend/agent-data/agent-database-protocol";
+import type { AgentDatabaseHostMessage, DatabaseReadProgress } from "../src/backend/agent-data/agent-database-protocol";
 import { isDamagedDatabaseCode } from "../src/backend/database/database-check-worker";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -12,28 +12,35 @@ const HOST = join(ROOT, "src/backend/agent-data/agent-database-host.ts");
 const PAGE_BYTES = 4_096;
 const ROWS = 40_000;
 
-type CheckResult = { problems: string[]; code: number | null };
+type CheckResult = { problems: string[]; code: number | null; progress: DatabaseReadProgress[] };
 
-function checkInHost(databasePath: string): Promise<CheckResult> {
+function askHost(kind: "integrity-check" | "read-ahead", databasePath: string): Promise<CheckResult> {
   return new Promise((done, fail) => {
+    const progress: DatabaseReadProgress[] = [];
     const host = spawn("node", [HOST], { stdio: ["pipe", "pipe", "inherit"] });
     host.once("error", fail);
     host.once("exit", () => fail(new Error("The check process stopped before the check ended.")));
     createInterface({ input: host.stdout }).on("line", (line) => {
       const message: AgentDatabaseHostMessage = JSON.parse(line);
       if ("kind" in message) {
-        host.stdin.write(`${JSON.stringify({ kind: "integrity-check", id: 1, databasePath })}\n`);
+        if (message.kind === "read-progress") {
+          progress.push(message);
+          return;
+        }
+        host.stdin.write(`${JSON.stringify({ kind, id: 1, databasePath })}\n`);
         return;
       }
       done(
         message.ok
-          ? { problems: message.result.rows.map((row) => String(row[0])), code: null }
-          : { problems: [], code: message.failure.sqliteCode ?? null },
+          ? { problems: message.result.rows.map((row) => String(row[0])), code: null, progress }
+          : { problems: [], code: message.failure.sqliteCode ?? null, progress },
       );
       host.kill("SIGKILL");
     });
   });
 }
+
+const checkInHost = (databasePath: string) => askHost("integrity-check", databasePath);
 
 function build(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
@@ -70,6 +77,16 @@ const fileBytes = statSync(path).size;
 const healthy = await checkInHost(path);
 checks.healthyFilePasses = healthy.problems.length === 1 && healthy.problems[0] === "ok";
 checks.checkKeepsTheWriteAheadLog = existsSync(`${path}-wal`) && statSync(`${path}-wal`).size > 0;
+const readAhead = await askHost("read-ahead", path);
+checks.readAheadAnswersWithNoProblem = readAhead.code === null && readAhead.problems.length === 0;
+const lastProgress = readAhead.progress.at(-1);
+checks.readAheadReportsTheWholeFile =
+  lastProgress?.readBytes === fileBytes &&
+  lastProgress.totalBytes === fileBytes &&
+  readAhead.progress.every(
+    ({ readBytes }, index) => index === 0 || readBytes >= (readAhead.progress[index - 1]?.readBytes ?? 0),
+  );
+checks.readAheadKeepsTheWriteAheadLog = existsSync(`${path}-wal`) && statSync(`${path}-wal`).size > 0;
 checks.openConnectionStillReadsAndWrites =
   open.prepare("DELETE FROM rows WHERE id = 'only-in-the-log'").run().changes === 1;
 open.close();
@@ -83,6 +100,9 @@ checks.otherFileIsFound = isDamaged(await checkInHost(notADatabase));
 
 const missing = await checkInHost(join(OUT, "missing.db"));
 checks.missingFileIsNotCalledDamaged = missing.code === 14 && !isDamaged(missing);
+
+const missingReadAhead = await askHost("read-ahead", join(OUT, "missing.db"));
+checks.readAheadOfAMissingFileDoesNotFail = missingReadAhead.code === null && !existsSync(join(OUT, "missing.db"));
 
 rmSync(path, { force: true });
 rmSync(notADatabase, { force: true });

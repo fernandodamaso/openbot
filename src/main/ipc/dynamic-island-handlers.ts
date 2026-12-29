@@ -7,6 +7,7 @@ import { sendToRenderer } from "../renderer-ipc";
 import {
   parseBrowserTakeoverPage,
   parseDynamicIslandAction,
+  parseDynamicIslandDrag,
   parseDynamicIslandInputRegion,
   parseDynamicIslandInteractive,
   parseDynamicIslandPreference,
@@ -30,6 +31,8 @@ export interface DynamicIslandIpcDependencies {
     | "performHaptic"
     | "setInteractive"
     | "setInputRegion"
+    | "getLayout"
+    | "drag"
   >;
   chatRendererIds: () => ReadonlySet<number>;
   setXWayland: (enabled: boolean) => Effect.Effect<void, { readonly cause: unknown }>;
@@ -101,6 +104,10 @@ export function dynamicIslandIpcHandlers({
         fromOverlayRenderer(event);
         return dynamicIsland.presentation;
       }),
+      getLayout: eventHandler((event) => {
+        fromOverlayRenderer(event);
+        return dynamicIsland.getLayout(event.sender.id);
+      }),
       performAction: authorizedHandler(fromOverlayRenderer, parseDynamicIslandAction, (_event, action) =>
         runCauseEffect(dynamicIsland.performAction(action)),
       ),
@@ -116,6 +123,9 @@ export function dynamicIslandIpcHandlers({
       ),
       setInputRegion: authorizedHandler(fromOverlayRenderer, parseDynamicIslandInputRegion, (event, rects) =>
         dynamicIsland.setInputRegion(event.sender.id, rects),
+      ),
+      drag: authorizedHandler(fromOverlayRenderer, parseDynamicIslandDrag, (event, input) =>
+        runCauseEffect(dynamicIsland.drag(event.sender.id, input)),
       ),
       setXWayland: authorizedHandler(fromMainRenderer, parseDynamicIslandXWayland, (_event, input) =>
         runCauseEffect(setXWayland(input.enabled)),

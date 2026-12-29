@@ -141,6 +141,11 @@ export const messages = {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Sizi bekliyor",
   "sidebar.waiting.label": { one: "Size ihtiyacı var, {count} sohbet", other: "Size ihtiyacı var, {count} sohbet" },
+  "sidebar.openRequests.title": "Bekleyen istekler",
+  "sidebar.openRequests.label": {
+    one: "Size ihtiyaç var, {count} bekleyen istek",
+    other: "Size ihtiyaç var, {count} bekleyen istek",
+  },
   "sidebar.unread.title": "Okunmamış",
   "sidebar.unread.label": { one: "Okunmamış, {count} sohbet", other: "Okunmamış, {count} sohbet" },
   "sidebar.unread.actions": "Okunmamış işlemleri",

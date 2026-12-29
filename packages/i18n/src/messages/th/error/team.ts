@@ -91,6 +91,7 @@ export const messages = {
   "error.team.chatColorsUnsupported": "การเชื่อมต่อนี้ไม่รองรับสีแชท",
   "error.team.routineRunPlaceUnsupported": "การเชื่อมต่อนี้ไม่สามารถเปลี่ยนตำแหน่งที่งานประจำทำงาน",
   "error.team.routinePauseReasonsUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงเหตุผลที่งานประจำหยุดชั่วคราว",
+  "error.team.routineFailureHoldsUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงว่า OpenBot ลดความถี่หรือหยุดงานประจำใดชั่วคราว",
   "error.team.activeQueuesUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงคิวของเอเจนต์ทั้งหมด",
   "error.team.routinesOnceUnsupported": "การเชื่อมต่อนี้ไม่สามารถบันทึกงานประจำที่ทำงานครั้งเดียว",
   "error.team.routineRunCommandUnsupported": "การเชื่อมต่อนี้ไม่สามารถให้คำสั่งเรียกใช้ของงานประจำ",

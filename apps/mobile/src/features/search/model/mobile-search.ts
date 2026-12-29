@@ -7,7 +7,7 @@ import type {
   RoutineCalendarOwner,
   RoutineCalendarRoutine,
 } from "@openbot/contracts/ipc";
-import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { foldSearchText } from "@openbot/contracts/search-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
@@ -27,6 +27,8 @@ export type MobileSearchSettingId =
   | "notifications"
   | "liveActivities"
   | "privacy"
+  | "appLock"
+  | "widgetsShortcuts"
   | "conversations"
   | "hiddenChats"
   | "deletedChannels"
@@ -116,10 +118,41 @@ function matches(foldedQuery: string, values: readonly (string | undefined)[]): 
   );
 }
 
+type SearchedRecord = MobileAgent | ChannelSummary | MobileSearchSetting;
+
+const foldedRecords = new WeakMap<SearchedRecord, readonly string[]>();
+
+function recordMatches(
+  foldedQuery: string,
+  record: SearchedRecord,
+  values: () => readonly (string | undefined)[],
+): boolean {
+  if (!foldedQuery) return true;
+  let folded = foldedRecords.get(record);
+  if (!folded) {
+    folded = values().flatMap((value) =>
+      value === undefined ? [] : [foldSearchText(normalizeMobileSearchQuery(value))],
+    );
+    foldedRecords.set(record, folded);
+  }
+  return folded.some((value) => value.includes(foldedQuery));
+}
+
+const messagePreviews = new WeakMap<ConversationMessage, string>();
+
+function messagePreview(message: ConversationMessage): string {
+  let preview = messagePreviews.get(message);
+  if (preview === undefined) {
+    preview = markdownPreviewText(message.text);
+    messagePreviews.set(message, preview);
+  }
+  return preview;
+}
+
 function searchableMessageText(message: ConversationMessage): string {
   if (message.author === "assistant" && message.itemType === "commentary") return "";
   if (isNextStepContinuationNotice(message)) return "";
-  return markdownPreviewText(message.text);
+  return messagePreview(message);
 }
 
 export interface MobileSearchReader {
@@ -176,15 +209,15 @@ export function mobileSearchView({
   const channelsById = new Map(channels.map((channel) => [channel.id, channel]));
 
   const agentResults = agents
-    .filter((agent) => matches(folded, [agent.name, agent.title, agent.description, agent.preview]))
+    .filter((agent) => recordMatches(folded, agent, () => [agent.name, agent.title, agent.description, agent.preview]))
     .map((agent) => ({ agent, rank: agentMentionRank(agent, normalized) ?? Number.MAX_VALUE }))
     .sort((left, right) => left.rank - right.rank)
     .map(({ agent }): MobileSearchResult => ({ kind: "agent", id: `agent:${agent.id}`, agent }));
   const channelResults = channels
-    .filter((channel) => matches(folded, [channel.name, channel.title]))
+    .filter((channel) => recordMatches(folded, channel, () => [channel.name, channel.title]))
     .map((channel): MobileSearchResult => ({ kind: "channel", id: `channel:${channel.id}`, channel }));
   const settingResults = settings
-    .filter((setting) => matches(folded, [setting.title, setting.detail]))
+    .filter((setting) => recordMatches(folded, setting, () => [setting.title, setting.detail]))
     .map((setting): MobileSearchResult => ({ kind: "setting", id: `setting:${setting.id}`, setting }));
   const routineOwner = (owner: RoutineCalendarOwner) => {
     if (owner.kind === "agent") {
@@ -357,13 +390,15 @@ export function mobileSearchMatchParts(text: string, query: string): MobileSearc
 }
 
 const SNIPPET_LEAD = 40;
+const SNIPPET_LIMIT = 320;
 
 export function mobileSearchSnippet(text: string, query: string): string {
   const needle = normalizeMobileSearchQuery(query);
   const lowered = text.toLocaleLowerCase();
   const index = needle && lowered.length === text.length ? lowered.indexOf(needle) : -1;
-  if (index <= SNIPPET_LEAD) return text;
+  if (index <= SNIPPET_LEAD) return markdownPreviewSource(text, SNIPPET_LIMIT);
   const start = index - SNIPPET_LEAD;
   const wordStart = text.indexOf(" ", start);
-  return `…${text.slice(wordStart >= 0 && wordStart < index ? wordStart + 1 : start)}`;
+  const shown = text.slice(wordStart >= 0 && wordStart < index ? wordStart + 1 : start);
+  return `…${markdownPreviewSource(shown, SNIPPET_LIMIT)}`;
 }

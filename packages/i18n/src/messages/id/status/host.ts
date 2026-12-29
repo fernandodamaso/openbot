@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/host";
 
 export const messages = {
+  "status.host.sessionRecovery":
+    "OpenBot tidak dapat membaca sesi yang tersimpan. Keyring asli mungkin terkunci atau tidak ditemukan. Pulihkan aksesnya dan mulai ulang server sebelum Anda masuk lagi atau mengatur ulang Brankas.",
   "status.host.registered": "OpenBot ini telah didaftarkan untuk akses WebRTC.",
   "status.host.keyRotated": "Kunci server berubah. Perangkat tidak perlu dipasangkan ulang.",
   "status.host.identityUpdated": "Identitas server diperbarui.",
@@ -14,6 +16,14 @@ export const messages = {
   "status.host.readyEmailOpen": "Buka OpenBot",
   "status.host.readyEmailHelp": "Perlu bantuan? Balas email ini.",
   "status.host.readyEmailFooter": "Anda menerima email ini karena memesan server khusus.",
+  "status.host.computerLinkEmailSubject": "Siapkan OpenBot di komputer Anda",
+  "status.host.computerLinkEmailIntro": "Buka email ini di komputer Anda. Ponsel Anda menunggunya.",
+  "status.host.computerLinkEmailStepInstall": "Unduh dan instal OpenBot.",
+  "status.host.computerLinkEmailStepSignIn": "Masuk dengan alamat email ini.",
+  "status.host.computerLinkEmailStepPhone": "Kembali ke ponsel Anda. Ponsel terhubung sendiri.",
+  "status.host.computerLinkEmailDownload": "Unduh OpenBot",
+  "status.host.computerLinkEmailFooter":
+    "Anda menerima email ini karena Anda memintanya di aplikasi OpenBot di ponsel Anda.",
   "status.host.signalLost": "Perangkat lain belum dapat menjangkau OpenBot ini. OpenBot sedang menghubungkan kembali.",
   "status.host.stopping": "Menjadikan OpenBot ini pribadi…",
   "status.host.private": "OpenBot ini bersifat pribadi.",

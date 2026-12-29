@@ -17,8 +17,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { one: "{count} dakika sonra", other: "{count} dakika sonra" },
   "mobile.appLock.lockAfter.hours": { one: "{count} saat sonra", other: "{count} saat sonra" },
   "mobile.appLock.lockWithPhone": "Telefon kilitlendiğinde",
-  "mobile.appLock.lockAfter.footer":
-    "Süre, OpenBot'tan ayrıldığınızda başlar. OpenBot yeniden başladığında her zaman kilitlenir.",
   "mobile.appLock.device.turnOnPrompt": "OpenBot için {method} yöntemini açın",
   "mobile.appLock.device.failed": "{method} doğrulamadı. Tekrar deneyin.",
   "mobile.appLock.device.unavailable": "Önce telefonunuzda bir parola belirleyin.",

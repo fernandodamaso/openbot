@@ -6,15 +6,27 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { x25519 } from "@noble/curves/ed25519.js";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
 import {
   type AuthenticationCreds,
   addTransactionCapability,
+  aesDecryptCTR,
+  aesDecryptGCM,
+  aesEncryptCTR,
+  type BinaryNode,
+  Browsers,
   BufferJSON,
   Curve,
+  configureSuccessfulPairing,
+  derivePairingCodeKey,
   generateSignalPubKey,
+  hkdf,
+  hmacSign,
   initAuthCreds,
+  isCodeLinkPending,
   MISSING_KEYS_ERROR_TEXT,
+  makeWASocket,
   proto,
   type SignalDataSet,
   type SignalDataTypeMap,
@@ -27,6 +39,7 @@ import {
 } from "@openbot/whatsapp/baileys";
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
 import { Schema } from "effect";
+import { WebSocketServer } from "ws";
 import { addressToString, jidToAddress } from "../packages/whatsapp/src/signal/address";
 import { sharedKey, sign, verify, withKeyType } from "../packages/whatsapp/src/signal/curve";
 import {
@@ -61,6 +74,7 @@ import outOfOrderVectors from "../packages/whatsapp/test-vectors/session-out-of-
 import pkmsgVectors from "../packages/whatsapp/test-vectors/session-pkmsg.json";
 import signatureVectors from "../packages/whatsapp/test-vectors/signatures.json";
 import x25519Vectors from "../packages/whatsapp/test-vectors/x25519.json";
+import { waitFor } from "./wait-for";
 
 const REPORT = resolve(import.meta.dirname, "../.openbot-build/whatsapp-signal-e2e.json");
 const ORACLE = process.env.OPENBOT_WA_ORACLE ?? "";
@@ -972,10 +986,212 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
   return "ran";
 }
 
+const PHONE_JID = "12025550143@s.whatsapp.net";
+const CODE_REF = utf8("the ref of the code");
+
+function linkNode(stage: string | null, content: BinaryNode[], attrs: BinaryNode["attrs"] = {}): BinaryNode {
+  return {
+    tag: "notification",
+    attrs: { id: "LINK", type: "link_code_companion_reg", from: "s.whatsapp.net", t: "1" },
+    content: [{ tag: "link_code_companion_reg", attrs: { ...(stage ? { stage } : {}), ...attrs }, content }],
+  };
+}
+
+const refNode = (ref: Uint8Array): BinaryNode => ({ tag: "link_code_pairing_ref", attrs: {}, content: ref });
+
+function sentBytes(xml: string, tag: string): Buffer {
+  const hex = new RegExp(`<${tag} >\\s*([0-9a-f]+)\\s*</${tag}>`, "u").exec(xml)?.[1];
+  assert.ok(hex, `The request has no bytes in ${tag}.`);
+  return Buffer.from(hex, "hex");
+}
+
+async function withLinkSocket(
+  answer: "accepted" | "refused" | "no-ref",
+  run: (link: {
+    socket: ReturnType<typeof makeWASocket>;
+    creds: AuthenticationCreds;
+    request: (stage: string) => Promise<string>;
+    errors: string[];
+  }) => Promise<void>,
+): Promise<void> {
+  const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await new Promise((done) => server.once("listening", done));
+  const address = server.address();
+  assert.ok(typeof address === "object" && address, "The local server has no port.");
+  const requests: string[] = [];
+  const errors: string[] = [];
+  const creds = initAuthCreds();
+  const reply = (xml: string) => {
+    const id = /^<iq[^>]*? id='([^']+)'/u.exec(xml)?.[1];
+    if (!id || !xml.includes("link_code_companion_reg")) return;
+    requests.push(xml);
+    const content: BinaryNode[] =
+      answer === "refused"
+        ? [{ tag: "error", attrs: { code: "429", text: "rate-overlimit" } }]
+        : answer === "accepted"
+          ? [{ tag: "link_code_companion_reg", attrs: { stage: "companion_hello" }, content: [refNode(CODE_REF)] }]
+          : [];
+    setTimeout(() => socket.ws.emit(`TAG:${id}`, { tag: "iq", attrs: { id, type: "result" }, content }), 5);
+  };
+  const logger: BaileysLogger = {
+    ...silentLogger,
+    level: "trace",
+    child: () => logger,
+    trace: (event) => {
+      if (isDynamicRecord(event) && typeof event.xml === "string") reply(event.xml);
+    },
+    error: (event) => {
+      if (isDynamicRecord(event) && event.err instanceof Error) errors.push(event.err.message);
+    },
+  };
+  const socket = makeWASocket({
+    auth: { creds, keys: { get: async () => ({}), set: async () => undefined } },
+    makeSignalRepository: makeOpenBotSignalRepository,
+    logger,
+    browser: Browsers.macOS("Chrome"),
+    waWebSocketUrl: `ws://127.0.0.1:${address.port}`,
+  });
+  const request = (stage: string) =>
+    waitFor(`the ${stage} request`, () => requests.find((xml) => xml.includes(`stage='${stage}'`)));
+  try {
+    await run({ socket, creds, request, errors });
+  } finally {
+    await socket.end(undefined);
+    for (const client of server.clients) client.terminate();
+    server.close();
+  }
+}
+
+async function checkPairingCodeLink(): Promise<void> {
+  await check("pairing code: a phone that types the code links (#41818)", () =>
+    withLinkSocket("accepted", async ({ socket, creds, request, errors }) => {
+      const refreshes: unknown[] = [];
+      socket.ws.on("openbot:pairing-code-refresh", (byUser: unknown) => refreshes.push(byUser));
+      const code = await socket.requestPairingCode("12025550143");
+      assert.equal(isCodeLinkPending(creds), true, "A code that nobody typed counts as a link.");
+      const hello = await request("companion_hello");
+      assert.equal(sentBytes(hello, "link_code_pairing_nonce").toString("hex"), "00");
+
+      const notify = (node: BinaryNode) => {
+        socket.ws.emit("CB:notification,type:link_code_companion_reg", node);
+        socket.ws.emit("CB:notification", node);
+      };
+      notify(linkNode(null, [refNode(CODE_REF)]));
+
+      const wrapped = sentBytes(hello, "link_code_pairing_wrapped_companion_ephemeral_pub");
+      const companionKey = aesDecryptCTR(
+        wrapped.subarray(48, 80),
+        await derivePairingCodeKey(code, wrapped.subarray(0, 32)),
+        wrapped.subarray(32, 48),
+      );
+      const identity = Curve.generateKeyPair();
+      const ephemeral = Curve.generateKeyPair();
+      const salt = randomBytes(32);
+      const iv = randomBytes(16);
+      notify(
+        linkNode("primary_hello", [
+          refNode(CODE_REF),
+          { tag: "primary_identity_pub", attrs: {}, content: identity.public },
+          {
+            tag: "link_code_pairing_wrapped_primary_ephemeral_pub",
+            attrs: {},
+            content: Buffer.concat([
+              salt,
+              iv,
+              aesEncryptCTR(ephemeral.public, await derivePairingCodeKey(code, salt), iv),
+            ]),
+          },
+        ]),
+      );
+      const bundle = sentBytes(await request("companion_finish"), "link_code_pairing_wrapped_key_bundle");
+      const shared = Curve.sharedKey(ephemeral.private, companionKey);
+      const keys = aesDecryptGCM(
+        bundle.subarray(44),
+        hkdf(shared, 32, { salt: bundle.subarray(0, 32), info: "link_code_pairing_key_bundle_encryption_key" }),
+        bundle.subarray(32, 44),
+        new Uint8Array(0),
+      );
+      const companionIdentity = keys.subarray(0, 32);
+      const secret = hkdf(
+        Buffer.concat([shared, Curve.sharedKey(identity.private, companionIdentity), keys.subarray(64, 96)]),
+        32,
+        { info: "adv_secret" },
+      );
+      const details = proto.ADVDeviceIdentity.encode({ rawId: 1, timestamp: 1, keyIndex: 1 }).finish();
+      const account = proto.ADVSignedDeviceIdentity.encode({
+        details,
+        accountSignatureKey: identity.public,
+        accountSignature: Curve.sign(
+          identity.private,
+          Buffer.concat([Buffer.from([6, 0]), details, companionIdentity]),
+        ),
+      }).finish();
+      const { creds: linked } = configureSuccessfulPairing(
+        {
+          tag: "iq",
+          attrs: { id: "PAIRED" },
+          content: [
+            {
+              tag: "pair-success",
+              attrs: {},
+              content: [
+                {
+                  tag: "device-identity",
+                  attrs: {},
+                  content: proto.ADVSignedDeviceIdentityHMAC.encode({
+                    details: account,
+                    hmac: hmacSign(account, secret),
+                  }).finish(),
+                },
+                { tag: "device", attrs: { jid: PHONE_JID.replace("@", ":1@"), lid: "1:1@lid" } },
+              ],
+            },
+          ],
+        },
+        creds,
+      );
+      assert.equal(isCodeLinkPending({ ...creds, ...linked }), false, "A finished link still counts as pending.");
+      assert.deepEqual(refreshes, []);
+      assert.ok(!errors.includes("Invalid buffer"), "A notification with no keys was read as the keys of the phone.");
+    }),
+  );
+  await check("pairing code: a request that WhatsApp refuses gives no code (#41818)", () =>
+    withLinkSocket("refused", async ({ socket }) => {
+      const error = await rejects(() => socket.requestPairingCode("12025550143"), "rate-overlimit");
+      assert.ok("data" in error);
+      assert.equal(error.data, 429);
+    }),
+  );
+  await check("pairing code: an answer with no ref gives no code (#41818)", () =>
+    withLinkSocket("no-ref", async ({ socket }) => {
+      await rejects(() => socket.requestPairingCode("12025550143"), "No answer to the pairing code request");
+    }),
+  );
+  await check("pairing code: only a refresh of the current code asks for a new one (#41818)", () =>
+    withLinkSocket("accepted", async ({ socket }) => {
+      const refreshes: unknown[] = [];
+      socket.ws.on("openbot:pairing-code-refresh", (byUser: unknown) => refreshes.push(byUser));
+      const refresh = (ref: Uint8Array, attrs: BinaryNode["attrs"] = {}) =>
+        socket.ws.emit("CB:notification,type:link_code_companion_reg", linkNode("refresh_code", [refNode(ref)], attrs));
+      refresh(CODE_REF);
+      await socket.requestPairingCode("12025550143");
+      refresh(utf8("the ref of an old code"));
+      assert.deepEqual(refreshes, []);
+      refresh(CODE_REF);
+      refresh(CODE_REF);
+      assert.deepEqual(refreshes, [false], "One code asked for more than one new code.");
+      await socket.requestPairingCode("12025550143");
+      refresh(CODE_REF, { force_manual_refresh: "true" });
+      assert.deepEqual(refreshes, [false, true]);
+    }),
+  );
+}
+
 await checkPrimitiveVectors();
 await checkSessionVectors();
 await checkSenderKeyVectors();
 await checkRepositoryParties();
+await checkPairingCodeLink();
 const differential = await checkOracleDifferential();
 
 const failed = results.filter((result) => !result.passed);

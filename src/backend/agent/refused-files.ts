@@ -17,6 +17,12 @@ export function newestFiles(earlier: readonly string[], added: readonly string[]
   return [...earlier.filter((path) => !fresh.has(path)), ...fresh].slice(-REFUSED_FILE_LIMIT);
 }
 
+export const REFUSED_SOUND_NOTE = [
+  "The model service refused an earlier request in this chat because it could not read a sound. It did not say which one. It can be any sound that you loaded, also a clip that you made.",
+  "Do not load the same sounds again in the same form: the same refusal would stop your work. For each sound that you still need, first check that the file has audio in it, then load a new, shorter copy in a common format such as WAV. If that is not possible, finish the other parts of the task without that sound.",
+  "In your answer, say which sounds you could not check.",
+].join("\n");
+
 export function refusedFilesNote(files: readonly string[]): string {
   return [
     "The model service refused an earlier request in this chat because it could not read a file. You opened these files just before the refusal, so one of them is the possible cause:",

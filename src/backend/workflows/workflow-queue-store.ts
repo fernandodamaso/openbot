@@ -1,6 +1,7 @@
 import type { WorkflowQueuedEvent } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
+import { cachedStatement } from "../database/statement-cache";
 import { LOWERCASE_FUNCTION } from "../database/text-functions";
 import type { OpenBotDatabase } from "../openbot-database";
 
@@ -188,7 +189,7 @@ export class WorkflowQueueStore {
 
   workflowsWithWaiting(): string[] {
     return databaseRows(
-      this.#database.connection.prepare("SELECT DISTINCT workflow_id FROM workflow_trigger_queue").all(),
+      cachedStatement(this.#database.connection, "SELECT DISTINCT workflow_id FROM workflow_trigger_queue").all(),
     ).map((row) => requiredStringColumn(row, "workflow_id"));
   }
 }

@@ -33,6 +33,7 @@ process.env.GEMINI_HOME = join(home, ".gemini");
 mkdirSync(home, { recursive: true });
 mkdirSync(control, { recursive: true });
 
+const { RoutineFailureStreaks } = await import("../src/backend/agent/routine-failure-streak");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
@@ -74,6 +75,9 @@ interface Report {
   };
   changeAfterIdleStop?: ModelChange;
   changeAfterExit?: ModelChange;
+  otherModelAnswered?: { pausedRoutineActive: boolean | undefined };
+  exitWake?: { sends: Sent[]; readyBeforeAnswer: boolean; statuses: string[] };
+  failedExitWake?: { send: Sent; status: string | null; error: string | null };
   failedWake?: { send: Sent; status: string | null; error: string | null };
   afterFailure?: { send: Sent; stored: boolean };
   error?: string;
@@ -228,6 +232,34 @@ async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<
   };
 }
 
+function routinePausedByRefusedKey(agentId: string): string {
+  const routine = agents.createRoutine({
+    agentId,
+    name: "Refused key routine",
+    instruction: "Say hello.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "03:00" },
+  });
+  const at = new Date().toISOString();
+  new RoutineFailureStreaks(database).save(routine.id, {
+    routineUpdatedAt: routine.updatedAt,
+    kind: "sign-in",
+    cause: "authentication",
+    count: 5,
+    countedRunAt: null,
+    firstAt: at,
+    kindCount: 5,
+    kindSince: at,
+    provider: "opencode",
+    accountId: null,
+    choice: null,
+    holdUntil: null,
+    pausedAt: at,
+  });
+  return routine.id;
+}
+
 async function endOpenCode(): Promise<void> {
   const last = (await fakeLines()).filter((line) => line.event === "ready").at(-1);
   if (!last) throw new Error("OpenCode never started.");
@@ -237,6 +269,10 @@ async function endOpenCode(): Promise<void> {
 
 try {
   await runCauseEffect(agents.initialize());
+  const routineAgent = await runCauseEffect(
+    agents.createAgentProfile({ name: "Refused key", description: "", avatarSeed: "refused-key", avatarHue: null }),
+  );
+  const pausedRoutine = routinePausedByRefusedKey(routineAgent.id);
   const agent = await runCauseEffect(
     agents.createAgent({
       name: "Idle wake",
@@ -250,6 +286,11 @@ try {
     "the first turn to end",
     async () => (await fakeLines()).some((line) => line.event === "prompt") && idle(agent.id),
   );
+  report.otherModelAnswered = {
+    pausedRoutineActive: agents.listRoutines(routineAgent.id).find(({ id }) => id === pausedRoutine)?.active,
+  };
+  if (report.otherModelAnswered.pausedRoutineActive !== false)
+    report.failures.push("An answer from one OpenCode model turned on a routine that a refused key paused.");
 
   await idleStop();
   setFlag("hold", true);
@@ -303,6 +344,46 @@ try {
   if (afterExit.savedBeforeStart) report.failures.push("A model change did not wait for an OpenCode that had exited.");
   if (afterExit.error || afterExit.provider !== "opencode")
     report.failures.push("A message during the start of OpenCode lost the model change.");
+
+  const exitTexts = ["After exit one.", "After exit two.", "After exit three."];
+  const readyCount = async () => (await fakeLines()).filter((line) => line.event === "ready").length;
+  await post(agent.id, "Before exit.", "client-before-exit");
+  await waitForProvider("the message before the exit to end", () => idle(agent.id));
+  setFlag("go", false);
+  setFlag("hold", true);
+  await endOpenCode();
+  const readyBeforeExitSends = await readyCount();
+  const exitSends: Sent[] = [];
+  for (const text of exitTexts) exitSends.push(await post(agent.id, text, text.replaceAll(/\W/gu, "-")));
+  const readyBeforeExitAnswer = (await readyCount()) > readyBeforeExitSends;
+  setFlag("go", true);
+  await waitForProvider("the messages after the exit to end", () => idle(agent.id));
+  report.exitWake = {
+    sends: exitSends,
+    readyBeforeAnswer: readyBeforeExitAnswer,
+    statuses: exitTexts.flatMap((text) => deliveries(agent.id, text).map((item) => item.status)),
+  };
+  if (!exitSends.every((sent) => sent.status === 202) || readyBeforeExitAnswer)
+    report.failures.push("A send after OpenCode exited did not return before OpenCode was ready.");
+  if (report.exitWake.statuses.join() !== "completed,completed,completed")
+    report.failures.push("A message sent after OpenCode exited did not complete once.");
+
+  setFlag("go", false);
+  setFlag("fail", true);
+  await endOpenCode();
+  const failedExitSend = await post(agent.id, "Failed exit.", "client-failed-exit");
+  setFlag("go", true);
+  const failedExit = await waitForProvider("the failed start after the exit to fail the message", async () =>
+    deliveries(agent.id, "Failed exit.").find((item) => item.status === "failed"),
+  );
+  report.failedExitWake = { send: failedExitSend, status: failedExit.status, error: failedExit.error ?? null };
+  if (failedExitSend.status !== 202 || !failedExit.error)
+    report.failures.push("A failed start after the exit left the message with no error.");
+  setFlag("fail", false);
+  await waitForProvider("OpenCode to come back", async () => {
+    await post(agent.id, "Back again.", "client-back");
+    return idle(agent.id) && deliveries(agent.id, "Back again.").some((item) => item.status === "completed");
+  });
 
   await idleStop();
   setFlag("hold", false);

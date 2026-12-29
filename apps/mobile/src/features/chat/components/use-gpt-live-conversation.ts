@@ -9,9 +9,11 @@ import {
 import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { useEffect, useRef, useState } from "react";
+import { type AlertButton, AppState } from "react-native";
 import { type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import type { MediaStream, MediaStreamTrack, RTCPeerConnection } from "react-native-webrtc";
 import { scheduleOnRN } from "react-native-worklets";
+import { openProvidersButton } from "@/features/agents/components/provider-setup-failure";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
@@ -23,6 +25,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText } from "@/shared/lib/text";
 import { gptLiveCaption, gptLiveLevel, gptLiveTurn } from "../model/gpt-live-conversation";
+import { createSpokenWords, type SpokenWords, type SpokenWordsChat } from "../model/gpt-live-words";
 import type { LiveConversationPhase } from "../model/live-conversation";
 import {
   CLOSE_LIMIT_MS,
@@ -50,7 +53,10 @@ interface GptLiveConversationInput {
   startSession: (input: LiveVoiceStartRequest) => Promise<LiveVoiceSessionResponse>;
   stopSession: (sessionId: string) => Promise<string | undefined>;
   keepWords: (words: string) => void;
+  hostKeepsWords: () => boolean;
+  chat: SpokenWordsChat;
   serverId: string;
+  canOpenProviders: () => boolean;
   onPhoneVoice: () => void;
 }
 
@@ -145,6 +151,7 @@ function createController({
   let said = "";
   let generation = 0;
   let sessionId: string | null = null;
+  let spokenWords: SpokenWords | null = null;
   let starting = false;
   const endedEarly = new Map<string, string | null>();
   let peer: RTCPeerConnection | null = null;
@@ -217,13 +224,48 @@ function createController({
     void stopLiveCall(() => stopSession(call), keepWords);
   }
 
+  function trackSpokenWords(id: string): SpokenWords {
+    const { serverId, chat, keepWords } = input();
+    return createSpokenWords({
+      chat,
+      sessionId: id,
+      agentName: () => input().agentName,
+      listen: (listener) =>
+        subscribeLiveVoiceEvents((from, event) => {
+          if (from === serverId) listener(event);
+        }),
+      keep: keepWords,
+    });
+  }
+
+  function finishSession(): void {
+    const call = sessionId;
+    const words = spokenWords;
+    sessionId = null;
+    spokenWords = null;
+    if (!words) {
+      if (call) stopCall(call);
+      return;
+    }
+    const { stopSession, online } = input();
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state !== "active") words.finishNow();
+    });
+    words.finish(
+      () => {
+        if (call) void stopSession(call).catch(() => undefined);
+      },
+      online && AppState.currentState === "active",
+      () => appState.remove(),
+    );
+  }
+
   function release(): void {
     ending?.cancel();
     ending = null;
     generation += 1;
     stopMeter();
-    if (sessionId) stopCall(sessionId);
-    sessionId = null;
+    finishSession();
     channel?.close();
     channel = null;
     peer?.close();
@@ -245,10 +287,21 @@ function createController({
     update({ muted: true, error: message, caption: "" });
   }
 
-  function failWithAlert(title: string, caption: string, detail: string, error: unknown): void {
+  function failWithAlert(
+    title: string,
+    caption: string,
+    detail: string,
+    error: unknown,
+    buttons?: AlertButton[],
+  ): void {
     fail(caption);
     if (detail === caption) return;
-    showFailureAlert(error, "voice", title, detail);
+    showFailureAlert(error, "voice", title, detail, buttons);
+  }
+
+  function providerOffButtons(error: unknown): AlertButton[] | undefined {
+    if (!saysSourceKey(error, "error.provider.off") || !input().canOpenProviders()) return undefined;
+    return [openProvidersButton(input().serverId), { text: currentText().t("common.cancel"), style: "cancel" }];
   }
 
   function switchToPhoneVoice(): void {
@@ -295,6 +348,7 @@ function createController({
       turns += 1;
       if (phase !== "speaking" && !silenceNextReply) setPhase("thinking");
     } else if (turn.step === "request-started") {
+      spokenWords?.requestStarted();
       if (phase !== "speaking" && !silenceNextReply) setPhase("thinking");
     } else if (turn.step === "reply-started") {
       ending?.replyStarted();
@@ -416,6 +470,7 @@ function createController({
       }
       endedEarly.clear();
       sessionId = session.sessionId;
+      if (!input().hostKeepsWords()) spokenWords = trackSpokenWords(session.sessionId);
       await connection.setRemoteDescription({ type: "answer", sdp: session.sdp });
       if (own !== generation) return;
       startMeter();
@@ -430,7 +485,7 @@ function createController({
       });
     } catch (error) {
       if (own !== generation) return;
-      const missingCodex = isCodexMissing(error);
+      const missingCodex = saysSourceKey(error, "error.provider.codexMissing");
       mobileAnalytics.track("voice_conversation_action", {
         action: "start",
         server_kind: "remote",
@@ -444,7 +499,13 @@ function createController({
       }
       const text = currentText();
       const caption = text.t("mobile.chat.liveVoice.gptFailed");
-      failWithAlert(text.t("mobile.chat.liveVoice.gptFailedTitle"), caption, text.errorMessage(error, caption), error);
+      failWithAlert(
+        text.t("mobile.chat.liveVoice.gptFailedTitle"),
+        caption,
+        text.errorMessage(error, caption),
+        error,
+        providerOffButtons(error),
+      );
     }
   }
 
@@ -488,7 +549,7 @@ function createController({
       }
       if (event.kind === "ended") {
         sessionId = null;
-        stopCall(event.sessionId);
+        if (!spokenWords) stopCall(event.sessionId);
         if (!exiting) failEnded(event.error);
         return;
       }
@@ -562,6 +623,6 @@ function createController({
   };
 }
 
-function isCodexMissing(error: unknown): boolean {
-  return error instanceof Error && matchingSourceKeys(error.message).includes("error.provider.codexMissing");
+function saysSourceKey(error: unknown, key: string): boolean {
+  return error instanceof Error && matchingSourceKeys(error.message).includes(key);
 }

@@ -105,6 +105,15 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
+  "agentSettings.backupModels.copy": "Copy to agents on {model}",
+  "agentSettings.backupModels.copyTitle": { one: "Copy to {count} agent?", other: "Copy to {count} agents?" },
+  "agentSettings.backupModels.copyDescription":
+    "This replaces the backup models of these agents with the list of {name}. Their own model does not change.",
+  "agentSettings.backupModels.copyConfirm": "Copy list",
+  "agentSettings.backupModels.copyReading": "Checking the agents…",
+  "agentSettings.backupModels.copyNone": "No other agent on {model} needs this list.",
+  "agentSettings.backupModels.copyUnread": "Could not check {names}.",
+  "agentSettings.backupModels.copyFailed": "Could not copy to {names}: {reason}",
   "agentSettings.groups.brain": "Brain",
   "agentSettings.groups.knows": "Knows",
   "agentSettings.groups.does": "Does",
@@ -277,6 +286,10 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",
+  "agentSettings.autoContinue.title": "Continue unfinished work",
+  "agentSettings.autoContinue.description":
+    "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
+  "agentSettings.compactionSize.provider": "Same as provider",
   "agentSettings.quickAcknowledgement.title": "Show the plan before long tasks",
   "agentSettings.quickAcknowledgement.description": "Before a long task, the agent shows its plan.",
   "agentSettings.emailSendWithoutAsking.title": "Send email without asking",

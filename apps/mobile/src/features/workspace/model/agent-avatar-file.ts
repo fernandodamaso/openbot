@@ -16,6 +16,14 @@ interface AvatarFile {
   write: (file: File, wanted: () => boolean) => Promise<void> | null;
 }
 
+let renders: Promise<unknown> = Promise.resolve();
+
+function afterOtherRenders(render: () => Promise<void>): Promise<void> {
+  const turn = renders.then(() => new Promise((resolve) => setTimeout(resolve, 0))).then(render);
+  renders = turn.catch(() => undefined);
+  return turn;
+}
+
 const AVATAR_FILE_CACHE_LIMIT = 4_000;
 const avatarFiles = new Map<string, AvatarFile>();
 
@@ -48,17 +56,19 @@ function describeAvatarFile(
   }
   return {
     name: `${nameHash(`${PLUSH_STYLE}|${agent.avatarSeed}|${agent.avatarHue}${agent.avatarColor ? `|${agent.avatarColor}` : ""}${mood === "idle" ? "" : `|${mood}`}`)}.png`,
-    write: async (file, wanted) => {
-      const data = await renderPlushPicture({
-        seed: agent.avatarSeed,
-        hue: agent.avatarHue,
-        color: agent.avatarColor,
-        mood,
-        pixels,
-        saturation: 1,
-      });
-      if (wanted() && !file.exists) file.writeSync(data, { encoding: "base64" });
-    },
+    write: (file, wanted) =>
+      afterOtherRenders(async () => {
+        if (!wanted() || file.exists) return;
+        const data = await renderPlushPicture({
+          seed: agent.avatarSeed,
+          hue: agent.avatarHue,
+          color: agent.avatarColor,
+          mood,
+          pixels,
+          saturation: 1,
+        });
+        if (wanted() && !file.exists) file.writeSync(data, { encoding: "base64" });
+      }),
   };
 }
 

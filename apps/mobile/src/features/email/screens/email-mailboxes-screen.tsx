@@ -2,7 +2,7 @@ import type { EmailAccount, EmailSyncStatus } from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { EmailMenuButton } from "@/features/email/components/email-bottom-bar";
@@ -38,6 +38,7 @@ import {
 import { openConnect, openFolderName } from "@/features/email/model/email-routes";
 import { SettingsContent, SettingsSection } from "@/features/settings/components/settings-content";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import { RowContextMenu } from "@/shared/components/row-context-menu";
 import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
@@ -135,7 +136,6 @@ function MailboxRow({
   const { format } = useText();
   const [accentColor, muted] = useThemeColor(["accent", "muted"]);
   const menuRef = useRef<MenuComponentRef | null>(null);
-  const [width, setWidth] = useState<number>();
   const row = (
     <Pressable
       accessibilityRole="button"
@@ -147,9 +147,8 @@ function MailboxRow({
           .map((entry) => ({ name: entry.id ?? "", label: entry.title })),
       )}
       onAccessibilityAction={menu ? (event) => menu.onAction(event.nativeEvent.actionName) : undefined}
-      className="min-h-12 flex-row items-center gap-3 py-3 pr-4"
+      className="min-h-12 flex-row items-center gap-3 bg-grouped py-3 pr-4"
       style={({ pressed }) => ({
-        width,
         paddingLeft: 16 + (depth ?? 0) * DEPTH_INDENT,
         opacity: pressed ? 0.6 : 1,
       })}
@@ -203,22 +202,14 @@ function MailboxRow({
   );
   if (!menu) return row;
   return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {width === undefined ? (
-        row
-      ) : (
-        <MenuView
-          {...(isAndroid
-            ? { ref: menuRef, colorScheme: theme === "dark" ? ("dark" as const) : ("light" as const) }
-            : null)}
-          shouldOpenOnLongPress
-          actions={menu.actions}
-          onPressAction={(event) => menu.onAction(event.nativeEvent.event)}
-        >
-          {row}
-        </MenuView>
-      )}
-    </View>
+    <RowContextMenu
+      ref={menuRef}
+      colorScheme={theme === "dark" ? "dark" : "light"}
+      loadActions={() => menu.actions}
+      onAction={menu.onAction}
+    >
+      {row}
+    </RowContextMenu>
   );
 }
 
@@ -460,7 +451,7 @@ export function EmailMailboxesScreen() {
                   }}
                   menu={{
                     label: t("mobile.email.side.more", { name: folder.name }),
-                    actions: folderMenuActions(entry, context),
+                    actions: folderMenuActions(entry, tree, context),
                     onAction: (id) => runFolderAction(id, entry, deps),
                   }}
                   onPress={() => choose(target)}

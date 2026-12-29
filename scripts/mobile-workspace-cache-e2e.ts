@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -80,21 +80,18 @@ class TestFile {
   get exists() {
     return existsSync(filePath(this.uri));
   }
-  textSync() {
-    return readFileSync(filePath(this.uri), "utf8");
+  async text() {
+    return readFile(filePath(this.uri), "utf8");
   }
-  bytesSync() {
-    return new Uint8Array(readFileSync(filePath(this.uri)));
+  async bytes() {
+    return new Uint8Array(await readFile(filePath(this.uri)));
   }
   async write(content: string | Uint8Array) {
     await writeFile(filePath(this.uri), content);
   }
-  writeSync(content: string | Uint8Array) {
-    writeFileSync(filePath(this.uri), content);
-  }
-  moveSync(destination: TestFile, options?: { overwrite?: boolean }) {
+  async move(destination: TestFile, options?: { overwrite?: boolean }) {
     if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");
-    renameSync(filePath(this.uri), filePath(destination.uri));
+    await rename(filePath(this.uri), filePath(destination.uri));
   }
 }
 
@@ -208,8 +205,25 @@ interface SplitRead {
   agents: { id: string }[];
   drawer: { memberCount?: number; signalHome?: unknown } | null;
   channels: unknown[] | null;
+  remoteChatContent?: boolean | null;
   syncCollections?: ReadonlyMap<string, readonly SeedEntry[]>;
-  readPages(): Promise<SplitPages | null>;
+  readPages(
+    onPage?: (
+      entry:
+        | {
+            kind: "conversation";
+            page: { agentId: string };
+            warmed: boolean;
+            syncLog?: { name: string; log: SeedLog } | null;
+          }
+        | {
+            kind: "channel";
+            page: { channel: { id: string } };
+            warmed: boolean;
+            syncLog?: { name: string; log: SeedLog } | null;
+          },
+    ) => void,
+  ): Promise<SplitPages | null>;
 }
 
 interface LegacyRead {
@@ -333,6 +347,7 @@ function workspaceValue(agentCount = AGENTS) {
     sidebar: null,
     conversations,
     capabilities: ["chat-channels"],
+    remoteChatContent: true,
     drawer: { memberCount: 3, signalHome: SIGNAL_HOME },
     channels: { channels, pages },
   };
@@ -717,6 +732,25 @@ await check("the drawer snapshot keeps the Signal server settings and drops a da
   return read.drawer;
 });
 
+await check("the remote content setting stays over a restart, and an unknown one stays unknown", async () => {
+  const settingAfterRestart = async () =>
+    (await required(current.createWorkspaceCache(SCOPE)).read(SERVER_ID))?.remoteChatContent;
+  const withoutSetting = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "remoteChatContent"));
+  for (const [name, remoteChatContent, expected] of [
+    ["on", true, true],
+    ["off", false, false],
+    ["unknown", null, null],
+    ["damaged", "yes", null],
+  ] as const) {
+    assert.equal(await currentCache.write(SERVER_ID, { ...value, remoteChatContent }), true);
+    assert.equal(await settingAfterRestart(), expected, name);
+  }
+  await currentCache.remove(SERVER_ID);
+  assert.equal(await releasedCache.write(SERVER_ID, withoutSetting), true);
+  assert.equal(await settingAfterRestart(), null, "released copy");
+  assert.equal(await currentCache.write(SERVER_ID, value), true);
+});
+
 await check("the code without TextDecoder reads the same page files", async () => {
   const { head, pages } = await readAll(required(withoutTextDecoder.createWorkspaceCache(SCOPE)));
   assert.equal(head.agents.length, AGENTS);
@@ -967,6 +1001,65 @@ await check("a damaged workspace part is deleted and reads as empty", async () =
   assert.equal(await required(current.createWorkspaceCache(SCOPE)).read(SERVER_ID), null);
   assert.equal(existsSync(join(folder, headName)), false);
 });
+
+await check("streaming readPages emits every conversation and channel page as it decrypts", async () => {
+  const cache = required(current.createWorkspaceCache(SCOPE));
+  await cache.write(SERVER_ID, value);
+  const fresh = required(current.createWorkspaceCache(SCOPE));
+  const head = await fresh.read(SERVER_ID);
+  assert.ok(head);
+  const streamedConversations: string[] = [];
+  const streamedChannels: string[] = [];
+  const pages = await head.readPages((entry) => {
+    if (entry.kind === "conversation") streamedConversations.push(entry.page.agentId);
+    else streamedChannels.push(entry.page.channel.id);
+  });
+  assert.ok(pages);
+  assert.equal(streamedConversations.length, pages.conversations.length);
+  assert.equal(streamedChannels.length, pages.channelPages.length);
+  assert.deepEqual([...streamedConversations].sort(), pages.conversations.map((page) => page.agentId).sort());
+  return { streamedConversations: streamedConversations.length, streamedChannels: streamedChannels.length };
+});
+
+await check(
+  "StrictUtf8Decoder matches native TextDecoder across ASCII, multi-byte, emoji, and invalid bytes",
+  async () => {
+    const { StrictUtf8Decoder } = await import(join(MODEL_DIR, "strict-utf8-decoder.ts"));
+    const strict = new StrictUtf8Decoder();
+    const strictFatal = new StrictUtf8Decoder("utf-8", { fatal: true });
+    const native = new TextDecoder();
+    const nativeFatal = new TextDecoder("utf-8", { fatal: true });
+    const validInputs = [
+      new Uint8Array(0),
+      new Uint8Array([0xef, 0xbb, 0xbf]),
+      new TextEncoder().encode("a".repeat(25_000)),
+      new TextEncoder().encode(`prefix ${"x".repeat(400)} ${UNICODE_TAIL} ${"y".repeat(400)} 🚀🎉👩‍💻`),
+      new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(`bom ${"z".repeat(100)} 漢字`)]),
+      new TextEncoder().encode("a😀b漢字cżd".repeat(200)),
+    ];
+    for (const sample of validInputs) {
+      assert.equal(strict.decode(sample), native.decode(sample));
+      assert.equal(strictFatal.decode(sample), nativeFatal.decode(sample));
+    }
+    const invalidInputs = [
+      new Uint8Array([0x80]),
+      new Uint8Array([0xc0, 0xaf]),
+      new Uint8Array([0xc1, 0xbf]),
+      new Uint8Array([0xe0, 0x80, 0xaf]),
+      new Uint8Array([0xed, 0xa0, 0x80]),
+      new Uint8Array([0xed, 0xbf, 0xbf]),
+      new Uint8Array([0xf0, 0x80, 0x80, 0xaf]),
+      new Uint8Array([0xf4, 0x90, 0x80, 0x80]),
+      new Uint8Array([0xf5, 0x80, 0x80, 0x80]),
+      new Uint8Array([0x61, 0x62, 0xc2]),
+      new Uint8Array([...new TextEncoder().encode("hello ".repeat(20)), 0xe2, 0x28, 0xa1, 0x21]),
+    ];
+    for (const sample of invalidInputs) {
+      assert.equal(strict.decode(sample), native.decode(sample));
+      assert.throws(() => strictFatal.decode(sample), TypeError);
+    }
+  },
+);
 
 await check("server removal deletes every cache file of the server", async () => {
   await currentCache.write(SERVER_ID, value);

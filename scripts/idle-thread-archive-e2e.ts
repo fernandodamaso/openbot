@@ -401,6 +401,68 @@ try {
     return { offered: ids(0).length, archived: done.length };
   });
 
+  await step("Lost work and a failed or stopped turn keep the thread time (#29937)", async () => {
+    const agent = await newAgent("Tickets");
+    const requester = await newAgent("Lead");
+    const task = tasks.create(agent.id, "Ticket", "user");
+    await holdRequest(requester.id, agent.id, task);
+    const earlier = now - DAY_MS;
+    const stored = () => {
+      const record = threads.task(task.taskId);
+      assert.ok(record);
+      return { outcome: record.outcome, moved: Date.parse(record.updatedAt) !== earlier };
+    };
+    const endTurn = (status: "completed" | "failed" | "interrupted") => {
+      lastActivity(task, earlier);
+      const event = { agentId: agent.id, threadId: task.threadId, turnId: `turn-${status}`, origin: "user" } as const;
+      assert.ok(tasks.event({ type: "turn-completed", ...event, status, quiet: true }));
+      return stored();
+    };
+
+    lastActivity(task, earlier);
+    await runCauseEffect(tasks.releaseAfterLostWork(task.taskId));
+    const hostStart = stored();
+    assert.deepEqual(hostStart, { outcome: "interrupted", moved: false }, "A host start keeps the time.");
+    const failed = endTurn("failed");
+    assert.deepEqual(failed, { outcome: "failed", moved: false });
+    const stopped = endTurn("interrupted");
+    assert.deepEqual(stopped, { outcome: "interrupted", moved: false });
+
+    const listed = (after: number) =>
+      threads.recent(agent.id, new Date(after).toISOString(), 10).some((record) => record.taskId === task.taskId);
+    assert.equal(listed(earlier + 1_000), false, "A window with no message leaves the thread out.");
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: task.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "partial-answer",
+            turnId: "turn-interrupted",
+            author: "assistant",
+            source: "assistant",
+            text: "Half of the ticket is done.",
+            createdAt: new Date(earlier + 60_000).toISOString(),
+            status: "completed",
+          },
+        ],
+      },
+      "conversation.seeded",
+    );
+    assert.equal(stored().moved, false);
+    assert.equal(listed(earlier + 1_000), true, "history_search finds a message of a stopped turn in its window.");
+    assert.equal(listed(earlier + 120_000), false, "The message is before the window.");
+
+    const completed = endTurn("completed");
+    assert.deepEqual(completed, { outcome: "completed", moved: true }, "An answer moves the thread up.");
+    lastActivity(task, earlier);
+    assert.ok(tasks.event({ type: "turn-started", agentId: agent.id, threadId: task.threadId, turnId: "turn-next" }));
+    assert.equal(stored().moved, true, "A new turn moves the thread up.");
+    return { hostStart, failed, stopped, completed };
+  });
+
   report.passed = true;
 } finally {
   conversation.dispose();

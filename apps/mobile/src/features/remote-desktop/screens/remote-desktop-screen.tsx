@@ -52,6 +52,7 @@ import {
 } from "@/shared/ui/icons";
 import {
   endRemoteDesktopSession,
+  HostCannotShareScreenError,
   openRemoteDesktopSession,
   type RemoteDesktopHost,
   type RemoteDesktopViewerSession,
@@ -93,7 +94,7 @@ let chosenTouchMode: ViewerTouchMode = "trackpad";
 type Phase =
   | { type: "starting" }
   | { type: "viewing"; url: string; script: string; host: RemoteDesktopHost; session: RemoteDesktopViewerSession }
-  | { type: "failed"; message: string }
+  | { type: "failed"; message: string; permanent?: boolean }
   | { type: "paused" };
 
 type ViewerStatus =
@@ -213,10 +214,9 @@ export function RemoteDesktopScreen() {
       try {
         const { host, session } = await openRemoteDesktopSession(connection);
         if (!current()) {
-          if (session) await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
+          await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
           return;
         }
-        if (!session) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.notReady") });
         running.current.sessionId = session.id;
         const proxy = await startViewerProxy(
           connection,
@@ -269,7 +269,11 @@ export function RemoteDesktopScreen() {
         });
       } catch (error) {
         if (current())
-          setPhase({ type: "failed", message: failureText(error) ?? t("mobile.server.remoteDesktop.failed") });
+          setPhase({
+            type: "failed",
+            message: failureText(error) ?? t("mobile.server.remoteDesktop.failed"),
+            permanent: error instanceof HostCannotShareScreenError,
+          });
       }
     },
     [stop, readWorkspace, remoteDesktopConnection, serverId, t, localizeSource, scriptFor],
@@ -502,7 +506,7 @@ export function RemoteDesktopScreen() {
 
   const status = (() => {
     if (phase.type === "starting") return { text: t("mobile.server.remoteDesktop.connecting"), action: null };
-    if (phase.type === "failed") return { text: phase.message, action: "retry" as const };
+    if (phase.type === "failed") return { text: phase.message, action: phase.permanent ? null : ("retry" as const) };
     if (phase.type === "paused") return { text: t("mobile.server.remoteDesktop.paused"), action: "reconnect" as const };
     if (viewer.kind === "connecting") return { text: t("mobile.server.remoteDesktop.connecting"), action: null };
     if (viewer.kind === "switching")

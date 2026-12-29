@@ -1,11 +1,17 @@
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
+import { routineFixLabel } from "@openbot/team-client/routine-failure-text";
 import { Typography } from "heroui-native";
 import { createContext, useContext } from "react";
 import { Pressable, View } from "react-native";
-import type { ChatMessage, ChatNoticeKind, CompactionMarker } from "@/features/chat/model/chat-messages";
+import type {
+  ChatMessage,
+  ChatNoticeKind,
+  CompactionMarker,
+  RoutineFixTarget,
+} from "@/features/chat/model/chat-messages";
 import { haptics } from "@/shared/lib/haptics";
-import { useText } from "@/shared/lib/text";
+import { type MobileText, useText } from "@/shared/lib/text";
 import {
   ArrowLeftRight,
   CircleCheck,
@@ -36,12 +42,16 @@ export interface ChatEventActions {
   openSkills: (() => void) | null;
   openInstructions: (() => void) | null;
   openProvider: ((provider: AgentProviderId) => void) | null;
+  openRoutine: ((routineId: string) => void) | null;
+  resumeRoutine: ((routineId: string) => void) | null;
 }
 
 export const ChatEventActionsContext = createContext<ChatEventActions>({
   openSkills: null,
   openInstructions: null,
   openProvider: null,
+  openRoutine: null,
+  resumeRoutine: null,
 });
 
 const SKILL_LABELS = {
@@ -181,6 +191,7 @@ const NOTICE_ICONS = {
   "feedback-request": MessageCircle,
   "feedback-sent": MessageCircle,
   "feedback-withdrawn": MessageCircleX,
+  "routine-paused": CirclePause,
 } as const satisfies Record<ChatNoticeKind, OpenBotIcon>;
 
 function noticeAction(message: NoticeRow, actions: ChatEventActions): (() => void) | null {
@@ -189,10 +200,26 @@ function noticeAction(message: NoticeRow, actions: ChatEventActions): (() => voi
   return url ? () => openLinkUrl(url) : null;
 }
 
+function routineNoticeAction(
+  { action, routineId }: RoutineFixTarget,
+  provider: AgentProviderId | undefined,
+  { openProvider, openRoutine, resumeRoutine }: ChatEventActions,
+  t: MobileText["t"],
+) {
+  if (action === "sign-in" && provider && openProvider)
+    return { label: routineFixLabel(t, "sign-in"), onPress: () => openProvider(provider) };
+  if (action === "resume" && resumeRoutine)
+    return { label: routineFixLabel(t, "resume"), onPress: () => resumeRoutine(routineId) };
+  if (!openRoutine) return null;
+  const label = routineFixLabel(t, action === "change-model" ? "change-model" : "open");
+  return { label, onPress: () => openRoutine(routineId) };
+}
+
 function ProblemNoticeRow({ message }: { message: NoticeRow }) {
   const { t, sourceText } = useText();
-  const { openProvider } = useContext(ChatEventActionsContext);
-  const { provider } = message;
+  const actions = useContext(ChatEventActionsContext);
+  const { openProvider } = actions;
+  const { provider, routine } = message;
   const signIn = message.notice === "sign-in-failure";
   return (
     <ChatAgentNotice
@@ -200,9 +227,11 @@ function ProblemNoticeRow({ message }: { message: NoticeRow }) {
       tone={signIn ? "danger" : "warning"}
       text={sourceText(message.text)}
       action={
-        signIn && provider && openProvider
-          ? { label: t("mobile.chat.providerSignIn.action"), onPress: () => openProvider(provider) }
-          : null
+        routine
+          ? routineNoticeAction(routine, provider, actions, t)
+          : signIn && provider && openProvider
+            ? { label: t("mobile.chat.providerSignIn.action"), onPress: () => openProvider(provider) }
+            : null
       }
     />
   );

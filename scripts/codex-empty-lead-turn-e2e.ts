@@ -13,6 +13,7 @@ import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   defaultProviderModel,
+  ownChannelTurns,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -66,9 +67,12 @@ type FakeCall =
       tool: "send_message";
       arguments: { recipientAgentIds: string[]; text: string; expectsReply: boolean; replyToMessageId?: string };
     }
-  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } };
+  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } }
+  | { tool: "start_task"; arguments: { title: string; brief: string } };
 
-const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
+const calls = (
+  ...items: (FakeCall | { tool: "message_task"; arguments: { taskId: string; text: string; expectsReply?: boolean } })[]
+) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
 const FAKE_CODEX = fakeCodexProgram({
   logPath: fakeLog,
@@ -140,7 +144,9 @@ const endTurn = (turn) => {
   if (turn.fail) {
     const error = turn.usageLimit ? { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" } : turn.error ?? { message: "The upstream service refused the call." };
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
-    return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
+    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
+    if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart), 100);
+    return;
   }
   if (turn.emptyError) {
     write({ method: "error", params: { threadId, turnId, willRetry: false, causeCode: "empty_answer", error: { message: turn.emptyError } } });
@@ -154,13 +160,20 @@ const endTurn = (turn) => {
     write({ method: "item/completed", params: { threadId, turnId, item } });
   }
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-  if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart), 100);
+  if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart, turn.selfStart === "chained" ? turnId : null), 100);
 };
-const startOwnTurn = (threadId, mode) => {
+const startOwnTurn = (threadId, mode, origin) => {
   const turnId = "turn-" + process.pid + "-" + (++turns);
   log({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true });
-  write({ method: "turn/started", params: { threadId, unprompted: true, turn: { id: turnId } } });
-  if (mode === "narration") endTurn({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
+  write({ method: "turn/started", params: { threadId, unprompted: true, ...(origin ? { continues: [origin] } : {}), turn: { id: turnId } } });
+  if (mode === "chained") {
+    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+    setTimeout(() => startOwnTurn(threadId, "open-command", turnId), 100);
+  } else if (mode === "open-command") {
+    const command = { type: "commandExecution", id: "command-" + turnId, command: "sleep 900", cwd: "/", status: "inProgress" };
+    write({ method: "item/started", params: { threadId, turnId, item: command } });
+    if (origin) write({ method: "openbot/turn-continues", params: { threadId, turnId, continues: null } });
+  } else if (mode === "narration") endTurn({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
   else if (mode === "placeholder") endTurn({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
   else endTurn({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
 };
@@ -196,6 +209,16 @@ const decide = (text, model) => {
   const refusal = [...text.matchAll(/--- collaborator message ---\\nTEAMMATE-REFUSED (.+)/g)].at(-1);
   if (refusal) return { kind: "refused", calls: [], empty: false, fail: true, error: JSON.parse(refusal[1]), reply: "" };
   if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) return { kind: "title", calls: [], empty: false, reply: '{"title":"Work"}' };
+  const batchDone = /BATCH-DONE mode:([a-z-]+) (\\d)/.exec(text);
+  if (batchDone) {
+    const [, mode, batch] = batchDone;
+    if (!text.includes("--- routine task ---") || !text.includes("BATCH-RULES mode:" + mode)) return { kind: "report", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
+    if (batch === "3") return { kind: "chat", mode, calls: [], empty: false, reply: "All batches are done." };
+    const next = "BATCH-START mode:" + mode + " " + (Number(batch) + 1);
+    return { kind: "start", mode, calls: [{ tool: "start_task", arguments: { title: next, brief: next } }], empty: false, reply: "Batch " + batch + " is done." };
+  }
+  const batchStart = text.includes("BATCH-RULES") ? null : /BATCH-START mode:([a-z-]+ \\d)/.exec(text);
+  if (batchStart) return { kind: "chat", calls: [], empty: false, reply: "BATCH-DONE mode:" + batchStart[1] };
   const wake = /WAIT-CHECK mode:([a-z-]+)/.exec(text);
   if (wake) {
     const mode = wake[1];
@@ -232,6 +255,17 @@ const decide = (text, model) => {
         case "channel-hook-warning": return { ...base, hook: "completed", reply: "Done." };
       }
     }
+    if (mode === "channel-own-work-failed") return { kind: "result", mode, calls: [], empty: false, fail: true, selfStart: "open-command", reply: "" };
+    if (mode === "channel-own-work-held") return { kind: "result", mode, calls: [], empty: false, hold: RELEASE + "-own-work-held", reply: "Team done." };
+    if (mode.startsWith("channel-own-work-lead") || mode === "channel-own-work-chained") {
+      const assign = { tool: "channel_assign", arguments: { recipientAgentId: (/helper:([a-z0-9-]+)/.exec(text) || [])[1], task: "TEAM-RESULT mode:" + (mode === "channel-own-work-chained" ? "channel-own-work-held" : "channel-own-work-done"), expectedResult: "A result", sourceMessageIds: [(/"requestMessageId":"([^"]+)"/.exec(text) || [])[1]] } };
+      if (run > 1) return { kind: "result", mode, calls: [], empty: false, fail: true, reply: "" };
+      return { kind: "result", mode, calls: [assign], empty: false, selfStart: mode === "channel-own-work-chained" ? "chained" : null, reply: "Asked the helper." };
+    }
+    if (mode === "channel-own-work-refused") return { kind: "result", mode, calls: [], empty: false, fail: true, reply: "" };
+    if (mode === "channel-own-work-known") return { kind: "result", mode, calls: [], empty: false, selfStart: "chained", reply: "Started." };
+    if (mode === "channel-own-work-done") return { kind: "result", mode, calls: [], empty: false, selfStart: "open-command", reply: "Started." };
+    if (mode === "channel-own-work-busy") return { kind: "result", mode, calls: [], empty: false, hold: RELEASE + "-own-work-busy", reply: "Team done." };
     if (mode.startsWith("channel-exit-")) return { kind: "result", mode, calls: [], empty: false, crash: run === 1, reply: "Team done." };
     if (mode === "channel-narration-only" || mode === "channel-narration-after-step") return { kind: "narration", mode, after: true, only: mode === "channel-narration-only", calls: [], empty: false, reply: "" };
     if (mode.startsWith("channel-step-")) {
@@ -268,6 +302,7 @@ const decide = (text, model) => {
   }
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
+  if (text.includes("LIMITED-UPDATE")) return model === PRIMARY ? { kind: "limited", calls: [], empty: false, fail: true, usageLimit: true, reply: "" } : { kind: "empty", mode: "limited-update", calls: [], empty: true, reply: "" };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
   const file = /FILE:(\\S+)/.exec(text);
   if (question && file) return { kind: "question", mode: question[1], calls: [], empty: false, hold: RELEASE + "-" + question[1], reply: "TEAM-RESULT mode:" + question[1] + " " + file[1] };
@@ -293,6 +328,7 @@ const decide = (text, model) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = inputText(message);
+      if (text.includes("mode:channel-start-refused")) return write({ id: message.id, error: { code: -32600, message: "The start was refused." } });
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
       if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
       startTurn(message, turnId);
@@ -307,6 +343,11 @@ const decide = (text, model) => {
         write({ method: "item/started", params: { threadId: params.threadId, turnId, item: turn.toolItem } });
       }
       return callNext(turn);
+    }
+    case "turn/interrupt": {
+      appendFileSync(LOG + ".interrupts", JSON.stringify(params.turnId) + "\\n");
+      reply(message, {});
+      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
     }
     case "turn/steer": {
       appendFileSync(LOG + ".steers", JSON.stringify(inputText(message)) + "\\n");
@@ -340,6 +381,7 @@ interface FakeTurn {
     | "empty"
     | "step-empty"
     | "step-fail"
+    | "limited"
     | "compact-empty"
     | "chat"
     | "narration"
@@ -368,6 +410,9 @@ const report: {
 function fakeTurns(): FakeTurn[] {
   return readJsonLines(fakeLog);
 }
+
+const wasStopped = (turnId: string | null) =>
+  readJsonLines<string>(`${fakeLog}.interrupts`).some((id) => id === turnId);
 
 function reportToolAnswer(turnId: string): string {
   const calls: { turnId: string; answer: string }[] = readJsonLines(`${fakeLog}.tools`);
@@ -845,6 +890,52 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
   return {
     task,
     stoppedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.stoppedWork,
+    failedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.failedWork,
+    startErrors: () =>
+      events
+        .slice(since)
+        .filter((event) => event.type === "error" && event.code === "delivery_start_failed" && event.agentId === leadId)
+        .length,
+    channelId,
+    activeTurn: (agentId = leadId) =>
+      database.readActiveTurnId(agentId, agents.channels.store.context(channelId, agentId).threadId),
+    ownTurn: (agentId = leadId) =>
+      waitFor("the agent's own turn", () => {
+        const active = database.readActiveTurnId(agentId, agents.channels.store.context(channelId, agentId).threadId);
+        return fakeTurns().find((turn) => turn.turnId === active && turn.mode === "open-command")?.turnId;
+      }),
+    reassign: (taskId: string, recipientAgentId: string) =>
+      command({ type: "reassign", operationId: randomUUID(), channelId, taskId, recipientAgentId }),
+    send: async (text: string, recipientAgentId = leadId) => {
+      const known = new Set(agents.channels.store.tasks(channelId).map((item) => item.id));
+      await command({
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text,
+        recipientAgentId,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      });
+      const added = agents.channels.store.tasks(channelId).find((item) => !known.has(item.id));
+      assert.ok(added, "The message adds a task.");
+      return added.id;
+    },
+    state: (taskId: string) => agents.channels.store.tasks(channelId).find((item) => item.id === taskId)?.state,
+    end: (type: "stop" | "cancel", taskId: string, unusableAgentIds?: ReadonlySet<string>) =>
+      runCauseEffect(
+        agents.channels.command(
+          { type, operationId: randomUUID(), channelId, taskId, recipientAgentId: null },
+          unusableAgentIds ? { ...person, unusableAgentIds } : person,
+        ),
+      ),
+    leaveOnly: (agentId: string) =>
+      command({
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: { name: mode, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+      }),
     resume: (taskId: string) =>
       command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }),
     runs: (turnMode = mode) => fakeTurns().filter((turn) => turn.mode === turnMode).length,
@@ -1026,6 +1117,52 @@ async function askChannelFromRoutine(
     reports: mainChat.filter((message) => message.author === "assistant" && message.text === "Team done.").length,
     inThread: inThread.length,
     files: inThread.flatMap((message) => message.attachments?.map((attachment) => attachment.name) ?? []),
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function startBatchesFromRoutine(leadId: string, runIn: "chat" | "thread") {
+  const mode = `routine-batches-${runIn}`;
+  const since = events.length;
+  const first = `BATCH-START mode:${mode} 1`;
+  const routine = agents.createRoutine({
+    agentId: leadId,
+    name: "Work in batches",
+    instruction: `BATCH-RULES mode:${mode} Do 3 batches, one task for each. ${calls({
+      tool: "start_task",
+      arguments: { title: first, brief: first },
+    })}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn,
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: leadId, routineId: routine.id }));
+  const thread = () => agents.listTasks(leadId).tasks.find((task) => task.routineId === routine.id);
+  const threadMessages = () => {
+    const task = thread();
+    return task ? agents.readTask(leadId, task.id).messages : [];
+  };
+  const answersIn = (messages: readonly ConversationMessage[]) =>
+    messages
+      .filter((message) => message.author === "assistant" && message.text.includes("done."))
+      .map(({ text }) => text);
+  await waitFor("the last batch or a lost report", () =>
+    fakeTurns().some((turn) => turn.mode === mode && (turn.kind === "report" || turn.kind === "chat")),
+  );
+  await waitFor(
+    "the routine thread to close",
+    () =>
+      thread()?.state === "closed" && agents.listQueue(leadId).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  const main = await waitFor("the reports in the main chat", async () => {
+    const { messages } = await runCauseEffect(agents.readConversation(leadId));
+    return runIn === "thread" || answersIn(messages).includes("All batches are done.") ? messages : null;
+  });
+  return {
+    inThread: answersIn(threadMessages()),
+    inMainChat: answersIn(main),
+    rawInMainChat: main.filter((message) => message.text.includes("BATCH-DONE")).length,
     errors: errorsFor(leadId, since),
   };
 }
@@ -1634,6 +1771,52 @@ try {
     return outcome;
   });
 
+  for (const runIn of ["thread", "chat"] as const)
+    await check(
+      `a task report comes back to the routine that started the task, with its report in "${runIn}" (#43118)`,
+      async () => {
+        const lead = await createAgent(`Batches ${runIn}`);
+        const answers = ["Batch 1 is done.", "Batch 2 is done.", "All batches are done."];
+        const outcome = await startBatchesFromRoutine(lead.id, runIn);
+        assert.deepEqual(outcome, {
+          inThread: answers,
+          inMainChat: runIn === "chat" ? answers : [],
+          rawInMainChat: 0,
+          errors: [],
+        });
+        return outcome;
+      },
+    );
+
+  await check("the task report of a workflow step in its own thread goes to the main chat (#43118)", async () => {
+    const lead = await createAgent("Workflow batches");
+    const brief = "BATCH-START mode:workflow-step 1";
+    await runCauseEffect(
+      agents.enqueueRoutineHandoff({
+        run: {
+          id: randomUUID(),
+          routineId: "workflow-e2e",
+          routineName: "Flow",
+          scheduledFor: new Date().toISOString(),
+        },
+        agentId: lead.id,
+        text: `BATCH-RULES mode:workflow-step ${calls({ tool: "start_task", arguments: { title: brief, brief } })}`,
+        inThread: true,
+        idempotencyKey: "workflow-batches",
+      }),
+    );
+    const report = await waitFor("the task report", () =>
+      fakeTurns().find((turn) => turn.kind === "report" && turn.mode === "workflow-step"),
+    );
+    await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
+    const { messages } = await runCauseEffect(agents.readConversation(lead.id));
+    const shown = messages.filter(
+      (message) => message.author === "assistant" && message.text === "BATCH-DONE mode:workflow-step 1",
+    ).length;
+    assert.equal(shown, 1, "The main chat shows the answer of the task.");
+    return { turnId: report.turnId, shown };
+  });
+
   for (const [runIn, reports] of [
     ["thread", 0],
     ["chat", 1],
@@ -2223,6 +2406,185 @@ try {
     return { error: stopped.error, runs: channel.runs(), replies: channel.replies() };
   });
 
+  await check("in a channel, Cancel ends the work that the agent started itself (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-failed", "person");
+    const failed = await channel.task(lead.id, "failed");
+    const ownTurn = await channel.ownTurn();
+    const other = await stepsInChannel(lead.id, "channel-own-work-failed", "person");
+    const otherFailed = await other.task(lead.id, "failed");
+    const otherTurn = await other.ownTurn();
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    const waited = channel.state(next);
+    await channel.end("cancel", failed.id);
+    await waitFor("the waiting message to complete", () => channel.state(next) === "completed");
+    const outcome = {
+      waited,
+      cancelled: channel.state(failed.id),
+      ownTurnStopped: wasStopped(ownTurn),
+      otherChannelStopped: wasStopped(otherTurn),
+    };
+    assert.deepEqual(
+      outcome,
+      { waited: "queued", cancelled: "cancelled", ownTurnStopped: true, otherChannelStopped: false },
+      JSON.stringify(outcome),
+    );
+    await other.end("cancel", otherFailed.id);
+    await waitFor("the other channel to be idle", () => other.activeTurn() === null);
+    return outcome;
+  });
+
+  await check("in a channel, Stop frees an agent whose task end could not be saved (#32405)", async () => {
+    const { store: channelStore } = agents.channels;
+    const save = channelStore.update.bind(channelStore);
+    let refused = false;
+    channelStore.update = (channel, change, operationId) => {
+      if (!refused && change?.assignments?.some((assignment) => assignment.state === "failed")) {
+        refused = true;
+        throw new Error("database is locked");
+      }
+      return save(channel, change, operationId);
+    };
+    try {
+      const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+      await waitFor("the end of the task that is not saved", () => refused);
+      const assignment = () => channelStore.assignments(channel.channelId)[0];
+      const delivery = mailbox.getDelivery(assignment()?.deliveryId ?? "")?.delivery.status;
+      const task = await channel.task(lead.id, "running");
+      const before = { assignment: assignment()?.state, delivery };
+      await channel.end("stop", task.id);
+      const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+      await waitFor("the next message to complete", () => channel.state(next) === "completed");
+      const outcome = { before, after: assignment()?.state, stopped: channel.state(task.id) };
+      assert.deepEqual(
+        outcome,
+        { before: { assignment: "running", delivery: "failed" }, after: "failed", stopped: "paused" },
+        JSON.stringify(outcome),
+      );
+      return outcome;
+    } finally {
+      Reflect.deleteProperty(channelStore, "update");
+    }
+  });
+
+  await check("in a channel, Stop on a waiting message ends the agent's own work (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
+    const done = await channel.task(lead.id, "completed");
+    await channel.ownTurn();
+    const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    assert.equal(channel.state(waiting), "queued");
+    await channel.end("stop", waiting);
+    await waitFor("the channel to be idle", () => channel.activeTurn() === null);
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await waitFor("the next message to complete", () => channel.state(next) === "completed");
+    return { done: channel.state(done.id), stopped: channel.state(waiting), next: channel.state(next) };
+  });
+
+  await check("in a channel, a client can stop own work that goes on after its task completed (#43911)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
+    const done = await channel.task(lead.id, "completed");
+    const ownTurn = await channel.ownTurn();
+    const shown = () =>
+      ownChannelTurns(agents.channels.page(channel.channelId), agents.getRuntimeSnapshot().channelTurns ?? []).map(
+        ({ turnId }) => turnId,
+      );
+    assert.deepEqual(shown(), [ownTurn], "The runtime snapshot names the own work.");
+    await runCauseEffect(agents.interrupt(lead.id, ownTurn, undefined, { dropsQueued: true }));
+    await waitFor("the channel to be idle", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
+    assert.deepEqual(shown(), []);
+    assert.equal(channel.state(done.id), "completed", "The task stays complete.");
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await waitFor("the next message to complete", () => channel.state(next) === "completed");
+    return { done: channel.state(done.id), next: channel.state(next) };
+  });
+
+  await check("in a channel, Stop keeps own work that continues another open task (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-chained", "person", alpha.id);
+    const ownTurn = await channel.ownTurn();
+    const open = await channel.task(lead.id, "waiting");
+    const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await channel.end("stop", waiting);
+    assert.equal(channel.state(waiting), "paused");
+    assert.equal(wasStopped(ownTurn), false, "The own work of the open task goes on.");
+    await channel.end("stop", open.id);
+    await waitFor("the own work of the stopped task to end", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
+    writeFileSync(`${releaseFile}-own-work-held`, "");
+    return { open: channel.state(open.id), waiting: channel.state(waiting) };
+  });
+
+  await check("in a channel, Cancel ends the own work of a helper that completed its part (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-lead", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    const helped = await channel.task(alpha.id, "completed");
+    await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id);
+    await waitFor("the helper to be idle", () => channel.activeTurn(alpha.id) === null);
+    return { cancelled: channel.state(failed.id), helped: channel.state(helped.id) };
+  });
+
+  await check("in a channel, Cancel after a reassign ends the own work of both agents (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-failed", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    await channel.ownTurn();
+    await channel.reassign(failed.id, alpha.id);
+    await channel.task(alpha.id, "failed");
+    await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id);
+    await waitFor(
+      "both agents to be idle",
+      () => channel.activeTurn() === null && channel.activeTurn(alpha.id) === null,
+    );
+    return { cancelled: channel.state(failed.id) };
+  });
+
+  await check("in a channel, Cancel keeps own work known to come from a completed task (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    const done = await channel.send("TEAM-RESULT mode:channel-own-work-known");
+    const ownTurn = await channel.ownTurn();
+    assert.equal(channel.state(done), "completed");
+    await channel.end("cancel", failed.id);
+    assert.equal(channel.state(failed.id), "cancelled");
+    assert.equal(wasStopped(ownTurn), false, "The own work of the completed task goes on.");
+    await channel.end("stop", await channel.send("TEAM-RESULT mode:channel-own-work-next"));
+    assert.equal(wasStopped(ownTurn), true, "Stop on a message that waits behind the own work ends it.");
+    return { done: channel.state(done) };
+  });
+
+  await check("in a channel, a person without chat access to an agent cannot end its own work (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-lead-limited", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    const ownTurn = await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id, new Set([alpha.id]));
+    assert.equal(channel.state(failed.id), "cancelled");
+    assert.equal(wasStopped(ownTurn), false, "The work of the agent without chat access goes on.");
+    await channel.end("stop", await channel.send("TEAM-RESULT mode:channel-own-work-next", alpha.id), new Set());
+    assert.equal(wasStopped(ownTurn), true, "A person with chat access ends it.");
+    const left = await stepsInChannel(lead.id, "channel-own-work-failed", "person", alpha.id);
+    const reassigned = await left.task(lead.id, "failed");
+    const leftTurn = await left.ownTurn();
+    await left.reassign(reassigned.id, alpha.id);
+    await left.task(alpha.id, "failed");
+    const alphaTurn = await left.ownTurn(alpha.id);
+    await left.leaveOnly(alpha.id);
+    await left.end("cancel", reassigned.id, new Set());
+    assert.deepEqual([wasStopped(leftTurn), wasStopped(alphaTurn)], [false, true]);
+    return { cancelled: [channel.state(failed.id), left.state(reassigned.id)] };
+  });
+
+  await check("in a channel, Cancel of a failed task keeps the answer to another message (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    const busy = await channel.send("TEAM-RESULT mode:channel-own-work-busy");
+    const answering = await waitFor("the other message to run", () => channel.activeTurn() ?? undefined);
+    await channel.end("cancel", failed.id);
+    assert.equal(wasStopped(answering), false, "The turn that answers a message goes on.");
+    writeFileSync(`${releaseFile}-own-work-busy`, "");
+    await waitFor("the other message to complete", () => channel.state(busy) === "completed");
+    return { cancelled: channel.state(failed.id), busy: channel.state(busy) };
+  });
+
   await check(
     "an empty turn for a teammate result that a restart gave again after its turn started ends quietly",
     async () => {
@@ -2327,6 +2689,53 @@ try {
     const turns = fakeTurns().filter((turn) => turn.kind === "report" && turn.mode === mode);
     assert.equal(turns.length, 0, "The steered report starts no turn of its own.");
     return { steers };
+  });
+
+  await check("only an informational task follow-up can end quietly without an answer or action", async () => {
+    const task = agents.listTasks(lead.id).tasks.find((item) => item.title === "REPORT-SILENT mode:report-quiet");
+    assert.ok(task);
+    const followUp = async (text: string, expectsReply?: boolean) => {
+      const since = events.length;
+      const before = fakeTurns().length;
+      await runCauseEffect(
+        agents.sendMessage({
+          agentId: lead.id,
+          text: calls({
+            tool: "message_task",
+            arguments: { taskId: task.id, text, ...(expectsReply === undefined ? {} : { expectsReply }) },
+          }),
+        }),
+      );
+      const turn = await waitFor("the task follow-up to start", () =>
+        fakeTurns()
+          .slice(before)
+          .find((item) => item.kind === "empty" || item.kind === "step-empty" || item.kind === "step-fail"),
+      );
+      const updated = await waitFor("the follow-up to finish", () =>
+        agents.listTasks(lead.id).tasks.find((item) => item.id === task.id && item.state === "idle"),
+      );
+      await waitFor("the lead to finish", () =>
+        agents.listQueue(lead.id).deliveries.every((item) => ended(item.status)),
+      );
+      const announced = events
+        .slice(since)
+        .some((event) => event.type === "thread-turn-completed" && event.turn.turnId === turn.turnId);
+      return { outcome: updated.outcome, error: updated.error, announced };
+    };
+    const quiet = await followUp("EMPTY-TURN", false);
+    assert.deepEqual(quiet, { outcome: "completed", error: null, announced: false });
+    const worked = await followUp("STEP-THEN-EMPTY", false);
+    assert.equal(worked.announced, true);
+    assert.ok(agents.readTask(lead.id, task.id).messages.some((message) => message.text === NO_ANSWER_AFTER_STEPS));
+    const failed = await followUp("STEP-THEN-FAIL", false);
+    assert.equal(failed.outcome, "failed");
+    assert.ok(failed.error?.includes(task.title));
+    assert.ok(failed.error?.includes("The upstream service refused the call."));
+    const required = await followUp("EMPTY-TURN");
+    assert.equal(required.outcome, "failed");
+    assert.ok(required.error?.includes(task.title));
+    assert.ok(required.error?.includes(NO_ANSWER));
+    return { quiet, worked, failed, required };
   });
 
   await check("an empty turn for a task report that a teammate waits for does not end quietly", async () => {
@@ -2481,6 +2890,71 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("an informational update at a usage limit sends no report and moves to the backup model", async () => {
+    const order = [PRIMARY, BACKUP].map((model) => ({ provider: "codex" as const, model }));
+    const prepare = async (name: string, automatic: boolean) => {
+      const { id: agentId } = await createAgent(name);
+      await runCauseEffect(agents.updateAgent({ agentId, backupModels: { automatic, order } }));
+      const outcome = await taskReportTurn(agentId, `${name}-task`, () =>
+        runCauseEffect(agents.sendMessage({ agentId, text: `ASK-LEAD-TASK mode:${name}-task` })),
+      );
+      const [task] = agents.listTasks(agentId).tasks;
+      assert.ok(task, JSON.stringify(outcome));
+      const known = new Set(agents.listQueue(agentId).deliveries.map(({ id }) => id));
+      const reports = () =>
+        agents.listQueue(agentId).deliveries.filter(({ id, sender }) => sender.kind === "agent" && !known.has(id))
+          .length;
+      const tell = () =>
+        runCauseEffect(
+          agents.sendMessage({
+            agentId,
+            text: calls({
+              tool: "message_task",
+              arguments: { taskId: task.id, text: "LIMITED-UPDATE", expectsReply: false },
+            }),
+          }),
+        );
+      return { agentId, task, reports, tell };
+    };
+    const held = await prepare("held", false);
+    const moved = await prepare("moved", true);
+    const limitedTurns = () => fakeTurns().filter((turn) => turn.kind === "limited");
+    const endOf = (turnId: string | undefined) =>
+      events.find((event) => event.type === "thread-turn-completed" && event.turn.turnId === turnId);
+    await moved.tell();
+    await waitFor("the update on the backup model", () =>
+      fakeTurns().some((turn) => turn.mode === "limited-update" && turn.model === BACKUP),
+    );
+    await waitFor("the thread to be idle", () =>
+      agents.listTasks(moved.agentId).tasks.every((task) => task.state === "idle" && task.outcome === "completed"),
+    );
+    assert.equal(moved.reports(), 0, "No report of the moved update shows.");
+    const before = limitedTurns().length;
+    await held.tell();
+    const limited = await waitFor("the update at the limit", () => limitedTurns()[before]);
+    await waitFor("the limited turn to end", () => endOf(limited.turnId));
+    await waitFor("the main chat to be idle", () =>
+      agents.listQueue(held.agentId).deliveries.every(({ status }) => ended(status)),
+    );
+    assert.equal(held.reports(), 0, "No report of the held update shows.");
+    return { limitedTurns: limitedTurns().length };
+  });
+
+  await check("in a channel, work that cannot start notifies one time, with the start error (#39644)", async () => {
+    let reported = 0;
+    const count = () => {
+      reported += 1;
+    };
+    agents.on("channelWorkFailed", count);
+    const channel = await stepsInChannel(lead.id, "channel-start-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    await waitFor("the start error", () => channel.startErrors() > 0);
+    agents.off("channelWorkFailed", count);
+    const outcome = { startErrors: channel.startErrors(), reported, failedWork: channel.failedWork() ?? null };
+    assert.deepEqual(outcome, { startErrors: 1, reported: 0, failedWork: null }, JSON.stringify(outcome));
+    return { ...outcome, error: failed.error };
   });
 
   await check("in a channel, work stops and is marked when the provider does not come back (#6741)", async () => {

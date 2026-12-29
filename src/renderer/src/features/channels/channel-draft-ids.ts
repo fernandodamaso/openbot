@@ -1,4 +1,7 @@
+import { type ChannelThreadCommand, channelThreadTitle } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { plainTaskTitle } from "@openbot/team-client/agent-tasks";
+import { currentText } from "@openbot/ui/text";
 
 const STORAGE_KEY = "openbot:channel-thread-draft-ids:v1";
 const STORED_DRAFTS = 100;
@@ -35,4 +38,26 @@ export function channelDraftId(parentChannelId: string): string {
 export function forgetChannelDraftId(parentChannelId: string): void {
   const { [parentChannelId]: _used, ...others } = readDraftIds();
   writeDraftIds(others);
+}
+
+export function channelDraftParent(threadId: string): string | undefined {
+  return Object.entries(readDraftIds()).find(([, id]) => id === threadId)?.[0];
+}
+
+export async function createDraftThreadOnHost(
+  threadCommand: ((command: ChannelThreadCommand) => Promise<void>) | undefined,
+  draft: { threadId: string; parentChannelId: string },
+  text: string,
+): Promise<string> {
+  const { threadId, parentChannelId } = draft;
+  const title = channelThreadTitle(plainTaskTitle(text)) || currentText().t("conversation.threads.new");
+  await threadCommand?.({
+    type: "create",
+    operationId: crypto.randomUUID(),
+    threadId,
+    channelId: parentChannelId,
+    title,
+  });
+  forgetChannelDraftId(parentChannelId);
+  return title;
 }

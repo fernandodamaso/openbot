@@ -63,7 +63,8 @@ export const messages = {
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "עונה ב-Telegram ושואל את הצוות",
   "status.messaging.whatsappGroupFailed": "לא הצלחתי להשלים את הבקשה שלך.",
-  "status.messaging.whatsappNoAgent": "עדיין אין סוכן שיכול לענות כאן. יש להוסיף את WhatsApp Orchestrator ב-OpenBot.",
+  "status.messaging.whatsappNoAgent":
+    "עדיין אין סוכן שיכול לענות כאן. ב-OpenBot, יש לעבור אל חנות ← אפליקציות ← WhatsApp ולהוסיף את WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "יש להשיב 1 לאישור או 2 לדחייה.",
   "status.messaging.whatsappStopMenu": "יש להשיב stop כדי לעצור.",
   "status.messaging.whatsappQuotedMedia": "קובץ מצורף",

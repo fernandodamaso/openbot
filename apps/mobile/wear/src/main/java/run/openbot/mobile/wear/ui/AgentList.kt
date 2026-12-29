@@ -151,17 +151,12 @@ fun AgentListPage(snapshot: WatchReadySnapshot, open: (RouteKind, AgentKey) -> U
 
 @Composable
 private fun rowColors(): ButtonColors {
-  val themed = LocalPalette.current != null
-  return if (themed) {
-    ButtonDefaults.buttonColors(
-      containerColor = WatchTones.RowTheme,
-      contentColor = Color.White,
-      secondaryContentColor = WatchTones.Secondary,
-      iconColor = Color.White,
-    )
-  } else {
-    ButtonDefaults.filledTonalButtonColors()
-  }
+  return ButtonDefaults.buttonColors(
+    containerColor = if (LocalPalette.current == null) WatchTones.Card else WatchTones.Row,
+    contentColor = Color.White,
+    secondaryContentColor = WatchTones.Secondary,
+    iconColor = Color.White,
+  )
 }
 
 @Composable

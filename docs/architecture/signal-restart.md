@@ -101,6 +101,12 @@ the trust came over in the snapshot and the live sync.
 
 The waves spread the host and client reconnects over 90 s, and the new process checks no trusted token with D1.
 
+A connection can also die with no close event. The desktop host sends a `turn-refresh` after 60 s with no
+frame (`SIGNAL_PROBE_INTERVAL_MS` in `team-webrtc.ts`) and opens a new socket when no `ready` comes in
+30 s. The total of 90 s is less than the 120 s after which Signal closes a silent socket. Signal
+answers with the same resume token and TURN credentials for 5 minutes (`REFRESH_REUSE_MILLISECONDS`),
+so the probes of idle hosts do not fill the list of trusted resume tokens.
+
 ## Snapshot
 
 `state-snapshot.ts` writes `signal-state.json` every `REMOTE_STATE_SNAPSHOT_SECONDS` (30 s) and at
@@ -365,8 +371,11 @@ All hosts do this at the same time, so a restart sent a burst to the Worker and 
   ended sessions apply to a resumed socket as to a socket with tickets. A route revoked before the
   move is not delivered.
 
-`scripts/signal-ingress-resume-e2e.ts` tests this with the real `SignalIngress` and two handoffs and a
-cold start. It writes `.openbot-build/signal-ingress-resume/report.json`.
+Before each connection, the desktop asks Electron for the proxy settings. A proxy script that does not end
+gives no answer, so the desktop waits 15 s and then connects directly. It writes a warning to the log.
+
+`scripts/signal-ingress-resume-e2e.ts` tests this with the real `SignalIngress`, two handoffs, a cold start
+and proxy settings that never answer. It writes `.openbot-build/signal-ingress-resume/report.json`.
 
 ## Metrics
 

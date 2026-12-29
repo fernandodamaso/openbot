@@ -55,10 +55,13 @@ export const messages = {
     "OpenBot n’a pas pu finir de saisir le mot de passe ou le code. Les champs peuvent être vides de nouveau. Saisissez à nouveau toutes les valeurs et effectuez toute vérification demandée par la page. Terminez la connexion, puis rechargez la page du navigateur avant de choisir « J’ai terminé ». L’inspection de la page reste bloquée jusqu’au rechargement.",
   "prompt.browser.continuing": "{name} continue.",
   "prompt.browser.cancelledBody": "L’étape du navigateur a été annulée.",
+  "prompt.browser.pageStopped": "La page s’est arrêtée. Actualisez-la pour continuer.",
   "prompt.browser.pendingBody":
     "Ouvrez la page pour terminer la connexion, la vérification ou le consentement. Laissez ensuite {name} continuer.",
   "prompt.browser.openPage": "Ouvrir {title}",
   "prompt.browser.openFailed": "Impossible d’ouvrir la page dans la fenêtre principale. Réessayez.",
+  "prompt.browser.inTask.title": "« {task} » a besoin de vous dans le navigateur",
+  "prompt.browser.inTask.open": "Ouvrir la tâche",
   "prompt.browser.done": "J’ai terminé",
   "prompt.browser.pageFallback": "Page du navigateur",
   "prompt.browser.hostFallback": "le navigateur",

@@ -753,7 +753,7 @@ export function isAgentDockMessage(value: unknown): value is AgentDockMessage {
     (value.senderMember === null || isConversationMessageSender(value.senderMember)) &&
     isOneOf(["text", "error"] as const, value.kind) &&
     isBoundedString(value.body, INPUT_LIMITS.messageText) &&
-    isList(value.attachments, INPUT_LIMITS.attachments, isAttachmentSummary) &&
+    isList(value.attachments, INPUT_LIMITS.messageAttachments, isAttachmentSummary) &&
     (value.visual === undefined || isBoolean(value.visual)) &&
     (value.streaming === undefined || isBoolean(value.streaming))
   );

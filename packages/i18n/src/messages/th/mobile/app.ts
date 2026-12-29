@@ -13,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "เกี่ยวกับ",
   "mobile.app.route.support": "ฝ่ายสนับสนุน",
   "mobile.app.route.supportLog": "บันทึกสำหรับฝ่ายสนับสนุน",
-  "mobile.app.route.hiddenChats": "แชทที่ซ่อน",
   "mobile.app.route.share": "แชร์",
   "mobile.app.route.deletedChannels": "ช่องที่ลบแล้ว",
   "mobile.app.route.cropPhoto": "ย้ายและปรับขนาด",
@@ -92,4 +91,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "ขอบคุณ เราอ่านทุกข้อความ",
   "mobile.app.rate.openFailed": "เปิดหน้าไม่สำเร็จ",
   "mobile.app.notification.unreadable": "คุณมีการแจ้งเตือนใหม่ เปิด OpenBot เพื่อดู",
+  "mobile.app.screenError.title": "เปิดหน้าจอนี้ไม่ได้",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Aby korzystać z nowych funkcji i poprawek serwera, zaktualizuj dołączony serwer do wersji 0.97.0.",
+      "Jeśli przed tą wersją zduplikowałeś agenta z trybem „Najpierw pytaj”, ustaw kopię na „Najpierw pytaj” w jego ustawieniach w sekcji Dostęp. Twoje istniejące czaty i pliki pozostają nienaruszone."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Korzystaj z więcej niż jednego konta OpenBot w aplikacji desktopowej. Otwórz menu serwera w lewym dolnym rogu, aby przełączać konta lub dodać kolejne.",
+          "Pisz na dołączony serwer, gdy jest offline. OpenBot przechowa twoje wiadomości i wyśle je po kolei, gdy serwer wróci.",
+          "Zobacz wszystkie oczekujące pytania i prośby o zatwierdzenie w jednym miejscu. Wybierz „Potrzebują cię” na pasku bocznym, aby odpowiedzieć z listy lub otworzyć czat.",
+          "Połącz skrzynki Outlook.com, Hotmail, Live i Microsoft 365 w Poczcie. Wpisz swój adres, wybierz Połącz i zaloguj się na stronie Microsoft.",
+          "Porządkuj karty Pulpitu w zakładkach i dodawaj przyciski akcji do kart. Przeciągnij kartę na zakładkę, przeszukuj wszystkie zakładki lub poproś agenta o dodanie przycisku.",
+          "Twórz ankiety i gry wieloosobowe w App Studio. Zbieraj odpowiedzi z ankiety jako arkusz kalkulacyjny, zapraszaj znajomych kodem pokoju lub wskaż dowolną część aplikacji, aby ją zmienić.",
+          "Agenci mogą zlecać zadania innym połączonym dostawcom i modelom. Postęp na żywo i logo dostawców pojawiają się bezpośrednio w czacie.",
+          "Przeciągnij Dynamic Island w dowolne miejsce na każdym ekranie. Na MacBooku z wycięciem przeciągnij go na zewnątrz, aby swobodnie pływał, lub z powrotem w pobliże górnego środka, aby się zadokował.",
+          "Agenci otrzymują teraz tekst wiadomości głosowych z WhatsApp przy użyciu zainstalowanego modelu mowy. Możesz mówić do agenta na WhatsApp zamiast pisać."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Aplikacja desktopowa instaluje teraz aktualizacje automatycznie, gdy jesteś z dala od komputera i jest on podłączony do zasilania. Czeka, aż żadna praca nie będzie otwarta, a funkcję tę możesz wyłączyć w Ustawienia › Aktualizacje.",
+          "Dołącz do jednej wiadomości nawet 50 plików. Wcześniej limit wynosił 10.",
+          "OpenBot uruchamia się szybciej, szybciej ładuje obrazy w czacie i miniatury w Bibliotece oraz zużywa mniej CPU i pamięci podczas długich sesji.",
+          "Sterowanie komputerem prosi cię teraz o samodzielne włączenie zdalnego debugowania Chrome pod adresem chrome://inspect/#remote-debugging, aby agent mógł korzystać z twojego zalogowanego Chrome."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplikowanie agenta z trybem „Najpierw pytaj” zachowuje teraz „Najpierw pytaj” na kopii. Wcześniej kopia zaczynała z „Pełny dostęp”.",
+          "Wiadomości wysłane podczas pracy agenta zostają teraz we właściwej kolejności na dole czatu zamiast pojawiać się nad wcześniejszymi raportami rutyny.",
+          "Wiadomości nie giną już, gdy dostawca odrzuci logowanie lub osiągnie limit darmowego modelu. Czekają w kolejce, aż się zalogujesz lub wybierzesz inny model.",
+          "Rutyny, które wielokrotnie kończą się niepowodzeniem, teraz zwalniają i wstrzymują się z jednym wyraźnym powiadomieniem i przyciskiem do naprawienia przyczyny.",
+          "Zwykły tekst nie wyświetla się już jako ocenzurowany, gdy zapisane hasło lub klucz API ma od 1 do 3 znaków."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.9",
     "date": "2026-12-27",
     "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.9."],

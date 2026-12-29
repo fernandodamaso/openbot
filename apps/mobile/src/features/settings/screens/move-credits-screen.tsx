@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type LayoutRectangle, Pressable, TextInput, type TextStyle, View } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
@@ -25,6 +25,7 @@ import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -37,7 +38,6 @@ const PRESET_SHARES = [0.1, 0.5] as const;
 const MAX_AMOUNT_LENGTH = 12;
 const AMOUNT_TWEEN_MS = 260;
 const SWAP_TURN_MS = 280;
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const TILE_SIZE = 32;
 const AMOUNT_STAR_SIZE = 26;
 const AMOUNT_STAR_GAP = 8;
@@ -490,7 +490,7 @@ function MoveCreditsForm({
                   transform: [{ rotate: `${turns * 180}deg` }],
                   transitionProperty: "transform",
                   transitionDuration: reducedMotion ? 0 : SWAP_TURN_MS,
-                  transitionTimingFunction: EASE_OUT,
+                  transitionTimingFunction: EASE_OUT_CSS,
                 }}
               >
                 <ArrowUpDown color={String(foreground)} size={18} />

@@ -10,6 +10,7 @@ export const messages = {
     "このネットワークのファイアウォールまたはプロキシが、OpenBot から {host} への接続をブロックしました。ネットワーク管理者に {host} の許可を依頼してから、再試行してください。",
   "error.auth.signInFirst": "先に OpenBot にサインインしてください。",
   "error.auth.signInRequired": "サインインが必要です。",
+  "error.auth.accountNotSaved": "OpenBot はこのアカウントを保存できませんでした。もう一度サインインしてください。",
   "error.auth.chatColorUnavailable":
     "アカウントサービスはまだチャットの色に対応していません。後でもう一度お試しください。",
   "error.auth.accountChangedDuringRegister": "このサーバーの登録中に、サインイン中のアカウントが変わりました。",
@@ -26,6 +27,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "アカウントサービスが無効なサーバーコードを返しました。",
   "error.auth.invalidAccountDeletion": "アカウントサービスが無効なアカウント削除の状態を返しました。",
   "error.auth.codeNotSent": "OpenBot がサインインコードを送信できませんでした。",
+  "error.auth.computerLinkLimit": "このメールのリクエスト回数が多すぎます。しばらくしてからお試しください。",
+  "error.auth.computerLinkUnavailable": "このアカウントサービスはメールを送信できません。",
+  "error.auth.computerLinkFailed": "OpenBot がメールを送信できませんでした。しばらくしてからお試しください。",
   "error.auth.emailUndeliverable":
     "このアドレスへのメールは届きませんでした。アドレスを確認するか、別のメールアドレスを使ってください。",
   "error.auth.hostedServerSessionProtected":

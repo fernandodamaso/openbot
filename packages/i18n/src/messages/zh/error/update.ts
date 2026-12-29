@@ -7,9 +7,10 @@ export const messages = {
   "error.update.restartFailed": "OpenBot 重启失败，更新没有安装。",
   "error.update.downloadStalled": "更新下载没有响应。请重试。",
   "error.update.downloadStopped": "更新下载已停止。请检查网络连接，然后重试。",
+  "error.update.downloadNotChecked": "OpenBot 已下载更新，但未能完成检查。请重试。",
   "error.update.installFailed": "无法安装更新。请退出并重新打开 OpenBot，然后重试。",
   "error.update.notInstalled": "上次重启未能安装更新。请重启以重试。",
-  "error.update.notInstalledAgain": "更新再次未能安装。请重启以打开下载页面，并从那里安装 OpenBot。",
+  "error.update.notInstalledAgain": "更新再次未能安装。请从 openbot.run/download 下载 OpenBot 并手动安装。",
   "error.update.needsAdministrator":
     "OpenBot 无法自行安装更新，因为 macOS 需要管理员密码才能替换 OpenBot。请在这台电脑上点击“重启”，然后输入密码。",
   "error.update.downloadFailed": "无法下载更新。请重试。",
@@ -20,7 +21,9 @@ export const messages = {
   "error.update.checkStalled": "更新检查没有响应。请重试。",
   "error.update.checkOffline": "无法连接更新服务。请检查你的网络连接，然后重试。",
   "error.update.checkUnavailable": "更新服务没有响应。OpenBot 会在几分钟后自动重试。",
+  "error.update.checkUnavailableLater": "更新服务没有响应。OpenBot 会在大约一小时后自动重试。",
   "error.update.checkNoRelease": "没有找到适用于此平台的已发布更新。OpenBot 会在几分钟后自动重试。",
+  "error.update.checkNoReleaseLater": "没有找到适用于此平台的已发布更新。OpenBot 会在大约一小时后自动重试。",
   "error.update.managedByNix": "此 OpenBot 副本的更新由 Nix 安装。请使用 Nix 更新它。",
   "error.update.managedByHost": "这台 Mac 上的更新由主机安装。更新会保持就绪，直到主机进行维护。",
   "error.update.siblingSession":

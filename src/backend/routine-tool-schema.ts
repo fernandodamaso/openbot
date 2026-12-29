@@ -10,7 +10,7 @@ import { WEBHOOK_EVENT_TYPE_MAX_LENGTH, WEBHOOK_FILTERS_LIMIT } from "./webhook-
 
 const ROUTINE_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const routineTimeSchema = z.string().regex(ROUTINE_TIME_PATTERN).describe("Local time in HH:mm format.");
+const routineTimeSchema = z.string().regex(ROUTINE_TIME_PATTERN);
 const routineDaySelectionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("every-day") }).strict(),
   z.object({ kind: z.literal("days-of-week"), days: z.array(z.number().int().min(0).max(6)).min(1) }).strict(),
@@ -39,7 +39,7 @@ export const routineScheduleZodSchema = z
         kind: z.literal("interval"),
         amount: z.number().int().min(1).max(100_000),
         unit: z.enum(["minutes", "hours", "days"]),
-        anchorAt: z.string().describe("An ISO 8601 date-time anchoring the interval."),
+        anchorAt: z.string().describe("ISO 8601 anchor."),
       })
       .strict(),
     z
@@ -57,50 +57,40 @@ export const routineScheduleZodSchema = z
         date: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .describe("Local date in YYYY-MM-DD format."),
+          .describe("YYYY-MM-DD"),
         time: routineTimeSchema,
       })
-      .strict()
-      .describe(
-        "One run at this local date and time, such as a reminder. The routine then pauses and does not repeat.",
-      ),
+      .strict(),
   ])
-  .describe("Routine schedule. Weekdays use 0 for Sunday through 6 for Saturday; clock values use HH:mm local time.");
+  .describe("HH:mm local; weekday 0=Sun..6=Sat; >=3 min.");
 
 export const ROUTINE_INSTRUCTION_RULE =
-  "All runs share one session, which grows and can restart, so write for a reader with no chat. Name the service and tool, such as openbot_browser with the site and its signed-in tab, or an MCP tool or teammate, the account, steps, what to report and where, and when to report nothing. Do not write 'as before' or cite the chat. A run cannot create routines or later reminders: create them now, or tell the user.";
+  "Self-contained (no chat history): name tools, tabs, accounts, steps, report target, and when silent. Runs cannot create routines.";
 
 export const routineInstructionZodSchema = z
   .string()
   .min(1)
   .max(INPUT_LIMITS.routineInstruction)
-  .describe(`What each run does. ${ROUTINE_INSTRUCTION_RULE}`);
+  .describe(ROUTINE_INSTRUCTION_RULE);
 
 export const routineLimitPolicyZodSchema = z
   .enum(ROUTINE_LIMIT_POLICIES)
-  .describe(
-    "What a run does while the agent's provider account is at its usage limit: wait runs it after the reset, skip drops it. New routines use wait. A one-time schedule always uses wait.",
-  );
+  .describe("At quota limit: wait (default, always for once) or skip.");
 
-const ROUTINE_MISSED_POLICY_MEANING =
-  "What the routine does with occurrences that came due while OpenBot or its server was off: skip records and drops them, run-once runs the newest one when OpenBot starts and records the others.";
+const ROUTINE_MISSED_POLICY_MEANING = "Offline missed runs: skip or run-once (newest).";
 
 export const routineMissedPolicyZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)
-  .describe(
-    `${ROUTINE_MISSED_POLICY_MEANING} With no value, a one-time schedule uses run-once and other schedules use skip.`,
-  );
+  .describe("Offline missed runs: skip (default) or run-once (default for once).");
 
 export const routineMissedPolicyUpdateZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)
   .describe(ROUTINE_MISSED_POLICY_MEANING);
 
-export const routineRunPlaceZodSchema = z
-  .enum(ROUTINE_RUN_PLACES)
-  .describe("Reports go to chat by default. Use thread only if the user wants reports there.");
+export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("chat (default) or thread.");
 
 const ROUTINE_CHECK_SCRIPT_RULE =
-  'Executable in workspace scripts (Windows: .exe .cmd .bat .ps1). Before scheduled runs; last line {"wakeAgent": false} skips the turn. Own routines only.';
+  'Executable file name in workspace scripts/ (Windows: .exe .cmd .bat .ps1); last line {"wakeAgent":false} skips the run. Own routines only.';
 
 const routineCheckScriptNameZodSchema = z
   .string()
@@ -113,28 +103,23 @@ export const routineCheckScriptZodSchema = routineCheckScriptNameZodSchema.descr
 export const routineCheckScriptUpdateZodSchema = routineCheckScriptNameZodSchema
   .or(z.literal(""))
   .nullable()
-  .describe("checkScript of create_routine. null removes it.");
+  .describe("Executable file name in workspace scripts/; null removes.");
 
 export const webhookEventTypeZodSchema = z
   .string()
   .min(1)
   .max(WEBHOOK_EVENT_TYPE_MAX_LENGTH)
   .nullable()
-  .describe(
-    'Only a request whose body "type" equals this value starts the routine. Null or omitted accepts every type.',
-  );
+  .describe('Match body "type"; null/omit accepts all.');
 
 export const webhookFiltersZodSchema = z
   .array(
     z
       .object({
-        pointer: z
-          .string()
-          .max(2048)
-          .describe('A JSON Pointer into the request "data", such as /repository/name. "" selects all of "data".'),
+        pointer: z.string().max(2048).describe('JSON Pointer into "data" ("" = all).'),
         value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
       })
       .strict(),
   )
   .max(WEBHOOK_FILTERS_LIMIT)
-  .describe("A request starts the routine only when every filter matches. Omit for no filter.");
+  .describe("All filters must match.");

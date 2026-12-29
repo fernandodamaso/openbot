@@ -1,7 +1,7 @@
+import { INPUT_LIMITS } from "../input-limits";
 import { isDynamicRecord } from "../runtime-values";
 import { type AdminDecoder, fields, identifier, list, type OptionalRouteCodec, string } from "./admin-wire";
 import { AGENT_TASKS_CODECS, AGENT_TASKS_ROUTES } from "./agent-tasks-v1";
-import { AGENT_THREAD_FILES_LIMIT } from "./agent-thread-files-v1";
 
 export const AGENT_THREAD_REPLIES_CAPABILITY = "agent-thread-replies-v1";
 export const AGENT_THREAD_REPLIES_ROUTES = {
@@ -14,7 +14,7 @@ const decodeFields = fields(
     agentId: identifier,
     taskId: identifier,
     text: string(100_000),
-    attachmentDraftIds: list(identifier, AGENT_THREAD_FILES_LIMIT),
+    attachmentDraftIds: list(identifier, INPUT_LIMITS.messageAttachments),
     replyToMessageId: identifier,
   },
   { clientMessageId: identifier },

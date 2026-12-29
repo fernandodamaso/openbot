@@ -1,4 +1,5 @@
 import type { AccountUsage, AgentProviderStatus } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { UsageReadingCard } from "@openbot/ui/features/conversation/UsageReadingCard";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
@@ -53,6 +54,32 @@ const PROVIDERS: AgentProviderStatus[] = [
   },
 ];
 
+const SHARED_LOGIN_LIMIT = {
+  id: "codex",
+  primary: { usedPercent: 38, windowDurationMins: 300, resetsAt: inMinutes(192) },
+  secondary: { usedPercent: 55, windowDurationMins: 10_080, resetsAt: inMinutes(4_380) },
+} as const;
+
+const SHARED_LOGIN_PROVIDERS: AgentProviderStatus[] = [
+  {
+    id: "codex",
+    state: "available",
+    version: "0.180.0",
+    message: null,
+    email: "studio@example.com",
+    accounts: [
+      {
+        id: "default",
+        label: "Personal",
+        email: "studio@example.com",
+        state: "connected",
+        message: sourceText("status.provider.codexAccountShared", { provider: "ChatGPT", account: "Work" }),
+      },
+      { id: "account-work", label: "Work", email: "studio@example.com", state: "connected", message: null },
+    ],
+  },
+];
+
 const meta = {
   title: "Conversation/Usage reading card",
   render: (args) => (
@@ -68,5 +95,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const SeveralAccounts: Story = {};
+
+export const AccountsLeftOut: Story = { args: { usage: { ...USAGE, accountsLeftOut: true } } };
+
+export const SharedLogin: Story = {
+  args: {
+    usage: { limits: [SHARED_LOGIN_LIMIT, { ...SHARED_LOGIN_LIMIT, accountId: "account-work" }] },
+    providers: SHARED_LOGIN_PROVIDERS,
+  },
+};
 
 export const WithoutAccountNames: Story = { args: { providers: undefined } };

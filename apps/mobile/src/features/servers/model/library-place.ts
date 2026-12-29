@@ -65,27 +65,49 @@ export function filesOfPlace(
   });
 }
 
-export function childFolders(
-  folders: readonly LibraryFolder[],
-  agentId: string,
-  parentId: string | undefined,
-): LibraryFolder[] {
-  return folders.filter((folder) => folder.agentId === agentId && folder.parentId === parentId);
-}
-
 export function canHoldFolder(folders: readonly LibraryFolder[], parentId: string | undefined): boolean {
   const level = libraryFolderPath(folders, parentId).length;
   return level + 1 <= LIBRARY_FOLDER_LIMITS.levels && folders.length < LIBRARY_FOLDER_LIMITS.folders;
 }
 
-export function folderFileCount(
+function folderPlaceKey(agentId: string, parentId: string | undefined): string {
+  return JSON.stringify([agentId, parentId]);
+}
+
+interface LibraryFolderTree {
+  children(agentId: string, parentId: string | undefined): readonly LibraryFolder[];
+  fileCount(folderId: string): number;
+}
+
+const NO_FOLDERS: readonly LibraryFolder[] = [];
+
+export function readLibraryFolderTree(
   files: readonly StoredFileRow[],
   snapshot: LibraryFoldersSnapshot,
-  folderId: string,
-): number {
-  const branch = libraryFolderBranch(snapshot.folders, folderId);
-  return files.filter((file) => {
-    const folder = libraryFolderOfFile(snapshot, file);
-    return folder !== undefined && branch.has(folder.id);
-  }).length;
+): LibraryFolderTree {
+  const byId = new Map<string, LibraryFolder>();
+  const byPlace = new Map<string, LibraryFolder[]>();
+  for (const folder of snapshot.folders) {
+    if (!byId.has(folder.id)) byId.set(folder.id, folder);
+    const key = folderPlaceKey(folder.agentId, folder.parentId);
+    const siblings = byPlace.get(key);
+    if (siblings) siblings.push(folder);
+    else byPlace.set(key, [folder]);
+  }
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    const folderId = snapshot.placement[file.id];
+    let folder = folderId === undefined ? undefined : byId.get(folderId);
+    if (file.agentId === null || folder?.agentId !== file.agentId) continue;
+    const counted = new Set<string>();
+    while (folder && !counted.has(folder.id)) {
+      counted.add(folder.id);
+      counts.set(folder.id, (counts.get(folder.id) ?? 0) + 1);
+      folder = folder.parentId === undefined ? undefined : byId.get(folder.parentId);
+    }
+  }
+  return {
+    children: (agentId, parentId) => byPlace.get(folderPlaceKey(agentId, parentId)) ?? NO_FOLDERS,
+    fileCount: (folderId) => counts.get(folderId) ?? 0,
+  };
 }

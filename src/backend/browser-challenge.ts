@@ -11,6 +11,7 @@ import {
   type SendCommand,
   stringValue,
 } from "./browser-cdp-values";
+import { FIND_PICTURE_CAPTCHA } from "./browser-picture-captcha";
 
 export const CHALLENGE_WAIT_MS = 15_000;
 
@@ -28,7 +29,10 @@ export interface DetectedChallenge {
   signal: string;
   checkbox: { x: number; y: number } | null;
   puzzle: boolean;
+  answered: boolean;
 }
+
+export const PICTURE_VENDOR = "picture";
 
 const CHALLENGE_SCRIPT = String.raw`(() => {
   const body = document.body;
@@ -77,6 +81,9 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
   })();
   const turnstileField = !turnstilePassed && checkbox === null && has("input[name='cf-turnstile-response']");
   const viewport = { width: innerWidth, height: innerHeight };
+  const pictureCaptcha = (${FIND_PICTURE_CAPTCHA})();
+  const signIn = [...document.querySelectorAll("input[type='password']")].some(visible);
+  const pictureCheck = pictureCaptcha && (signIn || short) ? { answered: pictureCaptcha.field.value.trim().length > 0 } : null;
   const found = (vendor, kind, signal) =>
     kind === "block"
       ? { vendor, kind, signal, checkbox: null, puzzle, turnstileField: false, viewport }
@@ -102,14 +109,16 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
     return found("aws-waf", "interactive", "aws-waf-captcha");
   if (has("html:has(head > script[src*='.awswaf.com/'][src$='/challenge.js']) > body > #challenge-container"))
     return found("aws-waf", "non-interactive", "aws-waf-challenge");
-  if (!short) return null;
+  const foundPicture = pictureCheck && { ...found("picture", "interactive", "picture-field"), checkbox: null, turnstileField: false, answered: pictureCheck.answered };
+  if (!short) return foundPicture;
   if (!turnstilePassed && frame(/challenges\.cloudflare\.com/)) return found("turnstile", "interactive", "turnstile-frame");
-  if (turnstileField) return found("turnstile", "interactive", "turnstile-field");
+  if (turnstileField) return { ...found("turnstile", "interactive", "turnstile-field"), behind: foundPicture };
   if (!hcaptchaPassed && frame(/hcaptcha\.com/)) return found("hcaptcha", "interactive", "hcaptcha-frame");
   if (!recaptchaPassed && frame(/\/recaptcha\/(api2|enterprise)\/|recaptcha\.net/))
     return found("recaptcha", "interactive", "recaptcha-frame");
   if (/you have been blocked|your request (has been|was) blocked|request blocked/i.test(text))
     return found("generic", "block", "block-text");
+  if (foundPicture) return foundPicture;
   if (/checking (if the site connection is secure|your browser)|verifying you are human|please wait while we (verify|check)/i.test(text))
     return found("generic", "non-interactive", "wait-text");
   if (turnstilePassed || recaptchaPassed || hcaptchaPassed) return null;
@@ -138,6 +147,7 @@ function readChallenge(value: unknown): DetectedChallenge | null {
     signal: value.signal,
     checkbox: readCheckbox(value.checkbox),
     puzzle: value.puzzle === true,
+    answered: value.answered === true,
   };
 }
 
@@ -201,7 +211,7 @@ export const detectChallenge = Effect.fn("Browser.detectChallenge")(function* (
     const detected = readChallenge(value);
     if (!detected || !isDynamicRecord(value) || value.turnstileField !== true || detected.puzzle) return detected;
     const box = yield* turnstileFrameBox(send, childFrameIds);
-    if (!box) return detected.signal === "turnstile-field" ? null : detected;
+    if (!box) return detected.signal === "turnstile-field" ? readChallenge(value.behind) : detected;
     return { ...detected, checkbox: widgetCheckbox(box, value.viewport) };
   }).pipe(
     Effect.timeoutOption(CHECK_TIMEOUT_MS),
@@ -213,11 +223,24 @@ export const detectChallenge = Effect.fn("Browser.detectChallenge")(function* (
 const NEEDS_USER_NEXT =
   "On a task that the user asked for, also in a routine run, try to solve this security check yourself: take a screenshot, then pick its images, move its slider, or type the characters in its picture. Never type account data, a secret, or other text that the page asks for, and do not reload it or send it to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see its picture, call request_takeover so the user solves it; in a routine run, report it then.";
 
+const PICTURE_NEXT =
+  "The form asks for the characters in a picture. On a task that the user asked for, also in a routine run, solve it yourself before you submit the form and before submit_secret: take a screenshot without a ref, read the picture, and type only its characters in the field next to it. When the site refuses them, read the new picture. Never type account data, a secret, or other text in that field, and do not send the picture to a solver service. Only when it stays after 3 tries, a screenshot is refused, or you cannot see the picture, call request_takeover so the user solves it; in a routine run, report it then.";
+
+const PICTURE_AFTER_TAKEOVER_NEXT =
+  "The user took over this tab, and the form still asks for the characters in a picture. The site does not block this browser. In one plain sentence, tell the user that the characters are still missing. Call request_takeover again only when the user asks.";
+
 const HTTP_SIGN_IN_NEXT =
   "The site asks for a username and password in its own sign-in prompt, not in the page, so the page has no fields to fill. Call request_takeover: the user types them in the sign-in box of the browser. Never ask for them in chat. In a routine run, report the sign-in requirement.";
 
 export function httpSignInChallenge(): BrowserChallenge {
   return { vendor: "http-sign-in", status: "needs-user", waitedMs: 0, next: HTTP_SIGN_IN_NEXT };
+}
+
+const INSECURE_HTTP_SIGN_IN_NEXT =
+  "The site asks for a username and password in its own sign-in prompt over a connection that is not secure (plain HTTP on a public address, or through a proxy). The OpenBot browser does not send passwords there, so neither you nor the user can sign in in this tab. Do not call request_takeover for it and never ask for the password in chat. Tell the user to open the page in their own browser. In a routine run, report the sign-in requirement.";
+
+export function insecureHttpSignInChallenge(): BrowserChallenge {
+  return { vendor: "http-sign-in", status: "blocked", waitedMs: 0, next: INSECURE_HTTP_SIGN_IN_NEXT };
 }
 
 export function describeChallenge(
@@ -241,6 +264,13 @@ export function describeChallenge(
       status: "checking",
       waitedMs,
       next: "The security check is still running. Do not reload or click it; call snapshot, which waits for it.",
+    };
+  if (detected?.vendor === PICTURE_VENDOR)
+    return {
+      vendor: detected.vendor,
+      status: "needs-user",
+      waitedMs,
+      next: afterTakeover ? PICTURE_AFTER_TAKEOVER_NEXT : PICTURE_NEXT,
     };
   if (detected && afterTakeover)
     return {

@@ -1,46 +1,78 @@
+import { RELEASED_MESSAGE_ATTACHMENTS } from "@openbot/contracts/team-protocol/message-attachments-v1";
 import * as FileSystem from "expo-file-system/legacy";
 import type { ChatAttachment } from "../components/use-chat-attachments";
-import { type DecodedOutbox, decodePersistedOutbox, type OutboxFile } from "./outbox";
+import {
+  type DecodedOutbox,
+  decodePersistedOutbox,
+  type OutboxFile,
+  type OutboxMessage,
+  type PersistedOutbox,
+} from "./outbox";
 import type { OutboxStorage } from "./outbox-store";
 import { randomFileName } from "./random-file-name";
 
-export function createOutboxFiles(scope: string): OutboxStorage | null {
-  if (!FileSystem.documentDirectory) return null;
-  const root = `${FileSystem.documentDirectory}outbox/${encodeURIComponent(scope)}/`;
-  const list = `${root}messages.json`;
-  const next = `${root}messages.next.json`;
-  const filesOf = (clientMessageId: string) => {
-    if (!/^[a-zA-Z0-9_-]+$/u.test(clientMessageId)) throw new Error("Invalid outbox message id.");
-    return `${root}files/${clientMessageId}/`;
-  };
+function outboxList(path: string) {
+  const list = `${path}.json`;
+  const next = `${path}.next.json`;
 
-  async function read(path: string): Promise<DecodedOutbox | undefined> {
-    if (!(await FileSystem.getInfoAsync(path)).exists) return undefined;
-    const text = await FileSystem.readAsStringAsync(path);
+  async function read(file: string): Promise<DecodedOutbox | undefined> {
+    if (!(await FileSystem.getInfoAsync(file)).exists) return undefined;
+    const text = await FileSystem.readAsStringAsync(file);
     let value: unknown;
     try {
       value = JSON.parse(text);
     } catch {
-      return path === list ? { messages: [], dropped: true } : undefined;
+      return file === list ? { messages: [], dropped: true } : undefined;
     }
     return decodePersistedOutbox(value);
   }
 
   return {
-    load: async () => {
+    load: async (): Promise<DecodedOutbox | null> => {
       const pending = await read(next);
       if (pending && !pending.dropped) return pending;
       return (await read(list)) ?? null;
     },
-    save: async (outbox) => {
-      await FileSystem.makeDirectoryAsync(root, { intermediates: true });
+    save: async (outbox: PersistedOutbox) => {
       await FileSystem.writeAsStringAsync(next, JSON.stringify(outbox));
       await FileSystem.deleteAsync(list, { idempotent: true });
       await FileSystem.moveAsync({ from: next, to: list });
     },
     keepUnreadable: async () => {
       if (!(await FileSystem.getInfoAsync(list)).exists) return;
-      await FileSystem.copyAsync({ from: list, to: `${root}messages.unreadable-${Date.now()}.json` });
+      await FileSystem.copyAsync({ from: list, to: `${path}.unreadable-${Date.now()}.json` });
+    },
+  };
+}
+
+export function createOutboxFiles(scope: string): OutboxStorage | null {
+  if (!FileSystem.documentDirectory) return null;
+  const root = `${FileSystem.documentDirectory}outbox/${encodeURIComponent(scope)}/`;
+  const released = outboxList(`${root}messages`);
+  const large = outboxList(`${root}messages-large`);
+  const filesOf = (clientMessageId: string) => {
+    if (!/^[a-zA-Z0-9_-]+$/u.test(clientMessageId)) throw new Error("Invalid outbox message id.");
+    return `${root}files/${clientMessageId}/`;
+  };
+
+  return {
+    load: async () => {
+      const kept = [await released.load(), await large.load()].filter((outbox) => outbox !== null);
+      if (kept.length === 0) return null;
+      return {
+        messages: kept.flatMap(({ messages }) => messages).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        dropped: kept.some(({ dropped }) => dropped),
+      };
+    },
+    save: async ({ version, messages }) => {
+      await FileSystem.makeDirectoryAsync(root, { intermediates: true });
+      const isLarge = ({ files }: OutboxMessage) => files.length > RELEASED_MESSAGE_ATTACHMENTS;
+      await large.save({ version, messages: messages.filter(isLarge) });
+      await released.save({ version, messages: messages.filter((message) => !isLarge(message)) });
+    },
+    keepUnreadable: async () => {
+      await released.keepUnreadable();
+      await large.keepUnreadable();
     },
     writeFiles: async (clientMessageId, files: readonly ChatAttachment[]) => {
       const directory = filesOf(clientMessageId);

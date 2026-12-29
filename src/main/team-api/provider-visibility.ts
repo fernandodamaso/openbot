@@ -106,8 +106,9 @@ function projectUnknown(
     return projected;
   }
   if (!isDynamicRecord(value)) return null;
+  const hiddenSubagentProvider = listKey === "subagents" && isPeerHiddenProvider(value.provider, protocol);
   if (
-    isPeerHiddenProvider(value.provider, protocol) ||
+    (!hiddenSubagentProvider && isPeerHiddenProvider(value.provider, protocol)) ||
     isPeerHiddenId(value, protocol, listKey) ||
     (typeof value.id === "string" && hiddenIds.has(value.id)) ||
     (value.kind !== "agent" && typeof value.agentId === "string" && hiddenIds.has(value.agentId))
@@ -124,6 +125,7 @@ function projectUnknown(
   const result: TeamProtocolV1JsonObject = {};
   for (const [field, child] of Object.entries(value)) {
     if (child === undefined || typeof child === "function" || typeof child === "symbol") continue;
+    if (hiddenSubagentProvider && field === "provider") continue;
     if ((key === "agentAssignments" || key === "agents") && hiddenIds.has(field)) continue;
     if (hiddenStatusProvider && (field === "cliVersion" || field === "message")) {
       result[field] = null;

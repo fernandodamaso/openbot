@@ -185,7 +185,9 @@ function OpenGitHubButton(props: { github: WorkflowGitHubCanvas; label: string }
   );
 }
 
-type AccessProblem = "missing" | "readOnly" | "eventsOff" | "notReceiving";
+type AccessProblem = "missing" | "readOnly" | "eventsOff" | "hostRemoved" | "reconnecting" | "notReceiving";
+
+const CONNECTION_PROBLEMS: ReadonlySet<AccessProblem> = new Set(["hostRemoved", "reconnecting", "notReceiving"]);
 
 function accessProblem(
   github: WorkflowGitHubCanvas | undefined,
@@ -198,7 +200,10 @@ function accessProblem(
   if (!entry) return "missing";
   if (need.write && !entry.canWrite) return "readOnly";
   if (need.events && !entry.events) return "eventsOff";
-  if (need.events && entry.receiving === false) return "notReceiving";
+  if (need.events && entry.receiving === false) {
+    if (catalog.hostRemoved) return "hostRemoved";
+    return catalog.reconnecting ? "reconnecting" : "notReceiving";
+  }
   return undefined;
 }
 
@@ -206,8 +211,9 @@ const ACCESS_ALERT = {
   missing: "workflow.github.alert.missing",
   readOnly: "workflow.github.alert.readOnly",
   eventsOff: "workflow.github.alert.eventsOff",
+  reconnecting: "workflow.github.alert.reconnecting",
   notReceiving: "workflow.github.alert.notReceiving",
-} as const satisfies Record<AccessProblem, string>;
+} as const satisfies Record<Exclude<AccessProblem, "hostRemoved">, string>;
 
 function AccessAlerts(props: {
   github: WorkflowGitHubCanvas;
@@ -225,13 +231,36 @@ function AccessAlerts(props: {
     problems().some((entry) => entry.problem === "missing")
       ? t("connector.github.chooseRepositories")
       : t("connector.github.openGitHub");
+  const hostRemoved = () => problems().some((entry) => entry.problem === "hostRemoved");
+  const hostRefused = () =>
+    props.github.catalog()?.hostRefused === true && problems().some((entry) => entry.problem === "notReceiving");
+  const repositoryAlerts = () =>
+    problems().flatMap(({ repository, problem }) =>
+      problem === "hostRemoved" ? [] : [t(ACCESS_ALERT[problem], { repository })],
+    );
   return (
     <Show when={problems().length > 0}>
-      <For each={problems()}>
-        {(entry) => <Warning>{t(ACCESS_ALERT[entry.problem], { repository: entry.repository })}</Warning>}
-      </For>
-      <Show when={problems().some((entry) => entry.problem !== "notReceiving")}>
+      <For each={repositoryAlerts()}>{(alert) => <Warning>{alert}</Warning>}</For>
+      <Show when={problems().some((entry) => !CONNECTION_PROBLEMS.has(entry.problem))}>
         <OpenGitHubButton github={props.github} label={buttonLabel()} />
+      </Show>
+      <Show when={hostRemoved()}>
+        <Warning>{t("workflow.github.alert.hostRemoved")}</Warning>
+      </Show>
+      <Show when={hostRemoved() || hostRefused()}>
+        <Show when={props.github.connectAgain()}>
+          {(connect) => (
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={props.github.connectingAgain()}
+              loadingLabel={t("common.connecting")}
+              onClick={() => connect()()}
+            >
+              {t("routine.webhook.connectAgain")}
+            </Button>
+          )}
+        </Show>
       </Show>
     </Show>
   );

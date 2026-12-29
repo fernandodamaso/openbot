@@ -3237,6 +3237,15 @@ fieldset.wfn-picker-group {
   padding: var(--openbot-space-1) var(--openbot-space-2);
 }
 
+.wfn-settings-block > .routine-webhook-field {
+  border: 0;
+  padding-inline: 0;
+}
+
+.wfn-settings-block .routine-webhook-actions > .ui-button-size-xs:last-child {
+  margin-inline-end: var(--openbot-space-2);
+}
+
 .wfn-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr) auto;

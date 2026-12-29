@@ -14,7 +14,7 @@ export const messages = defineMessages("error.site", {
   "error.site.astroDistNotDirectory": "Astro dist/ must be a real directory.",
   "error.site.astroDistOutside": "Astro dist/ must stay inside the project directory.",
   "error.site.directoryOutsideRoot": "Site directories must stay inside the source root.",
-  "error.site.siteTooLarge": "The site exceeds the 10 MB limit.",
+  "error.site.siteTooLarge": "The site exceeds the 25 MB limit.",
   "error.site.missingIndex": "The site root must contain index.html.",
   "error.site.symlink": "Symlinks are not allowed: {name}",
   "error.site.unsupportedEntry": "Unsupported site entry: {name}",
@@ -24,7 +24,7 @@ export const messages = defineMessages("error.site", {
   "error.site.secretFile": "Credentials, private keys, and server source are not allowed: {path}",
   "error.site.fileType": "This file type is not allowed: {path}",
   "error.site.fileOutsideRoot": "Site files must stay inside the source root: {path}",
-  "error.site.fileTooLarge": "A file exceeds the 10 MB limit: {path}",
+  "error.site.fileTooLarge": "A file exceeds the 25 MB limit: {path}",
   "error.site.uploadReleased":
     "OpenBot freed the site slot. When you publish again, the upload will start over. {reason}",
   "error.site.uploadUnconfirmed":

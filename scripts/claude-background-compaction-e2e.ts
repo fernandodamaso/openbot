@@ -1,10 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { getHeapStatistics } from "node:v8";
 import { AGENT_PROVIDERS, type AgentContextState, defaultProviderModel } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Fiber } from "effect";
+import { build } from "esbuild";
 import { getString, isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
@@ -12,6 +18,7 @@ import { claudeProgram } from "./provider-fakes/claude-program";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-background-compaction-e2e");
+const LARGE_TRANSCRIPT_REPORT = join(OUT, "large-transcript.json");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-background-compaction-"));
 const home = join(root, "home");
 const claudeConfig = join(home, ".claude");
@@ -22,6 +29,10 @@ const COPY_TOKENS = 40_000;
 const THRESHOLD = 800_000;
 const COMPACT_BUFFER = 33_000;
 const CACHE_EXPIRY_DELAY_MS = 4_000;
+const NODE_HEAP_FLAGS = ["--max-old-space-size=192", "--max-semi-space-size=16"];
+const LARGE_TRANSCRIPT_FLAG = "--large-transcript";
+const SCREENSHOTS = 150;
+const SCREENSHOT_CHARACTERS = 1024 ** 2;
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -124,6 +135,16 @@ const turn = (message) => {
     model: ${JSON.stringify(CLAUDE_MODEL)}, content: [block], stop_reason: stopReason } });
   const callTool = (id) => says("msg_calls", { type: "tool_use", id, name: "Read", input: {} }, "tool_use");
   const toolResult = (id) => ({ message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: id }] } });
+  if (text.includes("SCREENSHOTS")) {
+    for (let index = 0; index < ${SCREENSHOTS}; index += 1) {
+      const id = "toolu_screenshot_" + index;
+      const image = String(index).padStart(8, "0").repeat(${SCREENSHOT_CHARACTERS / 8});
+      step("assistant", says("msg_" + id, { type: "tool_use", id, name: "Read", input: {} }, "tool_use"));
+      step("user", { toolUseResult: { file: { base64: image } }, message: { role: "user", content: [
+        { type: "tool_result", tool_use_id: id, content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: image } } ] } ] } });
+    }
+  }
   if (text.includes("PARALLEL")) {
     const first = step("assistant", callTool("toolu_1"));
     const second = step("assistant", callTool("toolu_2"));
@@ -302,7 +323,23 @@ type CaseMode =
   | "failedOnce"
   | "failedTwice"
   | "raisedSize"
-  | "loweredSize";
+  | "loweredSize"
+  | "largeTranscript";
+
+const BUN_CASES = [
+  "turn",
+  "cacheExpiry",
+  "off",
+  "changedCopy",
+  "discard",
+  "parallelTools",
+  "queuedMessage",
+  "rewound",
+  "failedOnce",
+  "failedTwice",
+  "raisedSize",
+  "loweredSize",
+] as const satisfies readonly CaseMode[];
 
 const THIRD_TURN_MARK: Partial<Record<CaseMode, string>> = {
   parallelTools: " PARALLEL",
@@ -342,8 +379,33 @@ interface CaseReport {
   usageDuringFourthTurn?: number | null;
   usageAfter?: number | null;
   sourceUnchanged?: boolean;
+  largeCopy?: { transcriptMb: number; heapLimitMb: number; screenshots: number; sameScreenshots: number };
   errors: string[];
   failures: string[];
+}
+
+async function screenshotsOf(sessionId: string): Promise<Map<string, string>> {
+  const digests = new Map<string, string>();
+  const input = createReadStream(join(projectsDir, `${sessionId}.jsonl`));
+  for await (const line of createInterface({ input })) {
+    const entry = line ? JSON.parse(line) : null;
+    if (!isRecord(entry) || !entry.toolUseResult) continue;
+    const source = isRecord(entry.forkedFrom) ? entry.forkedFrom.messageUuid : entry.uuid;
+    const content = isRecord(entry.message) ? entry.message.content : null;
+    digests.set(
+      String(source),
+      createHash("sha256")
+        .update(JSON.stringify([entry.toolUseResult, content]))
+        .digest("hex"),
+    );
+  }
+  return digests;
+}
+
+async function transcriptDigest(sessionId: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(join(projectsDir, `${sessionId}.jsonl`))) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 async function runCase(mode: CaseMode): Promise<CaseReport> {
@@ -454,8 +516,27 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
 
     if (preparationFailures > 0) writeFileSync(failuresPath, String(preparationFailures));
     if (viaCacheExpiry || preparationFailures > 0) writeFileSync(releasePath, "");
-    await runTurn("Second message TOKENS=600000.");
-    let sourceBefore = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8");
+    const large = mode === "largeTranscript";
+    await runTurn(`Second message TOKENS=600000.${large ? " SCREENSHOTS" : ""}`);
+    if (large) {
+      const copyId = await waitFor(
+        "the large copy to wait for its compaction",
+        () => readLog(logPath).find((entry) => entry.event === "compact-wait")?.session,
+      );
+      const screenshots = await screenshotsOf(first);
+      const copied = await screenshotsOf(copyId);
+      result.largeCopy = {
+        transcriptMb: Math.round(statSync(join(projectsDir, `${first}.jsonl`)).size / 1024 ** 2),
+        heapLimitMb: Math.round(getHeapStatistics().heap_size_limit / 1024 ** 2),
+        screenshots: screenshots.size,
+        sameScreenshots: [...screenshots].filter(([uuid, digest]) => copied.get(uuid) === digest).length,
+      };
+      if (screenshots.size !== SCREENSHOTS || result.largeCopy.sameScreenshots !== SCREENSHOTS)
+        failures.push(`The copy has ${result.largeCopy.sameScreenshots} of ${screenshots.size} screenshots unchanged.`);
+      if (result.largeCopy.heapLimitMb > result.largeCopy.transcriptMb)
+        failures.push("The heap limit is larger than the transcript, so this case proves nothing.");
+    }
+    let sourceBefore = await transcriptDigest(first);
     if (viaCacheExpiry) {
       await waitFor("the copy to be ready", () => calls.prepared.includes(true));
       await waitFor("the switch before the prompt cache expires", () => calls.applied.some(Boolean), 15_000);
@@ -478,7 +559,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
           readLog(logPath).some((e) => e.event === "compact-wait"),
         );
       await runTurn(`Third message while the copy compacts TOKENS=700000.${THIRD_TURN_MARK[mode] ?? ""}`);
-      sourceBefore = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8");
+      sourceBefore = await transcriptDigest(first);
       writeFileSync(releasePath, "");
       if (enabled) await waitFor("the copy to be ready", () => calls.prepared.includes(true));
     }
@@ -516,7 +597,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     const failedCopies = new Set(log.filter((entry) => entry.event === "compact-failed").map((entry) => entry.session));
     result.copySession = copyStart?.session ?? null;
     result.activeSession = database.activeProviderSession(threadId, "claude")?.externalSessionId ?? null;
-    result.sourceUnchanged = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8") === sourceBefore;
+    result.sourceUnchanged = (await transcriptDigest(first)) === sourceBefore;
     const copyPids = new Set(
       log
         .filter((entry) => entry.event === "compact" && entry.session === result.copySession)
@@ -624,7 +705,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       } else if (mode === "failedOnce") {
         if (calls.prepared.join() !== "false,true")
           failures.push(`Claude prepared ${JSON.stringify(calls.prepared)}, not a second copy after the failed one.`);
-      } else {
+      } else if (viaCacheExpiry) {
         if (third?.session !== result.copySession) failures.push("The third turn did not run on the copy.");
         const switched = result.compactionAtSwitch;
         if (switched?.status !== "completed" || switched.reason !== "cacheExpiry")
@@ -645,7 +726,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     if (!enabled && log.filter((entry) => entry.event === "start" && entry.session === first).length !== 2)
       failures.push("Claude did not close its idle process before the fourth turn.");
     if (result.liveCompactions !== 0) failures.push("The live session got a compact command.");
-    if ((mode in THIRD_TURN_ENTRIES || viaCacheExpiry) && result.sourceUnchanged !== true)
+    if ((mode in THIRD_TURN_ENTRIES || viaCacheExpiry || mode === "largeTranscript") && result.sourceUnchanged !== true)
       failures.push("The source transcript changed after the third turn.");
     if (!enabled && log.find((entry) => entry.event === "turn" && entry.tokens === 150000)?.session !== first)
       failures.push("The fourth turn did not run on the first session.");
@@ -670,28 +751,73 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   return result;
 }
 
+async function runLargeTranscriptInNode(): Promise<CaseReport> {
+  const bundle = join(OUT, "large-transcript.mjs");
+  await rm(LARGE_TRANSCRIPT_REPORT, { force: true });
+  await build({
+    entryPoints: [import.meta.path],
+    outfile: bundle,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: ["electron", "esbuild", "@anthropic-ai/claude-agent-sdk"],
+    banner: {
+      js: 'import { createRequire as nodeRequire } from "node:module"; const require = nodeRequire(import.meta.url);',
+    },
+    define: { "import.meta.dirname": JSON.stringify(import.meta.dirname) },
+    logLevel: "error",
+  });
+  const child = spawn("node", [...NODE_HEAP_FLAGS, bundle, LARGE_TRANSCRIPT_FLAG], {
+    env: { ...process.env, TMPDIR: root, TEMP: root },
+    stdio: ["ignore", "ignore", "pipe"],
+    timeout: 120_000,
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => {
+    stderr += String(chunk);
+  });
+  await once(child, "close");
+  if (existsSync(LARGE_TRANSCRIPT_REPORT)) return JSON.parse(readFileSync(LARGE_TRANSCRIPT_REPORT, "utf8"));
+  const heapError = /FATAL ERROR: .*/.exec(stderr)?.[0];
+  return {
+    mode: "largeTranscript",
+    prepared: [],
+    applied: [],
+    copyCompactions: 0,
+    liveCompactions: 0,
+    errors: [],
+    failures: [`The process stopped: ${heapError ?? stderr.slice(-2_000)}`],
+  };
+}
+
+async function runCasesInBun(): Promise<CaseReport[]> {
+  const cases: CaseReport[] = [];
+  for (const mode of BUN_CASES) cases.push(await runCase(mode));
+  return cases;
+}
+
 const report: { passed: boolean; cases: CaseReport[]; error?: string } = { passed: false, cases: [] };
+const largeTranscriptOnly = process.argv.includes(LARGE_TRANSCRIPT_FLAG);
 
 try {
-  report.cases.push(await runCase("turn"));
-  report.cases.push(await runCase("cacheExpiry"));
-  report.cases.push(await runCase("off"));
-  report.cases.push(await runCase("changedCopy"));
-  report.cases.push(await runCase("discard"));
-  report.cases.push(await runCase("parallelTools"));
-  report.cases.push(await runCase("queuedMessage"));
-  report.cases.push(await runCase("rewound"));
-  report.cases.push(await runCase("failedOnce"));
-  report.cases.push(await runCase("failedTwice"));
-  report.cases.push(await runCase("raisedSize"));
-  report.cases.push(await runCase("loweredSize"));
+  mkdirSync(OUT, { recursive: true });
+  if (largeTranscriptOnly) report.cases.push(await runCase("largeTranscript"));
+  else {
+    const [cases, large] = await Promise.all([runCasesInBun(), runLargeTranscriptInNode()]);
+    report.cases.push(...cases, large);
+  }
   report.passed = report.cases.every((entry) => entry.failures.length === 0);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  if (largeTranscriptOnly) {
+    const [result] = report.cases;
+    if (result) writeFileSync(LARGE_TRANSCRIPT_REPORT, `${JSON.stringify(result, null, 2)}\n`);
+    else process.stderr.write(`${report.error}\n`);
+  } else {
+    writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  }
   if (!report.passed) process.exitCode = 1;
 }

@@ -194,7 +194,7 @@ migrations to a local main D1 and a local `openbot-hosts`, and writes
   - `HOST_D1_MODE` `off` with the production `TRUTH_ADD_BACK_CUTS`, and `HOST_D1_MODE` `off` with
     `host-d1-read`.
   - `shadow` with no `HOST_DB`.
-- `truthAddBackCuts` gives the same 16 cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
+- `truthAddBackCuts` gives the same cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
   `wrangler.jsonc`) with and without `host-d1-compare`, and with `host-d1-read` in place of it. The
   production value has `host-d1-write`.
 - `HOST_D1_MODE` takes precedence over `TRUTH_ADD_BACK_CUTS`. An empty `HOST_D1_MODE` uses
@@ -298,7 +298,21 @@ databases (`d1SplitMode`), and the host split accepts these values:
 | `read` | As `compare`. Also, while the copy is settled for the current epoch, the display reads that can be 3 minutes old (`hostD1DisplayReads`) go to `HOST_DB` through the request session. If `host_d1_state.truth` is still `host` (during a rollback from `write`), requests keep using `HOST_DB` until the cron completes rollback to `main`. |
 | `write` | The cron fences `main`, drains pending changes, verifies aggregates and flips `host_d1_state.truth` to `host` with `reverse = 1`. Requests and Durable Objects resolve `host_d1_state.truth` via `withHostD1Truth` (2 s TTL during transitions, 60 s TTL when settled, invalidated immediately on `host_d1_moved` with body-cloned retry on `fetch`). |
 
-Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
+Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry, the carried settled time and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
+
+In write mode, the main Worker sends the time of its own settled `host_d1_state` read with the calls
+that it already makes to `AccountLive` (`hostList`, `sessionTruthRead`, `sessionTruthTicket`) and
+`HostState` (`readTruthSession`). The measured reads show that the colo cache does not serve most
+object calls, so without this time each object isolate reads the state from D1 itself.
+
+- `settledHostD1At` gives a time only from a live entry with the 60 s TTL, which comes from a D1 read
+  or the colo cache. A carried entry is not sent again.
+- `noteSettledHostD1` keeps the carried time for at most 58 s after the read. Thus an object forgets
+  the state no later than the 60 s limit, also with a clock difference of up to 2 s.
+- An isolate that sees `host_d1_moved`, a cron tick or an unsettled state ignores carried times for
+  2 minutes. A time that is absent, not a number, in the future or too old is ignored too.
+- The time is an optional last argument. An old objects Worker ignores it, and an old main Worker
+  does not send it, so the deploy order and a rollback of one Worker are safe.
 
 #### Why `TRUTH_ADD_BACK_CUTS`
 
@@ -520,6 +534,10 @@ has no change since the switch, and each replica has its members. The read then 
 bookmark, or at the nearest instance when there is none. On 2026-12-27, about 70% of the list reads
 were for hosts with no change since the switch on 2026-12-20. For a few seconds after a new switch, a
 replica can be behind the switch.
+
+With the `member-rows` cut, the object also gives the member rows, and this read does not run. With
+`member-rows-compare`, this read still gives the list. See
+[Member list rows](host-truth-shadow.md#member-list-rows).
 
 The read stays on the `HOST_DB` primary in these cases:
 
@@ -1512,8 +1530,9 @@ These read-only reads of `RemoteControlPlane` read `HOST_DB` in `write` mode:
   main D1.
 - `listHosts`, `listHostsWithTransfers` and `listMembers` already read their host rows from
   `HOST_DB`. `listMembers` can use a replica (see [Member list reads](#member-list-reads)).
-- The route lookup of `routeHost`: first a `HOST_DB` replica, then the `HOST_DB` primary when the
-  replica has no row. The route cache stays as before.
+- The route lookup of `routeTarget`, with the ingress home and the hosted server row: first a
+  `HOST_DB` replica, then the `HOST_DB` primary when the replica has no row. The route cache stays
+  as before.
 - The guild reads of `issueDiscordRoute` and `validateDiscordRoute`.
 - The chat read of `issueTelegramRoute`.
 - The Slack, Discord, Telegram and webhook route reads of `issueIngressTickets`. With
@@ -1543,7 +1562,7 @@ they read `HOST_DB`:
   `HOST_DB` primary for each host that the replica finds. The primary step confirms each result,
   and the function writes nothing.
 - The `remote_hosts` read of `ingressHome`: first a `HOST_DB` replica, then the `HOST_DB` primary
-  when the replica has no row. The result only fills the route cache, as `routeHost` does.
+  when the replica has no row. The result only fills the route cache, as `routeTarget` does.
 - `SESSION_HOST_CANDIDATES_SQL` of `#sessionHostsFor` (`remote_sessions` and `remote_memberships`):
   first a `HOST_DB` replica, then the `HOST_DB` primary for the sessions that the replica does not
   find. The result only selects the host state objects to ask, and their answer decides if the
@@ -1569,7 +1588,7 @@ replica and primary steps as before.
 runs these functions with two databases. The host rows are only on `HOST_DB`, and the main D1 has
 no host rows. With the option, each check fails when the result is not the `HOST_DB` data or when
 the main D1 gets a read of a host table. A stale `HOST_DB` replica checks the primary step of
-`routeHost`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
+`routeTarget`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
 `issueSessionTicket`), and the `HOST_DB` primary fallback of `validateResumeClaimsBatch` after the
 replica read of `#truthHosts`. The `endSession` check of `#sessionHost` runs in a `GET` request
 session and fails when the read goes to the main D1 or to a `HOST_DB` replica session. The

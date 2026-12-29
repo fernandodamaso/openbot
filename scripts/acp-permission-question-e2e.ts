@@ -46,14 +46,23 @@ interface Case {
   refusal: string | null;
 }
 
+interface FormCase {
+  action: string | undefined;
+  content: DynamicRecord | null | undefined;
+  sentToAgent: string[];
+  refusal: string | null;
+  card: unknown;
+}
+
 interface Report {
   passed: boolean;
   cases: Partial<Record<Mode, Case>>;
+  appForms: Record<string, FormCase>;
   failure?: string;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-question-e2e-"));
-const report: Report = { passed: false, cases: {} };
+const report: Report = { passed: false, cases: {}, appForms: {} };
 const clients: AgentClient[] = [];
 const sentToAgent: string[] = [];
 let agentThreadTakesMessages = true;
@@ -149,6 +158,60 @@ async function runCase(client: AgentClient, thread: string, flags: string, log: 
   };
 }
 
+const APPROVAL_FIELD: DynamicRecord = {
+  type: "string",
+  title: "Allow OpenBot to use delete_event?",
+  enum: ["ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "DENY_ONCE"],
+  enumNames: ["Allow once", "Always allow this tool", "Don't allow"],
+};
+
+async function answerAppForm(
+  name: string,
+  answers: Record<string, string[]>,
+  { fields = {}, takesMessages = true }: { fields?: DynamicRecord; takesMessages?: boolean } = {},
+): Promise<FormCase> {
+  agentThreadTakesMessages = takesMessages;
+  const sentBefore = sentToAgent.length;
+  const closed = new AbortController();
+  const answered = runCauseEffect(
+    registry.awaitMcpApproval(
+      {
+        provider: "opencode",
+        threadId: "agent-thread",
+        turnId: "app-form-turn",
+        serverName: "Google Calendar",
+        message: "Delete Team sync",
+        requestedSchema: {
+          type: "object",
+          required: ["approval_choice"],
+          properties: { approval_choice: APPROVAL_FIELD, ...fields },
+        },
+      },
+      closed.signal,
+    ),
+  );
+  const prompt = registry.pendingPrompts()[0];
+  assert.ok(prompt, `The ${name} card must open.`);
+  let refusal: string | null = null;
+  try {
+    await runCauseEffect(registry.respondToPrompt({ requestId: prompt.requestId, answers }));
+  } catch (error) {
+    refusal = error instanceof Error ? error.message : String(error);
+    assert.equal(registry.pendingPrompts().length, 1, "A refused app form must stay open.");
+    closed.abort();
+  }
+  const answer = await within(answered, `the ${name} answer`);
+  const result = {
+    action: answer?.action,
+    content: answer?.content,
+    sentToAgent: sentToAgent.slice(sentBefore),
+    refusal,
+    card: snapshot.messages.at(-1)?.questionPrompt?.resolution,
+  };
+  report.appForms[name] = result;
+  return result;
+}
+
 try {
   const executable = join(root, "bin", "cmd");
   const workspace = join(root, "workspace");
@@ -239,6 +302,62 @@ try {
   assert.equal(permission.method, "item/permissions/requestApproval", "A tool permission keeps the approval card.");
   assert.equal(permission.agentOutcome, "reject_once");
   report.cases.permission = permission;
+
+  const typedLabel = await answerAppForm("typed choice", { approval_choice: [" allow ONCE "] });
+  assert.equal(typedLabel.action, "accept");
+  assert.deepEqual(typedLabel.content, { approval_choice: "ALLOW_ONCE" }, "A typed label must select its choice.");
+  assert.deepEqual(typedLabel.sentToAgent, []);
+
+  const rawValue = await answerAppForm("raw choice value", { approval_choice: ["ALLOW_TOOL_ALWAYS"] });
+  assert.deepEqual(rawValue.content, { approval_choice: "ALLOW_TOOL_ALWAYS" }, "The form's own value must stay valid.");
+
+  const typedText = await answerAppForm("typed text", { approval_choice: ["yes, I approve"] });
+  assert.equal(typedText.action, "cancel", "Text that is no choice must approve and decline nothing.");
+  assert.deepEqual(typedText.sentToAgent, ["> Delete Team sync\n\nyes, I approve"]);
+  assert.deepEqual(typedText.card, { status: "cancelled", closedBy: "message" });
+
+  const inChannel = await answerAppForm(
+    "typed in a channel",
+    { approval_choice: ["yes, I approve"] },
+    { takesMessages: false },
+  );
+  assert.equal(inChannel.refusal, sourceText("error.backend.promptChoiceOnly"));
+  assert.deepEqual(inChannel.sentToAgent, []);
+
+  const skippedForm = await answerAppForm("skipped", { approval_choice: [] });
+  assert.equal(skippedForm.action, "decline", "Skip must not approve.");
+  assert.deepEqual(skippedForm.sentToAgent, []);
+
+  const mixed = await answerAppForm(
+    "typed text beside a password",
+    { approval_choice: ["wait"], password: ["e2e-password"], note: ["later"] },
+    { fields: { password: { type: "string", format: "password" }, note: { type: "string", title: "Note" } } },
+  );
+  assert.equal(mixed.action, "cancel");
+  assert.equal(mixed.sentToAgent.length, 1);
+  assert.equal(mixed.sentToAgent[0]?.includes("e2e-password"), false, "A private answer must not go to the agent.");
+
+  const secretTitle = { approval_choice: { ...APPROVAL_FIELD, title: "Allow OpenBot to use reset_password?" } };
+  const secretLabel = await answerAppForm(
+    "typed choice, title with a secret word",
+    { approval_choice: ["allow once"] },
+    { fields: secretTitle },
+  );
+  assert.deepEqual(secretLabel.content, { approval_choice: "ALLOW_ONCE" });
+  const secretText = await answerAppForm(
+    "typed text, title with a secret word",
+    { approval_choice: ["e2e-private"] },
+    { fields: secretTitle },
+  );
+  assert.equal(secretText.refusal, sourceText("error.backend.promptChoiceOnly"), "Private text keeps the form open.");
+  assert.deepEqual(secretText.sentToAgent, []);
+
+  const freeText = await answerAppForm(
+    "free text field",
+    { approval_choice: ["Allow once"], note: ["any text"], notify: ["No"] },
+    { fields: { note: { type: "string", title: "Note" }, notify: { type: "boolean", title: "Notify guests" } } },
+  );
+  assert.deepEqual(freeText.content, { approval_choice: "ALLOW_ONCE", note: "any text", notify: false });
 
   report.passed = true;
 } catch (error) {

@@ -181,6 +181,14 @@
   width: calc(14 * var(--openbot-space-8));
 }
 
+.usage-rail-panel:not(.usage-rail-overview):has(.usage-rail-section > .account-usage-windows) {
+  width: clamp(
+    calc(9 * var(--openbot-space-8)),
+    calc(100vw - 2 * var(--openbot-space-8)),
+    calc(11 * var(--openbot-space-8))
+  );
+}
+
 .usage-rail-panel .usage-rail-comparison {
   margin: var(--openbot-space-2) calc(-1 * var(--openbot-space-2));
   padding: 1px;

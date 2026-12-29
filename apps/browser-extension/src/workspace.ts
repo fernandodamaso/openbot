@@ -4,6 +4,7 @@ import type {
   AgentRuntimeApproval,
   AgentRuntimeSnapshot,
   AttachmentSummary,
+  BrowserTakeoverRequest,
   RespondToApprovalInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -181,6 +182,7 @@ export interface WorkspaceState {
   chat: OpenChat | null;
   prompts: PendingPrompt[];
   approvals: PendingApproval[];
+  browserSteps: BrowserTakeoverRequest[];
 }
 
 export const decodeAgents = guardedListDecoder(isClientAgentSummary, "agents");
@@ -274,6 +276,7 @@ export function createWorkspace(
     chat: null,
     prompts: [],
     approvals: [],
+    browserSteps: [],
   });
   const has = (capability: string) => capabilities.includes(capability);
   const sync = syncLink
@@ -1171,6 +1174,11 @@ export function createWorkspace(
             keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
             event.snapshot.attentionComplete,
           );
+          draft.browserSteps = reconcilePendingRequests(
+            draft.browserSteps,
+            event.snapshot.pendingBrowserTakeovers,
+            event.snapshot.attentionComplete,
+          );
         });
         flush();
         readWholeApprovals();
@@ -1190,6 +1198,19 @@ export function createWorkspace(
         });
         return;
       }
+      case "browser-takeover-requested":
+        setState((draft) => {
+          draft.browserSteps = [
+            ...draft.browserSteps.filter((step) => String(step.requestId) !== String(event.request.requestId)),
+            event.request,
+          ];
+        });
+        return;
+      case "browser-takeover-resolved":
+        setState((draft) => {
+          draft.browserSteps = draft.browserSteps.filter((step) => String(step.requestId) !== String(event.requestId));
+        });
+        return;
       case "agent-input-resolved":
         setState((draft) => {
           if (event.kind === "prompt")

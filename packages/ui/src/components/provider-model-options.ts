@@ -39,6 +39,7 @@ export interface PickerModel {
   provider: AgentProviderId;
   name: string;
   service: string;
+  group?: string;
   free: boolean;
   variants: { id: string; name: string }[];
   listing?: AgentModelListing;
@@ -121,6 +122,22 @@ export function splitServiceName(provider: string, fullName: string): { service:
     : { service: fullName.slice(0, separator), name: fullName.slice(separator + 1) };
 }
 
+const HERMES_CUSTOM_PREFIX = "custom:";
+
+function hermesCustomProvider(id: string, name: string): string | undefined {
+  if (!id.startsWith(HERMES_CUSTOM_PREFIX) || name.includes(" · ")) return undefined;
+  if (id === `${HERMES_CUSTOM_PREFIX}${name}`) return "custom";
+  const suffix = `:${name}`;
+  if (!id.endsWith(suffix)) return undefined;
+  return id.slice(HERMES_CUSTOM_PREFIX.length, id.length - suffix.length) || undefined;
+}
+
+function withoutAddedModelId(id: string, name: string): string {
+  const addedId = ` (${id})`;
+  const start = name.lastIndexOf(addedId);
+  return start > 0 && /^(?: \d+)?$/.test(name.slice(start + addedId.length)) ? name.slice(0, start) : name;
+}
+
 function modelTier(model: PickerModel): 0 | 1 {
   return model.free ? 0 : 1;
 }
@@ -148,6 +165,7 @@ export function pickerModels(
       .filter((endpoint) => (endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === "pi")
       .map((endpoint) => [endpoint.id, endpoint.name]),
   );
+  const hermesRows = new Set(options.filter((model) => model.provider === "hermes").map((model) => model.name));
   return options
     .filter((model) => !variantIds.has(model.id))
     .flatMap((model) => {
@@ -183,11 +201,20 @@ export function pickerModels(
         service = labNames.get(lab) ?? providerLabel(lab);
         if (name.startsWith(`${service}: `)) name = name.slice(service.length + 2);
       }
+      let group: string | undefined;
       if (model.provider === "hermes") {
         const provider = name.indexOf(" · ");
+        const bareName = withoutAddedModelId(model.id, name);
+        const customProvider = hermesCustomProvider(model.id, bareName);
         if (provider > 0) {
           service = name.slice(0, provider);
           name = name.slice(provider + 3);
+        } else if (customProvider) {
+          service = customProvider === "custom" ? t("provider.picker.custom") : providerLabel(customProvider);
+          group = `${HERMES_CUSTOM_PREFIX}${customProvider}`;
+          const row = `${service} · ${bareName}`;
+          name = hermesRows.has(row) ? `${bareName} (${model.id})` : bareName;
+          hermesRows.add(row);
         }
       }
       const firstCharacter = name.search(/[^\s:–—-]/);
@@ -197,6 +224,7 @@ export function pickerModels(
         provider: model.provider,
         name,
         service,
+        ...(group ? { group } : {}),
         free:
           (model.provider === "opencode" && isFreeOpencodeModel(model.id, name)) ||
           (model.provider === "openrouter" && model.id.endsWith(":free")) ||
@@ -215,10 +243,11 @@ export function groupPickerModels(models: PickerModel[], search: string): Picker
   const tiers = new Map<string, number>();
   for (const model of models) {
     if (!`${model.service} ${model.name}`.toLowerCase().includes(query)) continue;
-    const group = groups.get(model.service);
+    const key = model.group ?? model.service;
+    const group = groups.get(key);
     if (group) group.models.push(model);
-    else groups.set(model.service, { name: modelGroupName(model), models: [model] });
-    tiers.set(model.service, Math.min(tiers.get(model.service) ?? modelTier(model), modelTier(model)));
+    else groups.set(key, { name: modelGroupName(model), models: [model] });
+    tiers.set(key, Math.min(tiers.get(key) ?? modelTier(model), modelTier(model)));
   }
   for (const group of groups.values()) group.models.sort((left, right) => modelTier(left) - modelTier(right));
   return [...groups.entries()]

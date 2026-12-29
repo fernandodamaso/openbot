@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TextDecoder as NodeTextDecoder } from "node:util";
@@ -933,7 +933,7 @@ interface PhoneClient {
     body?: Parameters<TeamApiRequest>[3],
     upload?: Parameters<TeamApiRequest>[4],
     onUploadProgress?: (fraction: number) => void,
-    largeDownload?: { maxBytes: number; mimeType: string; file: string },
+    largeDownload?: { maxBytes: number; mimeType?: string; file: string },
     download?: { size: number; onProgress: (received: number, total: number) => void },
   ): Promise<T>;
 }
@@ -941,7 +941,7 @@ interface PhoneClient {
 interface PhoneTransport {
   client: PhoneClient;
   setActive(active: boolean): void;
-  close(): void;
+  close(options: { keepsSession: boolean }): void;
 }
 
 interface PhoneHandlers {
@@ -1201,13 +1201,17 @@ try {
       );
       if (!isNativeTransportModule(transportModule)) throw new Error("native-team-transport.ts changed its exports.");
       assert.equal(transportModule.nativeTeamTransportAvailable, true, "The native WebRTC module is not seen.");
-      const transport = transportModule.createNativeTeamTransport(
-        serverId,
-        directory,
-        { current: handlers },
-        { endsSession: true },
-      );
-      assert.ok(transport, "The native transport did not start.");
+      const startTransport = (): PhoneTransport => {
+        const started = transportModule.createNativeTeamTransport(
+          serverId,
+          directory,
+          { current: handlers },
+          { endsSession: true },
+        );
+        assert.ok(started, "The native transport did not start.");
+        return started;
+      };
+      const transport = startTransport();
       opened.phone = transport;
       transport.setActive(true);
       const connected = await transport.client.connect(serverId, identity.publicKey);
@@ -1218,7 +1222,15 @@ try {
         StrictUtf8Decoder,
         "The runtime without TextDecoder did not get the decoder.",
       );
-      return { service, transport, serverId, hostPublicKey: identity.publicKey, agentId: agent.id, connected };
+      return {
+        service,
+        transport,
+        startTransport,
+        serverId,
+        hostPublicKey: identity.publicKey,
+        agentId: agent.id,
+        connected,
+      };
     },
     ({ connected }) => ({
       kept: connected.kept,
@@ -1226,7 +1238,7 @@ try {
       phases: [...phoneLog.phases],
     }),
   );
-  const { service, transport, serverId, hostPublicKey, agentId } = setup;
+  const { service, transport, startTransport, serverId, hostPublicKey, agentId } = setup;
 
   const loadAgents = async () => {
     const agents = await transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
@@ -1238,6 +1250,23 @@ try {
   };
 
   await step("Load the agents of the host", loadAgents, (agentCount) => ({ agentCount }));
+
+  await step("Say that a request is closed when the host refuses an answer to it", async () => {
+    const pendingModule = await import(join(MOBILE, "features", "workspace", "model", "pending-approvals.ts"));
+    const requestId = randomUUID();
+    const closed = {
+      [TEAM_API_ROUTES.respond.prompt]: { requestId, answers: {} },
+      [TEAM_API_ROUTES.respond.approval]: { requestId, decision: "accept" },
+    };
+    for (const [path, body] of Object.entries(closed)) {
+      await assert.rejects(
+        transport.client.request("POST", path, (value) => value, body),
+        (error: unknown) => error instanceof pendingModule.InactiveRequestError,
+        `The phone does not know that the request of ${path} is closed.`,
+      );
+    }
+    return { paths: Object.keys(closed) };
+  });
 
   const uploadLargeFile = async (bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES))) => {
     const ref = `file:///${randomUUID()}.bin`;
@@ -1384,6 +1413,65 @@ try {
     assert.ok(saved && Buffer.from(saved).equals(bytes), "The second download is different.");
     assert.equal(phoneLog.updates.length, updates, "The connection changed.");
     return { receivedAtCancel, fileBytes: bytes.length };
+  });
+
+  await step("Refuse a linked file over 10 MB with its size and save it after a request with that size", async () => {
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    await writeFile(join(agentStore.sharedRoot, "video.mp4"), bytes);
+    const read = (name: string, saved?: { maxBytes: number; file: string }) =>
+      transport.client.request(
+        "GET",
+        `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path: join(agentStore.sharedRoot, name) })}`,
+        (value) => value,
+        undefined,
+        undefined,
+        undefined,
+        saved,
+      );
+    await assert.rejects(read("video.mp4"), {
+      name: "LargeFileRefusal",
+      message: sourceText("error.remote.attachmentTooLarge"),
+      file: { name: "video.mp4", size: bytes.length },
+    });
+    const file = `file:///${randomUUID()}.mp4`;
+    Object.assign(PhoneFile.writes, { base64: 0, bytes: 0 });
+    await read("video.mp4", { maxBytes: bytes.length, file });
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The saved file is different.");
+    assert.ok(PhoneFile.writes.base64 > 1, "The file was not saved in parts.");
+    await assert.rejects(read("video.mp4", { maxBytes: bytes.length - 1, file: `file:///${randomUUID()}.mp4` }), {
+      name: "LargeFileRefusal",
+      file: { name: "video.mp4", size: bytes.length },
+    });
+    await writeFile(join(agentStore.sharedRoot, "huge.mp4"), "");
+    await truncate(join(agentStore.sharedRoot, "huge.mp4"), 101 * 1024 * 1024);
+    await assert.rejects(read("huge.mp4"), {
+      name: "Error",
+      message: sourceText("error.team.sharedFileTooLarge"),
+    });
+    return { fileBytes: bytes.length, writes: { ...PhoneFile.writes } };
+  });
+
+  await step("Leave the app during a download and download the file again", async () => {
+    const updates = phoneLog.updates.length;
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    const { id } = await uploadLargeFile(bytes);
+    const file = `file:///${randomUUID()}.bin`;
+    let receivedAtLeave = 0;
+    await assert.rejects(
+      downloadFile(id, bytes.length, file, (received) => {
+        if (received < bytes.length / 4 || receivedAtLeave > 0) return;
+        receivedAtLeave = received;
+        transport.setActive(false);
+      }),
+      { message: sourceText("error.remote.appInBackground") },
+    );
+    transport.setActive(true);
+    await downloadFile(id, bytes.length, file, () => undefined);
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The download after the return is different.");
+    assert.equal(phoneLog.updates.length, updates, "The connection changed.");
+    return { receivedAtLeave, fileBytes: bytes.length };
   });
   if (FILES_ONLY) throw FILES_DONE;
 
@@ -1932,19 +2020,32 @@ try {
 
   await step("A closed transport refuses requests and the host sees the phone leave", async () => {
     const sessionEndsBefore = counts.sessionEnds;
-    transport.close();
+    transport.close({ keepsSession: true });
     opened.phone = null;
     const refused = await transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf).then(
       () => false,
       () => true,
     );
     assert.ok(refused, "The closed transport still sent a request.");
-    await until(() => counts.sessionEnds > sessionEndsBefore);
     await until(() => links.size === 0);
+    assert.equal(counts.sessionEnds, sessionEndsBefore, "An app that closes ended the session that its push needs.");
     assert.equal(counts.hostDisconnects, counts.hostPeers);
     assert.equal(counts.phoneCloses, counts.phonePeers);
     assert.equal(counts.duplicateCandidates, 0);
-    return { openHostLinks: links.size, sessionEndsOnClose: counts.sessionEnds - sessionEndsBefore };
+    return { openHostLinks: links.size };
+  });
+
+  await step("A transport of a removed server ends its session", async () => {
+    const sessionEndsBefore = counts.sessionEnds;
+    const removed = startTransport();
+    opened.phone = removed;
+    removed.setActive(true);
+    await removed.client.connect(serverId, hostPublicKey);
+    await removed.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
+    removed.close({ keepsSession: false });
+    opened.phone = null;
+    await until(() => counts.sessionEnds > sessionEndsBefore);
+    await until(() => links.size === 0);
   });
 
   report.passed = report.steps.every((entry) => entry.passed);
@@ -1967,7 +2068,7 @@ try {
       ready: link.ready,
     })),
   };
-  opened.phone?.close();
+  opened.phone?.close({ keepsSession: false });
   for (const link of [...links.values()]) link.close();
   if (server) await Effect.runPromise(server.stop()).catch(() => undefined);
   signal.stop(true);

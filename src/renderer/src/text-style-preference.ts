@@ -18,6 +18,7 @@ const ROOT_ATTRIBUTE = {
   letterSpacing: "data-openbot-letter-spacing",
   chatTextSize: "data-openbot-chat-text-size",
   chatLineSpacing: "data-openbot-chat-line-spacing",
+  chatWidth: "data-openbot-chat-width",
 } as const satisfies Record<TextStyleSetting, string>;
 
 let unsavedPreference: TextStyle | undefined;
@@ -41,6 +42,7 @@ function readTextStyle(): TextStyle {
       letterSpacing: storedOption(stored, "letterSpacing"),
       chatTextSize: storedOption(stored, "chatTextSize"),
       chatLineSpacing: storedOption(stored, "chatLineSpacing"),
+      chatWidth: storedOption(stored, "chatWidth"),
     };
   } catch {
     return DEFAULT_TEXT_STYLE;

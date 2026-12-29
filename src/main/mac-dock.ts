@@ -37,6 +37,11 @@ export function hideMacDockWithoutWindow(hidden: boolean): void {
   if (windowShown) syncMacDock();
 }
 
+export function startMacDockWithoutWindow(): void {
+  windowShown = true;
+  syncMacDock();
+}
+
 export function showMacDock(): Promise<void> {
   const dock = app.dock;
   if (process.platform !== "darwin" || !dock) return Promise.resolve();

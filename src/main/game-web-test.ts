@@ -1,13 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { CHAT_VISUAL_NO_DNS_PREFETCH, chatVisualDocument, withoutResourceHints } from "@openbot/contracts/chat-visual";
+import {
+  CHAT_VISUAL_LIVE,
+  CHAT_VISUAL_NO_DNS_PREFETCH,
+  chatVisualDocument,
+  chatVisualStandaloneFrame,
+  withoutResourceHints,
+} from "@openbot/contracts/chat-visual";
 import { THREE_GAME_FILE } from "@openbot/contracts/game-studio";
 import { redactText } from "@openbot/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
-import { BrowserWindow, type Session, session, type WebContents } from "electron";
+import { BrowserWindow, type Session, session, type WebContents, type WebFrameMain } from "electron";
 import {
   type GameInput,
   type GameObservation,
   GamePlaytestFailed,
+  type GameScreen,
   NO_GODOT_ON_THIS_HOST,
   type WebPlaytest,
   type WebPlaytestResult,
@@ -63,6 +70,35 @@ const decodeObservation = Schema.decodeUnknownOption(
     canvases: Schema.Array(Schema.String),
   }),
 );
+
+const PAIR_PAGE = "about:srcdoc";
+const GAME_WORLD = 1018;
+const PLAYER_LINE = /^\[player ([12])\] /u;
+const PLAYER_NUMBER = "openbot-player-number";
+const PLAYER_CONSOLE = `<script>for(const name of ["log","info","warn","error"]){const write=console[name].bind(console);console[name]=(first,...rest)=>typeof first==="string"?write("[player ${PLAYER_NUMBER}] "+first,...rest):write("[player ${PLAYER_NUMBER}] ",first,...rest);}</script>`;
+
+function pairDocument(source: string): string {
+  const html = chatVisualDocument(source, {
+    ...DOCUMENT_OPTIONS,
+    head: `${CHAT_VISUAL_NO_DNS_PREFETCH}${PLAYER_CONSOLE}`,
+  });
+  const names = (["host", "guest"] as const).map((role) => chatVisualStandaloneFrame({ saved: {}, live: { role } }));
+  return `<!doctype html><meta charset="utf-8">${CHAT_VISUAL_NO_DNS_PREFETCH}<style>html,body{height:100%;margin:0;background:#fff}body{display:flex}iframe{flex:1;width:0;height:100%;border:0}iframe+iframe{box-shadow:-1px 0 #888}</style><body><script>
+const page=${JSON.stringify(html).replaceAll("<", "\\u003c")},names=${JSON.stringify(names).replaceAll("<", "\\u003c")},early=[];
+let ready=false;
+const frames=names.map((name)=>Object.assign(document.createElement("iframe"),{name}));
+const pass=(frame,data)=>frame.contentWindow.postMessage(data,"*");
+addEventListener("message",({source,data})=>{
+if(!data||data.method!=="${CHAT_VISUAL_LIVE}")return;
+if(source===frames[1].contentWindow)return void(ready?pass(frames[0],data):early.push(data));
+if(source!==frames[0].contentWindow)return;
+if(ready)return pass(frames[1],data);
+ready=true;
+for(const waiting of early.splice(0))pass(frames[0],waiting);
+});
+frames.forEach((frame,index)=>{frame.setAttribute("sandbox","allow-scripts");frame.srcdoc=page.replaceAll("${PLAYER_NUMBER}",index+1);document.body.append(frame);});
+</script>`;
+}
 
 const GRAPHICS_RETURN_SOON =
   "The 3D graphics of this computer stopped a moment ago. The game did not cause this. They return by themselves about 2 minutes after the last stop. Wait 2 minutes, then run this test again. Do not change the game for this, and do not ask the person to restart OpenBot.";
@@ -155,34 +191,74 @@ const perform = Effect.fn("GameStudio.perform")(function* (contents: WebContents
   yield* command(contents, "Input.dispatchMouseEvent", { type: "mouseReleased", ...point, ...left, buttons: 0 });
 });
 
-const startEngine = Effect.fn("GameStudio.startEngine")(function* (contents: WebContents, issues: string[]) {
-  const state = yield* Effect.tryPromise({
-    try: () => contents.executeJavaScriptInIsolatedWorld(1018, [{ code: ENGINE_STATE }]),
+interface PrintedLine {
+  player: number;
+  text: string;
+}
+
+interface TestScreen {
+  run: (code: string) => Promise<unknown>;
+  output: string[];
+}
+
+const startEngine = Effect.fn("GameStudio.startEngine")(function* (screens: TestScreen[], issues: string[]) {
+  const states = yield* Effect.tryPromise({
+    try: () => Promise.all(screens.map((screen) => screen.run(ENGINE_STATE))),
     catch: () => failure("The game engine did not start."),
   });
-  if (state !== "running") {
+  if (states.some((state) => state !== "running")) {
     const reasons = webGraphicsReturnSoon() ? [GRAPHICS_RETURN_SOON, ...issues] : issues;
     return yield* failure(`The game engine did not start the game. ${reasons.join("\n")}`.trim().slice(0, 2000));
   }
   yield* Effect.sleep(500);
 });
 
-const observe = (contents: WebContents, output: string[]) =>
+function testScreens(contents: WebContents, players: WebPlaytest["players"]): TestScreen[] {
+  if (players === 1)
+    return [{ run: (code) => contents.executeJavaScriptInIsolatedWorld(GAME_WORLD, [{ code }]), output: [] }];
+  return contents.mainFrame.frames.map((frame) => ({ run: (code) => frame.executeJavaScript(code), output: [] }));
+}
+
+const readScreen = async ({ run, output }: TestScreen): Promise<GameScreen> => {
+  const { text, canvases } = Option.getOrThrow(decodeObservation(await run(OBSERVE)));
+  return { text, canvases: [...canvases], output: output.splice(0) };
+};
+
+const observe = (screens: TestScreen[]) =>
   Effect.tryPromise({
     try: async (): Promise<GameObservation> => {
-      const decoded = decodeObservation(await contents.executeJavaScriptInIsolatedWorld(1018, [{ code: OBSERVE }]));
-      if (Option.isNone(decoded)) throw new Error();
-      return { text: decoded.value.text, canvases: [...decoded.value.canvases], output: output.splice(0) };
+      const [first, second] = await Promise.all(screens.map(readScreen));
+      if (!first) throw new Error();
+      return second ? { ...first, second } : first;
     },
     catch: () => failure("The game did not draw a frame."),
   });
 
-const screenshot = (contents: WebContents, { width, height }: WebPlaytest) =>
+const focusPlayer = (contents: WebContents, player: 1 | 2) =>
+  Effect.tryPromise({
+    try: () =>
+      contents.executeJavaScriptInIsolatedWorld(GAME_WORLD, [
+        { code: `document.querySelectorAll("iframe")[${player - 1}].focus()` },
+      ]),
+    catch: () => failure("The game stopped responding to test input."),
+  });
+
+const forPlayer = (step: GameInput, { players, width }: WebPlaytest): GameInput => {
+  if (players === 1 || !("x" in step) || step.player !== 2) return step;
+  return step.action === "drag"
+    ? { ...step, x: step.x + width, toX: step.toX + width }
+    : { ...step, x: step.x + width };
+};
+
+const screenshot = (contents: WebContents, { width, height, players }: WebPlaytest) =>
   Effect.tryPromise({
     try: async () => {
       const image = await contents.capturePage();
       if (image.isEmpty()) throw new Error();
-      return `data:image/jpeg;base64,${image.resize({ width, height, quality: "good" }).toJPEG(86).toString("base64")}`;
+      return `data:image/jpeg;base64,${image
+        .resize({ width: width * players, height, quality: "good" })
+        .toJPEG(86)
+        .toString("base64")}`;
     },
     catch: () => failure("The game screen could not be captured."),
   });
@@ -191,7 +267,7 @@ function errorSource(at: { sourceId: string; lineNumber: number }, url: string, 
   if (!pageFile) return "";
   if (GAME_PART.test(at.sourceId)) return ` in ${at.sourceId}:${at.lineNumber}`;
   const line = at.lineNumber - PREAMBLE_LINES;
-  return at.sourceId === url && line > 0 ? ` in ${pageFile}:${line}` : "";
+  return (at.sourceId === url || at.sourceId === PAIR_PAGE) && line > 0 ? ` in ${pageFile}:${line}` : "";
 }
 
 const testWindow = Effect.fn("GameStudio.testWindow")(function* (
@@ -202,25 +278,36 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
 ): Effect.fn.Return<WebPlaytestResult, GamePlaytestFailed> {
   const contents = window.webContents;
   const issues: string[] = [];
-  const output: string[] = [];
+  let screens: TestScreen[] = [];
+  const early: PrintedLine[] = [];
+  const pair = test.players === 2;
+  const print = ({ player, text }: PrintedLine) => {
+    const output = screens[player - 1]?.output;
+    if (output && output.length < 20) output.push(text);
+  };
+  const playerOf = (frame: WebFrameMain) =>
+    contents.mainFrame.frames.findIndex(({ frameToken }) => frameToken === frame.frameToken) + 1 || null;
   let stepNumber = 0;
   contents.setAudioMuted(true);
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", (event) => event.preventDefault());
   contents.on("will-redirect", (event) => event.preventDefault());
   contents.on("console-message", (event) => {
-    if (event.level === "info" && output.length < 20 && event.message.trim() && !ENGINE_BANNER.test(event.message))
-      output.push(redactText(event.message).slice(0, 300));
-    if (
-      issues.length >= 12 ||
-      (event.level !== "warning" && event.level !== "error") ||
-      BROWSER_NOTICE.test(event.message)
-    )
+    const written = pair ? PLAYER_LINE.exec(event.message) : null;
+    const text = written ? event.message.slice(written[0].length) : event.message;
+    const player = pair ? (written ? Number(written[1]) : playerOf(event.frame)) : 1;
+    if (event.level === "info" && text.trim() && !ENGINE_BANNER.test(text)) {
+      const line = { player: player ?? 1, text: redactText(text).slice(0, 300) };
+      if (screens.length) print(line);
+      else if (early.length < 40) early.push(line);
+    }
+    if (issues.length >= 12 || (event.level !== "warning" && event.level !== "error") || BROWSER_NOTICE.test(text))
       return;
-    const message = redactText(event.message).slice(0, 600);
+    const message = redactText(text).slice(0, 600);
     const source = errorSource(event, url, pageFile);
     const action = stepNumber ? `step ${stepNumber}` : "startup";
-    const entry = `${event.level} at ${action}${source}: ${message}`;
+    const who = pair && player ? ` for player ${player}` : "";
+    const entry = `${event.level} at ${action}${who}${source}: ${message}`;
     if (!issues.includes(entry)) issues.push(entry);
   });
   contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
@@ -234,13 +321,16 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
   });
   yield* command(contents, "Emulation.setFocusEmulationEnabled", { enabled: true });
   yield* command(contents, "Page.startScreencast", KEEPS_HIDDEN_WINDOW_DRAWING);
-  if (engine) yield* startEngine(contents, issues);
-  const observations = [yield* observe(contents, output)];
+  screens = testScreens(contents, test.players);
+  for (const line of early) print(line);
+  if (engine) yield* startEngine(screens, issues);
+  const observations = [yield* observe(screens)];
   const frames = [yield* screenshot(contents, test)];
   for (const step of test.steps) {
     stepNumber++;
-    yield* perform(contents, step);
-    observations.push(yield* observe(contents, output));
+    if (pair && step.action !== "wait") yield* focusPlayer(contents, step.player ?? 1);
+    yield* perform(contents, forPlayer(step, test));
+    observations.push(yield* observe(screens));
   }
   if (test.steps.length) frames.push(yield* screenshot(contents, test));
   const graphicsStopped = webGraphicsReturnSoon() && issues.some((issue) => issue.includes("WebGL"));
@@ -298,12 +388,12 @@ export class GameWebTest {
           try: () => {
             const url = `openbot-visual://game-test/${randomUUID()}`;
             const source = withoutResourceHints(test.html);
-            const html = chatVisualDocument(source, DOCUMENT_OPTIONS);
+            const html = test.players === 2 ? pairDocument(source) : chatVisualDocument(source, DOCUMENT_OPTIONS);
             const window = new BrowserWindow({
               show: false,
               focusable: false,
               skipTaskbar: true,
-              width: test.width,
+              width: test.width * test.players,
               height: test.height,
               useContentSize: true,
               enableLargerThanScreen: true,

@@ -1,7 +1,9 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { type SupportLogLevel, supportLog } from "@/features/support/model/support-log";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { pendingNavigation } from "@/shared/lib/pending-navigation";
+import { isIOS } from "@/shared/lib/platform";
 import { resetShortcutAgent } from "./model/shortcut-agent";
 import type { ShortcutOpenTarget } from "./model/shortcut-target";
 
@@ -49,6 +51,7 @@ declare class ShortcutsModule extends NativeModule<{
 const native = requireOptionalNativeModule<ShortcutsModule>("OpenBotShortcuts");
 
 export const shortcutsSupported = native?.supported === true;
+export const shortcutsShown = shortcutsSupported || (layoutPreview && isIOS);
 
 export function logShortcutVoice(message: string, level: SupportLogLevel = "info"): void {
   native?.log(message);
@@ -76,6 +79,14 @@ export function releaseShortcutMicrophoneHold(): void {
 export function shortcutDataReadable(): Promise<boolean> {
   if (!native) return Promise.resolve(false);
   return native.protectedDataAvailable().catch(() => false);
+}
+
+export async function phoneDataLocked(): Promise<boolean> {
+  try {
+    return (await native?.protectedDataAvailable?.()) === false;
+  } catch {
+    return false;
+  }
 }
 
 let voiceRequested = false;

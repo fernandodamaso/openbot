@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { automationContextId, isFiniteNumber, recordValue, type SendCommand } from "./browser-cdp-values";
 import { browserFailure } from "./browser-effects";
+import { FIND_PICTURE_CAPTCHA } from "./browser-picture-captcha";
 
 export interface CaptchaArea {
   x: number;
@@ -64,8 +65,17 @@ const CAPTCHA_AREA_FUNCTION = String.raw`function(secrets) {
     const joined = compact(visibleText.map((node) => node.data).join(""));
     return !secrets.some((secret) => joined.includes(compact(secret)));
   };
+  const pictureCaptcha = (${FIND_PICTURE_CAPTCHA})();
+  const DRAWING = "img, canvas, svg, input[type='image']";
+  const hasDrawing = (element) =>
+    element.matches(DRAWING) || element.querySelector(DRAWING) !== null || getComputedStyle(element).backgroundImage !== "none";
+  const holdsCheck = (element) =>
+    isCheckFrame(element) ||
+    element === pictureCaptcha?.picture ||
+    (element.matches(CHECK_ELEMENT) &&
+      (!pictureCaptcha || element.contains(pictureCaptcha.picture) || (!pictureCaptcha.marked && hasDrawing(element))));
   const areas = elements
-    .filter((element) => (isCheckFrame(element) || element.matches(CHECK_ELEMENT)) && element !== document.body && element !== document.documentElement && shown(element))
+    .filter((element) => holdsCheck(element) && element !== document.body && element !== document.documentElement && shown(element))
     .map((element) => clipped(element.getBoundingClientRect()))
     .filter((area) => area.width >= 40 && area.height >= 20)
     .sort((left, right) => right.width * right.height - left.width * left.height);

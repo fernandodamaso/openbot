@@ -2,7 +2,6 @@ import { BlurTargetView, BlurView } from "expo-blur";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, type ViewInstance } from "react-native";
 import Animated, {
-  Easing,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -11,8 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReducedMotion } from "@/shared/lib/motion";
-
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
 export function BlurReveal<T>({
   value,

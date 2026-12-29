@@ -45,7 +45,7 @@ import {
   GOOGLE_MCP_FREE_DAILY_UNITS,
   type GoogleAppsReceiptClaims,
 } from "@openbot/contracts/signal-protocol/google-oauth";
-import type { IngressRoute } from "@openbot/contracts/signal-protocol/ingress-queue";
+import type { IngressRoute, RouteHostState } from "@openbot/contracts/signal-protocol/ingress-queue";
 import {
   SLACK_ROUTE_AUDIENCE,
   SLACK_ROUTE_TEAMS_LIMIT,
@@ -128,6 +128,7 @@ import {
   type BillingEntitlement,
   type EntitlementDatabases,
   getServerEntitlement,
+  joinedServerPayersColumnsSql,
   type OwnerLicense,
   type OwnerLicenseJsonRow,
   ownerLicenseForHost,
@@ -140,8 +141,6 @@ import {
   type ServerPaymentRow,
   serverEntitlementFromRows,
   serverEntitlementRows,
-  serverMemberLimitValueSql,
-  serverPayersColumnsSql,
   serverPaymentsBinds,
 } from "./billing-entitlement";
 import { ledgerTenthsSql } from "./credit-balance-snapshots";
@@ -164,7 +163,6 @@ import type {
   HostStateCredential,
   HostStateFill,
   HostStateInvalidation,
-  HostStateListing,
   HostStateSession,
   HostStateSnapshot,
 } from "./host-state-object";
@@ -175,7 +173,7 @@ import {
   hostTruthSessionEndedHosts,
   hostTruthStore,
 } from "./host-truth";
-import type { HostTruthExpected, HostTruthHost } from "./host-truth-object";
+import type { HostTruthExpected, HostTruthHost, HostTruthMemberRow } from "./host-truth-object";
 import {
   type HostTruthSourceStore,
   hostTruthSourceStore,
@@ -189,9 +187,17 @@ import {
   knownReservationFree,
   rememberPeerAbsent,
   rememberReservationFree,
+  rememberRouteAbsent,
 } from "./hosted-absence-cache";
+import { ROUTE_STATE_COLUMNS, routeHostState } from "./hosted-route-state";
 import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
-import { type HostReadStart, type MembershipTruth, membershipTruth } from "./membership-truth";
+import {
+  type HostReadStart,
+  type ListedMemberRow,
+  type MembershipTruth,
+  membershipTruth,
+  sortedMemberRows,
+} from "./membership-truth";
 import {
   bookmarkedPrimaryD1,
   clientBookmarkD1,
@@ -802,6 +808,7 @@ interface RemoteMembershipRow {
 
 interface CheckedMembership extends RemoteMembershipRow {
   host_read_start?: HostReadStart;
+  member_rows?: readonly HostTruthMemberRow[] | null;
 }
 
 interface RemoteSessionRow extends RemoteMembershipRow {
@@ -1048,19 +1055,15 @@ const SESSION_COPY_COLUMNS = `s.session_id, s.host_id AS session_host_id, s.user
 
 const LISTED_HOST_COLUMNS = `h.host_id, h.name, h.logo_key, h.appearance_shape, h.appearance_color, h.device_public_key,
            h.auth_epoch, m.membership_id, m.role, m.hidden_at,
-           (SELECT s.plan FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS hosted_plan,
-           (SELECT s.operator_host FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS operator_host,
-           (SELECT s.configuration FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS hosted_configuration,
-           (SELECT s.storage_tier FROM hosted_servers s WHERE s.server_id = h.host_id
-             AND s.desired_state NOT IN ('deleted', 'stopped')) AS hosted_storage_tier`;
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.plan END AS hosted_plan,
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.operator_host END AS operator_host,
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.configuration END AS hosted_configuration,
+           CASE WHEN hs.desired_state NOT IN ('deleted', 'stopped') THEN hs.storage_tier END AS hosted_storage_tier`;
 
 const HOST_LISTING_COLUMNS = `${keyHandoversJsonSql("h.host_id")} AS key_handovers,
            h.owner_user_id AS listing_owner_user_id,
-           ${serverMemberLimitValueSql("h.host_id")} AS custom_member_limit,
-           ${serverPayersColumnsSql("h.host_id")}`;
+           sml.member_limit AS custom_member_limit,
+           ${joinedServerPayersColumnsSql("h", "hs")}`;
 
 type HostListingSource = {
   host_id: string;
@@ -1069,12 +1072,40 @@ type HostListingSource = {
   custom_member_limit: number | null;
 } & ServerPayersColumns;
 
-function hostStateListing(source: HostListingSource, payments: readonly ServerPaymentRow[]): HostStateListing {
+interface ResolvedHostListing {
+  key_handovers: string;
+  owner_license_rows: OwnerLicenseJsonRow[];
+  custom_member_limit: number | null;
+  server_entitlement_rows: ServerEntitlementJsonRow[];
+}
+
+const NO_SERVER_PAYMENTS: readonly ServerPaymentRow[] = [];
+
+function groupHostPayments(payments: readonly ServerPaymentRow[]): {
+  licensesByOwner: Map<string, ServerPaymentRow[]>;
+  subscriptionsByServer: Map<string, ServerPaymentRow[]>;
+} {
+  const licensesByOwner = new Map<string, ServerPaymentRow[]>();
+  const subscriptionsByServer = new Map<string, ServerPaymentRow[]>();
+  for (const payment of payments) {
+    const target = payment.kind === "license" ? licensesByOwner : subscriptionsByServer;
+    const list = target.get(payment.key_id);
+    if (list) list.push(payment);
+    else target.set(payment.key_id, [payment]);
+  }
+  return { licensesByOwner, subscriptionsByServer };
+}
+
+function hostStateListing(
+  source: HostListingSource,
+  licenses: readonly ServerPaymentRow[],
+  subscriptions: readonly ServerPaymentRow[],
+): ResolvedHostListing {
   return {
     key_handovers: source.key_handovers,
-    owner_licenses: JSON.stringify(ownerLicenseRows(source.listing_owner_user_id, payments)),
+    owner_license_rows: ownerLicenseRows(source.listing_owner_user_id, licenses),
     custom_member_limit: source.custom_member_limit,
-    server_entitlements: JSON.stringify(serverEntitlementRows(source.host_id, source, payments)),
+    server_entitlement_rows: serverEntitlementRows(source.host_id, source, subscriptions),
   };
 }
 
@@ -1103,9 +1134,19 @@ function hostPaymentRows(
 function withHostListings<Row extends HostListingSource>(
   database: D1Database,
   rows: readonly Row[],
-): Effect.Effect<(Row & HostStateListing)[], RemoteFailure> {
+): Effect.Effect<(Row & ResolvedHostListing)[], RemoteFailure> {
   return hostPaymentRows(database, rows).pipe(
-    Effect.map((payments) => rows.map((row) => ({ ...row, ...hostStateListing(row, payments) }))),
+    Effect.map((payments) => {
+      const { licensesByOwner, subscriptionsByServer } = groupHostPayments(payments);
+      return rows.map((row) => ({
+        ...row,
+        ...hostStateListing(
+          row,
+          licensesByOwner.get(row.listing_owner_user_id) ?? NO_SERVER_PAYMENTS,
+          subscriptionsByServer.get(row.host_id) ?? NO_SERVER_PAYMENTS,
+        ),
+      }));
+    }),
   );
 }
 
@@ -1115,6 +1156,10 @@ const HOST_COPY_SESSIONS_SQL = `SELECT ${SESSION_COPY_COLUMNS} WHERE s.session_i
 
 const LISTED_HOST_SOURCE = `FROM remote_memberships m
          JOIN remote_hosts h ON h.host_id = m.host_id
+         LEFT JOIN hosted_servers hs ON hs.server_id = h.host_id
+         LEFT JOIN server_member_limits sml
+           ON sml.server_id = h.host_id
+           AND (sml.owner_user_id = h.owner_user_id OR sml.owner_user_id = hs.owner_user_id)
          LEFT JOIN custom_server_offers o ON o.host_id = h.host_id
          WHERE m.user_id = ? AND m.status = 'active'
          ORDER BY h.name, h.host_id`;
@@ -1124,7 +1169,7 @@ const LISTED_HOSTS_SQL = `SELECT ${LISTED_HOST_COLUMNS},
          ${CUSTOM_SERVER_OFFER_COLUMNS}
        ${LISTED_HOST_SOURCE}`;
 
-type ListedHostRow = CopiedHostRow & HostStateListing;
+type ListedHostRow = CopiedHostRow & ResolvedHostListing;
 
 type ListedHostSourceRow = CopiedHostRow & HostListingSource;
 
@@ -1150,8 +1195,8 @@ function listedHosts(rows: readonly ListedHostRow[], now: number) {
 }
 
 function listedHost(row: ListedHostRow, now: number) {
-  const license = ownerLicenseFromRows(newestFirst(jsonRows<OwnerLicenseJsonRow>(row.owner_licenses)), now);
-  const plan = serverEntitlementFromRows(newestFirst(jsonRows<ServerEntitlementJsonRow>(row.server_entitlements)), now);
+  const license = ownerLicenseFromRows(newestFirst(row.owner_license_rows), now);
+  const plan = serverEntitlementFromRows(newestFirst(row.server_entitlement_rows), now);
   const custom = row.custom_member_limit === null ? null : { member_limit: row.custom_member_limit };
   const { limit, licenseRaises } = memberLimitFrom(custom, plan, license);
   return {
@@ -1785,6 +1830,25 @@ export interface IngressHome {
   id: string | null;
   url: string;
 }
+
+export interface RouteTarget {
+  readonly hostId: string | null;
+  readonly home: IngressHome | null;
+  readonly state: RouteHostState | null;
+}
+
+interface RouteTargetRow {
+  host_id: string;
+  home_host_id: string | null;
+  ingress_signal_home: string | null;
+  desired_state: string | null;
+  observed_state: string | null;
+  archived: number;
+}
+
+const ROUTE_TARGET_COLUMNS = `route.host_id, host.host_id AS home_host_id, host.ingress_signal_home, ${ROUTE_STATE_COLUMNS}`;
+const ROUTE_TARGET_JOINS = `LEFT JOIN remote_hosts host ON host.host_id = route.host_id
+  LEFT JOIN hosted_servers ON hosted_servers.server_id = route.host_id AND hosted_servers.desired_state != 'deleted'`;
 
 const SIGNAL_COUNTRY_PATTERN = /^[A-Z][A-Z0-9]$/u;
 const NEAR_SIGNAL_HOME_MARGIN_KM = 1_000;
@@ -2973,28 +3037,57 @@ export class RemoteControlPlane {
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
 
-  readonly listMembers = Effect.fn("RemoteControlPlane.listMembers")(
-    function* (this: RemoteControlPlane, userId: string, hostId: string) {
-      const dependencies = yield* RemoteDependencies;
-      const reader = yield* this.#requireRole(hostId, userId, ["owner", "admin", "member"], "replica");
-      const memberships = yield* remoteCall(() =>
-        memberRows(dependencies, reader.host_read_start ?? null)
-          .prepare(
-            `SELECT m.membership_id, m.user_id, m.role, m.status, m.created_at
+  readonly #listedMemberRows = Effect.fn("RemoteControlPlane.listedMemberRows")(function* (
+    this: RemoteControlPlane,
+    hostId: string,
+    userId: string,
+  ): Effect.fn.Return<readonly HostTruthMemberRow[], RemoteFailure, RemoteDependencies> {
+    const dependencies = yield* RemoteDependencies;
+    const truth = dependencies.membershipTruth?.mode === "read" ? dependencies.membershipTruth : null;
+    const served = truth !== null && dependencies.addBackCuts.has("member-rows");
+    const compared = truth !== null && !served && dependencies.addBackCuts.has("member-rows-compare");
+    const reader = yield* this.#requireRole(
+      hostId,
+      userId,
+      ["owner", "admin", "member"],
+      served || compared ? "replica-members" : "replica",
+    );
+    const copied = reader.member_rows ?? null;
+    if (served) yield* truth.countRows(copied ? "object" : "d1", dependencies.now());
+    if (served && copied) return sortedMemberRows(copied);
+    const memberships = yield* remoteCall(() =>
+      memberRows(dependencies, reader.host_read_start ?? null)
+        .prepare(
+          `SELECT m.membership_id, m.user_id, m.role, m.status, m.created_at
          FROM remote_memberships m
          WHERE m.host_id = ?
          ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, m.created_at`,
+        )
+        .bind(hostId)
+        .all<HostTruthMemberRow>(),
+    );
+    const listed = memberships.results ?? [];
+    if (compared) {
+      const primary = remoteCall(() =>
+        hostTruthPrimary(dependencies, primaryD1(dependencies.database))
+          .prepare(
+            "SELECT membership_id, user_id, role, status, created_at, updated_at FROM remote_memberships WHERE host_id = ?",
           )
           .bind(hostId)
-          .all<{
-            membership_id: string;
-            user_id: string;
-            role: RemoteMemberRole;
-            status: "active" | "revoked";
-            created_at: number;
-          }>(),
+          .all<ListedMemberRow>(),
+      ).pipe(
+        Effect.map((result) => result.results ?? []),
+        Effect.orElseSucceed(() => null),
       );
-      const rows = memberships.results ?? [];
+      truth.compareRows(hostId, userId, { copied, listed, primary }, dependencies.now());
+    }
+    return listed;
+  });
+
+  readonly listMembers = Effect.fn("RemoteControlPlane.listMembers")(
+    function* (this: RemoteControlPlane, userId: string, hostId: string) {
+      const dependencies = yield* RemoteDependencies;
+      const rows = yield* this.#listedMemberRows(hostId, userId);
       const accounts =
         rows.length === 0
           ? []
@@ -4649,9 +4742,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       const signal = dependencies.signal;
       if (!signal) return null;
-      const url = signalHttpOrigin(signal.entryUrl);
-      const entry = url ? { id: null, url } : null;
-      if (hostId === null) return entry;
+      if (hostId === null) return ingressHomeOf(signal, null);
       const cache = dependencies.routeCache;
       const startedAt = dependencies.now();
       const cached = cache ? yield* cache.lookup<CachedSignalHome>(ingressHomeKey(hostId), startedAt) : null;
@@ -4667,9 +4758,7 @@ export class RemoteControlPlane {
         : (((yield* read(replicaD1(dependencies.hosts))) ?? (yield* read(primaryD1(dependencies.hosts))))
             ?.ingress_signal_home ?? null);
       if (cache && !cached) yield* cache.store<CachedSignalHome>(ingressHomeKey(hostId), { home: stored }, startedAt);
-      const home = configuredSignalHome(signal, stored);
-      const homeUrl = home ? signalHttpOrigin(home.url) : null;
-      return home && homeUrl ? { id: home.id, url: homeUrl } : entry;
+      return ingressHomeOf(signal, stored);
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -5327,44 +5416,54 @@ export class RemoteControlPlane {
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
 
-  readonly routeHost = Effect.fn("RemoteControlPlane.routeHost")(
+  readonly routeTarget = Effect.fn("RemoteControlPlane.routeTarget")(
     function* (
       this: RemoteControlPlane,
       route: IngressRoute,
-    ): Effect.fn.Return<string | null, RemoteFailure, RemoteDependencies> {
+    ): Effect.fn.Return<RouteTarget, RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
       const cache = dependencies.routeCache;
       const key = routeCacheKey(route);
       const startedAt = dependencies.now();
       const cached = cache ? yield* cache.lookup<CachedRouteHost>(key, startedAt, routeHostPurgedBy) : null;
-      if (cached) return cached.hostId;
-      const statement = (database: D1Database) =>
-        route.platform === "slack"
-          ? database
-              .prepare("SELECT host_id FROM slack_workspace_routes WHERE team_id = ? AND app_id = ?")
-              .bind(route.teamId, route.appId)
-          : route.platform === "discord"
-            ? database.prepare("SELECT host_id FROM discord_guild_routes WHERE guild_id = ?").bind(route.guildId)
-            : route.platform === "telegram"
-              ? database
-                  .prepare("SELECT host_id FROM telegram_chat_routes WHERE bot_id = ? AND chat_id = ?")
-                  .bind(route.botId, route.chatId)
-              : database
-                  .prepare(
-                    `SELECT route.host_id FROM webhook_routes route
-                     JOIN remote_hosts host ON host.host_id = route.host_id AND host.owner_user_id = route.account_id
-                     WHERE route.route_id = ? AND route.revoked_at IS NULL`,
-                  )
-                  .bind(route.routeId);
-      const read = (database: D1Database) => remoteCall(() => statement(database).first<{ host_id: string }>());
+      if (cached)
+        return {
+          hostId: cached.hostId,
+          home: yield* this.ingressHome(cached.hostId),
+          state: cached.hostId === null ? "not_hosted" : null,
+        };
+      const read = (database: D1Database) =>
+        remoteCall(() => routeTargetStatement(database, route).first<RouteTargetRow>());
       const row = (yield* read(replicaD1(dependencies.hosts))) ?? (yield* read(primaryD1(dependencies.hosts)));
       if (row) yield* this.#compareHostTruth(row.host_id, "route-host", { host: {} });
       const hostId = row?.host_id ?? null;
       if (cache) yield* cache.store<CachedRouteHost>(key, { hostId }, startedAt);
-      return hostId;
+      if (!row) return { hostId: null, home: yield* this.ingressHome(null), state: "not_hosted" };
+      const home = yield* this.#joinedIngressHome(row, startedAt);
+      const { desired_state, observed_state, archived } = row;
+      const state = routeHostState(
+        desired_state === null || observed_state === null ? null : { desired_state, observed_state, archived },
+      );
+      if (state === "not_hosted") yield* rememberRouteAbsent(dependencies.hostedAbsence, row.host_id, startedAt);
+      return { hostId, home, state: state === "ended" ? null : state };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
+
+  readonly #joinedIngressHome = Effect.fn("RemoteControlPlane.joinedIngressHome")(function* (
+    this: RemoteControlPlane,
+    row: RouteTargetRow,
+    startedAt: number,
+  ): Effect.fn.Return<IngressHome | null, RemoteFailure, RemoteDependencies> {
+    const { signal, routeCache, now } = yield* RemoteDependencies;
+    if (!signal) return null;
+    if (row.home_host_id === null) return yield* this.ingressHome(row.host_id);
+    const key = ingressHomeKey(row.host_id);
+    const cached = routeCache ? yield* routeCache.lookup<CachedSignalHome>(key, now()) : null;
+    if (cached) return ingressHomeOf(signal, cached.home);
+    if (routeCache) yield* routeCache.store<CachedSignalHome>(key, { home: row.ingress_signal_home }, startedAt);
+    return ingressHomeOf(signal, row.ingress_signal_home);
+  }).bind(this);
 
   readonly registerWebhookRoute = Effect.fn("RemoteControlPlane.registerWebhookRoute")(
     function* (
@@ -6290,12 +6389,19 @@ export class RemoteControlPlane {
     hostId: string,
     userId: string,
     roles: RemoteMemberRole[],
-    reads: "request" | "replica" | "written" = "request",
+    reads: "request" | "replica" | "replica-members" | "written" = "request",
   ): Effect.fn.Return<CheckedMembership, RemoteFailure, RemoteDependencies> {
     const dependencies = yield* RemoteDependencies;
     const truth = dependencies.membershipTruth;
+    const replicaReads = reads === "replica" || reads === "replica-members";
     if (truth?.mode === "read" && reads !== "written") {
-      const answer = yield* truth.read(hostId, userId, dependencies.now(), reads === "replica" ? "cache" : "none");
+      const answer = yield* truth.read(
+        hostId,
+        userId,
+        dependencies.now(),
+        replicaReads ? "cache" : "none",
+        reads === "replica-members" ? "with-members" : undefined,
+      );
       if (answer.state === "unavailable") return yield* hostTruthUnavailable();
       const found = answer.membership;
       return yield* remoteValidate(() =>
@@ -6306,6 +6412,7 @@ export class RemoteControlPlane {
             user_id: userId,
             status: "active",
             host_read_start: answer.hostReadStart,
+            member_rows: answer.members,
           },
           roles,
         ),
@@ -6328,13 +6435,13 @@ export class RemoteControlPlane {
           .first<RemoteMembershipRow>(),
       );
     const hostTruth = dependencies.hostTruthDatabase;
-    if (reads === "replica") {
+    if (replicaReads) {
       const replica = yield* membership(replicaD1(hostTruth ?? dependencies.database));
       if (replica && roles.includes(replica.role)) return compared(replica);
     }
     const row = compared(
       yield* membership(
-        hostTruthPrimary(dependencies, reads === "replica" ? primaryD1(dependencies.database) : dependencies.database),
+        hostTruthPrimary(dependencies, replicaReads ? primaryD1(dependencies.database) : dependencies.database),
       ),
     );
     return yield* remoteValidate(() => this.#assertRole(row, roles));
@@ -8124,6 +8231,43 @@ function signalHttpOrigin(signalUrl: string): string | null {
 function configuredSignalHome(signal: RemoteSignalPlan, id: string | null): RemoteSignalHome | null {
   const url = id === null ? undefined : signal.homes.get(id);
   return id !== null && url !== undefined ? { id, url } : null;
+}
+
+function ingressHomeOf(signal: RemoteSignalPlan, stored: string | null): IngressHome | null {
+  const home = configuredSignalHome(signal, stored);
+  const homeUrl = home ? signalHttpOrigin(home.url) : null;
+  if (home && homeUrl) return { id: home.id, url: homeUrl };
+  const url = signalHttpOrigin(signal.entryUrl);
+  return url ? { id: null, url } : null;
+}
+
+function routeTargetStatement(database: D1Database, route: IngressRoute): D1PreparedStatement {
+  if (route.platform === "slack")
+    return database
+      .prepare(
+        `SELECT ${ROUTE_TARGET_COLUMNS} FROM slack_workspace_routes route ${ROUTE_TARGET_JOINS}
+         WHERE route.team_id = ? AND route.app_id = ?`,
+      )
+      .bind(route.teamId, route.appId);
+  if (route.platform === "discord")
+    return database
+      .prepare(
+        `SELECT ${ROUTE_TARGET_COLUMNS} FROM discord_guild_routes route ${ROUTE_TARGET_JOINS} WHERE route.guild_id = ?`,
+      )
+      .bind(route.guildId);
+  if (route.platform === "telegram")
+    return database
+      .prepare(
+        `SELECT ${ROUTE_TARGET_COLUMNS} FROM telegram_chat_routes route ${ROUTE_TARGET_JOINS}
+         WHERE route.bot_id = ? AND route.chat_id = ?`,
+      )
+      .bind(route.botId, route.chatId);
+  return database
+    .prepare(
+      `SELECT ${ROUTE_TARGET_COLUMNS} FROM webhook_routes route ${ROUTE_TARGET_JOINS}
+       WHERE route.route_id = ? AND route.revoked_at IS NULL AND host.owner_user_id = route.account_id`,
+    )
+    .bind(route.routeId);
 }
 
 function signalHomeAtUrl(signal: RemoteSignalPlan, url: string | null): RemoteSignalHome | null {

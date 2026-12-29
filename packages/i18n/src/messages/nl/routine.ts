@@ -173,10 +173,6 @@ export const messages = {
   "routine.card.updated": "Routine bijgewerkt",
   "routine.card.open": "Routine {name} openen",
   "routine.card.webhookCreated": "Webhookroutine gemaakt",
-  "routine.card.webhookSecretNote":
-    "Genereer het ondertekeningsgeheim opnieuw om het te krijgen. De agent krijgt het geheim niet.",
-  "routine.card.webhookSecretAgentNote":
-    "Genereer het ondertekeningsgeheim opnieuw om het te krijgen, of geef het aan {name}.",
   "routine.card.webhookUpdated": "Webhookroutine bijgewerkt",
   "routine.card.webhookChanged": "Wijzigingen niet opgeslagen",
   "routine.card.webhookSaveFailed": "Kan de events niet opslaan.",
@@ -222,6 +218,10 @@ export const messages = {
   "routine.calendar.upcoming": "Komende runs",
   "routine.calendar.upcomingEmpty": "Geen komende runs.",
   "routine.calendar.dayEmpty": "Geen runs op deze dag.",
+  "routine.calendar.dayOnlyRepeating": "Op deze dag draaien alleen herhalende routines.",
+  "routine.calendar.repeating": "Herhalend",
+  "routine.calendar.failedToday": { one: "{count} mislukt vandaag", other: "{count} mislukt vandaag" },
+  "routine.calendar.less": "Minder tonen",
   "routine.calendar.emptyLead": "Stel het één keer in.",
   "routine.calendar.emptyTitle": "Word wakker en het is {done}.",
   "routine.calendar.emptyDone": "klaar",
@@ -266,6 +266,7 @@ export const messages = {
   "routine.settings.create": "Routine maken",
   "routine.settings.loading": "Routines laden…",
   "routine.settings.empty": "Nog geen routines.",
+  "routine.settings.webhooksForAdmins": "Alleen de servereigenaar of een beheerder ziet webhookroutines.",
   "routine.settings.paused": "Gepauzeerd",
   "routine.settings.pausedByRun": "Gepauzeerd door de uitvoering van {time}",
   "routine.settings.completed": "Klaar · {schedule}",
@@ -308,6 +309,8 @@ export const messages = {
     "De host is offline. Verzoeken aan dit endpoint mislukken tot de host verbinding maakt.",
   "routine.webhook.hostRemoved":
     "Deze OpenBot is uit je account verwijderd, dus dit endpoint werkt niet meer. Verbind hem opnieuw voor een nieuw endpoint en geef dat aan de afzender.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot kan het ondertekeningsgeheim van deze routine niet lezen en weigert daarom elk verzoek. Genereer het geheim opnieuw en geef het nieuwe geheim aan de afzender.",
   "routine.webhook.connectAgain": "Opnieuw verbinden",
   "routine.webhook.connectAgainFailed": "Deze OpenBot kon niet opnieuw verbinden. Probeer het opnieuw.",
   "routine.webhook.events": "Events",
@@ -326,14 +329,17 @@ export const messages = {
   "routine.webhook.addFilter": "Filter toevoegen",
   "routine.webhook.removeFilter": "Filter verwijderen",
   "routine.webhook.secretTitle": "Ondertekeningsgeheim",
-  "routine.webhook.secretWarning": "Kopieer dit geheim nu. Het wordt niet opnieuw getoond.",
-  "routine.webhook.secretHidden": "Verborgen",
+  "routine.webhook.newSecret": "Nieuw geheim",
+  "routine.webhook.moreSecretActions": "Meer manieren om het geheim in te stellen",
+  "routine.webhook.secretOnce": "Eenmalig getoond",
+  "routine.webhook.secretKeyRule":
+    "Gebruik de hele tekst, met whsec_, als HMAC-sleutel. Standard Webhooks-bibliotheken decoderen die voor je.",
+  "routine.webhook.senderCannotSign": "Kan de afzender niet ondertekenen?",
   "routine.webhook.copySecret": "Geheim kopiëren",
   "routine.webhook.secretUrl": "URL met geheim",
   "routine.webhook.copySecretUrl": "URL met geheim kopiëren",
   "routine.webhook.secretUrlHint":
     "Geef deze URL aan een afzender die de OpenBot-handtekening niet kan maken, zoals Tally of Gumroad. Deze accepteert elke JSON-body of een formulierbody.",
-  "routine.webhook.regenerateSecret": "Ondertekeningsgeheim opnieuw genereren",
   "routine.webhook.regenerateTitle": "Ondertekeningsgeheim opnieuw genereren?",
   "routine.webhook.regenerateDescription":
     "Het huidige geheim werkt direct niet meer. Verzoeken die ermee zijn ondertekend worden geweigerd tot de afzender het nieuwe geheim gebruikt.",
@@ -385,6 +391,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Wachten en na de reset uitvoeren",
   "routine.settings.limitPolicy.skip": "Deze run overslaan",
   "routine.settings.missedPolicy": "Als OpenBot gesloten was op het geplande tijdstip",
+  "routine.settings.missedPolicyBusy": "Als OpenBot gesloten of bezig was op het geplande tijdstip",
   "routine.settings.missedPolicy.skip": "Deze run overslaan",
   "routine.settings.missedPolicy.runOnce": "Eén keer uitvoeren als OpenBot opent",
   "routine.settings.runInThread": "Uitvoeren in een aparte thread",

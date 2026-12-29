@@ -308,9 +308,12 @@ void launchFixture(fixtureRoot, async () => {
     const sites = { publish: refuse, replace: refuse, delete: refuse };
     const sharing = new StudioGameSharing({
       store: shared,
+      agent: () => undefined,
       sites,
       folder: join(fixtureRoot, "shared"),
+      localSites: true,
       signedIn: () => true,
+      saveAnswers: () => Effect.void,
     });
     const share = () => runCauseEffect(sharing.request({ kind: "share", agentId: game.id }, game));
     assert.equal(await reason(game), "");

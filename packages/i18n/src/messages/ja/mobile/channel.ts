@@ -35,8 +35,8 @@ export const messages = {
   "mobile.channel.task.task": "タスク",
   "mobile.channel.task.failed": "失敗",
   "mobile.channel.task.paused": "一時停止中",
-  "mobile.channel.task.resume": "再開",
-  "mobile.channel.task.reassign": "割り当てを変更",
+  "mobile.channel.task.resume": "続行",
+  "mobile.channel.task.reassign": "再割り当て",
   "mobile.channel.task.cancel": "タスクを中止",
   "mobile.channel.task.assignmentLoop": "{names} がこのタスクを何度も受け渡しました。ループを防ぐために停止しました。",
   "mobile.channel.task.assignmentLoopMembers":
@@ -65,6 +65,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "待機中 - {holder} がブラウザーを {name} より先に使っています",
   "mobile.channel.chat.waitLimit": "待機中 - {name} は使用上限に達しています",
   "mobile.channel.chat.waitLimitReset": "待機中 - {name} は {reset} まで使用上限に達しています",
+  "mobile.channel.chat.serviceSilent":
+    "{name} は {service} を待っています。数分間何も届いていません。待つか、作業を停止してください。",
   "mobile.channel.chat.waitWork": "待機中 - 今の作業が終わると {name} が開始します",
   "mobile.channel.chat.waitStart": "待機中 - {name} はまだ開始していません",
   "mobile.channel.chat.waitRestart": "待機中 - {name} は実行中のタスクが終わると再起動します",
@@ -78,6 +80,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "実行中のタスクが終わると開始します",
   "mobile.channel.chat.waitReasonFolder": "{holder} がフォルダー {folder} を先に使っています",
   "mobile.channel.chat.waitReasonBrowser": "{holder} がブラウザーを先に使っています",
+  "mobile.channel.chat.serviceSilentReason": "{service} から数分間何も届いていません",
   "mobile.channel.chat.waitReasonWork": "今の作業が終わると開始します",
   "mobile.channel.chat.waitReasonStart": "まだ開始していません",
   "mobile.channel.chat.waitReasonRestart": "実行中のタスクが終わると再起動します",

@@ -321,6 +321,7 @@ const work = mkdtempSync(join(tmpdir(), "openbot-cli-"));
 const socket = join(work, "control.sock");
 const install = join(work, "install");
 const marker = join(work, "command-ran");
+const installMode = join(install, "hosted", "mode");
 const cli = join(work, "openbot");
 mkdirSync(join(install, "hosted"), { recursive: true });
 
@@ -368,9 +369,80 @@ interface Case {
   absent?: string[];
   qrColors?: boolean;
   stdin?: string;
+  installMode?: "self" | "container";
 }
 
 const cases: Case[] = [
+  {
+    name: "status from an older server without a recovery reason",
+    args: ["status"],
+    replies: [{ status: 200, lines: statusLines({}) }],
+    exitCode: 0,
+    stdout: ["Account: signed out. Sign in with: openbot login"],
+  },
+  {
+    name: "status with an unreadable saved session",
+    args: ["status"],
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: `Check the keyring.${ESC}[2J` }),
+      },
+    ],
+    exitCode: 0,
+    stdout: ["Account: signed out. Check the keyring.?[2J"],
+    absent: ["Sign in with: openbot login", "/srv/openbot-keyring"],
+  },
+  {
+    name: "status of a self-hosted install with an unreadable saved session",
+    args: ["status"],
+    installMode: "self",
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: "Check the keyring." }),
+      },
+    ],
+    exitCode: 0,
+    stdout: [
+      "Account: signed out. Check the keyring.",
+      "/srv/openbot-hosted/keyrings/login.keyring",
+      "~openbot/.config/openbot-hosted/keyring-password",
+      "sudo chown openbot: /srv/openbot-hosted/keyrings/login.keyring ~openbot/.config/openbot-hosted/keyring-password",
+      "sudo mv /srv/openbot-keyring /srv/openbot-keyring.old",
+    ],
+    absent: ["Sign in with: openbot login"],
+  },
+  {
+    name: "status of a container with an unreadable saved session",
+    args: ["status"],
+    installMode: "container",
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: "Check the keyring." }),
+      },
+    ],
+    exitCode: 0,
+    stdout: ["Account: signed out. Check the keyring."],
+    absent: ["/srv/openbot-keyring"],
+  },
+  {
+    name: "a claim still works without a prompt after a session decrypt failure",
+    args: ["login", "--claim"],
+    stdin: "claim-e2e\n",
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({ account_reason: "keyring_changed", account_recovery: "Check the keyring." }),
+      },
+      { status: 200, lines: { email: "owner@example.com" } },
+      { status: 200, lines: statusLines({ account: "signed_in", email: "owner@example.com" }) },
+    ],
+    exitCode: 0,
+    stderr: ["Check the keyring."],
+    stdout: ["Account: owner@example.com"],
+  },
   {
     name: "status with valid memory values",
     args: ["status"],
@@ -693,6 +765,8 @@ const results = [];
 try {
   for (const testCase of cases) {
     rmSync(marker, { force: true });
+    rmSync(installMode, { force: true });
+    if (testCase.installMode) writeFileSync(installMode, `${testCase.installMode}\n`);
     replies = [...testCase.replies];
     requests = [];
     const output = await run(testCase.args, testCase.stdin);

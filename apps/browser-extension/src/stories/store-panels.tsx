@@ -147,6 +147,7 @@ function Chat(props: { agentId: string; options: StoryServerOptions; asks?: bool
         <>
           <ChatScreen
             workspace={workspace}
+            serverId="story-server"
             onBack={() => undefined}
             onOpen={() => undefined}
             onOpenSettings={() => undefined}

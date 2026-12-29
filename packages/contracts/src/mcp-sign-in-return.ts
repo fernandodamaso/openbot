@@ -1,5 +1,7 @@
 import { GOOGLE_MCP_SCOPES } from "./google-mcp";
 import { isBoundedString } from "./ipc-bounded-values";
+import { loopbackCallback } from "./ipc-mcp-servers";
+import { isPrivateIpv4 } from "./local-network-host";
 import { isOutlookMcpUrl } from "./outlook-mcp";
 import { isDynamicRecord } from "./runtime-values";
 
@@ -18,6 +20,8 @@ export const MCP_SIGN_IN_RETURN_URLS = {
   app: `${MCP_SIGN_IN_RETURN_ORIGIN}${MCP_SIGN_IN_RETURN_PATHS.app}`,
 } as const satisfies Record<McpSignInReturnClient, string>;
 
+export const MCP_OAUTH_RELAY_URL = `${MCP_SIGN_IN_RETURN_ORIGIN}/oauth/mcp-callback`;
+
 export const MOBILE_MCP_SIGN_IN_RETURN = "openbot://mcp-sign-in";
 
 export const META_ADS_MCP_URL = "https://mcp.facebook.com/ads";
@@ -35,6 +39,10 @@ export function mcpSignInReturnsToLoopback(resource: string): boolean {
   return Object.hasOwn(GOOGLE_MCP_SCOPES, resource) || isOutlookMcpUrl(resource) || isMetaAdsMcpUrl(resource);
 }
 
+export function signInPageReturnsToLoopback(page: string): boolean {
+  return loopbackCallback(page) !== null || parsedUrl(page)?.searchParams.get("redirect_uri") === MCP_OAUTH_RELAY_URL;
+}
+
 export const WEB_MCP_SIGN_IN_CHANNEL = "openbot:mcp-sign-in";
 
 const RETURN_QUERY_LIMIT = 8_192;
@@ -42,18 +50,6 @@ const RETURN_STATE_LIMIT = 1_024;
 
 export function mcpSignInReturnUrl(siteOrigin: string, client: McpSignInReturnClient): string {
   return `${siteOrigin}${MCP_SIGN_IN_RETURN_PATHS[client]}`;
-}
-
-function isPrivateIpv4(hostname: string): boolean {
-  const octets = hostname.split(".").map(Number);
-  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return false;
-  const [first = 0, second = 0] = octets;
-  return (
-    first === 10 ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 192 && second === 168) ||
-    (first === 100 && second >= 64 && second <= 127)
-  );
 }
 
 function isReturnOrigin(url: URL): boolean {

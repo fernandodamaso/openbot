@@ -363,7 +363,12 @@ export function ComposeEditor({
       },
     };
     if (!drafts || !contentRef.current || !saverRef.current) {
-      Alert.alert(t("mobile.emailCompose.discardTitle"), t("mobile.emailCompose.discardBody"), [cancel, discardButton]);
+      Alert.alert(
+        t("mobile.emailCompose.discardTitle"),
+        t("mobile.emailCompose.discardBody"),
+        [cancel, discardButton],
+        { cancelable: true },
+      );
       return;
     }
     const saveButton = {
@@ -374,6 +379,7 @@ export function ComposeEditor({
       t("mobile.emailCompose.saveDraftTitle"),
       t("mobile.emailCompose.saveDraftBody"),
       isAndroid ? [cancel, discardButton, saveButton] : [saveButton, discardButton, cancel],
+      { cancelable: true },
     );
   };
   usePreventRemove(unsaved && !released, ({ repeat }) => {

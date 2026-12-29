@@ -104,6 +104,10 @@ export class ClaudeStandIn extends AgentStandIn<ClaudeAgentClient> {
     return this.real.releaseIdleThreads();
   }
 
+  connectMcpServers(externalThreadId: string) {
+    return this.real.connectMcpServers(externalThreadId);
+  }
+
   override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
     return this.real.running
       ? super.request(method, params, decoder, timeoutMs)

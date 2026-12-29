@@ -214,6 +214,10 @@
 .studio-game-actions {
   display: contents;
 }
+:is(.studio-game-actions, .game-window-actions) button[aria-pressed="true"] {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+}
 .studio-project-actions .studio-share-button {
   gap: var(--openbot-space-1-5);
   height: var(--openbot-control-sm);
@@ -424,6 +428,13 @@
   line-height: var(--openbot-leading-lg);
 }
 
+.studio-page .studio-copy-hint {
+  margin: var(--openbot-space-3) 0 0;
+  color: var(--openbot-text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
 .studio-page .studio-starters {
   display: grid;
   width: 100%;
@@ -579,6 +590,18 @@
   flex: none;
 }
 
+.game-player-update[data-pointing] {
+  inset-block: auto var(--openbot-space-3);
+}
+
+.game-player-update[data-pointing] .game-player-notice {
+  pointer-events: none;
+}
+
+.game-player-update[data-pointing] .game-player-notice button {
+  pointer-events: auto;
+}
+
 .studio-cover-later {
   animation: studio-cover-later 200ms 800ms ease-out backwards;
 }
@@ -618,10 +641,70 @@
   fill: currentcolor;
 }
 
+.game-player-stage .chat-visual-stage {
+  position: relative;
+}
+
+.game-player-stage .chat-visual-pick,
+.game-player-stage .chat-visual-pick:is(:hover, :active) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: crosshair;
+}
+
+.studio-pointed {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--openbot-space-2);
+  max-width: 100%;
+  padding-inline-start: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.studio-pointed[data-fixed] {
+  margin-block-start: var(--openbot-space-2);
+  min-height: var(--openbot-control-sm);
+  padding-inline-end: var(--openbot-space-3);
+}
+
+.studio-pointed > svg {
+  flex: none;
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+.studio-pointed > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .game-player-stage {
   min-height: 124px;
   overflow: hidden;
   background: var(--openbot-bg-canvas);
+}
+
+.game-player-people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.game-player-people[data-pair] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--openbot-space-1);
 }
 
 .game-player-stage .chat-visual-box[popover]:not(:popover-open) {
@@ -1001,23 +1084,35 @@
   display: none;
 }
 .studio-subagents :is(.subagents-row-title, .subagents-live[data-state="failed"] .subagents-live-text) {
+  max-width: none;
+  white-space: normal;
   -webkit-line-clamp: none;
+}
+.studio-subagents .subagents-row-copy:has(.subagents-live[data-state="failed"]) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-0-5);
+}
+.studio-subagents .subagents-row-copy:has(.subagents-live[data-state="failed"]) .subagents-live::before {
+  display: none;
 }
 .studio-discussion > .subagents-dock {
   position: absolute;
-  inset-block-start: var(--openbot-space-1);
+  inset-block-start: 0;
   inset-inline: var(--openbot-space-4);
   width: auto;
   max-width: none;
   margin: 0;
 }
-.studio-discussion > .subagents-dock .subagents-dock-bar {
-  inset-inline: auto 0;
-  width: auto;
-  max-width: 100%;
+.studio-discussion > .subagents-dock:has(.subagents-dock-bar)::before {
+  inset-inline: calc(-1 * var(--openbot-space-4));
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
-.studio-discussion > .subagents-dock :is(.subagents-dock-live, .subagents-elapsed) {
-  display: none;
+.studio-discussion > .subagents-dock .subagents-dock-bar {
+  inset-inline: 0;
+  margin-inline: auto;
+  max-width: 100%;
 }
 .studio-working-dots {
   display: inline-flex;
@@ -1321,4 +1416,166 @@
   flex: 1;
   min-width: 0;
   height: auto;
+}
+.studio-share-code {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-4);
+  margin-top: var(--openbot-space-2);
+}
+.studio-share-others {
+  margin-top: var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-4);
+  list-style: none;
+}
+.studio-share-others li {
+  display: flex;
+  color: var(--openbot-text-primary);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-4);
+}
+.studio-share-others span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-share-remix {
+  margin-top: var(--openbot-space-4);
+}
+.studio-answer-count {
+  color: var(--openbot-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.studio-answers {
+  width: min(880px, 100%);
+  max-height: calc(100dvh - 2 * var(--openbot-space-6));
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  overflow: hidden;
+  padding: var(--openbot-space-6);
+  outline: 0;
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-sidebar);
+  color: var(--openbot-text-primary);
+}
+.studio-answers-header,
+.studio-answers-bar,
+.studio-answers-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+.studio-answers-bar {
+  flex-wrap: wrap;
+}
+.studio-answers-header,
+.studio-answers-footer {
+  justify-content: space-between;
+}
+.studio-answers-header h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+}
+.studio-answers-bar .ui-native-select {
+  width: auto;
+  max-width: 240px;
+  margin-inline-start: auto;
+}
+.studio-answers-body {
+  min-height: 0;
+  overflow: auto;
+}
+.studio-answers-empty {
+  display: grid;
+  gap: var(--openbot-space-3);
+  place-items: center;
+  padding-block: var(--openbot-space-8);
+}
+.studio-answers-summary {
+  display: grid;
+  gap: var(--openbot-space-6);
+}
+.studio-answer-field h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+}
+.studio-answer-note {
+  margin: var(--openbot-space-1) 0 var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+.studio-answer-bars,
+.studio-answer-texts {
+  display: grid;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--openbot-text-md);
+}
+.studio-answer-bars li {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr) 88px;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  overflow-wrap: anywhere;
+}
+.studio-answer-bar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-control);
+}
+.studio-answer-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--openbot-accent);
+}
+.studio-answer-number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.studio-answer-number > span {
+  color: var(--openbot-text-muted);
+}
+.studio-answer-texts li {
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-control);
+}
+.studio-answers-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--openbot-text-md);
+}
+.studio-answers-table :is(th, td) {
+  max-width: 320px;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--openbot-border);
+}
+.studio-answers-table th {
+  position: sticky;
+  top: 0;
+  color: var(--openbot-text-muted);
+  font-weight: var(--openbot-weight-medium);
+  background: var(--openbot-bg-sidebar);
+}
+.studio-answers-time {
+  white-space: nowrap;
+}
+.studio-answers-test {
+  margin-inline-start: var(--openbot-space-2);
 }

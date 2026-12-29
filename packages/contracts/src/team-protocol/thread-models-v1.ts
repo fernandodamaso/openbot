@@ -1,10 +1,10 @@
+import { INPUT_LIMITS } from "../input-limits";
 import { copyRoutineModel } from "../ipc-routine-models";
 import { isNullableThreadModel, type ThreadModelChoice } from "../ipc-thread-models";
 import { isDynamicRecord } from "../runtime-values";
 import { adminRoute, fields, identifier, list, nullable, type OptionalRouteCodec, string } from "./admin-wire";
 import { modelChoiceWire } from "./agent-backup-models-v1";
 import { agentTaskCodec } from "./agent-tasks-v1";
-import { AGENT_THREAD_FILES_LIMIT } from "./agent-thread-files-v1";
 
 export const THREAD_MODELS_CAPABILITY = "thread-models-v1";
 
@@ -17,7 +17,7 @@ const start = fields(
   {
     agentId: identifier,
     text: string(100_000),
-    attachmentDraftIds: list(identifier, AGENT_THREAD_FILES_LIMIT),
+    attachmentDraftIds: list(identifier, INPUT_LIMITS.messageAttachments),
     model: modelChoiceWire,
   },
   { clientMessageId: identifier },

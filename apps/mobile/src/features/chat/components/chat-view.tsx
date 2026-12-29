@@ -1,13 +1,12 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { serializeSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import { useQueryClient } from "@tanstack/react-query";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, useIsFocused } from "expo-router";
-import { Typography } from "heroui-native";
+import { Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, useColorScheme, View } from "react-native";
@@ -76,9 +75,10 @@ import type { MobileAgentActivity } from "@/features/workspace/model/agent-activ
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import type { AroundLoad } from "@/features/workspace/model/workspace-types";
 import { composerBottomGap, composerKeyboardOffset } from "@/shared/lib/composer-metrics";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid, isIOS } from "@/shared/lib/platform";
+import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppActive } from "@/shared/lib/use-app-active";
@@ -106,6 +106,15 @@ import {
 } from "../model/outbox";
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
 import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
+import {
+  chatStartsAfterMessage,
+  keptOutOfChat,
+  queueStep,
+  removedFromQueue,
+  sentDelivery,
+  sentMessagePlace,
+  sentMessageRow,
+} from "../model/sent-messages";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
 import { voiceAccent, voicePalette } from "../model/voice-palette";
 import { rememberImageDimensions } from "./attachment-preview";
@@ -193,6 +202,7 @@ export interface ChatViewProps {
   olderLoading: boolean;
   olderError: boolean;
   loadOlder: () => void;
+  loadNewer?: () => void;
   focusMessageId?: string | null;
   focusUnread?: boolean;
   focusPending?: boolean;
@@ -201,6 +211,7 @@ export interface ChatViewProps {
   detached?: boolean;
   showLatestMessages?: () => Promise<void>;
   loadPrompt?: (byUser: boolean) => Promise<void>;
+  loadMessage?: (messageId: string, stillWanted: () => boolean) => Promise<AroundLoad>;
   onLeave: () => void;
   onSwipeForward?: (() => void) | null;
   onPullPastEnd?: (() => void) | null;
@@ -310,6 +321,7 @@ export function ChatView({
   olderLoading,
   olderError,
   loadOlder,
+  loadNewer,
   focusMessageId = null,
   focusUnread = false,
   focusPending = false,
@@ -318,6 +330,7 @@ export function ChatView({
   detached = false,
   showLatestMessages,
   loadPrompt,
+  loadMessage,
   onLeave: leaveConversation,
   onSwipeForward = null,
   onPullPastEnd = null,
@@ -404,8 +417,12 @@ export function ChatView({
   const [sendRetryVersion, setSendRetryVersion] = useState(0);
   const queryClient = useQueryClient();
   const [skillPickerVersion, setSkillPickerVersion] = useState(0);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const attachments = useChatAttachments([], undefined, () => workspace().attachmentSupport(target.serverId));
+  const attachments = useChatAttachments(
+    [],
+    undefined,
+    () => workspace().attachmentSupport(target.serverId),
+    () => workspace().attachmentLimit(target.serverId),
+  );
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
     () => new Map([...messageAliases].map(([hostId, rowId]) => [rowId, hostId])),
@@ -434,12 +451,17 @@ export function ChatView({
   } else if (sendingMessage && !sendsToQueue) queueSends.current.delete(sendingMessage.clientMessageId);
   const sendingToQueue = Boolean(sendingMessage && queueSends.current.has(sendingMessage.clientMessageId));
   const queueDeliveries = queue?.deliveries;
+  const queueLoaded = queue?.loaded ?? false;
+  const queueChanging = queue?.busy ?? false;
+  const sentQueue = useMemo(
+    () => ({ deliveries: queueDeliveries, loaded: queueLoaded, changing: queueChanging }),
+    [queueDeliveries, queueLoaded, queueChanging],
+  );
   const sentToQueue =
     outboxMessages.find(
       (message) =>
         message.state === "sent" &&
-        queueSends.current.has(message.clientMessageId) &&
-        !queueDeliveries?.some((delivery) => delivery.id === message.messageId),
+        sentMessagePlace(message, sentQueue, queueSends.current.has(message.clientMessageId)) === "pending-card",
     ) ?? null;
   const queuePending = useMemo(() => {
     if (sendingToQueue && sendingMessage)
@@ -452,10 +474,11 @@ export function ChatView({
     return sentToQueue ? { message: outboxRow(outbox, sentToQueue), progress: 0, total: 0, cancel: () => {} } : null;
   }, [sentToQueue, sendingToQueue, sendingMessage, sendingUpload?.completed, outbox]);
   const queued = queue?.queued;
+  const steering = queue?.steering;
   const heldQueueEdit = queue?.edit?.delivery ?? null;
   const queueRows = useMemo(
-    () => (queued ? queueRowsWithHeldEdit(queued, heldQueueEdit) : []),
-    [queued, heldQueueEdit],
+    () => (queued && steering ? queueRowsWithHeldEdit(queued, heldQueueEdit, steering) : []),
+    [queued, heldQueueEdit, steering],
   );
   const queueCount = queueRows.length + (queuePending ? 1 : 0);
   usePublishedQueuedChat(queue?.chatId ?? `${target.serverId}:${target.id}`, queue ?? null, queuePending);
@@ -545,13 +568,8 @@ export function ChatView({
     [thinkingAgentId, target.serverId],
   );
   const queuedMessageIds = useMemo(
-    () =>
-      new Set(
-        queue?.deliveries
-          .filter((item) => (item.status === "queued" || item.status === "cancelled") && item.sender.kind !== "routine")
-          .map((item) => item.id) ?? [],
-      ),
-    [queue?.deliveries],
+    () => new Set(queueDeliveries?.filter(keptOutOfChat).map((item) => item.id) ?? []),
+    [queueDeliveries],
   );
   const sendBaselines = useRef(new Map<string, ReadonlySet<string>>());
   if (
@@ -560,16 +578,28 @@ export function ChatView({
     !sendBaselines.current.has(sendingMessage.clientMessageId)
   )
     sendBaselines.current.set(sendingMessage.clientMessageId, new Set(projectedMessages.map((message) => message.id)));
+  const queueExits = useRef(new Set<string>());
+  for (const message of outboxMessages) {
+    const id = message.clientMessageId;
+    if (message.state !== "sent" || (message.queue === undefined && !queueSends.current.has(id))) continue;
+    if (sentMessagePlace(message, sentQueue, true) !== "chat") {
+      queueExits.current.delete(id);
+      continue;
+    }
+    if (queueExits.current.has(id) || message.queue === "left") continue;
+    queueExits.current.add(id);
+    sendBaselines.current.set(id, new Set(projectedMessages.map((item) => item.id)));
+  }
   const pendingMessages = useMemo(
     () =>
       outboxMessages.flatMap((message): PendingChatMessage[] =>
         (message.state === "sending" && sendingToQueue) ||
-        (message.state === "sent" && queueSends.current.has(message.clientMessageId)) ||
-        (message.messageId !== null && queuedMessageIds.has(message.messageId))
+        (message.state === "sent" &&
+          sentMessagePlace(message, sentQueue, queueSends.current.has(message.clientMessageId)) !== "chat")
           ? []
           : [
               {
-                message: outboxRow(outbox, message),
+                message: sentMessageRow(outboxRow(outbox, message), message, sentDelivery(message, sentQueue)),
                 baseline:
                   message.messageId !== null || outboxSnapshot.storing.has(message.clientMessageId)
                     ? (sendBaselines.current.get(message.clientMessageId) ?? null)
@@ -578,7 +608,7 @@ export function ChatView({
               },
             ],
       ),
-    [outboxMessages, outboxSnapshot.storing, sendingToQueue, queuedMessageIds, outbox],
+    [outboxMessages, outboxSnapshot.storing, sendingToQueue, sentQueue, outbox],
   );
   const messages = useMemo(
     () =>
@@ -589,14 +619,8 @@ export function ChatView({
       ),
     [projectedMessages, pendingMessages, messageAliases, queuedMessageIds],
   );
-  const hostCaughtUp =
-    ready &&
-    showsOnline(server) &&
-    server?.resuming !== true &&
-    !catchingUp &&
-    !detached &&
-    activeTurnId === null &&
-    !activity;
+  const chatSettled = ready && showsOnline(server) && server?.resuming !== true && !catchingUp && !detached;
+  const hostCaughtUp = chatSettled && activeTurnId === null && !activity;
   useEffect(() => {
     const projectedIds = sendBaselines.current.size ? new Set(projectedMessages.map((message) => message.id)) : null;
     for (const id of sendBaselines.current.keys()) {
@@ -610,6 +634,8 @@ export function ChatView({
       routedSends.current.delete(id);
       queueSends.current.delete(id);
     }
+    for (const id of queueExits.current)
+      if (!outboxMessages.some((item) => item.clientMessageId === id)) queueExits.current.delete(id);
     const received = outboxMessages.filter((message) => message.messageId !== null);
     const receivedAliases = new Map(
       received.flatMap((message) => (message.messageId ? [[message.messageId, outboxRowId(message)] as const] : [])),
@@ -617,30 +643,45 @@ export function ChatView({
     if ([...receivedAliases].some(([id, rowId]) => messageAliases.get(id) !== rowId))
       setMessageAliases((current) => new Map([...current, ...receivedAliases]));
     if (!received.length) return;
-    const settledReceipts = (queue?.deliveries ?? []).filter(
-      (delivery) => delivery.status !== "starting" && delivery.status !== "running",
-    );
-    const drawn = [...projectedMessages, ...queueReceiptMessages(settledReceipts)];
-    const settled = received.filter(
-      (message) =>
-        message.messageId !== null &&
-        messageAliases.get(message.messageId) === outboxRowId(message) &&
-        retainConfirmedAttachments(
-          drawn,
-          message.messageId,
-          [...outbox.filesInMemory(message.clientMessageId)],
-          (id, file) => {
-            queryClient.setQueryData(queryKeys.chatAttachment(target.serverId, id), file);
-          },
-        ),
-    );
+    const retainFiles = (message: OutboxMessage, rows: ChatMessage[]) =>
+      message.messageId !== null &&
+      retainConfirmedAttachments(
+        rows,
+        message.messageId,
+        [...outbox.filesInMemory(message.clientMessageId)],
+        (id, file) => {
+          queryClient.setQueryData(queryKeys.chatAttachment(target.serverId, id), file);
+        },
+      );
+    const settled = received.filter((message) => {
+      if (message.messageId === null || messageAliases.get(message.messageId) !== outboxRowId(message)) return false;
+      if (removedFromQueue(message, sentQueue)) return true;
+      const delivery = sentDelivery(message, sentQueue);
+      if (delivery && keptOutOfChat(delivery)) return false;
+      if (
+        message.queue === undefined
+          ? retainFiles(message, projectedMessages)
+          : projectedMessages.some((row) => row.id === message.messageId)
+      )
+        return true;
+      return Boolean(delivery && chatSettled && chatStartsAfterMessage(conversationMessages ?? [], delivery));
+    });
+    for (const message of received) {
+      const step = queueStep(message, sentQueue);
+      if (!step || step === message.queue || settled.includes(message)) continue;
+      const delivery = sentDelivery(message, sentQueue);
+      if (step === "waiting" && delivery) retainFiles(message, queueReceiptMessages([delivery]));
+      outbox.noteQueueStep(message.clientMessageId, step);
+    }
     if (settled.length) outbox.settle(settled.map((message) => message.clientMessageId));
   }, [
     outboxMessages,
     outboxSnapshot.storing,
     messageAliases,
     projectedMessages,
-    queue?.deliveries,
+    conversationMessages,
+    chatSettled,
+    sentQueue,
     outbox,
     queryClient,
     target.serverId,
@@ -649,14 +690,16 @@ export function ChatView({
     if (!hostCaughtUp) return;
     const now = Date.now();
     const waits = outboxMessages.flatMap((message) => {
-      const left = outboxHostCopyWaitLeft(message, now);
+      const left = message.queue === "waiting" ? null : outboxHostCopyWaitLeft(message, now);
       return left === null ? [] : [Math.max(0, left)];
     });
     if (!waits.length) return;
     const timer = setTimeout(
       () => {
         const at = Date.now();
-        const overdue = outboxMessages.filter((message) => outboxHostCopyOverdue(message, at));
+        const overdue = outboxMessages.filter(
+          (message) => message.queue !== "waiting" && outboxHostCopyOverdue(message, at),
+        );
         if (overdue.length) outbox.settle(overdue.map((message) => message.clientMessageId));
       },
       Math.min(...waits),
@@ -725,6 +768,7 @@ export function ChatView({
     for (const message of outboxMessages)
       if (
         message.messageId !== null &&
+        message.queue === undefined &&
         !queueSends.current.has(message.clientMessageId) &&
         !awaitedReceipts.current.has(message.clientMessageId)
       ) {
@@ -742,18 +786,37 @@ export function ChatView({
     catchingUp,
   );
   const atLatest = motion.atLatest;
+  const [loadingLatest, setLoadingLatest] = useState(false);
   const showLatest = (pin: boolean) => {
     if (!detached || !showLatestMessages) {
       if (pin) motion.pinToLatest();
       else motion.scrollToLatest();
       return;
     }
+    if (loadingLatest) return;
     motion.expectLatest();
-    void showLatestMessages().then(
-      () => motion.returnToLatest(pin),
-      () => undefined,
-    );
+    setLoadingLatest(true);
+    void showLatestMessages()
+      .then(
+        () => motion.returnToLatest(pin),
+        (error: unknown) => {
+          if (pin && stillShown(target.id))
+            showFailureAlertWithContext(
+              error,
+              "other",
+              failureContext,
+              t("mobile.chat.history.loadFailed"),
+              errorMessage(error, t("mobile.chat.tryAgain")),
+            );
+        },
+      )
+      .finally(() => setLoadingLatest(false));
   };
+  const latestDetachedReturn = useRef(() => {});
+  latestDetachedReturn.current = () => {
+    if (detached) showLatest(false);
+  };
+  const leaveHiddenMessage = useCallback(() => latestDetachedReturn.current(), []);
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
   const serverOnline = showsOnline(server);
   const dictation = useComposerDictation({
@@ -970,7 +1033,7 @@ export function ChatView({
   const openPastEnd = useCallback(() => pullPastEnd.current?.(), []);
   const endPull = useChatEndPull({
     motion,
-    enabled: onPullPastEnd !== null && !selecting && !attachments.menuOpen && !voiceOpen && !dictating,
+    enabled: onPullPastEnd !== null && !detached && !selecting && !attachments.menuOpen && !voiceOpen && !dictating,
     onOpen: openPastEnd,
   });
 
@@ -1003,8 +1066,9 @@ export function ChatView({
     const body = value.trim();
     const files = attachments.items;
     if (!body && files.length === 0) return false;
-    if (files.length > INPUT_LIMITS.attachments) {
-      const message = t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments });
+    const limit = workspace().attachmentLimit(target.serverId);
+    if (files.length > limit) {
+      const message = t("mobile.chat.attachment.limit", { limit });
       showFailureAlertWithContext(
         new Error(message),
         "turn",
@@ -1271,12 +1335,7 @@ export function ChatView({
           onDropFiles={(dropped) => addPastedFiles(attachments, dropped)}
         >
           <View className="flex-1" importantForAccessibility={attachments.menuOpen ? "no-hide-descendants" : "auto"}>
-            <KeyboardGestureArea
-              style={{ flex: 1 }}
-              textInputNativeID="chat-composer-input"
-              interpolator="ios"
-              enableSwipeToDismiss={!(isAndroid && suggestionsOpen)}
-            >
+            <View className="flex-1" collapsable={false}>
               <ChatHeader
                 target={target}
                 needsAction={needsAction && !readOnly}
@@ -1300,96 +1359,107 @@ export function ChatView({
                   foreground={String(foreground)}
                 />
               ) : null}
-              <ChatMessageList
-                bubbleSurface={chatBackground}
-                swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
-                pullGesture={endPull.gesture}
-                pullShift={endPull.shift}
-                setTouchedPress={endPull.setTouchedPress}
-                agents={serverAgents}
-                target={target}
-                motion={motion}
-                sending={Boolean(sendingMessage)}
-                awaitingTurn={awaitingTurn}
-                startingProvider={startingProvider}
-                keyboardOffset={keyboardOffset}
-                canSend={serverOnline && canSend}
-                online={serverOnline}
-                activity={activity}
-                activities={activities}
-                historyState={
-                  ready
-                    ? "ready"
-                    : server?.initialConnectionPending
-                      ? "connecting"
-                      : !serverOnline
-                        ? "waiting"
-                        : historyLoadFailed
-                          ? "error"
-                          : "loading"
-                }
-                catchingUp={catchingUp}
-                appActive={appActive}
-                activeTurnId={activeTurnId}
-                turnSummaries={turnSummaries}
-                onOpenTurn={openTurn}
-                onOpenNextTurn={openNextTurn}
-                onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
-                onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
-                onKeepWorking={target.kind === "agent" && writable ? keepWorking : undefined}
-                onSendCardReply={target.kind === "agent" && writable ? sendCardReply : undefined}
-                questionForm={questionForm?.messageId ? questionForm : undefined}
-                onSelectQuestion={readOnly ? undefined : onSelectQuestion}
-                selectableQuestionIds={selectableQuestionIds}
-                activityAccessory={activityAccessory}
-                approvals={readOnly ? undefined : approvals}
-                browserRequests={chatBrowserRequests}
-                serverName={server?.name ?? ""}
-                onRespondApproval={respondToApproval}
-                readsWholeApprovals={workspace().readsWholeApprovals(target.serverId)}
-                allowsApprovalForRequest={workspace().allowsApprovalForRequest(target.serverId)}
-                onLoadWholeApproval={loadWholeApproval}
-                foreground={foreground}
-                messages={messages}
-                messageAliases={messageAliases}
-                referenceMessages={referenceMessages}
-                hasOlder={hasOlder}
-                olderCursor={olderCursor}
-                olderLoading={olderLoading}
-                olderError={olderError}
-                onLoadOlder={loadOlder}
-                onReply={readOnly ? undefined : replyToMessage}
-                onBranch={onBranch && !readOnly ? branchMessage : undefined}
-                branchPoints={branchPoints}
-                onReact={canReact && !readOnly ? react : undefined}
-                onDeleteMessage={deleteMessage && !readOnly ? deleteListMessage : undefined}
-                deletesAnyMessage={deletesAnyMessage}
-                onMarkUnread={markUnread ? markListMessageUnread : undefined}
-                markUnreadMessageIds={markUnreadMessageIds}
-                onTogglePin={togglePin ? togglePinListMessage : undefined}
-                pinnedMessageIds={pinnedRowIds}
-                stillWorkingMessageIds={stillWorkingRowIds}
-                unreadLineMessageIds={unreadLineMessageIds}
-                sendChannels={sendToChannel?.channels}
-                onSendToChannel={sendToChannel && !readOnly ? sendMessageToChannel : undefined}
-                selectingMessageId={selection?.message.id ?? null}
-                onSelectText={selectText}
-                onSelectionChange={changeSelection}
-                onDismissSelection={dismissSelection}
-                muted={muted}
-                showStarter={
-                  showStarter && serverOnline && canSend && ready && !activity && projectedMessages.length === 0
-                }
-                topInset={insets.top}
-                onRetryHistory={fetchHistory}
-                onLoadPrompt={loadPrompt}
-                focusMessageId={focusMessageId}
-                focusUnread={focusUnread}
-                focusPending={focusPending}
-                onFocusPlaced={onFocusPlaced}
-                upload={listUpload}
-                outboxStatuses={outboxStatuses}
-              />
+              <KeyboardGestureArea
+                style={{ flex: 1 }}
+                textInputNativeID="chat-composer-input"
+                interpolator="ios"
+                enableSwipeToDismiss
+              >
+                <ChatMessageList
+                  bubbleSurface={chatBackground}
+                  swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
+                  pullGesture={endPull.gesture}
+                  pullShift={endPull.shift}
+                  setTouchedPress={endPull.setTouchedPress}
+                  agents={serverAgents}
+                  target={target}
+                  motion={motion}
+                  sending={Boolean(sendingMessage)}
+                  awaitingTurn={awaitingTurn}
+                  startingProvider={startingProvider}
+                  keyboardOffset={keyboardOffset}
+                  canSend={serverOnline && canSend}
+                  online={serverOnline}
+                  activity={activity}
+                  activities={activities}
+                  historyState={
+                    ready
+                      ? "ready"
+                      : server?.initialConnectionPending
+                        ? "connecting"
+                        : !serverOnline
+                          ? "waiting"
+                          : historyLoadFailed
+                            ? "error"
+                            : "loading"
+                  }
+                  catchingUp={catchingUp}
+                  appActive={appActive}
+                  activeTurnId={activeTurnId}
+                  turnSummaries={turnSummaries}
+                  onOpenTurn={openTurn}
+                  onOpenNextTurn={openNextTurn}
+                  onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
+                  onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
+                  onKeepWorking={target.kind === "agent" && writable ? keepWorking : undefined}
+                  onSendCardReply={target.kind === "agent" && writable ? sendCardReply : undefined}
+                  questionForm={questionForm?.messageId ? questionForm : undefined}
+                  onSelectQuestion={readOnly ? undefined : onSelectQuestion}
+                  selectableQuestionIds={selectableQuestionIds}
+                  activityAccessory={activityAccessory}
+                  approvals={readOnly ? undefined : approvals}
+                  browserRequests={chatBrowserRequests}
+                  serverName={server?.name ?? ""}
+                  onRespondApproval={respondToApproval}
+                  readsWholeApprovals={workspace().readsWholeApprovals(target.serverId)}
+                  allowsApprovalForRequest={workspace().allowsApprovalForRequest(target.serverId)}
+                  onLoadWholeApproval={loadWholeApproval}
+                  foreground={foreground}
+                  messages={messages}
+                  messageAliases={messageAliases}
+                  referenceMessages={referenceMessages}
+                  hasOlder={hasOlder}
+                  olderCursor={olderCursor}
+                  olderLoading={olderLoading}
+                  olderError={olderError}
+                  onLoadOlder={loadOlder}
+                  onLoadNewer={loadNewer}
+                  onReply={readOnly ? undefined : replyToMessage}
+                  onBranch={onBranch && !readOnly ? branchMessage : undefined}
+                  branchPoints={branchPoints}
+                  onReact={canReact && !readOnly ? react : undefined}
+                  onDeleteMessage={deleteMessage && !readOnly ? deleteListMessage : undefined}
+                  deletesAnyMessage={deletesAnyMessage}
+                  onMarkUnread={markUnread ? markListMessageUnread : undefined}
+                  markUnreadMessageIds={markUnreadMessageIds}
+                  onTogglePin={togglePin ? togglePinListMessage : undefined}
+                  pinnedMessageIds={pinnedRowIds}
+                  stillWorkingMessageIds={stillWorkingRowIds}
+                  unreadLineMessageIds={unreadLineMessageIds}
+                  sendChannels={sendToChannel?.channels}
+                  onSendToChannel={sendToChannel && !readOnly ? sendMessageToChannel : undefined}
+                  selectingMessageId={selection?.message.id ?? null}
+                  onSelectText={selectText}
+                  onSelectionChange={changeSelection}
+                  onDismissSelection={dismissSelection}
+                  muted={muted}
+                  showStarter={
+                    showStarter && serverOnline && canSend && ready && !activity && projectedMessages.length === 0
+                  }
+                  topInset={insets.top}
+                  onRetryHistory={fetchHistory}
+                  onLoadPrompt={loadPrompt}
+                  onLoadMessage={loadMessage}
+                  onLoadedMessageHidden={leaveHiddenMessage}
+                  focusMessageId={focusMessageId}
+                  focusUnread={focusUnread}
+                  focusPending={focusPending}
+                  detached={detached}
+                  onFocusPlaced={onFocusPlaced}
+                  upload={listUpload}
+                  outboxStatuses={outboxStatuses}
+                />
+              </KeyboardGestureArea>
               <Animated.View
                 ref={motion.composerRef}
                 style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
@@ -1408,7 +1478,11 @@ export function ChatView({
                       liquidGlassAvailable={liquidGlassAvailable}
                       onPress={() => showLatest(true)}
                     >
-                      <ArrowDown color={String(foreground)} size={22} />
+                      {loadingLatest ? (
+                        <Spinner size="sm" color={String(foreground)} />
+                      ) : (
+                        <ArrowDown color={String(foreground)} size={22} />
+                      )}
                     </ChatGlassIconButton>
                   </View>
                 ) : null}
@@ -1586,7 +1660,6 @@ export function ChatView({
                     mentionSkills={mentionSkills}
                     mentionReferences={mentionReferences}
                     skillPickerVersion={skillPickerVersion}
-                    onSuggestionsVisibleChange={setSuggestionsOpen}
                     key={target.id}
                     action={action}
                     actionForeground={actionForeground}
@@ -1624,7 +1697,7 @@ export function ChatView({
                   />
                 )}
               </Animated.View>
-            </KeyboardGestureArea>
+            </View>
           </View>
         </ChatDropTarget>
         {attachments.menuAnchor && isFocused ? (

@@ -209,6 +209,7 @@ function refusal(code: string): Error {
 function fakeHost(setup: {
   stored: string | null;
   signedIn?: boolean;
+  localServerDeleted?: boolean;
   ticketFailure?: Error;
   registerFailure?: Error;
   registerKeepsCredential?: boolean;
@@ -222,6 +223,7 @@ function fakeHost(setup: {
     hostId: () => HOST_ID,
     credential: () => credential,
     signedIn: () => signedIn,
+    localServerDeleted: setup.localServerDeleted ?? false,
     register: () =>
       Effect.gen(function* () {
         calls.registrations += 1;
@@ -900,11 +902,33 @@ try {
     return outcome;
   });
 
-  await check("A refused credential that cannot be replaced is tried once and does not blame the account", async () => {
+  await check("A host that its owner removed is tried once and gets the removed sentence", async () => {
     const state = fakeHost({ stored: "refused", registerFailure: refusal("host_removed") });
     const outcome = await refusedBeforePage(state.host);
-    expect(outcome.includes(sourceText("error.backend.googleSignInUnavailable")), `outcome: ${outcome}`);
+    expect(outcome.includes(sourceText("error.backend.googleSignInHostRemoved")), `outcome: ${outcome}`);
     expect(state.registrations === 1 && state.tickets === 1, `calls: ${JSON.stringify(state)}`);
+    return outcome;
+  });
+
+  await check("A host of another account gets the other account sentence", async () => {
+    const state = fakeHost({ stored: null, registerFailure: refusal("host_owner_mismatch") });
+    const outcome = await refusedBeforePage(state.host);
+    expect(outcome.includes(sourceText("error.backend.googleSignInOtherAccount")), `outcome: ${outcome}`);
+    return outcome;
+  });
+
+  await check("A deleted local server gets the deleted server sentence and does not register", async () => {
+    const state = fakeHost({ stored: null, localServerDeleted: true });
+    const outcome = await refusedBeforePage(state.host);
+    expect(outcome.includes(sourceText("error.backend.googleSignInServerDeleted")), `outcome: ${outcome}`);
+    expect(state.registrations === 0, `calls: ${JSON.stringify(state)}`);
+    return outcome;
+  });
+
+  await check("A registration that fails for another reason gets the unavailable sentence", async () => {
+    const state = fakeHost({ stored: "refused", registerFailure: new Error("The network is not available.") });
+    const outcome = await refusedBeforePage(state.host);
+    expect(outcome.includes(sourceText("error.backend.googleSignInUnavailable")), `outcome: ${outcome}`);
     return outcome;
   });
 

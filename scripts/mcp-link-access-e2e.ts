@@ -6,13 +6,14 @@ import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { Effect } from "effect";
 import { manageOpenBotMcp } from "../src/main/mcp-management";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
+import type { McpLinkCheck } from "../src/main/openbot-mcp-tools";
 import { refusingMcpHost } from "./mcp-link-e2e-support";
 
 async function checkLinkAccess(root: string) {
   const link = { action: "link", peerHostId: "peer", peerName: "Peer" } as const;
   const servers: McpServerConfig[] = [];
   let checks = 0;
-  let issue: "ineligible" | "unverified" | null = "ineligible";
+  let issue: McpLinkCheck = "ineligible";
   const start = () =>
     new OpenBotMcpServer(root, {
       ...refusingMcpHost,
@@ -43,6 +44,8 @@ async function checkLinkAccess(root: string) {
     await assert.rejects(manageOpenBotMcp(server, link), /same owner account/);
     issue = "unverified";
     await assert.rejects(manageOpenBotMcp(server, link), /Try again later/);
+    issue = "registration-refused";
+    await assert.rejects(manageOpenBotMcp(server, link), /Publish it to your account first/);
     await assert.rejects(access(root), { code: "ENOENT" });
     assert.equal(servers.length, 0);
     issue = null;
@@ -69,8 +72,16 @@ async function checkLinkAccess(root: string) {
     issue = "unverified";
     const unavailable = await manageOpenBotMcp(server, list);
     assert.deepEqual(unavailable.linkIssues, [{ hostId: "peer", reason: "unverified" }]);
+    assert.equal(unavailable.registrationRefused, undefined);
+    issue = "registration-refused";
+    assert.equal((await manageOpenBotMcp(server, list, false)).registrationRefused, undefined);
+    const refused = await manageOpenBotMcp(server, list);
+    assert.deepEqual(refused.linkIssues, [{ hostId: "peer", reason: "unverified" }]);
+    assert.equal(decodeMcpManagementState(refused).registrationRefused, true);
     issue = null;
-    assert.deepEqual((await manageOpenBotMcp(server, list)).linkIssues, []);
+    const published = await manageOpenBotMcp(server, list);
+    assert.deepEqual(published.linkIssues, []);
+    assert.equal(published.registrationRefused, undefined);
     issue = "unverified";
     const before = checks;
     const removed = await manageOpenBotMcp(server, { action: "unlink", peerHostId: "peer" });
@@ -93,6 +104,7 @@ try {
     sameOwnerLinked: true,
     existingLinkFlagged: true,
     outageReported: true,
+    refusedRegistrationReported: true,
     unlinkWithoutCheck: true,
   };
   await writeFile(join(out, "report.json"), JSON.stringify(result, null, 2));

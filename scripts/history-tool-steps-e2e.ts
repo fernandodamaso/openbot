@@ -102,8 +102,10 @@ try {
     "conversation.seeded",
   );
   let threads: AgentThreadRecord[] = [];
+  const queued = { id: "queued", text: "privateValue waits", createdAt: agent.updatedAt, attachments: [] };
   const history = new HistoryTools({
     store: new AgentStore(root, root, database),
+    waitingMessages: () => [queued],
     redact: (text) => text.replaceAll("privateValue", "•••"),
     capturedSteps: () => Effect.succeed(null),
     pageText: () => Effect.succeed(null),
@@ -240,6 +242,52 @@ try {
   const read = await page("history_read", { messageId: image.id, includeWorkSteps: true });
   assert.match(String(read.messages[0]?.workSteps), /youart\.run_project_workflow .*\(completed\)/);
   assert.equal((await page("history_read", { messageId: image.id })).messages[0]?.matchedTools, undefined);
+  const steps = String(read.messages[0]?.workSteps);
+  const readAt = async (args: {
+    messageId: string;
+    offset?: number;
+    limit?: number;
+    includeWorkSteps?: boolean;
+    workStepsOffset?: number;
+  }) =>
+    runCauseEffect(history.call(agent.id, threadId, "history_read", args)).then(
+      (response) => {
+        const item = response.contentItems[0];
+        assert.ok(item?.type === "inputText");
+        const { messages, waiting } = JSON.parse(item.text);
+        const [entry] = waiting ?? messages;
+        return args.workStepsOffset === undefined ? entry.text : entry.workSteps;
+      },
+      (error: unknown) =>
+        error instanceof z.ZodError ? `${error.issues[0]?.path.join(".")}: ${error.issues[0]?.message}` : String(error),
+    );
+  const withSteps = { messageId: image.id, includeWorkSteps: true };
+  const waitingLength = "••• waits".length;
+  const offsetResults = {
+    pastEnd: await readAt({ messageId: image.id, offset: 30, limit: 6 }),
+    atEnd: await readAt({ messageId: image.id, offset: image.text.length }),
+    inside: await readAt({ messageId: image.id, offset: 4 }),
+    stepsPastEnd: await readAt({ ...withSteps, workStepsOffset: steps.length + 1 }),
+    stepsAtEnd: await readAt({ ...withSteps, workStepsOffset: steps.length }),
+    waitingPastEnd: await readAt({ messageId: queued.id, offset: waitingLength + 1 }),
+    waitingAtEnd: await readAt({ messageId: queued.id, offset: waitingLength }),
+  };
+  process.stdout.write(`${JSON.stringify(offsetResults, null, 2)}\n`);
+  const pastEnd = (argument: string, length: number) =>
+    `${argument}: This is past the end. It counts characters, and this text has ${length}. Use 0 to read from the start.`;
+  assert.deepEqual(
+    offsetResults,
+    {
+      pastEnd: pastEnd("offset", image.text.length),
+      atEnd: "",
+      inside: "image is ready.",
+      stepsPastEnd: pastEnd("workStepsOffset", steps.length),
+      stepsAtEnd: "",
+      waitingPastEnd: pastEnd("offset", waitingLength),
+      waitingAtEnd: "",
+    },
+    "An offset past the end tells the agent the length of the text (#43173).",
+  );
   const prompt = (id: string, turnId: string, createdAt: string, author: "user" | "agent" = "user") =>
     ({ id, turnId, author, source: "user", text: "Look at the inbox.", createdAt, status: "completed" }) as const;
   const inboxReply = (turnId: string, createdAt: string, text: string, tool: string) =>
@@ -358,7 +406,18 @@ try {
   await writeFile(
     join(out, "report.json"),
     JSON.stringify(
-      { workflow, avatar, both, hiddenSteps, cursorRefusals, afterResults, oneWord, unread, passed: true },
+      {
+        workflow,
+        avatar,
+        both,
+        hiddenSteps,
+        cursorRefusals,
+        afterResults,
+        offsetResults,
+        oneWord,
+        unread,
+        passed: true,
+      },
       null,
       2,
     ),

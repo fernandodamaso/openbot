@@ -34,6 +34,12 @@ function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
 }
 
+function keptWhenLateKey(runId: string): string {
+  return `routine:kept-when-late:${runId}`;
+}
+
+const LATE_RUN_CHECK_COMMAND_ID = "routine:late-run-check";
+
 function runWaitsKey(runId: string): string {
   return `routine:run-waits:${runId}`;
 }
@@ -179,6 +185,29 @@ export class AgentRoutineStore extends RoutineStore {
     return routineIds;
   }
 
+  pauseAfterFailures(agentId: string, routineId: string, now: Date): Routine | null {
+    const pausedAt = now.toISOString();
+    const paused = this.database.dispatch(
+      `routine:pause-after-failures:${routineId}:${pausedAt}`,
+      [
+        {
+          aggregateType: this.tables.routineAggregate,
+          aggregateId: routineId,
+          eventType: "routine.paused-after-failures",
+          payload: { agentId, pausedAt },
+        },
+      ],
+      (db, sequences) => {
+        const pause = db.prepare(
+          `UPDATE ${this.tables.routineTable} SET active = 0, updated_at = ?, last_event_sequence = ?
+           WHERE routine_id = ? AND agent_id = ? AND active = 1`,
+        );
+        return Number(pause.run(pausedAt, sequences[0] ?? 0, routineId, agentId).changes) > 0;
+      },
+    );
+    return paused ? this.get(agentId, routineId) : null;
+  }
+
   importRuns(agentId: string, routineId: string, runs: readonly ImportedRoutineRun[]): string[] {
     return this.importRunRows(routineId, agentId, runs);
   }
@@ -225,6 +254,42 @@ export class AgentRoutineStore extends RoutineStore {
           aggregateId: run.routineId,
           eventType: "routine.quiet-run",
           payload: { runId: run.id },
+        },
+      ],
+      () => true,
+    );
+  }
+
+  keepWhenLate(run: RoutineRun): void {
+    this.database.dispatch(
+      keptWhenLateKey(run.id),
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.run-kept-when-late",
+          payload: { runId: run.id },
+        },
+      ],
+      () => true,
+    );
+  }
+
+  keptWhenLate(runId: string): boolean {
+    return this.database.commandResult(keptWhenLateKey(runId)) === true;
+  }
+
+  keepRunsQueuedBeforeLateRunCheck(): void {
+    if (this.database.commandResult(LATE_RUN_CHECK_COMMAND_ID) !== undefined) return;
+    for (const run of this.queuedRunRows()) this.keepWhenLate(toRun(run));
+    this.database.dispatch(
+      LATE_RUN_CHECK_COMMAND_ID,
+      [
+        {
+          aggregateType: "agent-routine-late-run-check",
+          aggregateId: LATE_RUN_CHECK_COMMAND_ID,
+          eventType: "routine.late-run-check-started",
+          payload: {},
         },
       ],
       () => true,

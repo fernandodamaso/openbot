@@ -12,7 +12,6 @@ import Animated, {
   type AnimatedRef,
   type CSSTransitionProperties,
   cancelAnimation,
-  cubicBezier,
   measure,
   type SharedValue,
   useAnimatedReaction,
@@ -27,6 +26,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { ScopedTheme } from "uniwind";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 import { useScreenReader } from "@/shared/lib/use-screen-reader";
@@ -59,8 +59,9 @@ import {
   rubberBandClamp,
   shouldDismiss,
 } from "../model/image-viewer-geometry";
+import { limitPlayerBuffer } from "../model/player-buffer";
 import { ChatGlassButton, ChatGlassIconButton, ChatGlassLabel } from "./chat-glass-icon-button";
-import { restoreMediaPlaybackAudio } from "./media-playback-audio";
+import { restoreMediaPlaybackAudio, useMediaPhoneAudio } from "./media-playback-audio";
 import { useVideoProgress, VideoSeekBar } from "./video-seek-bar";
 import { VideoVolumeSlider } from "./video-volume-slider";
 
@@ -82,7 +83,7 @@ const VOLUME_SLIDER_HEIGHT = 136;
 const EXPAND: CSSTransitionProperties = {
   transitionProperty: ["height", "opacity"],
   transitionDuration: 220,
-  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+  transitionTimingFunction: EASE_OUT_CSS,
 };
 const SPEEDS = [1, 1.5, 2, 0.5] as const;
 const UNKNOWN_SIZE = { width: 16, height: 9 } as const;
@@ -241,10 +242,12 @@ function VideoViewerContent({
   const [firstFrame, setFirstFrame] = useState(false);
   const player = useVideoPlayer(uri, (created) => {
     created.loop = false;
+    limitPlayerBuffer(created, "video");
     restoreMediaPlaybackAudio();
     created.play();
   });
   const playback = usePlaybackState(player);
+  useMediaPhoneAudio(playback.playing || playback.loading || scrubbing);
   const progress = useVideoProgress(player);
   const chromeVisible = arrived && (chromeShown || screenReader);
   const fit = fitWithin(size ?? playback.size ?? UNKNOWN_SIZE, {

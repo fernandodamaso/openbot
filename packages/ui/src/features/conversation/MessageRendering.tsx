@@ -5,6 +5,7 @@ import type { AttachmentSummary, InstalledSkill, MessageReaction } from "@openbo
 import { canPreviewAttachment, MESSAGE_REACTIONS, MORE_MESSAGE_REACTIONS } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
+import { ATTACHMENT_PREVIEW_SOURCE_TYPES } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
   Activity,
   AudioLines,
@@ -64,7 +65,7 @@ import {
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
 import { messageFileReferences } from "./FileReference";
 import { isReplyFolded, REPLY_FOLD_MIN_CHARACTERS, replyFoldSummary, setReplyFolded } from "./fork-fold";
-import { ImageGeneration } from "./ImageGeneration";
+import { ImageGeneration, imageCopyIsSharp } from "./ImageGeneration";
 import {
   type ImageCopies,
   ImageGallery,
@@ -88,8 +89,10 @@ import { useTurnDuration } from "./RunGroup";
 import { type MediaStep, mediaTransition } from "./result-waves";
 import { nextStreamingReveal, type StreamingRevealChunk, StreamingRevealContext } from "./streamingReveal";
 import { VideoGeneration } from "./VideoGeneration";
+import { createViewportVisibility } from "./viewport-visibility";
 
 const LONG_MESSAGE_CHARACTERS = 20_000;
+const LARGE_UNCOPIED_IMAGE_BYTES = 8 * 1024 * 1024;
 const MEDIA_ARRIVAL_MS = 4000;
 const MESSAGE_PREVIEW_CHARACTERS = 3_000;
 const STREAMED_LINE_END_CHARACTERS = 2_000;
@@ -97,7 +100,14 @@ const IMAGE_SCAN_CHARACTERS = 100_000;
 const expandedLongMessages = new Set<string>();
 const streamedMessages = new Set<string>();
 const EMPTY_ATTACHMENT_IDS: ReadonlySet<string> = new Set();
+const NO_ARRIVING_IMAGES: readonly { attachment: AttachmentSummary; limit: "thumbnail" | "generated" }[] = [];
 const NO_REVEAL_TRAIL: StreamingRevealChunk[] = [];
+
+function isLargeUncopiedImage(attachment: AttachmentSummary): boolean {
+  if (attachment.previewKind !== "image" || attachment.size <= LARGE_UNCOPIED_IMAGE_BYTES) return false;
+  const mimeType = attachment.mimeType || attachmentMimeTypeForName(attachment.name);
+  return !ATTACHMENT_PREVIEW_SOURCE_TYPES.has(mimeType);
+}
 
 function sameStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>): boolean {
   if (previous === next) return true;
@@ -318,6 +328,7 @@ export function MessageBody(props: {
   onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
+  onQuote?: ((text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
   onDownload?: ((attachment: AttachmentSummary) => void) | undefined;
   mediaSource?: AttachmentMediaSource | undefined;
@@ -400,31 +411,20 @@ export function MessageBody(props: {
     setReplyFoldedState(next);
   };
   const replyPreview = () => replyFoldSummary(fullText());
-  const generatedImageShown = createMemo(() => {
-    if (!props.message.imageGeneration) return false;
-    const attachment = props.message.attachments?.[0];
-    return !attachment || Boolean(attachment.previewUrl) || generationStep() !== "completed";
-  });
-  const generatedVideoShown = createMemo(() => {
-    if (!props.message.videoGeneration) return false;
-    const attachment = props.message.attachments?.[0];
-    if (!attachment || attachment.previewUrl || generationStep() !== "completed") return true;
-    const source = props.mediaSource;
-    return Boolean(source && attachment.size <= source.mediaLimit);
-  });
-  const referencedAttachmentIds = createMemo<ReadonlySet<string>>(
-    () => {
-      const attachments = props.message.attachments;
-      if (!attachments?.length) return EMPTY_ATTACHMENT_IDS;
-      return new Set(
-        messageFileReferences(props.message.body, attachments)
-          .filter((reference) => reference.kind === "attachment")
-          .map((reference) => reference.attachment.id),
-      );
-    },
-    { equals: sameStringSet },
-  );
+  const mediaViewport = createViewportVisibility("600px 0px", false);
+  const fileImageViewport = createViewportVisibility("600px 0px", true);
+  const [shownLargeImages, setShownLargeImages] = createSignal<ReadonlySet<string>>(new Set());
+  const showLargeImage = (attachment: AttachmentSummary) =>
+    setShownLargeImages((current) => new Set(current).add(attachment.id));
+  const deferredImage = (attachment: AttachmentSummary) =>
+    isLargeUncopiedImage(attachment) && !shownLargeImages().has(attachment.id);
   const imageSource = createMemo(() => props.imageCopies?.mediaSource ?? props.mediaSource);
+  const mediaCopyUrl = (attachment: AttachmentSummary | undefined) =>
+    attachment ? props.imageCopies?.copyUrl(attachment) : undefined;
+  const fullImageLoad = (attachment: AttachmentSummary | undefined) => {
+    const loadFull = props.imageCopies?.loadFull;
+    return attachment && loadFull ? () => loadFull(attachment) : undefined;
+  };
   const mediaImages = new Map<string, AttachmentSummary>();
   const sentImages = new Map<string, AttachmentSummary>();
   const shownAttachments = createMemo<AttachmentSummary[]>((previous = []) =>
@@ -454,6 +454,46 @@ export function MessageBody(props: {
       return shown;
     }),
   );
+  const [unloadedImages, setUnloadedImages] = createSignal<ReadonlySet<string>>(new Set());
+  const loadLimit = (attachment: AttachmentSummary) =>
+    props.message.imageGeneration && props.message.attachments?.[0]?.id === attachment.id ? "generated" : "thumbnail";
+  const arrivingImage = (attachment: AttachmentSummary) => {
+    const source = imageSource();
+    return (
+      source !== undefined &&
+      attachment.previewKind === "image" &&
+      !attachment.previewUrl &&
+      !deferredImage(attachment) &&
+      attachment.size <=
+        (loadLimit(attachment) === "generated" ? source.generatedImageLimit : thumbnailLimitFor(source, attachment)) &&
+      !unloadedImages().has(attachment.id)
+    );
+  };
+  const generatedImageShown = createMemo(() => {
+    if (!props.message.imageGeneration) return false;
+    const attachment = shownAttachments()[0];
+    if (!attachment || attachment.previewUrl || generationStep() !== "completed") return true;
+    return arrivingImage(attachment);
+  });
+  const generatedVideoShown = createMemo(() => {
+    if (!props.message.videoGeneration) return false;
+    const attachment = props.message.attachments?.[0];
+    if (!attachment || attachment.previewUrl || generationStep() !== "completed") return true;
+    const source = props.mediaSource;
+    return Boolean(source && attachment.size <= source.mediaLimit);
+  });
+  const referencedAttachmentIds = createMemo<ReadonlySet<string>>(
+    () => {
+      const attachments = props.message.attachments;
+      if (!attachments?.length) return EMPTY_ATTACHMENT_IDS;
+      return new Set(
+        messageFileReferences(props.message.body, attachments)
+          .filter((reference) => reference.kind === "attachment")
+          .map((reference) => reference.attachment.id),
+      );
+    },
+    { equals: sameStringSet },
+  );
   const namedImageFiles = createMemo(
     () => {
       if (props.message.author !== "agent" || props.message.streaming || !props.loadImageFile) return [];
@@ -472,13 +512,18 @@ export function MessageBody(props: {
   const [fileImages, setFileImages] = createSignal<AttachmentSummary[]>([]);
   const [settledImageFiles, setSettledImageFiles] = createSignal<readonly MessageImageFile[] | null>(null);
   createEffect(
-    () => ({ files: namedImageFiles(), load: untrack(() => props.loadImageFile) }),
-    ({ files, load }) => {
+    () => ({
+      visible: fileImageViewport.visible(),
+      files: namedImageFiles(),
+      load: untrack(() => props.loadImageFile),
+    }),
+    ({ visible, files, load }) => {
       let current = true;
       if (!load || files.length === 0) {
         setFileImages([]);
         return;
       }
+      if (!visible) return;
       void Promise.all(
         files.map((file) =>
           load(file).then(
@@ -517,23 +562,18 @@ export function MessageBody(props: {
         attachment.id !== generatedAttachmentId,
     );
   });
-  const [unloadedImages, setUnloadedImages] = createSignal<ReadonlySet<string>>(new Set());
-  const loadLimit = (attachment: AttachmentSummary) =>
-    props.message.imageGeneration && props.message.attachments?.[0]?.id === attachment.id ? "generated" : "thumbnail";
-  const arrivingImage = (attachment: AttachmentSummary) => {
-    const source = imageSource();
-    return (
-      source !== undefined &&
-      attachment.previewKind === "image" &&
-      !attachment.previewUrl &&
-      attachment.size <=
-        (loadLimit(attachment) === "generated" ? source.generatedImageLimit : thumbnailLimitFor(source, attachment)) &&
-      !unloadedImages().has(attachment.id)
-    );
-  };
+  const deferredImageIds = createMemo<ReadonlySet<string>>(
+    () => {
+      const ids = standaloneAttachments()
+        .filter(deferredImage)
+        .map((attachment) => attachment.id);
+      return ids.length > 0 ? new Set(ids) : EMPTY_ATTACHMENT_IDS;
+    },
+    { equals: sameStringSet },
+  );
   const standaloneImageAttachments = createMemo(() => {
     const attachments = standaloneAttachments();
-    const images = attachments.filter(isLightboxImage);
+    const images = attachments.filter((attachment) => isLightboxImage(attachment) && !deferredImage(attachment));
     const arriving = attachments.filter(arrivingImage);
     return images.length + arriving.length === 1 ? [...images, ...arriving] : images;
   });
@@ -541,64 +581,102 @@ export function MessageBody(props: {
     const images = new Set(standaloneImageAttachments());
     return standaloneAttachments().filter((attachment) => !images.has(attachment) && !isRevealedAgentImage(attachment));
   });
-  const loadedImages = new Set<string>();
-  const loadingImages = new Set<string>();
+  const arrivingGenerated = () => {
+    if (!generatedImageShown()) return undefined;
+    const attachment = shownAttachments()[0];
+    return attachment && arrivingImage(attachment) ? attachment : undefined;
+  };
+  const loadingImages = new Map<string, AbortController>();
   let loadingSource: AttachmentMediaSource | undefined;
   const loadRetryTimers = new Set<ReturnType<typeof setTimeout>>();
+  const abortLoadingImages = () => {
+    for (const controller of loadingImages.values()) controller.abort();
+    loadingImages.clear();
+  };
   onCleanup(() => {
+    abortLoadingImages();
     for (const timer of loadRetryTimers) clearTimeout(timer);
     loadRetryTimers.clear();
   });
   const loadArrivingImage = (
     source: AttachmentMediaSource,
+    rawMediaSource: AttachmentMediaSource | undefined,
     attachment: AttachmentSummary,
     limit: ReturnType<typeof loadLimit>,
+    signal: AbortSignal,
     attempt = 0,
-  ): Promise<boolean | null> =>
-    source
-      .load(attachment, limit)
+  ): Promise<boolean | null> => {
+    const loader = limit === "generated" && !imageCopyIsSharp(attachment) ? (rawMediaSource ?? source) : source;
+    return loader
+      .load(attachment, limit, { signal })
       .catch(() => false)
       .then((shown) => {
+        if (signal.aborted) return null;
         const delay = IMAGE_LOAD_RETRY_DELAYS_MS[attempt];
         if (shown || delay === undefined) return shown;
         return new Promise<boolean | null>((resolve) => {
           const timer = setTimeout(() => {
             loadRetryTimers.delete(timer);
-            resolve(loadingSource === source ? loadArrivingImage(source, attachment, limit, attempt + 1) : null);
+            resolve(
+              !signal.aborted && loadingSource === source
+                ? loadArrivingImage(source, rawMediaSource, attachment, limit, signal, attempt + 1)
+                : null,
+            );
           }, delay);
           loadRetryTimers.add(timer);
         });
       });
+  };
   createEffect(
-    () => ({
-      source: imageSource(),
-      arriving: standaloneImageAttachments()
+    () => {
+      const source = imageSource();
+      const rawMediaSource = props.mediaSource;
+      if (!mediaViewport.visible() || !source)
+        return {
+          source,
+          rawMediaSource,
+          arriving: NO_ARRIVING_IMAGES,
+        };
+      const list: { attachment: AttachmentSummary; limit: "thumbnail" | "generated" }[] = standaloneImageAttachments()
         .filter((attachment) => !attachment.previewUrl)
-        .map((attachment) => ({ attachment, limit: loadLimit(attachment) }) as const),
-    }),
-    ({ source, arriving }) => {
+        .map((attachment) => ({ attachment, limit: loadLimit(attachment) }));
+      const generated = arrivingGenerated();
+      if (generated) list.push({ attachment: generated, limit: "generated" });
+      return { source, rawMediaSource, arriving: list };
+    },
+    ({ source, rawMediaSource, arriving }) => {
       if (source !== loadingSource) {
-        loadingImages.clear();
+        abortLoadingImages();
         loadingSource = source;
+      }
+      if (!source || arriving.length === 0) {
+        abortLoadingImages();
+        return;
+      }
+      const wanted = new Set(arriving.map(({ attachment, limit }) => `${attachment.id}:${limit}`));
+      for (const [key, active] of loadingImages) {
+        if (!wanted.has(key)) {
+          active.abort();
+          loadingImages.delete(key);
+        }
       }
       const unloaded = (attachment: AttachmentSummary) =>
         setUnloadedImages((current) => new Set(current).add(attachment.id));
       for (const { attachment, limit } of arriving) {
-        if (loadedImages.has(attachment.id)) {
-          unloaded(attachment);
-          continue;
-        }
-        if (!source) continue;
         const loading = `${attachment.id}:${limit}`;
         if (loadingImages.has(loading)) continue;
-        loadingImages.add(loading);
-        void loadArrivingImage(source, attachment, limit)
+        const controller = new AbortController();
+        loadingImages.set(loading, controller);
+        void loadArrivingImage(source, rawMediaSource, attachment, limit, controller.signal)
           .then((shown) => {
-            if (shown) loadedImages.add(attachment.id);
-            else if (shown === false) unloaded(attachment);
+            if (shown === true) {
+              if (!source.url(attachment.id)) unloaded(attachment);
+            } else if (shown === false) {
+              unloaded(attachment);
+            }
           })
           .finally(() => {
-            if (loadingSource === source) loadingImages.delete(loading);
+            if (loadingSource === source && loadingImages.get(loading) === controller) loadingImages.delete(loading);
           });
       }
     },
@@ -615,6 +693,7 @@ export function MessageBody(props: {
     content: () => messageContent,
     enabled: () => props.message.author === "agent" && streamingBody.smoothHeight(),
     holdMeasuredHeight: true,
+    observeMutations: false,
   });
   const namedImageFile = (image: AttachmentSummary) => namedImageFiles().find((file) => fileImageId(file) === image.id);
   const downloadImage = (image: AttachmentSummary) => {
@@ -625,9 +704,21 @@ export function MessageBody(props: {
   const [lightbox, setLightbox] = createSignal<
     (ImageLightboxOpening & { markdown?: boolean; copies?: boolean }) | null
   >(null);
-  const lightboxImages = createMemo(() => shownAttachments().filter(isLightboxImage));
-  const openAttachment = (attachment: AttachmentSummary, origin?: HTMLElement, fromGallery = false) => {
+  const lightboxImages = createMemo(() =>
+    shownAttachments().filter((attachment) => isLightboxImage(attachment) && !deferredImage(attachment)),
+  );
+  const openAttachment = (attachment: AttachmentSummary, origin?: HTMLElement, fromCopy = false) => {
     if (isLightboxImage(attachment)) {
+      if (deferredImage(attachment)) {
+        setLightbox({
+          images: [attachment],
+          index: 0,
+          origin,
+          markdown: false,
+          copies: false,
+        });
+        return;
+      }
       const named = fileImages().some((image) => image.id === attachment.id);
       const siblings = named ? fileImages() : lightboxImages();
       const images = siblings.some((image) => image.id === attachment.id) ? siblings : [attachment];
@@ -636,7 +727,7 @@ export function MessageBody(props: {
         index: images.findIndex((image) => image.id === attachment.id),
         origin,
         markdown: named,
-        copies: !named && (fromGallery || props.imageCopies?.mediaSource !== undefined),
+        copies: !named && (fromCopy || props.imageCopies?.mediaSource !== undefined),
       });
     } else if (canPreviewAttachment(attachment)) {
       props.onPreview(attachment);
@@ -694,7 +785,8 @@ export function MessageBody(props: {
                 prompt={attachment().name}
                 aspectRatio="square"
                 attachment={attachment()}
-                copyUrl={props.imageCopies?.copyUrl(attachment())}
+                copyUrl={mediaCopyUrl(attachment())}
+                loadFull={fullImageLoad(attachment())}
                 loadOriginal={props.imageCopies?.loadOriginal}
                 loading={!attachment().previewUrl}
                 onPreview={openAttachment}
@@ -779,7 +871,14 @@ export function MessageBody(props: {
           {t("chat.reply.originalUnavailable")}
         </p>
       </Show>
-      <div class="message-content-resize" ref={(element) => (messageContentResize = element)}>
+      <div
+        class="message-content-resize"
+        ref={(element) => {
+          messageContentResize = element;
+          mediaViewport.observe(element);
+          fileImageViewport.observe(element);
+        }}
+      >
         <div class="message-content-blocks" ref={(element) => (messageContent = element)}>
           <StreamingRevealContext value={revealTrail}>
             <Show
@@ -810,6 +909,7 @@ export function MessageBody(props: {
                   onOpenSharedFile={props.onOpenSharedFile}
                   onOpenWorkspaceFile={props.onOpenWorkspaceFile}
                   onOpenQuote={props.onOpenQuote}
+                  onQuote={props.onQuote}
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
                   streaming={cut() ? props.message.streaming === true : streamingBody.revealing()}
@@ -864,18 +964,29 @@ export function MessageBody(props: {
             step={mediaStep()}
             enterFrom={mediaEnterFrom}
             transition={mediaTransition}
-            render={(step) => (
-              <ImageGeneration
-                status={step()}
-                prompt={imageGeneration().prompt}
-                resolution={imageGeneration().resolution}
-                aspectRatio={imageGeneration().aspectRatio}
-                attachment={mediaAttachment(step(), props.message.attachments)}
-                error={mediaError(step(), imageGeneration().error)}
-                onPreview={openAttachment}
-                onDownload={props.onDownload}
-              />
-            )}
+            render={(step) => {
+              const attachment = () => mediaAttachment(step(), shownAttachments());
+              const loading = () => {
+                const current = attachment();
+                return step() === "completed" && current !== undefined && !current.previewUrl && arrivingImage(current);
+              };
+              return (
+                <ImageGeneration
+                  status={step()}
+                  prompt={imageGeneration().prompt}
+                  resolution={imageGeneration().resolution}
+                  aspectRatio={imageGeneration().aspectRatio}
+                  attachment={attachment()}
+                  copyUrl={mediaCopyUrl(attachment())}
+                  loadFull={fullImageLoad(attachment())}
+                  loadOriginal={props.imageCopies?.loadOriginal}
+                  loading={loading()}
+                  error={mediaError(step(), imageGeneration().error)}
+                  onPreview={openAttachment}
+                  onDownload={props.onDownload}
+                />
+              );
+            }}
           />
         )}
       </Show>
@@ -929,6 +1040,9 @@ export function MessageBody(props: {
           <AttachmentCards
             attachments={standaloneFileAttachments()}
             mediaSource={imageSource()}
+            copyUrl={mediaCopyUrl}
+            deferredImages={deferredImageIds()}
+            onShowPicture={showLargeImage}
             downloads={props.downloads}
             onPreview={openAttachment}
             onAction={props.onAttachmentAction}
@@ -960,7 +1074,14 @@ export function MessageBody(props: {
       {(frame) => (
         <>
           <Show when={standaloneImageAttachments().length > 0}>
-            <div class="message-media-before" ref={(element) => (mediaBefore = element)}>
+            <div
+              class="message-media-before"
+              ref={(element) => {
+                mediaBefore = element;
+                mediaViewport.observe(element);
+                fileImageViewport.observe(element);
+              }}
+            >
               {imageBlock()}
             </div>
           </Show>

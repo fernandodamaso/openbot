@@ -139,6 +139,22 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "عندما يوقف حدّ الاستخدام {name} بعد أن يبدأ العمل، يتابع {name} العمل نفسه على أول نموذج متاح في الترتيب. ويعود إلى {model} عند انتهاء الحد، أو بعد 10 دقائق من خطأ المزوّد.",
+  "agentSettings.backupModels.copy": "نسخ إلى الوكلاء على {model}",
+  "agentSettings.backupModels.copyTitle": {
+    zero: "النسخ إلى {count} وكيل؟",
+    one: "النسخ إلى {count} وكيل؟",
+    two: "النسخ إلى {count} وكيلين؟",
+    few: "النسخ إلى {count} وكلاء؟",
+    many: "النسخ إلى {count} وكيلًا؟",
+    other: "النسخ إلى {count} وكيل؟",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "يستبدل هذا النماذج الاحتياطية لهؤلاء الوكلاء بقائمة {name}. ولا يتغير نموذجهم الأساسي.",
+  "agentSettings.backupModels.copyConfirm": "نسخ القائمة",
+  "agentSettings.backupModels.copyReading": "جارٍ التحقق من الوكلاء…",
+  "agentSettings.backupModels.copyNone": "لا يحتاج أي وكيل آخر على {model} إلى هذه القائمة.",
+  "agentSettings.backupModels.copyUnread": "تعذّر التحقق من {names}.",
+  "agentSettings.backupModels.copyFailed": "تعذّر النسخ إلى {names}: {reason}",
   "agentSettings.groups.brain": "العقل",
   "agentSettings.groups.knows": "المعرفة",
   "agentSettings.groups.does": "القدرات",
@@ -326,6 +342,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "الوكيل يبدأ دردشات جديدة",
   "agentSettings.agentNewChat.description":
     "السماح للوكيل ببدء دردشة جديدة عندما تطول دردشته. يحفظ ملاحظات أولًا. يمكن للوكلاء الآخرين أيضًا بدء دردشة جديدة له.",
+  "agentSettings.autoContinue.title": "متابعة العمل غير المكتمل",
+  "agentSettings.autoContinue.description":
+    "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
+  "agentSettings.compactionSize.provider": "مثل المزوّد",
   "agentSettings.quickAcknowledgement.title": "عرض الخطة قبل المهام الطويلة",
   "agentSettings.quickAcknowledgement.description": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "agentSettings.emailSendWithoutAsking.title": "إرسال البريد دون سؤال",

@@ -28,6 +28,16 @@ clients do not show that entry. A new `stdio` app shows only on hosts that annou
 Rules for a new entry:
 
 - One app per plugin. Skills stay `[]` until pinned skill versions exist.
+- Translate the text that a user reads. The tagline, the description, the app
+  description and each example request need a key in
+  `packages/i18n/src/messages/en/marketplace.ts` with the same English text, and its
+  translations: `marketplace.plugin.<slug>.tagline`, `.description`, `.app` and
+  `.prompt.<id>`, where `<slug>` and `<id>` (without `prompt-`) are in camel case
+  (`brave-search` is `braveSearch`). `bun run i18n:check` fails without them. A text
+  with `{` stays in English. A new key label, hint or docs label of a sign-in also
+  needs an entry in `AUTH_TEXT` in
+  `src/renderer/src/features/settings/marketplace-plugin-text.ts`. A text that the
+  Worker changes before the next app release shows in English until that release.
 - No secret values anywhere in this directory. Auth declares where a
   credential goes (`header` for http, `env` for stdio); the user types the
   value in the connect dialog.
@@ -135,6 +145,35 @@ an app that does not declare it. Version 2.2.1 reads Contacts through AppleScrip
 access in OpenBot's name the first time. Without that access, the server reads
 Calendar.app through AppleScript, which can take minutes with many calendars.
 
+The server has no time limit for its reads. On a Mac, OpenBot puts
+`resources/agent-runtime/apple-apps/osascript` first on the PATH of this server.
+It stops a Calendar or Reminders read that does not answer, and gives the agent
+a plain message. It never stops a write.
+
+- The limit is 600 seconds: a Calendar.app read of 2 to 7 minutes can still
+  finish.
+- When OpenBot knows that the caller stops a tool call sooner, the read stops 5
+  seconds before that, so the message comes first. Codex and the calls that
+  OpenBot makes itself stop at 300 seconds. For an ACP agent, the limit is its
+  `mcpToolCallLimitMs`.
+- One `list-events` call can run two scripts: the EventKit read, then
+  Calendar.app. The EventKit read has at most 30 seconds, enough for its
+  25-second Calendars prompt. Calendar.app has all the time that is left. The
+  wrapper takes the start of the call from `rangeStart` in the script.
+
+The wrapper finds a read by the text of its script, so check that text when you
+move the pin: a Calendar or Reminders write in a JavaScript script must not
+match.
+
+`list-reminders` in 2.2.1 sends about 7 Apple Events for each reminder,
+completed ones too, so a long list took many minutes. The wrapper adds one read
+of each property for the whole list in front of that loop. When that read fails
+for a list, the loop of the server reads it as before. Version 2.2.3 has the
+same change, but its Contacts tools need a new macOS permission and cannot read
+or write contact notes. When you move the pin to a version with its own fast
+read, delete `batched_list_read` and its case. If the text of the script
+changes, the wrapper runs the script of the server.
+
 The listing uses local mode only: the server controls the apps on this Mac
 through AppleScript and needs no key. Its cloud mode needs
 `USE_LOCAL_MODE=false`, and a listing cannot set a fixed environment value.
@@ -153,8 +192,12 @@ Troubleshooting:
   the Automation prompt. Turn OpenBot on for the app in System Settings ›
   Privacy & Security › Automation, or run `tccutil reset AppleEvents` to get
   the prompts again.
-- `list-events` does not finish: turn OpenBot on, with full access, in System
-  Settings › Privacy & Security › Calendars.
+- `list-events` stops with no events: turn OpenBot on, with full access, in
+  System Settings › Privacy & Security › Calendars.
+- `list-reminders` stops with no reminders: unlock the Mac and ask for one list
+  by its name.
+- `search-reminders` stops: it reads each reminder separately, completed ones
+  too. Use `list-reminders`.
 - Mail tools time out: AppleScript is slow on large mailboxes. Ask for one
   folder and a smaller count.
 

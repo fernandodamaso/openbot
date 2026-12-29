@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "dist/ ของ Astro ต้องเป็นไดเรกทอรีจริง",
   "error.site.astroDistOutside": "dist/ ของ Astro ต้องอยู่ในไดเรกทอรีของโปรเจกต์",
   "error.site.directoryOutsideRoot": "ไดเรกทอรีของไซต์ต้องอยู่ในรูทของแหล่งที่มา",
-  "error.site.siteTooLarge": "ไซต์มีขนาดเกินขีดจำกัด 10 MB",
+  "error.site.siteTooLarge": "ไซต์มีขนาดเกินขีดจำกัด 25 MB",
   "error.site.missingIndex": "รูทของไซต์ต้องมี index.html",
   "error.site.symlink": "ไม่อนุญาตให้ใช้ลิงก์สัญลักษณ์: {name}",
   "error.site.unsupportedEntry": "รายการในไซต์ที่ไม่รองรับ: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "ไม่อนุญาตให้ใช้ข้อมูลรับรอง คีย์ส่วนตัว และซอร์สฝั่งเซิร์ฟเวอร์: {path}",
   "error.site.fileType": "ไม่อนุญาตให้ใช้ไฟล์ประเภทนี้: {path}",
   "error.site.fileOutsideRoot": "ไฟล์ของไซต์ต้องอยู่ในรูทของแหล่งที่มา: {path}",
-  "error.site.fileTooLarge": "ไฟล์มีขนาดเกินขีดจำกัด 10 MB: {path}",
+  "error.site.fileTooLarge": "ไฟล์มีขนาดเกินขีดจำกัด 25 MB: {path}",
   "error.site.uploadReleased": "OpenBot คืนโควตาเว็บไซต์แล้ว การเผยแพร่ครั้งถัดไปจะเริ่มอัปโหลดใหม่ {reason}",
   "error.site.uploadUnconfirmed":
     "ตรวจสอบรายการเว็บไซต์ หากไม่พบเว็บไซต์ ให้ลองเผยแพร่ต่อจากที่เดิมโดยไม่ต้องเริ่ม OpenBot ใหม่ การอัปโหลดที่ยังไม่เสร็จอาจใช้โควตาหนึ่งเว็บไซต์นานถึง {minutes} นาที การเผยแพร่อื่นอาจใช้โควตานี้ได้เร็วกว่านั้น {reason}",

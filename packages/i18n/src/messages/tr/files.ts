@@ -74,6 +74,7 @@ export const messages = {
   "files.library.otherFiles": "Diğer dosyalar",
   "files.library.searchIn": "{name} içinde ara",
   "files.library.empty": "Burada dosya yok",
+  "files.library.leftOut": "Bazı dosyalar gösterilmiyor. Kitaplık en fazla {limit} dosya gösterir.",
   "files.library.recent": "Son",
   "files.library.unsorted": "Klasör dışı",
   "files.library.favorites": "Favoriler",

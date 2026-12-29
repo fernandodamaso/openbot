@@ -19,7 +19,6 @@ import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { HERO_LANDS_MS, HeroSlot } from "@/features/onboarding/components/onboarding-hero";
 import {
   arriveEntering,
-  EASE_OUT_CSS,
   handOffEntering,
   type OnboardingMotion,
   popEntering,
@@ -35,6 +34,7 @@ import {
 } from "@/features/onboarding/model/onboarding-roles";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { SPLASH_EASE_OUT } from "@/shared/lib/splash-motion";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";

@@ -10,6 +10,8 @@ export const messages = {
   "error.mcp.linkCheckFailed": "OpenBot tidak dapat memeriksa akun server. Coba lagi nanti.",
   "error.mcp.linkUnavailable":
     "Server ini tidak dapat ditautkan dengan server lain. Publikasikan ke akun Anda terlebih dahulu.",
+  "error.mcp.linkUnpublished":
+    "{name} tidak dapat ditautkan dengan server lain. Di komputer server tersebut, buka Pengaturan server > Anggota dan aktifkan Publikasikan server ini.",
   "error.mcp.linkCallNotSent":
     "Panggilan tidak dijalankan karena server ini tidak dapat terhubung ke server yang tertaut. Aman untuk mencoba lagi. Jika terus terjadi, pastikan server lain sedang online dan masih tertaut di “Tautan server”.",
   "error.mcp.linkCallUnconfirmed":

@@ -43,7 +43,7 @@ import {
   type ProactivityActivity,
   switchActivity,
 } from "./activity";
-import { Assistance, acceptsSuggestion } from "./assistance";
+import { Assistance, acceptsSuggestion, withQuotedDraft } from "./assistance";
 import { discoverAssistance } from "./assistance-discovery";
 import {
   compactMail,
@@ -1358,6 +1358,7 @@ export class FollowUps implements RoutineDueSource {
     replyTo?: string | null,
   ): string | null {
     let guidance: string | null = null;
+    let postedDrafts: string | null = null;
     this.#background(() => {
       const memberId = senderId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
       const agent = this.options.agent(agentId);
@@ -1372,9 +1373,9 @@ export class FollowUps implements RoutineDueSource {
       if (!stored && this.options.sources.canStart?.(memberId) === false) return;
       const state = stored ?? initialState(this.options.timezone?.());
       if (!state.settings.enabled || (state.settings.agentIds && !state.settings.agentIds.includes(agentId))) return;
-      guidance =
-        this.#assistance.reply(memberId, state, agentId, threadId, text, replyTo) ??
-        this.#postContext(memberId, state, agentId, threadId, text, replyTo);
+      const answer = this.#assistance.reply(memberId, state, agentId, threadId, text, replyTo);
+      if (!answer && !replyTo) postedDrafts = this.#assistance.postedDrafts(memberId, state, agentId, threadId, text);
+      guidance = answer ?? this.#postContext(memberId, state, agentId, threadId, text, replyTo);
       if (guidance || !canReviewText(text)) return;
       if (highPriority(text)) guidance = this.#proactivityNote(memberId, state, agent, text);
       const providerKey = reviewProviderKey(agent);
@@ -1439,7 +1440,7 @@ export class FollowUps implements RoutineDueSource {
         .filter(Boolean)
         .join(" ");
     });
-    return guidance;
+    return [postedDrafts, guidance].filter((note) => note !== null).join("\n") || null;
   }
 
   completed(agentId: string, messages: readonly ConversationMessage[]): void {
@@ -1889,7 +1890,7 @@ export class FollowUps implements RoutineDueSource {
             .map((item) => {
               if (results.has(item.id)) {
                 if (!item.draft || shown.length > 1) return item.reason;
-                const message = `${item.reason}\n\n> ${item.draft.replaceAll("\n", "\n> ")}`;
+                const message = withQuotedDraft(item.reason, item.draft);
                 return message.length <= 700 ? message : item.reason;
               }
               const due = item.dueAt && followUpLocalDate(item.dueAt, state.settings.timezone);

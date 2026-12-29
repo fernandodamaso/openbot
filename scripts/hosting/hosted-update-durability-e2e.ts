@@ -21,6 +21,8 @@ const HOSTED_UPDATE = join(ROOT, "scripts", "hosting", "openbot-hosted-update");
 const OLD_VERSION = "9.9.8";
 const NEW_VERSION = "9.9.9";
 const MEBIBYTE = 1024 * 1024;
+const REACHABLE_PACKAGE = "openbot-e2e-reachable";
+const UNREACHABLE_PACKAGE = "openbot-e2e-unreachable";
 const logger = createOpenBotLogger(NAME);
 
 const HARNESS = `
@@ -44,6 +46,23 @@ case $6 in
   boot) boot ;;
   stage) stage_release "$7" ;;
 esac
+`;
+
+const PACKAGES_HARNESS = `
+source "$1"
+EVENTS=$2
+installed_package() { return 1; }
+dpkg() { :; }
+apt-cache() { echo "  Candidate: 1"; }
+apt-get() {
+  case "$*" in
+    *--simulate*) ;;
+    *" install "*${UNREACHABLE_PACKAGE}*) return 100 ;;
+    *" install "*) echo "\${*: -1}" >>"$EVENTS" ;;
+  esac
+}
+"$3" "$4"
+echo continued >>"$EVENTS"
 `;
 
 interface CrashRecovery {
@@ -170,13 +189,44 @@ function stageScenario(directory: string) {
   return { events };
 }
 
+function installPackages(work: string, step: "install_packages" | "install_optional_packages") {
+  const events = join(work, `${step}-events`);
+  const list = join(work, "packages.txt");
+  writeFileSync(events, "");
+  writeFileSync(list, `${UNREACHABLE_PACKAGE}\n${REACHABLE_PACKAGE}\n`);
+  const { status } = spawnSync("bash", ["-c", PACKAGES_HARNESS, NAME, HOSTED_UPDATE, events, step, list], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH ?? "" },
+  });
+  return { status, events: readFileSync(events, "utf8").split("\n").filter(Boolean) };
+}
+
+function packagesScenario(directory: string) {
+  const work = join(directory, "packages");
+  mkdirSync(work, { recursive: true });
+  const optional = installPackages(work, "install_optional_packages");
+  assert.deepEqual(
+    optional,
+    { status: 0, events: [REACHABLE_PACKAGE, "continued"] },
+    "A failed download of an optional package stopped the update.",
+  );
+  const required = installPackages(work, "install_packages");
+  assert.deepEqual(
+    required,
+    { status: 100, events: [] },
+    "A failed download of a required package did not stop the update.",
+  );
+  return { optional, required };
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const directory = mkdtempSync(join(tmpdir(), `${NAME}-`));
 try {
   const apply = applyScenario(directory);
   const stage = stageScenario(directory);
-  const report = { ok: true, checkedAt: new Date().toISOString(), apply, stage };
+  const packages = packagesScenario(directory);
+  const report = { ok: true, checkedAt: new Date().toISOString(), apply, stage, packages };
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info(`Passed. Report: ${join(OUT, "report.json")}`);
 } finally {

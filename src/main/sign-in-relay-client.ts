@@ -6,11 +6,12 @@ import {
   relayPageUrl,
   type SignInRelayStatus,
 } from "@openbot/contracts/ipc";
+import { MCP_OAUTH_RELAY_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { SIGN_IN_RELAY_ROUTES } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Duration, Effect } from "effect";
-import { MCP_OAUTH_REDIRECT_PORT, MCP_OAUTH_RELAY_URL } from "../backend/mcp-oauth-provider";
+import { MCP_OAUTH_REDIRECT_PORT } from "../backend/mcp-oauth-provider";
 import type { LanguageService } from "./language-service";
 import { type LoopbackCallbackServer, startLoopbackCallbackServer } from "./loopback-callback-server";
 

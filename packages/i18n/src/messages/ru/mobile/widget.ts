@@ -24,11 +24,13 @@ export const messages = {
   "mobile.widget.routines.failed": "Последний запуск не удался: {name}",
   "mobile.widget.locked.title": "OpenBot заблокирован",
   "mobile.widget.locked.detail": "Откройте OpenBot и разблокируйте его, чтобы увидеть агентов.",
+  "mobile.widget.appLock.title": "Блокировка приложения включена",
+  "mobile.widget.appLock.detail": "Чтобы видеть виджет, отключите её в настройках OpenBot.",
   "mobile.widget.signedOut.title": "Войдите в OpenBot",
   "mobile.widget.signedOut.detail": "Войдите, чтобы видеть здесь своих агентов.",
   "mobile.widget.actions.ask": "Спросить: {name}",
   "mobile.widget.actions.choose.title": "Выберите агента для команд",
-  "mobile.widget.actions.choose.detail": "Выберите его в OpenBot: Настройки > Быстрые команды.",
+  "mobile.widget.actions.choose.detail": "Выберите его в OpenBot: Настройки > Виджеты и команды.",
   "mobile.widget.actions.camera": "Сделать фото",
   "mobile.widget.actions.photos": "Добавить фото",
   "mobile.widget.actions.dictate": "Диктовать",
@@ -94,6 +96,8 @@ export const messages = {
     "Нажмите и удерживайте экран «Домой», коснитесь «Править», затем «Добавить виджет». Найдите OpenBot и добавьте «{widget}». Затем нажмите и удерживайте виджет, коснитесь «Изменить виджет» и выберите этот виджет.",
   "mobile.widget.custom.settings.howAndroid":
     "Нажмите и удерживайте главный экран и коснитесь «Виджеты». Найдите OpenBot, перетащите «Custom widget» на главный экран и выберите этот виджет. Чтобы изменить его позже на Android 12 или новее, нажмите и удерживайте виджет и откройте его настройки.",
+  "mobile.widget.custom.settings.appLock":
+    "Блокировка приложения включена, поэтому виджеты на главном экране остаются пустыми. Чтобы пользоваться ими, отключите её в разделе «Настройки > Приватность и безопасность > Блокировка приложения».",
   "mobile.widget.custom.refresh.title": "Обновления",
   "mobile.widget.custom.refresh.auto": "Обновлять автоматически",
   "mobile.widget.custom.refresh.interval": "Обновление",

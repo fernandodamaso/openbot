@@ -1,12 +1,12 @@
-import { DASHBOARD_CARDS_VIEW } from "@openbot/contracts/dashboard-page-document";
-import { DASHBOARD_PAGE_LIMITS, type DashboardPageSummary } from "@openbot/contracts/ipc";
-import { buttonVariants, Check, DropdownMenu, LayoutDashboard, Plus, RefreshCw } from "@openbot/ui";
+import { DASHBOARD_CARDS_VIEW, dashboardTabView } from "@openbot/contracts/dashboard-page-document";
+import { DASHBOARD_LIMITS, DASHBOARD_PAGE_LIMITS, type DashboardPageSummary } from "@openbot/contracts/ipc";
+import { buttonVariants, DropdownMenu, LayoutDashboard, Plus } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { TabShape } from "../conversation/TabShape";
 import { ThreadTabs } from "../conversation/threads/ThreadTabs";
 import type { ThreadItem } from "../conversation/threads/thread-types";
+import { type DashboardSideProps, DashboardViewsMenu, PageMarks, SwitcherItem } from "./DashboardCardTabs";
 import { DashboardPageGlyph } from "./DashboardPageIcon";
 
 export interface DashboardPageTabs {
@@ -24,17 +24,51 @@ export function DashboardTabs(props: {
   activeView: string;
   cardsTitle: string | undefined;
   control: DashboardPageTabs | undefined;
+  side: DashboardSideProps | undefined;
+  renameTab: string | null;
+  onRenameStarted: () => void;
   onSelect: (view: string) => void;
 }) {
   const { t } = useText();
+  const cardTab = (view: string) => props.side?.control.tabs.find((entry) => dashboardTabView(entry.id) === view);
+  const renameView = () => (props.renameTab === null ? undefined : dashboardTabView(props.renameTab));
+  const rename = () => {
+    const control = props.side?.control;
+    if (!control) return undefined;
+    return (view: string, name: string) => {
+      const target = cardTab(view);
+      if (target) control.onRename(target.id, name);
+    };
+  };
+  const remove = () => {
+    const control = props.side?.control;
+    if (!control) return undefined;
+    return (view: string) => {
+      const target = cardTab(view);
+      if (target) control.onRemove(target.id);
+    };
+  };
   const tab = (view: string): ThreadItem | null => {
     if (view === DASHBOARD_CARDS_VIEW) {
       const title = props.cardsTitle;
-      return title ? { id: view, kind: "side", title, updatedAt: "", status: { kind: "idle" } } : null;
+      return title
+        ? { id: view, kind: props.side ? "draft" : "side", title, updatedAt: "", status: { kind: "idle" } }
+        : null;
+    }
+    const saved = cardTab(view);
+    if (saved) {
+      const kind = props.side?.canChangeTab(saved.id) ? "side" : "draft";
+      return { id: view, kind, title: saved.name, updatedAt: "", status: { kind: "idle" } };
     }
     const page = props.pages.find((entry) => entry.id === view);
     return page
-      ? { id: page.id, kind: "side", title: page.title, updatedAt: page.updatedAt, status: { kind: "idle" } }
+      ? {
+          id: page.id,
+          kind: props.side ? "draft" : "side",
+          title: page.title,
+          updatedAt: page.updatedAt,
+          status: { kind: "idle" },
+        }
       : null;
   };
   const tabs = () => {
@@ -59,11 +93,15 @@ export function DashboardTabs(props: {
         onCloseToTheRight={(view) => props.control?.onCloseRight(view)}
         onMove={(view, index) => props.control?.onMove(view, index)}
         onRestore={props.onSelect}
+        onRename={rename()}
+        onDelete={remove()}
+        renameRequest={renameView()}
+        onRenameStarted={props.onRenameStarted}
         tabText={{
           list: t("dashboard.tabs.list"),
           actions: t("dashboard.tabs.actions"),
-          name: t("dashboard.tabs.name"),
-          limit: DASHBOARD_PAGE_LIMITS.title,
+          name: t(props.side ? "dashboard.cardTabs.name" : "dashboard.tabs.name"),
+          limit: props.side ? DASHBOARD_LIMITS.tabName : DASHBOARD_PAGE_LIMITS.title,
         }}
         tabIcon={(view) => <DashboardPageGlyph icon={props.pages.find((page) => page.id === view)?.icon} />}
       />
@@ -72,6 +110,7 @@ export function DashboardTabs(props: {
         mainPageId={props.mainPageId}
         openViews={tabs().map((item) => item.id)}
         showCards={props.cardsTitle !== undefined}
+        side={props.side}
         onSelect={props.onSelect}
       />
       <TabShape
@@ -88,6 +127,7 @@ function DashboardPagesMenu(props: {
   mainPageId: string | null;
   openViews: readonly string[];
   showCards: boolean;
+  side: DashboardSideProps | undefined;
   onSelect: (view: string) => void;
 }) {
   const { t } = useText();
@@ -107,56 +147,36 @@ function DashboardPagesMenu(props: {
         <Plus aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content class="dashboard-switcher-menu" aria-label={t("dashboard.tabs.label")}>
-          <For each={ordered()} keyed={(page) => page.id}>
-            {(page) => (
-              <DashboardPagesMenuItem
-                title={page().title}
-                icon={<DashboardPageGlyph icon={page().icon} class="dashboard-switcher-icon" />}
-                open={open(page().id)}
-                onSelect={() => props.onSelect(page().id)}
-              >
-                <Show when={page().nextRefreshAt}>
-                  <RefreshCw class="dashboard-switcher-live" aria-label={t("dashboard.switcher.live")} />
-                </Show>
-                <Show when={page().id === props.mainPageId}>
-                  <span class="dashboard-switcher-badge">{t("dashboard.switcher.main")}</span>
-                </Show>
-              </DashboardPagesMenuItem>
-            )}
-          </For>
-          <Show when={props.showCards}>
-            <DropdownMenu.Separator />
-            <DashboardPagesMenuItem
-              title={t("dashboard.tabs.cards")}
-              icon={<LayoutDashboard class="dashboard-switcher-icon" aria-hidden="true" />}
-              open={open(DASHBOARD_CARDS_VIEW)}
-              onSelect={() => props.onSelect(DASHBOARD_CARDS_VIEW)}
-            />
-          </Show>
-        </DropdownMenu.Content>
+        <Show
+          when={props.side}
+          fallback={
+            <DropdownMenu.Content class="dashboard-switcher-menu" aria-label={t("dashboard.tabs.label")}>
+              <For each={ordered()} keyed={(page) => page.id}>
+                {(page) => (
+                  <SwitcherItem
+                    title={page().title}
+                    icon={<DashboardPageGlyph icon={page().icon} class="dashboard-switcher-icon" />}
+                    open={open(page().id)}
+                    onSelect={() => props.onSelect(page().id)}
+                    marks={<PageMarks page={page()} mainPageId={props.mainPageId} />}
+                  />
+                )}
+              </For>
+              <Show when={props.showCards}>
+                <DropdownMenu.Separator />
+                <SwitcherItem
+                  title={t("dashboard.tabs.cards")}
+                  icon={<LayoutDashboard class="dashboard-switcher-icon" aria-hidden="true" />}
+                  open={open(DASHBOARD_CARDS_VIEW)}
+                  onSelect={() => props.onSelect(DASHBOARD_CARDS_VIEW)}
+                />
+              </Show>
+            </DropdownMenu.Content>
+          }
+        >
+          {(side) => <DashboardViewsMenu side={side()} openViews={props.openViews} />}
+        </Show>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-  );
-}
-
-function DashboardPagesMenuItem(props: {
-  title: string;
-  icon: JSX.Element;
-  open: boolean;
-  onSelect: () => void;
-  children?: JSX.Element;
-}) {
-  return (
-    <DropdownMenu.Item class="dashboard-switcher-item" onSelect={() => props.onSelect()}>
-      <span class="dashboard-switcher-check" aria-hidden="true">
-        <Show when={props.open}>
-          <Check />
-        </Show>
-      </span>
-      {props.icon}
-      <span class="dashboard-switcher-name">{props.title}</span>
-      {props.children}
-    </DropdownMenu.Item>
   );
 }

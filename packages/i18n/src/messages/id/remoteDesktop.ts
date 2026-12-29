@@ -79,6 +79,9 @@ export const messages = {
   "remoteDesktop.host.deny": "Tolak",
   "remoteDesktop.host.startedTitle": "Kendali jarak jauh dimulai",
   "remoteDesktop.host.startedBody": "{name} kini mengendalikan komputer ini.",
+  "remoteDesktop.host.publishedForPhoneTitle": "Ponsel Anda dapat menggunakan komputer ini",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot memublikasikan komputer ini untuk ponsel di akun Anda. Untuk menghentikannya, nonaktifkan Publikasikan server ini di Pengaturan server > Anggota.",
   "remoteDesktop.host.trayTooltip": "OpenBot: kendali jarak jauh aktif",
   "remoteDesktop.host.trayControlledBy": "{name} mengendalikan komputer ini",
   "remoteDesktop.host.stopAll": "Hentikan semua kendali jarak jauh",

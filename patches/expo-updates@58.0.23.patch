@@ -1,0 +1,53 @@
+diff --git a/ios/EXUpdates/ReactDelegateHandler/EXDeferredRCTRootView.h b/ios/EXUpdates/ReactDelegateHandler/EXDeferredRCTRootView.h
+index 805299f31ba300e5a01b08a3959f4c1a9fc4f5be..f571c4c1ea7f7d65e20243c1671b993fc88665c1 100644
+--- a/ios/EXUpdates/ReactDelegateHandler/EXDeferredRCTRootView.h
++++ b/ios/EXUpdates/ReactDelegateHandler/EXDeferredRCTRootView.h
+@@ -9,6 +9,8 @@ NS_ASSUME_NONNULL_BEGIN
+  */
+ @interface EXDeferredRCTRootView : UIView
+ 
++@property (nonatomic, strong, nullable) UIView *startedRootView;
++
+ @end
+ 
+ NS_ASSUME_NONNULL_END
+diff --git a/ios/EXUpdates/ReactDelegateHandler/ExpoUpdatesReactDelegateHandler.swift b/ios/EXUpdates/ReactDelegateHandler/ExpoUpdatesReactDelegateHandler.swift
+index 94457157953b06df84587b545f1a61745a0f92ea..a4e3026323e7e5642faa89fe9f0747b641772469 100644
+--- a/ios/EXUpdates/ReactDelegateHandler/ExpoUpdatesReactDelegateHandler.swift
++++ b/ios/EXUpdates/ReactDelegateHandler/ExpoUpdatesReactDelegateHandler.swift
+@@ -104,10 +104,13 @@ public final class ExpoUpdatesReactDelegateHandler: ExpoReactDelegateHandler, Ap
+     // view hierarchy (e.g. inside a NavigationController). Replacing the window's root
+     // view controller would break the host app's navigation. Instead, find the view
+     // controller that owns the deferred view and replace its view in-place.
++    let window = findWindow()
+     if let deferredRootView = self.deferredRootView,
+       let owningViewController = findViewController(for: deferredRootView),
+-      owningViewController != getWindow().rootViewController {
++      owningViewController != window?.rootViewController {
+       owningViewController.view = rootView
++    } else if window == nil, let deferredRootView = self.deferredRootView {
++      deferredRootView.startedRootView = rootView
+     } else {
+       let window = getWindow()
+       let rootViewController = reactDelegate.createRootViewController()
+@@ -178,13 +181,19 @@ public final class ExpoUpdatesReactDelegateHandler: ExpoReactDelegateHandler, Ap
+   }
+ #endif
+ 
++  #if !os(macOS)
++  private func findWindow() -> UIWindow? {
++    return UIApplication.shared.windows.filter(\.isKeyWindow).first ?? UIApplication.shared.delegate?.window as? UIWindow
++  }
++  #endif
++
+   private func getWindow() -> UIWindow {
+     #if os(macOS)
+     guard let window = NSApplication.shared.windows.first(where: { $0.isKeyWindow }) ?? NSApplication.shared.mainWindow else {
+       fatalError("Cannot find the current window.")
+     }
+     #else
+-    guard let window = UIApplication.shared.windows.filter(\.isKeyWindow).first ?? UIApplication.shared.delegate?.window as? UIWindow else {
++    guard let window = findWindow() else {
+       fatalError("Cannot find the current window.")
+     }
+     #endif

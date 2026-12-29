@@ -81,6 +81,7 @@ const localServerCommandSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("members-unavailable") }),
   Schema.Struct({ type: Schema.Literal("telemetry"), off: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("account"), signedIn: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("recheck-computer-use") }),
   Schema.Struct({
     type: Schema.Literal("marketplace"),
     id: Schema.String,
@@ -426,6 +427,7 @@ export interface StartLocalServerChildOptions {
   writeReady: (line: string) => void;
   readCommands: (onLine: (line: string) => void) => void;
   setTelemetryOff: (off: boolean) => Effect.Effect<unknown, { cause: unknown }>;
+  recheckComputerUse: () => void;
   publisher: LocalServerPublisher;
   warn: (message: string, cause: unknown) => void;
 }
@@ -441,6 +443,7 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
   members,
   marketplace,
   setTelemetryOff,
+  recheckComputerUse,
   warn,
 }: StartLocalServerChildOptions) {
   if (!teamStore.configured)
@@ -478,6 +481,10 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
     }
     if (command.type === "account") {
       marketplace.setSignedIn(command.signedIn);
+      return;
+    }
+    if (command.type === "recheck-computer-use") {
+      recheckComputerUse();
       return;
     }
     if (command.type === "members") {

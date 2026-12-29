@@ -6,7 +6,7 @@ import { Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useUniwind } from "uniwind";
 import type { BubbleTone } from "@/features/chat/model/bubble-tone";
 import { type CodePreviewEntry, storeCodePreview } from "@/features/chat/model/code-preview-store";
@@ -15,6 +15,7 @@ import { useFullVisualPreference } from "@/features/settings/model/visual-previe
 import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { CODE_LAYOUT_STYLE, CODE_TEXT_STYLE, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronRight, CodeXml, Workflow } from "@/shared/ui/icons";
@@ -24,7 +25,6 @@ import { useHistoryShown } from "./use-history-shown";
 import { usePreviewReady } from "./use-list-settled";
 
 const EXCERPT_LINES = 4;
-const PRESS_EASING = cubicBezier(0.23, 1, 0.32, 1);
 const PREVIEW_ASPECT = 2;
 const DIAGRAM_MIN_HEIGHT = 72;
 const CARD_SIDE_SPACE = 80;
@@ -111,7 +111,7 @@ export const ChatCodePreview = memo(function ChatCodePreview({
           transform: [{ scale: pressed && !reducedMotion ? 0.97 : 1 }],
           transitionProperty: "transform",
           transitionDuration: 120,
-          transitionTimingFunction: PRESS_EASING,
+          transitionTimingFunction: EASE_OUT_CSS,
         }}
       >
         <View

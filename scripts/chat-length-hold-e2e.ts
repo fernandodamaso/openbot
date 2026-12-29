@@ -110,6 +110,7 @@ function record(page: Page, anchor: string, area = CHAT_AREA): Promise<void> {
         const row = scroll.querySelector<HTMLElement>(`[data-chat-search-message="${anchorId}"], #${anchorId}`);
         const tail =
           scroll.querySelector<HTMLElement>(".agent-activity-slot") ??
+          scroll.querySelector<HTMLElement>(".agent-thread-body") ??
           scroll.querySelector<HTMLElement>(".virtual-chat-list-static");
         samples.push({
           top: row ? Math.round(row.getBoundingClientRect().top) : null,
@@ -507,6 +508,7 @@ async function checkLateRecord(
 
 const roomNow = () => {
   const tail =
+    document.querySelector<HTMLElement>(".agent-thread-scroll > .agent-thread-body") ??
     document.querySelector<HTMLElement>(".agent-thread-scroll .virtual-chat-list-static") ??
     document.querySelector<HTMLElement>(".agent-activity-slot");
   return Number.parseInt(tail?.style.marginBottom ?? "", 10) || 0;
@@ -846,6 +848,45 @@ async function checkThread(page: Page): Promise<void> {
   );
 }
 
+async function checkThreadDiagram(page: Page): Promise<void> {
+  await openStory(page, THREAD);
+  const diagram = ["```mermaid", "flowchart TD", ...[1, 2, 3, 4, 5].map((n) => `  A${n} --> A${n + 1}`), "```"].join(
+    "\n",
+  );
+  const loaded = history.map((message) =>
+    message.id === "history-29" ? { ...message, body: `${diagram}\n\n${paragraph}` } : message,
+  );
+  const show = (steps: number, answer: string | null, running: boolean) =>
+    updateStoryArgs(page, THREAD, {
+      messages: [...loaded, ...answerMessages("thread", { steps, notes: [], answer })],
+      steps: Array.from({ length: steps }, (_, index) => ({
+        id: `s-${index}`,
+        kind: "thinking",
+        text: `Part ${index}`,
+      })),
+      answerId: answer === null ? null : "thread:assistant",
+      running,
+    });
+  await show(1, null, true);
+  const drawn = await page.locator(`${THREAD_AREA} [data-preview-kind="mermaid"] img`).elementHandle();
+  assert.ok(drawn, "The diagram is missing.");
+  await page.waitForTimeout(CARD_WAIT_MS);
+  await scrollToLatest(page, THREAD_AREA);
+  await record(page, "ask", THREAD_AREA);
+  await show(1, "Yes.", true);
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  await show(1, "Yes. The plan is ready.", true);
+  await show(1, "Yes. The plan is ready.", false);
+  await page.waitForTimeout(CARD_WAIT_MS);
+  const samples = await recorded(page);
+  const keptDiagram = await drawn.evaluate((image) => image.isConnected);
+  check(
+    "Side thread: a turn end keeps a finished diagram and stays at the latest message",
+    keptDiagram && last(samples).below <= 1,
+    { keptDiagram, frames: samples.length, after: last(samples) },
+  );
+}
+
 async function checkThreadReader(page: Page): Promise<void> {
   await openStory(page, THREAD, THREAD_AREA);
   const show = async (status: "running" | "completed") => {
@@ -1090,6 +1131,7 @@ try {
     checkThreadQuestion,
     checkThreadReader,
     checkThreadCards,
+    checkThreadDiagram,
     ...CLOSED_STEPS.map((view) => (page: Page) => checkClosedSteps(page, view)),
     ...CLOSED_STEPS.map((view) => (page: Page) => checkLongReply(page, view)),
     ...CUT_BLOCKS.map((block) => (page: Page) => checkCutBlock(page, block)),
@@ -1104,7 +1146,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 44 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 45 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { addMissingPdfBrowserFunctions } from "../apps/mobile/src/features/chat/model/pdf-browser-functions";
 import { BundledPdfBinaryData } from "../apps/mobile/src/features/chat/model/pdf-cmaps";
 import { PDFJS_CMAPS_VERSION } from "../apps/mobile/src/features/chat/model/pdf-cmaps.generated";
 
@@ -54,18 +55,45 @@ async function drawnGlyphs(withBundledCMaps: boolean): Promise<number> {
   return glyphs;
 }
 
+async function drawnGlyphsWithout(owner: PromiseConstructor | ArrayBuffer, name: string): Promise<number> {
+  const original = Object.getOwnPropertyDescriptor(owner, name);
+  if (!original) throw new Error(`This runtime has no ${name}.`);
+  Reflect.deleteProperty(owner, name);
+  try {
+    return await drawnGlyphs(true).catch(() => 0);
+  } finally {
+    Object.defineProperty(owner, name, original);
+  }
+}
+
+async function drawnGlyphsInOldBrowser(): Promise<number> {
+  Reflect.deleteProperty(Promise, "withResolvers");
+  Reflect.deleteProperty(ArrayBuffer.prototype, "transferToFixedLength");
+  addMissingPdfBrowserFunctions();
+  return drawnGlyphs(true);
+}
+
 const withoutBundledCMaps = await drawnGlyphs(false);
 const withBundledCMaps = await drawnGlyphs(true);
+const withoutWithResolvers = await drawnGlyphsWithout(Promise, "withResolvers");
+const withoutTransferToFixedLength = await drawnGlyphsWithout(ArrayBuffer.prototype, "transferToFixedLength");
+const oldBrowserWithAddedFunctions = await drawnGlyphsInOldBrowser();
 const report = {
   pdfjsVersion: installedVersion,
   generatedForVersion: PDFJS_CMAPS_VERSION,
   expectedGlyphs: SAMPLE_TEXT_HEX.length / 4,
   withoutBundledCMaps,
   withBundledCMaps,
+  withoutWithResolvers,
+  withoutTransferToFixedLength,
+  oldBrowserWithAddedFunctions,
   passed:
     installedVersion === PDFJS_CMAPS_VERSION &&
     withoutBundledCMaps === 0 &&
-    withBundledCMaps === SAMPLE_TEXT_HEX.length / 4,
+    withBundledCMaps === SAMPLE_TEXT_HEX.length / 4 &&
+    withoutWithResolvers === 0 &&
+    withoutTransferToFixedLength === 0 &&
+    oldBrowserWithAddedFunctions === SAMPLE_TEXT_HEX.length / 4,
 };
 mkdirSync(reportDirectory, { recursive: true });
 const reportPath = join(reportDirectory, "report.json");

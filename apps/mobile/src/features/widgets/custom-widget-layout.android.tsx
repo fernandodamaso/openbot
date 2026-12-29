@@ -115,6 +115,22 @@ function customWidgetLayout(
     const alignOf = (align: string) => (align === "center" ? "center" : align === "end" ? "end" : "start");
     const share = (total: number, taken: number, count: number) =>
       count > 0 ? Math.max(0, Math.floor((total - taken) / count)) : 0;
+    const levelOf = (least: number[], total: number, tight: boolean): number => {
+      const level = share(total, 0, least.length);
+      const held = least.filter((value) => (tight ? value < level : value > level));
+      if (held.length === 0) return level;
+      const open = least.filter((value) => !held.includes(value));
+      return levelOf(
+        open,
+        held.reduce((rest, value) => rest - value, total),
+        tight,
+      );
+    };
+    const shareOut = (least: number[], total: number): number[] => {
+      const tight = least.reduce((sum, value) => sum + value, 0) > total;
+      const level = levelOf(least, total, tight);
+      return least.map((value) => (tight ? Math.min(value, level) : Math.max(value, level)));
+    };
     const gapsOf = (node: DesignStack) => node.spacing * Math.max(0, node.children.length - 1);
     const narrowest = (node: DesignNode): number => {
       if (node.type === "text" || node.type === "date") return 0;
@@ -142,15 +158,17 @@ function customWidgetLayout(
       }
       return widthsUpTo(Math.floor(limit));
     };
-    const naturalHeight = (node: DesignNode, w: number): number => {
+    const drawnLine = (node: { size: number; line: number }) => Math.max(node.line, Math.ceil(node.size * 1.36));
+    const naturalHeight = (node: DesignNode, w: number, drawn = false): number => {
       if (node.type === "spacer") return node.axis === "v" ? node.size : 0;
       if (node.type === "text") {
         const needed = Math.max(1, Math.ceil(node.w / Math.max(1, w)));
-        return node.line * (node.lines > 0 ? Math.min(needed, node.lines) : needed);
+        return (drawn ? drawnLine(node) : node.line) * (node.lines > 0 ? Math.min(needed, node.lines) : needed);
       }
+      if (node.type === "date" && drawn) return drawnLine(node);
       if (node.type !== "stack") return node.flexV ? 0 : node.h;
       const widths = widthsOf(node, w);
-      const heights = node.children.map((child, index) => naturalHeight(child, widths[index] ?? 0));
+      const heights = node.children.map((child, index) => naturalHeight(child, widths[index] ?? 0, drawn));
       const content =
         node.axis === "v" ? heights.reduce((sum, value) => sum + value, gapsOf(node)) : Math.max(0, ...heights);
       return content + node.padding * 2;
@@ -169,17 +187,20 @@ function customWidgetLayout(
     const slotsOf = (node: DesignStack, slot: Slot, split: boolean): Slot[] => {
       const innerH = Math.max(0, slot.h - node.padding * 2);
       const widths = widthsOf(node, slot.w);
-      const heights = node.children.map((child, index) => (child.flexV ? 0 : naturalHeight(child, widths[index] ?? 0)));
-      const fixedH = heights.reduce((sum, value) => sum + value, gapsOf(node));
-      const shareH =
-        node.axis === "v" ? share(innerH, fixedH, node.children.filter((child) => child.flexV).length) : innerH;
+      const heights = node.children.map((child, index) => naturalHeight(child, widths[index] ?? 0, child.flexV));
+      const least = heights.filter((_, index) => node.children[index]?.flexV);
+      const fixedH = heights.reduce(
+        (sum, value, index) => sum + (node.children[index]?.flexV ? 0 : value),
+        gapsOf(node),
+      );
+      const shares = node.axis === "v" ? shareOut(least, innerH - fixedH) : least.map(() => innerH);
       const parentHeightIsSet = heightIsSet(node, slot);
       return node.children.map((child, index) => {
         const takesRest = !split && index === node.children.length - 1;
         const w = widths[index] ?? 0;
         return {
           w,
-          h: child.flexV ? shareH : Math.min(heights[index] ?? 0, innerH),
+          h: child.flexV ? (shares.shift() ?? 0) : Math.min(heights[index] ?? 0, innerH),
           fillsWidth: node.axis === "h" ? takesRest : node.flexH,
           fillsHeight: parentHeightIsSet && (node.axis !== "v" || takesRest),
           parentHeightIsSet,

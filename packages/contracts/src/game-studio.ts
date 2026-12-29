@@ -1,5 +1,5 @@
 import { type AppLanguage, isAppLanguage } from "./app-language";
-import { PAGE_FILE_LIMIT } from "./chat-visual";
+import { PAGE_FILE_LIMIT } from "./input-limits";
 import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
@@ -9,7 +9,9 @@ const STUDIO_PROFILES = [
   "You are App Studio. Help a beginner make one small, playable game.",
   "You are Game Studio. Help a beginner make one small, playable game.",
 ];
+export const SHARED_LINK_RENEW_MS = 10 * 86_400_000;
 export const WEB_GAME_FILE = "index.html";
+export const STUDIO_IDEAS_FILE = "ideas.json";
 export const GODOT_PROJECT_FILE = "project.godot";
 export const THREE_GAME_FILE = "game.html";
 export const THREE_LIBRARY_TAG = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?openbot-three\.js["'][^>]*>\s*<\/script>/iu;
@@ -72,17 +74,57 @@ export function isGameEngineStatus(value: unknown): value is GameEngineStatus {
 export type SaveGameAppResult =
   | { kind: "saved"; name: string }
   | { kind: "empty" }
+  | { kind: "copied" }
   | { kind: "failed"; problem: GameProblem };
 
 export function isSaveGameAppResult(value: unknown): value is SaveGameAppResult {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "saved") return isBoundedString(value.name, 255);
-  return value.kind === "empty" || (value.kind === "failed" && isOneOf(GAME_PROBLEMS, value.problem));
+  if (value.kind === "failed") return isOneOf(GAME_PROBLEMS, value.problem);
+  return value.kind === "empty" || value.kind === "copied";
 }
 
 export function parseGameAppInput(value: unknown): { agentId: string } {
   if (isDynamicRecord(value) && isIdentifier(value.agentId)) return { agentId: value.agentId };
   throw new Error("Invalid App Studio app request.");
+}
+
+export interface StudioRemoteExportInput {
+  agentId: string;
+  title: string;
+  html: string;
+}
+
+export function parseStudioRemoteExportInput(value: unknown): StudioRemoteExportInput {
+  if (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isBoundedString(value.title, 120) &&
+    value.title.length > 0 &&
+    isBoundedString(value.html, PAGE_FILE_LIMIT) &&
+    value.html.length > 0
+  )
+    return { agentId: value.agentId, title: value.title, html: value.html };
+  throw new Error("Invalid App Studio export request.");
+}
+
+export interface StudioCaptureArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const CAPTURE_LIMIT = 16_384;
+
+export function parseStudioCaptureArea(value: unknown): StudioCaptureArea {
+  if (isDynamicRecord(value)) {
+    const { x, y, width, height } = value;
+    const inside = (size: unknown): size is number => typeof size === "number" && size >= 0 && size <= CAPTURE_LIMIT;
+    if (inside(x) && inside(y) && inside(width) && inside(height) && width >= 1 && height >= 1)
+      return { x, y, width, height };
+  }
+  throw new Error("Invalid App Studio picture request.");
 }
 
 export const GAME_ENGINE_VERSION = "4.8";
@@ -108,16 +150,31 @@ export function hostedGameEngineType(file: string): string | undefined {
   return file === HOSTED_GAME_ENGINE_LICENSE ? "text/plain; charset=utf-8" : GAME_ENGINE_FILES.get(file)?.type;
 }
 
-export function hostedGameEngineKey(file: string, version = GAME_ENGINE_VERSION): string {
-  return `engine/${version}/${file}.gz`;
+export const HOSTED_GAME_ENGINE_ENCODINGS = { br: "br", gzip: "gz" } as const;
+export type HostedGameEngineEncoding = keyof typeof HOSTED_GAME_ENGINE_ENCODINGS;
+
+export interface HostedGameEngineFile {
+  type: string;
+  keys: Readonly<Record<HostedGameEngineEncoding, string>>;
 }
 
-export function hostedGameEngineRequest(pathname: string): { key: string; type: string } | "unknown" | undefined {
+export function hostedGameEngineKey(
+  file: string,
+  encoding: HostedGameEngineEncoding,
+  version = GAME_ENGINE_VERSION,
+): string {
+  return `engine/${version}/${file}.${HOSTED_GAME_ENGINE_ENCODINGS[encoding]}`;
+}
+
+export function hostedGameEngineRequest(pathname: string): HostedGameEngineFile | "unknown" | undefined {
   if (!pathname.startsWith(HOSTED_GAME_ENGINES)) return undefined;
   const [version = "", file = "", ...rest] = pathname.slice(HOSTED_GAME_ENGINES.length).split("/");
   const type = hostedGameEngineType(file);
   if (!type || rest.length || !/^\d{1,3}(?:\.\d{1,3}){1,2}$/.test(version)) return "unknown";
-  return { key: hostedGameEngineKey(file, version), type };
+  return {
+    type,
+    keys: { br: hostedGameEngineKey(file, "br", version), gzip: hostedGameEngineKey(file, "gzip", version) },
+  };
 }
 
 export const STUDIO_SHARE_KINDS = ["status", "share", "stop"] as const;
@@ -137,6 +194,15 @@ export type StudioShareResult =
 
 export const STUDIO_SHARE_URL_LIMIT = 300;
 const LOCAL_SITE_SUFFIX = ".openbot.localhost";
+const SHARED_APP_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.openbot\.(?:site|localhost)$/u;
+
+export function sharedAppLink(text: string, localSites: boolean): string | null {
+  const url = text.length <= STUDIO_SHARE_URL_LIMIT ? URL.parse(text.trim()) : null;
+  if (!url || url.username || url.password || !SHARED_APP_HOST.test(url.hostname)) return null;
+  const local = url.hostname.endsWith(LOCAL_SITE_SUFFIX);
+  if (local ? !localSites || url.protocol !== "http:" : url.protocol !== "https:" || url.port) return null;
+  return `${url.origin}/`;
+}
 
 export function parseStudioShareInput(value: unknown): StudioShareInput {
   if (isDynamicRecord(value) && isIdentifier(value.agentId) && isOneOf(STUDIO_SHARE_KINDS, value.kind))

@@ -1,6 +1,6 @@
 import { resolveMx, resolveSrv } from "node:dns/promises";
 import type { EmailDetectInput, EmailDetectResult, EmailSecurity, EmailServer } from "@openbot/contracts/ipc";
-import { EMAIL_LIMITS, isEmailServer } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, EMAIL_MICROSOFT_SIGN_IN, isEmailServer } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { type DetectedServers, fetchAutoconfig } from "./email-autoconfig";
 import {
@@ -48,6 +48,10 @@ function helpUrlFor(preset: EmailPreset | null, address: string): string | null 
   return preset.providerId === GMAIL.providerId ? googleAccountUrl(preset.helpUrl, address) : preset.helpUrl;
 }
 
+function signInOf(preset: EmailPreset | null): Pick<EmailDetectResult, "signIn"> {
+  return preset?.providerId === OUTLOOK.providerId ? { signIn: EMAIL_MICROSOFT_SIGN_IN } : {};
+}
+
 function fromPreset(preset: EmailPreset, address: string): EmailDetectResult {
   return {
     providerId: preset.providerId,
@@ -55,6 +59,7 @@ function fromPreset(preset: EmailPreset, address: string): EmailDetectResult {
     imap: { ...preset.imap },
     smtp: { ...preset.smtp },
     helpUrl: helpUrlFor(preset, address),
+    ...signInOf(preset),
   };
 }
 
@@ -66,6 +71,7 @@ function fromServers(servers: DetectedServers, address: string): EmailDetectResu
     imap: servers.imap,
     smtp: servers.smtp,
     helpUrl: helpUrlFor(preset, address),
+    ...signInOf(preset),
   };
 }
 

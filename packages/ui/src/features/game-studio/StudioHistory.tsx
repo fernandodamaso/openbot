@@ -5,6 +5,7 @@ import controller from "../../assets/game-studio/controller.webp";
 import type { AgentMessage } from "../../data";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
+import { readableRequest } from "./StudioRequest";
 
 type HistoryPage = Extract<StudioHistoryResult, { kind: "versions" }>;
 type Preview = Extract<StudioHistoryResult, { kind: "web" | "unavailable" | "empty" }> | { kind: "page"; src: string };
@@ -41,8 +42,7 @@ export function StudioHistory(props: {
   function description(entry: StudioVersion) {
     if (entry.restoredFrom) return t("app.gameStudio.restored", { number: entry.restoredFrom });
     const request = entry.messageId ? requests().get(entry.messageId)?.trim() : undefined;
-    if (request === t("app.gameStudio.issuePrompt")) return t("app.gameStudio.issue");
-    return request;
+    return request && readableRequest(t, request).text;
   }
   const savedAt = (entry: StudioVersion) => {
     const today = new Date(entry.savedAt).toDateString() === new Date().toDateString();

@@ -147,6 +147,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "메모리 추가",
   "mobile.agent.info.routinePaused": "일시 정지됨",
   "mobile.agent.info.noRoutines": "아직 루틴이 없어요.",
+  "mobile.agent.info.webhooksForAdmins": "서버 소유자나 관리자만 웹훅 루틴을 볼 수 있습니다.",
   "mobile.agent.info.addRoutine": "루틴 추가",
   "mobile.agent.info.skillsUnsupported": "이 호스트는 스킬을 지원하지 않아요. 호스트의 OpenBot을 업데이트해 주세요.",
   "mobile.agent.info.noSkills": "아직 스킬이 없어요.",
@@ -233,21 +234,23 @@ export const messages = {
   "mobile.agent.webhook.secret": "서명 시크릿",
   "mobile.agent.webhook.secretHidden": "서명 시크릿, 숨김",
   "mobile.agent.webhook.secretOnce": "지금 이 시크릿을 복사해 주세요. 다시 표시되지 않아요.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot이 이 루틴의 서명 시크릿을 읽을 수 없어서 모든 요청을 거부해요. 시크릿을 다시 생성하고, 새 시크릿을 보내는 쪽에 알려 주세요.",
   "mobile.agent.webhook.copySecret": "시크릿 복사",
   "mobile.agent.webhook.secretUrl": "시크릿 포함 URL",
   "mobile.agent.webhook.copySecretUrl": "시크릿 포함 URL 복사",
   "mobile.agent.webhook.secretUrlHint":
     "OpenBot 서명을 만들 수 없는 발신자(예: Tally, Gumroad)에게 이 URL을 주세요. 모든 JSON 본문이나 폼 본문을 받습니다.",
   "mobile.agent.webhook.copyFailed": "복사할 수 없어요. 다시 시도해 주세요.",
-  "mobile.agent.webhook.rotate": "서명 시크릿 재생성",
+  "mobile.agent.webhook.newSecret": "새 시크릿",
   "mobile.agent.webhook.events": "이벤트",
   "mobile.agent.webhook.filterEvents": "이벤트 필터",
   "mobile.agent.webhook.eventsAll": "모든 이벤트",
   "mobile.agent.webhook.filterCount": { other: "필터 {count}개" },
-  "mobile.agent.webhook.rotateTitle": "서명 시크릿을 재생성할까요?",
+  "mobile.agent.webhook.rotateTitle": "서명 시크릿을 다시 생성할까요?",
   "mobile.agent.webhook.rotateBody":
     "현재 시크릿은 더 이상 사용할 수 없어요. 호스트가 해당 시크릿을 사용한 요청을 거부해요.",
-  "mobile.agent.webhook.rotateConfirm": "재생성",
+  "mobile.agent.webhook.rotateConfirm": "다시 생성",
   "mobile.agent.webhook.rotateFailed": "시크릿을 재생성할 수 없어요. 다시 시도해 주세요.",
   "mobile.agent.webhook.giveToAgent": "{name}에게 서명 시크릿 전달",
   "mobile.agent.webhook.giveTitle": "{name}에게 새 서명 시크릿을 전달할까요?",
@@ -310,6 +313,7 @@ export const messages = {
   "mobile.agent.record.minute": "분",
   "mobile.agent.record.timeZone": "시간대",
   "mobile.agent.record.missedPolicy": "예정된 시간에 서버가 꺼져 있었다면",
+  "mobile.agent.record.missedPolicyBusy": "예정된 시간에 서버가 꺼져 있거나 작업 중이었다면",
   "mobile.agent.record.missedPolicy.skip": "이번 실행 건너뛰기",
   "mobile.agent.record.missedPolicy.runOnce": "서버가 다시 켜지면 한 번 실행",
   "mobile.agent.record.checkScript": "확인 스크립트",
@@ -388,7 +392,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "{window} 한도",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} 초기화",
   "mobile.agent.runtime.pendingWait":
-    "이 모델은 사이드 스레드를 포함해 에이전트의 현재 작업이 끝나면 시작돼요. 그때까지 새 메시지는 기다려요.",
+    "이 모델은 사이드 스레드를 포함해 에이전트의 현재 작업이 끝나면 시작돼요. 그때까지 새 메시지는 기다려요. 백그라운드 작업 중에는 현재 모델이 답해요.",
   "mobile.agent.runtime.keepCurrent": "현재 모델 유지",
   "mobile.agent.access.title": "접근 권한",
   "mobile.agent.access.label": "에이전트 접근 권한",
@@ -446,6 +450,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "작업을 시작한 뒤 사용 한도로 {name}이(가) 멈추면, 순서에서 처음으로 사용 가능한 모델로 같은 작업을 이어가요. 한도가 끝나거나 제공자 오류 후 10분이 지나면 {model}(으)로 돌아가요.",
+  "mobile.agent.backupModels.copy": "{model} 에이전트에 복사",
+  "mobile.agent.backupModels.copyTitle": { other: "에이전트 {count}개에 복사할까요?" },
+  "mobile.agent.backupModels.copyDescription":
+    "이 에이전트들의 백업 모델을 {name}의 목록으로 바꿔요. 에이전트의 자체 모델은 바뀌지 않아요.",
+  "mobile.agent.backupModels.copyConfirm": "목록 복사",
+  "mobile.agent.backupModels.copyReading": "에이전트 확인 중…",
+  "mobile.agent.backupModels.copyNone": "{model}을(를) 쓰는 다른 에이전트 중 이 목록이 필요한 에이전트가 없어요.",
+  "mobile.agent.backupModels.copyUnread": "{names}을(를) 확인하지 못했어요.",
+  "mobile.agent.backupModels.copyFailed": "{names}에 복사하지 못했어요: {reason}",
   "mobile.agent.busyMessage.label": "작업 중일 때",
   "mobile.agent.busyMessage.footer":
     "에이전트가 작업하는 중에 내가 보내거나 다른 에이전트가 보낸 메시지가 도착할 때의 동작이에요. 대기열은 턴이 끝날 때까지 메시지를 보관해요. 방향 지시는 턴이 진행되는 동안 에이전트에게 메시지를 전달해요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
@@ -474,6 +487,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "묻지 않고 이메일 보내기",
   "mobile.agent.emailSend.footer":
     "에이전트가 확인 카드 없이 계정에서 이메일을 보냅니다. 보낸 각 이메일은 채팅에 표시됩니다.",
+  "mobile.agent.autoContinue.label": "끝나지 않은 작업 계속하기",
+  "mobile.agent.autoContinue.footer":
+    "답변 후 OpenBot이 요청이 끝났는지 확인하고 에이전트를 다시 시작할 수 있어요. 끄면 에이전트가 답변 후 멈춰요.",
+  "mobile.agent.compactionSize.provider": "제공자와 동일",
   "mobile.agent.planCard.label": "긴 작업 전에 계획 표시",
   "mobile.agent.planCard.footer":
     "긴 작업 전에 에이전트가 계획을 보여줘요. 10초 후 또는 시작을 누르면 작업이 시작돼요.",
@@ -692,6 +709,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "제공자를 열어 설정한 다음 에이전트를 다시 만들어 주세요.",
   "mobile.agent.add.providerSetupAsk": "서버 소유자에게 설정을 요청한 다음 다시 시도해 주세요.",
   "mobile.agent.add.openProviders": "제공자 열기",
+  "mobile.agent.add.connecting": "{server}에 연결 중입니다. 연결되면 OpenBot이 에이전트를 만듭니다.",
+  "mobile.agent.add.otherProvider":
+    "이 서버에서 {unavailable}을(를) 사용할 준비가 되지 않았습니다. 이 에이전트는 {provider}을(를) 사용합니다.",
+  "mobile.agent.add.noProviderReady":
+    "이 서버에 준비된 제공자가 없습니다. 제공자에 로그인하거나 무료 모델을 사용하세요.",
+  "mobile.agent.add.noProviderReadyAsk": "이 서버에 준비된 제공자가 없습니다. 서버 소유자에게 설정을 요청하세요.",
+  "mobile.agent.add.useFreeModel": "무료 모델 사용",
+  "mobile.agent.add.useOther": "{provider} 사용",
+  "mobile.agent.add.useOtherHint": "이 에이전트에 지금 {provider}을(를) 사용할 수 있습니다.",
   "mobile.agent.edit.loading": "에이전트 불러오는 중…",
   "mobile.agent.edit.gone": "이 에이전트는 이 호스트에서 더 이상 사용할 수 없어요.",
   "mobile.agent.edit.failed": "OpenBot이 이 에이전트를 업데이트하지 못했어요.",

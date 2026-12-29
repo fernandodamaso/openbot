@@ -49,6 +49,9 @@ export const MOBILE_CONVERSATION_READS_SYNC_COLLECTION: SyncCollectionSpec<Mobil
       agentId: value.agentId,
       unreadCount: value.unreadCount,
       firstUnreadMessageId: isString(value.firstUnreadMessageId) ? value.firstUnreadMessageId : null,
+      ...(value.throughMessageId === null || isString(value.throughMessageId)
+        ? { throughMessageId: value.throughMessageId }
+        : {}),
     };
   },
 };
@@ -57,8 +60,7 @@ export function conversationReadsOf(
   entries: readonly MobileConversationReadEntry[],
 ): Record<string, MobileConversationRead> {
   const reads: Record<string, MobileConversationRead> = {};
-  for (const entry of entries)
-    reads[entry.agentId] = { unreadCount: entry.unreadCount, firstUnreadMessageId: entry.firstUnreadMessageId };
+  for (const { agentId, ...read } of entries) reads[agentId] = read;
   return reads;
 }
 

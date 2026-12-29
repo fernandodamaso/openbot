@@ -1,6 +1,7 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.vault", {
+  "error.vault.closed": "OpenBot cannot read the Vault. Server settings > Vault shows what to do.",
   "error.vault.unavailable": "This computer has no secret storage, so the Vault cannot save items.",
   "error.vault.unreadable": "The Vault file is unreadable. Reset the Vault to use it again.",
   "error.vault.tooLarge": "The Vault is full. Delete some items, then try again.",

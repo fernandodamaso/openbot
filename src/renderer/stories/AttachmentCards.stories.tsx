@@ -111,6 +111,23 @@ export const VideoFile: Story = {
   },
 };
 
+export const VideoWithNoPicture: Story = {
+  name: "Inline video with sound but no picture",
+  args: {
+    attachments: [
+      {
+        id: "video-studio-master",
+        name: "studio-master.mov",
+        size: 77.7 * 1024 * 1024,
+        kind: "file",
+        mimeType: "video/quicktime",
+        previewKind: "video",
+        previewUrl: `data:audio/mpeg;base64,${btoa(String.fromCharCode(...(AUDIO_PREVIEW.bytes ?? [])))}`,
+      },
+    ],
+  },
+};
+
 export const VideoFromHost: Story = {
   name: "Inline video that loads from a host",
   args: {

@@ -24,15 +24,17 @@ export function joinConsecutiveDeltas<T extends FrameDeltaEvent>(
 ): T[] {
   const merged: T[] = [];
   const highestRevisions = new Map<string, number>();
+  const lastIndexByConversation = new Map<string, number>();
   for (const event of events) {
     if (!applies(event)) continue;
     const conversation = conversationKey(event);
     const highest = highestRevisions.get(conversation);
     if (highest !== undefined && event.revision <= highest) continue;
     highestRevisions.set(conversation, event.revision);
-    const previous = merged.at(-1);
-    if (previous && sameMessage(previous, event)) {
-      merged[merged.length - 1] = {
+    const lastIndex = lastIndexByConversation.get(conversation);
+    const previous = lastIndex !== undefined ? merged[lastIndex] : undefined;
+    if (previous && lastIndex !== undefined && sameMessage(previous, event)) {
+      merged[lastIndex] = {
         ...previous,
         revision: event.revision,
         delta: previous.delta + event.delta,
@@ -40,6 +42,7 @@ export function joinConsecutiveDeltas<T extends FrameDeltaEvent>(
       };
       continue;
     }
+    lastIndexByConversation.set(conversation, merged.length);
     merged.push(event);
   }
   return merged;

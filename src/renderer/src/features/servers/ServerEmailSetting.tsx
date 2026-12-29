@@ -18,6 +18,8 @@ import { EMAIL_ERROR_KEYS } from "@openbot/user-errors/email";
 import { createEffect, createSignal, Show } from "solid-js";
 import { createHostSwitch } from "../../host-switch";
 import type { EmailHost } from "../email/email-port";
+import { createSaveLock } from "./save-lock";
+import { createSwitchChoice } from "./switch-choice";
 
 export function ServerEmailSetting(props: {
   host: EmailHost;
@@ -27,6 +29,8 @@ export function ServerEmailSetting(props: {
 }) {
   const { t } = useText();
   const email = createHostSwitch(() => props.host);
+  const choice = createSwitchChoice(() => props.host);
+  const defaultLock = createSaveLock(() => props.host);
   const [accounts, setAccounts] = createSignal<readonly EmailAccount[]>([]);
   const [defaultAccountId, setDefaultAccountId] = createSignal<string | null>(null);
   createEffect(
@@ -58,10 +62,13 @@ export function ServerEmailSetting(props: {
   };
   const chooseDefault = (accountId: string | null) => {
     if (!accountId || accountId === defaultAccountId()) return;
-    void props.run("email-default", async () => {
-      const result = await props.host.apply({ kind: "default-account", accountId });
-      if (!result.ok) throw new Error(t(EMAIL_ERROR_KEYS[result.error]));
-    });
+    const host = props.host;
+    defaultLock.hold(
+      props.run("email-default", async () => {
+        const result = await host.apply({ kind: "default-account", accountId });
+        if (!result.ok) throw new Error(t(EMAIL_ERROR_KEYS[result.error]));
+      }),
+    );
   };
   return (
     <>
@@ -73,9 +80,12 @@ export function ServerEmailSetting(props: {
         <Show when={email.enabled() !== undefined}>
           <ItemActions>
             <Switch
-              checked={email.enabled() === true}
+              checked={choice.shown(email.enabled() === true)}
               disabled={props.disabled}
-              onChange={(enabled) => void props.run("email", () => email.set(enabled))}
+              onChange={(enabled) => {
+                const host = props.host;
+                choice.choose(enabled, () => props.run("email", () => email.set(enabled, host)));
+              }}
               aria-labelledby="server-settings-email-label"
             />
           </ItemActions>
@@ -98,7 +108,7 @@ export function ServerEmailSetting(props: {
                 options={accounts().map((account) => account.id)}
                 value={defaultAccountId() ?? ""}
                 onChange={chooseDefault}
-                disabled={props.disabled}
+                disabled={props.disabled || defaultLock.locked()}
                 itemComponent={(item) => <SelectItem item={item.item}>{labelOf(item.item.rawValue)}</SelectItem>}
               >
                 <SelectTrigger aria-label={t("server.settings.emailDefault")}>

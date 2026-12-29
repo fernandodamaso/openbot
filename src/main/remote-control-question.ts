@@ -31,6 +31,16 @@ export function createRemoteControlQuestion(options: {
     });
 }
 
+export function notifyPublishedForPhone(translate: AppTranslate): void {
+  if (!Notification.isSupported()) return;
+  showRetainedNotification(
+    new Notification({
+      title: translate("remoteDesktop.host.publishedForPhoneTitle"),
+      body: translate("remoteDesktop.host.publishedForPhoneBody"),
+    }),
+  );
+}
+
 export function notifyRemoteControlStarted(translate: AppTranslate, memberName: string): void {
   if (!Notification.isSupported()) return;
   showRetainedNotification(

@@ -9,20 +9,6 @@ export interface EmailServerDraft {
 export const DEFAULT_IMAP_DRAFT: EmailServerDraft = { host: "", port: "993", security: "tls" };
 export const DEFAULT_SMTP_DRAFT: EmailServerDraft = { host: "", port: "465", security: "tls" };
 
-export const EMAIL_PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  gmail: "Gmail",
-  icloud: "iCloud",
-  yahoo: "Yahoo",
-  aol: "AOL",
-  fastmail: "Fastmail",
-  zoho: "Zoho",
-  gmx: "GMX",
-  outlook: "Outlook",
-  proton: "Proton",
-  privateemail: "Private Email",
-  ionos: "IONOS",
-};
-
 export function emailServerDraft(server: EmailServer): EmailServerDraft {
   return { host: server.host, port: String(server.port), security: server.security };
 }

@@ -6,7 +6,7 @@ type SpeechEvents = {
   onSpeechError: (event: { id: string; code: string }) => void;
   onCaptureLevel: (event: { level: number; speaking: boolean }) => void;
   onCaptureAudio: (event: { pcm: string }) => void;
-  onCaptureText: (event: { text: string; final: boolean }) => void;
+  onCaptureText: (event: { text: string; final: boolean; settled?: boolean }) => void;
   onCaptureEnd: (event: { error?: string }) => void;
   onInterruption: () => void;
 };
@@ -25,16 +25,19 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
   speakerEmbedding(pcm: Uint8Array): Promise<number[]>;
   setVoiceProfile(embedding: number[] | null, threshold: number): void;
   stop(): void;
+  stopIdlePlayback?(): Promise<void>;
   setSpeed(speed: number): void;
   loadRecognizer(directory: string, threads: number): Promise<void>;
   loadQwenRecognizer(directory: string, threads: number): Promise<void>;
   loadWhisperRecognizer(directory: string, threads: number): Promise<void>;
   loadZipformerRecognizer(directory: string, threads: number): Promise<void>;
   loadSenseVoiceRecognizer(directory: string, threads: number): Promise<void>;
+  setRecognizerLanguage?(language: string): void;
   unloadRecognizer(): Promise<void>;
   startCapture(mode: CaptureMode, locale?: string, restartsEngine?: boolean): Promise<void>;
   finishCapture(): void;
   cancelCapture(): void;
+  splitCapture?(): void;
   allowHapticsWhileRecording?(): void;
   keyboardLanguage(): Promise<string | null>;
   setCallAudio(active: boolean): void;

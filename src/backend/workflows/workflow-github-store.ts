@@ -23,6 +23,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
 
 const OPEN_RUN_STATUSES = ["running", "approval", "stopping"] as const;
@@ -384,9 +385,10 @@ export class WorkflowGitHubStore {
 
   waitingWorkflows(): string[] {
     return databaseRows(
-      this.#database.connection
-        .prepare("SELECT DISTINCT workflow_id FROM workflow_github_deliveries WHERE outcome = 'waiting'")
-        .all(),
+      cachedStatement(
+        this.#database.connection,
+        "SELECT DISTINCT workflow_id FROM workflow_github_deliveries WHERE outcome = 'waiting'",
+      ).all(),
     ).map((row) => requiredStringColumn(row, "workflow_id"));
   }
 

@@ -89,11 +89,11 @@
   transform: translateX(var(--page-slide-distance));
 }
 
-:dir(rtl) .question-prompt-page[data-pos="prev"] {
+.question-prompt-page:dir(rtl)[data-pos="prev"] {
   transform: translateX(var(--page-slide-distance));
 }
 
-:dir(rtl) .question-prompt-page[data-pos="next"] {
+.question-prompt-page:dir(rtl)[data-pos="next"] {
   transform: translateX(calc(-1 * var(--page-slide-distance)));
 }
 

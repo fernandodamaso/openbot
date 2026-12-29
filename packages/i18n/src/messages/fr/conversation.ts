@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Les modèles sont disponibles après la connexion d’une CLI d’agent.",
   "conversation.header.modelNextTurn": "Après ce tour",
   "conversation.header.modelNextTurnDetail": "{running} termine ce tour. {next} commence au suivant.",
-  "conversation.header.modelAfterThreads": "Après les fils secondaires",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} commence quand les fils secondaires sont terminés. D’ici là, les nouveaux messages attendent.",
+  "conversation.header.modelAfterWork": "Après l’autre travail",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} commence quand l’autre travail de l’agent est terminé, comme un fil secondaire ou une tâche de canal. D’ici là, les nouveaux messages attendent.",
+  "conversation.header.modelAfterBackground": "Après l’arrière-plan",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} commence quand le travail en arrière-plan est terminé. D’ici là, {running} répond aux nouveaux messages.",
   "conversation.header.modelKeepRunning": "Garder {running}",
   "conversation.header.modelSwitching": "Changement…",
   "conversation.sidePanel.label": "Panneau latéral",

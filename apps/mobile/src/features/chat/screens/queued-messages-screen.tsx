@@ -1,7 +1,7 @@
 import type { QueueDelivery } from "@openbot/contracts/ipc";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
-import { Button, Typography } from "heroui-native";
+import { Button, Spinner, Typography } from "heroui-native";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -13,7 +13,7 @@ import { useText } from "@/shared/lib/text";
 import { X } from "@/shared/ui/icons";
 import { AwaitingRepliesSection } from "../components/awaiting-replies-section";
 import { type QueuedUpload, useQueuedChat } from "../context/queued-messages-context";
-import { queueRowsWithHeldEdit } from "../model/queue-edit-draft";
+import { awaitsSteerAnswer, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import { queuedMessagePreview, queueWait } from "../model/queued-message-view";
 
 function QueuePosition({ label }: { label: string }) {
@@ -65,8 +65,9 @@ export function QueuedMessagesScreen() {
   const { chat } = useLocalSearchParams<{ chat: string }>();
   const { queue, pending } = useQueuedChat(chat);
   const queued = queue?.queued;
+  const steering = queue?.steering;
   const held = queue?.edit?.delivery ?? null;
-  const rows = useMemo(() => queueRowsWithHeldEdit(queued ?? [], held), [queued, held]);
+  const rows = useMemo(() => queueRowsWithHeldEdit(queued ?? [], held, steering ?? []), [queued, held, steering]);
   const count = rows.length + (pending ? 1 : 0);
   const { agents } = useMobileWorkspace();
   const agentId = queue?.agentId;
@@ -111,7 +112,15 @@ export function QueuedMessagesScreen() {
           {rows.map((item) => (
             <SettingsRow
               key={item.id}
-              leading={<QueuePosition label={String(item.position ?? "–")} />}
+              leading={
+                awaitsSteerAnswer(item) ? (
+                  <View className="size-7 items-center justify-center">
+                    <Spinner size="sm" />
+                  </View>
+                ) : (
+                  <QueuePosition label={String(item.position ?? "–")} />
+                )
+              }
               supportingText={
                 item.editing || held?.id === item.id ? t("mobile.chat.queue.editing") : waitingSince(item)
               }

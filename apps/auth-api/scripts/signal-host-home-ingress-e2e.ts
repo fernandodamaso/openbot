@@ -312,8 +312,7 @@ function startControlPlane(port: number): Promise<Server> {
         return answer(200, await Effect.runPromise(plane().linkTelegramChat(payload)));
       if (path === "/v2/remote/route-wake") {
         const remote = plane();
-        const hostId = await Effect.runPromise(remote.routeHost(payload.route));
-        const home = await Effect.runPromise(remote.ingressHome(hostId));
+        const { hostId, home } = await Effect.runPromise(remote.routeTarget(payload.route));
         routeWakes.push({ platform: String(payload.route?.platform), home });
         const located = home ? { home } : {};
         return answer(200, { hostId, state: "not_hosted", ...located });

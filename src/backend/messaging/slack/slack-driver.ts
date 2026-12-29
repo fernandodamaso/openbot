@@ -69,7 +69,7 @@ const SLACK_THREAD_CUT =
 const RECENT_SUBTYPES = new Set(["file_share", "bot_message", "thread_broadcast", "me_message"]);
 const CHANNEL_PAGE_LIMIT = 200;
 const PLACES_LIMIT = 500;
-const SLACK_PLACES_CUT = `This list shows only the first ${PLACES_LIMIT} channels, and this workspace has more. When a channel is not in the list, do not say that it does not exist: ask the user for its Slack link or channel ID. messaging_post and messaging_history also take the id of a channel that OpenBot is in and that is not listed: the last part of its link (/archives/<id>). Direct messages are never listed, and messaging_history does not read them.`;
+const SLACK_PLACES_CUT = `This list shows only the first ${PLACES_LIMIT} channels, and this workspace has more. When a channel is not in the list, do not say that it does not exist: ask the user for its Slack link or channel ID. messaging_post and messaging_history also take the id of a channel that OpenBot is in and that is not listed: the last part of its link (/archives/<id>).`;
 
 function attachedFilesText(files: unknown): string {
   if (!Array.isArray(files)) return "";
@@ -257,7 +257,7 @@ class SlackAdapter implements MessagingAdapter {
     target: MessageTarget,
     files: MessagingAnswerFile[],
   ) {
-    const channelId = files.length ? yield* this.#fileChannel(target.platformChannelId) : target.platformChannelId;
+    const channelId = files.length ? yield* this.#openedChannel(target.platformChannelId) : target.platformChannelId;
     const skipped: string[] = [];
     const uploaded: Array<{ id: string; title: string }> = [];
     for (const file of files) {
@@ -287,7 +287,11 @@ class SlackAdapter implements MessagingAdapter {
     return { skipped, firstId: null };
   });
 
-  readonly #fileChannel = Effect.fnUntraced(function* (
+  postPlaceId(placeId: string): Effect.Effect<string> {
+    return this.#openedChannel(placeId).pipe(Effect.orElseSucceed(() => placeId));
+  }
+
+  readonly #openedChannel = Effect.fnUntraced(function* (
     this: SlackAdapter,
     placeId: string,
   ): Effect.fn.Return<string, MessagingAdapterError> {

@@ -116,7 +116,45 @@ export const messages = {
   "app.gameStudio.rename": "Naam van {name} wijzigen",
   "app.gameStudio.gameName": "Naam van de app",
   "app.gameStudio.deleteWarning":
-    "Hiermee verwijder je de app, de chat en alle versies. Je kunt dit niet ongedaan maken.",
+    "Hiermee verwijder je de app, de chat, de opgeslagen gegevens en alle versies. Je kunt dit niet ongedaan maken.",
+  "app.gameStudio.eraseData": "Opgeslagen gegevens wissen",
+  "app.gameStudio.eraseTitle": "De opgeslagen gegevens van {name} wissen?",
+  "app.gameStudio.eraseWarning":
+    "De app begint weer als nieuw. Alles wat je erin hebt opgeslagen, wordt verwijderd. Je kunt dit niet ongedaan maken.",
+  "app.gameStudio.eraseConfirm": "Wissen",
+  "app.gameStudio.dataFull": "Deze app heeft geen ruimte meer. Nieuwe wijzigingen erin worden niet opgeslagen.",
+  "app.gameStudio.dataFailed":
+    "Je gegevens in deze app konden niet worden opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+  "app.gameStudio.playBroken": "Er ging iets stuk in je app.",
+  "app.gameStudio.playBrokenPrompt":
+    "Er ging iets stuk terwijl ik mijn app gebruikte. Repareer het alsjeblieft. De fout was:\n{error}",
+  "app.gameStudio.improving": "Je kunt hem al proberen. Hij wordt nog beter.",
+  "app.gameStudio.point": "Wijs iets aan om het te veranderen",
+  "app.gameStudio.pointHint": "Klik op het deel dat je wilt veranderen.",
+  "app.gameStudio.pointed": "Dit deel van de app",
+  "app.gameStudio.pointPrompt": "Ik bedoel dit deel van de app: {place}",
+  "app.gameStudio.tryTogether": "Met z’n tweeën proberen",
+  "app.gameStudio.secondPerson": "Tweede persoon",
+  "app.gameStudio.answers": "Antwoorden",
+  "app.gameStudio.answersCount": { one: "{count} antwoord", other: "{count} antwoorden" },
+  "app.gameStudio.answersTitle": "Antwoorden van {name}",
+  "app.gameStudio.answersForm": "Formulier",
+  "app.gameStudio.answersSummary": "Overzicht",
+  "app.gameStudio.answersAll": "Alle antwoorden",
+  "app.gameStudio.answersAverage": "Gemiddelde: {number}",
+  "app.gameStudio.answersRange": "Van {lowest} tot {highest}",
+  "app.gameStudio.answersTime": "Tijd",
+  "app.gameStudio.answersTest": "Test",
+  "app.gameStudio.answersMore": "Meer tonen",
+  "app.gameStudio.answersEmpty": "Er zijn nog geen antwoorden.",
+  "app.gameStudio.answersStale":
+    "De nieuwste antwoorden konden niet worden opgehaald. Controleer je internetverbinding en probeer het opnieuw.",
+  "app.gameStudio.answersFailed": "De antwoorden konden niet worden geladen.",
+  "app.gameStudio.answersFile": "{name} antwoorden.csv",
+  "app.gameStudio.answersDelete": "Alles verwijderen",
+  "app.gameStudio.answersDeleteTitle": "Alle antwoorden van {name} verwijderen?",
+  "app.gameStudio.answersDeleteWarning":
+    "Hiermee verwijder je elk antwoord dat mensen hebben gestuurd. Je kunt dit niet ongedaan maken.",
   "app.gameStudio.change": "Wat wil je veranderen?",
   "app.gameStudio.addMore": "Voeg meer ideeën toe…",
   "app.gameStudio.stopWork": "Werk stoppen",
@@ -162,11 +200,27 @@ export const messages = {
   "app.gameStudio.shareMake": "Link maken",
   "app.gameStudio.shareMaking": "Je link wordt gemaakt…",
   "app.gameStudio.shareLink": "Link naar de app",
+  "app.gameStudio.shareCode": "QR-code van de app-link",
+  "app.gameStudio.shareCodeHint": "Scan hem met een telefoon om je app daar te openen.",
+  "app.gameStudio.remix": "Laat anderen hun eigen versie maken",
+  "app.gameStudio.remixHint":
+    "Ze plakken je link in App Studio en krijgen een kopie om te veranderen. Jouw app blijft hetzelfde.",
+  "app.gameStudio.copyHint": "Heeft iemand je een app-link gestuurd? Plak hem hier om je eigen versie te maken.",
+  "app.gameStudio.copyReady": "Je krijgt je eigen kopie van deze app. De app van je vriend blijft hetzelfde.",
+  "app.gameStudio.copyClosed":
+    "Deze app kan niet worden gekopieerd. Vraag je vriend om hem opnieuw te delen en “Laat anderen hun eigen versie maken” aan te zetten.",
+  "app.gameStudio.copyEngine":
+    "Deze game kun je alleen op je eigen computer kopiëren. Open daar App Studio en plak de link opnieuw.",
+  "app.gameStudio.copyFailed":
+    "Deze app kon niet worden gekopieerd. Controleer je internetverbinding en probeer het opnieuw.",
   "app.gameStudio.shareUntil": "De link werkt tot {date}.",
   "app.gameStudio.shareOld": "Je vrienden zien nog een oudere versie van je app.",
   "app.gameStudio.shareEnding": "De link werkt vanaf {date} niet meer. Werk hem bij om hem langer te houden.",
   "app.gameStudio.shareUpdate": "Bijwerken",
   "app.gameStudio.shareStop": "Stoppen met delen",
+  "app.gameStudio.shareStopTitle": "Stoppen met delen van {name}?",
+  "app.gameStudio.shareStopHint":
+    "De link werkt dan voor niemand meer. Wat je vrienden in de app hebben bewaard, wordt verwijderd. Ontvangen antwoorden blijven in je project.",
   "app.gameStudio.shareEmpty": "Maak eerst een app. Daarna kun je hem delen.",
   "app.gameStudio.shareLarge":
     "Je app is te groot om te delen. Vraag om kleinere afbeeldingen en geluiden en probeer het opnieuw.",
@@ -189,6 +243,8 @@ export const messages = {
   "app.gameStudio.gameBroken": "Je app werkt nog niet.",
   "app.gameStudio.changeBroken": "De nieuwste wijziging werkt nog niet. Je kunt de versie ervoor nog gebruiken.",
   "app.gameStudio.changeBrokenPrompt": "De nieuwste wijziging in mijn app werkt niet. Repareer die alsjeblieft.",
+  "app.gameStudio.saveAppCopied":
+    "Deze game begon als kopie van de game van iemand anders en kan daarom niet op je computer worden opgeslagen. Je kunt hem hier nog steeds spelen en delen.",
   "app.gameStudio.saveAppBroken": "Kan je app niet opslaan, omdat hij nog niet werkt. Repareer hem eerst.",
   "app.gameStudio.limit": "Je AI heeft even pauze nodig. Je app gaat verder als de AI weer klaar is.",
   "app.gameStudio.limitReset": "Je AI heeft even pauze nodig. Je app gaat vanzelf verder: {reset}",

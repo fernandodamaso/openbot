@@ -5,6 +5,7 @@ import type { LiveConversation } from "@/features/chat/components/use-live-conve
 import { outboxChatKey } from "@/features/chat/model/outbox";
 import { storedFields } from "@/features/settings/model/stored-fields";
 import { isIOS } from "@/shared/lib/platform";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "./phone-audio";
 import { speechNative } from "./speech-native";
 
 export type VoiceCallMode = "gpt" | "phone";
@@ -54,6 +55,7 @@ interface VoiceCallState {
 export const voiceCallRunsInBackground = isIOS && typeof speechNative?.holdAudio === "function";
 
 export const useVoiceCall = create<VoiceCallState>(() => ({ request: null, live: null, display: null, shown: [] }));
+registerPhoneAudioUse(() => useVoiceCall.getState().request !== null);
 
 let sequence = 0;
 
@@ -99,6 +101,7 @@ export function closeVoiceCall(id?: string): void {
   const current = useVoiceCall.getState().request;
   if (!current || (id !== undefined && current.id !== id)) return;
   useVoiceCall.setState({ request: null, live: null, display: null });
+  returnPhoneAudioSoon();
 }
 
 export function showVoiceCallChat(key: string): () => void {

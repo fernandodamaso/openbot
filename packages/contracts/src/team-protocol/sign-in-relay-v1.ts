@@ -41,23 +41,29 @@ const config = fields({
   headers: list(pair, 32),
 });
 const byFlow = fields({ flowId: identifier });
-const started = fields({ flowId: identifier, expiresAt: count });
+export const SIGN_IN_RELAY_STARTED = fields({ flowId: identifier, expiresAt: count });
 const flow = fields({
   authorizeUrl: nullable(string(8_192)),
   callback: nullable(fields({ port: count, path: string(2_048), state: nullable(string(1_024)) })),
   result: nullable(fields({ error: nullable(string(2_000)) }, { toolCount: count })),
 });
 
-export const SIGN_IN_RELAY_MCP_START_CODEC = adminRoute(fields({ config }), started);
+export const SIGN_IN_RELAY_MCP_START_CODEC = adminRoute(fields({ config }), SIGN_IN_RELAY_STARTED);
 
 export function signInRelayMcpStartCodec(extra: Record<string, AdminDecoder>): OptionalRouteCodec {
-  return adminRoute(fields({ config, ...extra }), started);
+  return adminRoute(fields({ config, ...extra }), SIGN_IN_RELAY_STARTED);
 }
 
 export const SIGN_IN_RELAY_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [SIGN_IN_RELAY_ROUTES.mcpStart, SIGN_IN_RELAY_MCP_START_CODEC],
-  [SIGN_IN_RELAY_ROUTES.providerStart, adminRoute(fields({ provider: oneOf(...SIGN_IN_RELAY_PROVIDERS) }), started)],
-  [SIGN_IN_RELAY_ROUTES.linkStart, adminRoute(fields({ agentId: identifier, url: string(8_192) }), started)],
+  [
+    SIGN_IN_RELAY_ROUTES.providerStart,
+    adminRoute(fields({ provider: oneOf(...SIGN_IN_RELAY_PROVIDERS) }), SIGN_IN_RELAY_STARTED),
+  ],
+  [
+    SIGN_IN_RELAY_ROUTES.linkStart,
+    adminRoute(fields({ agentId: identifier, url: string(8_192) }), SIGN_IN_RELAY_STARTED),
+  ],
   [SIGN_IN_RELAY_ROUTES.status, adminRoute(byFlow, flow)],
   [SIGN_IN_RELAY_ROUTES.complete, adminRoute(fields({ flowId: identifier, query: string(8_192) }), flow)],
   [SIGN_IN_RELAY_ROUTES.cancel, adminRoute(byFlow, empty)],

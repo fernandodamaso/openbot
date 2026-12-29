@@ -485,8 +485,10 @@ try {
   const token = await login(call, OWNER);
   await step("Personal follow-ups only refresh the matching account and server on the phone", async () => {
     const {
+      expectConnectionSnapshot,
       syncEventQueries,
     }: {
+      expectConnectionSnapshot: (scope: QueryScope, serverId: string) => void;
       syncEventQueries: (queryClient: typeof client, scope: QueryScope, serverId: string, event: AgentEvent) => void;
     } = await import(pathToFileURL(join(MOBILE_SRC, "features/workspace/model/team-events.ts")).href);
     const scope: QueryScope = ["http://localhost", "member", 1];
@@ -553,6 +555,14 @@ try {
       assert.equal(client.getQueryState(queryKeys.followUps(scope, SERVER))?.isInvalidated, true);
       assert.equal(client.getQueryState(queryKeys.followUpServer(scope, SERVER))?.isInvalidated, true);
       client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 1 });
+      syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
+      client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 2 });
+      syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, false);
+      expectConnectionSnapshot(scope, SERVER);
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
+      client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 3 });
       syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
       assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
       syncEventQueries(client, scope, SERVER, { type: "agent-access-changed", revision: 1 });

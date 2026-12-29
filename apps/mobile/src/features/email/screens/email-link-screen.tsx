@@ -8,7 +8,7 @@ import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { EmailStatusNote } from "@/features/email/components/email-status-note";
 import { useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailMailbox, useMailboxState } from "@/features/email/hooks/use-email-mailbox";
-import { replaceWithThreadPage } from "@/features/email/model/email-routes";
+import { replaceWithDraft, replaceWithThreadPage } from "@/features/email/model/email-routes";
 import { forgetIncomingLink, readIncomingLink } from "@/features/links/model/incoming-links";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { useText } from "@/shared/lib/text";
@@ -47,17 +47,18 @@ function EmailLinkContent({ request }: { request?: string }) {
 
 function LinkedEmail({ link, url }: { link: EmailLink; url: string }) {
   const { t } = useText();
-  const { servers, serverDirectoryState, selectServer, knownServerChecks } = useMobileWorkspace();
+  const { servers, activeServer, serverDirectoryState, selectServer, knownServerChecks } = useMobileWorkspace();
   const access = useEmailAccess(link.serverId);
   const [failed, setFailed] = useState(false);
   const server = servers.find((item) => item.id === link.serverId);
   const known = server !== undefined;
+  const alreadyOpen = activeServer.id === link.serverId && activeServer.state === "online";
   const selected = useRef(false);
   useEffect(() => {
     if (!known || selected.current) return;
     selected.current = true;
-    selectServer(link.serverId);
-  }, [known, link.serverId, selectServer]);
+    if (!alreadyOpen) selectServer(link.serverId);
+  }, [known, alreadyOpen, link.serverId, selectServer]);
   const unreachable = server
     ? server.state === "offline" || server.state === "error"
     : serverDirectoryState !== "loading";
@@ -84,7 +85,7 @@ function LinkedEmail({ link, url }: { link: EmailLink; url: string }) {
 }
 
 function LinkedThreadOpener({ link, onFailed }: { link: EmailLink; onFailed: () => void }) {
-  const { mailbox, host, overviewQuery } = useEmailMailbox(link.serverId);
+  const { mailbox, access, host, overviewQuery } = useEmailMailbox(link.serverId);
   const ready = useMailboxState(mailbox, (state) => state.overview !== null) && host !== null;
   const unreadable = overviewQuery.isError && !ready;
   const started = useRef(false);
@@ -104,13 +105,14 @@ function LinkedThreadOpener({ link, onFailed }: { link: EmailLink; onFailed: () 
     if (!ready || started.current) return;
     started.current = true;
     void mailbox
-      .openLink(link.accountId, link.messageId)
+      .openLink(link.accountId, link.messageId, access.drafts)
       .catch(() => null)
-      .then((key) => {
+      .then((target) => {
         if (!mounted.current) return;
-        if (key) replaceWithThreadPage(link.serverId, link.accountId, key);
+        if (target?.kind === "draft") replaceWithDraft(link.serverId, target.item);
+        else if (target) replaceWithThreadPage(link.serverId, link.accountId, target.key);
         else fail.current();
       });
-  }, [ready, mailbox, link]);
+  }, [ready, mailbox, link, access.drafts]);
   return null;
 }

@@ -217,8 +217,7 @@ interface Report {
   sharedTabs?: {
     switchOnByDefault: boolean;
     turnedOff: boolean;
-    ungroupedBeforeUse: boolean;
-    inOpenBotGroup: boolean;
+    ungroupedAfterUse: boolean;
     askShown: boolean;
     buttonClicked: boolean;
     siteStored: boolean;
@@ -690,7 +689,6 @@ try {
     () => readStored(presenceKey),
     presenceSharedSince(turnedOnAt),
   );
-  const ungroupedBeforeUse = (await fixtureGroup()) === "null";
   await shot(page, "6b-home-shared");
   await toHome(page);
   await agentButton.click();
@@ -702,8 +700,7 @@ try {
   await shot(page, "6b-approval-card");
   await always.click();
   await shareFixture.waitForFunction(() => document.body.dataset.clicked !== undefined, null, { timeout: 180_000 });
-  const group = await waitFor(host.page, "the page is in the OpenBot group", fixtureGroup, (value) => value !== "null");
-  const inOpenBotGroup = JSON.parse(group).title === "OpenBot";
+  const ungroupedAfterUse = (await fixtureGroup()) === "null";
   const site = new URL(xBase).origin;
   const siteStored = JSON.parse(await readStored(sitesKey))?.[site] === "always";
   await waitFor(
@@ -729,8 +726,7 @@ try {
   report.sharedTabs = {
     switchOnByDefault,
     turnedOff,
-    ungroupedBeforeUse,
-    inOpenBotGroup,
+    ungroupedAfterUse,
     askShown: true,
     buttonClicked: true,
     siteStored,
@@ -738,8 +734,7 @@ try {
   };
   assert.ok(switchOnByDefault, "The sharing switch is off before any choice was saved.");
   assert.ok(turnedOff, "The sharing switch did not save off.");
-  assert.ok(ungroupedBeforeUse, "The page joined the OpenBot group before an agent used it.");
-  assert.ok(inOpenBotGroup, "The page that the agent used is not in the OpenBot group.");
+  assert.ok(ungroupedAfterUse, "The person's own page joined a tab group when the agent used it.");
   assert.ok(siteStored, "Always for this site did not store the site.");
   assert.ok(siteRevoked, "Remove did not forget the site.");
   await shareFixture.close();

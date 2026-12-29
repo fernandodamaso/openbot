@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="watch_offline_title">Phone not reachable</string>
+  <string name="watch_offline_unlock">Your phone started again. Unlock it one time, then the watch can reach it.</string>
+  <string name="watch_sign_in">Open OpenBot on your phone and sign in. Keep the phone near the watch.</string>
+  <string name="watch_retry">Try again</string>
+</resources>

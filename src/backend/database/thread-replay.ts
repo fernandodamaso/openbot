@@ -10,6 +10,7 @@ import { withoutDeletedMessages } from "./deleted-thread-messages";
 import { currentConversationMessage } from "./legacy-conversation-message";
 import type { ProviderSession } from "./provider-sessions";
 import { withTransaction } from "./sqlite-transaction";
+import { clearStoredMessageIdsCache } from "./stored-message-ids";
 import { conversationSnapshotValue, ThreadMessageFold, threadEventMessages } from "./thread-message-fold";
 import { refreshThreadOrder } from "./thread-message-order";
 import type { StoredThreadSummary } from "./thread-summaries";
@@ -155,6 +156,7 @@ export class ThreadReplay {
           );
         }
       });
+      clearStoredMessageIdsCache(db, threadId);
       refreshThreadOrder(db, threadId);
       const messagesByTurn = new Map<string, ConversationMessage[]>();
       for (const message of latest.messages) {

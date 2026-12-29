@@ -26,7 +26,7 @@ export const messages = {
   "mobile.workspace.error.filesUnsupported": "这台主机不支持文件管理。请更新主机上的 OpenBot。",
   "mobile.workspace.error.agentUnavailableOnHost": "此主机上没有该助手。",
   "mobile.workspace.error.agentUnavailable": "此助手暂不可用。",
-  "mobile.workspace.error.formUnavailable": "此表单已不可用。",
+  "mobile.workspace.error.formUnavailable": "此表单已关闭。如果助手仍需要你的回答，请以消息形式发送。",
   "mobile.workspace.error.approvalInactive": "此请求已不在等待中。可能已由其他设备回复，或任务已停止。",
   "mobile.workspace.error.approvalOffline": "请连接到服务器后再回复此请求。",
   "mobile.workspace.alert.preferencesTitle": "无法保存聊天偏好设置",

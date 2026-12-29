@@ -191,9 +191,11 @@ const SignaturePreview = memo(function SignaturePreview({ text, card, label }: C
 function EmailHtmlPreview({ html, label }: { html: string; label: string }) {
   const shown = usePreviewValue(html);
   const [height, setHeight] = useState(MIN_HEIGHT);
+  const [restarts, setRestarts] = useState(0);
   return (
     <View className="overflow-hidden rounded-grouped" style={{ height }} pointerEvents="none">
       <WebView
+        key={restarts}
         source={{ html: shown, baseUrl: PAGE_ADDRESS }}
         originWhitelist={["*"]}
         incognito={!isAndroid}
@@ -211,6 +213,7 @@ function EmailHtmlPreview({ html, label }: { html: string; label: string }) {
         onShouldStartLoadWithRequest={(request) =>
           request.url === PAGE_ADDRESS || request.url.startsWith(`${PAGE_ADDRESS}#`)
         }
+        onRenderProcessGone={() => setRestarts(1)}
         accessibilityLabel={label}
         style={{ flex: 1, backgroundColor: "transparent" }}
       />

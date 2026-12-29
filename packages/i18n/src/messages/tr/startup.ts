@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "En son OpenBot açılmadı",
   "startup.newerDataLoopBody":
     "OpenBot’un daha yeni bir sürümü verilerinizi kaydetti ve bu sürüm ({version}) onları açamıyor. OpenBot {loopVersion} art arda birkaç kez açılmadan durdu, bu yüzden yeniden yüklenmiyor.\n\n{loopVersion} sürümünden daha yeni bir sürüm çıktığında onu yükleyin. Yardım almak için kılavuzu açın.\n\nYerel verileriniz sıfırlanmadı veya üzerine yazılmadı.",
+  "startup.missingDataTitle": "OpenBot ajanlarınızı ve sohbetlerinizi bulamıyor",
+  "startup.missingDataBody":
+    "Bu bilgisayarda OpenBot’un önceki kullanımından kalan ajan klasörleri var, ancak OpenBot veri dosyası eksik. Devam ederseniz OpenBot ajanlar ve sohbetler olmadan başlar. Ajan klasörleri kalır.\n\nYedeğiniz varsa OpenBot’tan çıkın ve önce OpenBot veri klasörünü geri yükleyin.",
+  "startup.missingDataStart": "Boş başlat",
   "startup.newerDataReleases": "Sürümleri göster",
   "startup.windowBlockedTitle": "OpenBot penceresini açamadı",
   "startup.windowBlockedBody":
@@ -52,7 +56,10 @@ export const messages = {
   "startup.recoveryQuit": "Çık",
   "startup.recoveryDiagnosticsSaved": "Tanılama dosyası kaydedildi.",
   "startup.recoveryActionFailed": "OpenBot bu işlemi yapamadı.",
-  "startup.databaseCheckTitle": "Veritabanı denetleniyor",
-  "startup.databaseCheckBody":
-    "OpenBot açılmadan önce verilerinizi denetliyor. Büyük bir veritabanında bu birkaç dakika sürebilir.",
+  "startup.databaseTitle": "Verileriniz hazırlanıyor",
+  "startup.databaseBody": "Bu bitince OpenBot kendiliğinden açılır.",
+  "startup.databaseReading": "Verileriniz okunuyor",
+  "startup.databaseReadAmount": "{read} / {total}",
+  "startup.databaseUpdating": "Verileriniz bu sürüm için güncelleniyor",
+  "startup.databaseChecking": "Verilerinizde hasar olup olmadığı denetleniyor",
 } as const satisfies PartialTranslation<typeof source>;

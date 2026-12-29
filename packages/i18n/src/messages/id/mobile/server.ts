@@ -13,7 +13,8 @@ export const messages = {
     "Agen di server tertaut dapat menggunakan semua alat MCP di server lainnya. Tidak diperlukan kunci, undangan, atau alamat publik. Kedua server harus memiliki pembaruan ini.",
   "mobile.server.incomingMcp.linkServer": "Tautkan server",
   "mobile.server.incomingMcp.linked": "Tertaut",
-  "mobile.server.incomingMcp.waiting": "Ditautkan saat {name} online",
+  "mobile.server.incomingMcp.unchecked":
+    "Tertaut di {saved}. {name} tidak dapat diperiksa sekarang. Jika baris ini nanti menampilkan “Belum tertaut”, tautkan lagi kedua server.",
   "mobile.server.incomingMcp.partial": "Belum tertaut di {name}",
   "mobile.server.incomingMcp.linkAgain": "Tautkan lagi",
   "mobile.server.incomingMcp.asleep": "Tidur",
@@ -120,8 +121,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Menghubungkan ke komputer…",
   "mobile.server.remoteDesktop.unsupported":
     "Server ini tidak dapat membagikan layarnya. Perbarui OpenBot di komputer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Desktop jarak jauh belum disiapkan di komputer ini. Buka Pengaturan di OpenBot di komputer untuk menyiapkannya.",
   "mobile.server.remoteDesktop.offline": "Server tidak terhubung. Coba lagi saat server online.",
   "mobile.server.remoteDesktop.appUpdate": "Perbarui aplikasi untuk mengendalikan komputer.",
   "mobile.server.remoteDesktop.streamNotReady": "Komputer tidak mengirim tampilan layarnya. Coba lagi.",
@@ -467,6 +466,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Urungkan",
   "mobile.server.threads.reopen": "Pulihkan",
   "mobile.server.threads.queued": "Pesan yang menunggu di utas ini",
+  "mobile.server.threads.queuedCount": { other: "{count} pesan menunggu" },
   "mobile.server.threads.failedTitle": "Utas gagal",
   "mobile.server.threads.failedBody": "Penyedia tidak memberi alasan. Kirim pesan untuk mencoba lagi.",
   "mobile.server.threads.messagePlaceholder": "Kirim pesan ke utas",
@@ -624,6 +624,7 @@ export const messages = {
   "mobile.server.library.fileType": "Jenis file",
   "mobile.server.library.emptyTitle": "Belum ada file",
   "mobile.server.library.emptyBody": "File yang Anda lampirkan dan yang dibuat agen muncul di sini.",
+  "mobile.server.library.leftOut": "Beberapa file tidak ditampilkan. Pustaka menampilkan hingga {limit} file.",
   "mobile.server.library.noMatches": "Tidak ada file yang cocok",
   "mobile.server.library.showInChat": "Tampilkan di obrolan",
   "mobile.server.library.share": "Bagikan",
@@ -768,7 +769,7 @@ export const messages = {
     "Perbarui OpenBot di server ini agar dapat mengubah batas utas dari sini.",
   "mobile.server.settings.agentTaskLimit": "Utas paralel per agen",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri.",
+    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri. Di atas 8, agen juga dapat memulai lebih banyak utas sendiri.",
   "mobile.server.settings.agentTaskLimitDefault": "Bawaan ({count})",
   "mobile.server.settings.agentLimit": "Agen di server ini",
   "mobile.server.settings.agentLimitDescription": {
@@ -949,7 +950,7 @@ export const messages = {
   "mobile.server.vault.statusUnavailable":
     "{host} tidak memiliki penyimpanan rahasia sehingga Brankas tidak dapat menyimpan item.",
   "mobile.server.vault.statusUnreadable":
-    "File Brankas di {host} tidak dapat dibaca. Reset Brankas di OpenBot di {host}.",
+    "OpenBot di {host} tidak dapat membaca file Brankas. Di {host}, buka kunci penyimpanan kunci sistem, lalu keluar dari OpenBot dan buka lagi. Reset Brankas di sana hanya jika cara itu tidak berhasil.",
   "mobile.server.vault.description":
     "Agen di {host} menggunakan item ini untuk masuk, membayar, dan mengisi formulir. Kata sandi, nomor kartu, dan kode keamanan tetap di {host}. Ponsel ini tidak dapat menampilkannya.",
   "mobile.server.vault.logins": "Data masuk",
@@ -2103,6 +2104,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
   "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. “Batas paket” di atas daftar agen menampilkan semua akun yang dapat Anda lihat.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Batas",
   "mobile.server.planLimits.window.weekly": "Mingguan",

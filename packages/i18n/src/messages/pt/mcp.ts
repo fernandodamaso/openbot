@@ -26,6 +26,7 @@ export const messages = {
     "Entre na sua conta do {name}. O OpenBot recebe as ferramentas que essa conta alcança, e nenhuma senha.",
   "mcp.signIn.waiting": "Esperando o navegador…",
   "mcp.signIn.continue": "Continuar para o {name}",
+  "mcp.signIn.connectAgain": "Conectar de novo",
   "mcp.signIn.pageDescription": "Esta página está aberta no navegador de {host}. Entre aqui.",
   "mcp.signIn.copyHint": "Se a página não carregar, copie o link e abra-o em outro navegador.",
   "mcp.signIn.copyLink": "Copiar link",
@@ -161,6 +162,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Se o navegador não voltar ao OpenBot, copie o endereço que ele mostra e cole aqui.",
   "mcp.signIn.relayPasteRequired":
     "O OpenBot não consegue receber o login do navegador sozinho. Quando terminar, copie o endereço que o navegador mostra e cole aqui.",
+  "mcp.signIn.relayStepAllow": "Entre e permita o acesso.",
+  "mcp.signIn.relayStepNotLoaded": "A última página não carrega. Isso é o esperado.",
+  "mcp.signIn.relayStepCopy": "Clique na barra de endereço e copie o endereço completo.",
+  "mcp.signIn.relayStepPaste": "Volte ao OpenBot e cole o endereço abaixo.",
   "mcp.signIn.relayAddress": "Endereço do navegador",
   "mcp.signIn.relaySend": "Enviar",
   "mcp.panel.callbackUrlRelayed":

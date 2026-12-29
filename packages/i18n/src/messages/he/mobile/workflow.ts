@@ -331,6 +331,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot לא רואה את {repository} ב-GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot לא יכול לשנות בעיות ו-pull requests ב-{repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub עדיין לא שולח אירועים מ-{repository}.",
+  "mobile.workflow.github.alert.hostRemoved": "ה-OpenBot הזה הוסר מהחשבון שלך, ולכן הוא לא מקבל אירועי GitHub.",
+  "mobile.workflow.github.alert.reconnecting": "לא מגיעים עכשיו אירועים מ-{repository}. OpenBot מנסה להתחבר שוב בעצמו.",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot לא מקבל עכשיו אירועים מ-{repository}. אירועים חדשים לא יפעילו הרצות עד שהחיבור יחזור.",
   "mobile.workflow.github.alert.noEvent": "הטריגר אינו אירוע GitHub. יש לבחור מאגר ולקחת את המספר מהקלט.",

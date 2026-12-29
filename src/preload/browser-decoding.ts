@@ -37,6 +37,7 @@ import {
   requiredNumber,
   requiredString,
 } from "@openbot/contracts/ipc-decoding";
+import { isHttpSignInOrigin } from "@openbot/contracts/local-network-host";
 import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 
 const CONTROL_PHASES = ["acting", "waiting"] as const;
@@ -285,9 +286,11 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     popupFailure,
     permissionRequest,
     userControl,
+    pageStopped,
     canGoBack,
     canGoForward,
     httpSignIn,
+    appLink,
     elementNotes,
   } = tab;
   if (recording !== undefined && !isBoolean(recording)) throw new Error("Invalid recording.");
@@ -311,9 +314,13 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     ...(popupFailure === undefined ? {} : { popupFailure: popupFailureOf(popupFailure) }),
     ...(permissionRequest === undefined ? {} : { permissionRequest: permissionRequestOf(permissionRequest) }),
     ...(userControl === true ? { userControl } : {}),
+    ...(pageStopped === true ? { pageStopped } : {}),
     ...(canGoBack === undefined ? {} : { canGoBack }),
     ...(canGoForward === undefined ? {} : { canGoForward }),
     ...(httpSignIn === undefined ? {} : { httpSignIn: httpSignInOf(httpSignIn) }),
+    ...(appLink === undefined
+      ? {}
+      : { appLink: { id: requiredString(decodeRecord(appLink, "browser app link"), "id") } }),
     ...(elementNotes === undefined ? {} : { elementNotes: elementNotesOf(elementNotes) }),
   };
 }
@@ -366,7 +373,7 @@ export function decodeBrowserElementNotes(value: unknown): BrowserElementNote[] 
 function httpSignInOf(value: unknown): BrowserHttpSignIn {
   const signIn = decodeRecord(value, "browser HTTP sign-in");
   const origin = requiredString(signIn, "origin");
-  if (!URL.canParse(origin) || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin)
+  if (!URL.canParse(origin) || !isHttpSignInOrigin(new URL(origin)) || new URL(origin).origin !== origin)
     throw new Error("Invalid browser HTTP sign-in origin.");
   if (signIn.refused !== undefined && signIn.refused !== true) throw new Error("Invalid browser HTTP sign-in.");
   return { origin, ...(signIn.refused === true ? { refused: true } : {}) };

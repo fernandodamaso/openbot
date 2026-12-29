@@ -591,10 +591,19 @@ code.routine-webhook-value {
 }
 
 code.routine-webhook-secret {
-  padding-block: var(--openbot-space-1-5);
+  min-width: 0;
+  color: var(--openbot-text-primary);
   font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
   overflow-wrap: anywhere;
-  white-space: normal;
+  user-select: all;
+}
+
+code.routine-webhook-secret-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .routine-webhook-field > :last-child {
@@ -607,13 +616,53 @@ code.routine-webhook-secret {
   height: var(--openbot-control-sm);
 }
 
-.routine-webhook-field:has(> .routine-webhook-actions) {
-  grid-template-columns: minmax(84px, auto) minmax(0, 1fr) minmax(var(--openbot-control-sm), auto);
-}
-
 .routine-webhook-actions {
   display: flex;
   align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.routine-webhook-actions > .ui-button-size-xs {
+  font-size: var(--openbot-text-sm);
+}
+
+.routine-webhook-actions > .ui-button-size-xs:last-child {
+  margin-inline-end: calc((var(--openbot-control-sm) - var(--openbot-icon-md)) / 2);
+}
+
+.routine-webhook-new-secret {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--openbot-space-2);
+}
+
+.routine-webhook-inset > .routine-webhook-new-secret {
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}
+
+.routine-webhook-new-secret-row {
+  display: flex;
+  min-height: var(--openbot-control-xs);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--openbot-space-2);
+}
+
+.routine-webhook-new-secret-row > :last-child {
+  margin-inline-start: auto;
+}
+
+.routine-webhook-secret-box {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  border: 1px solid var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-1-5) var(--openbot-space-1-5) var(--openbot-space-1-5) var(--openbot-space-2);
 }
 
 .routine-webhook-field.routine-webhook-events-toggle {
@@ -660,13 +709,6 @@ code.routine-webhook-secret {
   padding-top: var(--openbot-space-2);
 }
 
-.routine-webhook-secret-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--openbot-space-2);
-}
-
 .routine-webhook-card-endpoint {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -684,6 +726,21 @@ code.routine-webhook-secret {
   grid-template-columns: subgrid;
   border: 0;
   padding: 0;
+}
+
+.routine-webhook-field:has(> .routine-webhook-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--openbot-space-3);
+}
+
+.routine-webhook-field:has(> .routine-webhook-actions) > .routine-webhook-label {
+  flex: 1 1 min-content;
+  white-space: normal;
+}
+
+.routine-webhook-field > .routine-webhook-actions {
+  margin-inline-start: auto;
 }
 
 .routine-webhook-card-endpoint .routine-webhook-value:last-child {

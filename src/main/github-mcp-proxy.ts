@@ -18,6 +18,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
+import { ChunkedServerResponse } from "../backend/chunked-server-response";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { decodeJsonRpcBody } from "../backend/local-mcp-bridge";
 import {
@@ -192,7 +193,7 @@ export class GitHubMcpProxy {
 
   #listen(port: number): Effect.Effect<HttpServer, GitHubOperationError> {
     return Effect.callback((resume) => {
-      const server = createServer((request, response) => {
+      const server = createServer({ ServerResponse: ChunkedServerResponse }, (request, response) => {
         void runCauseEffect(this.#handleEffect(request, response));
       });
       let transferred = false;

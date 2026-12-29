@@ -506,6 +506,7 @@ function visibleSnapshot(snapshot: AgentRuntimeSnapshot, hidden: ReadonlySet<str
     failedTurns: visible(snapshot.failedTurns),
     ...(snapshot.planSteps ? { planSteps: visible(snapshot.planSteps) } : {}),
     ...(snapshot.workingAgents ? { workingAgents: visible(snapshot.workingAgents) } : {}),
+    ...(snapshot.silentTurns ? { silentTurns: visible(snapshot.silentTurns) } : {}),
   };
 }
 

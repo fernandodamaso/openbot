@@ -132,6 +132,7 @@ const relay: TeamApiSignInRelay = {
     }),
   startProviderAccount: unusedInCheck,
   startLink: () => assert.fail("Not used by this check."),
+  startEmail: () => assert.fail("Not used by this check."),
   status: () => assert.fail("Not used by this check."),
   complete: unusedInCheck,
   cancel: unusedInCheck,

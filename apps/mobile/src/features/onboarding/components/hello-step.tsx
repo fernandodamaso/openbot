@@ -4,12 +4,8 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AgentCrowd, CROWD_SHARE, CROWD_TOP, TEXT_SHARE } from "@/features/agents/components/agent-crowd";
-import {
-  EASE_OUT_CSS,
-  type OnboardingMotion,
-  popEntering,
-  STAGGER_MS,
-} from "@/features/onboarding/components/onboarding-motion";
+import { type OnboardingMotion, popEntering, STAGGER_MS } from "@/features/onboarding/components/onboarding-motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 
 export function HelloStep({ motion, leaving }: { motion: OnboardingMotion; leaving: boolean }) {

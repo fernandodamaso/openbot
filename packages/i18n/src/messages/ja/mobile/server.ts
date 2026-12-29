@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "コンピューターに接続しています…",
   "mobile.server.remoteDesktop.unsupported":
     "このサーバーは画面を共有できません。コンピューターの OpenBot をアップデートしてください。",
-  "mobile.server.remoteDesktop.notReady":
-    "このコンピューターではリモートデスクトップが設定されていません。コンピューターの OpenBot の「設定」で設定してください。",
   "mobile.server.remoteDesktop.offline": "サーバーに接続されていません。オンラインになってからもう一度お試しください。",
   "mobile.server.remoteDesktop.appUpdate": "コンピューターを操作するには、アプリをアップデートしてください。",
   "mobile.server.remoteDesktop.streamNotReady":
@@ -359,6 +357,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "元に戻す",
   "mobile.server.threads.reopen": "復元",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
+  "mobile.server.threads.queuedCount": { other: "待機中のメッセージ {count} 件" },
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",
   "mobile.server.threads.messagePlaceholder": "スレッドにメッセージ",
@@ -516,6 +515,7 @@ export const messages = {
   "mobile.server.library.fileType": "ファイルの種類",
   "mobile.server.library.emptyTitle": "ファイルはまだありません",
   "mobile.server.library.emptyBody": "添付したファイルとエージェントが作成したファイルがここに表示されます。",
+  "mobile.server.library.leftOut": "一部のファイルは表示されていません。ライブラリに表示できるのは{limit}件までです。",
   "mobile.server.library.noMatches": "一致するファイルはありません",
   "mobile.server.library.showInChat": "チャットで表示",
   "mobile.server.library.share": "共有",
@@ -657,7 +657,7 @@ export const messages = {
     "ここでスレッド上限を変更するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
   "mobile.server.settings.agentTaskLimitDescription":
-    "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "mobile.server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "mobile.server.settings.agentLimit": "このサーバーのエージェント",
   "mobile.server.settings.agentLimitDescription": {
@@ -833,6 +833,8 @@ export const messages = {
     "「自動」は、サーバーを実行しているコンピューターのプロキシ設定を使用します。変更するとプロファイルの開いているタブは閉じます。",
   "mobile.server.browserProxies.shareHint":
     "あなたのコンピュータを使用するには、OpenBot デスクトップアプリで共有してください。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} の OpenBot は Vault のファイルを読み取れません。{host} でシステムのキーリングのロックを解除してから、OpenBot を終了してもう一度開いてください。それでも解決しない場合にだけ、{host} で Vault をリセットしてください。",
   "mobile.server.vault.importFailedTitle": "パスワードをインポートできませんでした",
   "mobile.server.vault.payWithoutAsking": "確認なしで支払う",
   "mobile.server.vault.cardLimitPayment": "1 回の支払いの上限 (USD)",
@@ -1666,6 +1668,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "使用量データなし",
   "mobile.server.planLimits.readFailed": "使用量を読み取れません",
   "mobile.server.planLimits.sameAccount": "{name} と同じアカウント",
+  "mobile.server.planLimits.accountsLeftOut":
+    "ほかの人もこのチャットを開けるため、一部のアカウントはここに表示されません。エージェント一覧の上の「プランの上限」には、あなたが見られるすべてのアカウントが表示されます。",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "上限",
   "mobile.server.planLimits.window.weekly": "週間",

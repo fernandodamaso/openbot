@@ -21,6 +21,10 @@ export const messages = {
     "지금은 이 휴대전화의 OpenBot에서 이 메일을 열 수 없습니다. 대신 브라우저에서 열 수 있습니다.",
   "mobile.link.email.browser": "브라우저에서 열기",
   "mobile.link.email.openFailed": "브라우저에서 메일을 열 수 없습니다.",
+  "mobile.link.chat.signInTitle": "로그인하여 이 채팅 열기",
+  "mobile.link.chat.signInDescription": "컴퓨터의 OpenBot에서 QR 코드를 스캔하세요. 그러면 채팅이 열려요.",
+  "mobile.link.chat.noServer": "이 채팅의 OpenBot 서버 멤버가 아닙니다.",
+  "mobile.link.chat.localOnly": "이 링크는 복사한 컴퓨터에서만 작동해요.",
   "mobile.link.unavailable.title": "사용할 수 없는 링크",
   "mobile.link.unavailable.description":
     "이 링크가 올바르지 않거나, 더 이상 사용할 수 없거나, 모바일에서 지원되지 않아요.",

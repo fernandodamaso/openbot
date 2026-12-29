@@ -153,6 +153,7 @@ function WidgetKitSync({
   const sidebarByServer = useMobileWorkspaceSelector((current) => current.sidebarByServer);
   const folderPinsByServer = useMobileWorkspaceSelector((current) => current.folderPinsByServer);
   const locked = useAppLock((state) => state.status !== "ready" || appLockEnabled(state.config));
+  const appLockOn = useAppLock((state) => appLockEnabled(state.config));
   const shortcutTarget = useShortcutAgent((state) => (shortcutsSupported ? state.target : null));
   const lastShortcutRef = useRef<MobileAgent | null>(null);
   const scope = useQueryScope();
@@ -207,6 +208,7 @@ function WidgetKitSync({
       if (locked) {
         return buildWidgetProps({
           status: "locked",
+          appLockOn,
           snapshot: null,
           shortcutAgent: null,
           shortcutAgentChoosable: shortcutsSupported,
@@ -295,6 +297,7 @@ function WidgetKitSync({
     },
     [
       locked,
+      appLockOn,
       kit,
       agents,
       servers,
@@ -319,7 +322,10 @@ function WidgetKitSync({
       set.routines.status === "ready" &&
       routinesRef.current.some((item) => item.refreshing && now - item.updatedAt > ROUTINE_REFRESH_MS);
     const { parts, next } = changedWidgets(set, sentWidgets.current, routinesOutdated ? ["routines"] : []);
-    if (Object.keys(parts).length === 0) return;
+    if (Object.keys(parts).length === 0) {
+      if (foregroundRef.current) sentAt.current = now;
+      return;
+    }
     if (!sendWidgets(kit, parts, now)) return;
     sentWidgets.current = next;
     sentAt.current = now;

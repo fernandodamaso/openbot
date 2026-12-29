@@ -18,8 +18,6 @@ export const messages = {
   "mobile.appLock.lockAfter.minutes": { one: "Después de {count} minuto", other: "Después de {count} minutos" },
   "mobile.appLock.lockAfter.hours": { one: "Después de {count} hora", other: "Después de {count} horas" },
   "mobile.appLock.lockWithPhone": "Cuando se bloquea el teléfono",
-  "mobile.appLock.lockAfter.footer":
-    "El tiempo empieza cuando sales de OpenBot. OpenBot siempre se bloquea al volver a iniciarse.",
   "mobile.appLock.device.turnOnPrompt": "Activar {method} para OpenBot",
   "mobile.appLock.device.failed": "{method} no se confirmó. Inténtalo de nuevo.",
   "mobile.appLock.device.unavailable": "Primero configura un código en tu teléfono.",

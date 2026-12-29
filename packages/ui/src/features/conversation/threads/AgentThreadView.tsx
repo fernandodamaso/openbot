@@ -115,7 +115,11 @@ import {
   localizeTeammateReply,
   teammateTurnIds,
 } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import {
+  ComposerVoiceControls,
+  type VoicePhase,
+  voicePlaceholder,
+} from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -132,12 +136,12 @@ import {
   untrack,
 } from "solid-js";
 import { ChatRunDock, createChatRunDock } from "../ChatRunDock";
-import { ChatScrollRail } from "../ChatScrollRail";
+import { ChatScrollRail, createChatScrollRail } from "../ChatScrollRail";
+import { calculateChatScrollMargin, createChatVirtualizer } from "../createChatVirtualizer";
 import { createComposerRowsResize } from "../createComposerRowsResize";
 import type { MessagePages } from "../MarkdownMessageText";
 import type { MessageFileTarget } from "../message-file-target";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
-import { createThreadScrollRail } from "./ThreadScrollRail";
 import { MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
 
 const HOLD_TEXT = {
@@ -169,6 +173,8 @@ const MARKER_ROW_KINDS: ReadonlySet<ChatActionMarkerModel["kind"]> = new Set([
   "vault-change",
   "context-reset",
   "sign-in-failure",
+  "routine-lifecycle",
+  "routine-paused",
   "routine-run",
   "routine-run-cards",
 ]);
@@ -211,9 +217,15 @@ function shownInThread(message: AgentMessage): boolean {
   );
 }
 
-export function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
+export function agentThreadHoldText(
+  task: AgentTask,
+  limit: number,
+  t: TextValue["t"],
+  compacting: boolean,
+): string | null {
   if (task.state !== "queued" || task.hold === null) return null;
   if (task.hold === "task-limit") return t("conversation.threads.hold.threadLimit", { count: limit });
+  if (task.hold === "agent-busy" && compacting) return t("chat.compaction.running");
   return t(HOLD_TEXT[task.hold]);
 }
 
@@ -221,6 +233,7 @@ export interface AgentThreadVoice {
   phase: VoicePhase;
   blocked: boolean;
   liveText: string;
+  livePreview?: boolean;
   levels: readonly number[];
   elapsedSeconds: number;
   modelProgress: number | null;
@@ -268,6 +281,8 @@ export interface AgentThreadViewProps {
   agent: AgentProfile;
   channel?: AgentThreadChannel | undefined;
   agents: AgentProfile[];
+  namedAgents?: AgentProfile[] | undefined;
+  canOpenAgent?: ((agentId: string) => boolean) | undefined;
   messages: readonly AgentMessage[];
   skills?: InstalledSkill[] | undefined;
   skillsLoadFailed?: boolean | undefined;
@@ -288,6 +303,7 @@ export interface AgentThreadViewProps {
   imageCopies?: ImageCopies | undefined;
   downloads?: AttachmentDownloads | undefined;
   onDraftChange: (text: string) => void;
+  draftSaved?: boolean | undefined;
   onPasteFiles?:
     | ((
         files: File[],
@@ -305,7 +321,7 @@ export interface AgentThreadViewProps {
   sending?: boolean | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: (url: string, options?: { ownBrowser: true }) => void;
   mailLinks?: boolean | undefined;
   onOpenFile?:
     | ((
@@ -330,6 +346,7 @@ export interface AgentThreadViewProps {
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
+  compacting?: boolean | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
   locationAsked?: boolean | undefined;
@@ -392,8 +409,9 @@ export interface AgentThreadSelectionActions {
 export function AgentThreadView(props: AgentThreadViewProps) {
   const { t, format, errorMessage, sourceText } = useText();
   const canSend = () => !props.readOnly;
+  const namedAgents = () => props.namedAgents ?? props.agents;
   const starterName = () =>
-    props.agents.find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
+    namedAgents().find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const readOnly = createMemo(() => props.readOnly === true);
   const attention = children(() => !readOnly() && props.attention);
@@ -408,26 +426,24 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const answeredApproval = createHeldApproval<AgentApproval>(() => props.task?.id ?? "");
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
+  let threadContent: HTMLDivElement | undefined;
   let messageList: HTMLDivElement | undefined;
+  const [virtualScrollMargin, setVirtualScrollMargin] = createSignal(0);
   let lengthHold: ChatLengthHold | undefined;
   let turnRuns = false;
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
   let atEnd = placeToRestore === undefined;
   const [awayFromEnd, setAwayFromEnd] = createSignal(false);
-  let olderAnchor: { firstId: string | undefined; content: HTMLElement; top: number } | undefined;
   let autoLoadedFirstId: string | undefined | null = null;
   function syncPlaceAnchor(): void {
-    scroller?.toggleAttribute("data-reader-away", !atEnd && !placeToRestore && !olderAnchor);
-  }
-  function firstVisibleRow(element: HTMLElement): HTMLElement | undefined {
-    const viewTop = element.getBoundingClientRect().top;
-    const rows = element.querySelectorAll<HTMLElement>(".virtual-chat-row");
-    for (const row of rows) if (row.getBoundingClientRect().bottom > viewTop) return row;
-    return rows[0];
-  }
-  function contentTop(content: HTMLElement, element: HTMLElement): number {
-    return content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
+    scroller?.toggleAttribute(
+      "data-reader-away",
+      !atEnd &&
+        !placeToRestore &&
+        !untrack(() => props.olderMessages?.loading === true) &&
+        !untrack(messageVirtualizer.isVirtualized),
+    );
   }
   function messageTop(element: HTMLElement, message: HTMLElement): number {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
@@ -458,11 +474,19 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (message && messageId) places.write(taskId, { messageId, offset: messageTop(element, message) });
   }
   let placeFrame: number | undefined;
+  let showMessageFrame: number | undefined;
   function stopPlaceWait(): void {
     if (placeFrame !== undefined) cancelAnimationFrame(placeFrame);
     placeFrame = undefined;
   }
-  onCleanup(stopPlaceWait);
+  function stopShowMessageWait(): void {
+    if (showMessageFrame !== undefined) cancelAnimationFrame(showMessageFrame);
+    showMessageFrame = undefined;
+  }
+  onCleanup(() => {
+    stopPlaceWait();
+    stopShowMessageWait();
+  });
   function restorePlace(element: HTMLElement, frame = 0): void {
     stopPlaceWait();
     const place = placeToRestore;
@@ -476,19 +500,25 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     }
     const messages = untrack(() => props.messages);
     if (messages.length === 0) return;
-    if (frame < PLACE_WAIT_FRAMES && messages.some((shown) => shown.id === place.messageId)) {
-      placeFrame = requestAnimationFrame(() => restorePlace(element, frame + 1));
-      return;
+    if (frame < PLACE_WAIT_FRAMES) {
+      if (untrack(messageVirtualizer.isVirtualized)) {
+        const targetIndex = untrack(shownRowIndexById).get(place.messageId);
+        if (targetIndex !== undefined) {
+          messageVirtualizer.scrollToIndex(targetIndex);
+          placeFrame = requestAnimationFrame(() => restorePlace(element, frame + 1));
+          return;
+        }
+      }
+      if (messages.some((shown) => shown.id === place.messageId)) {
+        placeFrame = requestAnimationFrame(() => restorePlace(element, frame + 1));
+        return;
+      }
     }
     placeToRestore = undefined;
     atEnd = true;
     element.scrollTop = element.scrollHeight;
   }
   function loadOlder(older: AgentThreadOlderMessages): void {
-    const row = scroller && firstVisibleRow(scroller);
-    const content = row?.lastElementChild instanceof HTMLElement ? row.lastElementChild : row;
-    if (scroller && content)
-      olderAnchor = { firstId: props.messages[0]?.id, content, top: contentTop(content, scroller) };
     syncPlaceAnchor();
     older.onLoad();
   }
@@ -506,9 +536,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   }
   createEffect(
     () => props.olderMessages?.loading === true,
-    (loading) => {
-      if (!loading && olderAnchor && untrack(() => props.messages[0]?.id) === olderAnchor.firstId)
-        olderAnchor = undefined;
+    () => {
       syncPlaceAnchor();
     },
   );
@@ -537,11 +565,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const plainActivity = () => props.responseStyle === "natural";
   const activityLabel = (): AgentActivityLabel => (plainActivity() ? "Thinking it through…" : rotatingActivityLabel);
   const fades = createScrollFades();
-  const rail = createThreadScrollRail({
-    rows: () => props.messages,
-    question: (message) => (message.author === "you" ? message.body : undefined),
-    reply: (message) => (message.author === "you" ? undefined : message.body),
-  });
   createEffect(
     () => {
       const taskId = props.task?.id;
@@ -550,11 +573,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     ({ taskId, place }) => {
       if (taskId === shownTaskId) return;
       shownTaskId = taskId;
+      stopShowMessageWait();
+      setRunOpeners((draft) => {
+        for (const key of Object.keys(draft)) delete draft[key];
+      });
       lengthHold?.reset();
       placeToRestore = place;
       atEnd = place === undefined;
       setAwayFromEnd(false);
-      olderAnchor = undefined;
       autoLoadedFirstId = null;
       syncPlaceAnchor();
       if (!scroller) return;
@@ -564,7 +590,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   );
   onSettled(() => {
     const element = scroller;
-    const list = messageList;
+    const list = threadContent;
     if (!element || !list) return fades.stop;
     let lastTop = element.scrollTop;
     let readerUpAt = Number.NEGATIVE_INFINITY;
@@ -647,12 +673,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
+      updateVirtualScrollMargin();
       threadHold.keep(turnRuns && atEnd && !placeToRestore);
-      const anchor = olderAnchor;
-      if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
-        olderAnchor = undefined;
-        if (anchor.content.isConnected) element.scrollTop += contentTop(anchor.content, element) - anchor.top;
-      } else if (placeToRestore) restorePlace(element);
+      if (placeToRestore) restorePlace(element);
       else if (atEnd) element.scrollTop = element.scrollHeight;
       setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
       syncPlaceAnchor();
@@ -660,6 +683,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       runDock.update();
     });
     follow.observe(list);
+    if (messageList && messageList !== list) follow.observe(messageList);
+    updateVirtualScrollMargin();
     if (atEnd) element.scrollTop = element.scrollHeight;
     else restorePlace(element);
     loadOlderNearTop(element);
@@ -695,13 +720,32 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       fades.stop();
     };
   });
-  function showMessage(messageId: string): boolean {
+  function showMessage(messageId: string, remainingVirtualRetries = 4): boolean {
+    stopShowMessageWait();
     const id = CSS.escape(messageId);
     const message = scroller?.querySelector<HTMLElement>(
       `[data-chat-search-message="${id}"],[data-chat-search-group~="${id}"]`,
     );
     const row = message?.closest<HTMLElement>(".virtual-chat-row");
-    if (!row || !scroller) return false;
+    if (!row || !scroller) {
+      if (remainingVirtualRetries > 0 && scroller && untrack(messageVirtualizer.isVirtualized)) {
+        const rows = untrack(shownRows);
+        const targetIndex =
+          untrack(shownRowIndexById).get(messageId) ??
+          rows.findIndex((candidate) => groupedMessageIds(candidate)?.split(" ").includes(messageId));
+        if (targetIndex !== undefined && targetIndex >= 0) {
+          atEnd = false;
+          syncPlaceAnchor();
+          messageVirtualizer.scrollToIndex(targetIndex);
+          showMessageFrame = requestAnimationFrame(() => {
+            showMessageFrame = undefined;
+            showMessage(messageId, remainingVirtualRetries - 1);
+          });
+          return true;
+        }
+      }
+      return false;
+    }
     atEnd = false;
     syncPlaceAnchor();
     const view = scroller.getBoundingClientRect();
@@ -790,6 +834,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const recording = () => voicePhase() === "recording";
   const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
   const voiceBusy = () => voicePhase() !== "idle" && !recording() && !voiceDownloading();
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), props.voice?.livePreview);
+    return key ? t(key) : undefined;
+  };
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -822,11 +870,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const senderId = message.senderAgentId;
     if (senderId === undefined || senderId === props.agent.id)
       return { kind: "agent", name: props.agent.name, agent: props.agent };
-    const sender = props.agents.find((candidate) => candidate.id === senderId);
+    const sender = namedAgents().find((candidate) => candidate.id === senderId);
     return {
       kind: "agent",
       name: sender?.name ?? t("chat.message.agentFallback"),
       agent: sender,
+      opensChat: props.canOpenAgent?.(senderId),
       avatarSeed: senderId,
     };
   };
@@ -987,15 +1036,60 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const text = notice.actionMarker.text;
     return sourceText(props.failureText?.(text) ?? text);
   });
-  const shownRows = createMemo(() => {
-    const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
-    const placed = props.placedPages?.replyByPage;
-    return groupRoutineCards(messages.filter((message) => shownRow(message) && !placed?.has(message.id)));
+  const shownRows = createMemo(
+    () => {
+      const messages = composerFailure() ? props.messages.slice(0, -1) : props.messages;
+      const placed = props.placedPages?.replyByPage;
+      return groupRoutineCards(messages.filter((message) => shownRow(message) && !placed?.has(message.id)));
+    },
+    {
+      equals: (left, right) => left.length === right.length && left.every((row, index) => row === right[index]),
+    },
+  );
+  const shownRowIndexById = createMemo(
+    () => new Map<string | number | bigint, number>(shownRows().map((row, index) => [row.id, index])),
+  );
+  const updateVirtualScrollMargin = (): void => {
+    setVirtualScrollMargin(calculateChatScrollMargin(scroller, messageList));
+  };
+  const messageVirtualizer = createChatVirtualizer<HTMLElement, HTMLDivElement>({
+    count: () => shownRows().length,
+    getScrollElement: () => scroller ?? null,
+    estimateSize: () => 96,
+    getItemKey: (index) => shownRows()[index]?.id ?? index,
+    scrollMargin: virtualScrollMargin,
+    stickToLatest: () => atEnd && !placeToRestore && !untrack(() => props.olderMessages?.loading === true),
+    followLatest: (element) => {
+      element.scrollTop = element.scrollHeight;
+    },
   });
+  const rail = createChatScrollRail({
+    rows: shownRows,
+    question: (message) => (message.author === "you" ? message.body : undefined),
+    reply: (message) => (message.author === "you" ? undefined : message.body),
+    unloaded: () => undefined,
+    virtualizer: messageVirtualizer,
+    onLoadOlder: () => {
+      const older = props.olderMessages;
+      if (older && !older.loading) loadOlder(older);
+    },
+    onJump: () => {
+      leaveRequestAt = performance.now();
+      atEnd = false;
+    },
+  });
+  const virtualMessageRows = createMemo(() => messageVirtualizer.getVirtualItems());
+  createEffect(
+    () => messageVirtualizer.isVirtualized(),
+    () => {
+      syncPlaceAnchor();
+    },
+  );
   const runDock = createChatRunDock({
     rows: shownRows,
     routineTasks: () => props.routineTasks,
     sourceThreadId: () => props.task?.threadId,
+    drawnRows: virtualMessageRows,
     scrollElement: () => scroller,
     showSubagents: () => !!props.subagents,
   });
@@ -1051,7 +1145,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const showsAuthor = (message: AgentMessage) =>
     message.meetSpeaker !== undefined ||
     (props.channel !== undefined && author(message).kind !== "you" && !continuesRunIds().has(message.id));
-  const [runOpeners, setRunOpeners] = createStore<Record<string, "agent" | "user">>({});
+  const [runOpeners, setRunOpeners] = createStore<Record<string, "agent" | "user" | false>>({});
   const branchDividerId = createMemo(() => {
     const source = props.branchSource;
     if (!source) return undefined;
@@ -1102,7 +1196,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (props.approval) return props.approval.turnId === last.turnId;
     return props.waitsForAnswer === true && attention.toArray().length > 0;
   });
-  const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
+  const compacting = () => props.compacting ?? props.context?.compacting === true;
+  const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t, compacting()) : null);
   const editingQueued = () => Boolean(props.queue?.editingDeliveryId);
   const sendLabel = () =>
     t(recording() ? "composer.send.voice" : editingQueued() ? "composer.send.saveQueued" : "composer.send.message");
@@ -1185,6 +1280,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           if (props.task && !runDock.article(cardId) && (await props.loadThreadMessage?.(props.task.id, cardId))) {
             await new Promise<void>((ready) => requestAnimationFrame(() => ready()));
           }
+          if (!runDock.article(cardId) && messageVirtualizer.isVirtualized()) {
+            const targetIndex = shownRowIndexById().get(cardId);
+            if (targetIndex !== undefined) {
+              messageVirtualizer.scrollToIndex(targetIndex);
+              await new Promise<void>((ready) => requestAnimationFrame(() => ready()));
+            }
+          }
           return runDock.article(cardId) ?? undefined;
         }}
       />
@@ -1221,10 +1323,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           {(newer) => <ScrollToLatestButton onClick={() => loadLatest(newer())} />}
         </Show>
         <div
-          class="virtual-chat-list virtual-chat-list-static"
+          class="agent-thread-body"
           ref={(element: HTMLDivElement) => {
-            messageList = element;
-            rail.listRef(element);
+            threadContent = element;
             fades.watch(element);
           }}
         >
@@ -1253,288 +1354,331 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           >
             <p class="agent-thread-origin">{t("conversation.threads.view.startedByAgent", { name: starterName() })}</p>
           </Show>
-          <For each={shownRows()} keyed={(message) => message.id}>
-            {(message, index) => {
-              const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
-              const pages = createMemo((): MessagePages | undefined => {
-                const ids = props.placedPages?.pagesByReply.get(message().id);
-                return ids && { ids, render: placedPage };
-              });
-              const subagentGroup = () =>
-                props.subagents && message().kind === "subagents" ? message().subagents : undefined;
-              const cardJoinsBelow = () => {
-                const next = shownRows()[index() + 1];
-                return next
-                  ? next.questionPrompt !== undefined && continuesRunIds().has(next.id)
-                  : liveCardContinuesRun();
-              };
-              const actionsBeside = () =>
-                author(message()).kind === "you" ||
-                cardJoinsBelow() ||
-                (props.traceAbove !== undefined &&
-                  message().questionPrompt === undefined &&
-                  author(message()).kind === "agent");
-              const plainMessage = () =>
-                message().kind !== "thinking" &&
-                !subagentGroup() &&
-                !agentMessageMarker(message()) &&
-                !changeMarker(message());
-              const stepsInMenu = () => plainMessage() && !card() && message().itemType !== "commentary";
-              const stepsDisclosure = () => (
-                <Show when={props.stepsAbove?.(message().id)}>
-                  {(steps) => (
-                    <AgentStepsDisclosure
-                      steps={steps()}
-                      defaultOpen={props.stepsOpenByDefault ?? false}
-                      onReveal={revealSteps}
-                      trace={message().kind === "thinking" ? undefined : props.traceAbove?.(message().id)}
-                      facts={props.factsAbove?.(message().id)}
+          <div
+            class={["virtual-chat-list", { "virtual-chat-list-static": !messageVirtualizer.isVirtualized() }]}
+            style={{
+              height: messageVirtualizer.isVirtualized() ? `${messageVirtualizer.getTotalSize()}px` : "auto",
+            }}
+            ref={(element: HTMLDivElement) => {
+              messageList = element;
+              updateVirtualScrollMargin();
+            }}
+          >
+            <For each={virtualMessageRows()}>
+              {(virtualRow) => {
+                const index = createMemo(() => shownRowIndexById().get(virtualRow.key));
+                const resolvedMessage = createMemo(() => {
+                  const current = index();
+                  return current === undefined ? undefined : shownRows()[current];
+                });
+                const initialMessage = untrack(resolvedMessage);
+                if (!initialMessage) return null;
+                const message = () => resolvedMessage() ?? initialMessage;
+                const rowIndex = () => index() ?? virtualRow.index;
+                const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
+                const pages = createMemo((): MessagePages | undefined => {
+                  const ids = props.placedPages?.pagesByReply.get(message().id);
+                  return ids && { ids, render: placedPage };
+                });
+                const subagentGroup = () =>
+                  props.subagents && message().kind === "subagents" ? message().subagents : undefined;
+                const cardJoinsBelow = () => {
+                  const next = shownRows()[rowIndex() + 1];
+                  return next
+                    ? next.questionPrompt !== undefined && continuesRunIds().has(next.id)
+                    : liveCardContinuesRun();
+                };
+                const actionsBeside = () =>
+                  author(message()).kind === "you" ||
+                  cardJoinsBelow() ||
+                  (props.traceAbove !== undefined &&
+                    message().questionPrompt === undefined &&
+                    author(message()).kind === "agent");
+                const plainMessage = () =>
+                  message().kind !== "thinking" &&
+                  !subagentGroup() &&
+                  !agentMessageMarker(message()) &&
+                  !changeMarker(message());
+                const stepsInMenu = () => plainMessage() && !card() && message().itemType !== "commentary";
+                const stepsDisclosure = () => (
+                  <Show when={props.stepsAbove?.(message().id)}>
+                    {(steps) => (
+                      <AgentStepsDisclosure
+                        steps={steps()}
+                        defaultOpen={props.stepsOpenByDefault ?? false}
+                        onReveal={revealSteps}
+                        trace={message().kind === "thinking" ? undefined : props.traceAbove?.(message().id)}
+                        facts={props.factsAbove?.(message().id)}
+                      />
+                    )}
+                  </Show>
+                );
+                const stepsControl = createAgentStepsControl(() => props.stepsOpenByDefault ?? false);
+                const stepsMenu = (): MessageStepsMenu | undefined => {
+                  if (!stepsInMenu()) return undefined;
+                  const opensTurn = props.stepsAbove?.(message().id) !== undefined;
+                  const facts = props.factsAbove?.(message().id);
+                  if (!opensTurn && !(facts && props.traceAbove)) return undefined;
+                  return {
+                    open: stepsControl.open(),
+                    onToggle: opensTurn ? () => stepsControl.setOpen(!stepsControl.open()) : undefined,
+                    onOpenTrace: props.traceAbove && stepsControl.openTrace,
+                    facts,
+                  };
+                };
+                const separateCard = () => Boolean(card()) && message().questionPrompt === undefined;
+                const opensRun = createMemo((): "agent" | "user" | undefined => {
+                  const current = message();
+                  if (separateCard() || !continuesRunIds().has(current.id)) return undefined;
+                  if (!stepsInMenu() && props.stepsAbove?.(current.id)) return undefined;
+                  return author(current).kind === "agent" ? "agent" : "user";
+                });
+                createEffect(
+                  () => ({ id: message().id, kind: opensRun() ?? false }),
+                  ({ id, kind }) => {
+                    if (untrack(() => runOpeners[id]) === kind) return;
+                    setRunOpeners((draft) => {
+                      draft[id] = kind;
+                    });
+                  },
+                );
+                const nextOpensRun = () => {
+                  const next = shownRows()[rowIndex() + 1];
+                  if (next) {
+                    const known = runOpeners[next.id];
+                    if (known !== undefined) return known || undefined;
+                    if (!continuesRunIds().has(next.id)) return undefined;
+                    if (next.uiBlock !== undefined && next.questionPrompt === undefined) return undefined;
+                    return author(next).kind === "agent" ? "agent" : "user";
+                  }
+                  return liveCardContinuesRun() ? "agent" : undefined;
+                };
+                return (
+                  <div
+                    data-index={virtualRow.index}
+                    ref={messageVirtualizer.measureElement}
+                    class="virtual-chat-row"
+                    data-grouped={!separateCard() && continuesRunIds().has(message().id) ? "sender" : undefined}
+                    data-next-grouped={nextOpensRun()}
+                    style={{
+                      transform: messageVirtualizer.isVirtualized()
+                        ? `translateY(${virtualRow.start - messageVirtualizer.scrollMargin()}px)`
+                        : "none",
+                    }}
+                  >
+                    <Show when={timeMarkers().get(message().id)}>
+                      {(label) => (
+                        <div class="time-marker">
+                          <span>{label()}</span>
+                        </div>
+                      )}
+                    </Show>
+                    <Show when={!stepsInMenu()}>{stepsDisclosure()}</Show>
+                    <Show when={message().kind !== "thinking" && agentMessageMarker(message())}>
+                      {(marker) => (
+                        <article data-chat-search-message={message().id}>
+                          <ChatActionMarker
+                            marker={marker()}
+                            agents={namedAgents()}
+                            canOpenAgent={props.canOpenAgent}
+                            onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
+                            onToggleAgentMessage={toggleAgentMessage}
+                            agentMessageText={agentMessageText}
+                          />
+                          <Show when={(message().attachments?.length ?? 0) > 0}>
+                            <div class="chat-action-attachments">
+                              <AttachmentCards
+                                attachments={message().attachments ?? []}
+                                mediaSource={props.mediaSource}
+                                downloads={props.downloads}
+                                onPreview={(attachment) => props.onPreview(attachment)}
+                                onAction={props.onAttachmentAction}
+                              />
+                            </div>
+                          </Show>
+                        </article>
+                      )}
+                    </Show>
+                    <Show when={message().kind !== "thinking" && changeMarker(message())}>
+                      {(marker) => (
+                        <article
+                          data-chat-search-message={message().id}
+                          data-chat-search-group={groupedMessageIds(message())}
+                        >
+                          <Show
+                            when={card()}
+                            fallback={
+                              <ChatActionMarker
+                                marker={marker()}
+                                agents={namedAgents()}
+                                canOpenAgent={props.canOpenAgent}
+                                onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
+                                routineCard={props.changeMarkerActions?.routineCard}
+                                hasRoutine={props.changeMarkerActions?.hasRoutine}
+                                routineAvailable={props.changeMarkerActions?.hasRoutine?.(marker())}
+                                onOpenRoutine={props.changeMarkerActions?.onOpenRoutine}
+                                onOpenSkill={props.changeMarkerActions?.onOpenSkill}
+                                onOpenInstructions={props.changeMarkerActions?.onOpenInstructions}
+                              />
+                            }
+                          >
+                            {card()}
+                          </Show>
+                        </article>
+                      )}
+                    </Show>
+                    <Show when={subagentGroup()}>
+                      {(subagents) => (
+                        <article data-chat-search-message={message().id}>
+                          <SubagentGroup
+                            subagents={subagents()}
+                            selectedId={props.subagents?.selectedId}
+                            onOpen={(subagentId) => props.subagents?.onOpen(subagentId)}
+                          />
+                        </article>
+                      )}
+                    </Show>
+                    <Show when={plainMessage()}>
+                      <Show
+                        when={card()}
+                        fallback={
+                          <ChatMessageRow
+                            message={localizeTeammateAnswer(message(), teammateTurns(), t)}
+                            author={author(message())}
+                            showAuthor={showsAuthor(message()) ? true : undefined}
+                            showFull={props.showFullMessage?.(message())}
+                            agents={props.agents}
+                            skills={props.skills}
+                            onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
+                            onOpenTag={props.onOpenTag}
+                            onOpenLink={props.onOpenLink}
+                            mailLinks={props.mailLinks}
+                            onPreview={props.onPreview}
+                            onAttachmentAction={props.onAttachmentAction}
+                            onOpenSharedFile={sharedFileOpener(props.agent.id)}
+                            onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
+                            onQuote={canSend() ? (text) => quoteSelection(message().id, text) : undefined}
+                            mediaSource={props.mediaSource}
+                            imageCopies={props.imageCopies}
+                            downloads={props.downloads}
+                            onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
+                            macWindowControls={props.macWindowControls}
+                            remoteContent={props.remoteContent}
+                            pages={pages()}
+                            referencedMessage={shownTeammateAnswer(referenced(message()))}
+                            referencedAuthorName={referenced(message())?.meetSpeaker}
+                            onOpenReference={() => {
+                              const id = message().replyToMessageId;
+                              if (id) showMessage(id);
+                            }}
+                            actions={messageActions(message(), stepsMenu)}
+                            pinned={pinAction(message())?.pinned}
+                            actionTime={props.compactMessageActions === false}
+                            failedSteps={<MessageFailedSteps steps={stepsMenu()} />}
+                            steps={
+                              <Show when={stepsMenu()}>
+                                <MessageAgentSteps
+                                  steps={props.stepsAbove?.(message().id) ?? []}
+                                  control={stepsControl}
+                                  list={props.stepsAbove?.(message().id) !== undefined}
+                                  onReveal={revealSteps}
+                                  trace={props.traceAbove?.(message().id)}
+                                  facts={props.channel ? undefined : props.factsAbove?.(message().id)}
+                                />
+                              </Show>
+                            }
+                            actionsBeside={actionsBeside()}
+                            menu={messageMenu(message(), stepsMenu)}
+                            textAtOnce={plainActivity()}
+                            data-chat-search-message={message().id}
+                          />
+                        }
+                      >
+                        {card()}
+                      </Show>
+                    </Show>
+                    <Show when={branchDividerAfter(message().id)}>
+                      {(source) => <BranchDivider source={source()} />}
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+          <div class="virtual-chat-list virtual-chat-list-static">
+            <Show when={running()}>
+              {(task) => (
+                <div class="virtual-chat-row virtual-chat-row-activity">
+                  <AgentActivityIndicator
+                    agent={props.agent}
+                    label={activityLabel()}
+                    detail={task().progress}
+                    steps={props.activeSteps}
+                    stepProvider={task().model?.provider}
+                    latestStepInChat={props.latestStepInChat}
+                    stepsOpenByDefault={props.stepsOpenByDefault}
+                    plain={plainActivity()}
+                  />
+                </div>
+              )}
+            </Show>
+            <Show when={backgroundWorkSince()}>
+              {(since) => (
+                <div class="virtual-chat-row virtual-chat-row-activity">
+                  <AgentActivityIndicator
+                    agent={props.agent}
+                    label={rotatingActivityLabel}
+                    detail={t("chat.activity.backgroundWork")}
+                    since={since()}
+                  />
+                </div>
+              )}
+            </Show>
+            <Show keyed when={!props.readOnly && (props.approval ?? answeredApproval.held())}>
+              {(approval) => (
+                <div class="virtual-chat-row" data-grouped={liveCardContinuesRun() ? "sender" : undefined}>
+                  {props.approvalCard?.(approval) ?? (
+                    <ApprovalCard
+                      approval={approval}
+                      agentName={props.agent.name}
+                      onApprove={() => props.onRespondApproval("accept")}
+                      onReject={() => props.onRespondApproval("decline")}
+                      media={props.media}
+                      onHold={answeredApproval.hold(approval)}
                     />
                   )}
-                </Show>
-              );
-              const stepsControl = createAgentStepsControl(() => props.stepsOpenByDefault ?? false);
-              const stepsMenu = (): MessageStepsMenu | undefined => {
-                if (!stepsInMenu()) return undefined;
-                const opensTurn = props.stepsAbove?.(message().id) !== undefined;
-                const facts = props.factsAbove?.(message().id);
-                if (!opensTurn && !(facts && props.traceAbove)) return undefined;
-                return {
-                  open: stepsControl.open(),
-                  onToggle: opensTurn ? () => stepsControl.setOpen(!stepsControl.open()) : undefined,
-                  onOpenTrace: props.traceAbove && stepsControl.openTrace,
-                  facts,
-                };
-              };
-              const separateCard = () => Boolean(card()) && message().questionPrompt === undefined;
-              const opensRun = createMemo((): "agent" | "user" | undefined => {
-                const current = message();
-                if (separateCard() || !continuesRunIds().has(current.id)) return undefined;
-                if (!stepsInMenu() && props.stepsAbove?.(current.id)) return undefined;
-                return author(current).kind === "agent" ? "agent" : "user";
-              });
-              createEffect(
-                () => ({ id: message().id, kind: opensRun() }),
-                ({ id, kind }) => {
-                  if (!kind) return;
-                  setRunOpeners((draft) => {
-                    draft[id] = kind;
-                  });
-                  return () =>
-                    setRunOpeners((draft) => {
-                      delete draft[id];
-                    });
-                },
-              );
-              const nextOpensRun = () => {
-                const next = shownRows()[index() + 1];
-                if (next) return runOpeners[next.id];
-                return liveCardContinuesRun() ? "agent" : undefined;
-              };
-              return (
-                <div
-                  class="virtual-chat-row"
-                  data-grouped={!separateCard() && continuesRunIds().has(message().id) ? "sender" : undefined}
-                  data-next-grouped={nextOpensRun()}
-                >
-                  <Show when={timeMarkers().get(message().id)}>
-                    {(label) => (
-                      <div class="time-marker">
-                        <span>{label()}</span>
-                      </div>
-                    )}
-                  </Show>
-                  <Show when={!stepsInMenu()}>{stepsDisclosure()}</Show>
-                  <Show when={message().kind !== "thinking" && agentMessageMarker(message())}>
-                    {(marker) => (
-                      <article data-chat-search-message={message().id}>
-                        <ChatActionMarker
-                          marker={marker()}
-                          agents={props.agents}
-                          onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
-                          onToggleAgentMessage={toggleAgentMessage}
-                          agentMessageText={agentMessageText}
-                        />
-                        <Show when={(message().attachments?.length ?? 0) > 0}>
-                          <div class="chat-action-attachments">
-                            <AttachmentCards
-                              attachments={message().attachments ?? []}
-                              mediaSource={props.mediaSource}
-                              downloads={props.downloads}
-                              onPreview={(attachment) => props.onPreview(attachment)}
-                              onAction={props.onAttachmentAction}
-                            />
-                          </div>
-                        </Show>
-                      </article>
-                    )}
-                  </Show>
-                  <Show when={message().kind !== "thinking" && changeMarker(message())}>
-                    {(marker) => (
-                      <article
-                        data-chat-search-message={message().id}
-                        data-chat-search-group={groupedMessageIds(message())}
-                      >
-                        <ChatActionMarker
-                          marker={marker()}
-                          agents={props.agents}
-                          onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
-                          routineCard={props.changeMarkerActions?.routineCard}
-                          hasRoutine={props.changeMarkerActions?.hasRoutine}
-                          routineAvailable={props.changeMarkerActions?.hasRoutine?.(marker())}
-                          onOpenRoutine={props.changeMarkerActions?.onOpenRoutine}
-                          onOpenSkill={props.changeMarkerActions?.onOpenSkill}
-                          onOpenInstructions={props.changeMarkerActions?.onOpenInstructions}
-                        />
-                      </article>
-                    )}
-                  </Show>
-                  <Show when={subagentGroup()}>
-                    {(subagents) => (
-                      <article data-chat-search-message={message().id}>
-                        <SubagentGroup
-                          subagents={subagents()}
-                          selectedId={props.subagents?.selectedId}
-                          onOpen={(subagentId) => props.subagents?.onOpen(subagentId)}
-                        />
-                      </article>
-                    )}
-                  </Show>
-                  <Show when={plainMessage()}>
-                    <Show
-                      when={card()}
-                      fallback={
-                        <ChatMessageRow
-                          message={localizeTeammateAnswer(message(), teammateTurns(), t)}
-                          author={author(message())}
-                          showAuthor={showsAuthor(message()) ? true : undefined}
-                          showFull={props.showFullMessage?.(message())}
-                          agents={props.agents}
-                          skills={props.skills}
-                          onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
-                          onOpenTag={props.onOpenTag}
-                          onOpenLink={props.onOpenLink}
-                          mailLinks={props.mailLinks}
-                          onPreview={props.onPreview}
-                          onAttachmentAction={props.onAttachmentAction}
-                          onOpenSharedFile={sharedFileOpener(props.agent.id)}
-                          onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
-                          mediaSource={props.mediaSource}
-                          imageCopies={props.imageCopies}
-                          downloads={props.downloads}
-                          onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
-                          macWindowControls={props.macWindowControls}
-                          remoteContent={props.remoteContent}
-                          pages={pages()}
-                          referencedMessage={shownTeammateAnswer(referenced(message()))}
-                          referencedAuthorName={referenced(message())?.meetSpeaker}
-                          onOpenReference={() => {
-                            const id = message().replyToMessageId;
-                            if (id) showMessage(id);
-                          }}
-                          actions={messageActions(message(), stepsMenu)}
-                          pinned={pinAction(message())?.pinned}
-                          actionTime={props.compactMessageActions === false}
-                          failedSteps={<MessageFailedSteps steps={stepsMenu()} />}
-                          steps={
-                            <Show when={stepsMenu()}>
-                              <MessageAgentSteps
-                                steps={props.stepsAbove?.(message().id) ?? []}
-                                control={stepsControl}
-                                list={props.stepsAbove?.(message().id) !== undefined}
-                                onReveal={revealSteps}
-                                trace={props.traceAbove?.(message().id)}
-                                facts={props.channel ? undefined : props.factsAbove?.(message().id)}
-                              />
-                            </Show>
-                          }
-                          actionsBeside={actionsBeside()}
-                          menu={messageMenu(message(), stepsMenu)}
-                          textAtOnce={plainActivity()}
-                          data-chat-search-message={message().id}
-                        />
-                      }
-                    >
-                      {card()}
-                    </Show>
-                  </Show>
-                  <Show when={branchDividerAfter(message().id)}>{(source) => <BranchDivider source={source()} />}</Show>
                 </div>
-              );
-            }}
-          </For>
-          <Show when={running()}>
-            {(task) => (
-              <div class="virtual-chat-row virtual-chat-row-activity">
-                <AgentActivityIndicator
-                  agent={props.agent}
-                  label={activityLabel()}
-                  detail={task().progress}
-                  steps={props.activeSteps}
-                  stepProvider={task().model?.provider}
-                  latestStepInChat={props.latestStepInChat}
-                  stepsOpenByDefault={props.stepsOpenByDefault}
-                  plain={plainActivity()}
-                />
+              )}
+            </Show>
+            <Show when={attention.toArray().length > 0}>
+              <div
+                class="virtual-chat-row"
+                data-grouped={
+                  !props.approval && !answeredApproval.held() && liveCardContinuesRun() ? "sender" : undefined
+                }
+              >
+                {attention()}
               </div>
-            )}
-          </Show>
-          <Show when={backgroundWorkSince()}>
-            {(since) => (
-              <div class="virtual-chat-row virtual-chat-row-activity">
-                <AgentActivityIndicator
-                  agent={props.agent}
-                  label={rotatingActivityLabel}
-                  detail={t("chat.activity.backgroundWork")}
-                  since={since()}
-                />
-              </div>
-            )}
-          </Show>
-          <Show keyed when={!props.readOnly && (props.approval ?? answeredApproval.held())}>
-            {(approval) => (
-              <div class="virtual-chat-row" data-grouped={liveCardContinuesRun() ? "sender" : undefined}>
-                {props.approvalCard?.(approval) ?? (
-                  <ApprovalCard
-                    approval={approval}
-                    agentName={props.agent.name}
-                    onApprove={() => props.onRespondApproval("accept")}
-                    onReject={() => props.onRespondApproval("decline")}
-                    media={props.media}
-                    onHold={answeredApproval.hold(approval)}
-                  />
-                )}
-              </div>
-            )}
-          </Show>
-          <Show when={attention.toArray().length > 0}>
-            <div
-              class="virtual-chat-row"
-              data-grouped={
-                !props.approval && !answeredApproval.held() && liveCardContinuesRun() ? "sender" : undefined
-              }
-            >
-              {attention()}
-            </div>
-          </Show>
-          <Show when={hold()}>
-            {(text) => (
-              <div class="virtual-chat-row">
-                <p class="agent-queue-hold" role="status">
-                  {text()}
-                </p>
-              </div>
-            )}
-          </Show>
-          <Show when={!props.queue && queued()}>
-            {(task) => (
-              <section class="agent-thread-queued" aria-label={t("conversation.threads.view.queued")}>
-                <For each={task().queuedMessages} keyed={(message) => message.deliveryId}>
-                  {(message) => <p class="agent-thread-queued-text">{message().text}</p>}
-                </For>
-              </section>
-            )}
-          </Show>
+            </Show>
+            <Show when={hold()}>
+              {(text) => (
+                <div class="virtual-chat-row">
+                  <p class="agent-queue-hold" role="status">
+                    {text()}
+                  </p>
+                </div>
+              )}
+            </Show>
+            <Show when={!props.queue && queued()}>
+              {(task) => (
+                <section class="agent-thread-queued" aria-label={t("conversation.threads.view.queued")}>
+                  <For each={task().queuedMessages} keyed={(message) => message.deliveryId}>
+                    {(message) => <p class="agent-thread-queued-text">{message().text}</p>}
+                  </For>
+                </section>
+              )}
+            </Show>
+          </div>
         </div>
       </section>
       <div class="composer-wrap" hidden={!canSend()}>
@@ -1548,15 +1692,31 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   title={t("conversation.threads.view.failed")}
                   body={composerFailure() ?? shown().body}
                   action={
-                    <Show when={shown().details}>
-                      {(details) => (
-                        <CopyButton
-                          value={details()}
+                    <Show
+                      when={task().errorLink}
+                      fallback={
+                        <Show when={shown().details}>
+                          {(details) => (
+                            <CopyButton
+                              value={details()}
+                              variant="outline"
+                              size="sm"
+                              label={t("agent.error.copyDetails")}
+                              onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
+                            />
+                          )}
+                        </Show>
+                      }
+                    >
+                      {(link) => (
+                        <Button
                           variant="outline"
                           size="sm"
-                          label={t("agent.error.copyDetails")}
-                          onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
-                        />
+                          type="button"
+                          onClick={() => props.onOpenLink(link(), { ownBrowser: true })}
+                        >
+                          {t("composer.verifyAccount.action")}
+                        </Button>
                       )}
                     </Show>
                   }
@@ -1571,6 +1731,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             {(items) => (
               <AwaitingReplies
                 items={items()}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent}
                 onOpenChannel={props.onOpenWaitingChannel}
               />
@@ -1673,7 +1834,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onOpenTag={props.onOpenTag}
               attachments={props.draftAttachments}
               value={props.draft}
-              placeholder={props.replyTo ? t("composer.placeholder.reply") : placeholder()}
+              draftSaved={props.draftSaved}
+              placeholder={voiceStatusText() ?? (props.replyTo ? t("composer.placeholder.reply") : placeholder())}
               ariaLabel={placeholder()}
               focusRequest={(props.focusRequest ?? 0) + replyFocus()}
               quoteRequest={quoteRequest()}

@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import { PAGE_RAIL_PINNABLE_PAGES, type PageRailPinnablePage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
@@ -13,6 +14,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { serverHasEmail } from "../email/email-access";
+import { startFirstMorning } from "../first-morning/first-morning-store";
 import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerSelection } from "../servers/server-selection";
 import { useServers } from "../servers/servers-context";
@@ -69,7 +71,8 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
   const mobileConnect = {
     onCreateMobileConnect: auth.createMobileConnect,
     onCancelMobileConnect: auth.cancelMobileConnect,
-    onListMobileConnectedDevices: () => auth.listMobileConnectedDevices(serverId),
+    onListMobileConnectedDevices: () =>
+      auth.listMobileConnectedDevices(serverId, runsOnThisComputer(untrack(activeServer))),
   };
   const scopeIsCurrent = createScopeGuard();
   const emailAvailable = () => serverHasEmail(activeServer()) && usage.emailEnabled() === true;
@@ -135,6 +138,8 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
           specialistIds: result.specialistIds,
           ...((resume ? resume.reviewOnly : result.guideReused) ? { after: new Date().toISOString() } : {}),
         });
+        if (result.newWorkspace && !resume)
+          startFirstMorning({ accountId: props.accountId, serverId, agentId: main.id, setupTask: answers.task });
       }
     };
     const analytics = desktopAnalytics.scope();

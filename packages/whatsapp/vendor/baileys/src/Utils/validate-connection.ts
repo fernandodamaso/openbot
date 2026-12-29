@@ -156,6 +156,11 @@ export const generateRegistrationNode = (
 	return proto.ClientPayload.fromObject(registerPayload)
 }
 
+// OPENBOT PATCH: requestPairingCode saves `me` before the phone types the code. The account comes only
+// with pair-success, so a pairing code with no account is a link that did not finish.
+export const isCodeLinkPending = (creds: Pick<AuthenticationCreds, 'pairingCode' | 'account'>) =>
+	Boolean(creds.pairingCode && !creds.account)
+
 export const configureSuccessfulPairing = (
 	stanza: BinaryNode,
 	{

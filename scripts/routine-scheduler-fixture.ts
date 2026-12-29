@@ -31,6 +31,8 @@ type TestHooks = Partial<
     | "routineThread"
     | "forkRun"
     | "checkScriptSkips"
+    | "routineRunsOn"
+    | "signInFailed"
     | "endNoticeShown"
   >
 >;
@@ -69,9 +71,11 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     syncMailboxMessages: ignore,
     queueHold: () => null,
     scheduleDrain: ignore,
-    awaitDrain: () => undefined,
+    endStarts: () => undefined,
     interrupt: () => Effect.void,
     waitThread: () => null,
+    reportThreadHasRoom: () => true,
+    openReportThread: () => true,
     routineThread: () => null,
     routineDeleted: () => Effect.void,
     checkScriptSkips: () => Effect.succeed(false),
@@ -119,7 +123,7 @@ const defaultProfile = {
 
 interface ProfileOptions {
   profile?: typeof defaultProfile;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips" | "routineRunsOn" | "signInFailed">;
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {

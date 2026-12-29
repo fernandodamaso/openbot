@@ -1,3 +1,4 @@
+import { chatLinkFromParts, createWebAppChatUrl } from "@openbot/contracts/chat-links";
 import type { ClientAgentSummary } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
@@ -8,7 +9,9 @@ import { AgentActivityIndicator, nextAgentActivityLabel } from "@openbot/ui/feat
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { WEB_URL } from "./account";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
+import { BrowserStepCard } from "./BrowserStepCard";
 import { ChatComposer } from "./ChatComposer";
 import { ChatMessageBody, openLink } from "./ChatMessageBody";
 import { conversationKey } from "./chat-drafts";
@@ -21,6 +24,7 @@ const ROWS_WHILE_SLIDING = 12;
 
 interface ChatScreenProps {
   workspace: Workspace;
+  serverId: string | null;
   onBack: () => void;
   onOpenSettings: (agentId: string) => void;
   onOpen: (agentId: string, taskId: string | null) => void;
@@ -54,6 +58,13 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
       (approval) => approval.agentId === props.agent.id && approval.threadId === props.chat.threadId,
     ),
   );
+  const browserSteps = createMemo(() =>
+    state().browserSteps.filter((step) => step.agentId === props.agent.id && step.threadId === props.chat.threadId),
+  );
+  const openWebChat = () => {
+    const link = props.serverId && chatLinkFromParts(props.serverId, props.agent.id, props.chat.taskId);
+    if (link) openLink(createWebAppChatUrl(link, new URL(WEB_URL).origin));
+  };
   const [slid, setSlid] = createSignal(false);
   const shownMessages = createMemo(() => (slid() ? messages() : messages().slice(-ROWS_WHILE_SLIDING)));
   const threads = createMemo(() =>
@@ -72,6 +83,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
         : (thread()?.title ?? null);
   const answering = () => {
     if (approvals().length > 0) return false;
+    if (browserSteps().some((step) => step.turnId === props.chat.activeTurnId)) return false;
     if (props.chat.activeTurnId === null && !props.chat.sending) return false;
     const last = props.chat.messages.at(-1);
     return !(last && last.author !== "user" && last.status === "streaming" && isChatMessage(last));
@@ -282,6 +294,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
           {(prompt) => (
             <QuestionPromptBubble
               questions={prompt().questions}
+              ignoresEarlyClicks
               onSubmit={(answers) => props.workspace.answerPrompt(prompt().requestId, answers)}
               onOpenLink={openLink}
             />
@@ -296,6 +309,9 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
               onReject={() => props.workspace.answerApproval({ requestId: approval().requestId, decision: "decline" })}
             />
           )}
+        </For>
+        <For each={browserSteps()} keyed={(step) => String(step.requestId)}>
+          {(step) => <BrowserStepCard request={step()} agentName={props.agent.name} onOpenChat={openWebChat} />}
         </For>
       </div>
       <ChatComposer

@@ -24,7 +24,7 @@ export function dockAgent(agent: ComposerAgent): AgentDockAgent {
 export function dockMessage(message: AgentMessage): AgentDockMessage {
   const attachments = (message.attachments ?? [])
     .filter(isAttachmentSummary)
-    .slice(0, INPUT_LIMITS.attachments)
+    .slice(0, INPUT_LIMITS.messageAttachments)
     .map((attachment) => ({
       id: attachment.id,
       name: attachment.name,

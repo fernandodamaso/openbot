@@ -774,7 +774,9 @@ export function NotMoved(props: {
   text?:
     | "settings.transfer.notMovedSecrets"
     | "settings.transfer.copy.notCopied"
-    | "settings.transfer.copy.notCopiedNoFiles";
+    | "settings.transfer.copy.notCopiedNoFiles"
+    | "settings.transfer.copy.notCopiedWithHistory"
+    | "settings.transfer.copy.notCopiedNoFilesWithHistory";
 }) {
   const { t } = useText();
   return (

@@ -11,6 +11,8 @@ export const messages = {
   "common.statusMessages.failed": "Gagal",
   "common.statusMessages.noAnswer": "Tidak ada jawaban tertulis",
   "common.statusMessages.hint": "Kosongkan kolom untuk menggunakan pesan bawaan.",
+  "common.statusMessages.languageHint":
+    "OpenBot memakai bahasa ini untuk pesan otomatis dari nomor ini, seperti kode untuk orang baru.",
   "common.cancel": "Batal",
   "common.save": "Simpan",
   "common.close": "Tutup",

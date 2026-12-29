@@ -115,7 +115,44 @@ export const messages = {
   "app.gameStudio.rename": "Ganti nama {name}",
   "app.gameStudio.gameName": "Nama aplikasi",
   "app.gameStudio.deleteWarning":
-    "Ini menghapus aplikasi, chat, dan semua versinya. Tindakan ini tidak dapat diurungkan.",
+    "Ini menghapus aplikasi, chat, data tersimpan, dan semua versinya. Tindakan ini tidak dapat diurungkan.",
+  "app.gameStudio.eraseData": "Hapus data tersimpan",
+  "app.gameStudio.eraseTitle": "Hapus data tersimpan {name}?",
+  "app.gameStudio.eraseWarning":
+    "Aplikasi mulai lagi seperti baru. Ini menghapus semua yang Anda simpan di dalamnya. Tindakan ini tidak dapat diurungkan.",
+  "app.gameStudio.eraseConfirm": "Hapus",
+  "app.gameStudio.dataFull": "Aplikasi ini kehabisan ruang. Perubahan baru di dalamnya tidak disimpan.",
+  "app.gameStudio.dataFailed": "Tidak dapat menyimpan data Anda di aplikasi ini. Periksa koneksi Anda, lalu coba lagi.",
+  "app.gameStudio.playBroken": "Ada yang rusak di aplikasi Anda.",
+  "app.gameStudio.playBrokenPrompt":
+    "Ada yang rusak saat saya memakai aplikasi saya. Tolong perbaiki. Kesalahannya:\n{error}",
+  "app.gameStudio.improving": "Anda sudah bisa mencobanya. Aplikasi ini masih disempurnakan.",
+  "app.gameStudio.point": "Tunjuk sesuatu untuk mengubahnya",
+  "app.gameStudio.pointHint": "Klik bagian yang ingin Anda ubah.",
+  "app.gameStudio.pointed": "Bagian aplikasi ini",
+  "app.gameStudio.pointPrompt": "Maksudku bagian aplikasi ini: {place}",
+  "app.gameStudio.tryTogether": "Coba berdua",
+  "app.gameStudio.secondPerson": "Orang kedua",
+  "app.gameStudio.answers": "Jawaban",
+  "app.gameStudio.answersCount": { other: "{count} jawaban" },
+  "app.gameStudio.answersTitle": "Jawaban dari {name}",
+  "app.gameStudio.answersForm": "Formulir",
+  "app.gameStudio.answersSummary": "Ringkasan",
+  "app.gameStudio.answersAll": "Semua jawaban",
+  "app.gameStudio.answersAverage": "Rata-rata: {number}",
+  "app.gameStudio.answersRange": "Dari {lowest} sampai {highest}",
+  "app.gameStudio.answersTime": "Waktu",
+  "app.gameStudio.answersTest": "Uji coba",
+  "app.gameStudio.answersMore": "Tampilkan lebih banyak",
+  "app.gameStudio.answersEmpty": "Belum ada jawaban.",
+  "app.gameStudio.answersStale":
+    "Tidak dapat mengambil jawaban terbaru. Periksa koneksi internet Anda, lalu coba lagi.",
+  "app.gameStudio.answersFailed": "Tidak dapat memuat jawaban.",
+  "app.gameStudio.answersFile": "{name} jawaban.csv",
+  "app.gameStudio.answersDelete": "Hapus semua",
+  "app.gameStudio.answersDeleteTitle": "Hapus semua jawaban {name}?",
+  "app.gameStudio.answersDeleteWarning":
+    "Ini menghapus semua jawaban yang dikirim orang. Tindakan ini tidak dapat diurungkan.",
   "app.gameStudio.change": "Apa yang ingin Anda ubah?",
   "app.gameStudio.addMore": "Tambah ide lain…",
   "app.gameStudio.stopWork": "Hentikan pekerjaan",
@@ -162,11 +199,27 @@ export const messages = {
   "app.gameStudio.shareMake": "Buat tautan",
   "app.gameStudio.shareMaking": "Membuat tautan Anda…",
   "app.gameStudio.shareLink": "Tautan aplikasi",
+  "app.gameStudio.shareCode": "Kode QR tautan aplikasi",
+  "app.gameStudio.shareCodeHint": "Pindai dengan ponsel untuk membuka aplikasi Anda di sana.",
+  "app.gameStudio.remix": "Izinkan orang membuat versi mereka sendiri",
+  "app.gameStudio.remixHint":
+    "Mereka menempelkan tautan Anda di App Studio dan mendapat salinan untuk diubah. Aplikasi Anda tetap sama.",
+  "app.gameStudio.copyHint":
+    "Ada teman yang mengirimi Anda tautan aplikasi? Tempelkan di sini untuk membuat versi Anda sendiri.",
+  "app.gameStudio.copyReady": "Anda mendapat salinan aplikasi ini. Aplikasi teman Anda tetap sama.",
+  "app.gameStudio.copyClosed":
+    "Aplikasi ini tidak dapat disalin. Minta teman Anda membagikannya lagi dan mengaktifkan “Izinkan orang membuat versi mereka sendiri”.",
+  "app.gameStudio.copyEngine":
+    "Game ini hanya dapat disalin di komputer Anda sendiri. Buka App Studio di sana, lalu tempelkan tautannya lagi.",
+  "app.gameStudio.copyFailed": "Tidak dapat menyalin aplikasi ini. Periksa koneksi internet Anda, lalu coba lagi.",
   "app.gameStudio.shareUntil": "Tautan berfungsi sampai {date}.",
   "app.gameStudio.shareOld": "Teman Anda masih melihat versi lama aplikasi Anda.",
   "app.gameStudio.shareEnding": "Tautan berhenti berfungsi pada {date}. Perbarui agar bertahan lebih lama.",
   "app.gameStudio.shareUpdate": "Perbarui",
   "app.gameStudio.shareStop": "Berhenti berbagi",
+  "app.gameStudio.shareStopTitle": "Berhenti berbagi {name}?",
+  "app.gameStudio.shareStopHint":
+    "Tautan berhenti berfungsi untuk semua orang. Yang disimpan teman Anda di aplikasi akan dihapus. Jawaban yang Anda terima tetap ada di proyek Anda.",
   "app.gameStudio.shareEmpty": "Buat aplikasi dulu. Setelah itu Anda bisa membagikannya.",
   "app.gameStudio.shareLarge":
     "Aplikasi Anda terlalu besar untuk dibagikan. Minta gambar dan suara yang lebih kecil, lalu coba lagi.",
@@ -189,6 +242,8 @@ export const messages = {
   "app.gameStudio.gameBroken": "Aplikasi Anda belum berfungsi.",
   "app.gameStudio.changeBroken": "Perubahan terbaru belum berfungsi. Anda masih bisa menggunakan versi sebelumnya.",
   "app.gameStudio.changeBrokenPrompt": "Perubahan terbaru pada aplikasi saya tidak berfungsi. Tolong perbaiki.",
+  "app.gameStudio.saveAppCopied":
+    "Game ini berawal sebagai salinan game orang lain, jadi tidak dapat disimpan ke komputer Anda. Anda tetap dapat memainkannya di sini dan membagikannya.",
   "app.gameStudio.saveAppBroken":
     "Aplikasi Anda tidak dapat disimpan karena belum berfungsi. Perbaiki dulu, lalu simpan.",
   "app.gameStudio.limit": "AI Anda perlu istirahat. Aplikasi Anda dilanjutkan saat AI siap lagi.",

@@ -71,7 +71,7 @@ export function ServerAgentLimitSetting(
   function choose(limit: number | null): void {
     const current = settings();
     if (!current || current.limit === limit) return;
-    save("agentLimit", (serverId) => calls().setAgentLimit({ limit }, serverId));
+    void save("agentLimit", (serverId) => calls().setAgentLimit({ limit }, serverId));
   }
 
   const label = (choice: AgentLimitChoice) =>

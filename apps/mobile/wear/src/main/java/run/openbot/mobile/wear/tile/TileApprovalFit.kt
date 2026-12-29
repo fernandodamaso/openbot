@@ -26,7 +26,7 @@ object TileApprovalGeometry {
   const val BODY_LINES = 4
   val TITLE = TileTextStyle(14f, 16f, Typeface.BOLD)
   val BODY = TileTextStyle(12f, 14f, Typeface.NORMAL)
-  val WHERE = TileTextStyle(10f, 12f, Typeface.NORMAL)
+  val WHERE = TileTextStyle(12f, 14f, Typeface.NORMAL)
 
   fun textWidth(screen: TileScreen): Float = screen.widthDp * TEXT_WIDTH_RATIO
 

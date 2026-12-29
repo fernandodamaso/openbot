@@ -109,9 +109,10 @@ startApp("<p style='margin:120px 40px'>Window under the Dynamic Island</p>", asy
     preferencePath: join(app.getPath("userData"), "dynamic-island-preference.json"),
     defaultPreference: DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
     createWindow: (bounds) => watchRenderer(createDynamicIslandWindow(bounds, translateFor("en"))),
-    loadWindow: (window, display) => loadDynamicIslandRenderer(window, display, "production"),
+    loadWindow: (window, display, notch) => loadDynamicIslandRenderer(window, display, "production", notch),
     getDisplays: () => screen.getAllDisplays(),
     getPrimaryDisplay: () => screen.getPrimaryDisplay(),
+    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
     getMainWindow,
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     presentMainWindow: () => undefined,
@@ -153,6 +154,8 @@ startApp("<p style='margin:120px 40px'>Window under the Dynamic Island</p>", asy
         regions.push({ at: Date.now(), rects });
         controller.setInputRegion(rendererId, rects);
       },
+      getLayout: (rendererId) => controller.getLayout(rendererId),
+      drag: (rendererId, input) => controller.drag(rendererId, input),
     },
     chatRendererIds: () => new Set(),
     setXWayland: () => Effect.void,

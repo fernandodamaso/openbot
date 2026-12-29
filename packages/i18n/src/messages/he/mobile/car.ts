@@ -37,6 +37,8 @@ export const messages = {
   "mobile.car.voice.reading": "מקריא",
   "mobile.car.voice.sending": "שולח",
   "mobile.car.voice.unavailable": "שיחות קוליות לא מוגדרות ב-OpenBot.",
+  "mobile.car.voice.needsUnlock": "OpenBot עדיין לא יכול לקרוא את הגדרות הקול. יש לבטל את נעילת הטלפון ולנסות שוב.",
+  "mobile.car.voice.needsUnlockShort": "יש לבטל את נעילת הטלפון ולנסות שוב",
   "mobile.car.voice.needsVoiceMatch":
     "כדי לדבר ברכב, יש לפתוח את OpenBot בטלפון ולהפעיל את {setting} בהגדרות ← {section} ← {page}.",
   "mobile.car.voice.needsVoiceMatchShort": "יש להפעיל את {setting} ב-OpenBot בטלפון",

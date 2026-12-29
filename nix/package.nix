@@ -4,6 +4,7 @@
   fetchurl,
   appimageTools,
   buildFHSEnv,
+  coreutils,
   makeBinaryWrapper,
   unzip,
   sources,
@@ -50,6 +51,24 @@ let
       inherit pname version meta;
       targetPkgs = pkgs: appimageTools.defaultFhsEnvArgs.targetPkgs pkgs ++ [ pkgs.libsecret ];
       runScript = "${contents}/openbot";
+      extraPreBwrapCmds = ''
+        sshConfigMount=()
+        mountUserOwnedSshConfig() {
+          local config folder copy
+          config="$(${coreutils}/bin/readlink -f "$HOME/.ssh/config")" || return
+          [[ $config == /nix/store/* && -f $config && -r $config && ! -O $config ]] || return
+          folder="''${XDG_RUNTIME_DIR:-$HOME/.cache}/openbot-nix"
+          ${coreutils}/bin/mkdir -p -m 700 "$folder" || return
+          copy="$(${coreutils}/bin/mktemp "$folder/ssh-config.XXXXXX")" || return
+          if ${coreutils}/bin/cat "$config" > "$copy" && ${coreutils}/bin/mv -f "$copy" "$folder/ssh-config"; then
+            sshConfigMount=(--ro-bind "$folder/ssh-config" "$config")
+          else
+            ${coreutils}/bin/rm -f "$copy"
+          fi
+        }
+        mountUserOwnedSshConfig 2>/dev/null
+      '';
+      extraBwrapArgs = [ ''"''${sshConfigMount[@]}"'' ];
       extraInstallCommands = ''
         install -Dm444 ${contents}/openbot.desktop $out/share/applications/openbot.desktop
         substituteInPlace $out/share/applications/openbot.desktop \

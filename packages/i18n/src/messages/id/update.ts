@@ -34,6 +34,12 @@ export const messages = {
   "update.scheduled.title": "{name} menjadwalkan pembaruan OpenBot",
   "update.scheduled.automaticTitle": "OpenBot memasang pembaruan",
   "update.scheduled.whenIdle": "OpenBot dimulai ulang saat agen tidak aktif.",
+  "update.scheduled.whenAway": "OpenBot dimulai ulang saat Anda tidak di komputer dan agen tidak aktif.",
+  "update.automatic.onTitle": "OpenBot kini memasang pembaruan saat Anda tidak di komputer",
+  "update.automatic.onDescription":
+    "OpenBot menunggu hingga agen tidak aktif dan tidak ada yang terbuka atau belum disimpan. Anda dapat menonaktifkannya.",
+  "update.automatic.offerTitle": "OpenBot dapat memasang pembaruan saat Anda tidak di komputer",
+  "update.automatic.offerDescription": "Aktifkan pembaruan otomatis agar selalu mendapat perbaikan terbaru.",
   "update.scheduled.now": "OpenBot dimulai ulang setelah pembaruan diunduh.",
   "update.scheduled.cancel": "Batalkan pembaruan",
   "update.scheduled.cancelFailed": "Gagal membatalkan pembaruan.",

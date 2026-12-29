@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentEvent, AttachmentSummary, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
 import { onCleanup } from "solid-js";
@@ -36,6 +35,7 @@ export function createWebChannelsPort(
   routinesOnceEnabled: () => boolean,
   webhookDomainEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
+  attachmentLimit: () => number,
 ): ChannelsPort {
   const attachmentMedia = createWebAttachmentMedia(remote, hostId);
   onCleanup(() => attachmentMedia.dispose());
@@ -43,23 +43,18 @@ export function createWebChannelsPort(
   const channels = remote.channels;
   const admin = remote.admin;
   const eventRoutines = admin
-    ? webEventRoutinesApi(
-        admin.request,
-        routineRecoveryEnabled,
-        webhookTestsEnabled,
-        webhookSenderSecretEnabled,
-        undefined,
-        routinesOnceEnabled,
-        undefined,
-        undefined,
-        webhookDomainEnabled,
-        undefined,
-        routinesOnceTimezoneEnabled,
-      )
+    ? webEventRoutinesApi(admin.request, {
+        recovery: routineRecoveryEnabled,
+        tests: webhookTestsEnabled,
+        senderSecret: webhookSenderSecretEnabled,
+        once: routinesOnceEnabled,
+        domain: webhookDomainEnabled,
+        onceTimezone: routinesOnceTimezoneEnabled,
+      })
     : undefined;
   async function importAttachments(chosen: File[]): Promise<AttachmentSummary[]> {
-    if (chosen.length > INPUT_LIMITS.attachments)
-      throw new Error(currentText().t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+    const limit = attachmentLimit();
+    if (chosen.length > limit) throw new Error(currentText().t("webClient.error.attachmentLimit", { limit }));
     const serverId = hostId();
     const uploaded: AttachmentSummary[] = [];
     try {
@@ -75,6 +70,7 @@ export function createWebChannelsPort(
       listChannels: channels?.listChannels ?? unavailable,
       readChannel: channels?.readChannel ?? unavailable,
       channelCommand: channels?.channelCommand ?? unavailable,
+      interrupt: ({ agentId, turnId }) => remote.stop(agentId, turnId),
       listChannelThreads: channels?.listChannelThreads ?? unavailable,
       channelThreadCommand: channels?.channelThreadCommand ?? unavailable,
       setChannelImage: channels?.setChannelImage ?? unavailable,

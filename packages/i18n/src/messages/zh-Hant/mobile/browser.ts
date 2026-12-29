@@ -66,6 +66,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "無法從頁面複製內容。",
   "mobile.browser.notice.copyTooLarge": "所選內容太長，無法複製。",
   "mobile.browser.notice.clipboardEmpty": "剪貼簿為空。",
+  "mobile.browser.appLink.title": "應用未開啟",
+  "mobile.browser.appLink.description":
+    "此頁面嘗試開啟一個應用，但 OpenBot 瀏覽器無法開啟應用。如果頁面上有在瀏覽器中繼續的選項，請使用該選項。否則，請在裝有該應用的裝置上重新開始。",
   "mobile.browser.notice.pasteFailed": "無法讀取剪貼簿。",
   "mobile.browser.notice.handBackFailed": "無法交還瀏覽器。請重試。",
   "mobile.browser.notice.navigateFailed": "頁面沒有響應。請重試。",
@@ -109,6 +112,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "無法回應位置請求。",
   "mobile.browser.httpSignIn.title": "登入 {site}",
   "mobile.browser.httpSignIn.description": "此網站要求輸入它自己的使用者名稱和密碼。",
+  "mobile.browser.httpSignIn.notSecure":
+    "此網站透過不安全的連線要求輸入它自己的使用者名稱和密碼。只登入你自己網路中的裝置。",
   "mobile.browser.httpSignIn.refused": "網站不接受此使用者名稱或密碼。",
   "mobile.browser.httpSignIn.username": "使用者名稱",
   "mobile.browser.httpSignIn.password": "密碼",

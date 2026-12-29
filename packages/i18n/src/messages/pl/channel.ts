@@ -58,6 +58,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Oczekiwanie – {name} osiągnął limit użycia",
   "channel.conversation.waitLimitReset": "Oczekiwanie – {name} osiągnął limit użycia do {reset}",
   "channel.conversation.askSomeoneElse": "Zapytaj kogoś innego",
+  "channel.conversation.serviceSilent":
+    "{name} czeka na {service}. Od kilku minut nic stamtąd nie przychodzi. Poczekaj albo zatrzymaj pracę.",
   "channel.conversation.waitWork": "Oczekiwanie – {name} zacznie, gdy skończy bieżącą pracę",
   "channel.conversation.waitStart": "Oczekiwanie – {name} jeszcze nie zaczyna pracy",
   "channel.conversation.waitRestart": "Oczekiwanie – {name} uruchomi się ponownie po zakończeniu bieżących zadań",
@@ -76,6 +78,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Zacznie, gdy skończy się trwające zadanie",
   "channel.conversation.waitReasonFolder": "Najpierw {holder} używa folderu {folder}",
   "channel.conversation.waitReasonBrowser": "Najpierw {holder} używa przeglądarki",
+  "channel.conversation.serviceSilentReason": "{service} od kilku minut nic nie przysyła",
   "channel.conversation.waitReasonWork": "Zacznie, gdy skończy bieżącą pracę",
   "channel.conversation.waitReasonStart": "Jeszcze nie zaczyna pracy",
   "channel.conversation.waitReasonRestart": "Uruchomi się ponownie po zakończeniu bieżących zadań",

@@ -1,4 +1,9 @@
-import { parseBillingPlanChangePreview, parseBillingSessionUrl, parseBillingState } from "@openbot/contracts/billing";
+import {
+  parseBillingPaymentDue,
+  parseBillingPlanChangePreview,
+  parseBillingSessionUrl,
+  parseBillingState,
+} from "@openbot/contracts/billing";
 import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type CreditMediaCatalog, parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
 import {
@@ -7,7 +12,7 @@ import {
   parseCreditRedeemResult,
   parseCreditsState,
 } from "@openbot/contracts/credits";
-import type { LicenseDesktopApi } from "@openbot/contracts/ipc";
+import type { BillingDesktopApi, LicenseDesktopApi } from "@openbot/contracts/ipc";
 import {
   PRICING_ORDER_PARAMS,
   type PricingOrder,
@@ -19,11 +24,11 @@ import {
 } from "@openbot/contracts/license";
 import { readPromotionCode } from "@openbot/contracts/promotion-code";
 import { parseReferralState } from "@openbot/contracts/referral";
+import { sourceText } from "@openbot/i18n/source";
 import type { BillingDetailsCalls } from "@openbot/ui/features/billing/BillingDetailsFields";
 import type { BillingCalls } from "@openbot/ui/features/billing/billing-store";
 import type { CreditsCalls } from "@openbot/ui/features/credits/credits-store";
 import type { ReferralCalls } from "@openbot/ui/features/referral/referral-store";
-import { currentText } from "@openbot/ui/text";
 import { errorMessage } from "./web-request-error";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -36,7 +41,9 @@ interface BrowserRequestOptions {
   invalid?: "error.billing.invalidResponse" | "error.billing.notStripePage";
 }
 
-export function createWebBillingCalls(accountFetch: typeof fetch): BillingCalls & BillingDetailsCalls {
+export function createWebBillingCalls(
+  accountFetch: typeof fetch,
+): BillingCalls & BillingDetailsCalls & Pick<BillingDesktopApi, "getPaymentDue"> {
   const request = browserRequest(accountFetch);
 
   async function details(body?: string) {
@@ -54,6 +61,9 @@ export function createWebBillingCalls(accountFetch: typeof fetch): BillingCalls 
   return {
     async getState() {
       return request("v1/me/billing", parseBillingState);
+    },
+    async getPaymentDue() {
+      return request("v1/me/billing/payment-due", parseBillingPaymentDue);
     },
     openPortal: (portal) => openStripe("v1/me/billing/portal", JSON.stringify(portal)),
     async buyStorage(storage) {
@@ -130,7 +140,7 @@ export async function readCreditCatalog(accountFetch: typeof fetch): Promise<Cre
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const catalog = response.ok ? parseCreditMediaCatalog(await response.json().catch(() => null)) : null;
-  if (!catalog) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+  if (!catalog) throw new Error(sourceText("error.billing.invalidResponse"));
   return catalog;
 }
 
@@ -174,12 +184,10 @@ function browserRequest(accountFetch: typeof fetch) {
     const value = await response.json().catch(() => null);
     if (!response.ok) throw new Error(errorMessage(value));
     const decoded = decode(value);
-    if (decoded === null) throw new Error(currentText().sourceText(invalid));
+    if (decoded === null) throw new Error(sourceText(invalid));
     return decoded;
   };
 }
-
-export const WEB_APP_BILLING_PARAM = "billing";
 
 const WEB_APP_START_PARAM = "start";
 export interface WebAppStart {

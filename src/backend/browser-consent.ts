@@ -11,6 +11,8 @@ const REJECT_SELECTORS = [
   "#onetrust-reject-all-handler",
   "#CybotCookiebotDialogBodyButtonDecline",
   "#didomi-notice-disagree-button",
+  "#truste-consent-required",
+  ".klaro .cookie-notice .cn-decline",
   ".cky-btn-reject",
   ".cmplz-btn.cmplz-deny",
   ".osano-cm-denyAll",
@@ -109,6 +111,17 @@ const CONSENT_SCRIPT = String.raw`(() => {
     if (element.tagName !== "A") return true;
     const href = element.getAttribute("href");
     return !href || href.startsWith("#") || href.startsWith("javascript:");
+  };
+  const isSubmitter = (node) => {
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+    if (node.localName === "input") return node.type === "submit" || node.type === "image";
+    if (node.localName === "button") return node.type === "submit" && node.form !== null;
+    return false;
+  };
+  const submits = (node) => isSubmitter(node) || (node.localName === "label" && isSubmitter(node.control));
+  const submitsForm = (element) => {
+    for (let node = element; node; node = parentOf(node)) if (submits(node)) return true;
+    return [...element.querySelectorAll("*")].some(submits);
   };
   const parentOf = (node) => node.parentElement || node.getRootNode().host;
   const inside = (element, container) => {
@@ -210,13 +223,21 @@ const CONSENT_SCRIPT = String.raw`(() => {
     for (const root of all) {
       for (const selector of selectors) {
         const element = root.querySelector(selector);
-        if (element && visible(element)) return element;
+        if (element && visible(element) && !submitsForm(element)) return element;
       }
     }
     for (const root of all) {
       for (const element of root.querySelectorAll(candidates)) {
         const text = label(element);
-        if (text.length > 0 && text.length <= 60 && rejectLabel.test(text) && safeLink(element) && visible(element) && inBanner(element, all))
+        if (
+          text.length > 0 &&
+          text.length <= 60 &&
+          rejectLabel.test(text) &&
+          safeLink(element) &&
+          !submitsForm(element) &&
+          visible(element) &&
+          inBanner(element, all)
+        )
           return element;
       }
     }

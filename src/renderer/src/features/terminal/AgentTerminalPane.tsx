@@ -24,6 +24,14 @@ export interface AgentTerminalPaneProps {
 }
 
 const SEE_THROUGH = "rgba(0, 0, 0, 0)";
+const TERMINAL_THEME_ATTRIBUTES = [
+  "data-openbot-color-scheme",
+  "data-openbot-window-glass",
+  "data-openbot-custom-code-font",
+  "style",
+];
+const RGB_COLOR =
+  /^rgba?\(\s*(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*(?:,|\/)\s*(\d*(?:\.\d+)?)(%?))?\s*\)$/u;
 
 interface Rgba {
   red: number;
@@ -31,6 +39,9 @@ interface Rgba {
   blue: number;
   alpha: number;
 }
+
+let sharedPixelContext: CanvasRenderingContext2D | null | undefined;
+let sharedPixelDocument: Document | undefined;
 
 function inputParts(data: string): string[] {
   const parts: string[] = [];
@@ -49,10 +60,46 @@ function rgbaText({ red, green, blue, alpha }: Rgba): string {
   return `rgba(${red}, ${green}, ${blue}, ${alpha.toFixed(3)})`;
 }
 
-function paintedColor(context: CanvasRenderingContext2D, color: string): Rgba {
+function parseRgbColor(color: string): Rgba | null {
+  const trimmed = color.trim();
+  if (trimmed === "transparent") return { red: 0, green: 0, blue: 0, alpha: 0 };
+  const match = RGB_COLOR.exec(trimmed);
+  if (!match) return null;
+  const red = Math.min(255, Math.max(0, Math.round(Number(match[1]))));
+  const green = Math.min(255, Math.max(0, Math.round(Number(match[2]))));
+  const blue = Math.min(255, Math.max(0, Math.round(Number(match[3]))));
+  const rawAlpha = match[4];
+  let alpha = 1;
+  if (rawAlpha !== undefined) {
+    const numeric = Number(rawAlpha);
+    if (!Number.isFinite(numeric)) return null;
+    alpha = Math.min(1, Math.max(0, match[5] === "%" ? numeric / 100 : numeric));
+  }
+  return { red, green, blue, alpha };
+}
+
+function pixelContext(): CanvasRenderingContext2D | null {
+  if (sharedPixelContext !== undefined && sharedPixelDocument === document) {
+    return sharedPixelContext;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  sharedPixelDocument = document;
+  sharedPixelContext = canvas.getContext("2d", { willReadFrequently: true });
+  return sharedPixelContext;
+}
+
+function resolveColor(color: string): Rgba {
+  const trimmed = color.trim();
+  if (!trimmed) return { red: 0, green: 0, blue: 0, alpha: 0 };
+  const parsed = parseRgbColor(trimmed);
+  if (parsed) return parsed;
+  const context = pixelContext();
+  if (!context) return { red: 0, green: 0, blue: 0, alpha: 0 };
   context.clearRect(0, 0, 1, 1);
   context.fillStyle = SEE_THROUGH;
-  context.fillStyle = color;
+  context.fillStyle = trimmed;
   context.fillRect(0, 0, 1, 1);
   const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
   return { red, green, blue, alpha: alpha / 255 };
@@ -66,45 +113,34 @@ function surfaceColor(element: HTMLElement): string {
   return getComputedStyle(document.body).backgroundColor;
 }
 
-function pixelContext(): CanvasRenderingContext2D | null {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1;
-  canvas.height = 1;
-  return canvas.getContext("2d", { willReadFrequently: true });
-}
-
 function backgroundReport(element: HTMLElement): string {
-  const context = pixelContext();
-  const { red, green, blue } = context ? paintedColor(context, surfaceColor(element)) : { red: 0, green: 0, blue: 0 };
+  const { red, green, blue } = resolveColor(surfaceColor(element));
   const channel = (value: number) => (value * 257).toString(16).padStart(4, "0");
   return `\u001b]11;rgb:${channel(red)}/${channel(green)}/${channel(blue)}\u001b\\`;
 }
 
 function paletteTheme(element: HTMLElement): ITheme {
-  const context = pixelContext();
-  if (!context) return { background: SEE_THROUGH };
   const probe = document.createElement("span");
   probe.hidden = true;
   element.append(probe);
   const token = (name: string) => {
     probe.style.color = `var(${name})`;
-    return paintedColor(context, getComputedStyle(probe).color);
+    return resolveColor(getComputedStyle(probe).color);
   };
-  const color = (name: string, opacity = 1) => {
-    const value = token(name);
-    return rgbaText({ ...value, alpha: value.alpha * opacity });
-  };
-  const surface = rgbaText({ ...paintedColor(context, surfaceColor(element)), alpha: 1 });
+  const withOpacity = (value: Rgba, opacity = 1) => rgbaText({ ...value, alpha: value.alpha * opacity });
+  const color = (name: string) => withOpacity(token(name));
+  const surface = rgbaText({ ...resolveColor(surfaceColor(element)), alpha: 1 });
   const foreground = color("--openbot-text-primary");
-  const muted = color("--openbot-text-muted");
+  const mutedValue = token("--openbot-text-muted");
+  const muted = withOpacity(mutedValue);
   const danger = color("--openbot-danger-text");
   const success = color("--openbot-success-text");
   const accent = color("--openbot-accent-text");
   const warning = color("--openbot-warning-text");
   const selection = color("--openbot-bg-control-active");
-  const slider = color("--openbot-text-muted", 0.25);
-  const sliderHover = color("--openbot-text-muted", 0.4);
-  const sliderActive = color("--openbot-text-muted", 0.5);
+  const slider = withOpacity(mutedValue, 0.25);
+  const sliderHover = withOpacity(mutedValue, 0.4);
+  const sliderActive = withOpacity(mutedValue, 0.5);
   probe.remove();
   return {
     background: SEE_THROUGH,
@@ -132,6 +168,13 @@ function paletteTheme(element: HTMLElement): ITheme {
     white: foreground,
     brightWhite: foreground,
   };
+}
+
+function sameTheme(left: ITheme, right: ITheme): boolean {
+  const leftEntries = Object.entries(left);
+  const rightValues = new Map(Object.entries(right));
+  if (leftEntries.length !== rightValues.size) return false;
+  return leftEntries.every(([key, value]) => rightValues.get(key) === value);
 }
 
 export default function AgentTerminalPane(props: AgentTerminalPaneProps) {
@@ -190,6 +233,7 @@ export default function AgentTerminalPane(props: AgentTerminalPaneProps) {
     const element = host;
     const panel = pane;
     const monoFont = () => getComputedStyle(panel).getPropertyValue("--openbot-font-mono").trim() || "monospace";
+    let currentTheme = paletteTheme(element);
     const screen = new Terminal({
       allowProposedApi: false,
       allowTransparency: true,
@@ -200,7 +244,7 @@ export default function AgentTerminalPane(props: AgentTerminalPaneProps) {
       fontSize: 12,
       lineHeight: 1.2,
       scrollback: 5_000,
-      theme: paletteTheme(element),
+      theme: currentTheme,
     });
     const addon = new FitAddon();
     screen.loadAddon(addon);
@@ -240,14 +284,18 @@ export default function AgentTerminalPane(props: AgentTerminalPaneProps) {
     observer.observe(element);
 
     const retheme = () => {
-      screen.options.theme = paletteTheme(element);
+      const nextTheme = paletteTheme(element);
+      if (!sameTheme(currentTheme, nextTheme)) {
+        currentTheme = nextTheme;
+        screen.options.theme = nextTheme;
+      }
       const font = monoFont();
       if (screen.options.fontFamily === font) return;
       screen.options.fontFamily = font;
       fitScreen();
     };
     const scheme = new MutationObserver(retheme);
-    scheme.observe(document.documentElement, { attributes: true });
+    scheme.observe(document.documentElement, { attributes: true, attributeFilter: TERMINAL_THEME_ATTRIBUTES });
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     media.addEventListener("change", retheme);
 

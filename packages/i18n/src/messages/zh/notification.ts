@@ -6,10 +6,18 @@ export const messages = {
   "notification.needsApproval": "需要你的批准。",
   "notification.needsBrowserStep": "需要你在浏览器中完成一步。",
   "notification.waitsForSignIn": "正在等待登录 {provider}。",
+  "notification.requestReminder.one": "仍在等你：{request}",
+  "notification.requestReminder.many": {
+    other: "{count} 个请求仍在等你。",
+  },
+  "notification.requestReminder.agents": {
+    other: "{count} 个助手在等你",
+  },
   "notification.needsApprovalFor": "需要你的批准：{action}",
   "notification.finished": "已完成工作。",
   "notification.workflowApproval": "一个步骤正在等待你批准。",
   "notification.workflowOutput": "一个工作流有了新结果。",
+  "notification.workflowFailed": "工作流运行失败。打开它查看原因。",
   "notification.failed": "因出错而停止。",
   "notification.workStopped": "任务在完成前停止了。请继续或重新分派。",
   "notification.subagentFailed": "一个子助手因错误而停止。",

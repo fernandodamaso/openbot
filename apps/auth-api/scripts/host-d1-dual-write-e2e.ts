@@ -8,6 +8,7 @@ import {
   hostD1Rows,
   hostD1WriteTruth,
   resolveHostD1Truth,
+  settledHostD1At,
   tickHostD1,
   withHostD1Truth,
 } from "../src/server/host-d1";
@@ -397,7 +398,10 @@ interface AccountLiveInstance {
       chatColor: null;
     },
     bookmark: string | null,
+    hostBookmark?: string | null,
+    hostD1SettledAt?: number,
   ): Promise<{ readonly kind: string; readonly text?: string }>;
+  sessionTruthRead(sessionId: string, now: number, hostD1SettledAt?: number): { readonly state: string };
   changed(topics: readonly string[], bookmark: string | null): number;
 }
 
@@ -417,6 +421,7 @@ interface FakeDoEnv {
   readonly DB: D1Database;
   readonly HOST_DB: D1Database;
   readonly TRUTH_ADD_BACK_CUTS: string;
+  readonly CF_VERSION_METADATA?: WorkerVersionMetadata;
 }
 
 interface AccountLiveModule {
@@ -800,6 +805,120 @@ try {
 } finally {
   if (originalCaches) Object.defineProperty(globalThis, "caches", originalCaches);
   else Object.defineProperty(globalThis, "caches", { configurable: true, writable: true, value: undefined });
+}
+
+const systemNow = Date.now;
+let clockOffset = 0;
+Date.now = () => systemNow() + clockOffset;
+try {
+  const setState = (truth: "main" | "host", closed: 0 | 1) =>
+    host
+      .prepare(
+        "UPDATE host_d1_state SET truth = ?, closed = ?, reverse = 1, hold = NULL, updated_at = 1, synced_at = 2 WHERE id = 1",
+      )
+      .run(truth, closed);
+  const callerLog = { stateReads: 0, hostWrites: 0 };
+  const objectLog = { stateReads: 0, hostWrites: 0 };
+  const callerEnv = {
+    DB: mainD1,
+    HOST_DB: countingD1(hostD1, callerLog),
+    HOST_D1_MODE: "write",
+    CF_VERSION_METADATA: { id: "carried-caller", tag: "", timestamp: "" },
+  };
+  const objectEnv = {
+    ...doEnv,
+    HOST_DB: countingD1(hostD1, objectLog),
+    CF_VERSION_METADATA: { id: "carried-object", tag: "", timestamp: "" },
+  };
+  const object = new accountLiveMod.AccountLive(fakeCtx, objectEnv);
+  const objectReads = async () => {
+    const before = objectLog.stateReads;
+    const truth = await resolveHostD1Truth(objectEnv);
+    return { truth, reads: objectLog.stateReads - before };
+  };
+  const settleCaller = async () => {
+    setState("host", 0);
+    forgetHostD1Truth(hostD1);
+    clockOffset += 130_000;
+    await resolveHostD1Truth(callerEnv);
+    return settledHostD1At(callerEnv);
+  };
+
+  setState("host", 1);
+  forgetHostD1Truth(hostD1);
+  clockOffset += 130_000;
+  await resolveHostD1Truth(callerEnv);
+  const unsettledAt = settledHostD1At(callerEnv);
+
+  const settledAt = await settleCaller();
+  const callerReads = callerLog.stateReads;
+  object.sessionTruthRead("absent", Date.now(), settledAt);
+  const carried = await objectReads();
+  clockOffset += 57_000;
+  const carriedLate = await objectReads();
+  clockOffset += 1_000;
+  const carriedExpired = await objectReads();
+
+  const listAt = await settleCaller();
+  const listReadsBefore = objectLog.stateReads;
+  const carriedList = await object.hostList(user, null, null, listAt);
+  const listReads = objectLog.stateReads - listReadsBefore;
+  check(
+    "a call from the main Worker carries the settled host truth: the object reads no state for 58 s, then reads it again",
+    unsettledAt === undefined &&
+      settledAt !== undefined &&
+      settledHostD1At({ ...callerEnv, HOST_D1_MODE: "read" }) === undefined &&
+      callerReads > 0 &&
+      carried.truth === "host" &&
+      carried.reads === 0 &&
+      carriedLate.reads === 0 &&
+      carriedExpired.truth === "host" &&
+      carriedExpired.reads === 1 &&
+      carriedList.kind === "list" &&
+      listReads === 0,
+    { unsettledAt, settledAt, carried, carriedLate, carriedExpired, listKind: carriedList.kind, listReads },
+  );
+
+  await settleCaller();
+  for (const at of [Date.now() - 58_000, Date.now() + 5_000, Number.NaN, undefined])
+    object.sessionTruthRead("absent", Date.now(), at);
+  const refusedRead = await objectReads();
+
+  const movedAt = await settleCaller();
+  object.sessionTruthRead("absent", Date.now(), movedAt);
+  setState("main", 0);
+  let movedAttempts = 0;
+  const movedTruth = await withHostD1Truth(objectEnv, async (attempt) => {
+    movedAttempts = attempt;
+    if (attempt === 1) throw new Error("D1_ERROR: host_d1_moved");
+    return hostD1WriteTruth(objectEnv) ? "host" : "main";
+  });
+  clockOffset += 3_000;
+  object.sessionTruthRead("absent", Date.now(), movedAt);
+  object.sessionTruthRead("absent", Date.now(), Date.now());
+  const afterMove = await objectReads();
+
+  await settleCaller();
+  setState("host", 1);
+  const closedRead = await objectReads();
+  setState("main", 0);
+  clockOffset += 3_000;
+  object.sessionTruthRead("absent", Date.now(), Date.now());
+  const afterClose = await objectReads();
+  check(
+    "an object refuses a carried truth that is old, from the future or not a time, and each carried truth for 2 min after a move or an unsettled state",
+    refusedRead.reads === 1 &&
+      movedAttempts === 2 &&
+      movedTruth === "main" &&
+      afterMove.truth === "main" &&
+      afterMove.reads > 0 &&
+      closedRead.truth === "host" &&
+      afterClose.truth === "main" &&
+      afterClose.reads > 0,
+    { refusedRead, movedAttempts, movedTruth, afterMove, closedRead, afterClose },
+  );
+} finally {
+  Date.now = systemNow;
 }
 
 if (!(await reportChecks(OUT, checks))) process.exit(1);

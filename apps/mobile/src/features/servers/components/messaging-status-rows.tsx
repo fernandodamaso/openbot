@@ -18,11 +18,13 @@ export function MessagingStatusRows({
   serverId,
   connection,
   noticeLanguage,
+  noticeLanguageForAll,
   disabled,
 }: {
   serverId: string;
   connection: MessagingConnection;
   noticeLanguage?: AppLanguage | undefined;
+  noticeLanguageForAll?: boolean | undefined;
   disabled: boolean;
 }) {
   const { t } = useText();
@@ -62,7 +64,7 @@ export function MessagingStatusRows({
     };
   }, [load]);
   if (!settings && !failed) return null;
-  const noticeDefaults = messagingNoticeDefaults(noticeLanguage);
+  const noticeDefaults = messagingNoticeDefaults(noticeLanguage, noticeLanguageForAll);
   return (
     <>
       <SettingsGroupRow>

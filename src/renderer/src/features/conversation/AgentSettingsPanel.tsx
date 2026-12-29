@@ -7,6 +7,7 @@ import {
   type BrowserProxySummary,
   DEFAULT_AGENT_DEFAULTS,
   type FilePreview,
+  type RoutineRunFields,
   type ServerNotificationLevel,
   type TestRoutineInput,
   userAssignedSkills,
@@ -25,7 +26,6 @@ import {
   Upload,
 } from "@openbot/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@openbot/ui/features/browser/BrowserProxies";
 import {
@@ -117,17 +117,18 @@ interface AgentSettingsPanelProps
   onRoutineSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRoutineRun?: ((messageId: string, routineId?: string) => void) | undefined;
   onOpenRoutineThread?: ((routineId: string) => Promise<boolean>) | undefined;
+  queuedRoutineRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   skillsMode?: AgentSkillsMode | undefined;
   skillsServerId?: string | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
   workspaceCovered?: boolean | undefined;
   tablesVisible?: boolean | undefined;
   onOpenTable?: ((name: string) => void) | undefined;
-  agents?: readonly AgentProfile[] | undefined;
   eventRoutines?: EventRoutinesApi | undefined;
   routines?: AgentRoutinesApi | undefined;
   routineRunPlace?: boolean | undefined;
   routineCards?: boolean | undefined;
+  webhookRoutinesHidden?: boolean | undefined;
   routinesOnce?: boolean | undefined;
   routineCheckScripts?: boolean | undefined;
   routineEndTimes?: boolean | undefined;
@@ -426,6 +427,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       };
     },
   );
+
+  const listsWebhookRoutines = createMemo(() => routinesShown() && routinesPort().events !== undefined);
+  createEffect(listsWebhookRoutines, (lists, listed) => {
+    if (lists && listed === false) untrack(() => loadRoutinesCount(routinesPort()));
+  });
 
   let memoriesLoad = 0;
   function loadMemoriesCount(port: MemoriesPort): void {
@@ -789,6 +795,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         <div class="agent-routines-overlay">
           <AgentRoutinesSettings
             port={routinesPort()}
+            webhooksHidden={props.webhookRoutinesHidden}
             modelPicker={routineModelPicker()}
             onCountChange={(count) =>
               setDraft((state) => {
@@ -808,6 +815,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             onSelectionRequestHandled={props.onRoutineSelectionRequestHandled}
             onOpenRun={props.onOpenRoutineRun}
             onOpenThread={props.onOpenRoutineThread}
+            queuedRunNote={props.queuedRoutineRunNote}
             agentName={props.agent.name}
           />
         </div>

@@ -35,6 +35,7 @@ import { D1AuthRepository } from "./d1-auth-repository";
 import { DiscordAppError, DiscordAppService } from "./discord-app";
 import { runApiEffect } from "./effect-runtime";
 import {
+  createComputerLinkEmailDelivery,
   createContactMessageDelivery,
   createEmailCodeDelivery,
   createOwnerTransferEmailDelivery,
@@ -99,6 +100,7 @@ import { extensionTicketAllowance, SOURCE_IP_RETRY_AFTER_SECONDS, sourceIpAllowa
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { truthAddBackCuts } from "./truth-add-back-cuts";
 import {
+  type ComputerLinkEmailDelivery,
   type OwnerTransferEmailDelivery,
   requireWorkerBindings,
   type SessionReads,
@@ -741,6 +743,11 @@ export function requestContactMessageServices(): ContactMessageServices {
 export function requestTeamInviteEmailDelivery(): TeamInviteEmailDelivery | null {
   const bindings = requireWorkerBindings(env);
   return createTeamInviteEmailDelivery(bindings, accountAnalytics(bindings));
+}
+
+export function requestComputerLinkEmailDelivery(): ComputerLinkEmailDelivery | null {
+  const bindings = requireWorkerBindings(env);
+  return createComputerLinkEmailDelivery(bindings, accountAnalytics(bindings));
 }
 
 export function requestOwnerTransferEmailDelivery(): OwnerTransferEmailDelivery | null {

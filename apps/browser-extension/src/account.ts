@@ -177,7 +177,7 @@ export function signInOutcome(error: unknown): { result: "failed" | "cancelled";
   return { result: "failed", failure_code: isOneOf(SIGN_IN_FAILURE_CODES, code) ? code : "unknown" };
 }
 
-const WEB_URL = import.meta.env.VITE_OPENBOT_WEB_URL;
+export const WEB_URL = import.meta.env.VITE_OPENBOT_WEB_URL;
 
 function base64Url(bytes: Uint8Array): string {
   let binary = "";

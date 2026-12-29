@@ -56,6 +56,8 @@ export const messages = {
   "channel.conversation.waitLimit": "ממתין - {name} הגיע למגבלת השימוש",
   "channel.conversation.waitLimitReset": "ממתין - {name} הגיע למגבלת השימוש עד {reset}",
   "channel.conversation.askSomeoneElse": "לשאול מישהו אחר",
+  "channel.conversation.serviceSilent":
+    "{name} ממתין ל-{service}, שלא שלח דבר במשך כמה דקות. אפשר להמתין או לעצור את העבודה.",
   "channel.conversation.waitWork": "ממתין - {name} יתחיל כשהעבודה הנוכחית שלו תסתיים",
   "channel.conversation.waitStart": "ממתין - {name} עוד לא התחיל",
   "channel.conversation.waitRestart": "ממתין - {name} יופעל מחדש אחרי שהמשימות שרצות יסתיימו",
@@ -68,6 +70,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "יתחיל כשמשימה פעילה תסתיים",
   "channel.conversation.waitReasonFolder": "{holder} משתמש קודם בתיקייה {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} משתמש קודם בדפדפן",
+  "channel.conversation.serviceSilentReason": "{service} לא שלח דבר במשך כמה דקות",
   "channel.conversation.waitReasonWork": "יתחיל כשהעבודה הנוכחית שלו תסתיים",
   "channel.conversation.waitReasonStart": "עוד לא התחיל",
   "channel.conversation.waitReasonRestart": "יופעל מחדש אחרי שהמשימות שרצות יסתיימו",

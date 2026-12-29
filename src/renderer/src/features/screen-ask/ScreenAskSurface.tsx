@@ -14,6 +14,7 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, onSettled, Show } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { composerVoice, createAgentDockVoice } from "../agent-dock/agent-dock-voice";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import { ScreenAskConversation } from "./ScreenAskConversation";
 import { createScreenMarkup, ScreenEditor } from "./ScreenEditor";
 import { ScreenSelection } from "./ScreenSelection";
@@ -66,6 +67,7 @@ export function ScreenAskSurface() {
   });
   const agent = createMemo(() => workspace()?.agents.find((item) => item.id === state.agentId));
   const voice = createAgentDockVoice(() => workspace()?.serverId ?? "");
+  reportUnsavedWork("screen-ask", () => (state.sending || state.draft.trim() !== "" ? ["draft"] : []));
   const blocked = () => state.sending || voice.phase !== "idle";
   const close = () => window.close();
   const focus = () =>

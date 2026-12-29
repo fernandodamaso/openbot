@@ -43,7 +43,10 @@ import { CONTEXT_COMPACT_ROUTES } from "@openbot/contracts/team-protocol/context
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import {
@@ -91,8 +94,9 @@ import {
   decodeRoutines,
   decodeSidebarPinsFromHost,
 } from "../src/main/remote-agent-decoding";
+import { RemoteEventRefresh } from "../src/main/remote-server-event-refresh";
 import { addRemotePreviewUrls, parseRemoteAvatarUrl } from "../src/main/remote-server-urls";
-import type { RemoteWorkflowError } from "../src/main/remote-service-effects";
+import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { isClientUse } from "../src/main/team-api/client-use";
 import { type E2eStep, makeStep } from "./e2e-report";
@@ -512,6 +516,13 @@ try {
       assert.equal(classifySyncWriteScope("POST", path), null, `Computer sharing gets a write scope: ${path}.`);
       assert.equal(isClientUse("POST", path), false, `Computer sharing counts as use by a person: ${path}.`);
     }
+    const proactivityRoutes = [FOLLOW_UP_ROUTES, FOLLOW_UP_CONTROLS_ROUTES, ASSISTANCE_ROUTES].flatMap(Object.values);
+    const proactivityUse = proactivityRoutes.filter((path) => isClientUse("POST", path));
+    assert.deepEqual(
+      proactivityUse,
+      [FOLLOW_UP_ROUTES.change, FOLLOW_UP_CONTROLS_ROUTES.change, ASSISTANCE_ROUTES.change],
+      "Only a Proactivity change is use by a person.",
+    );
     assert.equal(classifySyncWriteScope("POST", AGENT_SESSION_SETTINGS_ROUTES.read), null);
     assert.equal(classifySyncWriteScope("POST", AGENT_THREAD_UNREAD_ROUTE), null, "The unread thread list is a write.");
     assert.equal(classifySyncWriteScope("POST", "/v1/no-such-route"), null, "An unknown POST gets a write scope.");
@@ -810,6 +821,7 @@ try {
         getFormat: () => createFormat("en"),
         desktopNotificationsEnabled: () => false,
         notificationPreviewEnabled: () => false,
+        agentPicture: () => null,
         ownAgentNotificationLevels: () => new Map(),
         ownNotificationRules: () => null,
       });
@@ -1111,7 +1123,12 @@ try {
       revision: database.readConversationRevision(agentId, threadId),
     });
   };
-  const captureChannelMessage = (channelId: string, id: string, text: string) => {
+  const captureChannelMessage = (
+    channelId: string,
+    id: string,
+    text: string,
+    attachments?: ConversationMessage["attachments"],
+  ) => {
     const store = hostService.channels.store;
     store.captureMessage(store.get(channelId), {
       id,
@@ -1120,7 +1137,7 @@ try {
       author: { kind: "member", id: "remote-sync-writer", name: "Writer" },
       taskId: null,
       superseded: false,
-      message: conversationMessage(id, "user", text),
+      message: { ...conversationMessage(id, "user", text), ...(attachments ? { attachments } : {}) },
     });
     hostService.emit("event", { type: "channels-changed", channelId, revision: store.get(channelId).revision });
   };
@@ -1288,6 +1305,48 @@ try {
       syncedRevision: updated.channel.revision,
     };
   });
+
+  await step(
+    "a synced message with 50 pictures keeps all files, sizes and placeholders on the desktop, the web client and the phone",
+    async () => {
+      const attachments = Array.from({ length: 50 }, (_, index) => ({
+        ...PICTURE_ATTACHMENT,
+        id: `sync-file-${index}`,
+        name: `picture-${index}.png`,
+        width: 100 + index,
+        height: 50,
+        thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+      }));
+      const factsOf = (message: Pick<ConversationMessage, "attachments"> | undefined) =>
+        message?.attachments?.map(({ name, width, height, thumbhash }) => ({ name, width, height, thumbhash }));
+      const facts = factsOf({ attachments });
+      const receivedBefore = received.length;
+      writeAgentMessages([{ ...conversationMessage("sync-fifty", "user", "Read these files."), attachments }]);
+      captureChannelMessage(first, "sync-channel-fifty", "Read these files.", attachments);
+      const agentPage = await until(manager, () => {
+        const page = conversationRead.synced(manager, serverId);
+        return page?.messages.some(({ id }) => id === "sync-fifty") ? page : null;
+      });
+      const channelPage = await until(manager, () => {
+        const page = channelRead.synced(manager, serverId);
+        return page?.messages.some(({ message }) => message.id === "sync-channel-fifty") ? page : null;
+      });
+      assert.deepEqual(factsOf(agentPage.messages.find(({ id }) => id === "sync-fifty")), facts);
+      assert.deepEqual(
+        factsOf(channelPage.messages.find(({ message }) => message.id === "sync-channel-fifty")?.message),
+        facts,
+      );
+      const rows = received
+        .slice(receivedBefore)
+        .flatMap((message) => (message.type === "sync-log-changes" ? message.rows : []));
+      const agentRow = rows.find(({ key }) => key === "sync-fifty");
+      const channelRow = rows.find(({ key }) => key === "sync-channel-fifty");
+      assert.ok(agentRow && channelRow, "The sync rows did not arrive.");
+      assert.deepEqual(factsOf(AGENT_MESSAGES_SYNC_LOG.decode(agentRow.value)), facts);
+      assert.deepEqual(factsOf(CHANNEL_MESSAGES_SYNC_LOG.decode(channelRow.value).message), facts);
+      return { files: attachments.length };
+    },
+  );
 
   await step(
     "agent-messages.v1: a read right after a reaction waits for the sync barrier and returns the reaction with no HTTP page call",
@@ -1559,6 +1618,103 @@ try {
       return { httpReads, retryBarrier: true, retryHttpReads };
     },
   );
+
+  await step(
+    "agent-messages.v1: when the sync barrier gets no reply, a chat page read uses HTTP after a short wait",
+    async () => {
+      await syncedEqualsHttp(manager, serverId, conversationRead);
+      const httpBefore = httpCallCount(proxyKey, conversationRead.method, conversationRead.path);
+      const hold = holdSync(manager);
+      manager.sync.wrote(serverId, "POST", TEAM_API_ROUTES.agent.reactions(agentId));
+      const startedAt = performance.now();
+      const page = await runCauseEffect(
+        manager.sync.settledOrRequest(
+          serverId,
+          "messages",
+          "conversation-page",
+          () => conversationRead.synced(manager, serverId),
+          () => conversationRead.http(manager, serverId),
+        ),
+      );
+      const waitedMs = Math.round(performance.now() - startedAt);
+      const heldBarriers = hold.held().filter((message) => message.type === "sync-barrier").length;
+      hold.release();
+      const httpReads = httpCallCount(proxyKey, conversationRead.method, conversationRead.path) - httpBefore;
+      assert.ok(heldBarriers > 0, "The read did not ask for a sync barrier.");
+      assert.equal(httpReads, 1, "The chat page read did not use HTTP.");
+      assert.ok(waitedMs >= 1_000 && waitedMs < 4_000, `The chat page read waited ${waitedMs} ms.`);
+      assert.ok(page.messages.length > 0);
+      return { waitedMs, httpReads };
+    },
+  );
+
+  await step("A small page read of an idle chat does not subscribe to its message log", async () => {
+    const idleAgentId = "idle-chat";
+    assert.equal(manager.sync.latestConversationPage(serverId, idleAgentId, 24), null);
+    assert.equal(manager.sync.agentPages.isSynced(serverId, idleAgentId), false);
+    return { limit: 24 };
+  });
+
+  await step("A busy chat that is not synced shows new pages while it changes, with paced reads", async () => {
+    const busyAgentId = "busy-chat";
+    const invalidations = 40;
+    const spacingMs = 40;
+    const readMs = 60;
+    let revision = 0;
+    let streaming = true;
+    const starts: number[] = [];
+    const shown: { revision: number; streaming: boolean }[] = [];
+    const refresh = new RemoteEventRefresh({
+      request: (_serverId, _path, decoder) =>
+        Effect.gen(function* () {
+          starts.push(performance.now());
+          const body = {
+            agentId: busyAgentId,
+            threadId: "busy-thread",
+            activeTurnId: null,
+            revision,
+            messages: [],
+            references: {},
+            pageInfo: { hasOlder: false, olderCursor: null },
+          };
+          yield* Effect.sleep(readMs);
+          return decoder(body);
+        }).pipe(Effect.mapError((cause) => new RemoteWorkflowError({ cause }))),
+      hasServer: () => true,
+      emit: (_serverId, event) => {
+        if (event.type === "conversation-page") shown.push({ revision: event.page.revision, streaming });
+      },
+      onReceivedRuntimeSnapshot: () => undefined,
+      onMemberChatColors: () => undefined,
+      hasModelSources: () => false,
+      hasUsageLimits: () => false,
+      hasAgentWaits: () => false,
+      hasSyncedQueue: () => false,
+      hasSyncedConversation: () => false,
+    });
+    const running: Promise<void>[] = [];
+    for (let index = 0; index < invalidations; index += 1) {
+      revision += 3;
+      running.push(
+        runCauseEffect(refresh.forward(serverId, { type: "conversation-invalidated", agentId: busyAgentId, revision })),
+      );
+      await new Promise((done) => setTimeout(done, spacingMs));
+    }
+    streaming = false;
+    await Promise.all(running);
+    const revisions = shown.map((page) => page.revision);
+    const shownWhileBusy = shown.filter((page) => page.streaming).length;
+    const gaps = starts.slice(1).map((start, index) => start - (starts[index] ?? 0));
+    assert.ok(shownWhileBusy >= 3, `Only ${shownWhileBusy} pages came while the chat was busy.`);
+    assert.deepEqual(
+      revisions,
+      [...new Set(revisions)].sort((left, right) => left - right),
+      "A page came twice or in the wrong order.",
+    );
+    assert.equal(revisions.at(-1), revision, "The last page is not the newest page.");
+    assert.ok(Math.min(...gaps) >= 240, `Two reads started ${Math.round(Math.min(...gaps))} ms apart.`);
+    return { reads: starts.length, shownWhileBusy, smallestGapMs: Math.round(Math.min(...gaps)) };
+  });
 
   const collectionMessages = (messages: readonly SyncServerMessage[], collection: string) =>
     messages.filter(

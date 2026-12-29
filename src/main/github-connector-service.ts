@@ -17,11 +17,12 @@ import {
 import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
-import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, type Layer, Option, Result, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
 import type { AgentGitConfigForm } from "../backend/provider-drivers";
+import type { WorkflowGitHubAccess } from "../backend/workflows/workflow-github-api";
 import { GitHubBotTokens } from "./github-bot-tokens";
 import type { GitHubAppConfig } from "./github-connector-config";
 import type { GitHubConnectorRecord, GitHubConnectorStore } from "./github-connector-store";
@@ -52,7 +53,9 @@ const githubUserSchema = z.object({
 });
 const GITHUB_PAGE_SIZE = 100;
 const MAX_LISTED_REPOSITORIES = 500;
+const MAX_PUBLICLY_LISTED_INSTALLATIONS = 20;
 const PUBLIC_REPOSITORIES_CACHE_MS = 60_000;
+const WORKFLOW_ACCESS_WAIT_MS = 5_000;
 const githubInstallationsSchema = z.object({
   installations: z.array(z.object({ id: z.number(), events: z.array(z.string()).optional() })),
 });
@@ -371,6 +374,36 @@ export class GitHubConnectorService {
     },
     (operation) => this.#owned(operation),
   ).bind(this);
+
+  readonly workflowAccess = Effect.fn("GitHubConnector.workflowAccess")(function* (
+    this: GitHubConnectorService,
+    repositories: readonly string[],
+  ) {
+    const reading = yield* Effect.forkIn(this.#owned(this.#readWorkflowAccess(repositories)), this.#scope);
+    const answer = yield* Fiber.await(reading).pipe(Effect.timeoutOption(WORKFLOW_ACCESS_WAIT_MS));
+    return Option.isSome(answer) && Exit.isSuccess(answer.value) ? answer.value.value : null;
+  }).bind(this);
+
+  readonly #readWorkflowAccess = Effect.fn("GitHubConnector.readWorkflowAccess")(function* (
+    this: GitHubConnectorService,
+    names: readonly string[],
+  ): Effect.fn.Return<WorkflowGitHubAccess | null, GitHubOperationError, GitHubPlatform> {
+    const listed = yield* this.#accountRepositories();
+    const connected = this.#connectedRecords();
+    if (!connected.length) return { connected: false, missing: [], eventsOff: [] };
+    if (!connected.every(({ userId }) => listed.some((account) => account.userId === userId && account.complete)))
+      return null;
+    const events = new Map<string, boolean>();
+    for (const repository of listed.flatMap((account) => account.repositories)) {
+      const key = repository.fullName.toLowerCase();
+      events.set(key, repository.events || events.get(key) === true);
+    }
+    return {
+      connected: true,
+      missing: names.filter((name) => !events.has(name.toLowerCase())),
+      eventsOff: names.filter((name) => events.get(name.toLowerCase()) === false),
+    };
+  });
 
   readonly #accountRepositories = Effect.fn("GitHubConnector.accountRepositories")(function* (
     this: GitHubConnectorService,
@@ -732,7 +765,11 @@ export class GitHubConnectorService {
   readonly #installationRepositories = Effect.fn("GitHubConnector.installationRepositories")(function* (
     this: GitHubConnectorService,
     token: string,
-  ): Effect.fn.Return<{ repositories: InstallationRepository[]; total: number }, GitHubOperationError, GitHubPlatform> {
+  ): Effect.fn.Return<
+    { repositories: InstallationRepository[]; total: number; complete: boolean },
+    GitHubOperationError,
+    GitHubPlatform
+  > {
     const [{ installations }, publicRepositories] = yield* Effect.all(
       [
         this.#getGitHubEffect(
@@ -740,7 +777,7 @@ export class GitHubConnectorService {
           token,
           githubInstallationsSchema,
         ),
-        this.#publicRepositories(token).pipe(Effect.orElseSucceed(() => [])),
+        this.#publicRepositories(token).pipe(Effect.orElseSucceed(() => null)),
       ],
       { concurrency: "unbounded" },
     );
@@ -770,7 +807,7 @@ export class GitHubConnectorService {
       if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
     }
     const listed = new Set(repositories.map((repository) => repository.fullName.toLowerCase()));
-    for (const repository of publicRepositories) {
+    for (const repository of publicRepositories ?? []) {
       if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
       const events = eventsByInstallation.get(repository.installationId);
       if (events === undefined || listed.has(repository.fullName.toLowerCase())) continue;
@@ -782,13 +819,17 @@ export class GitHubConnectorService {
     return {
       repositories: repositories.slice(0, MAX_LISTED_REPOSITORIES),
       total: Math.max(total, repositories.length),
+      complete:
+        publicRepositories !== null &&
+        installations.length <= MAX_PUBLICLY_LISTED_INSTALLATIONS &&
+        repositories.length < MAX_LISTED_REPOSITORIES,
     };
   });
 
   readonly #publicRepositories = Effect.fn("GitHubConnector.publicRepositories")(function* (
     this: GitHubConnectorService,
     token: string,
-  ): Effect.fn.Return<PublicRepositories, GitHubOperationError, GitHubPlatform> {
+  ): Effect.fn.Return<PublicRepositories | null, GitHubOperationError, GitHubPlatform> {
     const now = this.#now();
     for (const [cachedToken, entry] of this.#publicRepositoriesCache) {
       if (now - entry.at >= PUBLIC_REPOSITORIES_CACHE_MS) this.#publicRepositoriesCache.delete(cachedToken);
@@ -804,10 +845,10 @@ export class GitHubConnectorService {
     );
     if (!response.ok) {
       void response.body?.cancel();
-      return [];
+      return null;
     }
     const answer = publicRepositoriesSchema.safeParse(yield* githubCall(() => response.json().catch(() => null)));
-    if (!answer.success) return [];
+    if (!answer.success) return null;
     this.#publicRepositoriesCache.set(token, { at: this.#now(), repositories: answer.data.repositories });
     return answer.data.repositories;
   });
@@ -1294,6 +1335,7 @@ interface AccountRepositories {
   userId: number;
   repositories: InstallationRepository[];
   total: number;
+  complete: boolean;
 }
 
 function listedRepositoriesChanged(

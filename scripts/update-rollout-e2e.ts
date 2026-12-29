@@ -13,7 +13,7 @@ import {
 } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
-import { AppUpdater } from "electron-updater/out/AppUpdater";
+import { AppUpdater, type DownloadExecutorResult, type DownloadUpdateOptions } from "electron-updater/out/AppUpdater";
 import { parseUpdateInfo } from "electron-updater/out/providers/Provider";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
@@ -23,7 +23,10 @@ import type { TeamApiRequestContext } from "../src/main/team-api/request-context
 import { routeHostUpdate } from "../src/main/team-api/route-host-update";
 import { checkRestartReadiness } from "../src/main/update-readiness";
 import { UpdateService } from "../src/main/update-service";
+import { parseReleases, startedJobNames } from "./github-releases";
 import { mergeMacUpdateManifests } from "./merge-mac-update-manifests";
+import { automaticRaise, decide, postOnce, type Report, requestRaise, stepOf } from "./release-health";
+import { firstPercentageAfter, nextRolloutStep } from "./rollout-steps";
 import { readScriptArguments } from "./script-arguments";
 import {
   assertOnlyStagingChanged,
@@ -39,6 +42,8 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/update-rollout-e2e");
 const RELEASE_TAG = "v0.67.0";
 const VERSION = RELEASE_TAG.slice(1);
+const [MAJOR, MINOR] = VERSION.split(".");
+const laterVersion = `${MAJOR}.${Number(MINOR) + 1}.0`;
 const INSTALLS = 2000;
 const OWNER: TeamMemberSummary = {
   id: "member-owner",
@@ -86,12 +91,19 @@ class ProbeUpdater extends AppUpdater {
     return result.isUpdateAvailable;
   }
 
-  protected doDownloadUpdate(): never {
+  protected doDownloadUpdate(_options: DownloadUpdateOptions): Promise<DownloadExecutorResult> {
     throw new Error("The rollout check downloads nothing.");
   }
 
   quitAndInstall(): void {
     throw new Error("The rollout check installs nothing.");
+  }
+}
+
+class DownloadedProbeUpdater extends ProbeUpdater {
+  protected override doDownloadUpdate(options: DownloadUpdateOptions): Promise<DownloadExecutorResult> {
+    this.emit("update-downloaded", { ...options.updateInfoAndProvider.info, downloadedFile: "" });
+    return Promise.resolve({ updateFile: "" });
   }
 }
 
@@ -282,6 +294,7 @@ const serviceResults: Record<
   }
 > = {};
 let earlyAccessSwitch: Awaited<ReturnType<typeof earlyAccessTurnedOn>> | null = null;
+let automaticInstallChecks: Awaited<ReturnType<typeof downloadedReleaseChecks>> | null = null;
 try {
   for (const feed of feeds) {
     process.env.TEST_UPDATER_ARCH = feed.arch;
@@ -342,8 +355,6 @@ try {
   }
   const { inside, outside } = placed;
   assert.ok(inside && outside);
-  const [major, minor] = VERSION.split(".");
-  const laterVersion = `${major}.${Number(minor) + 1}.0`;
   served.set(
     "/latest-linux.yml/later10/latest-linux.yml",
     setStagingPercentage(original("latest-linux.yml"), 10).replace(/^version: .*$/m, `version: ${laterVersion}`),
@@ -356,6 +367,21 @@ try {
   serviceResults.earlyOutsideAt10 = await serviceChecks(outside, "0.66.0", feedUrl("10"), undefined, true);
   serviceResults.earlyOutsideAt0 = await serviceChecks(outside, "0.66.0", feedUrl("0"), undefined, true);
   earlyAccessSwitch = await earlyAccessTurnedOn(outside, "0.66.0", feedUrl("10"));
+  automaticInstallChecks = await downloadedReleaseChecks(inside, outside, "0.66.0");
+  assert.deepEqual(automaticInstallChecks, {
+    offered: null,
+    paused: "not_offered",
+    pausedRequired: "not_offered",
+    offeredAgain: null,
+    withdrawn: "not_offered",
+    feedDown: "check_failed",
+    justReleased: "too_new",
+    justReleasedRequired: null,
+    outsideRollout: "outside_rollout",
+    outsideRolloutRequired: null,
+    superseded: "superseded",
+    afterSuperseded: { phase: "available", availableVersion: laterVersion },
+  });
   assert.deepEqual(serviceResults.outsideAt10, {
     automatic: "up-to-date",
     staged: VERSION,
@@ -390,8 +416,11 @@ try {
 }
 
 for (const name of UPDATE_MANIFESTS) assert.equal(await readFile(join(sourceDir, name), "utf8"), original(name));
+const rolloutSteps = await rolloutStepChecks();
+
 await rm(installsRoot, { recursive: true, force: true });
 const report = {
+  rolloutSteps,
   release: RELEASE_TAG,
   electronUpdater: await packageVersion("electron-updater"),
   source: sourceHashes,
@@ -402,10 +431,191 @@ const report = {
   electronUpdaterChecks: updaterResults,
   updateServiceChecks: serviceResults,
   earlyAccessSwitch,
+  automaticInstallChecks,
   ok: true,
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 logger.info(`The staged rollout checks passed. Report: ${join(OUT, "report.json")}`);
+
+async function rolloutStepChecks() {
+  assert.deepEqual([0, 10, 15, 20, 50, 100].map(nextRolloutStep), [null, 20, 20, 50, 100, null]);
+
+  const titles = [
+    "Rollout v0.66.0 to 0%",
+    "Rollout v0.66.0 to 20%",
+    "Rollout v0.66.0 to 100% (dry run)",
+    "Rollout v0.65.0 to 50%",
+    "Release rollout",
+  ];
+  const releaseJobs = JSON.stringify({
+    jobs: [
+      { name: "Validate release tag", conclusion: "success" },
+      { name: "Publish v0.66.0 to 100%", conclusion: "skipped" },
+      { name: "Publish v0.66.0 to 50%", conclusion: "success" },
+      { name: "Publish v0.65.0 to 100%", conclusion: "success" },
+    ],
+  });
+  assert.deepEqual(startedJobNames(releaseJobs), [
+    "Validate release tag",
+    "Publish v0.66.0 to 50%",
+    "Publish v0.65.0 to 100%",
+  ]);
+  const workflows = join(ROOT, ".github/workflows");
+  assert.match(
+    await readFile(join(workflows, "release.yml"), "utf8"),
+    /name: Publish \$\{\{ \S+\.release_tag \}\} to \$\{\{ \S+\.staging_percentage \}\}%\n/u,
+  );
+  const rolloutWorkflow = await readFile(join(workflows, "release-rollout.yml"), "utf8");
+  assert.match(rolloutWorkflow, /run-name: Rollout \$\{\{ inputs\.tag \}\} to \$\{\{ inputs\.percentage \}\}%/u);
+  assert.match(rolloutWorkflow, /group: release-rollout-.*\n {2}cancel-in-progress: false\n {2}queue: max\n/u);
+  const firstPercentages = {
+    afterNormal: firstPercentageAfter({ version: "0.66.0", percentage: 50 }, titles),
+    afterPausedAt20: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, titles),
+    afterPausedAt100: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, ["Rollout v0.66.0 to 100%"]),
+    afterPausedAtFirstStep: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, []),
+    afterPausedPatchThatStartedAt50: firstPercentageAfter({ version: "0.66.0", percentage: 0 }, [
+      ...startedJobNames(releaseJobs),
+      "Rollout v0.66.0 to 0%",
+    ]),
+  };
+  assert.deepEqual(firstPercentages, {
+    afterNormal: 10,
+    afterPausedAt20: 20,
+    afterPausedAt100: 50,
+    afterPausedAtFirstStep: 10,
+    afterPausedPatchThatStartedAt50: 50,
+  });
+
+  const publishedAt = "2026-01-10T00:00:00.000Z";
+  const raisedAt = "2026-01-10T06:30:00.000Z";
+  const publishedAsset = (updatedAt: string) => [{ name: "latest.yml", updated_at: updatedAt }];
+  const item = { tag_name: RELEASE_TAG, published_at: publishedAt, draft: false, prerelease: false };
+  const releases = parseReleases(
+    JSON.stringify([
+      { ...item, tag_name: "v0.66.0", assets: publishedAsset("2026-01-09T23:50:00Z") },
+      { ...item, assets: publishedAsset(raisedAt) },
+      { ...item, tag_name: "v0.68.0", draft: true, assets: [] },
+    ]),
+  );
+  assert.deepEqual(
+    releases.map((release) => [release.version, release.percentageSetAt]),
+    [
+      [VERSION, raisedAt],
+      ["0.66.0", publishedAt],
+    ],
+  );
+  const [raised, untouched] = releases;
+  assert.ok(raised && untouched);
+  const firstStep = stepOf(untouched, 10);
+  const secondStep = stepOf(raised, 20);
+  assert.deepEqual(firstStep, { startedAt: publishedAt, followHours: 4 });
+  assert.deepEqual(secondStep, { startedAt: raisedAt, followHours: 2 });
+  assert.equal(stepOf(raised, 0).startedAt, publishedAt, "a pause starts no step");
+
+  const counts =
+    (computers: number, crashedNow: number): Parameters<typeof decide>[0] =>
+    (versions, _group, column, slots) => {
+      const total = versions.includes(VERSION) ? computers * slots : 20_000;
+      if (column === "crashed") return Math.round(total * (versions.includes(VERSION) ? crashedNow : 0.002));
+      return ["lost", "unfinished", "failed", "window_gone"].includes(column) ? 0 : total;
+    };
+  const decideAfter = (hours: number, computers: number, crashedNow = 0.002) =>
+    decide(counts(computers, crashedNow), VERSION, secondStep, ["0.66.0"], Date.parse(raisedAt) + hours * 3_600_000);
+  const decisions = {
+    early: decideAfter(4, 2000).verdict,
+    ready: decideAfter(4.2, 2000).verdict,
+    worse: decideAfter(4.2, 2000, 0.02).verdict,
+    fewComputersFirst: decideAfter(4.2, 600).verdict,
+    fewComputersLater: decideAfter(6.2, 600).verdict,
+    tooFewComputers: decideAfter(8.2, 100).verdict,
+  };
+  assert.deepEqual(decisions, {
+    early: "WAIT",
+    ready: "GO",
+    worse: "HOLD",
+    fewComputersFirst: "WAIT",
+    fewComputersLater: "GO",
+    tooFewComputers: "HOLD",
+  });
+
+  const raises = {
+    from10: automaticRaise({ verdict: "GO", percentage: 10, held: false }),
+    from20: automaticRaise({ verdict: "GO", percentage: 20, held: false }),
+    from50: automaticRaise({ verdict: "GO", percentage: 50, held: false }),
+    paused: automaticRaise({ verdict: "GO", percentage: 0, held: false }),
+    onHold: automaticRaise({ verdict: "HOLD", percentage: 10, held: false }),
+    onWait: automaticRaise({ verdict: "WAIT", percentage: 10, held: false }),
+    afterHold: automaticRaise({ verdict: "GO", percentage: 10, held: true }),
+  };
+  assert.deepEqual(raises, {
+    from10: 20,
+    from20: 50,
+    from50: null,
+    paused: null,
+    onHold: null,
+    onWait: null,
+    afterHold: null,
+  });
+
+  const go: Report = {
+    generatedAt: raisedAt,
+    release: untouched,
+    baseline: ["0.65.0"],
+    percentage: 10,
+    step: firstStep,
+    held: false,
+    groupHours: 2,
+    rows: [],
+    bugReports: [],
+    verdict: "GO",
+    reasons: [],
+    nextAt: null,
+  };
+  const hold: Report = { ...go, verdict: "HOLD", reasons: ["computers with a crash (desktop)"] };
+  const messages = {
+    raise: await postedTitles("raise", [go, go, go]),
+    raisedTwice: await postedTitles("raised-twice", [go, { ...go, percentage: 20, step: secondStep }]),
+    lastStep: await postedTitles("last-step", [{ ...go, percentage: 50, step: secondStep }]),
+    hold: await postedTitles("hold", [hold, hold, { ...go, held: true }]),
+    pausedHold: await postedTitles("paused-hold", [{ ...hold, percentage: 0 }]),
+  };
+  assert.deepEqual(messages, {
+    raise: ["🟢 GO: 0.66.0 goes from 10% to 20%", "🔴 Release health check failed"],
+    raisedTwice: ["🟢 GO: 0.66.0 goes from 10% to 20%", "🟢 GO: 0.66.0 goes from 20% to 50%"],
+    lastStep: ["🟢 GO: 0.66.0 can go to 100%"],
+    hold: ["🔴 HOLD: 0.66.0", "🟢 GO: 0.66.0 can go to 20%"],
+    pausedHold: [],
+  });
+  const heldState = await readFile(join(OUT, "health-state", "hold"), "utf8");
+  assert.equal(heldState.split("\n")[2], publishedAt, "the state keeps the step that had a HOLD");
+
+  const outputs = join(OUT, "health-state", "outputs");
+  for (const item of [go, hold, { ...go, held: true }, { ...go, percentage: 50 }]) await requestRaise(item, outputs);
+  assert.equal(await readFile(outputs, "utf8"), "tag=v0.66.0\nfrom=10\nto=20\n");
+  return { firstPercentages, decisions, raises, messages };
+}
+
+async function postedTitles(name: string, reports: readonly Report[]): Promise<string[]> {
+  const posted: string[] = [];
+  const realFetch = globalThis.fetch;
+  const realUrl = process.env.RELEASE_REGRESSION_WEBHOOK_URL;
+  const state = join(OUT, "health-state", name);
+  const discord = async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = z.object({ embeds: z.array(z.object({ title: z.string() })) }).parse(JSON.parse(String(init?.body)));
+    posted.push(...body.embeds.map((embed) => embed.title));
+    return new Response("{}");
+  };
+  globalThis.fetch = Object.assign(discord, { preconnect: realFetch.preconnect });
+  process.env.RELEASE_REGRESSION_WEBHOOK_URL = "https://discord.com/api/webhooks/1/test";
+  try {
+    for (const item of reports) await postOnce(item, state);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realUrl === undefined) delete process.env.RELEASE_REGRESSION_WEBHOOK_URL;
+    else process.env.RELEASE_REGRESSION_WEBHOOK_URL = realUrl;
+  }
+  return posted;
+}
 
 function rolloutService(
   userData: string,
@@ -550,6 +760,61 @@ async function earlyAccessTurnedOn(userData: string, version: string, feedUrl: s
   } finally {
     await Effect.runPromise(update.dispose());
     await Effect.runPromise(service.stop());
+  }
+}
+
+async function downloadedReleaseChecks(inside: string, outside: string, version: string) {
+  const path = "/latest-linux.yml/downloaded/latest-linux.yml";
+  const feedUrl = `http://127.0.0.1:${server.port}/latest-linux.yml/downloaded/`;
+  const staged = (percentage: number) => setStagingPercentage(original("latest-linux.yml"), percentage);
+  const changed = (key: string, value: string) =>
+    staged(10).replace(new RegExp(`^${key}: .*$`, "m"), `${key}: ${value}`);
+  const withDownload = async (userData: string) => {
+    served.set(path, staged(10));
+    const updater = new DownloadedProbeUpdater(userData, version, "linux");
+    updater.setFeedURL({ provider: "generic", url: feedUrl });
+    const service = new UpdateService(updater, {
+      currentVersion: version,
+      enabled: true,
+      autoDownload: false,
+      beforeInstall: async () => undefined,
+      platform: "linux",
+      initialCheckDelayMs: 3_600_000,
+    });
+    service.start();
+    await Effect.runPromise(service.checkForUpdates());
+    await Effect.runPromise(service.downloadUpdate());
+    assert.equal(service.getStatus().phase, "ready", "the release is downloaded");
+    const refusal = (body: string | null, required = false) => {
+      if (body === null) served.delete(path);
+      else served.set(path, body);
+      return Effect.runPromise(service.findReleaseRefusal({ required, minimumAgeMs: 12 * 60 * 60 * 1000 }));
+    };
+    return { service, refusal };
+  };
+  const install = await withDownload(inside);
+  const other = await withDownload(outside);
+  const releasedNow = changed("releaseDate", `'${new Date().toISOString()}'`);
+  try {
+    const results = {
+      offered: await install.refusal(staged(10)),
+      paused: await install.refusal(staged(0)),
+      pausedRequired: await install.refusal(staged(0), true),
+      offeredAgain: await install.refusal(staged(10)),
+      withdrawn: await install.refusal(changed("version", version)),
+      feedDown: await install.refusal(null),
+      justReleased: await install.refusal(releasedNow),
+      justReleasedRequired: await install.refusal(releasedNow, true),
+      outsideRollout: await other.refusal(staged(10)),
+      outsideRolloutRequired: await other.refusal(staged(10), true),
+    };
+    assert.equal(install.service.getStatus().phase, "ready", "a refusal keeps the downloaded release for the person");
+    const superseded = await install.refusal(changed("version", laterVersion));
+    const { phase, availableVersion } = install.service.getStatus();
+    return { ...results, superseded, afterSuperseded: { phase, availableVersion } };
+  } finally {
+    await Effect.runPromise(install.service.stop());
+    await Effect.runPromise(other.service.stop());
   }
 }
 

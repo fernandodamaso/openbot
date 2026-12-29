@@ -9,6 +9,7 @@ if (process.argv.includes("--version")) {
 type McpServers = NonNullable<AcpParams["mcpServers"]>;
 
 const RELEASE_POLL_MS = 50;
+const COMMAND_MS = 1_000;
 const sessionServers = new Map<string, McpServers>();
 
 async function connectMcpServers(sessionId: string, servers: McpServers = []): Promise<void> {
@@ -79,6 +80,36 @@ function updateSteps(peer: AcpPeer, sessionId: string, status: "in_progress" | "
     rawInput: { steps: [{ title: "Read the notes", status }] },
   });
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+function workInChannel(peer: AcpPeer, sessionId: string, kind: string) {
+  if (kind === "BLANK" && existsSync(process.env.FAKE_RELEASE ?? "")) return "The notes say hello.";
+  stepLists += 1;
+  const step = (title: string, toolKind: "execute" | "other", status: "completed" | "failed" | "in_progress") =>
+    peer.update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId: `channel-${kind}-${title}-${stepLists}`,
+      title,
+      kind: toolKind,
+      status,
+    });
+  updateSteps(peer, sessionId, "in_progress");
+  step("Run tests", "execute", "failed");
+  if (kind === "SUBAGENT") step("start_subagent", "other", "completed");
+  if (kind === "COMMAND") {
+    step("Run build", "execute", "in_progress");
+    const toolCallId = `channel-${kind}-Run build-${stepLists}`;
+    setTimeout(() => {
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+      peer.say(sessionId, "The notes say hello.");
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+    }, COMMAND_MS);
+  }
+  if (kind === "REPLY") {
+    peer.say(sessionId, "The notes say hello.");
+    updateSteps(peer, sessionId, "done");
+  }
+  return "\n\n";
 }
 
 function endWithDot(peer: AcpPeer, sessionId: string, text: string): string | null {
@@ -164,7 +195,7 @@ serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {
       protocolVersion: 1,
-      agentInfo: { name: "relay", version: "1.0.0" },
+      agentInfo: { name: "relay", version: process.env.FAKE_AGENT_VERSION ?? "1.0.0" },
       agentCapabilities: { loadSession: true },
     }),
   "session/new": (request, peer) => {
@@ -239,6 +270,12 @@ serveFakeAcpAgent({
         peer.say(sessionId, "I asked the helper.");
         peer.reply(request, { stopReason: "end_turn" });
       });
+      return;
+    }
+    const [, channelKind] = /CHANNELWORK (\w+)/u.exec(text) ?? [];
+    if (sessionId && channelKind) {
+      peer.say(sessionId, workInChannel(peer, sessionId, channelKind));
+      peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     const dot = sessionId ? endWithDot(peer, sessionId, text) : null;

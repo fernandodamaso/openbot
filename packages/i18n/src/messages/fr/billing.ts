@@ -133,6 +133,8 @@ export const messages = {
   "billing.license.reminder.supportTitle": "Soutenez les futures mises à jour",
   "billing.license.reminder.support":
     "Votre licence nous aide à corriger les bugs et à développer de nouvelles fonctionnalités.",
+  "billing.license.reminder.price": "À partir de {price} par mois",
+  "billing.license.reminder.priceYearly": "À partir de {price} par mois, facturé par an",
   "billing.license.buy": "Acheter une licence",
   "billing.license.offer.title": "Licence commerciale",
   "billing.license.offer.description": "Starter pour 1 utilisateur, ou Team pour {count} utilisateurs ou plus.",
@@ -141,6 +143,7 @@ export const messages = {
   "billing.license.buy.confirm": "Passer au paiement",
   "billing.license.trial.until": "Gratuit jusqu’au {date}",
   "billing.license.trial.confirm": "Commencer l’essai gratuit",
+  "billing.license.dueToday": "À payer aujourd’hui, HT",
   "billing.license.work.used": "{used} sur {users} utilisateurs",
   "billing.license.tier.starter.title": "Licence Starter",
   "billing.license.tier.team.title": "Licence Team",

@@ -328,6 +328,7 @@ function estimateWidgetTextWidth(
 interface FitContext {
   values: Readonly<Record<string, WidgetValue>>;
   problems: WidgetDesignProblem[];
+  heights: Map<WidgetNode, number>;
 }
 
 function fixedWidth(node: WidgetNode): number | null {
@@ -363,6 +364,12 @@ function textHeight(
 }
 
 function minHeight(node: WidgetNode, width: number, path: string, fit: FitContext): number {
+  const height = contentHeight(node, width, path, fit);
+  fit.heights.set(node, height);
+  return height;
+}
+
+function contentHeight(node: WidgetNode, width: number, path: string, fit: FitContext): number {
   switch (node.type) {
     case "text":
       return textHeight(node.text, node, width, fit.values);
@@ -438,7 +445,7 @@ function checkFit(
   const width = size.width - 2 * WIDGET_CONTENT_MARGIN;
   const height = size.height - 2 * WIDGET_CONTENT_MARGIN;
   const path = `design.families.${family}`;
-  const fit: FitContext = { values, problems };
+  const fit: FitContext = { values, problems, heights: new Map() };
   const rootWidth = fixedWidth(node);
   if (rootWidth !== null && rootWidth > width + WIDGET_FIT_TOLERANCE)
     problems.push({
@@ -451,6 +458,16 @@ function checkFit(
       path,
       message: `needs about ${Math.ceil(needed)} pt of height, but the ${family} widget has ${height} pt inside its margins (${size.width}x${size.height} pt minus 16 pt on each side). Remove parts, use smaller text styles or fewer lines, or less spacing.`,
     });
+}
+
+export function widgetContentHeights(
+  node: WidgetNode,
+  width: number,
+  values: FitContext["values"],
+): ReadonlyMap<WidgetNode, number> {
+  const fit: FitContext = { values, problems: [], heights: new Map() };
+  minHeight(node, width, "", fit);
+  return fit.heights;
 }
 
 export function checkCustomWidgetDesign(design: CustomWidgetDesign): WidgetDesignProblem[] {

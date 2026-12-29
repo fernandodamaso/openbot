@@ -18,8 +18,6 @@ export const messages = {
   "mobile.emailAccounts.connect.passwordPlaceholder": "Kata sandi kotak surat",
   "mobile.emailAccounts.connect.appPassword": "Kata sandi aplikasi",
   "mobile.emailAccounts.connect.appPasswordPlaceholder": "abcd efgh ijkl mnop",
-  "mobile.emailAccounts.connect.found": "Pengaturan untuk {provider} ditemukan.",
-  "mobile.emailAccounts.connect.foundServer": "Pengaturan server ditemukan.",
   "mobile.emailAccounts.connect.notFound":
     "OpenBot tidak menemukan pengaturan server. Masukkan pengaturan di bawah ini.",
   "mobile.emailAccounts.connect.appPasswordNeeded": "Akun ini memerlukan kata sandi aplikasi.",
@@ -139,4 +137,12 @@ export const messages = {
   "mobile.emailAccounts.signature.saveFailed": "OpenBot tidak dapat menyimpan tanda tangan.",
   "mobile.emailAccounts.tag.namePlaceholder": "Klien",
   "mobile.emailAccounts.folder.namePlaceholder": "Faktur",
+  "mobile.emailAccounts.signIn.waiting": "Selesaikan proses masuk di halaman Microsoft pada browser Anda.",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "Halaman Microsoft terakhir tidak dimuat. Ini benar. Salin alamat lengkapnya dan tempelkan di sini.",
+  "mobile.emailAccounts.signIn.failed": "Proses masuk dengan Microsoft gagal. Coba lagi.",
+  "mobile.emailAccounts.signIn.ended":
+    "Microsoft mengakhiri sesi masuk ke kotak surat ini. Masuk lagi untuk menerima email baru.",
+  "mobile.emailAccounts.signIn.onPage": "Masukkan di halaman Microsoft",
+  "mobile.emailAccounts.signIn.again": "Masuk lagi",
 } as const satisfies PartialTranslation<typeof source>;

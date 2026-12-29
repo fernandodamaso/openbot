@@ -34,6 +34,19 @@ const chromeSchema = z.object({
   native: z.string(),
   constructs: z.boolean(),
 });
+const userAgentDataSchema = z.object({
+  brands: z.array(z.object({ brand: z.string(), version: z.string() })),
+  mobile: z.boolean(),
+  platform: z.string(),
+  getter: z.string(),
+  method: z.string(),
+  fullBrands: z.array(z.object({ brand: z.string(), version: z.string() })),
+  fullVersion: z.string(),
+  architecture: z.string(),
+  bitness: z.string(),
+  platformVersion: z.string(),
+  formFactors: z.array(z.string()),
+});
 const framesSchema = z.object({ sync: z.string(), syncLoadTimes: z.string(), loaded: z.string(), openbot: z.string() });
 const pageEventSchema = z.object({
   type: z.string(),
@@ -54,11 +67,13 @@ interface ClickValues {
 const values: {
   hiddenTab?: z.infer<typeof sizeSchema>;
   chrome?: z.infer<typeof chromeSchema>;
+  userAgentData?: z.infer<typeof userAgentDataSchema>;
   frames?: z.infer<typeof framesSchema>;
   crossFrame?: string[];
   keys?: Array<Pick<z.infer<typeof pageEventSchema>, "key" | "code" | "keyCode" | "shift">>;
   hiddenClick?: ClickValues;
   shownClick?: ClickValues;
+  passkeys?: Record<string, string>;
   webgl?: {
     real: Array<[string, string] | null>;
     tab: Array<[string, string] | null>;
@@ -98,6 +113,36 @@ const PRINT_PAGE = `<!doctype html><meta charset="utf-8"><title>print</title>
   view.addEventListener("beforeprint", () => { window.__printEvents += 1; });
   window.__printResults.push(String(view.print()));
 </script>`;
+
+const PASSKEY_REQUESTS = `(async () => {
+  const credential = (transports) => ({ type: "public-key", id: new Uint8Array(16).fill(1), transports });
+  const ask = async (publicKey, { mediation, cancelledFirst = false } = {}) => {
+    const cancel = new AbortController();
+    if (cancelledFirst) cancel.abort();
+    const answer = navigator.credentials
+      .get({ publicKey: { challenge: new Uint8Array(32), ...publicKey }, mediation, signal: cancel.signal })
+      .then(() => "signed in", (error) => error.name);
+    cancel.abort();
+    return answer;
+  };
+  const allow = (...lists) => ({ allowCredentials: lists.map(credential) });
+  return {
+    noList: await ask({}),
+    emptyList: await ask({ allowCredentials: [] }),
+    thisDeviceOrPhone: await ask(allow(["internal", "hybrid"])),
+    missingTransports: await ask(allow(undefined)),
+    emptyTransports: await ask(allow([])),
+    mixedTransports: await ask(allow(["usb", "internal", "hybrid"])),
+    mixedCredentials: await ask(allow(["usb"], ["internal"])),
+    keyAndUnlabelledCredential: await ask(allow(["usb"], undefined)),
+    mixedHints: await ask({ hints: ["security-key", "hybrid"] }),
+    deviceHintFirst: await ask({ hints: ["client-device", "security-key"] }),
+    securityKeys: await ask(allow(["usb"], ["nfc", "ble"])),
+    securityKeyHint: await ask({ hints: ["security-key"] }),
+    autofill: await ask({}, { mediation: "conditional" }),
+    cancelledFirst: await ask({}, { cancelledFirst: true }),
+  };
+})()`;
 
 const LOCATION_PAGE = `<!doctype html><meta charset="utf-8"><title>location</title><button id="locate">Use my location</button>
 <script>
@@ -210,6 +255,58 @@ async function main(): Promise<void> {
       assert.equal(chrome.native, "function loadTimes() { [native code] }");
       assert.equal(chrome.constructs, false, "chrome.csi can be called with new.");
       recordCases("window-chrome-matches-chrome");
+
+      const userAgentData = await page(
+        contents,
+        `navigator.userAgentData.getHighEntropyValues([
+          "architecture", "bitness", "platformVersion", "uaFullVersion", "fullVersionList", "formFactors",
+        ]).then((full) => ({
+          brands: navigator.userAgentData.brands,
+          mobile: navigator.userAgentData.mobile,
+          platform: navigator.userAgentData.platform,
+          getter: Object.getOwnPropertyDescriptor(Navigator.prototype, "userAgentData").get.toString(),
+          method: navigator.userAgentData.getHighEntropyValues.toString(),
+          fullBrands: full.fullVersionList,
+          fullVersion: full.uaFullVersion,
+          architecture: full.architecture,
+          bitness: full.bitness,
+          platformVersion: full.platformVersion,
+          formFactors: full.formFactors,
+        }))`,
+        userAgentDataSchema,
+      );
+      values.userAgentData = userAgentData;
+      const platform = process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : "Linux";
+      const architecture = process.arch === "arm64" ? "arm" : process.arch === "x64" ? "x86" : "";
+      assert.equal(userAgentData.mobile, false);
+      assert.equal(userAgentData.platform, platform);
+      assert.equal(
+        userAgentData.brands.some(({ brand }) => brand === "Chromium"),
+        true,
+      );
+      assert.deepEqual(
+        userAgentData.fullBrands.map(({ brand }) => brand),
+        userAgentData.brands.map(({ brand }) => brand),
+      );
+      assert.equal(userAgentData.fullVersion, process.versions.chrome);
+      assert.equal(userAgentData.architecture, architecture);
+      assert.equal(userAgentData.bitness, architecture === "" ? "" : "64");
+      assert.equal(userAgentData.formFactors[0], "Desktop");
+      assert.equal(userAgentData.getter, "function get userAgentData() { [native code] }");
+      assert.equal(userAgentData.method, "function getHighEntropyValues() { [native code] }");
+      recordCases("navigator-user-agent-data-matches-client-hints");
+
+      const insecureUrl = `http://${INSECURE_HOST}:${fixturePort}/plain`;
+      const insecureTab = await runCauseEffect(host.open(insecureUrl, THREAD_ID, "fixture-agent"));
+      const insecureContents = webContents.getAllWebContents().find((item) => item.getURL() === insecureUrl);
+      assert(insecureContents, "Missing insecure fixture contents.");
+      try {
+        assert.equal(await page(insecureContents, "isSecureContext", z.boolean()), false);
+        assert.equal(await page(insecureContents, "typeof navigator.userAgentData", z.string()), "undefined");
+      } finally {
+        await runCauseEffect(host.close(insecureTab.id));
+      }
+      recordCases("insecure-page-has-no-user-agent-data");
 
       const getter = await page(
         contents,
@@ -571,6 +668,77 @@ async function main(): Promise<void> {
       await runCauseEffect(host.close(tab.id));
     }
 
+    if (process.platform !== "win32") {
+      const url = `http://localhost:${fixturePort}/passkey-wait`;
+      const tab = await runCauseEffect(host.open(url, THREAD_ID, "fixture-agent"));
+      const waiting = webContents.getAllWebContents().find((item) => item.getURL() === url);
+      assert(waiting, "Missing the passkey wait page.");
+      const waitSchema = z.object({ answer: z.string(), waitedMs: z.number() });
+      const waits = await page(
+        waiting,
+        `(async () => {
+          const frame = document.body.appendChild(document.createElement("iframe")).contentWindow;
+          const wait = async (request) => {
+            const started = performance.now();
+            const answer = await request.then((credential) => credential.type, (error) => error.name);
+            return { answer, waitedMs: performance.now() - started };
+          };
+          const key = { type: "public-key", id: new Uint8Array(16).fill(1), transports: ["usb"] };
+          const [signIn, creation] = await Promise.all([
+            wait(navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), allowCredentials: [key] } })),
+            wait(frame.navigator.credentials.create({ publicKey: {
+              challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+              user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+              pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            } })),
+          ]);
+          return { signIn, creation };
+        })()`,
+        z.object({ signIn: waitSchema, creation: waitSchema }),
+      );
+      for (const { answer, waitedMs } of Object.values(waits)) {
+        assert.equal(answer, "NotAllowedError");
+        assert(waitedMs > 29_000 && waitedMs < 45_000, `The passkey request ended after ${waitedMs} ms.`);
+      }
+      recordCases("unanswered-passkey-requests-end-after-30-seconds");
+
+      waiting.debugger.attach("1.3");
+      await waiting.debugger.sendCommand("WebAuthn.enable");
+      await waiting.debugger.sendCommand("WebAuthn.addVirtualAuthenticator", {
+        options: { protocol: "ctap2", transport: "usb", automaticPresenceSimulation: true },
+      });
+      const keyAnswers = await page(
+        waiting,
+        `(async () => {
+          const created = await navigator.credentials.create(Object.freeze({ publicKey: {
+            challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+            user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          }, signal: new AbortController().signal }));
+          const key = { type: "public-key", id: created.rawId, transports: ["usb"] };
+          const ask = (options) => navigator.credentials
+            .get({ publicKey: { challenge: new Uint8Array(32), allowCredentials: [key] }, ...options })
+            .then((credential) => credential.type, (error) => error.name);
+          return {
+            created: created.type,
+            signedIn: await ask({}),
+            stoppedByPage: await ask({ signal: AbortSignal.abort(new DOMException("", "DataError")) }),
+            wrongSignal: await ask({ signal: null }),
+          };
+        })()`,
+        z.record(z.string(), z.string()),
+      );
+      assert.deepEqual(keyAnswers, {
+        created: "public-key",
+        signedIn: "public-key",
+        stoppedByPage: "DataError",
+        wrongSignal: "TypeError",
+      });
+      recordCases("security-key-answers-before-the-passkey-limit");
+      waiting.debugger.detach();
+      await runCauseEffect(host.close(tab.id));
+    }
+
     {
       await call("evaluate", {
         tabId,
@@ -602,6 +770,34 @@ async function main(): Promise<void> {
         "The evaluate error does not hold the page's message.",
       );
       recordCases("agent-evaluate-reports-page-errors");
+    }
+
+    {
+      const passkeyTab = await runCauseEffect(
+        host.open(`http://localhost:${fixturePort}/passkey`, THREAD_ID, "fixture-agent"),
+      );
+      const passkeyContents = webContents.getAllWebContents().find((item) => item.getURL() === passkeyTab.url);
+      assert(passkeyContents, "Missing passkey contents.");
+      const answers = await page(passkeyContents, PASSKEY_REQUESTS, z.record(z.string(), z.string()));
+      values.passkeys = answers;
+      const refused = process.platform === "win32" ? "AbortError" : "NotAllowedError";
+      assert.deepEqual(answers, {
+        noList: refused,
+        emptyList: refused,
+        thisDeviceOrPhone: refused,
+        missingTransports: refused,
+        emptyTransports: refused,
+        mixedTransports: refused,
+        mixedCredentials: refused,
+        keyAndUnlabelledCredential: refused,
+        mixedHints: refused,
+        deviceHintFirst: refused,
+        securityKeys: "AbortError",
+        securityKeyHint: "AbortError",
+        autofill: "AbortError",
+        cancelledFirst: "AbortError",
+      });
+      recordCases("passkey-requests-wait-only-for-a-security-key");
     }
 
     {

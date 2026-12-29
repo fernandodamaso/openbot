@@ -19,6 +19,7 @@ export function useTurnTrace(deps: {
         agent: agentName ?? deps.agentName() ?? t("chat.message.agentFallback"),
         thinking: t("chat.trace.step.thinking"),
         answer: t("chat.trace.step.answer"),
+        waiting: t("chat.trace.kind.waiting"),
         progress: sourceText,
         message: (agents) => t("chat.trace.step.message", { agents }),
         subagent: (title) => t("chat.trace.step.subagent", { title }),

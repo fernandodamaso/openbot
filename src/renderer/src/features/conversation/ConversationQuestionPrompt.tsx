@@ -22,8 +22,10 @@ export function ConversationQuestionPrompt(props: {
     openExternalMessageUrl,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
-    typedPromptAnswersKey,
+    openChatAnswersKey,
     typedPromptAnswersOf,
+    promptSubmissionOf,
+    submitPromptAnswers,
     keepConfirmingAction,
     confirmingActionOfOpenPrompt,
   } = useConversationViewScope();
@@ -45,15 +47,14 @@ export function ConversationQuestionPrompt(props: {
     if (!keyedPrompt()) return undefined;
     return view.prompt ? view.promptUiBlock : previous;
   });
-  const answer = async (answers: Record<string, string[]>, options?: PromptAnswerOptions) => {
-    const prompt = cachedPrompt?.prompt;
-    if (prompt) props.answered.noteAnswer(prompt);
+  const followAnswer = async (prompt: NonNullable<ConversationProps["prompt"]>, sent: Promise<boolean>) => {
+    props.answered.noteAnswer(prompt);
     let accepted = false;
     try {
-      accepted = await (props.onAnswer ?? view.onAnswerPrompt)(answers, options);
+      accepted = await sent;
       return accepted;
     } finally {
-      if (prompt && !accepted) props.answered.dropAnswer(prompt);
+      if (!accepted) props.answered.dropAnswer(prompt);
     }
   };
   return (
@@ -67,7 +68,20 @@ export function ConversationQuestionPrompt(props: {
         };
         const presentResolution = () =>
           view.onPromptResolutionPresented?.(entry.prompt.agentId, entry.prompt.turnId, entry.prompt.requestId);
-        const answersKey = untrack(() => typedPromptAnswersKey(entry.key));
+        const answersKey = untrack(() => openChatAnswersKey(entry.key));
+        const answer = (answers: Record<string, string[]>, options?: PromptAnswerOptions) =>
+          followAnswer(
+            entry.prompt,
+            submitPromptAnswers(answersKey, answers, options, props.onAnswer ?? view.onAnswerPrompt),
+          );
+        const sentAnswer = () => {
+          const submission = promptSubmissionOf(answersKey);
+          return submission && { submission, follow: () => followAnswer(entry.prompt, submission.accepted) };
+        };
+        const sentToQuestions = () => {
+          const sent = sentAnswer();
+          return sent && { answers: sent.submission.answers, accepted: sent.follow };
+        };
         const keepDrafts = (drafts: Record<string, string> | undefined) => {
           if (drafts === undefined || keyedPrompt() === entry) keepTypedPromptAnswers(answersKey, drafts);
         };
@@ -79,11 +93,13 @@ export function ConversationQuestionPrompt(props: {
                 fallback={
                   <QuestionPromptBubble
                     questions={shownQuestions()}
+                    ignoresEarlyClicks
                     elementRef={(element) => props.elementRef?.(element)}
                     registerComposerAnswer={props.registerComposerAnswer}
                     drafts={typedPromptAnswersOf(entry.key)}
                     onDraftsChange={keepDrafts}
                     sendShortcut={deviceSendShortcut(view.platform)}
+                    sent={sentToQuestions()}
                     onSubmit={answer}
                     onResolutionPresented={presentResolution}
                     onOpenLink={(url) => void openExternalMessageUrl(url)}
@@ -99,6 +115,7 @@ export function ConversationQuestionPrompt(props: {
                     onSelectAgent={view.onSelectAgent}
                     onOpenLink={(url) => void openExternalMessageUrl(url)}
                     elementRef={(element) => props.elementRef?.(element)}
+                    sent={sentAnswer()}
                     onAnswer={answer}
                     canEditPreview={serverSupportsCapability(view.server, UI_BLOCK_PREVIEW_EDIT_CAPABILITY)}
                     answersAsMember={view.server?.kind === "remote" && view.server.role === "member"}

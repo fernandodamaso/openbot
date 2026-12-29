@@ -12,7 +12,8 @@ export const messages = defineMessages("server", {
   "server.links.pair": "{first} and {second}",
   "server.links.linking": "Linking…",
   "server.links.linked": "Linked. Agents on each server can use all MCP tools of the other.",
-  "server.links.waiting": "Links when {name} is online",
+  "server.links.unchecked":
+    "Linked on {saved}. {name} cannot be checked now. If this row later shows “Not linked”, link the servers again.",
   "server.links.isAsleep": "{name} is asleep",
   "server.links.notLinked": "Not linked",
   "server.links.switchPair": "Link {first} and {second}",
@@ -90,6 +91,17 @@ export const messages = defineMessages("server", {
   "server.connection.planHint": "Open account settings to check the server plan.",
   "server.connection.loadingHint": "You can select another server while this one loads.",
   "server.connection.cachedHint": "Loaded content and drafts are kept. Server actions will resume after reconnection.",
+  "server.connection.waitingMessages": {
+    one: "{count} message will be sent when {name} is back.",
+    other: "{count} messages will be sent when {name} is back.",
+  },
+  "server.connection.editWaiting": "Move to drafts",
+  "server.connection.offlineReason":
+    "The computer is probably asleep or turned off, or OpenBot is closed on it. OpenBot connects again automatically when it is back.",
+  "server.connection.offlineOwnerStep":
+    "If it is a Mac or a Windows computer, turn on “{setting}” in its OpenBot settings. Also make sure that “{publish}” is on.",
+  "server.connection.offlineMemberStep": "If it stays offline, ask its owner to start it.",
+  "server.connection.lastOnline": "Last online: {time}",
   "server.connection.computerOffline":
     "{name} is offline. Make sure that its computer is on, OpenBot is open, and Publish this server is on in Server settings > Members.",
   "server.connection.conversationFailed": "The conversation could not load. Try again.",
@@ -586,7 +598,7 @@ export const messages = defineMessages("server", {
   "server.settings.turnLimitsLoadFailed": "Could not load the thread limits of this server.",
   "server.settings.agentTaskLimit": "Parallel threads per agent",
   "server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many threads each agent can run at the same time when the agent has no limit of its own. Above 8, an agent can also start more threads by itself.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
   "server.settings.agentLimit": "Agents on this server",
   "server.settings.agentLimitDescription": {
@@ -982,6 +994,15 @@ export const messages = defineMessages("server", {
   "server.update.reason.temporarySpace": "free space for temporary files on the server",
   "server.update.reason.initialization": "the start of OpenBot",
   "server.update.reason.openQuestion": "an answer to an agent's question",
+  "server.update.reason.computerInUse": "you to leave the computer",
+  "server.update.reason.unsavedWork": "unsaved text or files",
+  "server.update.reason.openWindow": "an open OpenBot window",
+  "server.update.reason.openTerminal": "an open terminal",
+  "server.update.reason.voiceCall": "a voice call or recording",
+  "server.update.reason.battery": "the power adapter",
+  "server.update.reason.routineDue": "a routine that starts soon",
+  "server.update.reason.releaseCheck": "a check of the release",
+  "server.update.reason.clientUse": "a person who uses this server",
   "server.update.reason.other": "other work",
   "server.restartNotice.waitingTitle": "{name} restarts to install an update",
   "server.restartNotice.waitingVersionTitle": "{name} restarts to install OpenBot {version}",
@@ -1081,7 +1102,7 @@ export const messages = defineMessages("server", {
   "server.computer.approve.computerUse": "Use the mouse, keyboard and screen of this computer: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Deny",
   "server.computer.approve.allow": "Allow",
-  "server.computer.approve.always": "Always allow this agent",
+  "server.computer.approve.always": "Allow this agent until you stop sharing",
   "server.settings.computerName": "Computer name",
   "server.settings.computerNameDescription":
     "Agents use this name for this computer. All servers that you share it with see the same name. Leave it empty to use the system name.",

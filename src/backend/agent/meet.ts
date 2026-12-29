@@ -26,7 +26,6 @@ import type { BrowserHost } from "../browser-host";
 import { waitForLoading } from "../browser-navigation";
 import { installMeetListener } from "../meet-audio";
 import { createAvatarStream, type MeetAvatar } from "../meet-avatar-stream";
-import { meetAvatar } from "./meet-avatar";
 import { MeetChatReplies, MeetDiscussion } from "./meet-chat";
 import type { MeetWork } from "./meet-work";
 
@@ -271,6 +270,17 @@ function admissionCheck() {
   };
 }
 
+const joinNotice = `[...document.querySelectorAll('dialog,[role="dialog"],[role="alertdialog"]')].some(dialog =>
+  dialog.clientHeight && /join now|transcri|record/i.test(dialog.innerText)
+)`;
+const admitLimit = Effect.fn("Meet.admitLimit")(function* (page: WebContents, path: string) {
+  const stillWaiting = yield* evaluate(page, path, `${waitingForHost} && !${joinNotice}`).pipe(
+    Effect.timeout(3000),
+    Effect.orElseSucceed(() => false),
+  );
+  return yield* stillWaiting === true ? new MeetAdmitTimeout() : new MeetRequestTimeout();
+});
+
 const Room = Schema.Struct({
   present: Schema.Boolean,
   people: Schema.NullOr(Schema.Number),
@@ -452,6 +462,10 @@ export class AgentMeet {
     this.#audio.withPermit,
     this.#gate.withPermit,
   ).bind(this);
+
+  get inCall() {
+    return this.#active !== undefined;
+  }
 
   taskProgress(taskId: string) {
     return this.#active?.work.taskId === taskId ? this.#active.work.progress : undefined;
@@ -723,6 +737,7 @@ export class AgentMeet {
           const page = yield* browser.controlPrivateCall(tab.id);
           step = "avatar";
           yield* progress(sourceText("status.agent.meetStepCamera"));
+          const { meetAvatar } = yield* browserCall(() => import("./meet-avatar"));
           const avatar = yield* meetAvatar(page, agent, file);
           yield* installListener(page, url, avatar);
           step = "load";
@@ -746,7 +761,7 @@ export class AgentMeet {
           if (asked === "waiting") {
             yield* progress(sourceText("status.agent.meetStepAdmit", { guest }));
             yield* waitForPage(page, path, admission, admitted).pipe(
-              Effect.timeoutOrElse({ duration: 180000, orElse: () => Effect.fail(new MeetAdmitTimeout()) }),
+              Effect.timeoutOrElse({ duration: 180000, orElse: () => admitLimit(page, path) }),
             );
           }
           if ((yield* evaluate(page, path, "openbotListener.silent()")) !== true)

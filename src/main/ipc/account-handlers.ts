@@ -16,6 +16,7 @@ import type { CentralAuthManager } from "../central-auth-manager";
 import type { HostService } from "../host-service";
 import type { HumanCheckWindow } from "../human-check-window";
 import { createHostedMobileConnect, createHostedMobileConnectLink } from "../mobile-connect-host";
+import type { SavedAccounts } from "../saved-accounts";
 import { parseChatColor, parseEmailCodeVerification, parseProfileName } from "./app-inputs";
 import { parseAvatarImage } from "./avatar-inputs";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
@@ -23,6 +24,7 @@ import { isObject, requireString, stringPayload } from "./validation";
 
 export interface AccountIpcDependencies {
   centralAuth: CentralAuthManager;
+  savedAccounts: SavedAccounts;
   humanCheck: Pick<HumanCheckWindow, "open">;
   selectedMobileHost: () => MobileConnectHostBinding | null | undefined;
   refreshServers: () => void;
@@ -31,6 +33,7 @@ export interface AccountIpcDependencies {
 
 export function accountIpcHandlers({
   centralAuth,
+  savedAccounts,
   humanCheck,
   host,
   selectedMobileHost,
@@ -56,13 +59,15 @@ export function accountIpcHandlers({
   return {
     auth: {
       getState: handler(() => centralAuth.getState()),
-      retry: handler(() => runCauseEffect(centralAuth.retry())),
+      retry: handler(() => runCauseEffect(savedAccounts.signInTarget().retry())),
       requestEmailCode: payloadHandler(stringPayload("email", INPUT_LIMITS.email), (email) =>
-        runCauseEffect(centralAuth.requestEmailCode(email)),
+        runCauseEffect(savedAccounts.signInTarget().requestEmailCode(email)),
       ),
       verifyEmailCode: payloadHandler(parseEmailCodeVerification, (verification) =>
         runCauseEffect(
-          centralAuth.verifyEmailCode(verification.challengeId, verification.code, verification.referralCode),
+          savedAccounts
+            .signInTarget()
+            .verifyEmailCode(verification.challengeId, verification.code, verification.referralCode),
         ),
       ),
       updateName: payloadHandler(parseProfileName, (name) => runCauseEffect(centralAuth.updateName(name))),
@@ -107,10 +112,19 @@ export function accountIpcHandlers({
       revokeMobileConnectedDevice: payloadHandler(stringPayload("sessionId", INPUT_LIMITS.identifier), (sessionId) =>
         runCauseEffect(centralAuth.revokeMobileConnectedDevice(sessionId)),
       ),
-      logout: handler(() => runCauseEffect(centralAuth.logout())),
-      openCompanySignIn: handler(() => runCauseEffect(centralAuth.openCompanySignIn())),
+      logout: handler(() => runCauseEffect(savedAccounts.signOut())),
+      getAccounts: handler(() => runCauseEffect(savedAccounts.getState())),
+      confirmAccount: payloadHandler(stringPayload("accountId", INPUT_LIMITS.identifier), (accountId) =>
+        runCauseEffect(savedAccounts.confirmAccount(accountId)),
+      ),
+      switchAccount: payloadHandler(stringPayload("accountId", INPUT_LIMITS.identifier), (accountId) =>
+        runCauseEffect(savedAccounts.switchAccount(accountId)),
+      ),
+      startAddingAccount: handler(() => runCauseEffect(savedAccounts.startAdding())),
+      cancelAddingAccount: handler(() => runCauseEffect(savedAccounts.cancelAdding())),
+      openCompanySignIn: handler(() => runCauseEffect(savedAccounts.signInTarget().openCompanySignIn())),
       openHumanCheck: handler(() => {
-        const url = centralAuth.humanCheckUrl();
+        const url = savedAccounts.signInTarget().humanCheckUrl();
         return url ? runCauseEffect(humanCheck.open(url)) : false;
       }),
       getCompanySignIn: payloadHandler(stringPayload("serverId"), (serverId) =>

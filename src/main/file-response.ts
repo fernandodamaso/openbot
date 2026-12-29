@@ -3,7 +3,14 @@ import { Effect } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
 
-const CHUNK_BYTES = 64 * 1_024;
+const CHUNK_BYTES = 256 * 1_024;
+const SMALL_RESPONSE_BYTES = 512 * 1_024;
+
+export function bodyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : new Uint8Array(bytes);
+}
 
 export function byteRange(
   header: string | null,
@@ -18,7 +25,7 @@ export function byteRange(
 }
 
 export function bytesResponse(bytes: Uint8Array, headers: Record<string, string>, range?: string | null): Response {
-  if (range === undefined) return new Response(Buffer.from(bytes), { headers });
+  if (range === undefined) return new Response(bodyBytes(bytes), { headers });
   const requested = byteRange(range, bytes.byteLength);
   const rangeHeaders = { ...headers, "Accept-Ranges": "bytes" };
   if (requested === "unsatisfiable") {
@@ -28,7 +35,8 @@ export function bytesResponse(bytes: Uint8Array, headers: Record<string, string>
     });
   }
   const { start, end } = requested ?? { start: 0, end: bytes.byteLength - 1 };
-  return new Response(Buffer.from(bytes.subarray(start, end + 1)), {
+  const slice = bytes.subarray(start, end + 1);
+  return new Response(bodyBytes(slice), {
     status: requested ? 206 : 200,
     headers: {
       ...rangeHeaders,
@@ -147,6 +155,24 @@ export const fileResponse = Effect.fn("FileResponse.open")(function* (
           return new Response(null, {
             status: 416,
             headers: { ...headers, ...rangeHeaders, "Content-Range": `bytes */${stats.size}` },
+          });
+        }
+        if (requested === null && stats.size <= SMALL_RESPONSE_BYTES) {
+          const bytes = new Uint8Array(stats.size);
+          let offset = 0;
+          while (offset < stats.size) {
+            const { bytesRead } = yield* remoteCall(() => file.read(bytes, offset, stats.size - offset, offset));
+            if (bytesRead === 0) break;
+            offset += bytesRead;
+          }
+          const body = offset === stats.size ? bytes : bytes.subarray(0, offset);
+          return new Response(bodyBytes(body), {
+            status: 200,
+            headers: {
+              ...headers,
+              ...rangeHeaders,
+              "Content-Length": String(body.byteLength),
+            },
           });
         }
         const { start, end } = requested ?? { start: 0, end: stats.size - 1 };

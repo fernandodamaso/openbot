@@ -66,6 +66,10 @@ function isFar(from: Rectangle, to: Rectangle): boolean {
   return Math.hypot(from.x - to.x, from.y - to.y) > SELECTION_POPUP_WIDTH;
 }
 
+function shapeKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
+}
+
 export class SelectionSpeechPopup {
   readonly #options: SelectionPopupOptions;
   #window: BrowserWindow | null = null;
@@ -77,6 +81,7 @@ export class SelectionSpeechPopup {
   #closing: { id: number; timer: ReturnType<typeof setTimeout> } | null = null;
   #drawn: Pick<SelectionPopupState, "reading"> | null = null;
   #inputShapeTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   #unwatch: (() => void) | null = null;
 
   constructor(options: SelectionPopupOptions) {
@@ -172,7 +177,10 @@ export class SelectionSpeechPopup {
     this.#cancelClose();
     this.#drawn = null;
     if (this.#visible) this.#present();
-    else this.#window?.hide();
+    else if (this.#window) {
+      this.#appliedShapes.delete(this.#window);
+      this.#window.hide();
+    }
   }
 
   #letClicksThrough(window: BrowserWindow, through: boolean): void {
@@ -188,9 +196,13 @@ export class SelectionSpeechPopup {
     }
     const shape = [reading ? { ...bounds, x: 0, y: 0 } : compact];
     window.setIgnoreMouseEvents(false);
-    window.setShape(shape);
-    if (process.platform !== "linux") return;
     const { scaleFactor } = this.#options.screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
+    const key = `${scaleFactor}:${shapeKey(shape)}`;
+    if (this.#appliedShapes.get(window) !== key) {
+      window.setShape(shape);
+      this.#appliedShapes.set(window, key);
+    }
+    if (process.platform !== "linux") return;
     clearTimeout(this.#inputShapeTimer);
     this.#inputShapeTimer = setTimeout(() => {
       if (!window.isDestroyed() && window === this.#window) setX11InputShape(window, shape, scaleFactor);

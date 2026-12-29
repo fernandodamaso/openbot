@@ -9,10 +9,10 @@
   transition:
     padding-inline-end var(--panel-resize-duration, var(--openbot-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1),
     --side-panel-reveal var(--panel-resize-duration, var(--openbot-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1);
-  --conversation-column-width: clamp(1440px, 65vw, 1920px);
+  --conversation-column-width: var(--openbot-chat-column-width, clamp(1440px, 65vw, 1920px));
 }
 
-.conversation-panel > .conversation-scroll > :is(.virtual-chat-list, .conversation-live) {
+.conversation-panel > .conversation-scroll > :is(.virtual-chat-list, .conversation-live, .agent-thread-body) {
   max-width: var(--conversation-column-width);
   margin-inline: auto;
 }

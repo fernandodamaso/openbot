@@ -15,7 +15,7 @@ export const messages = {
   "error.site.astroDistNotDirectory": "يجب أن يكون dist/ في Astro مجلدًا حقيقيًا.",
   "error.site.astroDistOutside": "يجب أن يبقى dist/ في Astro داخل مجلد المشروع.",
   "error.site.directoryOutsideRoot": "يجب أن تبقى مجلدات الموقع داخل جذر المصدر.",
-  "error.site.siteTooLarge": "يتجاوز الموقع حد 10 MB.",
+  "error.site.siteTooLarge": "يتجاوز الموقع حد 25 MB.",
   "error.site.missingIndex": "يجب أن يحتوي جذر الموقع على index.html.",
   "error.site.symlink": "الروابط الرمزية غير مسموح بها: {name}",
   "error.site.unsupportedEntry": "عنصر موقع غير مدعوم: {name}",
@@ -25,7 +25,7 @@ export const messages = {
   "error.site.secretFile": "بيانات الاعتماد والمفاتيح الخاصة ومصدر الخادم غير مسموح بها: {path}",
   "error.site.fileType": "نوع الملف هذا غير مسموح به: {path}",
   "error.site.fileOutsideRoot": "يجب أن تبقى ملفات الموقع داخل جذر المصدر: {path}",
-  "error.site.fileTooLarge": "يتجاوز ملف حد 10 MB: {path}",
+  "error.site.fileTooLarge": "يتجاوز ملف حد 25 MB: {path}",
   "error.site.uploadReleased": "حرّر OpenBot مكان الموقع. سيبدأ رفع جديد عند النشر التالي. {reason}",
   "error.site.uploadUnconfirmed":
     "تحقق من قائمة المواقع. إذا لم تجد الموقع، فحاول استئناف النشر نفسه من حيث بدأ دون إعادة تشغيل OpenBot. قد يشغل الرفع غير المكتمل مكانًا لمدة تصل إلى {minutes} د. وقد تستخدمه عملية نشر أخرى قبل ذلك. {reason}",

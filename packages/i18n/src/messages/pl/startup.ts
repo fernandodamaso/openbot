@@ -25,6 +25,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "Najnowszy OpenBot się nie otworzył",
   "startup.newerDataLoopBody":
     "Nowsza wersja OpenBot zapisała Twoje dane, a ta wersja ({version}) nie może ich otworzyć. OpenBot {loopVersion} kilka razy z rzędu zatrzymał się przed otwarciem, więc nie zostanie zainstalowany ponownie.\n\nZainstaluj wersję nowszą niż {loopVersion}, gdy będzie dostępna. Aby uzyskać pomoc, otwórz przewodnik.\n\nTwoje lokalne dane nie zostały zresetowane ani nadpisane.",
+  "startup.missingDataTitle": "OpenBot nie może znaleźć Twoich agentów i czatów",
+  "startup.missingDataBody":
+    "Na tym komputerze są foldery agentów z wcześniejszego używania OpenBot, ale brakuje pliku danych OpenBot. Jeśli będziesz kontynuować, OpenBot uruchomi się bez agentów i bez czatów. Foldery agentów pozostaną.\n\nJeśli masz kopię zapasową, zakończ OpenBot i najpierw przywróć folder danych OpenBot.",
+  "startup.missingDataStart": "Uruchom pusty",
   "startup.newerDataReleases": "Pokaż wydania",
   "startup.windowBlockedTitle": "OpenBot nie mógł otworzyć okna",
   "startup.windowBlockedBody":
@@ -54,7 +58,10 @@ export const messages = {
   "startup.recoveryQuit": "Zakończ",
   "startup.recoveryDiagnosticsSaved": "Plik diagnostyki został zapisany.",
   "startup.recoveryActionFailed": "OpenBot nie mógł wykonać tej czynności.",
-  "startup.databaseCheckTitle": "Sprawdzanie bazy danych",
-  "startup.databaseCheckBody":
-    "OpenBot sprawdza Twoje dane przed otwarciem. Przy dużej bazie danych może to potrwać kilka minut.",
+  "startup.databaseTitle": "Przygotowywanie Twoich danych",
+  "startup.databaseBody": "OpenBot otworzy się sam, gdy to się skończy.",
+  "startup.databaseReading": "Odczytywanie danych",
+  "startup.databaseReadAmount": "{read} z {total}",
+  "startup.databaseUpdating": "Aktualizowanie danych do tej wersji",
+  "startup.databaseChecking": "Sprawdzanie, czy dane nie są uszkodzone",
 } as const satisfies PartialTranslation<typeof source>;

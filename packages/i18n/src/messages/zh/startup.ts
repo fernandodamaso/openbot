@@ -23,6 +23,10 @@ export const messages = {
   "startup.newerDataLoopTitle": "最新版本的 OpenBot 未能打开",
   "startup.newerDataLoopBody":
     "较新版本的 OpenBot 保存了你的数据，此版本（{version}）无法打开这些数据。OpenBot {loopVersion} 连续多次在打开前停止，因此不会再次安装它。\n\n请在有比 {loopVersion} 更新的版本时安装它。如需帮助，请打开指南。\n\n你的本地数据未被重置或覆盖。",
+  "startup.missingDataTitle": "OpenBot 找不到你的智能体和聊天",
+  "startup.missingDataBody":
+    "此电脑上有之前使用 OpenBot 时留下的智能体文件夹，但 OpenBot 数据文件缺失。如果继续，OpenBot 启动后将没有智能体和聊天。智能体文件夹会保留。\n\n如果你有备份，请先退出 OpenBot 并恢复 OpenBot 数据文件夹。",
+  "startup.missingDataStart": "空白启动",
   "startup.newerDataReleases": "查看版本",
   "startup.windowBlockedTitle": "OpenBot 无法打开窗口",
   "startup.windowBlockedBody":
@@ -47,6 +51,10 @@ export const messages = {
   "startup.recoveryQuit": "退出",
   "startup.recoveryDiagnosticsSaved": "诊断文件已保存。",
   "startup.recoveryActionFailed": "OpenBot 无法执行此操作。",
-  "startup.databaseCheckTitle": "正在检查数据库",
-  "startup.databaseCheckBody": "OpenBot 会在打开前检查你的数据。数据库较大时，这可能需要几分钟。",
+  "startup.databaseTitle": "正在准备你的数据",
+  "startup.databaseBody": "完成后 OpenBot 会自动打开。",
+  "startup.databaseReading": "正在读取你的数据",
+  "startup.databaseReadAmount": "{read}，共 {total}",
+  "startup.databaseUpdating": "正在为此版本更新你的数据",
+  "startup.databaseChecking": "正在检查你的数据是否损坏",
 } as const satisfies PartialTranslation<typeof source>;

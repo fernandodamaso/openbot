@@ -39,7 +39,31 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
+  "status.agent.routineSkippedTooLate": "Overgeslagen: het volgende tijdstip kwam voordat deze uitvoering kon starten",
   "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
+  "status.agent.routineSkippedFailures":
+    "Overgeslagen: de vorige uitvoeringen zijn mislukt, dus voert OpenBot deze routine minder vaak uit",
+  "status.agent.routinePausedNotice":
+    "OpenBot heeft de routine ‘{name}’ gepauzeerd omdat de uitvoeringen steeds mislukten.",
+  "status.agent.routinePausedAlert": "OpenBot heeft een routine gepauzeerd omdat de uitvoeringen steeds mislukten.",
+  "status.agent.routinePausedHold": "OpenBot heeft deze routine gepauzeerd omdat de uitvoeringen steeds mislukten.",
+  "status.agent.routineSlowedHold":
+    "OpenBot voert deze routine minder vaak uit omdat de laatste uitvoeringen zijn mislukt.",
+  "status.agent.routineSlowedNext": "Volgende uitvoering: {time}.",
+  "status.agent.routineCauseSignIn": "Je moet je opnieuw aanmelden bij de AI-aanbieder.",
+  "status.agent.routineCauseBilling": "Het account bij de AI-aanbieder heeft geen tegoed of geen actief abonnement.",
+  "status.agent.routineCauseModel": "Het AI-model is niet beschikbaar.",
+  "status.agent.routineCauseTemporary": "De AI-aanbieder antwoordde niet, of de gebruikslimiet was bereikt.",
+  "status.agent.routineCauseReported": "De agent meldde dat de taak niet kon worden voltooid.",
+  "status.agent.routineCauseOther": "De uitvoeringsgeschiedenis toont de laatste fout.",
+  "status.agent.routineFixSignIn": "Meld je aan, dan start OpenBot de routine weer.",
+  "status.agent.routineFixModel": "Kies een andere aanbieder of een ander model, dan start OpenBot de routine weer.",
+  "status.agent.routineFixOpen": "Open de routine, los het probleem op en zet de routine weer aan.",
+  "status.agent.routineFixResume": "Zet de routine weer aan als de aanbieder werkt.",
+  "status.agent.routineActionSignIn": "Aanmelden",
+  "status.agent.routineActionModel": "Model wijzigen",
+  "status.agent.routineActionOpen": "Routine openen",
+  "status.agent.routineActionResume": "Weer aanzetten",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForErrorReason": "Overgeschakeld naar {model} na een fout bij de aanbieder: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "Het antwoord van het model was drie keer langer dan de outputlimiet.",
@@ -58,10 +82,14 @@ export const messages = {
     "Google heeft de Gemini-aanmelding voor dit verzoek niet geaccepteerd.",
   "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini heeft de opgeslagen API-sleutel geweigerd.",
   "status.agent.modelSwitchCauseGeminiVerification": "Google moet je account verifiëren voordat Gemini kan antwoorden.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google staat Gemini niet toe vanaf de netwerklocatie van de computer waarop deze agent draait.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Je opgeslagen Gemini API-sleutel heeft geen tegoed meer. Overgeschakeld naar {model}. De sleutel wordt gebruikt in plaats van je Google-abonnement. Voeg tegoed toe aan de sleutel, of verwijder de sleutel in Instellingen om je Google-abonnement te gebruiken. Kies daarna opnieuw {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google heeft dit Google-account uitgeschakeld voor Gemini. Overgeschakeld naar {model}. Vraag Google hier om het account weer in te schakelen: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -188,6 +216,8 @@ export const messages = {
   "status.agent.browserReviewing": "Bekijkt de webpagina…",
   "status.agent.sharedComputerWaiting":
     "Wachten op {computer}. Als daar een verzoek verschijnt, sta de actie daar toe.",
+  "status.agent.nextStepWaiting": "Wachten tot de volgende stap…",
+  "status.agent.thinkingAgain": "Even goed nadenken…",
   "status.agent.memoriesSearching": "Doorzoekt de herinneringen…",
   "status.agent.chatsSearching": "Doorzoekt eerdere chats…",
   "status.agent.memoriesSearched": {
@@ -251,6 +281,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} heeft deze vraag beantwoord.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
   "status.agent.emailClosedByMessage": "De e-mail is niet verzonden. Gesloten door een nieuw bericht.",
+  "status.agent.emailNotSent": "OpenBot heeft deze e-mail niet verzonden. {reason}",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",
@@ -269,6 +300,9 @@ export const messages = {
   "status.agent.health.submit": "Versturen",
   "status.agent.health.shared": "Gezondheidsgegevens gedeeld",
   "status.agent.health.saved": "Opgeslagen in Gezondheid",
+  "status.agent.health.lateDenied": "Niet toegestaan in Gezondheid: {entries}",
+  "status.agent.health.lateFailed": "Niet opgeslagen in Gezondheid: {entries}",
+  "status.agent.health.lateTyped": "Ik heb een antwoord in de kaart getypt. Vraag me ernaar in deze chat.",
   "status.agent.vaultExpiryHint": "MM/JJ",
   "status.agent.vaultField.website": "Website",
   "status.agent.vaultField.username": "Gebruikersnaam of e-mail",

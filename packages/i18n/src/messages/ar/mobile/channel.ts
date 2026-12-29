@@ -42,8 +42,8 @@ export const messages = {
   "mobile.channel.task.task": "مهمة",
   "mobile.channel.task.failed": "فشلت",
   "mobile.channel.task.paused": "متوقفة مؤقتًا",
-  "mobile.channel.task.resume": "استئناف",
-  "mobile.channel.task.reassign": "إعادة التعيين",
+  "mobile.channel.task.resume": "متابعة",
+  "mobile.channel.task.reassign": "إعادة الإسناد",
   "mobile.channel.task.cancel": "إلغاء المهمة",
   "mobile.channel.task.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",
@@ -72,6 +72,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "في الانتظار - يستخدم {holder} المتصفح قبل {name}",
   "mobile.channel.chat.waitLimit": "في الانتظار - وصل {name} إلى حد الاستخدام",
   "mobile.channel.chat.waitLimitReset": "في الانتظار - وصل {name} إلى حد الاستخدام حتى {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "ينتظر {name} {service} الذي لم يرسل أي شيء منذ عدة دقائق. انتظر، أو أوقف العمل.",
   "mobile.channel.chat.waitWork": "في الانتظار - يبدأ {name} عند انتهاء عمله الحالي",
   "mobile.channel.chat.waitStart": "في الانتظار - لم يبدأ {name} بعد",
   "mobile.channel.chat.waitRestart": "في الانتظار - يُعاد تشغيل {name} بعد انتهاء المهام الجارية",
@@ -84,6 +86,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "يبدأ عند انتهاء مهمة قيد التشغيل",
   "mobile.channel.chat.waitReasonFolder": "يستخدم {holder} المجلد {folder} أولًا",
   "mobile.channel.chat.waitReasonBrowser": "يستخدم {holder} المتصفح أولًا",
+  "mobile.channel.chat.serviceSilentReason": "لم يرسل {service} أي شيء منذ عدة دقائق",
   "mobile.channel.chat.waitReasonWork": "يبدأ عند انتهاء عمله الحالي",
   "mobile.channel.chat.waitReasonStart": "لم يبدأ بعد",
   "mobile.channel.chat.waitReasonRestart": "يُعاد تشغيله بعد انتهاء المهام الجارية",

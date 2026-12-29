@@ -19,6 +19,7 @@ const LABELS = {
 };
 const COMMAND_MS = 100_000;
 const SHORT_HOLD_MS = 1_500;
+const EMPTY_ANSWER_MS = 500;
 const executable = argument("browser-executable");
 const run = crypto.randomUUID().slice(0, 6);
 
@@ -29,8 +30,9 @@ const EXTENSION = await buildTestExtension(
 installExecutor();
 const started = new Map();
 Object.assign(globalThis, {
-  start: (key, command, holdMs) => {
+  start: (key, command, holdMs, agentId) => {
     const context = {
+      agentId,
       groupId: null,
       allow: async () => undefined,
       addToGroup: async () => undefined,
@@ -38,7 +40,7 @@ Object.assign(globalThis, {
       labels: ${JSON.stringify(LABELS)},
     };
     started.set(key, runOutsideHolds(command, Date.now() + holdMs, () => runCommand(command, context)).then(
-      (result) => ({ ok: true, text: result.text }),
+      (result) => ({ ok: true, text: result.text, tab: result.tab }),
       (error) => ({ ok: false, code: error.code ?? "failed", text: String(error.message ?? error) }),
     ));
   },
@@ -46,13 +48,28 @@ Object.assign(globalThis, {
   answer: (key) => started.get(key),
 });
 `,
+  { manifest: { permissions: ["debugger", "tabs", "tabGroups", "storage"] } },
 );
+
+const noPage = () => new Response(null, { status: 204 });
+const answerHeldPages = Promise.withResolvers<void>();
 
 const server = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
-  fetch: (request) =>
-    new URL(request.url).pathname === "/next"
+  idleTimeout: 0,
+  fetch: async (request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/empty") {
+      await Bun.sleep(EMPTY_ANSWER_MS);
+      return noPage();
+    }
+    if (path === "/app") return new Response(null, { status: 302, headers: { location: "openbot-e2e://open" } });
+    if (path.startsWith("/held/")) {
+      await answerHeldPages.promise;
+      return path === "/held/slow" ? htmlPage(`<title>Slow ${run}</title><h1>Slow page ${run}</h1>`) : noPage();
+    }
+    return path === "/next"
       ? htmlPage(`<title>Next ${run}</title><h1>Next page ${run}</h1>`)
       : htmlPage(`<title>Request a demo ${run}</title>
 <style>body{font:16px system-ui;margin:40px;height:1400px}label{display:block;margin:12px 0}input{font:inherit;padding:6px}</style>
@@ -62,7 +79,8 @@ const server = Bun.serve({
 <button type="button" id="send">Send request</button>
 <button type="button" id="accept" style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%)">Accept cookies</button>
 <script>document.querySelector("#send").addEventListener("click", () => { document.body.dataset.sent = String(Number(document.body.dataset.sent ?? 0) + 1); });
-document.querySelector("#accept").addEventListener("click", () => { document.body.dataset.accepted = "yes"; });</script>`),
+document.querySelector("#accept").addEventListener("click", () => { document.body.dataset.accepted = "yes"; });</script>`);
+  },
 });
 const pageUrl = `http://127.0.0.1:${server.port}/`;
 
@@ -76,6 +94,7 @@ const context = await chromium.launchPersistentContext(profile, {
 interface Step {
   ok: boolean;
   text: string;
+  tab?: { id: string; url: string };
 }
 interface Report {
   run: string;
@@ -95,10 +114,11 @@ interface Report {
   heldTooLong?: Step;
   sentCount?: string;
   valueAfterMacSelectAll?: string;
+  unloaded: Record<string, Step>;
   screenshots: string[];
   passed: boolean;
 }
-const report: Report = { run, screenshots: [], passed: false };
+const report: Report = { run, unloaded: {}, screenshots: [], passed: false };
 
 async function island(page: Page): Promise<string> {
   const handle = page.locator("openbot-agent-overlay");
@@ -142,15 +162,22 @@ try {
   await page.goto(pageUrl);
   const tabId = await extensionTabId(worker, pageUrl);
   let key = 0;
-  const start = async (command: ClientBrowserCommand, holdMs = COMMAND_MS): Promise<string> => {
+  const start = async (command: ClientBrowserCommand, holdMs = COMMAND_MS, agentId = "ada"): Promise<string> => {
     key += 1;
-    await worker.evaluate(`globalThis.start(${key}, ${JSON.stringify(command)}, ${holdMs})`);
+    await worker.evaluate(
+      `globalThis.start(${key}, ${JSON.stringify(command)}, ${holdMs}, ${JSON.stringify(agentId)})`,
+    );
     return String(key);
   };
   const answer = async (id: string): Promise<Step> => {
     const value = await worker.evaluate<unknown>(`globalThis.answer(${id})`);
     assert.ok(isDynamicRecord(value) && isString(value.text));
-    return { ok: value.ok === true, text: value.text };
+    const { tab } = value;
+    return {
+      ok: value.ok === true,
+      text: value.text,
+      ...(isDynamicRecord(tab) && { tab: { id: String(tab.id), url: String(tab.url) } }),
+    };
   };
   const command = async (value: ClientBrowserCommand, holdMs = COMMAND_MS) => answer(await start(value, holdMs));
   const settled = async (id: string) => (await worker.evaluate<unknown>(`globalThis.settled(${id})`)) === true;
@@ -258,8 +285,85 @@ try {
   await waitForIsland(page, AGENT);
   const last = await command({ kind: "snapshot", tabId });
   assert.match(last.text, new RegExp(`Next page ${run}`, "u"), "The agent reads the page that the person opened.");
+
+  const unloadedStep = async (name: string, value: ClientBrowserCommand, agentId = "ada"): Promise<Step> => {
+    const step = await answer(await start(value, COMMAND_MS, agentId));
+    report.unloaded[name] = step;
+    return step;
+  };
+  const tabIds = () => worker.evaluate<number[]>("chrome.tabs.query({}).then((tabs) => tabs.map((tab) => tab.id))");
+  const unloadedRecords = () =>
+    worker.evaluate<number>("chrome.storage.session.get(null).then((items) => Object.keys(items).length)");
+  const waitForAddress = async (id: string, reached: (address: string) => boolean): Promise<void> => {
+    const deadline = Date.now() + 10_000;
+    const address = `chrome.tabs.get(${id}).then((tab) => tab.url || tab.pendingUrl || "")`;
+    while (!reached(await worker.evaluate<string>(address))) {
+      assert.ok(Date.now() < deadline, "The tab did not reach the expected address in time.");
+      await Bun.sleep(100);
+    }
+  };
+  const tabsBefore = await tabIds();
+  const empty = await unloadedStep("open an address with no page", { kind: "open", url: `${pageUrl}empty` });
+  assert.ok(!empty.ok, "An address with no page fails.");
+  assert.match(empty.text, /closed the empty tab/u);
+  assert.deepEqual(await tabIds(), tabsBefore, "OpenBot closes the empty tab.");
+
+  const app = await unloadedStep("open an app link", { kind: "open", url: `${pageUrl}app` });
+  assert.ok(app.ok && app.tab, "The tab of an app link stays open.");
+  assert.match(app.text, /open an app/u);
+  assert.ok((await tabIds()).includes(Number(app.tab.id)), "Chrome can still ask the person about the app.");
+  const appWait = await unloadedStep("wait on an app link", { kind: "wait_for", tabId: app.tab.id, ms: 100 });
+  assert.ok(appWait.ok, "The agent can wait for the answer of the person.");
+  const appClose = await unloadedStep("close an app link", { kind: "close_tab", tabId: app.tab.id });
+  assert.ok(appClose.ok, "The agent can close the tab of an app link.");
+
+  const openHeld = (path: string) => start({ kind: "open", url: `${pageUrl}held/${path}` });
+  const opens = [await openHeld("late"), await openHeld("slow"), await openHeld("closed"), await openHeld("moved")];
+  const [late, slow, closed, moved] = await Promise.all(
+    opens.map(async (id) => {
+      const opened = await answer(id);
+      report.unloaded[`open ${id}`] = opened;
+      assert.ok(opened.ok && opened.tab, "A page that is still loading opens.");
+      assert.match(opened.text, /is still loading/u);
+      return opened.tab;
+    }),
+  );
+  assert.ok(late && slow && closed && moved);
+  assert.equal(slow.url, `${pageUrl}held/slow`, "The agent gets the address that is loading.");
+  const loading = await unloadedStep("snapshot while loading", { kind: "snapshot", tabId: slow.id });
+  assert.ok(!loading.ok);
+  assert.match(loading.text, /still loading/u);
+  const waited = await unloadedStep("wait while loading", { kind: "wait_for", tabId: slow.id, ms: 100 });
+  assert.ok(waited.ok, "The agent can wait on a tab that is loading.");
+  const closedLoading = await unloadedStep("close while loading", { kind: "close_tab", tabId: closed.id }, "bo");
+  assert.ok(closedLoading.ok, "An agent can close a tab that is loading a web page.");
+
+  answerHeldPages.resolve();
+  await waitForAddress(late.id, (address) => address === "");
+  await waitForAddress(moved.id, (address) => address === "");
+  const loaded = await unloadedStep("snapshot after the load", { kind: "snapshot", tabId: slow.id });
+  assert.match(loaded.text, new RegExp(`Slow page ${run}`, "u"), "The agent uses the tab after the page loads.");
+  assert.equal(await unloadedRecords(), 2, "Only the two empty tabs keep a record.");
+  assert.ok((await unloadedStep("close after the load", { kind: "close_tab", tabId: slow.id })).ok);
+
+  const lateRead = await unloadedStep("snapshot of an empty tab", { kind: "snapshot", tabId: late.id });
+  assert.ok(!lateRead.ok);
+  assert.match(lateRead.text, /No web page loaded/u);
+  const otherClose = await unloadedStep("close by another agent", { kind: "close_tab", tabId: late.id }, "bo");
+  assert.ok(!otherClose.ok, "Only the agent that opened an empty tab can close it.");
+  const openerClose = await unloadedStep("close by the opener", { kind: "close_tab", tabId: late.id });
+  assert.ok(openerClose.ok, "The agent that opened the empty tab can close it.");
+
+  await worker.evaluate(`chrome.tabs.update(${moved.id}, { url: "chrome://version" })`);
+  await waitForAddress(moved.id, (address) => address.startsWith("chrome:"));
+  const movedClose = await unloadedStep("close a moved tab", { kind: "close_tab", tabId: moved.id });
+  assert.ok(!movedClose.ok, "The agent cannot close a tab that the person moved to a non-web page.");
+  await worker.evaluate(`chrome.tabs.remove(${moved.id})`);
+  assert.deepEqual(await tabIds(), tabsBefore, "No test tab stays open.");
+  assert.equal(await unloadedRecords(), 0, "No record stays.");
   report.passed = true;
 } finally {
+  answerHeldPages.resolve();
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await context.close();
   server.stop(true);

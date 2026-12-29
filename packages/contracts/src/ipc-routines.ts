@@ -1,6 +1,6 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { integerInRange } from "./ipc-bounded-values";
-import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export type RoutineIntervalUnit = "minutes" | "hours" | "days";
 
@@ -154,6 +154,27 @@ export function isRoutinePausedByRun(value: unknown): value is RoutinePausedByRu
   return isDynamicRecord(value) && isString(value.scheduledFor) && !Number.isNaN(Date.parse(value.scheduledFor));
 }
 
+export const ROUTINE_FAILURE_KINDS = ["sign-in", "billing", "model", "temporary", "reported", "other"] as const;
+export type RoutineFailureKind = (typeof ROUTINE_FAILURE_KINDS)[number];
+
+export interface RoutineFailureHold {
+  state: "slowed" | "paused";
+  kind: RoutineFailureKind;
+  failures: number;
+  nextAt: string | null;
+}
+
+export function isRoutineFailureHold(value: unknown): value is RoutineFailureHold {
+  return (
+    isDynamicRecord(value) &&
+    isOneOf(["slowed", "paused"] as const, value.state) &&
+    isOneOf(ROUTINE_FAILURE_KINDS, value.kind) &&
+    isNumber(value.failures) &&
+    integerInRange(value.failures, 1, Number.MAX_SAFE_INTEGER) &&
+    (value.nextAt === null || (isString(value.nextAt) && !Number.isNaN(Date.parse(value.nextAt))))
+  );
+}
+
 export const ROUTINE_END_REASONS = ["done", "cutoff"] as const;
 export type RoutineEndReason = (typeof ROUTINE_END_REASONS)[number];
 
@@ -182,6 +203,7 @@ export interface RoutineFields {
   runIn?: RoutineRunPlace;
   checkScript?: string;
   pausedByRun?: RoutinePausedByRun;
+  failureHold?: RoutineFailureHold;
   endsAt?: string;
   ended?: RoutineEnded;
   createdAt: string;
@@ -206,6 +228,7 @@ export function isRoutineFields(value: unknown): value is RoutineFields {
     (value.runIn === undefined || isOneOf(ROUTINE_RUN_PLACES, value.runIn)) &&
     (value.checkScript === undefined || isRoutineCheckScriptName(value.checkScript)) &&
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
+    (value.failureHold === undefined || isRoutineFailureHold(value.failureHold)) &&
     (value.endsAt === undefined || isRoutineEndTime(value.endsAt)) &&
     (value.ended === undefined || isRoutineEnded(value.ended)) &&
     isString(value.createdAt) &&

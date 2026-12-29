@@ -2,6 +2,7 @@ import { decodeWidgetValues, type WidgetValue } from "@openbot/contracts/custom-
 import { type CustomWidget, decodeCustomWidgetSnapshot } from "@openbot/contracts/custom-widgets";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { File } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { create } from "zustand";
 import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
@@ -59,10 +60,20 @@ function decodeHealth(value: unknown): Record<string, SavedHealthValues> {
   );
 }
 
-function readCache(file: File): SavedCustomWidgets {
+let cacheGeneration = 0;
+let invalidationGeneration = 0;
+let loadingDir: string | null = null;
+let ioQueue: Promise<void> = Promise.resolve();
+
+function enqueueCacheIo(work: () => Promise<void>): void {
+  ioQueue = ioQueue.then(work, work).catch(() => undefined);
+}
+
+async function readCacheAsync(file: File): Promise<SavedCustomWidgets> {
   try {
-    if (!file.exists) return EMPTY;
-    const saved = JSON.parse(file.textSync());
+    const info = await FileSystem.getInfoAsync(file.uri);
+    if (!info.exists) return EMPTY;
+    const saved = JSON.parse(await file.text());
     if (!isDynamicRecord(saved) || saved.version !== CACHE_VERSION) return EMPTY;
     return {
       servers: decodeServers(saved.servers),
@@ -77,21 +88,41 @@ function readCache(file: File): SavedCustomWidgets {
 function writeCache(dir: string, next: SavedCustomWidgets): void {
   const file = cacheFile(dir);
   if (!file) return;
-  try {
-    if (Object.keys(next.servers).length === 0 && !next.androidChoice && Object.keys(next.health).length === 0) {
-      if (file.exists) file.delete();
-      return;
+  cacheGeneration += 1;
+  const expected = cacheGeneration;
+  const empty = Object.keys(next.servers).length === 0 && !next.androidChoice && Object.keys(next.health).length === 0;
+  const serialized = empty ? null : JSON.stringify({ version: CACHE_VERSION, ...next });
+  enqueueCacheIo(async () => {
+    if (cacheGeneration !== expected) return;
+    try {
+      if (serialized === null) {
+        await FileSystem.deleteAsync(file.uri, { idempotent: true });
+        return;
+      }
+      await file.write(serialized);
+    } catch (error) {
+      supportLog.add("warn", "app", `Widget data not saved: ${supportLogValue(error)}`);
     }
-    file.writeSync(JSON.stringify({ version: CACHE_VERSION, ...next }));
-  } catch (error) {
-    supportLog.add("warn", "app", `Widget data not saved: ${supportLogValue(error)}`);
-  }
+  });
 }
 
 export function loadSavedCustomWidgets(dir: string): void {
-  if (useSavedCustomWidgets.getState().loadedFrom === dir) return;
+  if (useSavedCustomWidgets.getState().loadedFrom === dir || loadingDir === dir) return;
   const file = cacheFile(dir);
-  useSavedCustomWidgets.setState({ ...(file ? readCache(file) : EMPTY), loadedFrom: dir });
+  if (!file) {
+    loadingDir = null;
+    useSavedCustomWidgets.setState({ ...EMPTY, loadedFrom: dir });
+    return;
+  }
+  loadingDir = dir;
+  const expected = invalidationGeneration;
+  enqueueCacheIo(async () => {
+    if (invalidationGeneration !== expected || loadingDir !== dir) return;
+    const loaded = await readCacheAsync(file);
+    if (invalidationGeneration !== expected || loadingDir !== dir) return;
+    loadingDir = null;
+    useSavedCustomWidgets.setState({ ...loaded, loadedFrom: dir });
+  });
 }
 
 export function customWidgetDataLocked(): boolean {
@@ -99,7 +130,7 @@ export function customWidgetDataLocked(): boolean {
   return lock.status !== "ready" || appLockEnabled(lock.config);
 }
 
-function update(dir: string, change: (current: SavedCustomWidgets) => SavedCustomWidgets): void {
+function applyUpdate(dir: string, change: (current: SavedCustomWidgets) => SavedCustomWidgets): void {
   if (customWidgetDataLocked()) return;
   const { loadedFrom: _loaded, ...current } = useSavedCustomWidgets.getState();
   const next = change(current);
@@ -111,6 +142,20 @@ function update(dir: string, change: (current: SavedCustomWidgets) => SavedCusto
     return;
   useSavedCustomWidgets.setState(next);
   writeCache(dir, next);
+}
+
+function update(dir: string, change: (current: SavedCustomWidgets) => SavedCustomWidgets): void {
+  if (customWidgetDataLocked()) return;
+  if (useSavedCustomWidgets.getState().loadedFrom !== dir) {
+    loadSavedCustomWidgets(dir);
+    const expected = invalidationGeneration;
+    enqueueCacheIo(async () => {
+      if (invalidationGeneration !== expected || useSavedCustomWidgets.getState().loadedFrom !== dir) return;
+      applyUpdate(dir, change);
+    });
+    return;
+  }
+  applyUpdate(dir, change);
 }
 
 export function saveServerCustomWidgets(dir: string, serverId: string, widgets: readonly CustomWidget[]): void {
@@ -181,11 +226,24 @@ export function chooseAndroidCustomWidget(dir: string, key: string): void {
 }
 
 export function deleteSavedCustomWidgets(dir: string): void {
+  invalidationGeneration += 1;
+  cacheGeneration += 1;
+  loadingDir = null;
   useSavedCustomWidgets.setState({ ...EMPTY, loadedFrom: dir });
   const file = cacheFile(dir);
+  if (!file) return;
   try {
-    if (file?.exists) file.delete();
+    if (file.exists) file.delete();
   } catch (error) {
     supportLog.add("warn", "app", `Widget data not removed: ${supportLogValue(error)}`);
   }
+  const expected = cacheGeneration;
+  enqueueCacheIo(async () => {
+    if (cacheGeneration !== expected) return;
+    try {
+      await FileSystem.deleteAsync(file.uri, { idempotent: true });
+    } catch (error) {
+      supportLog.add("warn", "app", `Widget data not removed: ${supportLogValue(error)}`);
+    }
+  });
 }

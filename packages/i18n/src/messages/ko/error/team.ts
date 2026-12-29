@@ -94,6 +94,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "이 연결에서는 채팅 색상을 지원하지 않아요.",
   "error.team.routineRunPlaceUnsupported": "이 연결에서는 루틴이 실행되는 위치를 바꿀 수 없어요.",
   "error.team.routinePauseReasonsUnsupported": "이 연결에서는 루틴이 일시 정지된 이유를 표시할 수 없어요.",
+  "error.team.routineFailureHoldsUnsupported":
+    "이 연결에서는 OpenBot이 실행 빈도를 줄였거나 일시 정지한 루틴을 표시할 수 없어요.",
   "error.team.activeQueuesUnsupported": "이 연결에서는 모든 에이전트의 대기열을 표시할 수 없습니다.",
   "error.team.routinesOnceUnsupported": "이 연결에서는 한 번 실행되는 루틴을 저장할 수 없어요.",
   "error.team.routineRunCommandUnsupported": "이 연결에서는 루틴 실행 명령을 가져올 수 없어요.",

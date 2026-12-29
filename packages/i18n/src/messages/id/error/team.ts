@@ -95,6 +95,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Koneksi ini tidak mendukung warna obrolan.",
   "error.team.routineRunPlaceUnsupported": "Koneksi ini tidak dapat mengubah tempat rutinitas dijalankan.",
   "error.team.routinePauseReasonsUnsupported": "Koneksi ini tidak dapat menampilkan alasan rutinitas dijeda.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Koneksi ini tidak dapat menampilkan rutinitas mana yang diperlambat atau dijeda OpenBot.",
   "error.team.activeQueuesUnsupported": "Koneksi ini tidak dapat menampilkan antrean semua agen.",
   "error.team.routinesOnceUnsupported": "Koneksi ini tidak dapat menyimpan rutinitas sekali jalan.",
   "error.team.routineRunCommandUnsupported": "Koneksi ini tidak dapat memberikan perintah untuk menjalankan rutinitas.",

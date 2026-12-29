@@ -84,6 +84,8 @@ export const OUTLOOK: EmailPreset = {
   helpUrl: null,
 };
 
+const MICROSOFT_365: EmailPreset = { ...OUTLOOK, smtp: starttls("smtp.office365.com", 587) };
+
 const PROTON: EmailPreset = {
   providerId: "proton",
   auth: "password",
@@ -176,6 +178,10 @@ export function presetForDomain(domain: string): EmailPreset | null {
   if (normalized !== "yahoo.co.jp" && YAHOO_DOMAIN_PATTERN.test(normalized)) return YAHOO;
   if (OUTLOOK_DOMAIN_PATTERN.test(normalized)) return OUTLOOK;
   return null;
+}
+
+export function microsoftPreset(address: string): EmailPreset {
+  return presetForDomain(domainOf(address)) === OUTLOOK ? OUTLOOK : MICROSOFT_365;
 }
 
 export function presetById(providerId: string | null): EmailPreset | null {

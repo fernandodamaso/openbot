@@ -14,6 +14,8 @@ export const messages = {
   "error.attachment.downloadsUnavailable":
     "OpenBot kann deinen Ordner „Downloads“ weder finden noch erstellen. Prüfe den Ordner und versuche es erneut.",
   "error.attachment.tooMany": "Wähle höchstens {limit} Dateien.",
+  "error.attachment.hiddenFiles":
+    "Weitere Dateien in dieser Nachricht ({total}): {names}. Aktualisiere OpenBot, um sie zu sehen.",
   "error.attachment.mediaUnsupported":
     "Dieser Server unterstützt keine MP3- oder MOV-Anhänge. Aktualisiere OpenBot auf dem Host und versuche es erneut.",
   "error.attachment.emlUnsupported":

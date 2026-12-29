@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type ConversationMessage, NO_ANSWER_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { databaseRow, optionalStringColumn, requiredNumberColumn, requiredStringColumn } from "./database-rows";
+import { moveReadCursorsBeforePostponed } from "./deleted-thread-messages";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId } from "./stored-message-ids";
 
@@ -24,22 +25,24 @@ function refreshOrderSql(scope: OrderScope): string {
     json_extract(message_json, '$.exchange.direction') IS 'outgoing' AS outgoing
   FROM projection_thread_messages WHERE ${selection}
 ), steers AS (
-  SELECT *, role_rank = 0 AND created_at > CASE WHEN steered THEN MIN(created_at) OVER (PARTITION BY turn)
-    ELSE asked_at END AS late_steer
+  SELECT *, role_rank = 0 AND steered AS joins_turn, role_rank = 0 AND created_at > asked_at AS after_question
   FROM (
     SELECT *, MIN(CASE WHEN question THEN created_at END) OVER (PARTITION BY turn) AS asked_at FROM ranked
   )
+), parts AS (
+  SELECT *, SUM(joins_turn) OVER (PARTITION BY turn ORDER BY created_at, ordinal) AS part FROM steers
 ), keyed AS (
   SELECT message_id,
-    CASE WHEN turn IS NULL THEN created_at ELSE MIN(created_at) OVER turn_by_time END AS group_start,
-    CASE WHEN turn IS NULL THEN ordinal ELSE FIRST_VALUE(ordinal) OVER turn_by_time END AS group_first,
-    CASE WHEN turn IS NULL THEN 'message:' || message_id ELSE 'turn:' || turn END AS group_id,
+    CASE WHEN turn IS NULL THEN created_at ELSE MIN(created_at) OVER part_by_time END AS group_start,
+    CASE WHEN turn IS NULL THEN ordinal ELSE FIRST_VALUE(ordinal) OVER part_by_time END AS group_first,
+    CASE WHEN turn IS NULL THEN 'message:' || message_id WHEN part = 0 THEN 'turn:' || turn
+      ELSE 'turn:' || turn || '#' || part END AS group_id,
     CASE WHEN turn IS NULL THEN 0
-      WHEN SUM(role_rank = 0) OVER turn_by_time >= 2 OR SUM(late_steer) OVER turn_by_time >= 1 THEN 4
+      WHEN part > 0 OR SUM(role_rank = 0) OVER part_by_time >= 2 OR SUM(after_question) OVER part_by_time >= 1 THEN 4
       WHEN role_rank = 2 AND outgoing AND created_at >= asked_at THEN 3
       ELSE role_rank END AS turn_rank
-  FROM steers
-  WINDOW turn_by_time AS (PARTITION BY turn ORDER BY created_at, ordinal)
+  FROM parts
+  WINDOW part_by_time AS (PARTITION BY turn, part ORDER BY created_at, ordinal)
 )
 UPDATE projection_thread_messages AS message
 SET group_start = keyed.group_start, group_first = keyed.group_first,
@@ -57,6 +60,7 @@ export function refreshThreadOrder(db: DatabaseSync, threadId: string): void {
 export interface MessageOrderInputs {
   turn: string | null;
   inputs: string;
+  createdAt: string;
   keyed: boolean;
 }
 
@@ -69,7 +73,7 @@ export function readOrderInputs(
     db,
     `SELECT NULLIF(turn_id, '') AS turn,
        created_at || char(0) || ordinal || char(0) || (${ROLE_RANK_SQL}) || char(0) || (${STEERED_SQL}) AS inputs,
-       group_id IS NOT NULL AS keyed
+       created_at, group_id IS NOT NULL AS keyed
      FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?`,
   );
   const result = new Map<string, MessageOrderInputs>();
@@ -79,6 +83,7 @@ export function readOrderInputs(
     result.set(messageId, {
       turn: optionalStringColumn(row, "turn"),
       inputs: requiredStringColumn(row, "inputs"),
+      createdAt: requiredStringColumn(row, "created_at"),
       keyed: requiredNumberColumn(row, "keyed") === 1,
     });
   }
@@ -92,6 +97,11 @@ export function refreshChangedOrder(
   messageIds: readonly string[],
 ): void {
   const after = readOrderInputs(db, threadId, messageIds);
+  const postponed = [...after].flatMap(([messageId, { createdAt }]) => {
+    const previous = before.get(messageId);
+    return previous?.keyed && createdAt > previous.createdAt ? [messageId] : [];
+  });
+  if (postponed.length > 0) moveReadCursorsBeforePostponed(db, threadId, postponed);
   const turns = new Set<string>();
   const singles = new Set<string>();
   for (const messageId of new Set(messageIds)) {

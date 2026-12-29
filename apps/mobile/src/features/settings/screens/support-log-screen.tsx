@@ -3,6 +3,7 @@ import { Typography } from "heroui-native";
 import { memo, useContext, useState, useSyncExternalStore } from "react";
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from "react-native";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SupportLogActions } from "@/features/settings/components/support-log-actions";
 import {
   formatSupportLogEntry,
   type SupportLogEntry,
@@ -83,6 +84,7 @@ export function SupportLogScreen() {
       contentContainerClassName="gap-5 px-4 pb-safe-offset-5 pt-5"
       onScroll={onScroll}
     >
+      <SupportLogActions empty={live.length === 0} onClear={() => setHeld(null)} />
       {entries.length === 0 ? (
         <Typography.Paragraph type="body-xs" className="px-4 text-grouped-secondary">
           {t("mobile.settings.support.empty")}

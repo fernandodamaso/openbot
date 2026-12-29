@@ -1,4 +1,9 @@
-import type { BillingCurrency, BillingPlanId } from "@openbot/contracts/billing";
+import {
+  type BillingCurrency,
+  type BillingPlanId,
+  WEB_APP_BILLING_PARAM,
+  WEB_APP_BILLING_PAYMENT,
+} from "@openbot/contracts/billing";
 import { LICENSE_DEVICES_PER_USER, type LicensePlan, type LicenseTier } from "@openbot/contracts/license";
 import { sourceText } from "@openbot/i18n/source-english";
 import { OPENBOT_DOWNLOAD_PAGE_LINKS, OPENBOT_LINKS } from "../lib/landing-links";
@@ -69,8 +74,22 @@ export type LicenseEmailInput =
   | ({ kind: "payment_failed" } & LicensePaymentFailedEmailInput)
   | ({ kind: "ended" } & LicenseEndedEmailInput);
 
+export type PaymentFailedProduct =
+  | { kind: "server"; plan: BillingPlanId; serverName: string | null; storageGb: number | null }
+  | { kind: "configured_server"; serverName: string | null; storageGb: number }
+  | { kind: "custom_server"; planName: string; serverName: string | null }
+  | { kind: "license"; plan: LicensePlan; users: number };
+
+export interface PaymentFailedEmailInput {
+  product: PaymentFailedProduct;
+  notice: "first" | "middle" | "last";
+  amount: { value: number; currency: BillingCurrency } | null;
+  nextAttemptAt: number | null;
+}
+
 const SITE_URL = "https://openbot.run";
 const WEB_APP_URL = `${SITE_URL}/app`;
+const PAYMENT_URL = `${WEB_APP_URL}?${WEB_APP_BILLING_PARAM}=${WEB_APP_BILLING_PAYMENT}`;
 const DOWNLOAD_URL = `${SITE_URL}${OPENBOT_DOWNLOAD_PAGE_LINKS.hub}`;
 const PRICING_URL = `${SITE_URL}/pricing`;
 const PLAN_NAMES: Record<BillingPlanId, string> = { starter: "Starter", standard: "Standard", pro: "Pro" };
@@ -295,6 +314,36 @@ export function renderServerReadyEmail(serverName: string): RenderedEmail {
   };
 }
 
+export function renderComputerLinkEmail(): RenderedEmail {
+  const subject = sourceText("status.host.computerLinkEmailSubject");
+  const intro = sourceText("status.host.computerLinkEmailIntro");
+  const steps = [
+    sourceText("status.host.computerLinkEmailStepInstall"),
+    sourceText("status.host.computerLinkEmailStepSignIn"),
+    sourceText("status.host.computerLinkEmailStepPhone"),
+  ];
+  const download = sourceText("status.host.computerLinkEmailDownload");
+  const footer = sourceText("status.host.computerLinkEmailFooter");
+  return {
+    subject,
+    preheader: intro,
+    text: textBody([intro, "", ...steps.map((step, index) => `${index + 1}. ${step}`), "", DOWNLOAD_URL], footer),
+    html: renderLayout({
+      title: subject,
+      preheader: intro,
+      body: [
+        heading(escapeHtml(subject)),
+        paragraph(escapeHtml(intro)),
+        ...steps.map((step, index) => paragraph(`${index + 1}. ${escapeHtml(step)}`, { gap: 8 })),
+        `<div style="height:12px;line-height:12px;">&nbsp;</div>`,
+        button(download, DOWNLOAD_URL),
+        linkFallback(DOWNLOAD_URL),
+      ].join(""),
+      footer,
+    }),
+  };
+}
+
 export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
   const serverName = input.serverName.trim();
   const planName = PLAN_NAMES[input.plan];
@@ -415,25 +464,21 @@ function renderLicenseWelcome(input: LicenseWelcomeEmailInput): RenderedEmail {
   };
 }
 
-function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): RenderedEmail {
-  const tierName = LICENSE_TIER_NAMES[input.plan.tier];
-  const subject = `Payment failed for your OpenBot ${tierName} license`;
-  const preheader = "Pay the invoice to keep your license active.";
-  const failed = "The payment for your OpenBot license did not go through.";
-  const retry =
-    input.nextAttemptAt === null
-      ? "This was the last try. If the invoice stays unpaid, your license ends."
-      : `Your license stays active while we try again on ${formatDate(input.nextAttemptAt)}. If no payment goes through, your license ends.`;
-  const action = input.invoiceUrl
-    ? "Pay the invoice now. You can use a different card."
-    : "Open Billing in the OpenBot settings to pay the invoice.";
-  const buttonLabel = input.invoiceUrl ? "Pay the invoice" : "Open OpenBot";
-  const url = input.invoiceUrl ?? WEB_APP_URL;
+interface FailedPaymentText {
+  subject: string;
+  preheader: string;
+  failed: string;
+  rows: [label: string, value: string][];
+  next: string;
+  action: string;
+  buttonLabel: string;
+  url: string;
+  footer: string;
+}
+
+function renderFailedPayment(input: FailedPaymentText): RenderedEmail {
+  const { subject, preheader, failed, rows, next, action, buttonLabel, url, footer } = input;
   const reply = "If you have a question, reply to this email.";
-  const footer = "You receive this email because you have an OpenBot license.";
-  const rows = licenseRows(input.plan, input.users);
-  rows.push(["Amount due", formatAmount(input.amount, input.currency)]);
-  if (input.nextAttemptAt !== null) rows.push(["Next try", formatDate(input.nextAttemptAt)]);
   return {
     subject,
     preheader,
@@ -445,7 +490,7 @@ function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): Rend
         "",
         ...rows.map(([label, value]) => `${label}: ${value}`),
         "",
-        retry,
+        next,
         action,
         `${buttonLabel}: ${url}`,
         "",
@@ -460,9 +505,9 @@ function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): Rend
       body: [
         heading("We could not take your payment", { gap: 16 }),
         paragraph("Hi,", { gap: 16 }),
-        paragraph(failed, { gap: 16 }),
+        paragraph(escapeHtml(failed), { gap: 16 }),
         detailRows(rows),
-        paragraph(`${escapeHtml(retry)} ${escapeHtml(action)}`, { gap: 16 }),
+        paragraph(`${escapeHtml(next)} ${escapeHtml(action)}`, { gap: 16 }),
         button(buttonLabel, url),
         paragraph(reply, { gap: 24 }),
         SIGNATURE_HTML,
@@ -470,6 +515,94 @@ function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): Rend
       footer,
     }),
   };
+}
+
+function renderLicensePaymentFailed(input: LicensePaymentFailedEmailInput): RenderedEmail {
+  const tierName = LICENSE_TIER_NAMES[input.plan.tier];
+  const subject = `Payment failed for your OpenBot ${tierName} license`;
+  const preheader = "Pay the invoice to keep your license active.";
+  const failed = "The payment for your OpenBot license did not go through.";
+  const retry =
+    input.nextAttemptAt === null
+      ? "This was the last try. If the invoice stays unpaid, your license ends."
+      : `Your license stays active while we try again on ${formatDate(input.nextAttemptAt)}. If no payment goes through, your license ends.`;
+  const action = input.invoiceUrl
+    ? "Pay the invoice now. You can use a different card."
+    : "Open Billing in the OpenBot settings to pay the invoice.";
+  const buttonLabel = input.invoiceUrl ? "Pay the invoice" : "Open Billing";
+  const url = input.invoiceUrl ?? PAYMENT_URL;
+  const footer = "You receive this email because you have an OpenBot license.";
+  const rows = licenseRows(input.plan, input.users);
+  rows.push(["Amount due", formatAmount(input.amount, input.currency)]);
+  if (input.nextAttemptAt !== null) rows.push(["Next try", formatDate(input.nextAttemptAt)]);
+  return renderFailedPayment({ subject, preheader, failed, rows, next: retry, action, buttonLabel, url, footer });
+}
+
+export function renderPaymentFailedEmail(input: PaymentFailedEmailInput): RenderedEmail {
+  const { product, nextAttemptAt } = input;
+  const name = paymentProductName(product);
+  const license = product.kind === "license";
+  const subject =
+    input.notice === "first"
+      ? `Payment failed for your OpenBot ${name}`
+      : input.notice === "middle"
+        ? `Reminder: payment failed for your OpenBot ${name}`
+        : `Last reminder: payment failed for your OpenBot ${name}`;
+  const preheader = `Update your payment method to keep your ${license ? "license active" : "server running"}.`;
+  const failed =
+    input.notice === "first"
+      ? `The renewal payment for your OpenBot ${name} did not go through.`
+      : `The renewal payment for your OpenBot ${name} still did not go through.`;
+  const active = license ? "Your license stays active" : "Your server keeps running";
+  const ending = license ? "your license ends" : "the plan ends and your server stops";
+  const next =
+    nextAttemptAt === null
+      ? `If the invoice stays unpaid, ${ending}.`
+      : `${active} while we try again on ${formatDate(nextAttemptAt)}. If no payment goes through, ${ending}.`;
+  const last = input.notice === "last" ? " This is our last reminder." : "";
+  const action = "Open Billing and choose Update payment method. You can also pay the invoice there.";
+  const footer = `You receive this email because you have an OpenBot ${license ? "license" : "server plan"}.`;
+  const rows = paymentProductRows(product);
+  if (input.amount) rows.push(["Amount due", formatAmount(input.amount.value, input.amount.currency)]);
+  if (nextAttemptAt !== null) rows.push(["Next try", formatDate(nextAttemptAt)]);
+  return renderFailedPayment({
+    subject,
+    preheader,
+    failed,
+    rows,
+    next: `${next}${last}`,
+    action,
+    buttonLabel: "Fix the payment",
+    url: PAYMENT_URL,
+    footer,
+  });
+}
+
+function paymentProductName(product: PaymentFailedProduct): string {
+  switch (product.kind) {
+    case "server":
+      return `${PLAN_NAMES[product.plan]} server plan`;
+    case "configured_server":
+      return "custom server";
+    case "custom_server":
+      return `server plan ${product.planName}`;
+    case "license":
+      return `${LICENSE_TIER_NAMES[product.plan.tier]} license`;
+  }
+}
+
+function paymentProductRows(product: PaymentFailedProduct): [label: string, value: string][] {
+  if (product.kind === "license") return licenseRows(product.plan, product.users);
+  const plan =
+    product.kind === "server"
+      ? PLAN_NAMES[product.plan]
+      : product.kind === "configured_server"
+        ? "Custom"
+        : product.planName;
+  const rows: [label: string, value: string][] = [["Plan", plan]];
+  if (product.serverName) rows.push(["Server", product.serverName]);
+  if (product.kind !== "custom_server" && product.storageGb !== null) rows.push(["Storage", `${product.storageGb} GB`]);
+  return rows;
 }
 
 function renderLicenseEnded(input: LicenseEndedEmailInput): RenderedEmail {

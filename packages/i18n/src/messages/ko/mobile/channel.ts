@@ -35,8 +35,8 @@ export const messages = {
   "mobile.channel.task.task": "작업",
   "mobile.channel.task.failed": "실패",
   "mobile.channel.task.paused": "일시 정지됨",
-  "mobile.channel.task.resume": "재개",
-  "mobile.channel.task.reassign": "다시 할당",
+  "mobile.channel.task.resume": "계속",
+  "mobile.channel.task.reassign": "다시 배정",
   "mobile.channel.task.cancel": "작업 취소",
   "mobile.channel.task.assignmentLoop":
     "{names} 사이에서 이 작업이 너무 많이 넘겨졌습니다. 반복을 막기 위해 중단했습니다.",
@@ -65,6 +65,8 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "대기 중 - {holder}이(가) {name}보다 먼저 브라우저를 사용해요",
   "mobile.channel.chat.waitLimit": "대기 중 - {name}이(가) 사용 한도에 도달했어요",
   "mobile.channel.chat.waitLimitReset": "대기 중 - {name}이(가) {reset}까지 사용 한도에 도달했어요",
+  "mobile.channel.chat.serviceSilent":
+    "{name}이(가) {service}을(를) 기다리고 있어요. 몇 분 동안 아무것도 오지 않았어요. 기다리거나 작업을 중지해 주세요.",
   "mobile.channel.chat.waitWork": "대기 중 - 지금 하는 작업이 끝나면 {name}이(가) 시작해요",
   "mobile.channel.chat.waitStart": "대기 중 - {name}이(가) 아직 시작하지 않았어요",
   "mobile.channel.chat.waitRestart": "대기 중 - 실행 중인 작업이 끝나면 {name}이(가) 다시 시작돼요",
@@ -77,6 +79,7 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "실행 중인 작업이 끝나면 시작해요",
   "mobile.channel.chat.waitReasonFolder": "{holder}이(가) 폴더 {folder}을(를) 먼저 사용해요",
   "mobile.channel.chat.waitReasonBrowser": "{holder}이(가) 브라우저를 먼저 사용해요",
+  "mobile.channel.chat.serviceSilentReason": "{service}에서 몇 분 동안 아무것도 보내지 않았어요",
   "mobile.channel.chat.waitReasonWork": "지금 하는 작업이 끝나면 시작해요",
   "mobile.channel.chat.waitReasonStart": "아직 시작하지 않았어요",
   "mobile.channel.chat.waitReasonRestart": "실행 중인 작업이 끝나면 다시 시작돼요",

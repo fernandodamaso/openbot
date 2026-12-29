@@ -21,7 +21,7 @@ function stop(value: unknown): TeamProtocolV2Json {
   return { agentId: value.agentId, at: value.at };
 }
 
-function stoppedWork(value: unknown): TeamProtocolV2Json {
+function endedWork(value: unknown): TeamProtocolV2Json {
   if (!isValueArray(value) || value.length > AGENT_LIMIT) throw new Error("Invalid channel stopped work.");
   return value.map(stop);
 }
@@ -30,8 +30,12 @@ function withStoppedWork(projected: TeamProtocolV2Json[], source: unknown): Team
   if (!isValueArray(source)) return projected;
   return projected.map((summary, index) => {
     const original = source[index];
-    if (!isDynamicRecord(summary) || !isDynamicRecord(original) || original.stoppedWork === undefined) return summary;
-    return { ...summary, stoppedWork: stoppedWork(original.stoppedWork) };
+    if (!isDynamicRecord(summary) || !isDynamicRecord(original)) return summary;
+    return {
+      ...summary,
+      ...(original.stoppedWork === undefined ? {} : { stoppedWork: endedWork(original.stoppedWork) }),
+      ...(original.failedWork === undefined ? {} : { failedWork: endedWork(original.failedWork) }),
+    };
   });
 }
 
