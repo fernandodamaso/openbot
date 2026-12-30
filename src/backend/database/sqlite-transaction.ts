@@ -81,6 +81,10 @@ function withOwnTransaction<T>(db: DatabaseSync, work: () => T): T {
 }
 
 export async function withTransactionAsync<T>(db: DatabaseSync, work: () => Promise<T>): Promise<T> {
+  rollbackAbandonedTransaction(db);
+  if (db.isTransaction) {
+    throw new Error("withTransactionAsync cannot start within a transaction.");
+  }
   const owner = transactionOwner(db);
   beginTransaction(db);
   owner.running = true;

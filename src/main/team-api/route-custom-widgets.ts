@@ -34,7 +34,7 @@ export async function routeCustomWidgets(
   const requesterIds = customWidgetRequesterIds(member.id, accountOf(member.id));
   const shown = (widget: StoredCustomWidget) =>
     agentShown(widget.agentId) && widget.ownerIds.some((ownerId) => requesterIds.includes(ownerId));
-  if (url.pathname === CUSTOM_WIDGETS_ROUTES.read) return json(200, widgets.snapshot(shown));
+  if (url.pathname === CUSTOM_WIDGETS_ROUTES.read) return json(200, widgets.phoneSnapshot(shown));
   if (url.pathname === CUSTOM_WIDGETS_ROUTES.picture) {
     const pictureRequest = parsedInput(parseCustomWidgetPictureRequest, body, "Invalid widget picture request.");
     const owner = widgets.find(pictureRequest.widgetId);
@@ -59,5 +59,5 @@ export async function routeCustomWidgets(
       throw new HttpError(error.reason === "unknown-widget" ? 404 : 400, error.message);
     throw error;
   }
-  return json(200, widgets.snapshot(shown));
+  return json(200, widgets.phoneSnapshot(shown));
 }

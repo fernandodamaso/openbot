@@ -8,7 +8,7 @@ import type {
   RoutineCalendarRoutine,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import { foldSearchText } from "@openbot/contracts/search-text";
+import { foldApostrophes, foldSearchText } from "@openbot/contracts/search-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 
@@ -345,7 +345,7 @@ interface MatchRange {
 }
 
 function exactMatchRanges(text: string, needle: string): MatchRange[] {
-  const lowered = text.toLocaleLowerCase();
+  const lowered = foldApostrophes(text.toLocaleLowerCase());
   if (lowered.length !== text.length) return [];
   const ranges: MatchRange[] = [];
   for (let at = lowered.indexOf(needle); at >= 0; at = lowered.indexOf(needle, at + needle.length)) {
@@ -375,7 +375,7 @@ function foldedMatchRanges(text: string, needle: string): MatchRange[] {
 }
 
 export function mobileSearchMatchParts(text: string, query: string): MobileSearchMatchPart[] {
-  const needle = normalizeMobileSearchQuery(query);
+  const needle = foldApostrophes(normalizeMobileSearchQuery(query));
   if (!needle) return [{ text, match: false }];
   const exact = exactMatchRanges(text, needle);
   const parts: MobileSearchMatchPart[] = [];
@@ -393,8 +393,8 @@ const SNIPPET_LEAD = 40;
 const SNIPPET_LIMIT = 320;
 
 export function mobileSearchSnippet(text: string, query: string): string {
-  const needle = normalizeMobileSearchQuery(query);
-  const lowered = text.toLocaleLowerCase();
+  const needle = foldApostrophes(normalizeMobileSearchQuery(query));
+  const lowered = foldApostrophes(text.toLocaleLowerCase());
   const index = needle && lowered.length === text.length ? lowered.indexOf(needle) : -1;
   if (index <= SNIPPET_LEAD) return markdownPreviewSource(text, SNIPPET_LIMIT);
   const start = index - SNIPPET_LEAD;

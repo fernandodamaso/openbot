@@ -25,6 +25,7 @@ export const messages = {
   "mcp.local.docs": "Kurulum rehberi",
   "mcp.signIn.description":
     "{name} hesabınızda oturum açın. OpenBot, o hesabın erişebildiği araçları alır; parola almaz.",
+  "mcp.signIn.preparing": "Oturum açma hazırlanıyor…",
   "mcp.signIn.waiting": "Tarayıcıdan yanıt bekleniyor…",
   "mcp.signIn.continue": "{name} hesabıyla sürdür",
   "mcp.signIn.connectAgain": "Yeniden bağla",

@@ -35,6 +35,9 @@ def sha256Of = { File file ->
   digest.digest().encodeHex().toString()
 }
 
+def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').split(',')*.trim()
+def tinyAsrDirectory = layout.buildDirectory.dir('generated/openbot-tinyasr').get().asFile
+
 android {
   namespace "run.openbot.speech"
   sourceSets {
@@ -47,6 +50,19 @@ android {
     versionName '1.0.0'
     // The app's release build applies these rules when it shrinks the code with R8.
     consumerProguardFiles 'consumer-rules.pro'
+    ndk {
+      abiFilters(*architectures)
+    }
+    externalNativeBuild {
+      cmake {
+        arguments "-DOPENBOT_TINYASR_DIRECTORY=${tinyAsrDirectory}"
+      }
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+    }
   }
 }
 
@@ -87,3 +103,23 @@ def downloadSileroVad = tasks.register('downloadSileroVad') {
 }
 
 tasks.named('preBuild').configure { dependsOn downloadSileroVad }
+
+def repositoryRoot = file('../../../../..')
+def tinyAsrInputs = [
+  'scripts/prepare-mobile-tinyasr.ts',
+  'scripts/build-tinyasr-runtime.ts',
+  'tinyasr-runtime.lock.json',
+].collect { new File(repositoryRoot, it) }
+
+def prepareTinyAsr = tasks.register('prepareTinyAsr', Exec) {
+  inputs.files(tinyAsrInputs)
+  inputs.property('architectures', architectures)
+  outputs.dir(tinyAsrDirectory)
+  workingDir repositoryRoot
+  commandLine 'bun', 'scripts/prepare-mobile-tinyasr.ts', 'android', tinyAsrDirectory.path, architectures.join(',')
+}
+
+tasks.named('preBuild').configure { dependsOn prepareTinyAsr }
+tasks.matching { it.name.startsWith('configureCMake') || it.name.startsWith('buildCMake') }.configureEach {
+  dependsOn prepareTinyAsr
+}

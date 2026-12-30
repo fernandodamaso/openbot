@@ -14,6 +14,8 @@ A user deletes their account in Settings > Profile, on the desktop app and the w
 - A deletion is never immediate. Scheduling sets `users.deletion_scheduled_at` to 30 days later
   (`ACCOUNT_DELETION_DELAY_DAYS`). The user can cancel it until the job starts to delete the
   account. While the job holds the lease, a cancel changes nothing.
+- The job closes the account, and the D1 trigger `clear_closed_account_license_seats` then deletes the
+  license seats that the account gave to others, the seats that have its email address, and its organization.
 - The dialog shows what OpenBot deletes and keeps. The user confirms with a 2 second hold.
 
 ## Routes
@@ -46,8 +48,12 @@ scheduling, it cancels the deletion. Otherwise it:
    deletes at most 25 templates. When more are left, the job frees the lease, gives the attempt back
    and continues in the next run. When an R2 delete fails, the attempt fails, the rows stay and the
    job tries again.
-4. Deletes the avatar from R2. When the delete fails, the attempt fails and the job tries again.
-5. Closes the account (`D1AuthRepository.closeAccount`): revokes sign-in, watch and mobile connect
+4. Deletes the hosted sites of the account (`HostedSiteService.removeAllOf`, at most 10 in one run) and its Explore
+   apps (`StudioExploreService.removeAllOf`, at most 25 in one run) with their covers and remix receipts, in the same
+   way as step 3. A site has no end date, so without this step it stays online with no owner. The
+   extra site slots of the account go too.
+5. Deletes the avatar from R2. When the delete fails, the attempt fails and the job tries again.
+6. Closes the account (`D1AuthRepository.closeAccount`): revokes sign-in, watch and mobile connect
    sessions, deletes the rows below, stops the pending billing analytics events and clears their
    profile reference (as the `users` delete triggers do), and makes the `users` row a tombstone. The
    rows that it deletes are the company sign-in identities and users, the activity days, the
@@ -80,5 +86,5 @@ same email can make a new account. Name, picture, chat color and analytics answe
 - The invite credit records (`referral_credits`, `referral_reversals`). They are money records: a
   refund must find the credit that it takes back, and the other account keeps the credit it earned.
 - The name of each server that the user owned, in its `remote_hosts` row.
-- Marketplace items, hosted sites and webhook routes of the account.
+- Marketplace items and webhook routes of the account.
 - Invites that other users sent to the user's email.

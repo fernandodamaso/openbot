@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { isStudioExploreCategory, type StudioExploreCategory } from "@openbot/contracts/studio-explore";
 import { Effect, Semaphore } from "effect";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { type StoredStateFailure, storedIO, toStoredStateFailure } from "../backend/stored-state-effects";
@@ -11,15 +12,30 @@ import { isLiveKeys, type LiveKeys } from "./studio-live-link";
 export const SHARED_GAMES_FILE = "openbot-shared-games-v1.json";
 const STORED_VERSION = 1;
 
+export interface SharedGameExplore {
+  appId: string;
+  title: string;
+  description: string;
+  category: StudioExploreCategory;
+  coverUrl: string | null;
+  coverAspectRatio: number;
+  allowsRemix: boolean;
+  remixes: number;
+  featured: boolean;
+  updatedAt: string;
+}
+
 export interface SharedGame {
   siteId: string;
   url: string;
   expiresAt: number;
   contentHash: string;
   live?: LiveKeys | undefined;
+  liveCreditCap?: number | undefined;
   remix?: boolean | undefined;
   remixHash?: string | undefined;
   stopped?: boolean | undefined;
+  explore?: SharedGameExplore | undefined;
 }
 
 interface SharedGames {
@@ -27,6 +43,25 @@ interface SharedGames {
   deletes: ReadonlyMap<string, number>;
   remixable: ReadonlySet<string>;
   copied: ReadonlySet<string>;
+}
+
+function isSharedGameExplore(value: unknown): value is SharedGameExplore {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.appId) &&
+    isString(value.title) &&
+    isString(value.description) &&
+    isStudioExploreCategory(value.category) &&
+    (value.coverUrl === null || isString(value.coverUrl)) &&
+    isNumber(value.coverAspectRatio) &&
+    Number.isFinite(value.coverAspectRatio) &&
+    isBoolean(value.allowsRemix) &&
+    isNumber(value.remixes) &&
+    Number.isInteger(value.remixes) &&
+    value.remixes >= 0 &&
+    isBoolean(value.featured) &&
+    isString(value.updatedAt)
+  );
 }
 
 function isSharedGame(value: unknown): value is SharedGame {
@@ -37,9 +72,12 @@ function isSharedGame(value: unknown): value is SharedGame {
     isNumber(value.expiresAt) &&
     isString(value.contentHash) &&
     (value.live === undefined || isLiveKeys(value.live)) &&
+    (value.liveCreditCap === undefined ||
+      (isNumber(value.liveCreditCap) && Number.isSafeInteger(value.liveCreditCap) && value.liveCreditCap >= 0)) &&
     (value.remix === undefined || isBoolean(value.remix)) &&
     (value.remixHash === undefined || isString(value.remixHash)) &&
-    (value.stopped === undefined || isBoolean(value.stopped))
+    (value.stopped === undefined || isBoolean(value.stopped)) &&
+    (value.explore === undefined || isSharedGameExplore(value.explore))
   );
 }
 
@@ -93,11 +131,26 @@ export class SharedGamesStore {
     return [...this.#state.games].filter(([, game]) => game.live);
   }
 
-  endingGames(before: number): string[] {
-    const now = Date.now();
-    return [...this.#state.games]
-      .filter(([, { expiresAt, stopped }]) => !stopped && expiresAt > now && expiresAt < before)
-      .map(([agentId]) => agentId);
+  allGames(): [agentId: string, game: SharedGame][] {
+    return [...this.#state.games];
+  }
+
+  endingSites(before: number): string[] {
+    return [...this.#state.games.values()]
+      .filter(({ expiresAt, stopped }) => !stopped && expiresAt > 0 && expiresAt < before)
+      .map(({ siteId }) => siteId);
+  }
+
+  clearEndDates(siteIds: readonly string[]) {
+    return this.#change((state) => ({
+      ...state,
+      games: new Map(
+        [...state.games].map(([agentId, game]) => [
+          agentId,
+          siteIds.includes(game.siteId) ? { ...game, expiresAt: 0 } : game,
+        ]),
+      ),
+    }));
   }
 
   pendingDeletes(): Pick<SharedGame, "siteId" | "expiresAt">[] {

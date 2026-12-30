@@ -4,8 +4,12 @@ import {
   type AgentPromptResolution,
   answeredPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
+  promptQuestionDetail,
+  takesMoreChoices,
+  takesTypedAnswer,
 } from "@openbot/contracts/ipc";
 import { localeDirection } from "@openbot/i18n";
+import { sourceText as sourceMessage } from "@openbot/i18n/source-english";
 import {
   Bubble,
   BubbleContent,
@@ -23,6 +27,7 @@ import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,
+  createMemo,
   createSignal,
   createStore,
   createUniqueId,
@@ -54,6 +59,7 @@ import {
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
   answer: (text: string) => boolean;
+  refusal: () => string | undefined;
   step: () => { current: number; total: number };
 }
 
@@ -131,6 +137,8 @@ function motionDuration(element: HTMLElement, property: string, fallback: number
   if (value.endsWith("s")) return (Number.parseFloat(value) || fallback / 1_000) * 1_000;
   return fallback;
 }
+
+const [MORE_CHOICES = ""] = sourceMessage("status.agent.elicitationMoreOptions", { options: "\n" }).split("\n");
 
 function QuestionBody(props: { question: string; onOpenLink: (url: string) => void }) {
   return (
@@ -227,6 +235,10 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const labels = (question.options ?? []).map((option) => option.label).filter((label) => picked.includes(label));
     return typed ? [...labels, typed] : labels;
   }
+
+  const pickedCount = (question: AgentPromptQuestion) => answerOf(question).length - (typedAnswer(question) ? 1 : 0);
+  const choicesFull = (question: AgentPromptQuestion) =>
+    !takesMoreChoices(question, pickedCount(question), Boolean(typedAnswer(question)));
 
   const currentQuestion = () => props.questions[index()];
   const canGoOn = () => {
@@ -420,6 +432,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     if (busy()) return;
     if (question.multiSelect) {
       const picked = state.picks[question.id] ?? [];
+      if (choicesFull(question) && !picked.includes(label)) return;
       const next = picked.includes(label) ? picked.filter((value) => value !== label) : [...picked, label];
       setState((draft) => {
         draft.picks[question.id] = next;
@@ -467,6 +480,13 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     );
   }
 
+  function composerRefusal(): string | undefined {
+    const question = currentQuestion();
+    return question?.maxChoices === undefined || takesTypedAnswer(question, pickedCount(question))
+      ? undefined
+      : t("error.backend.promptTooManyChoices", { count: question.maxChoices });
+  }
+
   function answerFromComposer(text: string): boolean {
     const page = index();
     const question = props.questions[page];
@@ -475,6 +495,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const picked = question.multiSelect
       ? (question.options ?? []).map((option) => option.label).filter((label) => answerOf(question).includes(label))
       : [];
+    if (composerRefusal()) return false;
     type(question, value);
     goOn(page, [...picked, value]);
     return true;
@@ -489,6 +510,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     props.registerComposerAnswer?.({
       available: composerAnswerAvailable,
       answer: answerFromComposer,
+      refusal: composerRefusal,
       step: () => ({ current: index() + 1, total: total() }),
     }),
   );
@@ -545,7 +567,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   }
 
   const detail = (question: AgentPromptQuestion) =>
-    question.detail ?? (question.multiSelect ? t("prompt.question.chooseAll") : undefined);
+    promptQuestionDetail(question, sourceText) ?? (question.multiSelect ? t("prompt.question.chooseAll") : undefined);
 
   function givenAnswer(question: AgentPromptQuestion): string {
     const values = answerOf(question);
@@ -568,6 +590,36 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
           />
         </Show>
       </bdi>
+    );
+  }
+
+  function QuestionDetail(detailProps: { question: AgentPromptQuestion; text: string }) {
+    const parts = createMemo(() => {
+      const hides = detailProps.question.options?.length === INPUT_LIMITS.promptOptions;
+      const start = hides ? detailProps.text.indexOf(MORE_CHOICES) : -1;
+      if (start < 0) return { written: detailProps.text, choices: "" };
+      return { written: detailProps.text.slice(0, start).trim(), choices: detailProps.text.slice(start) };
+    });
+    return (
+      <>
+        <Show when={isBlockQuestion(parts().written)}>
+          <div class="ui-block-subtitle question-prompt-detail">
+            <QuestionBody question={parts().written} onOpenLink={props.onOpenLink} />
+          </div>
+        </Show>
+        <Show when={parts().written && !isBlockQuestion(parts().written)}>
+          <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
+            <QuestionText question={parts().written} />
+          </Questionnaire.Description>
+        </Show>
+        <Show when={parts().choices}>
+          {(choices) => (
+            <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
+              <DirectedText text={choices()} />
+            </Questionnaire.Description>
+          )}
+        </Show>
+      </>
     );
   }
 
@@ -624,13 +676,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                 {t("app.questionnaire.step", { current: pageProps.page + 1, total: total() })}
               </span>
             </Show>
-            <Show when={detail(question())}>
-              {(text) => (
-                <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
-                  <DirectedText text={text()} />
-                </Questionnaire.Description>
-              )}
-            </Show>
+            <Show when={detail(question())}>{(text) => <QuestionDetail question={question()} text={text()} />}</Show>
           </div>
         </header>
         <Show
@@ -661,7 +707,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
                   showCheckbox={Boolean(props.optionIcon)}
                   data-avatar-hover={props.optionIcon ? "" : undefined}
                   checked={isPicked(question(), option.label)}
-                  disabled={locked()}
+                  disabled={locked() || (choicesFull(question()) && !isPicked(question(), option.label))}
                   onChange={(value) => choose(question(), pageProps.page, value)}
                 >
                   <Show
@@ -732,7 +778,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
         aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
         maxlength={answerLimit()}
-        disabled={locked()}
+        disabled={locked() || (!typedAnswer(question()) && !takesTypedAnswer(question(), pickedCount(question())))}
         onValueChange={(value) => type(question(), value)}
         onKeyDown={(event) => handleCustomKey(event, question(), inputProps.page)}
       />
@@ -1024,11 +1070,13 @@ function moveChoiceFocus(event: KeyboardEvent, last: HTMLInputElement | undefine
   const step = CHOICE_FOCUS_STEP[event.key];
   const target = event.target;
   if (!step || !(event.currentTarget instanceof HTMLElement)) return false;
-  const choices = [...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-options input")];
+  const choices = [
+    ...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-options input:not(:disabled)"),
+  ];
   if (target !== event.currentTarget && !(target instanceof HTMLInputElement)) return false;
   const next =
     target instanceof HTMLInputElement
-      ? [...choices, last][choices.indexOf(target) + step]
+      ? [...choices, last?.disabled ? undefined : last][choices.indexOf(target) + step]
       : choices.at(step > 0 ? 0 : -1);
   event.preventDefault();
   next?.focus();

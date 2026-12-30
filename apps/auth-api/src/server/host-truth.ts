@@ -6,11 +6,14 @@ import type {
   HostTruthApplied,
   HostTruthExpected,
   HostTruthHost,
+  HostTruthHostMembershipAnswer,
   HostTruthMembership,
   HostTruthSession,
   HostTruthSessionAnswer,
   HostTruthSnapshot,
 } from "./host-truth-object";
+import { type HostTruthSourceBindings, hostTruthSourceOn } from "./host-truth-source";
+import { type TruthAddBackCutBindings, truthAddBackCuts } from "./truth-add-back-cuts";
 import {
   countTruthLater,
   flushTruthCounts,
@@ -123,16 +126,17 @@ interface HostTruthRead {
 
 const READ_TRUTH = `WITH ids(host_id) AS (SELECT value FROM json_each(?))
 SELECT 'host' AS kind, host_id, owner_user_id, auth_epoch, machine_token_hash, device_public_key, signal_home,
+  name, signal_home_failed, signal_home_failed_at,
   updated_at, NULL AS membership_id, NULL AS user_id, NULL AS role, NULL AS status,
-  NULL AS session_id, NULL AS auth_session_hash, NULL AS expires_at, NULL AS created_at
+  NULL AS session_id, NULL AS auth_session_hash, NULL AS expires_at, NULL AS created_at, NULL AS guest
 FROM remote_hosts WHERE host_id IN (SELECT host_id FROM ids)
 UNION ALL
-SELECT 'membership', host_id, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, role, status, NULL, NULL, NULL,
-  created_at
+SELECT 'membership', host_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, role, status, NULL, NULL, NULL,
+  created_at, guest
 FROM remote_memberships WHERE host_id IN (SELECT host_id FROM ids)
 UNION ALL
-SELECT 'session', host_id, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, NULL, NULL,
-  session_id, auth_session_hash, expires_at, NULL
+SELECT 'session', host_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, membership_id, user_id, NULL, NULL,
+  session_id, auth_session_hash, expires_at, NULL, NULL
 FROM remote_sessions WHERE host_id IN (SELECT host_id FROM ids) AND ended_at IS NULL`;
 
 const QUEUE_SYNC = `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at, pending_targets)
@@ -244,6 +248,7 @@ const readSnapshots = Effect.fn("HostTruth.readSnapshots")(function* (target: Ho
       role: row.role,
       status: row.status,
       created_at: row.created_at ?? null,
+      guest: row.guest ?? 0,
     }));
     const sessionRows = grouped(rows.filter(isSessionRow), (row) => ({
       session_id: row.session_id,
@@ -270,6 +275,9 @@ const readSnapshots = Effect.fn("HostTruth.readSnapshots")(function* (target: Ho
                     machine_token_hash: host.machine_token_hash,
                     device_public_key: host.device_public_key,
                     signal_home: host.signal_home,
+                    name: host.name ?? null,
+                    signal_home_failed: host.signal_home_failed ?? null,
+                    signal_home_failed_at: host.signal_home_failed_at ?? null,
                   }
                 : null,
               memberships: membershipRows.get(hostId) ?? [],
@@ -647,6 +655,57 @@ export function hostTruthStore(bindings: HostTruthBindings, random: () => number
   };
 }
 
+export function hostTruthOwnerReader(
+  bindings: HostTruthBindings & HostTruthSourceBindings & TruthAddBackCutBindings,
+  schedule?: ((work: Effect.Effect<void>) => void) | null,
+): ((hostId: string, now: number) => Effect.Effect<string | null>) | undefined {
+  if (!truthAddBackCuts(bindings).has("host-truth-reads") || !hostTruthSourceOn(bindings)) return undefined;
+  const store = hostTruthStore(bindings);
+  if (store?.mode !== "read") return undefined;
+  return (hostId, now) =>
+    store.readHost(hostId, now).pipe(
+      Effect.flatMap((lookup) => {
+        if (schedule) {
+          schedule(lookup.background);
+          return Effect.succeed(lookup.host?.owner_user_id ?? null);
+        }
+        return lookup.background.pipe(Effect.as(lookup.host?.owner_user_id ?? null));
+      }),
+    );
+}
+
+export function hostTruthReachableReader(
+  bindings: HostTruthBindings & HostTruthSourceBindings & TruthAddBackCutBindings,
+  schedule?: ((work: Effect.Effect<void>) => void) | null,
+): ((hostId: string, userId: string, now: number) => Effect.Effect<boolean | null>) | undefined {
+  if (!truthAddBackCuts(bindings).has("host-truth-reads") || !hostTruthSourceOn(bindings)) return undefined;
+  const target = truthTarget(bindings);
+  if (!target) return undefined;
+  return (hostId, userId, now) =>
+    Effect.tryPromise(async (): Promise<HostTruthHostMembershipAnswer | null> => {
+      return await truthStub(target, hostId).readTruthHostMembership(userId);
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: HOST_TRUTH_INLINE_CALL_LIMIT,
+        orElse: () => Effect.succeed<HostTruthHostMembershipAnswer | null>(null),
+      }),
+      Effect.catch(() => Effect.succeed<HostTruthHostMembershipAnswer | null>(null)),
+      Effect.map((answer) => {
+        if (!answer) return null;
+        if (answer.state === "deleted") return false;
+        if (answer.state === "valid") {
+          return (
+            answer.membership !== null &&
+            typeof answer.host.device_public_key === "string" &&
+            answer.host.device_public_key !== ""
+          );
+        }
+        if (schedule && claimRepair(hostId, now)) schedule(syncAndQueue(target, [hostId], now));
+        return null;
+      }),
+    );
+}
+
 export function hostTruthSessionEndedHosts(payloads: readonly string[]): string[] {
   return [
     ...new Set(
@@ -718,7 +777,7 @@ export const sweepPendingHostTruth = Effect.fn("HostTruth.sweep")(function* (bin
   if (!target) return;
   const limit = positive(bindings.HOST_TRUTH_SWEEP, DEFAULT_SWEEP, MAX_SWEEP);
   const cursor =
-    (yield* attempt(() => target.database.prepare(SWEEP_CURSOR).first<{ cursor: string }>()))?.cursor ?? "";
+    (yield* attempt(() => hostRowsOf(target).prepare(SWEEP_CURSOR).first<{ cursor: string }>()))?.cursor ?? "";
   const hosts = yield* attempt(() =>
     hostRowsOf(target).prepare(SWEEP_HOSTS).bind(cursor, limit).all<{ host_id: string }>(),
   );
@@ -728,7 +787,7 @@ export const sweepPendingHostTruth = Effect.fn("HostTruth.sweep")(function* (bin
   const finished = hostIds.length < limit;
   const next = finished ? "" : (hostIds.at(-1) ?? "");
   const stored = yield* attempt(() =>
-    target.database
+    hostRowsOf(target)
       .prepare(STORE_SWEEP)
       .bind(next, finished ? 1 : 0, now)
       .run(),

@@ -146,7 +146,12 @@
   color: var(--openbot-text-primary);
 }
 
-.question-prompt-detail {
+.question-prompt-detail.ui-block-subtitle,
+.question-prompt-detail .question-prompt-body {
+  color: var(--openbot-text-secondary);
+}
+
+p.question-prompt-detail {
   white-space: pre-line;
 }
 

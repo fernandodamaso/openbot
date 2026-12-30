@@ -194,15 +194,32 @@ export function ThreadTabs(props: ThreadHeaderProps) {
       markOutsideTabs();
     };
     const header = element.closest<HTMLElement>(".conversation-header");
+    let cachedTabMaxWidth: number | undefined;
+    const tabMaxWidth = (tab: HTMLElement): number => {
+      if (cachedTabMaxWidth !== undefined) return cachedTabMaxWidth;
+      const parsed = Number.parseFloat(getComputedStyle(tab).maxWidth);
+      if (Number.isFinite(parsed) && parsed > 0) cachedTabMaxWidth = parsed;
+      return parsed;
+    };
     const overflows = () => {
       if (element.scrollWidth - element.clientWidth > 1) return true;
       const tab = element.querySelector<HTMLElement>(".agent-threads-tab");
-      return (
-        tab !== null && tab.getBoundingClientRect().width < Number.parseFloat(getComputedStyle(tab).maxWidth) - 0.5
-      );
+      return tab !== null && tab.getBoundingClientRect().width < tabMaxWidth(tab) - 0.5;
     };
-    const picker = header ? modelPickerFit(header, overflows, () => measure()) : undefined;
+    let measureFrame = 0;
+    const scheduleMeasure = () => {
+      if (measureFrame !== 0) return;
+      measureFrame = requestAnimationFrame(() => {
+        measureFrame = 0;
+        measure();
+      });
+    };
+    const picker = header ? modelPickerFit(header, overflows, scheduleMeasure) : undefined;
     const measure = () => {
+      if (measureFrame !== 0) {
+        cancelAnimationFrame(measureFrame);
+        measureFrame = 0;
+      }
       picker?.fit();
       const tab = element.querySelector<HTMLElement>('.agent-threads-tab[aria-selected="true"]');
       if (!tab) {
@@ -220,15 +237,26 @@ export function ThreadTabs(props: ThreadHeaderProps) {
     };
     let keyAt = Number.NEGATIVE_INFINITY;
     const focusSelected = () => element.querySelector<HTMLElement>('.agent-threads-tab[aria-selected="true"]')?.focus();
-    const resize = new ResizeObserver(measure);
+    const resize = new ResizeObserver(scheduleMeasure);
     resize.observe(element);
     if (header) resize.observe(header);
+    const observedTabs = new Set<Element>();
     const observeTabs = () => {
-      for (const tab of element.querySelectorAll(".agent-threads-tab")) resize.observe(tab);
+      for (const tab of observedTabs) {
+        if (!tab.isConnected) {
+          resize.unobserve(tab);
+          observedTabs.delete(tab);
+        }
+      }
+      for (const tab of element.querySelectorAll(".agent-threads-tab")) {
+        if (observedTabs.has(tab)) continue;
+        resize.observe(tab);
+        observedTabs.add(tab);
+      }
     };
     const changes = new MutationObserver(() => {
       observeTabs();
-      measure();
+      scheduleMeasure();
       if (document.activeElement === document.body && performance.now() - keyAt < 500) focusSelected();
     });
     changes.observe(element, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"] });
@@ -456,7 +484,9 @@ export function ThreadTabs(props: ThreadHeaderProps) {
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(markFrame);
+      cancelAnimationFrame(measureFrame);
       resize.disconnect();
+      observedTabs.clear();
       changes.disconnect();
       for (const type of CHOICE_EVENTS) {
         element.removeEventListener(type, choose, { capture: true });

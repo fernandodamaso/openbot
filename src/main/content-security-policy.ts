@@ -12,6 +12,7 @@ export function buildContentSecurityPolicy(
     ? ""
     : ` http://localhost:* ws://localhost:*${developmentSignalSource(developmentSignalUrl)}`;
   const developmentImageSources = packaged ? "" : " http://127.0.0.1:* http://localhost:*";
+  const developmentFrameSources = packaged ? "" : " http://*.openbot.localhost:*";
 
   return [
     "default-src 'self'",
@@ -22,7 +23,7 @@ export function buildContentSecurityPolicy(
     "media-src 'self' blob: openbot-attachment: openbot-remote-attachment:",
     `connect-src 'self' openbot-attachment: openbot-remote-attachment: https://analytics.openbot.run ws://127.0.0.1:* wss://*.openbot.run ${GEMINI_LIVE_ORIGIN}${selfHostedSignalSource}${developmentSources}`,
     "object-src 'none'",
-    "frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: https://*.openbot.run http://127.0.0.1:* http://localhost:*",
+    `frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: https://*.openbot.run https://*.openbot.site http://127.0.0.1:* http://localhost:*${developmentFrameSources}`,
     "base-uri 'none'",
   ].join("; ");
 }

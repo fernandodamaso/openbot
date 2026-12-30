@@ -11,11 +11,10 @@ import {
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
 import {
-  LANDING_DEMO_SCENES,
-  LANDING_DIRECT_DEMO_SCRIPTS,
+  LANDING_DEMO_STORY,
   LANDING_DIRECT_SCRIPT_MESSAGE_PREFIX,
   LANDING_SCRIPT_MESSAGE_PREFIX,
-  LANDING_TYPED_REPLIES,
+  type LandingDemoStory,
   type LandingDirectDemoScript,
   type LandingPromptAnswers,
   type LandingSceneStep,
@@ -26,6 +25,7 @@ import type { MockOpenBotControls, MockSentMessage } from "./mock-openbot";
 interface LandingDemoControllerOptions {
   agents: readonly ClientAgentSummary[];
   reducedMotion: boolean;
+  story?: LandingDemoStory | undefined;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -42,7 +42,7 @@ interface SceneRun {
   backgroundTurns: Map<string, string>;
   exchangeId: string | null;
   subagentStarts: Map<string, string>;
-  prompt: { requestId: string; resume: (answers: LandingPromptAnswers) => void } | null;
+  prompt: { requestId: string; resume: (answers: LandingPromptAnswers) => void; visitorAnswering: boolean } | null;
   answers: LandingPromptAnswers;
   answerId: string | null;
   instant: boolean;
@@ -87,6 +87,7 @@ export function createLandingDemoController(
   options: LandingDemoControllerOptions,
 ): { activate: () => void; dispose: () => void } {
   const instant = options.reducedMotion;
+  const story = options.story ?? LANDING_DEMO_STORY;
   const contextTokens: Record<string, number> = Object.fromEntries(
     Object.entries(LANDING_CONTEXT_TOKENS).map(([agentId, tokens]) => [agentId, tokens.before]),
   );
@@ -206,7 +207,8 @@ export function createLandingDemoController(
     emitTurnStarted(run.agentId, run.turnId);
   }
 
-  function sendExchange(run: SceneRun, text: string, recipientAgentIds: string[]): void {
+  function sendExchange(run: SceneRun, step: Extract<LandingSceneStep, { kind: "exchange" }>): void {
+    const { text, recipientAgentIds, leadChatOnly } = step;
     const exchangeId = messageId(run, "exchange");
     run.exchangeId = exchangeId;
     const deliveries = recipientAgentIds.map((recipientAgentId) => ({
@@ -242,6 +244,7 @@ export function createLandingDemoController(
       run.touchedAgentIds.add(recipientId);
       mock.updateConversationSnapshot(recipientId, (snapshot) => {
         snapshot.activeTurnId = turnId;
+        if (leadChatOnly) return;
         snapshot.messages = [
           ...snapshot.messages,
           {
@@ -273,9 +276,11 @@ export function createLandingDemoController(
   function receiveTeammateReply(run: SceneRun, step: Extract<LandingSceneStep, { kind: "teammate-reply" }>): void {
     const turnId = run.backgroundTurns.get(step.agentId);
     const createdAt = now();
+    const { answer } = step;
     run.touchedAgentIds.add(step.agentId);
     mock.updateConversationSnapshot(step.agentId, (snapshot) => {
       snapshot.activeTurnId = null;
+      if (answer === undefined) return;
       snapshot.messages = [
         ...snapshot.messages,
         {
@@ -284,7 +289,7 @@ export function createLandingDemoController(
           author: "assistant",
           source: "assistant",
           itemType: "final_answer",
-          text: step.answer,
+          text: answer,
           createdAt,
           status: "completed",
           ...(step.attachments ? { attachments: step.attachments } : {}),
@@ -371,7 +376,7 @@ export function createLandingDemoController(
       resolve(step.autoAnswers);
       return;
     }
-    run.prompt = { requestId, resume: resolve };
+    run.prompt = { requestId, resume: resolve, visitorAnswering: false };
     run.settle = () => resolve(step.autoAnswers);
     mock.emitAgentEvent({
       type: "prompt",
@@ -381,12 +386,19 @@ export function createLandingDemoController(
       turnId: run.turnId,
       questions: step.questions,
     });
-    schedule(run, () => resolve(step.autoAnswers), step.autoAnswerAfter);
+    schedule(
+      run,
+      () => {
+        if (!run.prompt?.visitorAnswering) resolve(step.autoAnswers);
+      },
+      step.autoAnswerAfter,
+    );
   }
 
   function streamAnswer(run: SceneRun, step: Extract<LandingSceneStep, { kind: "answer" }>, done: () => void): void {
     const id = messageId(run, "answer");
     const text = typeof step.text === "function" ? step.text(run.answers) : step.text;
+    const attachments = typeof step.attachments === "function" ? step.attachments(run.answers) : step.attachments;
     const finish = () => {
       run.settle = null;
       run.answerId = id;
@@ -399,7 +411,7 @@ export function createLandingDemoController(
         text,
         createdAt: now(),
         status: "completed",
-        ...(step.attachments ? { attachments: step.attachments } : {}),
+        ...(attachments ? { attachments } : {}),
       });
       completeMainTurn(run);
       done();
@@ -505,7 +517,7 @@ export function createLandingDemoController(
         return;
       }
       case "exchange":
-        sendExchange(run, step.text, step.recipientAgentIds);
+        sendExchange(run, step);
         return;
       case "teammate-reply":
         receiveTeammateReply(run, step);
@@ -633,13 +645,13 @@ export function createLandingDemoController(
   }
 
   function startScene(agentId: string): void {
-    const scene = LANDING_DEMO_SCENES[agentId];
+    const scene = story.scenes[agentId];
     if (!scene || playedScenes.has(agentId)) return;
     startRun(createRun(agentId, scene.steps, true));
   }
 
   function replyToTypedMessage(sent: MockSentMessage): boolean {
-    const reply = LANDING_TYPED_REPLIES[sent.agentId];
+    const reply = story.typedReplies[sent.agentId];
     if (disposed || !reply) return false;
     if (activeRun) {
       if (activeRun.scripted && activeRun.agentId === sent.agentId) playedScenes.add(sent.agentId);
@@ -772,7 +784,7 @@ export function createLandingDemoController(
     settleActiveRun();
     cancelActiveDirectRun();
     selectedConversation = { kind: "direct", id: memberId };
-    const script = LANDING_DIRECT_DEMO_SCRIPTS[memberId];
+    const script = story.directScripts[memberId];
     if (activated && script) startDirectScript(script);
   }
 
@@ -783,13 +795,21 @@ export function createLandingDemoController(
     const prompt = activeRun?.prompt;
     if (prompt && prompt.requestId === String(input.requestId)) prompt.resume(input.answers);
   });
+  const waitForVisitor = () => {
+    if (activeRun?.prompt) activeRun.prompt.visitorAnswering = true;
+  };
+  const waitForVisitorKey = (event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest(".question-prompt-page")) waitForVisitor();
+  };
+  window.addEventListener("input", waitForVisitor);
+  window.addEventListener("keydown", waitForVisitorKey, true);
 
   return {
     activate: () => {
       if (activated || disposed) return;
       activated = true;
       if (selectedConversation?.kind === "direct") {
-        const script = LANDING_DIRECT_DEMO_SCRIPTS[selectedConversation.id];
+        const script = story.directScripts[selectedConversation.id];
         if (script) startDirectScript(script);
         return;
       }
@@ -802,6 +822,8 @@ export function createLandingDemoController(
       unsubscribeDirect();
       unsubscribeSent();
       unsubscribePrompt();
+      window.removeEventListener("input", waitForVisitor);
+      window.removeEventListener("keydown", waitForVisitorKey, true);
       cancelActiveRun();
       cancelActiveDirectRun();
     },

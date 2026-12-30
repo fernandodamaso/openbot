@@ -1,0 +1,121 @@
+.audience-visual-thread {
+  align-self: stretch;
+  justify-self: end;
+  width: calc(100% - 18px);
+  margin-top: 22px;
+  border: 1px solid var(--audience-visual-line);
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 20px 0 0;
+  background: var(--audience-visual-surface);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 28%);
+}
+
+.audience-visual-thread-bar {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--audience-visual-line);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.audience-visual-thread-hash {
+  margin-inline-end: 6px;
+  color: var(--openbot-text-muted);
+  font-weight: 400;
+}
+
+.audience-visual-thread-messages {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 18px 16px 24px;
+  list-style: none;
+}
+
+.audience-visual-thread-messages li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.audience-visual-thread-copy {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.audience-visual-thread-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.audience-visual-thread-time {
+  color: var(--openbot-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.audience-visual-thread-text {
+  color: var(--openbot-text-secondary);
+  font-size: 15px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.audience-visual-thread .audience-visual-file[data-paper] {
+  margin-top: 8px;
+  padding: 5px 12px 5px 5px;
+  background: var(--openbot-paper);
+}
+
+@container audience-visual (min-width: 480px) {
+  .audience-visual-thread {
+    width: calc(100% - 40px);
+    margin-top: 36px;
+  }
+
+  .audience-visual-thread-messages {
+    gap: 22px;
+    padding: 22px 24px 32px;
+  }
+}
+
+@container audience-visual (min-width: 600px) {
+  .audience-visual-thread {
+    width: calc(100% - 64px);
+    margin-top: 48px;
+  }
+
+  .audience-visual-thread-bar {
+    padding: 16px 28px;
+    font-size: 16px;
+  }
+
+  .audience-visual-thread-messages {
+    gap: 26px;
+    padding: 26px 28px 40px;
+  }
+
+  .audience-visual-thread-messages li {
+    gap: 16px;
+  }
+
+  .audience-visual-thread .audience-face[data-size] {
+    --audience-face-size: 52px;
+  }
+
+  .audience-visual-thread-name {
+    font-size: 15px;
+  }
+
+  .audience-visual-thread-text {
+    font-size: 17px;
+  }
+}

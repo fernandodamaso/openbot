@@ -1,7 +1,11 @@
 import {
+  type AgentDefaults,
   type AgentDefaultsOverview,
   type AgentSummary,
   agentDefaultChoiceValues,
+  automationLevelFields,
+  defaultAgentAutomationLevel,
+  ownAgentAutomationLevel,
   type SetAgentDefaultChoiceInput,
   type UpdateAgentDefaultsInput,
   withoutWorkflowBuilder,
@@ -37,10 +41,23 @@ function ownValues(agent: AgentSummary): AgentDefaultsOverview["agents"][number]
   return {
     agentId: agent.id,
     allowAutomation: agent.allowAutomation ?? null,
+    automationLevel: ownAgentAutomationLevel(agent) ?? null,
     allowNewChat: agent.allowNewChat ?? null,
     quickAcknowledgement: agent.quickAcknowledgement ?? null,
     busyMessageMode: agent.busyMessageMode ?? null,
   };
+}
+
+function storedDefaults(defaults: AgentDefaults): AgentDefaults {
+  const { automationLevel: _omitted, ...rest } = defaults;
+  const level = defaultAgentAutomationLevel(defaults);
+  return level === "view"
+    ? { ...rest, allowAutomation: false, automationLevel: "view" }
+    : { ...rest, allowAutomation: level === "full" };
+}
+
+function overviewDefaults(defaults: AgentDefaults): AgentDefaults {
+  return { ...defaults, ...automationLevelFields(defaultAgentAutomationLevel(defaults)) };
 }
 
 export function createAgentDefaultsSettings({
@@ -52,7 +69,7 @@ export function createAgentDefaultsSettings({
 
   function read(): AgentDefaultsOverview {
     return {
-      defaults: agentDefaults.get(),
+      defaults: overviewDefaults(agentDefaults.get()),
       busyMessageMode: busyMessageMode.get().mode,
       agents: withoutWorkflowBuilder(agents.listAgents()).map(ownValues),
     };
@@ -64,7 +81,13 @@ export function createAgentDefaultsSettings({
   }: UpdateAgentDefaultsInput) {
     const previous = agentDefaults.get();
     const modeChanged = mode !== undefined && mode !== busyMessageMode.get().mode;
-    const next = { ...previous, ...changes };
+    const normalizedChanges =
+      changes.automationLevel !== undefined
+        ? { ...changes, ...automationLevelFields(changes.automationLevel) }
+        : changes.allowAutomation !== undefined
+          ? { ...changes, ...automationLevelFields(changes.allowAutomation ? "full" : "off") }
+          : changes;
+    const next = storedDefaults({ ...previous, ...normalizedChanges });
     const defaultsChanged = JSON.stringify(next) !== JSON.stringify(previous);
     if (!modeChanged && !defaultsChanged) return read();
     yield* Effect.gen(function* () {

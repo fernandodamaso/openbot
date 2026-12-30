@@ -45,6 +45,7 @@ export class SpeechPreferenceStore {
                 codexLiveVoice: isCodexLiveVoice(parsed.codexLiveVoice) ? parsed.codexLiveVoice : null,
                 codexLiveModel: isCodexLiveModel(parsed.codexLiveModel) ? parsed.codexLiveModel : null,
                 geminiLive: parsed.geminiLive === true,
+                smartTurn: parsed.smartTurn === true,
                 turnPauseMs: isVoiceTurnPause(parsed.turnPauseMs)
                   ? parsed.turnPauseMs
                   : DEFAULT_SPEECH_SETTINGS.turnPauseMs,
@@ -75,6 +76,7 @@ export class SpeechPreferenceStore {
       codexLiveVoice: input.codexLiveVoice,
       codexLiveModel: input.codexLiveModel,
       geminiLive: input.geminiLive,
+      smartTurn: input.smartTurn,
       turnPauseMs: input.turnPauseMs,
     };
     yield* this.#writes.withPermit(

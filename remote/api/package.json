@@ -16,7 +16,6 @@
     "@openbot/i18n": "workspace:*",
     "discord-api-types": "0.38.57",
     "effect": "catalog:",
-    "elysia": "1.4.30",
     "jose": "catalog:",
     "zod": "catalog:"
   },

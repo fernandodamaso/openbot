@@ -21,6 +21,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import type { ServerBrowserProfilesOptions } from "../src/features/browser/ServerBrowserProfilesPanel";
 import { desktopEmailHost } from "../src/features/email/email-port";
+import { createHostedSiteApps } from "../src/features/servers/hosted-site-apps";
 import { OwnerTransferPrompt } from "../src/features/servers/OwnerTransferPrompt";
 import type { ServerAuditOptions } from "../src/features/servers/ServerAuditSection";
 import type { OwnerTransferCalls } from "../src/features/servers/ServerOwnerTransferSection";
@@ -30,11 +31,12 @@ import {
   STORY_AGENT_STATUS,
   STORY_AGENT_SUMMARIES,
   STORY_HOST_STATUS,
-  STORY_HOSTED_SITES,
   STORY_MODELS,
   STORY_PRESENCE,
   STORY_SERVER_AUDIT_ENTRIES,
+  STORY_SHARED_SITES,
 } from "../src/preview/fixtures";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { MANY_AGENTS } from "./marketplace-story-support";
 import {
   ServerSettingsStory,
@@ -177,14 +179,18 @@ export const RemoteMember: Story = {
   },
 };
 
+const sitesMock = createMockOpenBot({ sharedSites: STORY_SHARED_SITES }).api;
+
 export const Sites: Story = {
   args: {
     initialSection: "sites",
     hostedSites: {
-      api: {
-        list: async () => ({ sites: STORY_HOSTED_SITES.map((site) => ({ ...site })), limit: 3, used: 2 }),
-        delete: fn(async () => undefined),
-      },
+      api: sitesMock.hostedSites,
+      apps: createHostedSiteApps(() => STORY_SHARED_SITES[0]?.agentId, true, "local", {
+        share: sitesMock.gameStudio.share,
+        exploreHost: sitesMock.gameStudio.exploreHost,
+        app: sitesMock.gameStudio.app,
+      }),
       onOpenSite: fn(),
     },
   },

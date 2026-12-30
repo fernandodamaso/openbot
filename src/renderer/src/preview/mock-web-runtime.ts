@@ -3,6 +3,7 @@ import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
@@ -68,6 +69,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
         WORKSPACE_DIRECTORY_CAPABILITY,
         STUDIO_HISTORY_CAPABILITY,
         STUDIO_SHARE_CAPABILITY,
+        STUDIO_EXPLORE_CAPABILITY,
         STUDIO_APPS_CAPABILITY,
         "agent-duplication",
         "sidebar-layout",
@@ -139,6 +141,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     workspaceFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     studioHistory: (input) => mock.api.gameStudio.history(input),
     studioShare: (input) => mock.api.gameStudio.share(input),
+    studioExplore: (input) => mock.api.gameStudio.exploreHost(input),
     studioApp: (input) => mock.api.gameStudio.app(input),
     workspaceDirectory: (agentId, path) => agent.listWorkspaceDirectory({ agentId, path }),
     findWorkspacePath: (agentId, path) => agent.findWorkspacePath({ agentId, path }),

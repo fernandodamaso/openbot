@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
+import { AcpAgentClient } from "../src/backend/acp-client";
+import type { AcpFlavor } from "../src/backend/acp-flavor";
+import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
@@ -29,11 +33,19 @@ interface Step {
   status: string | null;
 }
 
+interface SessionLogEntry {
+  event?: string;
+  sessionId: string;
+  instructions?: boolean;
+  text?: string;
+}
+
 interface Report {
   passed: boolean;
   agents: Partial<Record<Mode, { steps: Step[]; prompts: Prompt[] }>>;
   reopen?: { steps: Step[]; prompts: Prompt[] };
   release?: { steps: Step[]; prompts: Prompt[] };
+  dynamicToolsResume?: Record<string, SessionLogEntry[]>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-instructions-e2e-"));
@@ -322,6 +334,88 @@ try {
       steps.map((step) => `${step.text}: ${step.instructions}`),
       "release: a Grok session that was released before its process stopped keeps its instructions.",
     );
+  }
+
+  {
+    const scenarios: readonly {
+      name: string;
+      provider: AgentProviderId;
+      flavor: AcpFlavor;
+      channelTools?: boolean;
+    }[] = [
+      { name: "channelTools", provider: "acp", flavor: {}, channelTools: true },
+      { name: "catalogAsMcpTools", provider: "hermes", flavor: { catalogAsMcpTools: true } },
+      {
+        name: "toolCallRunsHiddenMcpTools",
+        provider: "antigravity",
+        flavor: { toolCallRunsHiddenMcpTools: true },
+      },
+    ];
+    report.dynamicToolsResume = {};
+    for (const scenario of scenarios) {
+      const logPath = join(root, `dynamic-tools-${scenario.name}.jsonl`);
+      const binPath = join(root, `dynamic-tools-${scenario.name}-bin`, "fake-acp");
+      await installFakeAgent(binPath, "instructions", {
+        FAKE_MODE: "context",
+        FAKE_CLOSE: "1",
+        FAKE_LOG_SESSIONS: "1",
+        FAKE_MODEL: "default",
+        FAKE_LOG: logPath,
+      });
+      const client = new AcpAgentClient({ executable: binPath, version: "1.0.0", source: "managed" }, 20_000, {
+        provider: scenario.provider,
+        flavor: scenario.flavor,
+        argv: [],
+        env: {},
+        signInMessage: "Sign in to the fake agent.",
+        mcpServers: () => [],
+      });
+      clients.push(client);
+      client.start();
+      const baseParams = {
+        ...threadParams("default", INSTRUCTIONS),
+        ...(scenario.channelTools ? { channelTools: true } : {}),
+      };
+      const initialTools = visibleDynamicTools(scenario.provider, { savedLogins: false });
+      const changedTools = visibleDynamicTools(scenario.provider, { savedLogins: true });
+      const thread = await startThread(client, { ...baseParams, dynamicTools: initialTools });
+      await runTurn(client, thread, { model: "default", text: "one" });
+      await runCauseEffect(
+        client.request("thread/resume", { threadId: thread, ...baseParams, dynamicTools: initialTools }, (v) => v),
+      );
+      await runTurn(client, thread, { model: "default", text: "two" });
+      await runCauseEffect(
+        client.request("thread/resume", { threadId: thread, ...baseParams, dynamicTools: changedTools }, (v) => v),
+      );
+      await runTurn(client, thread, { model: "default", text: "three" });
+      await runCauseEffect(client.stop());
+
+      const entries = await readJsonl<SessionLogEntry>(logPath);
+      report.dynamicToolsResume[scenario.name] = entries;
+      const firstPromptIndex = entries.findIndex((entry) => entry.text === "one");
+      const secondPromptIndex = entries.findIndex((entry) => entry.text === "two");
+      const thirdPromptIndex = entries.findIndex((entry) => entry.text === "three");
+      assert.ok(firstPromptIndex >= 0 && secondPromptIndex > firstPromptIndex && thirdPromptIndex > secondPromptIndex);
+      const betweenOneAndTwo = entries.slice(firstPromptIndex + 1, secondPromptIndex).filter((entry) => entry.event);
+      assert.deepEqual(
+        betweenOneAndTwo,
+        [],
+        `${scenario.name}: unchanged thread/resume keeps the live session open without closing or reloading.`,
+      );
+      assert.equal(
+        entries[secondPromptIndex]?.instructions,
+        false,
+        `${scenario.name}: unchanged thread/resume keeps instructions sent on the live session.`,
+      );
+      const betweenTwoAndThree = entries
+        .slice(secondPromptIndex + 1, thirdPromptIndex)
+        .flatMap((entry) => (entry.event ? [entry.event] : []));
+      assert.ok(
+        betweenTwoAndThree.includes("session/close") &&
+          (betweenTwoAndThree.includes("session/resume") || betweenTwoAndThree.includes("session/load")),
+        `${scenario.name}: changed dynamicTools closes and reopens the session (${betweenTwoAndThree.join(", ")}).`,
+      );
+    }
   }
 
   report.passed = true;

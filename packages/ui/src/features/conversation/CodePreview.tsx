@@ -51,12 +51,30 @@ export function CodePreview(props: {
 }) {
   const { t } = useText();
   const chartView = useChatChartView();
+  const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden);
+  const [view, setView] = createSignal<PreviewView>("preview");
+  const [expanded, setExpanded] = createSignal(false);
+  const [diagram, setDiagram] = createSignal<DiagramState>({ status: "drawing" });
+  const [diagramAttempt, setDiagramAttempt] = createSignal(0);
+  createEffect(
+    () => props.streaming === true || (props.kind === "mermaid" && diagram().status === "drawing") || hidden(),
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const sync = () => setHidden(document.hidden);
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => {
+        document.removeEventListener("visibilitychange", sync);
+      };
+    },
+  );
   const chartSource = createMemo(() => {
     if (props.kind !== "chart") return "";
     return props.streaming ? completedLines(props.block.code) : props.block.code;
   });
-  const chart = createMemo(() => {
+  const chart = createMemo<ReturnType<typeof parseChatChart>>((previous) => {
     if (props.kind !== "chart") return null;
+    if (props.streaming && hidden()) return previous ?? null;
     const source = chartSource();
     if (!source) return null;
     return props.streaming
@@ -74,11 +92,8 @@ export function CodePreview(props: {
     props.remoteContent !== true &&
     !remoteAllowed() &&
     mermaidMayLoadRemoteContent(props.block.code);
-  const [view, setView] = createSignal<PreviewView>("preview");
-  const [expanded, setExpanded] = createSignal(false);
-  const [diagram, setDiagram] = createSignal<DiagramState>({ status: "drawing" });
-  const [diagramAttempt, setDiagramAttempt] = createSignal(0);
   let diagramRun = 0;
+  let lastRendered: { key: string; result: MermaidDiagram } | undefined;
   let card: HTMLElement | undefined;
   let expandButton: HTMLButtonElement | undefined;
   let resize: HTMLDivElement | undefined;
@@ -96,14 +111,29 @@ export function CodePreview(props: {
         previous?.source === next?.source && previous?.scheme === next?.scheme && previous?.attempt === next?.attempt,
     },
   );
-  createEffect(diagramRequest, (drawn) => {
-    const run = ++diagramRun;
-    if (drawn === null) return;
-    setDiagram({ status: "drawing" });
-    void mermaidDiagram(drawn.source, drawn.scheme).then((result) => {
-      if (run === diagramRun) setDiagram(result);
-    });
-  });
+  createEffect(
+    () => {
+      const drawn = diagramRequest();
+      if (drawn === null) return null;
+      const key = `${drawn.scheme}\0${drawn.attempt}\0${drawn.source}`;
+      if (hidden() && lastRendered?.key !== key) return null;
+      return { drawn, key };
+    },
+    (next) => {
+      const run = ++diagramRun;
+      if (next === null) return;
+      if (lastRendered?.key === next.key) {
+        setDiagram(lastRendered.result);
+        return;
+      }
+      setDiagram({ status: "drawing" });
+      void mermaidDiagram(next.drawn.source, next.drawn.scheme).then((result) => {
+        if (run !== diagramRun) return;
+        lastRendered = { key: next.key, result };
+        setDiagram(result);
+      });
+    },
+  );
   onSettled(() => () => {
     diagramRun += 1;
   });

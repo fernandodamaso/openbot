@@ -6,6 +6,24 @@ export const messages = {
   "error.computerUse.helpWindowChanged":
     "La fenêtre d’aide sur les autorisations a changé avant le début du glissement.",
   "error.computerUse.noAppToShow": "Cette version d’OpenBot n’a aucune application à afficher.",
+  "error.computerUse.screenModel":
+    "Glide nécessite un modèle Codex, Claude ou Gemini disponible capable de lire les images.",
+  "error.computerUse.assistantFailed": "L’assistant n’a pas pu terminer cette étape. Réessayez.",
+  "error.computerUse.noAnswer": "Le modèle n’a pas répondu. Répétez, s’il vous plaît.",
+  "error.computerUse.signedOut": "Le compte d’IA est déconnecté. Reconnectez-vous dans OpenBot.",
+  "error.computerUse.busy": "OpenBot traite d’autres demandes. Réessayez dans un instant.",
+  "error.computerUse.overloaded": "Le modèle est surchargé pour le moment. Réessayez dans un instant.",
+  "error.computerUse.offline": "Impossible de joindre le modèle. Vérifiez la connexion internet.",
+  "error.computerUse.permissionRequest":
+    "Vérifiez la demande d’autorisation du système. OpenBot s’est arrêté et a vidé la file.",
+  "error.computerUse.queueFull": "La file est pleine. Attendez la fin d’une demande.",
+  "error.computerUse.enable":
+    "Activez le contrôle de l’ordinateur dans OpenBot et autorisez l’accès à l’écran pour contrôler les applications.",
+  "error.computerUse.changed": "La fenêtre cible a changé. Indiquez-moi la suite.",
+  "error.computerUse.promptInTheWay": "Un message de macOS couvre cet endroit. Répondez-y, puis redemandez-moi.",
+  "error.computerUse.backgroundDrag":
+    "Je ne peux pas faire glisser un élément dans cette fenêtre sans déplacer votre pointeur. J’ai interrompu l’action.",
+  "error.computerUse.limit": "J’ai mis cette tâche en pause. Demandez-moi de continuer.",
   "error.computerUse.noDriver": "Cet ordinateur n’a pas de pilote Computer Use.",
   "error.computerUse.socketPathTooLong":
     "Le chemin du socket Computer Use fait {length} caractères, et ce système en autorise {limit}.",

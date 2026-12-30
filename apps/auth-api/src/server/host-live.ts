@@ -92,12 +92,17 @@ export function announceHostPresence(
   hostId: string,
   online: boolean,
   at: number,
+  members?: readonly string[],
 ): Effect.Effect<number> {
   const namespace = accountLiveNamespace(bindings);
   if (!namespace) return Effect.succeed(0);
-  return activeMembers(replicaD1(hostD1WriteTruth(bindings) ?? bindings.DB), hostId).pipe(
-    Effect.flatMap((userIds) =>
-      Effect.forEach(userIds, (userId) => tellMember(namespace, userId, hostId, online, at), {
+  const userIds =
+    members !== undefined
+      ? Effect.succeed(members.slice(0, HOST_PRESENCE_MEMBER_LIMIT))
+      : activeMembers(replicaD1(hostD1WriteTruth(bindings) ?? bindings.DB), hostId);
+  return userIds.pipe(
+    Effect.flatMap((ids) =>
+      Effect.forEach(ids, (userId) => tellMember(namespace, userId, hostId, online, at), {
         concurrency: HOST_PRESENCE_CONCURRENCY,
       }),
     ),

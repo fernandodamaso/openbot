@@ -1,4 +1,5 @@
 import { parseStudioShareInput } from "@openbot/contracts/game-studio";
+import { legacyHostedSiteExpiry } from "@openbot/contracts/hosted-sites";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -22,5 +23,7 @@ export async function routeStudioShare(
   if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, agentId, "chat");
-  return json(200, await runCauseEffect(agents.studioShare(input)));
+  const result = await runCauseEffect(agents.studioShare(input));
+  const isOpenEnded = result.kind === "shared" && result.expiresAt === 0;
+  return json(200, isOpenEnded ? { ...result, expiresAt: legacyHostedSiteExpiry(Date.now()) } : result);
 }

@@ -156,15 +156,7 @@ fun ConnectionNote() {
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      if (state.connected) WatchIcon(R.drawable.ui_schedule, tint = WatchTones.Secondary, size = 12.dp)
-      Text(
-        if (state.connected) updatedText(updatedAt.toLong(), state.language) else text(TextKey.OFFLINE_TITLE),
-        style = if (state.connected) MaterialTheme.typography.bodyExtraSmall else MaterialTheme.typography.bodySmall,
-        color = WatchTones.Secondary,
-        textAlign = TextAlign.Center,
-      )
-    }
-    if (!state.connected) {
+      WatchIcon(R.drawable.ui_schedule, tint = WatchTones.Secondary, size = 12.dp)
       Text(
         updatedText(updatedAt.toLong(), state.language),
         style = MaterialTheme.typography.bodyExtraSmall,
@@ -173,7 +165,7 @@ fun ConnectionNote() {
       )
     }
     val error = state.refreshError
-    if (state.connected && error != null) {
+    if (error != null) {
       Text(error, style = MaterialTheme.typography.bodySmall, color = WatchTones.Orange, textAlign = TextAlign.Center)
     }
   }

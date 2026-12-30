@@ -11,10 +11,12 @@ import {
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
+import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { BARK_PLUS_MODEL_DIRECTORY, COHERE_TRANSCRIBE_MODEL_DIRECTORY } from "../src/main/voice-model-service";
 
 export const VOICE_RESOURCES_ROOT = resolve(".openbot-build/voice");
 export const VOICE_MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
+  tinyasr: join(VOICE_RESOURCES_ROOT, TINYASR_MODEL_DIRECTORY),
   "parakeet-tdt-0.6b-v3": join(VOICE_RESOURCES_ROOT, "model"),
   "parakeet-unified-en-0.6b": join(VOICE_RESOURCES_ROOT, PARAKEET_UNIFIED_MODEL_DIRECTORY),
   "bark-3.0-plus": join(VOICE_RESOURCES_ROOT, BARK_PLUS_MODEL_DIRECTORY),
@@ -28,6 +30,19 @@ export const VOICE_MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
 };
 
 export const PCM_FROM_JSON = `data:text/javascript,process.prependListener("message",(m)=>{if(m&&typeof m==="object"&&Array.isArray(m.pcm))m.pcm=Uint8Array.from(m.pcm)});`;
+
+export function bundleVoiceTranscriptionHost(directory: string): string {
+  const outfile = join(directory, "voice-transcription-host.cjs");
+  execFileSync(process.execPath, [
+    "build",
+    resolve("src/main/voice-transcription-host.ts"),
+    "--target=node",
+    "--format=cjs",
+    "--external=electron",
+    `--outfile=${outfile}`,
+  ]);
+  return outfile;
+}
 
 export async function spokenPcm(text: string, voice: string, directory: string): Promise<Uint8Array> {
   const path = join(directory, "spoken.wav");

@@ -18,8 +18,9 @@ import type {
 import type { AppTextKey } from "@openbot/i18n";
 import { isAgentTaskListed, plainTaskTitle, taskApproval } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Input } from "@openbot/ui";
-import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
+import type { AgentProfile } from "@openbot/ui/data";
 import type { AgentTaskWait } from "@openbot/ui/features/conversation/AgentTasks";
 import type { AttachmentDownloads, AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
@@ -37,17 +38,7 @@ import { TASKS_SIDE_DEFAULT, TASKS_SIDE_MIN, TasksPage, type TasksVoice } from "
 import { currentText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createProjection,
-  createSignal,
-  createStore,
-  flush,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, Show, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
@@ -130,6 +121,7 @@ interface TasksViewProps {
   approvals: readonly AgentApproval[];
   onRespondApproval: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   mediaApproval?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   taskReadHandler?: AgentTasks["taskReadHandler"] | undefined;
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
@@ -820,27 +812,20 @@ export function TasksView(props: TasksViewProps) {
       return current && !current.id.startsWith("pending:") ? current : null;
     };
     const owner = () => agentOf(task()?.agentId ?? "");
+    const threadProvider = () => task()?.model?.provider ?? (owner() ?? props.agents[0])?.provider;
     const visibleMessages = createMemo(
       () =>
         state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
     );
-    const convertedMessages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
-    const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
+    const messages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
-    const answerTexts = createTurnAnswers(() => messages);
+    const answerTexts = createTurnAnswers(messages);
     const shownMessages = createMemo(
       () =>
         props.responseStyle === "natural"
-          ? naturalThreadRows(
-              messages,
-              (owner() ?? props.agents[0])?.provider,
-              streamHeld,
-              showAcpNotes(),
-              false,
-              answerTexts,
-            )
-          : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider, false, answerTexts),
+          ? naturalThreadRows(messages(), threadProvider(), streamHeld, showAcpNotes(), false, answerTexts)
+          : classicThreadRows(messages(), threadProvider(), false, answerTexts),
       { equals: sameList },
     );
     const questionCard = createThreadQuestionCard({
@@ -848,9 +833,9 @@ export function TasksView(props: TasksViewProps) {
       onSelectAgent: () => undefined,
       onOpenLink: (url) => props.onOpenLink(url),
     });
-    const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages, hosted()?.activeTurnId));
+    const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages(), hosted()?.activeTurnId));
     const turnSteps = createTurnSteps({
-      messages: () => messages,
+      messages,
       lines: stepLines,
       activeTurnId: () => hosted()?.activeTurnId,
       shownRows: shownMessages,
@@ -902,7 +887,7 @@ export function TasksView(props: TasksViewProps) {
       () => {
         const target = input();
         if (!target || !appFocused()) return null;
-        const messageId = latestVisibleAgentMessageId(messages);
+        const messageId = latestVisibleAgentMessageId(messages());
         return messageId ? { messageId, read: props.taskReadHandler?.(target.agentId, target.taskId) } : null;
       },
       (latest) => {
@@ -976,6 +961,7 @@ export function TasksView(props: TasksViewProps) {
               downloads={props.downloads}
               approval={approval()}
               media={props.mediaApproval}
+              wholeApproval={props.wholeApproval}
               approvalCard={props.approvalCard}
               onRespondApproval={async (decision) => {
                 const current = approval();

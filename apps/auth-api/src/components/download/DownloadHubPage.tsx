@@ -11,6 +11,8 @@ import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
 import { InstallerButton } from "./DownloadPieces";
 import { DownloadResources } from "./DownloadResources";
+import "../compare/Compare.css";
+import "./Download.css";
 
 export function DownloadHubPage() {
   onSettled(() => landingAnalytics.start(document, window.location.hostname, downloadPagePath("hub")));

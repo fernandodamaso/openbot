@@ -1,6 +1,7 @@
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 
 type SpeechEvents = {
+  onSpeechReady: (event: { id: string; seconds: number }) => void;
   onSpeechStart: (event: { id: string }) => void;
   onSpeechDone: (event: { id: string }) => void;
   onSpeechError: (event: { id: string; code: string }) => void;
@@ -32,6 +33,16 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
   loadWhisperRecognizer(directory: string, threads: number): Promise<void>;
   loadZipformerRecognizer(directory: string, threads: number): Promise<void>;
   loadSenseVoiceRecognizer(directory: string, threads: number): Promise<void>;
+  loadTinyAsrRecognizer?(
+    directory: string,
+    codes: string[],
+    packs: string[],
+    paragraphs: string,
+    languageDetector: string,
+    speechDetector: string,
+    threads: number,
+  ): Promise<void>;
+  unpackGzip?(source: string, destination: string): Promise<void>;
   setRecognizerLanguage?(language: string): void;
   unloadRecognizer(): Promise<void>;
   startCapture(mode: CaptureMode, locale?: string, restartsEngine?: boolean): Promise<void>;
@@ -47,6 +58,7 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
   conversationDuplex(): boolean;
   pausePlayback(): void;
   resumePlayback(): void;
+  setRemoteAudio?(active: boolean): void;
 }
 
 export const speechNative = requireOptionalNativeModule<SpeechModule>("OpenBotSpeech");

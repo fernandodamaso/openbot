@@ -4,6 +4,7 @@ import { SOCIAL_NETWORKS, type SocialNetworkId } from "@openbot/ui/features/soci
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
+import { openCookiePreferences } from "../../lib/cookie-consent";
 import { EXTERNAL_LINK_REL, FOOTER_COLUMNS, type FooterLink, OPENBOT_LINKS } from "../../lib/landing-links";
 import { localizedPath } from "../../lib/site-paths";
 import { createLandingReveal } from "./createLandingReveal";
@@ -109,6 +110,13 @@ export function LandingFooter() {
                         </li>
                       )}
                     </For>
+                    <Show when={column.id === "product"}>
+                      <li>
+                        <button type="button" class="landing-footer-action" onClick={openCookiePreferences}>
+                          {text().links.cookies}
+                        </button>
+                      </li>
+                    </Show>
                   </ul>
                 </div>
               )}

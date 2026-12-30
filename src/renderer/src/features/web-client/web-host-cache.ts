@@ -1,4 +1,5 @@
 import { optionalCustomServerPayment } from "@openbot/contracts/custom-server-plans";
+import { readOrganizationName } from "@openbot/contracts/license";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { optionalServerAppearanceField } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
@@ -34,6 +35,8 @@ function decodeHost(value: unknown): RemoteTeamHost | null {
     ...optionalCustomServerPayment(value),
   };
   if (isNumber(value.memberLimit)) host.memberLimit = value.memberLimit;
+  const organization = readOrganizationName(value.organization);
+  if (organization !== null) host.organization = organization;
   if (isBoolean(value.licenseRaisesMemberLimit)) host.licenseRaisesMemberLimit = value.licenseRaisesMemberLimit;
   if (isBoolean(value.planRaisesMemberLimit)) host.planRaisesMemberLimit = value.planRaisesMemberLimit;
   if (value.hidden === true) host.hidden = true;

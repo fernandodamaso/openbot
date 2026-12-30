@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import type { AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
 import type { AndroidLiveUpdateRelayPush, LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -358,6 +358,133 @@ async function viewPastTheIphoneLimits() {
   }
 }
 
+const FIXTURE_SUMMARY: AgentSummary = {
+  id: FIXTURE_AGENT,
+  name: "Designer",
+  title: "Designer",
+  description: "",
+  notifications: true,
+  provider: "codex",
+  model: "gpt-6-luna",
+  reasoningEffort: "medium",
+  threadId: null,
+  workspacePath: "/tmp/agent-1",
+  preview: "",
+  updatedAt: null,
+  avatarSeed: "agent-1",
+  avatarHue: null,
+  avatarUrl: null,
+};
+
+async function hiddenAgentReplies() {
+  const clock = new VirtualClock();
+  const changes = new EventEmitter<{ event: [AgentEvent] }>();
+  const sent: AndroidLiveUpdateRelayPush[] = [];
+  const secret = randomBytes(LIVE_ACTIVITY_SECRET_BYTES);
+  let hiddenAt: string | undefined;
+  let asks = false;
+  const host = new LiveActivityPushService({
+    agents: {
+      ...pushAgents,
+      on: (event, listener) => changes.on(event, listener),
+      off: (event, listener) => changes.off(event, listener),
+      listAgents: () => [{ ...FIXTURE_SUMMARY, ...(hiddenAt ? { hiddenAt } : {}) }],
+      getRuntimeSnapshot: () => ({
+        ...snapshot(),
+        pendingPrompts: asks
+          ? [
+              {
+                type: "prompt",
+                agentId: FIXTURE_AGENT,
+                threadId: FIXTURE_AGENT,
+                turnId: "asking-turn",
+                requestId: "fixture-question",
+                questions: [{ id: "color", header: "Color", question: "Which color?", isSecret: false, options: null }],
+              },
+            ]
+          : [],
+      }),
+    },
+    now: () => clock.now,
+    send: () => Effect.die(new Error("This check sends no APNs update.")),
+    sendAndroid: (push) =>
+      Effect.sync(() => {
+        sent.push(push);
+        return "sent" as const;
+      }),
+    memberActive: () => true,
+    randomBytes: (size) => new Uint8Array(randomBytes(size)),
+    logger,
+  });
+  const register = () =>
+    host.registerAndroid(
+      "android",
+      {
+        memberId: "fixture-member",
+        hiddenAgentIds: () => new Set<string>(),
+        readOptions: {
+          excludeRoutineEvents: true,
+          excludeRoutineRunEvents: true,
+          excludeHostedSiteEvents: true,
+          excludeRoutineQuietAnswers: true,
+        },
+      },
+      {
+        serverId: "fixture-server",
+        token: FCM_TOKEN,
+        secret: encodeLiveActivityBytes(secret),
+        locale: "en",
+        away: true,
+        photos: [],
+      },
+    );
+  const modeAfter = async (change: () => void) => {
+    const before = sent.length;
+    change();
+    await clock.advance(60_000);
+    assert.ok(sent.length > before, "The host sent no update after the change.");
+    const last = sent.at(-1);
+    assert.ok(last);
+    return last.event === "end" ? "end" : shownMode(last, secret);
+  };
+  const emitHidden = () =>
+    changes.emit("event", {
+      type: "hidden-agents-changed",
+      agents: hiddenAt ? [{ agentId: FIXTURE_AGENT, hiddenAt }] : [],
+    });
+  await settled();
+  clock.install();
+  try {
+    const shown = await modeAfter(register);
+    const hidden = await modeAfter(() => {
+      hiddenAt = "2026-12-01T00:00:00.000Z";
+      emitHidden();
+    });
+    const hiddenAsks = await modeAfter(() => {
+      asks = true;
+      register();
+    });
+    const restored = await modeAfter(() => {
+      asks = false;
+      hiddenAt = undefined;
+      emitHidden();
+    });
+    assert.deepEqual(
+      { shown, hidden, hiddenAsks, restored },
+      {
+        shown: "message",
+        hidden: "end",
+        hiddenAsks: "question",
+        restored: "message",
+      },
+    );
+    return { shown, hidden, hiddenAsks, restored };
+  } finally {
+    clock.restore();
+    await Effect.runPromise(host.dispose());
+  }
+}
+
 async function lateRemoval() {
   const removedBy = async (platform: "ios" | "android") => {
     let offset = 0;
@@ -532,6 +659,7 @@ try {
   });
 
   await step("The Android view stays current past the iPhone limits, and ends when idle", viewPastTheIphoneLimits);
+  await step("The unread reply of a hidden agent does not show, but its question does", hiddenAgentReplies);
   await step("The Android phone keeps a removal that did not reach the host for 12 hours", lateRemoval);
 
   report.passed = true;

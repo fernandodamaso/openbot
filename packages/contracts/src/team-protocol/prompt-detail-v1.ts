@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "../input-limits";
 import { isBoundedString } from "../ipc-bounded-values";
+import { isPromptChoiceLimit } from "../ipc-conversation-messages";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
@@ -7,6 +8,7 @@ export const TEAM_PROMPT_DETAIL_CAPABILITY = "prompt-detail-v1";
 
 const MAXIMUM_DEPTH = 12;
 
+type QuestionExtras = { detail: string; maxChoices?: number; typedTextApart?: true };
 type QuestionVisitor = (key: string, question: DynamicRecord) => void;
 
 function isPromptQuestionDetail(value: unknown): value is string {
@@ -44,24 +46,29 @@ function eachQuestion(value: unknown, visit: QuestionVisitor, depth: number): vo
   }
 }
 
-function collect(source: unknown): Map<string, string> {
-  const details = new Map<string, string>();
+function collect(source: unknown): Map<string, QuestionExtras> {
+  const details = new Map<string, QuestionExtras>();
   eachQuestion(
     source,
-    (key, question) => {
-      if (isPromptQuestionDetail(question.detail)) details.set(key, question.detail);
+    (key, { detail, maxChoices, typedTextApart }) => {
+      if (isPromptQuestionDetail(detail))
+        details.set(key, {
+          detail,
+          ...(isPromptChoiceLimit(maxChoices) ? { maxChoices } : {}),
+          ...(typedTextApart === true ? { typedTextApart } : {}),
+        });
     },
     0,
   );
   return details;
 }
 
-function apply(target: unknown, details: ReadonlyMap<string, string>): void {
+function apply(target: unknown, details: ReadonlyMap<string, QuestionExtras>): void {
   eachQuestion(
     target,
     (key, question) => {
-      const detail = details.get(key);
-      if (detail !== undefined) Object.assign(question, { detail });
+      const extras = details.get(key);
+      if (extras) Object.assign(question, extras);
     },
     0,
   );

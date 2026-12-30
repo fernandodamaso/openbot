@@ -135,7 +135,16 @@
   height: var(--openbot-icon-md);
 }
 
+.billing-license-row .ui-item {
+  flex-wrap: wrap;
+}
+
+.billing-license-row .ui-item-content {
+  flex-basis: 200px;
+}
+
 .billing-license-row .ui-item-actions {
+  margin-inline-start: auto;
   gap: var(--openbot-space-2);
 }
 
@@ -198,9 +207,212 @@
   font-variant-numeric: tabular-nums;
 }
 
-.billing-license-users {
-  max-height: 320px;
+.billing-license-assign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.billing-license-person-menu.ui-action-menu {
+  z-index: calc(var(--openbot-layer-dialog-host) + 3);
+}
+
+.billing-license-people {
+  display: flex;
+  width: min(500px, 100%);
+  max-height: calc(100dvh - 2 * var(--openbot-space-6));
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  overflow: hidden;
+  outline: 0;
+  border: 1px solid var(--openbot-dialog-ring);
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-sidebar);
+  box-shadow: none;
+  color: var(--openbot-text-primary);
+}
+
+.billing-license-people-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-6) var(--openbot-space-4) 0 var(--openbot-space-6);
+}
+
+.billing-license-people-heading {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.billing-license-people-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.billing-license-people-count {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.billing-license-people-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  padding: 0 var(--openbot-space-6);
+}
+
+.billing-license-people-form .ui-field {
+  gap: var(--openbot-space-2);
+}
+
+.billing-license-people-form .ui-field > label {
+  position: absolute;
+}
+
+.billing-license-people-form input:read-only {
+  opacity: 0.5;
+}
+
+.billing-license-people-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.billing-license-people-hint[data-done] {
+  color: var(--openbot-success);
+}
+
+.billing-license-people-hint > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.billing-license-people > .ui-alert {
+  margin: 0 var(--openbot-space-6);
+}
+
+.billing-license-people-list {
+  max-height: 336px;
+  min-height: 0;
+  margin: 0;
   overflow-y: auto;
+  padding: 0 var(--openbot-space-4);
+  list-style: none;
+}
+
+.billing-license-person {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-2);
+}
+
+.billing-license-person-media {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+}
+
+.billing-license-person-media[data-unassigned] {
+  border: 1px dashed var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-pill);
+}
+
+.billing-license-person-media[data-unassigned] > .ui-licensed-star {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.billing-license-person-avatar {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-accent-hover);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.billing-license-person-star {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  inset-block-end: -4px;
+  inset-inline-end: -5px;
+}
+
+.billing-license-person-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.billing-license-person-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.billing-license-person-name > bdi,
+.billing-license-person-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.billing-license-person-email {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.billing-license-person-remove {
+  color: var(--openbot-text-muted);
+  font-weight: var(--openbot-weight-regular);
+}
+
+.billing-license-person-remove:hover,
+.billing-license-person-remove:focus-visible {
+  color: var(--openbot-text-primary);
+}
+
+.billing-license-people-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  border-top: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-4) var(--openbot-space-6);
+}
+
+.billing-license-people-unassigned {
+  flex: 1 0 auto;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
 }
 
 .billing-details-fields {

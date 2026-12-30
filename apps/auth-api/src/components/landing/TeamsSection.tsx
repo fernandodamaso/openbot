@@ -5,6 +5,7 @@ import { ButtonLink } from "../ui/button";
 import { LandingIcon, type LandingIconName } from "./LandingIcon";
 import { useLandingText } from "./LandingText";
 import { useSitePath } from "./SiteText";
+import "./TeamsSection.css";
 
 const OFFER_ICONS: Record<LandingTeamsOfferId, LandingIconName> = {
   servers: "cloud",

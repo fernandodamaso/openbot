@@ -591,6 +591,16 @@ try {
     listsBody(bookmarkHosts.reply, bookmarkHosts.id, aliceHttp.body),
     replyType(bookmarkHosts.reply),
   );
+  await probe({ op: "rename-host-silently", hostId: HOST_ID, name: "renamed-live" });
+  const renamedHosts = await requestHosts(aliceHosts);
+  await probe({ op: "rename-host-silently", hostId: HOST_ID, name: HOST_ID });
+  check(
+    "with HOST_LIST_COPY_MODE off, socket hosts-request reads fresh data without serving a stale 120 s copy",
+    typeof renamedHosts.reply === "object" &&
+      renamedHosts.reply.type === "hosts" &&
+      JSON.stringify(renamedHosts.reply.body).includes("renamed-live"),
+    renamedHosts.reply,
+  );
   const aliceBrowserHosts = await open(browserUrl, browserHeaders("alice"));
   await aliceBrowserHosts.next();
   const browserHosts = await requestHosts(aliceBrowserHosts);

@@ -26,6 +26,10 @@ class AndroidAutoModule : Module() {
       appContext.reactContext?.let(::hasCarAppService) ?: false
     }
 
+    Function("windowless") {
+      HeadlessReact.windowless
+    }
+
     Function("connected") {
       CarHost.connected
     }

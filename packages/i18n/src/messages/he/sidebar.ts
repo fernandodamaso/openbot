@@ -34,6 +34,7 @@ export const messages = {
   "sidebar.tabs.label": "כרטיסיות צ׳אט",
   "sidebar.tabs.all": "הכול",
   "sidebar.tabs.edit": "עריכת כרטיסיות",
+  "sidebar.tabs.show": "הצגת כרטיסיות",
   "sidebar.order.title": "מיון צ'אטים",
   "sidebar.order.manual": "ידני",
   "sidebar.order.recent": "פעילות אחרונה",

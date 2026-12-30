@@ -21,6 +21,7 @@ const LAUNCHER_PLATFORM_MARKER = "OPENBOT_XWAYLAND_LAUNCHER_PLATFORM";
 const SCALE_MARKER = "OPENBOT_XWAYLAND_SCALE";
 const ABOVE_APPS_OVER_LAUNCHER_FILE = "above-apps-xwayland-over-launcher";
 export type XWaylandRestartReason = "monitor" | "above-apps" | "software-rendering";
+type LinuxWindowPlatform = "wayland" | "x11";
 export interface XWaylandRestart {
   readonly reason: XWaylandRestartReason;
   readonly scale: string | null;
@@ -55,7 +56,8 @@ class AboveAppsXWaylandFailure extends Schema.TaggedError<AboveAppsXWaylandFailu
 function waylandSocketPath(environment: NodeJS.ProcessEnv): string | null {
   if (environment.WAYLAND_SOCKET) return null;
   const display =
-    environment.WAYLAND_DISPLAY?.trim() || (environment.XDG_SESSION_TYPE === "wayland" ? "wayland-0" : "");
+    environment.WAYLAND_DISPLAY?.trim() ||
+    (environment.XDG_SESSION_TYPE?.trim().toLowerCase() === "wayland" ? "wayland-0" : "");
   if (!display) return null;
   if (isAbsolute(display)) return display;
   const runtimeDirectory = environment.XDG_RUNTIME_DIR?.trim() ?? "";
@@ -71,12 +73,56 @@ function scaleArgument(scale: string): string {
   return `--${SCALE_SWITCH}=${scale}`;
 }
 
-function runsOnWayland(): boolean {
-  return app.commandLine.getSwitchValue("ozone-platform") === "wayland";
+export function isCrostiniSommelierSession(environment: NodeJS.ProcessEnv): boolean {
+  return Boolean(
+    environment.SOMMELIER_VERSION?.trim() ||
+      environment.SOMMELIER_DRM_DEVICE?.trim() ||
+      environment.SOMMELIER_GLAMOR?.trim() ||
+      environment.SOMMELIER_ACCELERATORS?.trim(),
+  );
 }
 
-function chromiumChoosesWayland(): boolean {
-  return launcherPlatform(process.argv) === null && runsOnWayland();
+export function inWaylandSessionEnvironment(environment: NodeJS.ProcessEnv): boolean {
+  return Boolean(
+    environment.WAYLAND_DISPLAY?.trim() ||
+      environment.WAYLAND_SOCKET?.trim() ||
+      environment.XDG_SESSION_TYPE?.trim().toLowerCase() === "wayland",
+  );
+}
+
+export function resolveLinuxWindowPlatform(input: {
+  platform: NodeJS.Platform;
+  ozonePlatform: string;
+  environment: NodeJS.ProcessEnv;
+}): LinuxWindowPlatform | null {
+  if (input.platform !== "linux") return null;
+  const explicit = input.ozonePlatform.trim().toLowerCase();
+  if (explicit === "wayland") return "wayland";
+  if (explicit.length > 0) return "x11";
+  const sessionType = input.environment.XDG_SESSION_TYPE?.trim().toLowerCase() ?? "";
+  if (sessionType === "x11") return "x11";
+  if (sessionType === "wayland") return "wayland";
+  if (inWaylandSessionEnvironment(input.environment)) return "wayland";
+  return "x11";
+}
+
+function currentWindowPlatform(environment: NodeJS.ProcessEnv = process.env): LinuxWindowPlatform | null {
+  return resolveLinuxWindowPlatform({
+    platform: process.platform,
+    ozonePlatform: app.commandLine.getSwitchValue("ozone-platform"),
+    environment,
+  });
+}
+
+function runsOnWayland(environment: NodeJS.ProcessEnv = process.env): boolean {
+  return currentWindowPlatform(environment) === "wayland";
+}
+
+function chromiumChoosesWayland(
+  environment: NodeJS.ProcessEnv = process.env,
+  argv: readonly string[] = process.argv,
+): boolean {
+  return launcherPlatform(argv) === null && runsOnWayland(environment);
 }
 
 function message(id: number, opcode: number, newId: number): Buffer {
@@ -211,11 +257,11 @@ export function ozonePlatformArguments(): string[] {
 }
 
 export function usesX11Windows(): boolean {
-  return process.platform === "linux" && app.commandLine.getSwitchValue("ozone-platform") !== "wayland";
+  return currentWindowPlatform(process.env) === "x11";
 }
 
 export function x11OverlaysShow(): boolean {
-  return usesX11Windows() && !onDesktopWithoutAboveApps(process.env);
+  return usesX11Windows() && !onDesktopWithoutAboveApps(process.env) && !isCrostiniSommelierSession(process.env);
 }
 
 export function aboveAppsWindowKind(server: boolean): "panel" | "tool" | "x11" | null {
@@ -227,13 +273,13 @@ export function aboveAppsWindowKind(server: boolean): "panel" | "tool" | "x11" |
 
 export function aboveAppsScreenSupport(): AboveAppsSupport | undefined {
   if (process.platform !== "linux") return undefined;
-  if (onDesktopWithoutAboveApps(process.env)) return "unsupported";
+  if (onDesktopWithoutAboveApps(process.env) || isCrostiniSommelierSession(process.env)) return "unsupported";
   if (usesX11Windows()) return onXWayland() || x11CompositorRunning() ? undefined : "no-compositor";
   return app.isPackaged && process.env.DISPLAY && runsOnWayland() ? "restart" : "unsupported";
 }
 
 export function inWaylandSession(): boolean {
-  return Boolean(process.env.WAYLAND_DISPLAY?.trim() || process.env.XDG_SESSION_TYPE === "wayland");
+  return inWaylandSessionEnvironment(process.env);
 }
 
 function onXWayland(): boolean {
@@ -248,7 +294,13 @@ export const keepAboveAppsXWayland = Effect.fn("keepAboveAppsXWayland")(function
   userDataPath: string,
   feature: AboveAppsFeature,
 ) {
-  if (process.platform !== "linux" || !onXWayland() || onDesktopWithoutAboveApps(process.env)) return;
+  if (
+    process.platform !== "linux" ||
+    !onXWayland() ||
+    onDesktopWithoutAboveApps(process.env) ||
+    isCrostiniSommelierSession(process.env)
+  )
+    return;
   yield* Effect.tryPromise({
     try: async () => {
       await writeFile(join(userDataPath, ABOVE_APPS_XWAYLAND_FILES[feature]), "");
@@ -297,9 +349,10 @@ export const restartOnXWaylandForAboveApps = Effect.fn("restartOnXWaylandForAbov
 ) {
   if (
     process.platform !== "linux" ||
-    !runsOnWayland() ||
+    !runsOnWayland(environment) ||
     !environment.DISPLAY ||
-    onDesktopWithoutAboveApps(environment)
+    onDesktopWithoutAboveApps(environment) ||
+    isCrostiniSommelierSession(environment)
   )
     return false;
   if (!aboveAppsXWaylandChosen(userDataPath)) return false;
@@ -312,11 +365,39 @@ export const restartOnXWaylandForAboveApps = Effect.fn("restartOnXWaylandForAbov
   );
 });
 
+export function shouldRestartOnXWaylandForSoftwareRendering(input: {
+  platform: NodeJS.Platform;
+  softwareRendering: boolean;
+  ozonePlatform: string;
+  argv: readonly string[];
+  environment: NodeJS.ProcessEnv;
+}): boolean {
+  if (input.platform !== "linux" || !input.softwareRendering) return false;
+  if (!input.environment.DISPLAY?.trim()) return false;
+  if (isCrostiniSommelierSession(input.environment)) return false;
+  if (launcherPlatform(input.argv) !== null) return false;
+  return (
+    resolveLinuxWindowPlatform({
+      platform: input.platform,
+      ozonePlatform: input.ozonePlatform,
+      environment: input.environment,
+    }) === "wayland"
+  );
+}
+
 export const restartOnXWaylandForSoftwareRendering = Effect.fn("restartOnXWaylandForSoftwareRendering")(function* (
   environment: NodeJS.ProcessEnv,
   softwareRendering: boolean,
 ) {
-  if (process.platform !== "linux" || !softwareRendering || !chromiumChoosesWayland() || !environment.DISPLAY)
+  if (
+    !shouldRestartOnXWaylandForSoftwareRendering({
+      platform: process.platform,
+      softwareRendering,
+      ozonePlatform: app.commandLine.getSwitchValue("ozone-platform"),
+      argv: process.argv,
+      environment,
+    })
+  )
     return false;
   return yield* startOnX11(
     environment,
@@ -349,7 +430,8 @@ export const waylandLayerShellAvailable = Effect.fn("waylandLayerShellAvailable"
 export const restartOnXWaylandWithoutMonitor = Effect.fn("restartOnXWaylandWithoutMonitor")(function* (
   environment: NodeJS.ProcessEnv,
 ) {
-  if (process.platform !== "linux" || !chromiumChoosesWayland()) return false;
+  if (process.platform !== "linux" || !chromiumChoosesWayland(environment) || isCrostiniSommelierSession(environment))
+    return false;
   const socketPath = waylandSocketPath(environment);
   if (!socketPath) return false;
   const globals = yield* readWaylandGlobals(socketPath, "Could not read the Wayland displays:");

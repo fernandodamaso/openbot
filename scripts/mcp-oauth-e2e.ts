@@ -47,6 +47,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-oauth-e2e");
 const REDIRECT_URL = "http://127.0.0.1:28417/mcp-auth";
 const DEADLINE_MS = 10_000;
 const REPLAY_GRACE_MS = 3_000;
+const SLOW_CODE_ANSWER_MS = 21_000;
 const QUICK_REPEATS_MS = [50, 50, 50];
 const EMPTY_REPLIES_PATH = "/empty-replies";
 const MB = 1024 * 1024;
@@ -755,9 +756,15 @@ async function main() {
     return { tokensKept: true };
   });
 
-  const proxy = await proxyCases(auth);
-  const unfinished = await unfinishedSignInCases(auth);
-  const network = await networkCases(auth);
+  const [slowExchange, cancelledExchange, shared] = await Promise.all([
+    slowCodeExchange(),
+    cancelledCodeExchange(),
+    (async () => ({
+      ...(await proxyCases(auth)),
+      ...(await unfinishedSignInCases(auth)),
+      ...(await networkCases(auth)),
+    }))(),
+  ]);
   await auth.close();
   const cases = {
     refreshed,
@@ -785,9 +792,9 @@ async function main() {
     revokeRefused,
     appScopeChange,
     unfinishedKept,
-    ...proxy,
-    ...unfinished,
-    ...network,
+    slowExchange,
+    cancelledExchange,
+    ...shared,
   };
   await writeFile(join(OUT, "report.json"), `${JSON.stringify({ ok: true, cases }, null, 2)}\n`);
   process.stdout.write(`mcp-oauth-e2e: ${Object.keys(cases).length} cases passed\n`);
@@ -1022,6 +1029,67 @@ function textOf(result: Awaited<ReturnType<Client["callTool"]>>): string {
   const [first] = Array.isArray(result.content) ? result.content : [];
   return first && typeof first === "object" && "text" in first ? String(first.text) : "";
 }
+
+async function heldCodeExchange<T>(
+  run: (held: {
+    exchange: Promise<string>;
+    answer: () => void;
+    cancel: () => boolean;
+    accessToken: () => string | undefined;
+  }) => Promise<T>,
+): Promise<T> {
+  const auth = await startAuthorizationServer();
+  const url = `${auth.base}/mcp`;
+  const { records, storage } = memoryStorage();
+  let state: string | null = null;
+  const oauth = new McpOAuth({
+    storage,
+    openExternal: async (address) => {
+      state = new URL(address).searchParams.get("state");
+    },
+    redirectUrl: REDIRECT_URL,
+  });
+  const answer = auth.holdToken();
+  try {
+    const signIn = oauth.signIn(url);
+    assert.ok(signIn);
+    assert.equal(await runCauseEffect(signIn.begin()), true);
+    assert.ok(state);
+    const exchange = runCauseEffect(signIn.complete()).then(
+      () => "signed in",
+      (error: unknown) => String(error),
+    );
+    assert.equal(oauth.receiveAuthorizationCode(state, "e2e-grant"), true);
+    await auth.waitFor(() => auth.hits.some((hit) => hit.path === "/token"));
+    return await run({
+      exchange,
+      answer,
+      cancel: () => oauth.cancelSignIn(url),
+      accessToken: () => records.get(url)?.tokens?.access_token,
+    });
+  } finally {
+    answer();
+    await runCauseEffect(oauth.close());
+    await auth.close();
+  }
+}
+
+const slowCodeExchange = () =>
+  heldCodeExchange(async ({ exchange, answer, accessToken }) => {
+    setTimeout(answer, SLOW_CODE_ANSWER_MS);
+    assert.equal(await exchange, "signed in");
+    assert.equal(accessToken(), "access-rotated");
+    return { answerAfterMs: SLOW_CODE_ANSWER_MS, signedIn: true };
+  });
+
+const cancelledCodeExchange = () =>
+  heldCodeExchange(async ({ exchange, answer, cancel, accessToken }) => {
+    assert.equal(cancel(), true);
+    assert.match(await exchange, /The sign-in was cancelled\./u);
+    answer();
+    assert.equal(accessToken(), undefined);
+    return { endedBeforeAnswer: true, signedIn: false };
+  });
 
 async function appScopeChangeCase(
   auth: Awaited<ReturnType<typeof startAuthorizationServer>>,

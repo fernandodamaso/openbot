@@ -90,7 +90,8 @@
     .sidebar-agent-drag-preview,
     .sidebar-person-drag-preview,
     .sidebar-section-drag-preview,
-    .crm-drawer
+    .crm-drawer,
+    :where(.subagents-group[data-kind="subagents"][data-running])
   ) {
   --openbot-bg-canvas: var(--window-solid-canvas);
   --openbot-bg-sidebar: var(--window-solid-sidebar);
@@ -122,7 +123,11 @@
 }
 
 @supports (animation-timeline: view()) {
-  :root[data-openbot-window-glass] .app-window .sidebar:not(.sidebar-compact) .sidebar-folder > header {
+  :root[data-openbot-window-glass]
+    .app-window
+    .sidebar:not(.sidebar-compact)
+    .sidebar-folder[data-sticky-level]
+    > header {
     --openbot-bg-sidebar: transparent;
   }
 
@@ -159,7 +164,11 @@
 }
 
 @supports not (animation-timeline: view()) {
-  :root[data-openbot-window-glass] .app-window .sidebar:not(.sidebar-compact) .sidebar-folder > header {
+  :root[data-openbot-window-glass]
+    .app-window
+    .sidebar:not(.sidebar-compact)
+    .sidebar-folder[data-sticky-level]
+    > header {
     --openbot-bg-sidebar: var(--window-solid-sidebar);
   }
 }

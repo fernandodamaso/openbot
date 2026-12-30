@@ -8,6 +8,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "再试一次。",
   "mobile.chat.dictation.microphoneUnavailable":
     "无法启动麦克风。通话或其他应用可能正在使用麦克风。请先结束，然后重试。",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "麦克风没有启动。请关闭正在使用麦克风或更改此手机声音的其他应用，然后重试。如果仍然无效，请重启手机。",
   "mobile.chat.dictation.unavailable": "当前无法使用听写",
   "mobile.chat.dictation.languageUnsupported": "语音识别暂不支持你使用的语言。",
   "mobile.chat.dictation.serviceUnavailable": "语音识别已关闭，或在此设备上不可用。",
@@ -271,13 +273,20 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "消息未发送。请再说一次。",
   "mobile.chat.liveVoice.offline": "服务器未连接。重新连接后，对话会继续。",
   "mobile.chat.liveVoice.speakFailed": "无法朗读回复。",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "扬声器没有启动。请关闭正在播放或更改此手机声音的其他应用，然后重试。如果仍然无效，请重启手机。",
   "mobile.chat.liveVoice.voiceNotReady": "请在“设置 > 语音”中选择回复语音。",
   "mobile.chat.liveVoice.voiceMissingTitle": "回复语音尚未就绪",
+  "mobile.chat.liveVoice.languageTitle": "语言不对？",
+  "mobile.chat.liveVoice.languageBody":
+    "如果实时语音把你的话写成了错误的语言，请选择你说的语言。下次通话会按这种语言来听。",
+  "mobile.chat.liveVoice.languageAction": "选择语言",
   "mobile.chat.liveVoice.voiceModelMissing": "要开始语音对话，请在“设置 > 语音”中下载语音模型。",
   "mobile.chat.liveVoice.languageUnsupported": "Supertonic 3 无法朗读这种语言。请在“设置 > 语音”中选择其他回复语音。",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs 不接受此 API 密钥。",
   "mobile.chat.liveVoice.elevenLabsPermission": "ElevenLabs 密钥缺少权限。请在“设置 > 语音”中检查。",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs 需要网络连接。",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs 没有响应。请检查网络连接，然后重试。",
   "mobile.chat.liveVoice.voiceServerFailed": "你的语音服务器无法朗读回复。请在“设置 > 语音”中检查。",
   "mobile.chat.liveVoice.gptUnsupported": "此服务器不支持 GPT Live Voice。请在运行它的电脑上更新 OpenBot。",
   "mobile.chat.liveVoice.gptFailed": "无法启动 GPT Live Voice。取消静音以重试。",
@@ -413,6 +422,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { one: "把图片保存到照片", other: "把 {count} 张图片保存到照片" },
   "mobile.chat.message.oneFile": "单个文件",
   "mobile.chat.message.text": "消息内容",
+  "mobile.chat.message.showFull": "显示完整消息",
   "mobile.chat.message.addReaction": "添加表情回应",
   "mobile.chat.message.react": "回应 {emoji}",
   "mobile.chat.message.moreEmoji": "更多表情符号",
@@ -618,6 +628,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "思考中…",
   "mobile.chat.activity.starting": "正在启动 {provider}…",
   "mobile.chat.activity.waitingForProvider": "等待 {provider} 中…",
+  "mobile.chat.activity.backgroundWork": "正在等待后台任务…",
   "mobile.chat.providerSilent": {
     other: "{provider} 已有 {count} 分钟没有发送任何更新。",
   },

@@ -1656,7 +1656,7 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                   : providerCodeSignInText(t, props.option.id)}
               </Button>
             </Show>
-            <Show when={row().signingIn() && props.onCancelProviderSignIn}>
+            <Show when={row().cancelSignInOffered()}>
               <Button
                 type="button"
                 variant="outline"

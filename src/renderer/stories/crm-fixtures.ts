@@ -757,5 +757,6 @@ export function crmDemoSeed(now = Date.now(), options: { stripe?: boolean } = {}
     proposals: allowed,
     sources,
     agentIds: ["chief", "research", "sales"],
+    trustedAgentIds: ["sales"],
   };
 }

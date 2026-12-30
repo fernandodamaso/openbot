@@ -100,6 +100,7 @@ interface ChatVisualProps {
   seed?: ChatVisualSeed | undefined;
   onSave?: ((patch: StudioAppPatch) => void) | undefined;
   onPageError?: ((text: string) => void) | undefined;
+  onBlank?: ((blank: boolean) => void) | undefined;
   live?: ChatVisualLive | undefined;
   picking?: boolean | undefined;
   onPick?: ((pick: ChatVisualPick) => void) | undefined;
@@ -197,6 +198,7 @@ function VisualFrame(props: ChatVisualProps) {
       srcdoc={pageDocument()}
       style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
       onLoad={() => {
+        props.onBlank?.(false);
         if (frame && untrack(theme)) {
           sendTheme();
           if (props.focusOnLoad?.()) frame.focus({ preventScroll: true });
@@ -253,6 +255,9 @@ function VisualFrame(props: ChatVisualProps) {
         return;
       case "focused":
         if (document.activeElement === frame) props.onUse?.();
+        return;
+      case "blank":
+        if (!staticPage()) props.onBlank?.(message.blank);
         return;
       case "save":
         if (props.standalone) props.onSave?.(message.patch);
@@ -529,14 +534,19 @@ function PageQuoteAction(props: {
   const { t } = useText();
   const [position, setPosition] = createSignal<TooltipPosition | null>(null);
   let bar: HTMLDivElement | undefined;
+  let frame: number | undefined;
 
   const place = () => {
-    const frame = props.frame();
-    if (!bar || !frame) return;
-    const box = frame.getBoundingClientRect();
-    const style = getComputedStyle(frame);
-    const top = box.top + frame.clientTop + Number.parseFloat(style.paddingTop);
-    const left = box.left + frame.clientLeft + Number.parseFloat(style.paddingLeft);
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+    }
+    const frameElement = props.frame();
+    if (!bar || !frameElement) return;
+    const box = frameElement.getBoundingClientRect();
+    const style = getComputedStyle(frameElement);
+    const top = box.top + frameElement.clientTop + Number.parseFloat(style.paddingTop);
+    const left = box.left + frameElement.clientLeft + Number.parseFloat(style.paddingLeft);
     const selected = {
       top: Math.max(box.top, top + props.rect.top),
       left: Math.max(box.left, left + props.rect.left),
@@ -556,16 +566,28 @@ function PageQuoteAction(props: {
     );
   };
 
+  const schedulePlace = () => {
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      place();
+    });
+  };
+
   createEffect(
     () => props.rect,
     () => place(),
   );
   onSettled(() => {
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", schedulePlace, { passive: true });
+    window.addEventListener("scroll", schedulePlace, { capture: true, passive: true });
     return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+      window.removeEventListener("resize", schedulePlace);
+      window.removeEventListener("scroll", schedulePlace, true);
     };
   });
 

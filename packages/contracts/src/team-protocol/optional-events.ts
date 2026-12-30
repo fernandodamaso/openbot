@@ -1,4 +1,5 @@
 import type { RoutineReportTarget } from "../ipc-agent-events";
+import { isDynamicRecord, isString } from "../runtime-values";
 import { type AgentAccessEvent, agentAccessEvent } from "./agent-access-v1";
 import { type AgentColorsEvent, agentColorsEvent } from "./agent-colors-v1";
 import { type AgentHiddenEvent, agentHiddenEvent } from "./agent-hidden-v1";
@@ -49,6 +50,7 @@ import { type LibraryFoldersEvent, libraryFoldersEvent } from "./library-folders
 import { type LiveVoiceEvent, liveVoiceEvent } from "./live-voice-v1";
 import { type MachineAlertEvent, machineAlertEvent } from "./machine-resources-v1";
 import { type McpServersEvent, mcpServersEvent } from "./mcp-servers-events-v1";
+import { type MemberLicensedEvent, memberLicensedEvent } from "./member-licensed-v1";
 import { type MessagePinsEvent, messagePinsEvent } from "./message-pins-v1";
 import { type ModelSwitchErrorEvent, modelSwitchErrorEvent } from "./model-switch-error-v1";
 import { type NearWalletEvent, nearWalletEvent } from "./near-wallet-v1";
@@ -68,6 +70,7 @@ import {
   routineThreadTurnToCurrent,
 } from "./routine-thread-turn-v1";
 import { type RunningTurnStepsEvent, runningTurnStepsEvent } from "./running-turn-steps-v1";
+import { type ScreenAssistantPreviewEvent, screenAssistantPreviewEvent } from "./screen-assistant-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
@@ -92,6 +95,7 @@ export type OptionalTeamEvent =
   | AgentThreadReadsEvent
   | AgentThreadRequestsEvent
   | ChatColorsEvent
+  | MemberLicensedEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent
   | BrowserAppLinksEvent
@@ -134,6 +138,7 @@ export type OptionalTeamEvent =
   | UserAnswerTurnCompletedEvent
   | (RoutineThreadTurnCompletedEvent & { routineReport?: RoutineReportTarget })
   | RoutineFlowsEvent
+  | ScreenAssistantPreviewEvent
   | UsageCreditsEvent
   | VaultEvent
   | NearWalletEvent
@@ -152,76 +157,98 @@ export interface OptionalTeamEventOptions {
   deltaItemType?: boolean;
 }
 
+type OptionalEventParser = (value: unknown, options?: OptionalTeamEventOptions) => OptionalTeamEvent | null;
+
+const OPTIONAL_EVENT_PARSERS: Record<
+  Exclude<OptionalTeamEvent["type"], "agent-task-conversation-change">,
+  OptionalEventParser
+> = {
+  "agent-access-changed": agentAccessEvent,
+  "agent-colors-changed": agentColorsEvent,
+  "hidden-agents-changed": agentHiddenEvent,
+  "agent-notification-levels-changed": agentNotificationLevelsEvent,
+  "notification-rules-changed": notificationRulesEvent,
+  "follow-ups-changed": followUpsEvent,
+  "agent-session-settings-changed": agentSessionSettingsEvent,
+  "agent-voices-changed": agentVoicesEvent,
+  "chat-colors-changed": chatColorsEvent,
+  "member-licensed-changed": memberLicensedEvent,
+  "client-browser-command": clientBrowserCommandEvent,
+  "client-computer-command": clientComputerEvent,
+  "browser-app-links-changed": browserAppLinksEvent,
+  "browser-element-notes-changed": browserElementNotesEvent,
+  "browser-http-sign-in-changed": browserHttpSignInEvent,
+  "browser-page-state-changed": browserPageStateEvent,
+  "browser-permissions-changed": browserPermissionsEvent,
+  "browser-profiles-changed": browserProfilesEvent,
+  "browser-user-control-changed": browserUserControlEvent,
+  "agent-tasks-changed": (value, options) =>
+    options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value),
+  "agent-task-conversation": agentTasksEvent,
+  "agent-task-conversation-delta": agentTasksEvent,
+  "agent-task-step": agentTaskStepEvent,
+  "running-turn-steps": runningTurnStepsEvent,
+  "waits-invalidated": agentWaitsInvalidatedEvent,
+  "channels-changed": channelEvent,
+  "channel-memories-changed": channelEvent,
+  "channel-routines-changed": channelEvent,
+  "dashboard-changed": dashboardEvent,
+  "dashboard-pages-changed": dashboardPagesEvent,
+  "custom-widgets-changed": customWidgetsEvent,
+  "host-appearance": hostAppearanceEvent,
+  "remote-chat-content": remoteChatContentEvent,
+  "host-restart": hostRestartEvent,
+  "host-turn-limits-changed": hostTurnLimitsEvent,
+  "library-folders-changed": libraryFoldersEvent,
+  "live-voice": liveVoiceEvent,
+  "gemini-live-voice": geminiLiveVoiceEvent,
+  "spoken-reply": spokenReplyEvent,
+  "machine-alert": machineAlertEvent,
+  "mcp-servers-changed": mcpServersEvent,
+  "message-pins-changed": messagePinsEvent,
+  "model-switch-error": modelSwitchErrorEvent,
+  "usage-limit-reached": usageLimitReachedEvent,
+  "routine-paused": routinePausedEvent,
+  "prompt-suggestion": promptSuggestionEvent,
+  "openbot-credits-changed": openBotCreditsEvent,
+  "provider-accounts-changed": providerAccountsEvent,
+  "sidebar-pins-changed": sidebarPinsEvent,
+  "sidebar-folders-changed": sidebarFoldersEvent,
+  "skills-changed": skillsEvent,
+  "quiet-turn-completed": quietTurnEvent,
+  "user-answer-turn-completed": userAnswerTurnEvent,
+  "agent-thread-reads-changed": agentThreadReadsEvent,
+  "agent-thread-requests-changed": agentThreadRequestsEvent,
+  "routine-thread-turn-completed": routineThreadTurnEvent,
+  "routine-flows-changed": routineFlowsEvent,
+  "screen-assistant-ink": screenAssistantPreviewEvent,
+  "screen-assistant-reply": screenAssistantPreviewEvent,
+  "usage-credits-changed": usageCreditsEvent,
+  "vault-changed": vaultEvent,
+  "near-wallet-changed": nearWalletEvent,
+  "workflows-changed": workflowsEvent,
+  "workflow-folders-changed": workflowFoldersEvent,
+  "workflow-spot-changed": workflowSpotEvent,
+  "crm-changed": crmEvent,
+  "email-changed": emailEvent,
+  "email-sync-changed": emailSyncEvent,
+  "email-templates-changed": emailTemplatesEvent,
+};
+
+const OPTIONAL_EVENT_PARSER_MAP = new Map<string, OptionalEventParser>(Object.entries(OPTIONAL_EVENT_PARSERS));
+
 export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOptions): OptionalTeamEvent | null {
-  const changed = splitAgentTaskConversationChange(value);
-  if (changed) {
+  if (!isDynamicRecord(value) || !isString(value.type)) return null;
+  if (value.type === "agent-task-conversation-change") {
+    const changed = splitAgentTaskConversationChange(value);
+    if (!changed) return null;
     const conversation = optionalTeamEvent(changed.conversation, options);
     if (conversation?.type !== "agent-task-conversation") throw new Error("Invalid agent task conversation change.");
     return agentTaskConversationChangeEvent(conversation, changed.change);
   }
-  const event =
-    agentAccessEvent(value) ??
-    agentColorsEvent(value) ??
-    agentHiddenEvent(value) ??
-    agentNotificationLevelsEvent(value) ??
-    notificationRulesEvent(value) ??
-    followUpsEvent(value) ??
-    agentSessionSettingsEvent(value) ??
-    agentVoicesEvent(value) ??
-    chatColorsEvent(value) ??
-    clientBrowserCommandEvent(value) ??
-    clientComputerEvent(value) ??
-    browserAppLinksEvent(value) ??
-    browserElementNotesEvent(value) ??
-    browserHttpSignInEvent(value) ??
-    browserPageStateEvent(value) ??
-    browserPermissionsEvent(value) ??
-    browserProfilesEvent(value) ??
-    browserUserControlEvent(value) ??
-    (options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value)) ??
-    agentTaskStepEvent(value) ??
-    runningTurnStepsEvent(value) ??
-    agentWaitsInvalidatedEvent(value) ??
-    channelEvent(value) ??
-    dashboardEvent(value) ??
-    dashboardPagesEvent(value) ??
-    customWidgetsEvent(value) ??
-    hostAppearanceEvent(value) ??
-    remoteChatContentEvent(value) ??
-    hostRestartEvent(value) ??
-    hostTurnLimitsEvent(value) ??
-    libraryFoldersEvent(value) ??
-    liveVoiceEvent(value) ??
-    geminiLiveVoiceEvent(value) ??
-    spokenReplyEvent(value) ??
-    machineAlertEvent(value) ??
-    mcpServersEvent(value) ??
-    messagePinsEvent(value) ??
-    modelSwitchErrorEvent(value) ??
-    usageLimitReachedEvent(value) ??
-    routinePausedEvent(value) ??
-    promptSuggestionEvent(value) ??
-    openBotCreditsEvent(value) ??
-    providerAccountsEvent(value) ??
-    sidebarPinsEvent(value) ??
-    sidebarFoldersEvent(value) ??
-    skillsEvent(value) ??
-    quietTurnEvent(value) ??
-    userAnswerTurnEvent(value) ??
-    agentThreadReadsEvent(value) ??
-    agentThreadRequestsEvent(value) ??
-    routineThreadTurnEvent(value) ??
-    routineFlowsEvent(value) ??
-    usageCreditsEvent(value) ??
-    vaultEvent(value) ??
-    nearWalletEvent(value) ??
-    workflowsEvent(value) ??
-    workflowFoldersEvent(value) ??
-    workflowSpotEvent(value) ??
-    crmEvent(value) ??
-    emailEvent(value) ??
-    emailSyncEvent(value) ??
-    emailTemplatesEvent(value);
+  const parser = OPTIONAL_EVENT_PARSER_MAP.get(value.type);
+  if (!parser) return null;
+  const event = parser(value, options);
   const withThreads = event && options?.routineCards ? withRoutineCardThreadEvent(event, value) : event;
   const withBlocks =
     withThreads && options?.agentTaskUiBlocks ? withAgentTaskEventUiBlocks(withThreads, value) : withThreads;
@@ -281,6 +308,7 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "agent-colors-changed",
   "agent-voices-changed",
   "chat-colors-changed",
+  "member-licensed-changed",
   "hidden-agents-changed",
   "sidebar-layout-changed",
   "sidebar-folders-changed",
@@ -290,6 +318,8 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "browser-changed",
   "browser-control-changed",
   "browser-user-control-changed",
+  "screen-assistant-ink",
+  "screen-assistant-reply",
 ]);
 
 export function eventSkipsMessageExtensions(type: string): boolean {

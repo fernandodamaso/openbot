@@ -4,6 +4,9 @@ import type { ShownSeries } from "./chart-series";
 import type { ChartRow } from "./chart-types";
 
 const BAR_RADIUS = 8;
+const GROUP_GAP = 4;
+const GROUPED_BAR_MAX = 28;
+export const SINGLE_BAR_MAX = 40;
 
 type Corners = Readonly<{ topLeft: number; topRight: number; bottomRight: number; bottomLeft: number }>;
 
@@ -30,6 +33,20 @@ export type BarGeometry = Readonly<{
 }>;
 
 export type BarShape = Readonly<{ bars: readonly BarGeometry[] }>;
+
+export function barGroup(
+  bandwidth: number,
+  count: number,
+): Readonly<{ thickness: number; gap: number; width: number }> {
+  if (count <= 1) {
+    const thickness = Math.min(bandwidth, SINGLE_BAR_MAX);
+    return { thickness, gap: 0, width: thickness };
+  }
+  const equalShare = bandwidth / (count * 2 - 1);
+  const gap = Math.min(GROUP_GAP, equalShare);
+  const thickness = Math.min((bandwidth - gap * (count - 1)) / count, GROUPED_BAR_MAX);
+  return { thickness, gap, width: thickness * count + gap * (count - 1) };
+}
 
 export function bandTotal(row: ChartRow | undefined, series: readonly ShownSeries[]): number | null {
   let total = 0;

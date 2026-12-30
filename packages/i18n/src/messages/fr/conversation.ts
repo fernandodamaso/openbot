@@ -184,9 +184,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Parler en appuyant",
   "conversation.voice.holdToTalk": "Maintenir pour parler",
   "conversation.voice.downloading": "Préparation {progress} %",
-  "conversation.voice.liveCodexMissing.title": "La voix en direct Codex ne peut pas démarrer",
+  "conversation.voice.liveCodexMissing.title": "La voix en direct GPT ne peut pas démarrer",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT n’est pas téléchargé sur l’ordinateur qui exécute cet agent. Cette conversation utilise la voix d’OpenBot.",
+  "conversation.voice.geminiFallback.title": "Cette conversation utilise la voix d’OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Ce serveur ne prend pas en charge la voix en direct Gemini dans les fils. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot n’a pas pu vérifier si cet agent peut utiliser la voix en direct Gemini. Réessayez plus tard.",
   "conversation.voice.spaceKey": "Espace",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -206,6 +211,8 @@ export const messages = {
     "L’agent n’a pas reçu vos derniers mots. Ils sont dans la zone de message de son chat.",
   "conversation.voice.notSent": "Le message n’a pas été envoyé. Parlez à nouveau.",
   "conversation.voice.openSettings": "Réglages de la voix",
+  "conversation.voice.chooseAccountLink": "Choisissez-en un autre",
+  "conversation.voice.signInAgainLink": "reconnectez-vous",
   "conversation.voice.replyFailed": "L’agent n’a pas pu répondre. Le chat indique la raison.",
   "conversation.voice.offline": "Le serveur n’est pas connecté. La conversation reprend quand il se reconnecte.",
   "conversation.speech.label": "{name} lit la réponse à voix haute",

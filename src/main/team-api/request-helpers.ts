@@ -394,8 +394,8 @@ export function parseBrowserBounds(value: unknown): {
   return { x, y, width, height };
 }
 
-export async function readJson(request: IncomingMessage): Promise<DynamicRecord> {
-  const body = await readBodyWithin(request, JSON_LIMIT);
+export async function readJson(request: IncomingMessage, limit = JSON_LIMIT): Promise<DynamicRecord> {
+  const body = await readBodyWithin(request, limit);
   if (body === null) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
   try {
     const value = JSON.parse(body.toString("utf8"));

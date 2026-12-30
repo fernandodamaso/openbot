@@ -2,6 +2,7 @@ import { Camera } from "expo-camera";
 import { Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import { AppState } from "react-native";
+import { startupContentShown, subscribeStartup } from "@/features/analytics/startup-timing";
 import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { supportLog } from "./support-log";
 
@@ -53,12 +54,27 @@ async function logState(): Promise<void> {
   supportLog.add(notifications === "denied" ? "warn" : "info", "app", text);
 }
 
+function scheduleInitialLog(): void {
+  const run = () => {
+    requestIdleCallback(() => void logState());
+  };
+  if (startupContentShown()) {
+    run();
+    return;
+  }
+  const unsubscribe = subscribeStartup(() => {
+    if (!startupContentShown()) return;
+    unsubscribe();
+    run();
+  });
+}
+
 export function installSystemState(): void {
   if (installed) return;
   installed = true;
-  requestIdleCallback(() => void logState());
+  scheduleInitialLog();
   AppState.addEventListener("change", (state) => {
-    if (state === "active") void logState();
+    if (state === "active" && startupContentShown()) void logState();
   });
   AppState.addEventListener("memoryWarning", () => {
     const now = Date.now();

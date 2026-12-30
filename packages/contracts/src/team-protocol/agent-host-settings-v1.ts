@@ -10,6 +10,7 @@ import {
 } from "./admin-wire";
 
 export const AGENT_HOST_SETTINGS_CAPABILITY = "agent-host-settings-v1";
+export const AGENT_AUTOMATION_LEVEL_CAPABILITY = "agent-automation-level-v1";
 
 export const AGENT_HOST_SETTINGS_ROUTES = {
   settings: "/v1/admin/agents/host-settings",
@@ -17,12 +18,16 @@ export const AGENT_HOST_SETTINGS_ROUTES = {
 } as const;
 
 const mode = oneOf("queue", "steer");
-const settings: AdminDecoder = fields({
-  computerUse: boolean,
-  allowAutomation: boolean,
-  busyMessageMode: nullable(mode),
-  defaultBusyMessageMode: mode,
-});
+const automationLevel = oneOf("off", "view", "full");
+const settings: AdminDecoder = fields(
+  {
+    computerUse: boolean,
+    allowAutomation: boolean,
+    busyMessageMode: nullable(mode),
+    defaultBusyMessageMode: mode,
+  },
+  { automationLevel },
+);
 
 export const AGENT_HOST_SETTINGS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [AGENT_HOST_SETTINGS_ROUTES.settings, adminRoute(fields({ agentId: identifier }), settings)],
@@ -31,7 +36,7 @@ export const AGENT_HOST_SETTINGS_CODECS: ReadonlyMap<string, OptionalRouteCodec>
     adminRoute(
       fields(
         { agentId: identifier },
-        { computerUse: boolean, allowAutomation: boolean, busyMessageMode: nullable(mode) },
+        { computerUse: boolean, allowAutomation: boolean, automationLevel, busyMessageMode: nullable(mode) },
       ),
       settings,
     ),

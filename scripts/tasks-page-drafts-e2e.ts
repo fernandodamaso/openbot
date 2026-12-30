@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { translateFor } from "@openbot/i18n";
 import { connectChannelE2e, writeReport } from "./channel-e2e-support";
+import { openRailPage } from "./page-rail-support";
 
 const name = "tasks-page-drafts-e2e";
 const session = await connectChannelE2e(name);
@@ -21,10 +22,7 @@ const errors: string[] = [];
 page.on("pageerror", (error) => errors.push(error.name));
 
 async function openThread() {
-  await page
-    .getByRole("button", { name: english("app.rail.tasks"), exact: true })
-    .first()
-    .click();
+  await openRailPage(page, english("app.rail.tasks"));
   await tasks.getByRole("button", { name: new RegExp(`^${title},`) }).click();
   await editor.waitFor();
 }

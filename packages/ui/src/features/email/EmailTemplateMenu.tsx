@@ -129,7 +129,7 @@ export function EmailTemplateMenu(props: {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="email-choice-menu" aria-label={t("email.template.menu")}>
-          <DropdownMenu.Sub gutter={4}>
+          <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger>
               <FileText aria-hidden="true" />
               <span>{t("email.template.menu")}</span>
@@ -177,7 +177,7 @@ export function EmailTemplateMenu(props: {
           </DropdownMenu.Sub>
           <Show when={props.signature}>
             {(choice) => (
-              <DropdownMenu.Sub gutter={4}>
+              <DropdownMenu.Sub>
                 <DropdownMenu.SubTrigger>
                   <Signature aria-hidden="true" />
                   <span>{t("email.signature.menu")}</span>

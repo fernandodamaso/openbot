@@ -41,8 +41,8 @@ export const messages = {
     other:
       "Ten serwer osiągnął limit {count} aktywnej witryny. Aby opublikować kolejną witrynę, usuń witrynę lub użyj serwera w chmurze z planem, który ma więcej witryn.",
   },
-  "error.site.sharedLimit":
-    "Serwery Twojego konta bez planu współdzielą aktywne witryny i wszystkie są w użyciu. Aby opublikować tu witrynę, usuń witrynę na jednym z tych serwerów, dodaj użytkowników do licencji lub użyj serwera w chmurze z planem, który ma więcej witryn.",
+  "error.site.sharedLimitLicensed":
+    "Serwery Twojego konta bez planu współdzielą aktywne witryny i wszystkie są w użyciu. Aby opublikować tu witrynę, usuń witrynę na jednym z tych serwerów lub użyj serwera w chmurze z planem, który ma więcej witryn.",
   "error.site.accountLimit":
     "Twoje konto ma maksymalną liczbę aktywnych witryn na wszystkich swoich serwerach: {count}. Aby opublikować kolejną witrynę, usuń witrynę.",
   "error.site.unlinkedLimit": {

@@ -39,6 +39,10 @@ export class LanguageService {
     return this.#writes.withPermit(this.#write(preference));
   }
 
+  whenSettled(): Effect.Effect<void> {
+    return this.#writes.withPermit(Effect.void);
+  }
+
   #write(preference: AppLanguagePreference): Effect.Effect<AppLanguagePreference, PreferenceFileFailure> {
     return Effect.gen({ self: this }, function* () {
       const saved = yield* writeLanguagePreference(this.#path, preference);

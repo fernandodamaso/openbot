@@ -168,6 +168,7 @@ export function assistanceSchedule(
       busy ? now + MINUTE : now,
       contactAt(offer),
       offer.laterUntil ? Date.parse(offer.laterUntil) : 0,
+      offer.held ? Date.parse(offer.held.until) : 0,
     );
     const at = withinAlertHours(earliest, state);
     if (at <= now) ready.push(offer);

@@ -125,7 +125,7 @@ interface CompareResult {
   readonly splitRows: number;
 }
 
-const LEASE_MS = 5 * 60_000;
+const LEASE_MS = 10 * 60_000;
 const DRAIN_BATCH = 200;
 const DRAIN_ROUNDS = 5;
 const WIPE_BATCH = 1_000;

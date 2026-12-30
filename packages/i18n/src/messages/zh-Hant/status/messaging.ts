@@ -34,6 +34,8 @@ export const messages = {
   "status.messaging.requestInactive": "此請求已不再有效。",
   "status.messaging.onlyRequester": "只有 {user} 可以執行此操作。OpenBot 主機也可以回答。",
   "status.messaging.hostOnly": "只有 OpenBot 主機可以回答此請求。",
+  "status.messaging.approvalTooLong":
+    "此請求過長，無法在此完整顯示。請在 OpenBot 主機上的 OpenBot 中閱讀全文後再允許。",
   "status.messaging.filesSkipped": "有些檔案未傳送：{names}。",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "在 Slack 中回答並詢問團隊",
@@ -64,6 +66,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "這裡還沒有助手能回答。請在 OpenBot 中開啟 市場 > 應用 > WhatsApp，然後新增 WhatsApp 排程助手。",
   "status.messaging.whatsappApprovalMenu": "回覆 1 批准，回覆 2 拒絕。",
+  "status.messaging.whatsappDenyMenu": "回覆 2 拒絕。",
   "status.messaging.whatsappStopMenu": "回覆「stop」即可停止。",
   "status.messaging.whatsappQuotedMedia": "附件",
   "status.messaging.whatsappPairingCode": "該號碼只回答其所有者允許的人。請把這個程式碼交給所有者：{code}",

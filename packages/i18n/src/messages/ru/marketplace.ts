@@ -1814,7 +1814,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "В каких транзакциях этого месяца нет чека или заметки?",
   "marketplace.plugin.metaAds.tagline": "Рекламные кампании в Facebook и Instagram",
   "marketplace.plugin.metaAds.description":
-    "Если Facebook показывает «App inactive», ваш аккаунт не может подключиться через это приложение для входа. Спросите администратора сервера, есть ли у вашей организации одобренное приложение Meta. При наличии доступа агенты могут читать результаты кампаний, групп объявлений и объявлений и готовить черновики изменений кампаний в рекламных аккаунтах, которыми вы управляете.",
+    "Агенты могут читать результаты кампаний, групп объявлений и объявлений и готовить черновики изменений кампаний в рекламных аккаунтах, которыми вы управляете.",
   "marketplace.plugin.metaAds.app":
     "Отчёты по кампаниям и управление ими через сервер MCP Meta со входом через браузер.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2777,7 +2777,8 @@ export const messages = {
   "marketplace.skills.library.deleteDescription":
     "Удаляет этот навык из библиотеки навыков. Агенты, у которых он есть, тоже его теряют.",
   "marketplace.skills.library.confirmTitle": "Удалить «{name}»?",
-  "marketplace.skills.library.confirmDescription": "Навык будет удалён из библиотеки навыков. Это нельзя отменить.",
+  "marketplace.skills.library.confirmDescription":
+    "Навык будет удалён из библиотеки навыков. Если он есть у чата рабочего процесса, тот тоже его потеряет. Это нельзя отменить.",
   "marketplace.skills.library.confirm": "Удалить навык",
   "marketplace.skills.library.removedFrom": {
     one: "Удаляется у {count} агента",
@@ -2802,7 +2803,7 @@ export const messages = {
     other: "Удалить {count} навыка?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Ни у одного агента нет этих навыков. Они будут удалены из библиотеки навыков. Это нельзя отменить.",
+    "Эти навыки будут удалены из библиотеки навыков. Если какой-то из них есть у чата рабочего процесса, он тоже его потеряет. Это нельзя отменить.",
   "marketplace.skills.library.confirmMany": {
     one: "Удалить навыки ({count})",
     few: "Удалить навыки ({count})",
@@ -2863,4 +2864,85 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Запланируй 30-минутную встречу по проекту на завтра после обеда в моем календаре Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Покажи приглашения в календаре, на которые я еще не ответил.",
+  "marketplace.notion.sectionTitle": "Использовать OpenBot в Notion",
+  "marketplace.notion.sectionDescription": "Вызывайте агентов OpenBot из Notion AI, комментариев и баз задач.",
+  "marketplace.notion.ai.title": "Notion AI и Custom Agents",
+  "marketplace.notion.ai.description":
+    "Общайтесь через Notion AI, упоминайте через @ в комментариях и назначайте задачи через Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} агент",
+    few: "{name} · {count} агента",
+    many: "{name} · {count} агентов",
+    other: "{name} · {count} агента",
+  },
+  "marketplace.notion.ai.connect": "Подключить",
+  "marketplace.notion.ai.creating": "Создание…",
+  "marketplace.notion.ai.stepsLabel": "Шаги Notion AI",
+  "marketplace.notion.ai.stepAgents": "Выбор агентов",
+  "marketplace.notion.ai.stepAdd": "Добавить в Notion",
+  "marketplace.notion.ai.chooseTitle": "Выберите агентов для Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Выберите агентов, доступных из Notion. OpenBot создаст облачное MCP-подключение с их приложениями.",
+  "marketplace.notion.ai.agentsLabel": "Агенты для Notion",
+  "marketplace.notion.ai.permissionsNote":
+    "Включает ответы, именованные инструменты и подключенные приложения. Computer Use и связи серверов отключены.",
+  "marketplace.notion.ai.publishTitle": "Сначала опубликуйте сервер",
+  "marketplace.notion.ai.publishDescription":
+    "Notion работает в облаке. Включите «Сделать этот сервер публичным» в Настройках сервера › Участники.",
+  "marketplace.notion.ai.pickAgent": "Выберите хотя бы одного агента.",
+  "marketplace.notion.ai.createFailed": "Не удалось создать подключение Notion.",
+  "marketplace.notion.ai.addTitle": "Добавьте OpenBot в Notion",
+  "marketplace.notion.ai.addDescription": "Вставьте URL сервера и ключ API в Notion Custom Agent.",
+  "marketplace.notion.ai.serverUrl": "URL сервера",
+  "marketplace.notion.ai.copyUrl": "Копировать URL",
+  "marketplace.notion.ai.apiKey": "Ключ API",
+  "marketplace.notion.ai.copyKey": "Копировать ключ",
+  "marketplace.notion.ai.apiKeyNote": "Скопируйте сейчас. Используйте как Bearer-токен в Notion.",
+  "marketplace.notion.ai.step1": "В Notion откройте Agents › New Agent (или существующего Custom Agent).",
+  "marketplace.notion.ai.step2":
+    "Откройте Tools & Access › Add Custom MCP server, вставьте URL и добавьте ключ как Bearer.",
+  "marketplace.notion.ai.step3": "Общайтесь в Notion AI, упоминайте в комментариях или назначайте задачи.",
+  "marketplace.notion.ai.openNotion": "Открыть Notion",
+  "marketplace.notion.ai.disconnectTitle": "Отключить Notion AI?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Ключ MCP будет отозван сразу. Custom Agents потеряют доступ к OpenBot.",
+  "marketplace.notion.ai.disconnectFailed": "Не удалось отключить Notion AI.",
+  "marketplace.notion.webhook.title": "Комментарии и задачи (Вебхуки)",
+  "marketplace.notion.webhook.description":
+    "Отвечайте на комментарии и задачи на любом тарифе Notion, без Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Настроить",
+  "marketplace.notion.webhook.verifyAgain": "Проверить снова",
+  "marketplace.notion.webhook.stepsLabel": "Шаги вебхука Notion",
+  "marketplace.notion.webhook.stepEvents": "Агент и события",
+  "marketplace.notion.webhook.stepVerify": "Подтвердить в Notion",
+  "marketplace.notion.webhook.chooseTitle": "Подключить вебхуки Notion",
+  "marketplace.notion.webhook.chooseDescription":
+    "Выберите агента и события Notion. OpenBot фильтрует ответы ботов для защиты от циклов.",
+  "marketplace.notion.webhook.agentLabel": "Агент",
+  "marketplace.notion.webhook.eventsLabel": "События",
+  "marketplace.notion.webhook.commentsLabel": "Комментарии",
+  "marketplace.notion.webhook.commentsHint": "comment.created · автоматически пропускает ответы ботов",
+  "marketplace.notion.webhook.tasksLabel": "Обновления задач и страниц",
+  "marketplace.notion.webhook.tasksHint":
+    "page.properties_updated · срабатывает при изменении свойств или исполнителей",
+  "marketplace.notion.webhook.pickAgent": "Выберите агента.",
+  "marketplace.notion.webhook.createFailed": "Не удалось создать рутину вебхука Notion.",
+  "marketplace.notion.webhook.verifyTitle": "Подтвердить в Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Вставьте URL вебхука в Notion. OpenBot автоматически перехватит токен подтверждения.",
+  "marketplace.notion.webhook.urlLabel": "URL вебхука",
+  "marketplace.notion.webhook.step1": "Откройте Notion Integrations и вкладку Webhooks вашей интеграции.",
+  "marketplace.notion.webhook.step2": "Создайте подписку с указанным URL и выберите нужные события.",
+  "marketplace.notion.webhook.step3": "Дождитесь токена ниже и вставьте его в Notion.",
+  "marketplace.notion.webhook.waiting": "Ожидание токена подтверждения от Notion…",
+  "marketplace.notion.webhook.readyTitle": "Токен получен и сохранён",
+  "marketplace.notion.webhook.openIntegrations": "Открыть Notion Integrations",
+  "marketplace.notion.webhook.removeTitle": "Удалить вебхук Notion?",
+  "marketplace.notion.webhook.removeDescription": "Удаляет эту рутину вебхука и останавливает события Notion.",
+  "marketplace.notion.webhook.removeFailed": "Не удалось удалить вебхук Notion.",
+  "marketplace.notion.webhook.routineCommentsName": "Комментарии Notion",
+  "marketplace.notion.webhook.routineTasksName": "Задачи Notion",
+  "marketplace.notion.webhook.routineInstruction":
+    "Поступило событие вебхука Notion. Используйте инструменты Notion, чтобы загрузить страницу или ветку комментариев, проверить запрос или назначенную задачу и ответить либо обновить страницу. Если действий не требуется, ответьте [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

@@ -87,9 +87,9 @@ class Crm extends Context.Service<Crm, CrmShape>()("openbot/backend/Crm") {
             return yield* agentAttempt(() => view.payments(agentId, input));
           }),
           agentPropose: Effect.fn("Crm.agentPropose")(function* (agentId, input) {
-            const proposalId = yield* agentAttempt(() => view.propose(agentId, input));
-            yield* Effect.sync(() => dependencies.changed([]));
-            return { proposalId };
+            const { outcomes, customerIds } = yield* agentAttempt(() => view.propose(agentId, input));
+            yield* Effect.sync(() => dependencies.changed(customerIds));
+            return outcomes;
           }),
         });
       }),

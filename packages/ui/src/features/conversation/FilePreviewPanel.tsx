@@ -27,7 +27,12 @@ import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { SETTINGS_PANEL_DEFAULT } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
-import { type CodeToken, fileCodeLanguage, highlightedCodeLines } from "@openbot/ui/features/conversation/CodeBlock";
+import {
+  type CodeToken,
+  fileCodeLanguage,
+  fileTooLongForColors,
+  highlightedCodeLines,
+} from "@openbot/ui/features/conversation/CodeBlock";
 import { MarkdownFilePreview } from "@openbot/ui/features/conversation/MarkdownFilePreview";
 import type { QuoteShortcutModifier } from "@openbot/ui/features/conversation/SelectionActions";
 import {
@@ -167,6 +172,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
   const pageHtml = () => (previewKind() === "text" ? props.pageHtml : null) ?? null;
   const hasPage = () => pageHtml() !== null || pageUrl() !== null;
+  const pageKey = () => pageUrl() ?? pageHtml();
+  const [blankPage, setBlankPage] = createSignal<string | null>(null);
+  const pageBlank = () => hasPage() && !rawSource() && blankPage() === pageKey();
   const tooLarge = () => {
     const preview = file();
     return (
@@ -185,8 +193,15 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     return new TextDecoder().decode(preview.bytes);
   });
   const text = createMemo(() => ({ value: source().slice(0, TEXT_LIMIT), truncated: source().length > TEXT_LIMIT }));
-  const truncatedNoticeShown = () => {
+  const colorsNoticeShown = createMemo(
+    () =>
+      showsSourceText() &&
+      !(previewKind() === "text" && text().truncated) &&
+      fileTooLongForColors(text().value, fileCodeLanguage(title())),
+  );
+  const bottomNoticeShown = () => {
     if (props.directory) return props.directory.entries.length > 0 && props.directory.truncated;
+    if (colorsNoticeShown()) return true;
     if (!text().truncated) return false;
     return previewKind() === "markdown" ? !rawSource() : previewKind() === "text" && showsSourceText();
   };
@@ -209,7 +224,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   };
   const contentFades = () => ({
     ...fades.classes(),
-    "scroll-fade-bottom": fades.classes()["scroll-fade-bottom"] && !truncatedNoticeShown(),
+    "scroll-fade-bottom": fades.classes()["scroll-fade-bottom"] && !bottomNoticeShown(),
   });
   onSettled(() => () => {
     contentChildren?.disconnect();
@@ -293,6 +308,17 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const resizeDefaultPanel = () => {
     setPanelWidth(Math.round(Math.min(props.maxWidth(), Math.max(PANEL_MIN, props.readWidth()))));
   };
+
+  const openExternallyButton = () => (
+    <Button
+      variant="outline"
+      type="button"
+      loading={busy("open")}
+      onClick={() => runToolbarAction("open", props.onOpenExternally)}
+    >
+      {t("preview.unsupported.openExternally")}
+    </Button>
+  );
 
   return (
     <aside
@@ -480,11 +506,20 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             onContext={props.onPageContext}
             onMessage={props.onPageMessage}
             onCopyText={props.onPageCopyText}
+            onBlank={(blank) => setBlankPage(blank ? pageKey() : null)}
             isAppShortcut={props.isPageAppShortcut}
             quoteShortcut={props.quoteShortcut}
             macWindowControls={props.macWindowControls}
             remoteContent={props.remoteContent}
           />
+        </Show>
+        <Show when={pageBlank()}>
+          <div class="file-preview-unsupported file-preview-blank-page" role="status">
+            <File />
+            <strong>{t("preview.unsupported.title")}</strong>
+            <span>{t("preview.blankPage.description")}</span>
+            <Show when={props.allowExternalOpen !== false}>{openExternallyButton()}</Show>
+          </div>
         </Show>
         <Show when={showsSourceText()}>
           <FileSourceText
@@ -562,18 +597,14 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
                     ? t("preview.tooLarge.description")
                     : t("preview.unsupported.description")}
               </span>
-              <Button
-                variant="outline"
-                type="button"
-                loading={busy("open")}
-                onClick={() => runToolbarAction("open", props.onOpenExternally)}
-              >
-                {t("preview.unsupported.openExternally")}
-              </Button>
+              {openExternallyButton()}
             </Show>
           </div>
         </Show>
       </div>
+      <Show when={colorsNoticeShown()}>
+        <p class="file-preview-truncated">{t("preview.withoutColors")}</p>
+      </Show>
     </aside>
   );
 }

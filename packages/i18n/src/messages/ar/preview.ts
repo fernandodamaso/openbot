@@ -19,10 +19,13 @@ export const messages = {
   "preview.folder.empty": "هذا المجلد فارغ.",
   "preview.folder.truncated": "تظهر أول {limit} عناصر فقط.",
   "preview.truncated": "اقتُطعت المعاينة بعد {limit} حرف.",
+  "preview.withoutColors": "يظهر الملف بلا ألوان لأنه طويل جدًا أو يحتوي على سطر طويل جدًا.",
   "preview.unavailable": "المعاينة غير متاحة.",
   "preview.unsupported.title": "المعاينة غير متاحة",
   "preview.unsupported.description": "يمكن فتح هذا النوع من الملفات في تطبيقه الافتراضي.",
   "preview.unsupported.openExternally": "فتح خارجيًا",
+  "preview.blankPage.description":
+    "تحتاج هذه الصفحة إلى ملفات أو ميزات متصفح غير متوفرة في المعاينة. اطلب من الوكيل إنشاء نسخة تعمل هنا.",
   "preview.tooLarge.title": "الملف كبير جدًا للمعاينة",
   "preview.tooLarge.description": "تتوقف المعاينة عند 100 ميغابايت. يمكنك فتح هذا الملف في تطبيقه الافتراضي.",
   "preview.tooLarge.pageDescription": "تظهر صفحات HTML هنا حتى {megabytes} ميغابايت. افتح الملف خارج OpenBot لرؤيته.",

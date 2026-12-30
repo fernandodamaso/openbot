@@ -19,10 +19,13 @@ export const messages = {
   "preview.folder.empty": "Ce dossier est vide.",
   "preview.folder.truncated": "Seuls les {limit} premiers éléments sont affichés.",
   "preview.truncated": "Aperçu tronqué après {limit} caractères.",
+  "preview.withoutColors": "Affiché sans couleurs, car le fichier est très long ou contient une ligne très longue.",
   "preview.unavailable": "Aperçu indisponible.",
   "preview.unsupported.title": "Aperçu indisponible",
   "preview.unsupported.description": "Vous pouvez ouvrir ce type de fichier dans son application par défaut.",
   "preview.unsupported.openExternally": "Ouvrir en externe",
+  "preview.blankPage.description":
+    "Cette page a besoin de fichiers ou de fonctions du navigateur que l'aperçu n'a pas. Demandez à l'agent de créer une version qui fonctionne ici.",
   "preview.tooLarge.title": "Fichier trop volumineux pour l'aperçu",
   "preview.tooLarge.description":
     "L'aperçu s'arrête à 100 Mo. Vous pouvez ouvrir ce fichier dans son application par défaut.",

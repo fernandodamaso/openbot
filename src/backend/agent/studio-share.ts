@@ -2,12 +2,17 @@ import type { StudioShareInput, StudioShareResult } from "@openbot/contracts/gam
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import type { LiveOwnerData } from "@openbot/contracts/live-apps";
 import type { StudioCopyProblem } from "@openbot/contracts/studio-apps";
+import type { StudioExploreHostInput, StudioExploreHostResult } from "@openbot/contracts/studio-explore";
 import type { Effect } from "effect";
 
 export type StudioCopyResult = { kind: "copied"; name: string } | { kind: "not-copied"; problem: StudioCopyProblem };
 
 export interface StudioShareHost {
   request(input: StudioShareInput, agent: AgentSummary): Effect.Effect<StudioShareResult, { readonly cause: unknown }>;
+  explore(
+    input: StudioExploreHostInput,
+    agent: AgentSummary,
+  ): Effect.Effect<StudioExploreHostResult, { readonly cause: unknown }>;
   removeAgent(agentId: string): Effect.Effect<void, { readonly cause: unknown }>;
   allowsRemix(agentId: string): boolean;
   allowRemix(agentId: string, allow: boolean): Effect.Effect<void, { readonly cause: unknown }>;

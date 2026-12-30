@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenBot stateless NOTRACK rules for loopback and Signal/TURN ports
+After=network-online.target ufw.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openbot-notrack.sh start
+ExecStop=/usr/local/sbin/openbot-notrack.sh stop
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

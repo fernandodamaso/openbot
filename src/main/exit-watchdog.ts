@@ -7,8 +7,13 @@ const FILE_REQUESTS = new Set(["FSReqCallback", "FSReqPromise"]);
 
 const WATCHDOG_SCRIPT = [
   'start=$(ps -o lstart= -p "$0") || exit 0',
-  'sleep "$1"',
+  "left=$1",
+  'while [ "$left" -gt 0 ]; do',
+  "sleep 1",
+  'case "$(ps -o stat= -p "$0" 2>/dev/null)" in "" | Z*) exit 0 ;; esac',
   '[ "$(ps -o lstart= -p "$0" 2>/dev/null)" = "$start" ] || exit 0',
+  "left=$((left - 1))",
+  "done",
   'kill -9 "$0"',
   'mkdir -p "$(dirname "$2")"',
   'printf \'%s WARN [main] OpenBot did not exit within %s s with %s open file requests and was stopped.\\n\' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$3" >> "$2"',

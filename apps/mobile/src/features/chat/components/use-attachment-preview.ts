@@ -40,13 +40,14 @@ export function useAttachmentPreview(serverId: string, attachment: AttachmentSum
   const file = useMediaFile(serverId, attachment, false);
   const remoteContent = useRemoteChatContent(serverId);
   const [opening, setOpening] = useState(false);
-  const download = () => requestFile(queryKeys.chatMediaFile(serverId, attachment.id), file.refetch);
+  const download = () =>
+    requestFile(queryKeys.chatMediaFile(serverId, attachment.id), () => file.refetch({ cancelRefetch: false }));
 
   async function open() {
     if (!kind) return;
     setOpening(true);
     try {
-      const result = file.data ? { data: file.data, error: null } : await download();
+      const result = await download();
       if (result.error) throw result.error;
       if (!result.data) throw new Error(t("mobile.chat.attachment.unavailable"));
       await openFilePreview(

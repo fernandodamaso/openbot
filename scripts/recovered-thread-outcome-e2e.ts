@@ -3,7 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentTaskOutcome, type ConversationMessage } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  type AgentTaskOutcome,
+  type ConversationMessage,
+  type QueueDeliveryStatus,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -20,6 +26,7 @@ process.env.OPENBOT_CODEX_PATH = join(root, "codex");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
+const { ConversationRuntime } = await import("../src/backend/agent/conversation-runtime");
 const { HistoryTools } = await import("../src/backend/agent/history-tools");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -79,6 +86,19 @@ function open() {
   const store = new AgentStore(data, home, database);
   const mailbox = new MailboxStore(data, store.sharedRoot, database);
   return { database, store, mailbox, threads: new AgentThreadStore(database) };
+}
+
+function userMessage(id: string, turnId: string, status: QueueDeliveryStatus, createdAt: string): ConversationMessage {
+  return {
+    id,
+    turnId,
+    author: "user",
+    source: "user",
+    text: "Check work",
+    createdAt,
+    status: "completed",
+    delivery: { id, status, position: null },
+  };
 }
 
 async function seed() {
@@ -190,6 +210,13 @@ async function seed() {
           await runCauseEffect(mailbox.markTerminal(delivery.id, "failed"));
           await runCauseEffect(mailbox.requeueFailed(delivery.id));
         }
+        database.persistConversationChanges({
+          agentId,
+          threadId,
+          activeTurnId: active ? turnId : null,
+          changedMessages: [userMessage(delivery.id, turnId, "running", createdAt)],
+          eventType: "conversation.snapshot-updated",
+        });
         await runCauseEffect(mailbox.markStarting(delivery.id, { takenAt: new Date(Date.now() + 1).toISOString() }));
         if (!startLost) {
           const startedAt = new Date(Date.now() + (turnId === "superseded" ? -10_000 : 1)).toISOString();
@@ -258,18 +285,82 @@ async function check() {
       assert.equal(task?.updatedAt, updatedAt);
       return { turnId, outcome };
     });
+    const userMessages = cases.flatMap(({ turnId, taskId }) =>
+      service
+        .readTask(agentId, taskId)
+        .messages.flatMap(({ delivery }) => (delivery ? [{ turnId, id: delivery.id, status: delivery.status }] : [])),
+    );
+    assert.ok(userMessages.length > 0);
+    for (const { turnId, id, status } of userMessages) {
+      assert.equal(status, mailbox.getDelivery(id)?.delivery.status, `${turnId} message status`);
+      assert.ok(status === "completed" || status === "failed", `${turnId} message ended`);
+    }
     assert.equal(completions, 0);
     assert.equal(mailbox.unresolvedDeliveries().length, 0);
     assert.equal(outcomes.get("main"), undefined);
-    return { checks, completions };
+    return { checks, completions, userMessages: userMessages.length };
   } finally {
     await runCauseEffect(service.stop());
     database.close();
   }
 }
 
+async function checkLongThread() {
+  const { database, store, threads } = open();
+  const events: AgentEvent[] = [];
+  const conversation = new ConversationRuntime(
+    store,
+    (event) => events.push(event),
+    () => store.list(),
+  );
+  try {
+    await runCauseEffect(store.initialize());
+    const agentId = store.list()[0]?.id;
+    assert.ok(agentId);
+    const { threadId } = threads.create({ agentId, title: "Long", origin: "user", titleSource: "auto" });
+    conversation.registerTaskThread(agentId, threadId);
+    const turns = 80;
+    for (let turn = 0; turn < turns; turn += 1) {
+      const turnId = `long-${turn}`;
+      const createdAt = (offset: number) => new Date(Date.UTC(2026, 0, 1, 0, turn, offset)).toISOString();
+      const snapshot = structuredClone(conversation.ensureSnapshot(agentId, threadId));
+      snapshot.messages.push(
+        userMessage(`${turnId}:user`, turnId, turn === 0 ? "running" : "completed", createdAt(0)),
+        {
+          id: `${turnId}:assistant`,
+          turnId,
+          author: "assistant",
+          source: "assistant",
+          text: "Done",
+          itemType: "agentMessage",
+          createdAt: createdAt(1),
+          status: "completed",
+        },
+      );
+      conversation.emitConversation(snapshot);
+    }
+    const saved = database.readConversation(agentId, threadId).messages.map(({ id }) => id);
+    assert.equal(saved.length, turns * 2);
+    const live = events.at(-1);
+    assert.ok(live?.type === "conversation");
+    const shown = {
+      read: conversation.publishedWindow(conversation.ensureSnapshot(agentId, threadId)).messages,
+      live: live.snapshot.messages,
+    };
+    for (const [name, messages] of Object.entries(shown)) {
+      const ids = messages.map(({ id }) => id);
+      assert.ok(ids.length >= 100, `${name} keeps the newest messages`);
+      assert.deepEqual(ids, saved.slice(-ids.length), `${name} has no gap`);
+    }
+    return { read: shown.read.length, live: shown.live.length };
+  } finally {
+    conversation.dispose();
+    database.close();
+  }
+}
+
 try {
-  const report = await check();
+  const report = { ...(await check()), longThread: await checkLongThread() };
   mkdirSync(out, { recursive: true });
   const json = `${JSON.stringify(report, null, 2)}\n`;
   writeFileSync(join(out, "report.json"), json);

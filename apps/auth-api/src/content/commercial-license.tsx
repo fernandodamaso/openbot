@@ -29,45 +29,52 @@ export function CommercialLicense() {
         use independently of the Commercial License.
       </p>
       <p>
-        1.6 "Seat" means one slot, purchased under an Order, that is filled by one individual, who may use it on any
-        Server under that Order. A Seat may not be shared. AI agents do not count as Seats.
+        1.6 "Seat" means one license, purchased under an Order, that is assigned to one individual by email address
+        under clause 2.2. A Seat may not be shared. AI agents do not count as Seats.
       </p>
       <p>
-        1.7 "Order" means the order form or online checkout that specifies the number of Seats, the start date of the
+        1.7 "Organization" means, for a Team license, the organization that the Licensee's buyer owns under the Order,
+        with the name that the buyer sets. A buyer owns one Organization. A person may belong to more than one
+        Organization.
+      </p>
+      <p>
+        1.8 "Order" means the order form or online checkout that specifies the number of Seats, the start date of the
         subscription, the Billing Period, and the Fee. Seats added under clause 2.4 form part of the same Order, at the
         Fee determined under clause 2.4.
       </p>
       <p>
-        1.8 "Term" means the period from the start date in the Order until the end of the Billing Period in which the
+        1.9 "Term" means the period from the start date in the Order until the end of the Billing Period in which the
         last Seat under the Order is cancelled, or the date on which this license is terminated, whichever is earlier.
       </p>
       <p>
-        1.9 "Billing Period" means each period, as selected in the Order, beginning on the start date in the Order, or
+        1.10 "Billing Period" means each period, as selected in the Order, beginning on the start date in the Order, or
         on a renewal date.
       </p>
       <p>
-        1.10 "OpenBot" means the AI coworker workspace software released by the Licensor, including its agents, tools,
+        1.11 "OpenBot" means the AI coworker workspace software released by the Licensor, including its agents, tools,
         and admin panel. "OpenBot" and "Software" are used interchangeably.
       </p>
       <p>
-        1.11 "Competing Product" means a product or service whose primary function is to let users create, run, or
+        1.12 "Competing Product" means a product or service whose primary function is to let users create, run, or
         coordinate AI agents, and which is offered to third parties, whether for a fee or as part of another product.
       </p>
       <p>
-        1.12 "Affiliate" means any entity that directly or indirectly controls, is controlled by, or is under common
+        1.13 "Affiliate" means any entity that directly or indirectly controls, is controlled by, or is under common
         control with the Licensor.
       </p>
-      <p>1.13 "Business day" means any day other than a Saturday, Sunday, or public holiday in Poland.</p>
+      <p>1.14 "Business day" means any day other than a Saturday, Sunday, or public holiday in Poland.</p>
       <p>
-        1.14 "Contributor License Agreement" or "CLA" means the agreement under which the Licensor accepts contributions
+        1.15 "Contributor License Agreement" or "CLA" means the agreement under which the Licensor accepts contributions
         to OpenBot, as published by the Licensor.
       </p>
-      <p>1.15 "Fee" or "Fees" means the amounts payable for Seats under clauses 2.3, 2.4, 2.7, and 2.8.</p>
+      <p>1.16 "Fee" or "Fees" means the amounts payable for Seats under clauses 2.3, 2.4, 2.7, and 2.8.</p>
       <p>
-        1.16 "Server" means one instance of the OpenBot application, either running on infrastructure operated by or for
+        1.17 "Server" means one instance of the OpenBot application, either running on infrastructure operated by or for
         the Licensee or on a hosted server purchased from the Licensor under separate terms. A Server stores the
         workspace data of that instance, including agents, conversations, files, and team data, and runs AI agent tasks.
-        A Server is linked to an Order when it is activated under the administrator account bound to the license.
+        A Server is linked to an Order when it is activated under the administrator account bound to the license. A
+        Server owned by a Team license buyer belongs to that buyer's Organization and shows its name, unless it has a
+        custom member limit.
       </p>
 
       <h2>2. License Grant, Seats, and Payment</h2>
@@ -79,10 +86,10 @@ export function CommercialLicense() {
         Use in accordance with clause 6.2.
       </p>
       <p>
-        2.2 Seat assignment. Each Seat is filled by one individual, added by email address to one or more Servers
-        through the admin panel. Only that individual may sign in with the Seat. A Seat may not be shared between
-        individuals. The total number of individuals added to Servers under the Order may not exceed the number of Seats
-        purchased.
+        2.2 Seat assignment. Each Seat is assigned to one individual by email address through the admin panel. The
+        individual may join the Servers of the Organization under the Order. Only that individual may sign in with the
+        Seat. A Seat may not be shared between individuals. The total number of individuals assigned Seats under the
+        Order may not exceed the number of Seats purchased.
       </p>
       <p>
         2.3 Fees. The Fee per Seat per Billing Period is the amount shown for the selected currency on the Licensor's
@@ -96,10 +103,11 @@ export function CommercialLicense() {
         Licensee must first purchase additional Seats.
       </p>
       <p>
-        2.5 Reassignment. Individuals are added to a Seat by an invitation. To replace an individual, the Licensee must
-        first remove that individual from every Server under the Order. The Seat is freed only when the individual has
-        been removed from all Servers, and the removed individual then loses access. Only after the Seat is freed may it
-        be assigned to a different individual by a new invitation.
+        2.5 Reassignment. Individuals are assigned to a Seat by the Licensee's buyer or an organization admin. To
+        replace an individual, the Licensee must first remove that individual from the Seat. Removal revokes the
+        individual's pending invitations and active memberships on the Organization's Servers before the Seat is freed.
+        A failed step can be retried. The removed individual then loses access. Only after the Seat is freed may it be
+        assigned to a different individual under clause 2.2.
       </p>
       <p>
         2.6 Cancellation. The Licensee may cancel any Seat at any time. A cancelled Seat remains active and billable
@@ -127,12 +135,23 @@ export function CommercialLicense() {
         from its next renewal date, after the Licensor has given at least 30 days' written notice. An updated version
         does not apply to the current Billing Period without the Licensee's written consent.
       </p>
+      <p>
+        2.11 Guest membership. A person who holds a Seat under another Organization may join a Server of this
+        Organization as a guest. A guest's membership ends when the person no longer holds an active Seat. Ending or
+        cancelling a Seat refreshes the guest memberships of the Organization's Servers, so a guest who loses the last
+        Seat loses guest access.
+      </p>
+      <p>
+        2.12 Organization admins. The buyer may promote a Seat holder to organization admin. An organization admin may
+        assign and remove Seats of the Organization. Organization admin rights end when the admin's Seat ends or the
+        buyer removes the admin.
+      </p>
 
       <h2>3. License Verification, Data, and Audit</h2>
       <p>
         3.1 License binding. The license is bound to the email address of the Licensee's administrator, as registered at
-        purchase. Access to OpenBot is limited to individuals added to Seats on the Licensee's Servers through the admin
-        panel.
+        purchase. Access to OpenBot is limited to individuals who hold a Seat under the Order, and to guests under
+        clause 2.11.
       </p>
       <p>
         3.2 Data. The Licensor will store the following data about the Licensee:
@@ -147,7 +166,13 @@ export function CommercialLicense() {
         <br />
         (d) the number of Seats in use;
         <br />
-        (e) the number of connected devices.
+        (e) the number of connected devices;
+        <br />
+        (f) the name of the Organization;
+        <br />
+        (g) the email address of each Seat holder and the date that the Seat was assigned; and
+        <br />
+        (h) the guest status of each membership.
         <br />
         The Licensor processes this data as controller, in accordance with its privacy policy published at{" "}
         <Link to="/privacy-policy">https://openbot.run/privacy</Link>, and only for the purposes of providing the
@@ -328,7 +353,9 @@ export function CommercialLicense() {
       </p>
 
       <h2>10. Renewal and Termination</h2>
-      <p>10.1 Term. The Term is defined in clause 1.8. Billing Periods run within the Term as defined in clause 1.9.</p>
+      <p>
+        10.1 Term. The Term is defined in clause 1.9. Billing Periods run within the Term as defined in clause 1.10.
+      </p>
       <p>
         10.2 Renewal. Each Seat renews automatically at the end of each Billing Period, unless the Licensee cancels it
         under clause 2.6. Renewal is subject to any change to the Fee under clause 2.7 and any updated version of this

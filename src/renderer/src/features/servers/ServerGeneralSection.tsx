@@ -104,8 +104,9 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const queuedAppearances = new Map<string, ServerAppearance | null>();
   let savingAppearance = false;
   const trimmedName = () => panels.identity.name.trim();
+  const staysUnnamed = () => local() && configured() && !panels.identity.savedName && !trimmedName();
   const nameError = () => {
-    if (!canEditIdentity()) return null;
+    if (!canEditIdentity() || staysUnnamed()) return null;
     if (trimmedName().length < INPUT_LIMITS.serverNameMin)
       return t("server.settings.nameTooShort", { limit: INPUT_LIMITS.serverNameMin });
     if (trimmedName().length > INPUT_LIMITS.serverName)
@@ -118,7 +119,10 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const canRemove = () => Boolean(props.onRemoveServer) && (local() || props.server.role === "owner");
   const removalTitle = () => (deleteLocal() ? t("server.rail.delete") : t("server.settings.removeTitle"));
   const removalDescription = () => {
-    if (local()) return t("server.local.deleteDefaultDescription");
+    if (local())
+      return props.server.sharedWithAnotherAccount
+        ? t("server.local.deleteSharedDescription")
+        : t("server.local.deleteDefaultDescription");
     return props.server.thisComputer
       ? t("server.local.deleteConfirmDescription")
       : t("server.settings.removeDescription");
@@ -214,7 +218,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     const serverId = props.server.id;
     const saved = await run("identity", () =>
       props.onSaveIdentity({
-        serverName,
+        ...(serverName ? { serverName } : {}),
         ...(logo === undefined ? {} : { logo: snapshot(logo) }),
       }),
     );

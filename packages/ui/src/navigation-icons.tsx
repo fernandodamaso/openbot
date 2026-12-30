@@ -30,7 +30,7 @@ export const Activity = /*#__PURE__*/ interfaceIcon("activity", () => (
 
 export const Folders = /*#__PURE__*/ interfaceIcon("folders", () => <g>{drawIcon(shapes.Folders)}</g>);
 
-export const Gamepad = /*#__PURE__*/ interfaceIcon("gamepad", () => drawIcon(shapes.Gamepad));
+export const AppTile = /*#__PURE__*/ interfaceIcon("app-tile", () => drawIcon(shapes.AppTile));
 
 export const Sparkles = /*#__PURE__*/ interfaceIcon("sparkles", () => (
   <g class="icon-solid">{drawIcon(shapes.Sparkles)}</g>

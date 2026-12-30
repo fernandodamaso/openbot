@@ -267,6 +267,14 @@ export const messages = {
   "agentSettings.automation.title": "Lokale scripts",
   "agentSettings.automation.description":
     "Laat scripts op de host berichten sturen, routines uitvoeren, vragen beantwoorden en goedkeuringen accepteren of weigeren",
+  "agentSettings.automation.levelOff": "Uit",
+  "agentSettings.automation.levelView": "Alleen lezen",
+  "agentSettings.automation.levelFull": "Volledig",
+  "agentSettings.automation.noteOff": "Lokale scripts kunnen deze agent niet zien of bedienen.",
+  "agentSettings.automation.noteView":
+    "Lokale scripts kunnen de naam, avatar en status van deze agent lezen. Ze kunnen geen berichten sturen, routines starten of goedkeuringen accepteren.",
+  "agentSettings.automation.noteFull":
+    "Lokale scripts kunnen status en avatar lezen, berichten sturen, routines starten, vragen beantwoorden en goedkeuringen accepteren of weigeren.",
   "agentSettings.agentNewChat.title": "Agent start nieuwe chats",
   "agentSettings.agentNewChat.description":
     "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",

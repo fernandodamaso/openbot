@@ -18,8 +18,21 @@ const WATCH_EDITS_SCRIPT = `(() => {
   if (globalThis.openbotUserEdits) return;
   const edited = new Set();
   globalThis.openbotUserEdits = edited;
-  addEventListener("input", (event) => {
-    if (event.isTrusted) edited.add(event.composedPath()[0]);
+  const recordEdit = (event) => {
+    let field = event.composedPath()[0];
+    if (!(field instanceof HTMLElement)) return;
+    while (field !== document.body && field.parentElement?.isContentEditable && field.isContentEditable)
+      field = field.parentElement;
+    edited.add(field);
+  };
+  const recordTrustedEdit = (event) => {
+    if (event.isTrusted) recordEdit(event);
+  };
+  addEventListener("input", recordTrustedEdit, true);
+  addEventListener("drop", recordTrustedEdit, true);
+  addEventListener("paste", recordEdit, true);
+  addEventListener("beforeinput", (event) => {
+    if (event.composedPath()[0].isContentEditable) recordTrustedEdit(event);
   }, true);
   addEventListener("keydown", (event) => {
     const target = event.composedPath()[0];

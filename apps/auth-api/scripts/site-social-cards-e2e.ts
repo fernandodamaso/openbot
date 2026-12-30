@@ -8,6 +8,7 @@ import { translateFor } from "@openbot/i18n";
 import { z } from "zod";
 import { marketplaceAgentText } from "../src/components/marketplace/marketplace-page-text";
 import { agentTemplateHead } from "../src/lib/agent-template-head";
+import { AUDIENCE_PAGES, audiencePageHead } from "../src/lib/audience-pages";
 import { changelogHead } from "../src/lib/changelog";
 import { CONTACT_PAGE } from "../src/lib/contact";
 import { CONTENT_COLLECTIONS } from "../src/lib/content";
@@ -138,6 +139,13 @@ const widePages: Record<string, readonly Meta[]> = {
 for (const [name, meta] of Object.entries(widePages)) {
   const pathname = checkedImage(meta, `/social/${name}.png`);
   assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1600, height: 900 }, name);
+}
+
+const audiencePages = Object.values(AUDIENCE_PAGES);
+for (const page of audiencePages) {
+  const pathname = checkedImage(audiencePageHead(page, SITE_URL).meta, `/social/for/${page.slug}.png`);
+  assert.deepEqual(pngSize(path.join(publicDirectory, pathname)), { width: 1600, height: 900 }, page.slug);
+  used.add(pathname);
 }
 
 const slugged = z.array(z.object({ slug: z.string() }));
@@ -273,7 +281,7 @@ for (let number = 1; number <= PLUGIN_MARKETPLACE_CARD_COUNT; number += 1) {
 }
 
 const orphans: string[] = [];
-for (const directory of ["guides", "news", "providers", "marketplace/agents", "marketplace/skills"]) {
+for (const directory of ["for", "guides", "news", "providers", "marketplace/agents", "marketplace/skills"]) {
   for (const file of readdirSync(path.join(publicDirectory, "social", directory))) {
     if (!used.has(`/social/${directory}/${file}`)) orphans.push(`/social/${directory}/${file}`);
   }
@@ -290,6 +298,7 @@ await writeFile(
       marketplaceSkillCards: MARKETPLACE_SKILL_CARD_SLUGS.size,
       marketplaceAgentCards: MARKETPLACE_AGENT_CARD_IDS.size,
       wideCards: Object.keys(widePages),
+      audienceCards: audiencePages.length,
       plugins: SITE_PLUGINS.length,
       pluginLogoCards: PLUGIN_LOGO_CARD_SLUGS.size,
       pluginMarketplaceCards: Object.fromEntries([...backgrounds.entries()].sort(([a], [b]) => a - b)),

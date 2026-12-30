@@ -169,8 +169,8 @@ try {
     report.storedNoUpdateCalls[tool] = stored;
     if (stored !== recognized) report.failures.push(`a stored ${tool} call: recognized is ${stored}.`);
   }
-  expectAnswer("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
-  expectAnswer("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER]);
+  expectAnswer("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
+  expectAnswer("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER], null, 2);
   expectAnswer("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
   expectAnswer("a command that Pi handles", await runCase("/reload"), "completed", []);
   expectAnswer("an unread request body", await runCase("UNREAD-BODY"), "completed", [], "Done.", 2);
@@ -240,7 +240,7 @@ try {
     ["STOPPED", "completed", [], "Done.", 2],
     ["RETRIED", "completed", [], "Done.", 2],
     ["AGAIN", "failed", [NO_ANSWER], null, 2],
-    ["BUSY", "failed", [NO_ANSWER], null, 1],
+    ["BUSY", "completed", [], "Done.", 2],
     ["ANSWERED", "completed", [], "Done.", 1],
     ["STEPSTOPPED", "completed", [NO_ANSWER_AFTER_STEPS], null, 1],
     ["STEPOVERFLOWSTOPPED", "completed", [], "Done.", 2],
@@ -250,7 +250,7 @@ try {
     const label = `a full session with no model error (${name})`;
     expectAnswer(label, await runCase(text), status, expectedErrors, lastAnswer, runs);
     const sent = promptEntries().filter((entry) => entry.text.includes(text));
-    if (new Set(sent.map((entry) => entry.sessionFile)).size !== runs)
+    if (new Set(sent.map((entry) => entry.sessionFile)).size !== (name === "BUSY" ? 1 : runs))
       report.failures.push(`${label}: it ran in ${JSON.stringify(sent.map((entry) => entry.sessionFile))}.`);
     if (name.startsWith("STEP") && runs === 2 && !/\(completed\)/u.test(sent[1]?.text ?? ""))
       report.failures.push(`${label}: the new session did not get the completed step.`);
@@ -349,6 +349,18 @@ try {
       `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
       "failed",
       serviceText,
+    );
+  const contextFull = '{"code":500,"message":"Context size has been exceeded.","type":"server_error"}';
+  for (const failure of [
+    "Context size has been exceeded.",
+    `500: ${contextFull}`,
+    `Engine protocol predict stream returned an error: ${contextFull}`,
+  ])
+    await guardedCase(
+      `a full context on the model server: ${failure}`,
+      `REFUSAL-400 ${Buffer.from(failure).toString("base64url")}`,
+      "failed",
+      sourceText("error.provider.modelServerContextFull"),
     );
   for (const reason of [
     "Your organization must be verified to use this model. Click on Verify Organization.",
@@ -456,7 +468,7 @@ try {
   );
   reopened.close();
   for (const [label, notices] of Object.entries(report.failureNotices)) {
-    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER, NO_ANSWER] : expectedNotices;
+    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER] : expectedNotices;
     if (JSON.stringify(notices) !== JSON.stringify(expected))
       report.failures.push(`failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expected)}.`);
   }

@@ -170,7 +170,7 @@ export function sortedMemberRows(rows: readonly HostTruthMemberRow[]): HostTruth
   );
 }
 
-const COMPARED_FIELDS = ["user_id", "role", "status", "created_at"] as const;
+const COMPARED_FIELDS = ["user_id", "role", "status", "guest", "created_at"] as const;
 
 function memberRowDifferences<Row extends HostTruthMemberRow>(
   copied: readonly HostTruthMemberRow[],

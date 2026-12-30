@@ -38,6 +38,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Coba lagi.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Mikrofon tidak dapat dimulai. Panggilan atau aplikasi lain mungkin sedang menggunakannya. Akhiri dulu, lalu coba lagi.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Mikrofon tidak mulai. Tutup aplikasi lain yang menggunakan mikrofon atau mengubah suara ponsel ini, lalu coba lagi. Jika tidak membantu, mulai ulang ponsel.",
   "mobile.chat.dictation.unavailable": "Dikte tidak tersedia",
   "mobile.chat.dictation.languageUnsupported": "Pengenalan ucapan tidak mendukung bahasa Anda.",
   "mobile.chat.dictation.serviceUnavailable": "Pengenalan ucapan nonaktif atau tidak tersedia di perangkat ini.",
@@ -305,8 +307,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Pesan tidak terkirim. Silakan bicara lagi.",
   "mobile.chat.liveVoice.offline": "Server tidak terhubung. Percakapan akan berlanjut saat server terhubung kembali.",
   "mobile.chat.liveVoice.speakFailed": "Gagal membacakan balasan.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Speaker tidak mulai. Tutup aplikasi lain yang memutar atau mengubah suara ponsel ini, lalu coba lagi. Jika tidak membantu, mulai ulang ponsel.",
   "mobile.chat.liveVoice.voiceNotReady": "Pilih suara balasan di Pengaturan > Suara.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Suara balasan belum siap",
+  "mobile.chat.liveVoice.languageTitle": "Bahasanya salah?",
+  "mobile.chat.liveVoice.languageBody":
+    "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
+  "mobile.chat.liveVoice.languageAction": "Pilih bahasa",
   "mobile.chat.liveVoice.voiceModelMissing": "Untuk memulai percakapan suara, unduh model suara di Pengaturan > Suara.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3 tidak dapat membacakan bahasa ini. Pilih suara balasan lain di Pengaturan > Suara.",
@@ -314,6 +322,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Kunci ElevenLabs belum memiliki izin yang diperlukan. Periksa di Pengaturan > Suara.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs memerlukan koneksi jaringan.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs tidak merespons. Periksa koneksi Anda, lalu coba lagi.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Server suara Anda gagal membacakan balasan. Periksa di Pengaturan > Suara.",
   "mobile.chat.liveVoice.gptUnsupported":
@@ -456,6 +465,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { other: "Simpan {count} gambar ke Foto" },
   "mobile.chat.message.oneFile": "Satu file",
   "mobile.chat.message.text": "Teks pesan",
+  "mobile.chat.message.showFull": "Tampilkan pesan lengkap",
   "mobile.chat.message.addReaction": "Tambah reaksi",
   "mobile.chat.message.react": "Beri reaksi {emoji}",
   "mobile.chat.message.moreEmoji": "Emoji lainnya",
@@ -660,6 +670,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Berpikir…",
   "mobile.chat.activity.starting": "Memulai {provider}…",
   "mobile.chat.activity.waitingForProvider": "Menunggu {provider}…",
+  "mobile.chat.activity.backgroundWork": "Menunggu pekerjaan latar belakang…",
   "mobile.chat.providerSilent": { other: "{provider} belum mengirim pembaruan selama {count} menit." },
   "mobile.chat.noAnswerTitle": "Belum ada jawaban",
   "mobile.chat.noAnswerRetry":

@@ -37,6 +37,8 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.task.resume": "Continue",
   "mobile.channel.task.reassign": "Reassign",
   "mobile.channel.task.cancel": "Cancel task",
+  "mobile.channel.task.confirmRequest":
+    "This cancels the whole request, not only this task. Agents that still work on it stop, and you cannot continue it. To keep the other work, continue or reassign this task.",
   "mobile.channel.task.assignmentLoop":
     "{names} passed this task between them too many times. It stopped to prevent a loop.",
   "mobile.channel.task.assignmentLoopMembers":

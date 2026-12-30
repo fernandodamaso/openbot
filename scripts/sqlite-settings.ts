@@ -272,15 +272,22 @@ function customers(database: OpenBotDatabase, agentId: string) {
   agent.customer(agentId, customerId);
   agent.payments(agentId, { state: "open", cursor: encodeCrmCursor(["", charge.number]) });
   for (const approve of [false, true]) {
-    const proposalId = agent.propose(agentId, {
-      change: { kind: "customer-update", customerId, patch: { notes: "Approved" } },
+    const [outcome] = agent.propose(agentId, {
+      changes: [{ kind: "customer-update", customerId, patch: { notes: "Approved" } }],
       reason: "Review",
       threadId: null,
-    });
+    }).outcomes;
+    assert.ok(outcome?.status === "pending");
+    const { proposalId } = outcome;
     assert.ok(crm.overview().proposals.some((entry) => entry.id === proposalId));
     apply({ kind: "proposal-decide", proposalId, approve });
     assert.equal(crm.customer(customerId).notes, approve ? "Approved" : "");
   }
+  apply({ kind: "agent-level", agentId, level: "edit" });
+  assert.equal(crm.isTrustedAgent(agentId), true);
+  apply({ kind: "agent-level", agentId, level: "none" });
+  assert.equal(crm.hasAgentAccess(agentId), false);
+  apply({ kind: "agent-access", agentIds: [agentId] });
   apply({ kind: "agent-access", agentIds: [] });
   assert.equal(crm.hasAgentAccess(agentId), false);
   apply({ kind: "private-fields", fields: [] });

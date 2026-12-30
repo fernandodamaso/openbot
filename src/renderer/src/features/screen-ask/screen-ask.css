@@ -559,3 +559,100 @@
     transition: none;
   }
 }
+
+.screen-ask-panel[data-compact] .screen-ask-header {
+  padding-block: var(--openbot-space-2) var(--openbot-space-1);
+}
+
+.screen-ask-panel[data-compact] .agent-dock-error {
+  display: none;
+}
+
+.screen-session-badge {
+  max-width: 39%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-accent);
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.screen-session-intro {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-6);
+  text-align: center;
+  text-wrap: balance;
+  font-size: var(--openbot-text-md);
+  overflow: auto;
+}
+
+.screen-ask-panel .screen-session-intro > svg {
+  color: var(--openbot-accent);
+  flex: none;
+}
+
+.screen-session-intro strong {
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.screen-session-intro p {
+  margin: 0;
+  max-width: 39ch;
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-md);
+  color: var(--openbot-text-secondary);
+}
+
+.screen-session-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  gap: var(--openbot-space-2);
+  margin: var(--openbot-space-1) var(--openbot-space-3) 0;
+  padding: var(--openbot-space-1);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface-raised);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.screen-ask-panel[data-compact] .screen-session-bar {
+  margin-block: auto var(--openbot-space-2);
+}
+
+.screen-session-bar .ui-button {
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+}
+
+.screen-session-bar > [role="status"] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.screen-session-bar .screen-session-wave {
+  margin-inline-end: var(--openbot-space-2);
+  color: var(--openbot-accent);
+}
+
+.screen-session-bar:not([data-muted]) .ui-icon-button {
+  color: var(--openbot-text-on-accent);
+  background: var(--openbot-accent);
+}
+
+.screen-session-bar[data-muted] .screen-session-wave {
+  visibility: hidden;
+}

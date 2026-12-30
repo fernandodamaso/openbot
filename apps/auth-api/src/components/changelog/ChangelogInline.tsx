@@ -1,6 +1,7 @@
 import { For, Match, Switch } from "solid-js";
 import { type InlineSegment, parseInline } from "../../lib/changelog";
 import { EXTERNAL_LINK_REL } from "../../lib/landing-links";
+import "./Changelog.css";
 
 function safeHref(href: string): string | undefined {
   return /^(https:\/\/|\/(?![/\\]))/u.test(href) ? href : undefined;

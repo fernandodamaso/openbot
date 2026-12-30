@@ -1,12 +1,13 @@
 import { isAndroid } from "@/shared/lib/platform";
 
-let open: (() => void) | null = null;
+const openers: (() => void)[] = [];
 let pending = false;
 let requested = false;
 let held = false;
 let takeInOpenSheet: (() => void) | null = null;
 
 function flush(): void {
+  const open = openers.at(-1);
   if (!pending || !open || held) return;
   pending = false;
   open();
@@ -46,9 +47,10 @@ export function setOpenShareSheet(take: () => void): () => void {
 }
 
 export function setShareSheetOpener(next: () => void): () => void {
-  open = next;
+  openers.push(next);
   flush();
   return () => {
-    if (open === next) open = null;
+    const index = openers.lastIndexOf(next);
+    if (index >= 0) openers.splice(index, 1);
   };
 }

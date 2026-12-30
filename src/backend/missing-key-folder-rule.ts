@@ -1,0 +1,2 @@
+export const MISSING_KEY_FOLDER_RULE =
+  "A listed key is saved: never ask for it again (form or chat) or copy it because you cannot read its path. Then ls the exact folder that holds the key file; a folder higher up that exists or is empty proves nothing. If that exact folder does not exist, your commands probably run in a container or on another computer: tell the user the key is saved but your commands cannot read it, so they must get read access to that folder or run on the OpenBot server. If it exists or access is denied, report that error instead.";

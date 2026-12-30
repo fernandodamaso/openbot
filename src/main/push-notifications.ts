@@ -36,6 +36,7 @@ import {
   notificationForRequestReminder,
   notificationForSignInWait,
   notificationForUsageLimit,
+  notificationRequestKey,
   plainPreview,
   type SignInWaitNotice,
   teammateTurnCompleted,
@@ -63,6 +64,7 @@ import {
   type RequestReminder,
   reminderRequestAgentId,
 } from "@openbot/team-client/request-reminders";
+import { TeammateQuestionHold } from "@openbot/team-client/teammate-question-hold";
 import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import type { McpSignInWait, ProviderSignInWait, ProviderSignInWaits } from "../backend/agent/provider-sign-in-waits";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
@@ -237,8 +239,12 @@ export class PushNotificationService {
     { agentIds: ReadonlySet<string>; threadIds: ReadonlySet<string>; until: number }
   >();
   readonly #awayAfterMs: number;
+  readonly #teammateQuestions = new TeammateQuestionHold();
+  readonly #unansweredSends = new Set<string>();
   readonly #listener = (event: AgentEvent) => {
     this.#releaseAnswered(event);
+    if (event.type === "runtime-snapshot") this.#teammateQuestions.synced("", event.snapshot);
+    if (this.#teammateQuestions.holds("", event, (question) => this.#listener(question))) return;
     if (this.#registrations.size === 0 || !canDeliverAgentEvent(event)) return;
     Effect.runFork(this.#deliver(event).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
@@ -481,6 +487,7 @@ export class PushNotificationService {
 
   readonly dispose = Effect.fn("PushNotifications.dispose")(function* (this: PushNotificationService) {
     this.#running = false;
+    this.#teammateQuestions.clear();
     if (this.#listening) {
       this.#options.agents.off("event", this.#listener);
       this.#options.signInWaits?.off("signInWait", this.#signInListener);
@@ -621,7 +628,10 @@ export class PushNotificationService {
         body: notice.body,
         ...(includeReply && answer ? replyFields(answer) : {}),
       };
-      yield* this.#send(registration, content, fixed.body, cardAgentId).pipe(
+      const requestKey = notificationRequestKey(sessionId, event);
+      if (requestKey !== null) this.#unansweredSends.add(requestKey);
+      yield* this.#send(registration, content, fixed.body, cardAgentId, requestKey).pipe(
+        Effect.ensuring(Effect.sync(() => requestKey !== null && this.#unansweredSends.delete(requestKey))),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       );
     }
@@ -951,6 +961,7 @@ export class PushNotificationService {
     content: PushNotificationContent,
     shortBody: string,
     cardAgentId: string | null = null,
+    requestKey: string | null = null,
   ) {
     const { stored, keys } = registration;
     const seal = (notice: PushNotificationContent) => {
@@ -983,6 +994,7 @@ export class PushNotificationService {
         return;
       }
       yield* Effect.sleep(delay);
+      if (requestKey !== null && !this.#unansweredSends.has(requestKey)) return;
       if (this.#registrations.get(stored.sessionId) !== registration) return;
     }
   });
@@ -1030,7 +1042,8 @@ export class PushNotificationService {
         ? { agentId: event.agentId, requestId: event.requestId }
         : null;
     if (!answered) return;
-    for (const registration of this.#registrations.values()) {
+    for (const [sessionId, registration] of this.#registrations) {
+      this.#unansweredSends.delete(notificationRequestKey(sessionId, event) ?? "");
       registration.held = registration.held.filter(({ event: held }) => {
         const request = heldRequest(held);
         return !request || request.agentId !== answered.agentId || request.requestId !== answered.requestId;

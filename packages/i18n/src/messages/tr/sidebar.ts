@@ -33,6 +33,7 @@ export const messages = {
   "sidebar.tabs.label": "Sohbet sekmeleri",
   "sidebar.tabs.all": "Tümü",
   "sidebar.tabs.edit": "Sekmeleri düzenle",
+  "sidebar.tabs.show": "Sekmeleri göster",
   "sidebar.order.title": "Sohbetleri sırala",
   "sidebar.order.manual": "Elle",
   "sidebar.order.recent": "Son etkinlik",

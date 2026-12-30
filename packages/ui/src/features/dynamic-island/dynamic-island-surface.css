@@ -419,6 +419,12 @@
   border-top-color: currentColor;
 }
 
+.openbot-dynamic-island-transition-root[data-ambient-motion="paused"]
+  .dynamic-island-surface-working-badge
+  .ui-spinner {
+  animation-timing-function: steps(12, end);
+}
+
 .dynamic-island[data-layout-state="expanded"] .dynamic-island-surface-compact-name {
   opacity: 0;
 }

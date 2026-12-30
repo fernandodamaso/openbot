@@ -4,6 +4,7 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
+  type AgentSummary,
   type AttachmentSummary,
   type ConversationMessage,
   type ConversationSnapshot,
@@ -20,6 +21,7 @@ import {
   attachmentResult,
   attachmentSync,
 } from "../attachment-effects";
+import { cloneConversationSnapshot } from "../database/conversation-writer";
 import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import {
@@ -36,7 +38,7 @@ import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-resu
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
-const { lstat, open, realpath } = fsPromisesWithoutAsarArchives;
+const { lstat, open, realpath, stat } = fsPromisesWithoutAsarArchives;
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -200,19 +202,21 @@ export class AttachmentGateway {
         .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
       const { attachments } = yield* this.#withoutTurnCopies(snapshot, answer.turnId, staged, shownInChat);
       if (attachments.length === 0) return;
-      const previous = answer.attachments;
-      answer.attachments = [...(previous ?? []), ...attachments];
+      const index = snapshot.messages.findIndex((candidate) => candidate.id === answer.id);
+      const current = index === -1 ? answer : (snapshot.messages[index] ?? answer);
+      const previous = current.attachments;
+      const updated = { ...current, attachments: [...(previous ?? []), ...attachments] };
+      if (index !== -1) snapshot.messages[index] = updated;
       try {
         const persisted = this.#mailbox.persistGeneratedAttachmentsWithConversation(
           snapshot,
           "response.path-attachments-added",
-          { turnId: answer.turnId, messageId: answer.id, attachmentCount: attachments.length },
+          { turnId: current.turnId, messageId: current.id, attachmentCount: attachments.length },
           attachments.map((attachment) => attachment.id),
         );
         snapshot.revision = persisted.revision;
       } catch (error) {
-        if (previous) answer.attachments = previous;
-        else delete answer.attachments;
+        if (index !== -1) snapshot.messages[index] = current;
         yield* this.#mailbox
           .discardStagedGeneratedAttachments(attachments.map((attachment) => attachment.id))
           .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
@@ -335,7 +339,7 @@ export class AttachmentGateway {
           try {
             this.#hooks.emit({
               type: "conversation",
-              snapshot: structuredClone(this.#conversation.publishedWindow(snapshot)),
+              snapshot: cloneConversationSnapshot(this.#conversation.publishedWindow(snapshot)),
             });
           } catch (error) {
             try {
@@ -401,6 +405,38 @@ export class AttachmentGateway {
     return sources;
   }).bind(this);
 
+  readonly sentPaths = Effect.fn("AttachmentGateway.sentPaths")(function* (
+    this: AttachmentGateway,
+    agentId: string,
+    paths: readonly string[],
+  ): Effect.fn.Return<string[], AttachmentOperationError> {
+    const agent = yield* attachmentSync(() => this.#conversation.requireKnownAgent(agentId));
+    const found: string[] = [];
+    const missing: string[] = [];
+    for (const path of paths) {
+      const file = isAbsolute(path) ? path : yield* firstFile(this.#candidatePaths(agent, path.trim()));
+      if (file === null) missing.push(path);
+      else found.push(file);
+    }
+    if (missing.length > 0)
+      return yield* attachmentFailure(
+        new Error(
+          `Nothing was sent. These files are not in your workspace or the OpenBot shared directory: ${missing.join(", ")}. Correct the path, or pass the absolute path of the file.`,
+        ),
+      );
+    return found;
+  }).bind(this);
+
+  #candidatePaths(agent: Pick<AgentSummary, "id" | "workspacePath">, value: string): string[] {
+    if (isAbsolute(value))
+      return [value, rebaseLegacyWorkspacePath(agent.workspacePath, agent.id, value)].filter((path) => path !== null);
+    const normalized = value.replaceAll("\\", "/");
+    const shared = sharedPathFromInput(this.#sharedRoot, value);
+    return ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) => normalized.startsWith(prefix))
+      ? [shared]
+      : [workspacePathFromInput(agent.workspacePath, agent.id, value), shared];
+  }
+
   readonly #openSourceEffect = Effect.fn("AttachmentGateway.openSource")(function* (
     this: AttachmentGateway,
     agentId: string,
@@ -412,15 +448,7 @@ export class AttachmentGateway {
     const workspaceRoot = yield* attachmentCall(() => realpath(agent.workspacePath));
     const availableSharedRoots = yield* realRoots([this.#sharedRoot]);
     const folderRoots = yield* addedFolderRealPaths(effectiveAgentFolders(agent));
-    const normalized = value.replaceAll("\\", "/");
-    const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
-      normalized.startsWith(prefix),
-    );
-    const candidates = isAbsolute(value)
-      ? [value, rebaseLegacyWorkspacePath(agent.workspacePath, agent.id, value)].filter((path) => path !== null)
-      : sharedReference
-        ? [sharedPathFromInput(this.#sharedRoot, value)]
-        : [workspacePathFromInput(agent.workspacePath, agent.id, value), sharedPathFromInput(this.#sharedRoot, value)];
+    const candidates = this.#candidatePaths(agent, value);
 
     const reasons: string[] = [];
     for (const written of candidates) {
@@ -482,6 +510,14 @@ export class AttachmentGateway {
     return yield* attachmentFailure(new SourceRefused(scope, [...new Set(reasons)].join("; ")));
   });
 }
+
+const firstFile = Effect.fnUntraced(function* (candidates: readonly string[]) {
+  for (const path of candidates) {
+    const metadata = yield* Effect.result(attachmentCall(() => stat(path)));
+    if (Result.isSuccess(metadata) && metadata.success.isFile()) return path;
+  }
+  return null;
+});
 
 const reopensSameFile = Effect.fnUntraced(function* (path: string, handle: GeneratedAttachmentSource["handle"]) {
   if (process.platform !== "win32") return false;

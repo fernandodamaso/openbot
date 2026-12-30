@@ -22,8 +22,6 @@ export const HOSTED_SITE_LIMITS = {
   activationClaimLeaseMs: 90_000,
   accountSites: HOSTED_SITE_ACCOUNT_LIMIT,
   ...HOSTED_SITE_UPLOAD_LIMITS,
-  siteLifetimeMs: 30 * 24 * 60 * 60_000,
-  paidAppLifetimeMs: 365 * 24 * 60 * 60_000,
   tombstoneLifetimeMs: 90 * 24 * 60 * 60_000,
 } as const;
 

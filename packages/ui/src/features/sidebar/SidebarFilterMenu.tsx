@@ -3,6 +3,7 @@ import { ArrowDownWideNarrow, Badge, ChevronRight, DropdownMenu, Filter, Folder,
 import { For, Show } from "solid-js";
 import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
+import { SidebarEditTabsSubmenu } from "./SidebarEditTabsSubmenu";
 import {
   SIDEBAR_LIST_SHOW_LABEL,
   SIDEBAR_LIST_SHOW_OPTIONS,
@@ -44,7 +45,7 @@ function FolderSub(props: { node: SidebarFolderNode }) {
   const { listFilter, listFilterCount } = useSidebarScope();
   const mark = () => sidebarFolderMark(props.node, listFilter().folders);
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <MenuMark on={mark() === "on"} mixed={mark() === "mixed"} />
         <span>{props.node.name}</span>
@@ -137,7 +138,7 @@ export function SidebarFilterMenu() {
           </DropdownMenu.CheckboxItem>
           <Show when={filterFolders().length > 0}>
             <DropdownMenu.Separator />
-            <DropdownMenu.Sub gutter={4}>
+            <DropdownMenu.Sub>
               <DropdownMenu.SubTrigger>
                 <Folder class="agent-context-icon size-4" aria-hidden="true" />
                 <span>{t("sidebar.filter.folders")}</span>
@@ -169,42 +170,53 @@ export function SidebarFilterMenu() {
               </DropdownMenu.Portal>
             </DropdownMenu.Sub>
           </Show>
+          <Show when={props.onChatOrderChange || sidebarTabs.tabsSupported()}>
+            <DropdownMenu.Separator />
+          </Show>
           <Show when={props.onChatOrderChange}>
             {(onChatOrderChange) => (
-              <>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Sub gutter={4}>
-                  <DropdownMenu.SubTrigger>
-                    <ArrowDownWideNarrow class="agent-context-icon size-4" aria-hidden="true" />
-                    <span>{t("sidebar.order.title")}</span>
-                    <ChevronRight class="sidebar-filter-sub-chevron size-4" aria-hidden="true" />
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent
-                      class="ui-action-menu sidebar-filter-menu-content"
-                      aria-label={t("sidebar.order.title")}
+              <DropdownMenu.Sub>
+                <DropdownMenu.SubTrigger>
+                  <ArrowDownWideNarrow class="agent-context-icon size-4" aria-hidden="true" />
+                  <span>{t("sidebar.order.title")}</span>
+                  <ChevronRight class="sidebar-filter-sub-chevron size-4" aria-hidden="true" />
+                </DropdownMenu.SubTrigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.SubContent
+                    class="ui-action-menu sidebar-filter-menu-content"
+                    aria-label={t("sidebar.order.title")}
+                  >
+                    <DropdownMenu.RadioGroup
+                      value={props.chatOrder ?? "manual"}
+                      onChange={(value: string) => {
+                        const order = SIDEBAR_CHAT_ORDERS.find((candidate) => candidate === value);
+                        if (order) onChatOrderChange()(order);
+                      }}
                     >
-                      <DropdownMenu.RadioGroup
-                        value={props.chatOrder ?? "manual"}
-                        onChange={(value: string) => {
-                          const order = SIDEBAR_CHAT_ORDERS.find((candidate) => candidate === value);
-                          if (order) onChatOrderChange()(order);
-                        }}
-                      >
-                        <For each={SIDEBAR_CHAT_ORDERS}>
-                          {(order) => (
-                            <DropdownMenu.RadioItem value={order} closeOnSelect>
-                              <MenuMark on={(props.chatOrder ?? "manual") === order} />
-                              <span>{t(SIDEBAR_CHAT_ORDER_LABEL[order])}</span>
-                            </DropdownMenu.RadioItem>
-                          )}
-                        </For>
-                      </DropdownMenu.RadioGroup>
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              </>
+                      <For each={SIDEBAR_CHAT_ORDERS}>
+                        {(order) => (
+                          <DropdownMenu.RadioItem value={order} closeOnSelect>
+                            <MenuMark on={(props.chatOrder ?? "manual") === order} />
+                            <span>{t(SIDEBAR_CHAT_ORDER_LABEL[order])}</span>
+                          </DropdownMenu.RadioItem>
+                        )}
+                      </For>
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Sub>
             )}
+          </Show>
+          <Show when={sidebarTabs.tabsSupported()}>
+            <SidebarEditTabsSubmenu />
+            <DropdownMenu.CheckboxItem
+              checked={sidebarTabs.tabsShown()}
+              closeOnSelect={false}
+              onChange={sidebarTabs.toggleTabs}
+            >
+              <MenuMark on={sidebarTabs.tabsShown()} />
+              <span>{t("sidebar.tabs.show")}</span>
+            </DropdownMenu.CheckboxItem>
           </Show>
           <Show when={listFiltered()}>
             <DropdownMenu.Separator />

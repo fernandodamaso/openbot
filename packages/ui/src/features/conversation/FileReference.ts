@@ -48,22 +48,29 @@ const FILE_NAME_LIMIT = 255;
 const FILE_NAME_EXTRA_WORDS = 4;
 const URL_PREFIX_PATTERN = /^(?:(?:https?:)?\/\/|[A-Za-z]:\/\/)/iu;
 
-export function messageFileReferences(body: string, attachments: AttachmentSummary[] = []): MessageFileReference[] {
+export function messageFileReferences(
+  body: string,
+  attachments: readonly AttachmentSummary[] = [],
+  attachmentsById?: ReadonlyMap<string, AttachmentSummary>,
+): MessageFileReference[] {
   const references: MessageFileReference[] = [];
   const occupied: TextRange[] = [];
-  const attachmentsById = new Map(attachments.map((attachment) => [attachment.id, attachment]));
+  const attachedReferences = attachmentReferences(body);
 
-  for (const reference of attachmentReferences(body)) {
-    markOccupied(occupied, reference);
-    const attachment = attachmentsById.get(reference.attachmentId);
-    if (!attachment) continue;
-    references.push({
-      kind: "attachment",
-      attachment,
-      name: attachment.name,
-      start: reference.start,
-      end: reference.end,
-    });
+  if (attachedReferences.length > 0) {
+    const byId = attachmentsById ?? new Map(attachments.map((attachment) => [attachment.id, attachment]));
+    for (const reference of attachedReferences) {
+      markOccupied(occupied, reference);
+      const attachment = byId.get(reference.attachmentId);
+      if (!attachment) continue;
+      references.push({
+        kind: "attachment",
+        attachment,
+        name: attachment.name,
+        start: reference.start,
+        end: reference.end,
+      });
+    }
   }
 
   for (const { cutEnd, ...whole } of sharedPathCandidates(body, attachments)) {
@@ -96,7 +103,9 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
   }
 
   if (attachments.length === 0)
-    return references.sort((left, right) => left.start - right.start || left.end - right.end);
+    return references.length <= 1
+      ? references
+      : references.sort((left, right) => left.start - right.start || left.end - right.end);
   const sortedAttachments = [...attachments].sort((left, right) => right.name.length - left.name.length);
   for (const attachment of sortedAttachments) {
     let searchStart = 0;
@@ -121,7 +130,9 @@ export function messageFileReferences(body: string, attachments: AttachmentSumma
     }
   }
 
-  return references.sort((left, right) => left.start - right.start || left.end - right.end);
+  return references.length <= 1
+    ? references
+    : references.sort((left, right) => left.start - right.start || left.end - right.end);
 }
 
 function isSharedFilePath(value: string): boolean {
@@ -131,7 +142,9 @@ function isSharedFilePath(value: string): boolean {
   return segments.some((segment, index) => segment === "OpenBot" && segments[index + 1] === "Shared");
 }
 
-function sharedPathCandidates(body: string, attachments: AttachmentSummary[]): SharedPathCandidate[] {
+function sharedPathCandidates(body: string, attachments: readonly AttachmentSummary[]): SharedPathCandidate[] {
+  if (!body.includes("Shared")) return [];
+  if (!body.includes("Shared/") && !body.includes("Shared\\") && !body.includes("OpenBot")) return [];
   const ranges: SharedPathCandidate[] = [];
   const seen = new Set<string>();
   const add = (start: number, rawValue: string, quoted: boolean) => {
@@ -167,7 +180,7 @@ function wholeFileNameEnd(
   body: string,
   start: number,
   rawValue: string,
-  attachments: AttachmentSummary[],
+  attachments: readonly AttachmentSummary[],
 ): number | undefined {
   const cutEnd = start + rawValue.length;
   const next = body[cutEnd] ?? "";

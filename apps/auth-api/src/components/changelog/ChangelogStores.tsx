@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { MobileStore, StoreAvailability } from "../../lib/changelog";
+import "./Changelog.css";
 
 const STORE_LABELS: Record<MobileStore, string> = {
   ios: "iOS",

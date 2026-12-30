@@ -2,15 +2,17 @@ import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import { withoutComments, withoutElements } from "../../backend/html-text";
 import { closingTag } from "../../backend/mail-text";
 
+function cleanedHtml(html: string): string {
+  return withoutElements(withoutComments(html), /<\s*(script|noscript|template|title)\b/giu, closingTag).trim();
+}
+
 export function mailHtml(html: string | undefined): string | null {
-  if (!html) return null;
-  const cleaned = withoutElements(
-    withoutComments(html),
-    /<\s*(script|noscript|template|title)\b/giu,
-    closingTag,
-  ).trim();
-  if (!cleaned || cleaned.length > EMAIL_LIMITS.html) return null;
-  return cleaned;
+  const cleaned = cleanedHtml(html ?? "");
+  return cleaned && cleaned.length <= EMAIL_LIMITS.html ? cleaned : null;
+}
+
+export function isMailHtmlTooLong(html: string): boolean {
+  return html.length > EMAIL_LIMITS.html && cleanedHtml(html).length > EMAIL_LIMITS.html;
 }
 
 export function clip(text: string, max: number): { text: string; truncated: boolean } {

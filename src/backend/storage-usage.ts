@@ -18,7 +18,7 @@ import {
   type StoredFileRow,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
-import { isOneOf } from "@openbot/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { queryFiles } from "@openbot/team-client/stored-files";
 import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
@@ -32,6 +32,7 @@ import {
 } from "./database/storage-usage-queries";
 import { yieldToEventLoop } from "./effect-boundary";
 import type { MailboxStore, MailboxStoredFile } from "./mailbox-store";
+import { pooledWorker } from "./pooled-worker";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import type { UserFilesBytes } from "./user-files-bytes";
 import type { WorkflowFileOwner } from "./workflows/workflow-file-owners";
@@ -113,10 +114,74 @@ interface TreeSize {
   complete: boolean;
 }
 
-export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
+const TREE_WORKER_SOURCE = `
+const { lstatSync, readdirSync, realpathSync } = require("node:fs");
+const { join } = require("node:path");
+const { parentPort } = require("node:worker_threads");
+const attempt = (read) => {
+  try {
+    return read();
+  } catch {
+    return null;
+  }
+};
+const safe = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+function measure({ root, entryLimit, skippedFolders }) {
+  const start = attempt(() => {
+    const path = realpathSync.native(root);
+    return lstatSync(path).isDirectory() ? path : null;
+  });
+  if (start === null) return { bytes: 0, complete: true };
+  const pending = [start];
+  const countedLinks = new Set();
+  let bytes = 0;
+  let entries = 0;
+  while (pending.length) {
+    const directory = pending.pop();
+    const files = [];
+    for (const child of attempt(() => readdirSync(directory, { withFileTypes: true })) ?? []) {
+      if (++entries > entryLimit) return { bytes, complete: false };
+      const path = join(directory, child.name);
+      if (child.isDirectory() && !(directory === start && skippedFolders.includes(child.name))) pending.push(path);
+      else if (child.isFile()) files.push(path);
+    }
+    for (const file of files) {
+      const info = attempt(() => lstatSync(file, { bigint: true }));
+      if (!info?.isFile()) continue;
+      if (info.nlink > 1n) {
+        const link = info.dev + ":" + info.ino;
+        if (countedLinks.has(link)) continue;
+        countedLinks.add(link);
+      }
+      const size = safe(Number(info.blocks * 512n)) ?? safe(Number(info.size)) ?? 0;
+      bytes = Math.min(bytes + size, Number.MAX_SAFE_INTEGER);
+    }
+  }
+  return { bytes, complete: true };
+}
+parentPort.on("message", (request) => parentPort.postMessage(attempt(() => measure(request))));
+`;
+
+const treeWorker = pooledWorker(TREE_WORKER_SOURCE, 2);
+
+function treeSize(reply: unknown): TreeSize | null {
+  if (!isDynamicRecord(reply) || !isNumber(reply.bytes) || !isBoolean(reply.complete)) return null;
+  return { bytes: reply.bytes, complete: reply.complete };
+}
+
+export const measureTree = (
   root: string,
   entryLimit = STORAGE_WALK_ENTRY_LIMIT,
   skippedFolders: readonly string[] = [],
+): Effect.Effect<TreeSize, StoredStateFailure> =>
+  treeWorker({ root, entryLimit, skippedFolders }, treeSize).pipe(
+    Effect.catch(() => measureTreeInline(root, entryLimit, skippedFolders)),
+  );
+
+const measureTreeInline = Effect.fn("StorageUsage.measureTreeInline")(function* (
+  root: string,
+  entryLimit: number,
+  skippedFolders: readonly string[],
 ): Effect.fn.Return<TreeSize, StoredStateFailure> {
   const resolved = yield* Effect.result(
     Effect.gen(function* () {

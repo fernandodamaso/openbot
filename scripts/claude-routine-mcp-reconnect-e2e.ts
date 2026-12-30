@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +7,7 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { getArray, getString } from "../src/backend/protocol";
+import { observedQuery } from "./claude-agent-harness";
 import { answerMcp, mcpServerConfig, rpcRequest, signedInMcpOAuth } from "./mcp-e2e-support";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { idleAgentBrowser, listenLocally, runTurn, startThread } from "./provider-fakes/host";
@@ -20,13 +21,17 @@ const OUTAGE_MS = 8_000;
 const FULL_WAIT_MS = 30_000;
 const NO_WAIT_MS = 5_000;
 const STOP_AFTER_MS = 3_000;
+const QUICK_REOPENS = 5;
 const ONE_TRY_MS = 10_000;
 const SLOW_START_MS = 7_000;
+const LATE_START_MS = 25_000;
 
-type AppState = "ready" | "renewal-fails" | "down" | "silent" | "slow" | "refused" | "signed-out";
+type AppState = "ready" | "renewal-fails" | "down" | "silent" | "slow" | "late" | "refused" | "signed-out";
 
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-routine-mcp-"));
 const requests: { body: string; at: number }[] = [];
+const CALLS_APP = "CALL-THE-APP";
+let calledApp = 0;
 const model = await listenLocally(
   createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -37,7 +42,13 @@ const model = await listenLocally(
       return;
     }
     if (getArray(JSON.parse(body), "tools").length > 0) requests.push({ body, at: Date.now() });
-    answerModel(response);
+    const messages = getArray(JSON.parse(body), "messages").map((message) => JSON.stringify(message));
+    const asked = messages.findLastIndex((message) => /PROMPT-|CALL-THE-APP/u.test(message));
+    const callsApp =
+      messages[asked]?.includes(CALLS_APP) === true &&
+      !messages.slice(asked + 1).some((message) => message.includes("tool_result"));
+    if (callsApp) calledApp += 1;
+    answerModel(response, callsApp);
   }),
 );
 
@@ -66,16 +77,26 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 const cli = await runCauseEffect(resolveClaudeCli());
 
-function answerModel(response: ServerResponse): void {
+function answerModel(response: ServerResponse, callsApp: boolean): void {
   const usage = { input_tokens: 1, output_tokens: 1 };
   const message = { id: `msg_${crypto.randomUUID()}`, type: "message", role: "assistant", model: MODEL, content: [] };
   response.writeHead(200, { "content-type": "text/event-stream" });
   for (const event of [
     { type: "message_start", message: { ...message, stop_reason: null, stop_sequence: null, usage } },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Done." } },
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: callsApp
+        ? { type: "tool_use", id: `toolu_${crypto.randomUUID()}`, name: APP_TOOL, input: {} }
+        : { type: "text", text: "" },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: callsApp ? { type: "input_json_delta", partial_json: "{}" } : { type: "text_delta", text: "Done." },
+    },
     { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage },
+    { type: "message_delta", delta: { stop_reason: callsApp ? "tool_use" : "end_turn", stop_sequence: null }, usage },
     { type: "message_stop" },
   ])
     response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
@@ -103,6 +124,8 @@ async function openApp(name: string, first: AppState) {
   let state = first;
   let asksForSignIn = false;
   let appRequests = 0;
+  const methods: string[] = [];
+  const configFiles: string[] = [];
   const app = await listenLocally(
     createServer(async (request, response) => {
       const chunks: Buffer[] = [];
@@ -111,11 +134,13 @@ async function openApp(name: string, first: AppState) {
       if (state === "down") return void request.socket.destroy();
       if (state === "refused") return void response.writeHead(400).end();
       if (state === "silent") return;
-      if (state !== "ready" && state !== "slow")
+      if (state !== "ready" && state !== "slow" && state !== "late")
         return void response.writeHead(401, { "www-authenticate": "Bearer" }).end();
       if (request.method !== "POST") return void response.writeHead(405).end();
       const message = rpcRequest.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      methods.push(message.method);
       if (state === "slow" && message.method === "initialize") await delay(SLOW_START_MS);
+      if (state === "late" && message.method === "initialize") await delay(LATE_START_MS);
       answerMcp(response, message, APP_NAME, [
         { name: "list_events", inputSchema: { type: "object", properties: {} } },
       ]);
@@ -146,7 +171,13 @@ async function openApp(name: string, first: AppState) {
   const newClient = () =>
     new ClaudeAgentClient(
       cli,
-      undefined,
+      observedQuery(
+        () => undefined,
+        (options) => {
+          configFiles.push(options.extraArgs?.["mcp-config"] ?? "none");
+          return options;
+        },
+      ),
       60_000,
       () => servers.list(),
       undefined,
@@ -165,6 +196,8 @@ async function openApp(name: string, first: AppState) {
       asksForSignIn = true;
     },
     requests: () => appRequests,
+    calls: () => methods.filter((method) => method === "tools/call").length,
+    configFiles,
     recoverAfter: (ms: number) => void setTimeout(() => (state = "ready"), ms),
     close: app.close,
   };
@@ -316,6 +349,84 @@ const cases: Record<string, () => Promise<unknown>> = {
       const waitMs = await connectMs(thread);
       assert.equal(await turnHasTool(thread), true, "the run in the reopened session has the app");
       return { waitMs };
+    }),
+  "a chat that reopens with a late app": () =>
+    withClient("late", "ready", async ({ app, client, open, connectMs, turnHasTool }) => {
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      await runCauseEffect(client.releaseIdleThreads());
+      app.setState("late");
+      assert.equal(await turnHasTool(thread), true, "a reopened chat has the app");
+      await runCauseEffect(client.releaseIdleThreads());
+      const startedAt = Date.now();
+      assert.equal(await turnHasTool(thread), true, "a close during the start of the app keeps its tools");
+      const turnMs = Date.now() - startedAt;
+      within(turnMs, 0, SLOW_START_MS, "the turn does not wait for the app");
+      const waitMs = await connectMs(thread);
+      within(turnMs + waitMs, LATE_START_MS - 1_000, FULL_WAIT_MS + 5_000, "a routine run waits for the real app");
+      return { turnMs, waitMs };
+    }),
+  "a call that Stop ends while its app starts": () =>
+    withClient("stopped-call", "ready", async ({ app, client, open, connectMs, turnHasTool }) => {
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      const callApp = () => runTurn(client, thread, { text: CALLS_APP, timeoutMs: 60_000 });
+      const reopen = async () => {
+        await runCauseEffect(client.releaseIdleThreads());
+        app.setState("slow");
+        const asked = calledApp;
+        const turn = callApp();
+        await until("the model calls the app", () => calledApp > asked);
+        return turn;
+      };
+      assert.equal((await reopen()).status, "completed");
+      assert.equal(app.calls(), 1, "a call waits for the app");
+      const stoppedTurn = reopen();
+      const asked = calledApp;
+      await until("the second call", () => calledApp > asked);
+      await delay(STOP_AFTER_MS / 2);
+      const startedAt = Date.now();
+      await runCauseEffect(client.request("turn/interrupt", { threadId: thread }, (value) => value));
+      const stopped = await stoppedTurn;
+      const stopMs = Date.now() - startedAt;
+      assert.notEqual(stopped.status, "completed", "Stop ends the turn");
+      await connectMs(thread);
+      await delay(STOP_AFTER_MS / 2);
+      assert.equal(app.calls(), 1, "the app does not get the stopped call");
+      assert.equal((await callApp()).status, "completed");
+      assert.equal(app.calls(), 2, "a later call reaches the app");
+      return { stopMs, status: stopped.status };
+    }),
+  "a chat that reopens while its app is down": () =>
+    withClient("reopened-down", "ready", async ({ app, client, open, turnHasTool }) => {
+      const failed: string[] = [];
+      client.on("notification", ({ method, params }) => {
+        if (method === "mcpServer/startupStatus/updated") failed.push(getString(params, "name") ?? "");
+      });
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      await runCauseEffect(client.releaseIdleThreads());
+      app.setState("down");
+      await turnHasTool(thread);
+      await until("the notice about the app", () => failed.includes(APP_NAME));
+      app.setState("ready");
+      await runCauseEffect(client.connectMcpServers(thread));
+      assert.equal(await turnHasTool(thread), true, "the app is back after its outage");
+      return { notices: failed.length };
+    }),
+  "a session that reopens at once": () =>
+    withClient("reopened", "ready", async ({ app, client, open, turnHasTool }) => {
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      for (let reopen = 1; reopen <= QUICK_REOPENS; reopen += 1) {
+        await runCauseEffect(client.releaseIdleThreads());
+        assert.equal(await turnHasTool(thread), true, `turn ${reopen} after a reopen has the app`);
+      }
+      assert.equal(app.configFiles.length, QUICK_REOPENS + 1, "each reopen starts Claude again");
+      assert.deepEqual([...new Set(app.configFiles)], [join(app.directory, "state", "claude-mcp", `${thread}.json`)]);
+      await runCauseEffect(client.stop());
+      assert.deepEqual(await readdir(join(app.directory, "state", "claude-mcp")), [], "no file with the apps stays");
+      return { starts: app.configFiles.length };
     }),
   "a one-run session": () =>
     withClient("one-run", "down", async ({ open, connectMs }) => {

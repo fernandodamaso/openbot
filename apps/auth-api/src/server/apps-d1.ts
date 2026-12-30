@@ -3,11 +3,13 @@ import { APPS_D1, appsD1QueryTables } from "./apps-d1-tables";
 import { tickD1Split } from "./d1-split-copy";
 import { type D1SplitMode, d1SplitMain, d1SplitMode, positiveSetting } from "./d1-split-mode";
 import { d1SplitReadsDatabase } from "./d1-split-reads";
-import { routedD1Split } from "./d1-split-route";
+import { clearD1SplitTruthCache, routedD1Split } from "./d1-split-route";
 import { d1FailureClass, primaryD1 } from "./observed-d1";
 import type { WorkerBindings } from "./types";
 
-export type AppsD1ModeBindings = Partial<Pick<WorkerBindings, "APPS_DB" | "APPS_D1_MODE" | "APPS_D1_COMPARE_SAMPLE">>;
+export type AppsD1ModeBindings = Partial<
+  Pick<WorkerBindings, "APPS_DB" | "APPS_D1_MODE" | "APPS_D1_COMPARE_SAMPLE" | "CF_VERSION_METADATA">
+>;
 
 export type AppsD1Bindings = Pick<WorkerBindings, "DB"> & AppsD1ModeBindings;
 
@@ -44,7 +46,7 @@ export function appsD1(bindings: AppsD1Bindings): D1Database {
     bindings.APPS_DB,
     bindings.APPS_D1_COMPARE_SAMPLE,
   );
-  return routedD1Split("apps", main, bindings.APPS_DB, mode);
+  return routedD1Split("apps", main, bindings.APPS_DB, mode, bindings.CF_VERSION_METADATA?.id);
 }
 
 export function appsD1Main(bindings: AppsD1Bindings): D1Database | null {
@@ -57,15 +59,20 @@ export function appsD1Reads(bindings: AppsD1Bindings): D1Database | null {
 }
 
 export const tickAppsD1 = Effect.fn("AppsD1.tick")(function* (bindings: AppsD1CopyBindings, now: number) {
+  const mode = appsD1Mode(bindings);
+  const clearShared = () => clearD1SplitTruthCache(bindings.APPS_DB, "apps", bindings.CF_VERSION_METADATA?.id, mode);
   return yield* tickD1Split(
     APPS_D1,
     {
       main: bindings.DB,
       split: bindings.APPS_DB,
-      mode: appsD1Mode(bindings),
+      mode,
       backfillRows: positiveSetting(bindings.APPS_D1_BACKFILL_ROWS, DEFAULT_BACKFILL_ROWS),
     },
     now,
+  ).pipe(
+    Effect.tap((result) => (result?.step === "cutover" || result?.step === "rollback" ? clearShared() : Effect.void)),
+    Effect.tapError(() => clearShared()),
   );
 });
 
@@ -125,6 +132,43 @@ interface HostChangeRow {
   attempts: number;
 }
 
+const TRANSFER_EXPLORE_APPS_SQL = `UPDATE studio_explore_apps
+  SET owner_user_id = ?, unpublished_at = COALESCE(unpublished_at, ?)
+  WHERE site_id IN (SELECT id FROM hosted_sites WHERE server_id = ? AND user_id = ?)`;
+
+const TRANSFER_SITES_SQL = `UPDATE hosted_sites SET user_id = ?, live_credit_cap = 0, route_synced_at = NULL
+  WHERE server_id = ? AND user_id = ?`;
+
+interface SiteTransfer {
+  hostId: string;
+  fromUserId: string | null;
+  toUserId: string | null;
+  now: number;
+}
+
+interface SiteTransferGuard {
+  sql: string;
+  binds: readonly unknown[];
+}
+
+export function siteTransferStatements(
+  database: D1Database,
+  { hostId, fromUserId, toUserId, now }: SiteTransfer,
+  guard: SiteTransferGuard = { sql: "1", binds: [] },
+): D1PreparedStatement[] {
+  return [
+    database
+      .prepare(
+        `UPDATE server_site_limits SET owner_user_id = ? WHERE server_id = ? AND owner_user_id = ? AND ${guard.sql}`,
+      )
+      .bind(toUserId, hostId, fromUserId, ...guard.binds),
+    database
+      .prepare(`${TRANSFER_EXPLORE_APPS_SQL} AND ${guard.sql}`)
+      .bind(toUserId, now, hostId, fromUserId, ...guard.binds),
+    database.prepare(`${TRANSFER_SITES_SQL} AND ${guard.sql}`).bind(toUserId, hostId, fromUserId, ...guard.binds),
+  ];
+}
+
 function hostChangeStatements(apps: D1Database, change: HostChangeRow): D1PreparedStatement[] {
   if (change.kind === "remove") {
     return [
@@ -133,14 +177,12 @@ function hostChangeStatements(apps: D1Database, change: HostChangeRow): D1Prepar
         .bind(change.host_id, change.from_user_id),
     ];
   }
-  return [
-    apps
-      .prepare("UPDATE server_site_limits SET owner_user_id = ? WHERE server_id = ? AND owner_user_id = ?")
-      .bind(change.to_user_id, change.host_id, change.from_user_id),
-    apps
-      .prepare("UPDATE hosted_sites SET user_id = ? WHERE server_id = ? AND user_id = ?")
-      .bind(change.to_user_id, change.host_id, change.from_user_id),
-  ];
+  return siteTransferStatements(apps, {
+    hostId: change.host_id,
+    fromUserId: change.from_user_id,
+    toUserId: change.to_user_id,
+    now: Date.now(),
+  });
 }
 
 const hostRegisteredAgain = Effect.fn("AppsD1.hostRegisteredAgain")(function* (

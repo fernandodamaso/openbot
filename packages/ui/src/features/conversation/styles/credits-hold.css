@@ -5,7 +5,7 @@
   font-weight: var(--openbot-weight-semibold);
 }
 
-.credits-hold-own {
+.credits-hold-line {
   display: block;
   margin-block-start: var(--openbot-space-1);
 }

@@ -451,6 +451,22 @@ try {
       noAccessRead.text.includes(`No workflow ${memberFlowId}`),
     `${noAccessList.text} ${noAccessRead.text}`,
   );
+  const nearMemberFlowId = `${memberFlowId.slice(0, -1)}${memberFlowId.endsWith("a") ? "b" : "a"}`;
+  const noAccessNear = await callFromChat(
+    "read with a near id from a member without access",
+    agent.id,
+    "read_workflow",
+    { workflowId: nearMemberFlowId },
+    MEMBER,
+  );
+  pass(
+    "A near id does not show a hidden workflow to a member without access",
+    !noAccessNear.success &&
+      noAccessNear.text.includes("openbot.list_workflows") &&
+      !noAccessNear.text.includes(memberFlowId) &&
+      !noAccessNear.text.includes("Member check"),
+    noAccessNear.text,
+  );
 
   memberLevel = "manage";
   const fromMember = await callFromChat(

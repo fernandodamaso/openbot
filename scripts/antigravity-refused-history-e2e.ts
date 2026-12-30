@@ -87,6 +87,7 @@ function handle(message) {
     if (prompt.includes("UNLINKED") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, UNLINKED);
     if (prompt.includes("IMAGES") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, COUNTED);
     if (prompt.includes("DUPLICATE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, DUPLICATE);
+    if (prompt.endsWith("REPEATED result.")) poisoned.set(params.sessionId, DUPLICATE);
     if (prompt.includes("STUBBORN")) poisoned.set(params.sessionId, COUNTED);
     if (prompt.includes("BUDGET") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, BUDGET);
     if (prompt.includes("HEAVY")) poisoned.set(params.sessionId, BUDGET);
@@ -100,7 +101,8 @@ function handle(message) {
     const refused = failure !== undefined;
     const fresh = !prompt.includes("PELICAN");
     const shattered = refused && prompt.endsWith("SHATTERED document.");
-    const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
+    const repeated = refused && prompt.endsWith("REPEATED result.");
+    const tool = shattered || repeated || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
     const file = shattered ? "/work/shattered.docx" : "/work/broken.png";
     log({ sessionId: params.sessionId, refused, tool, pictures: pictures.length, text: prompt });
     if (tool) {
@@ -546,15 +548,34 @@ try {
     "A history with two results for one tool call runs again and answers",
   );
 
-  const afterDuplicate = await failsThenRecovers(agent.id, {
-    text: "DUPLICATE tool result with a TOOL step.",
-    failure: "A duplicate tool result after a tool step fails the message.",
-    error: sourceText("error.provider.duplicateToolResult", { provider: agentProviderName("antigravity") }),
-    shows: "The message shows the duplicate-tool-result text.",
-    nextText: "Are you with me again?",
-  });
-  const duplicateHandoff = sessionText(afterDuplicate.prompts[0]?.sessionId);
-  assert.ok(duplicateHandoff.includes("PELICAN"), "The new session gets the conversation so far.");
+  const duplicateTool = await send(agent.id, "DUPLICATE tool result with a TOOL step.");
+  assertContinuedAfterTool(duplicateTool, "A duplicate tool result");
+  assert.ok(
+    sessionText(duplicateTool.prompts[1]?.sessionId).includes("PELICAN"),
+    "The new session gets the conversation so far.",
+  );
+  const repeated = await send(agent.id, "Read the REPEATED result.");
+  assert.equal(repeated.status, "failed", "A second duplicate tool result for the same request fails it.");
+  assert.deepEqual(
+    repeated.prompts.map(({ refused, tool }) => ({ refused, tool })),
+    [
+      { refused: true, tool: true },
+      { refused: true, tool: true },
+    ],
+    "The request continued one time only.",
+  );
+  assert.equal(
+    repeated.error,
+    sourceText("error.provider.duplicateToolResult", { provider: agentProviderName("antigravity") }),
+    "The message shows the duplicate-tool-result text.",
+  );
+  const afterRepeated = await send(agent.id, "Are you with me after that?");
+  assert.equal(afterRepeated.status, "completed", `The next message answers: ${afterRepeated.error ?? ""}`);
+  assert.notEqual(
+    afterRepeated.prompts[0]?.sessionId,
+    repeated.prompts[1]?.sessionId,
+    "The next message runs on a new session.",
+  );
   for (const attempt of ["first", "second"]) {
     const counted = await send(agent.id, `IMAGES with a TOOL step, ${attempt} request.`);
     assert.equal(

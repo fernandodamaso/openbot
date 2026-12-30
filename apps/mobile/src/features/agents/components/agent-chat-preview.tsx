@@ -1,7 +1,7 @@
 import { Link } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
@@ -18,6 +18,7 @@ const BUBBLE_MARGIN = 12;
 const HOST_PREVIEW_LIMIT = 180;
 const FALLBACK_LINE_HEIGHT = 27;
 const FALLBACK_CHARACTER_WIDTH = 7;
+const PREVIEW_HOLD_DELAY_MS = 120;
 
 function previewText(preview: string): string {
   const text = preview.trim();
@@ -48,6 +49,7 @@ function PreviewBubble({
         agents={agents}
         body={text}
         color={foreground}
+        finished
         selectable={false}
         animationEnabled={false}
         remoteContent={remoteContent}
@@ -59,11 +61,50 @@ function PreviewBubble({
 export function useAgentChatPreview(agent: MobileAgent) {
   const fontScale = useFontScale();
   const screenWidth = useColumnWidth();
-  const [measuring, setMeasuring] = useState(false);
-  const [bubbleHeight, setBubbleHeight] = useState<number | null>(null);
+  const [measuringKey, setMeasuringKey] = useState<string | null>(null);
+  const [measured, setMeasured] = useState<{ key: string; height: number } | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const width = screenWidth - 2 * SIDE_INSET;
   const bubbleWidth = width - 2 * SIDE_INSET;
   const text = previewText(agent.preview);
+  const measureKey = `${text}\0${bubbleWidth}\0${fontScale}`;
+  const bubbleHeight = measured?.key === measureKey ? measured.height : null;
+  const measuring = measuringKey === measureKey;
+
+  const clearHoldTimer = useCallback(() => {
+    if (holdTimer.current !== null) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearHoldTimer, [clearHoldTimer]);
+
+  const handlePressIn = useCallback(() => {
+    clearHoldTimer();
+    holdTimer.current = setTimeout(() => {
+      holdTimer.current = null;
+      setMeasuringKey(measureKey);
+    }, PREVIEW_HOLD_DELAY_MS);
+  }, [clearHoldTimer, measureKey]);
+
+  const handlePressOut = useCallback(() => {
+    clearHoldTimer();
+  }, [clearHoldTimer]);
+
+  const handlePress = useCallback(() => {
+    clearHoldTimer();
+    setMeasuringKey(null);
+  }, [clearHoldTimer]);
+
+  const handleHeight = useCallback(
+    (height: number) => {
+      if (height <= 0) return;
+      setMeasured({ key: measureKey, height });
+      setMeasuringKey(null);
+    },
+    [measureKey],
+  );
 
   const fallbackLines = Math.ceil((text.length * FALLBACK_CHARACTER_WIDTH * fontScale) / (bubbleWidth - 32));
   const estimatedBubbleHeight = bubbleHeight ?? 24 + Math.max(1, fallbackLines) * FALLBACK_LINE_HEIGHT * fontScale;
@@ -100,16 +141,22 @@ export function useAgentChatPreview(agent: MobileAgent) {
   ) : null;
 
   const measurer =
-    measuring && text ? (
+    measuring && text && bubbleHeight === null ? (
       <View
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={{ position: "absolute", left: 0, top: 0, width: bubbleWidth, opacity: 0 }}
       >
-        <PreviewBubble text={text} serverId={agent.serverId} onHeight={setBubbleHeight} />
+        <PreviewBubble text={text} serverId={agent.serverId} onHeight={handleHeight} />
       </View>
     ) : null;
 
-  return { preview, measurer, onPressIn: isIOS ? () => setMeasuring(true) : undefined };
+  return {
+    preview,
+    measurer,
+    onPressIn: isIOS ? handlePressIn : undefined,
+    onPressOut: isIOS ? handlePressOut : undefined,
+    onPress: isIOS ? handlePress : undefined,
+  };
 }

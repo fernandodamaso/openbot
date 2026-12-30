@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
   "status.agent.followUpsMeetingReason": "Met {people}",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
+  "status.agent.choiceLimit": { one: "Kies er maar {count}.", other: "Kies er maximaal {count}." },
   "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
   "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
   "status.agent.mcpConsentAllowAlways": "Altijd toestaan",
@@ -115,6 +116,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Het resultaat verschijnt in het kanaal {channel}, en elk lid van deze server dat het kanaal leest, kan het zien.",
   "status.agent.creditsHoldBalance": "Dit gebruikt {credits} credits en het saldo is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "Dit gebruikt {credits} credits en het saldo is {balance} credits. Gratis credits ({free}) gelden niet voor {model}.",
   "status.agent.creditsHoldAgentsOff": "Agents op deze server kunnen geen credits gebruiken.",
   "status.agent.screenCapturePermissionNext": "macOS kan je daarna vragen om schermopname toe te staan voor OpenBot.",
   "status.agent.screenCaptureDisplay":
@@ -204,6 +207,8 @@ export const messages = {
   "status.agent.meetStepOpen": "De vergadering wordt geopend.",
   "status.agent.meetStepName": "De gastnaam {guest} wordt ingevuld.",
   "status.agent.meetStepRequest": "Toegang tot Google Meet wordt gevraagd als {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet heeft de gast geweigerd zonder een reden te geven. Selecteer ‘Reconnect’ om het opnieuw te proberen.",
   "status.agent.meetNotStarted": "Het Google Meet-gesprek is niet gestart. Probeer het over een paar minuten opnieuw.",
   "status.agent.meetStoppedAt": "Google Meet is gestopt bij deze stap: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet is gestopt terwijl {guest} wachtte om deel te nemen.",
@@ -369,6 +374,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Niet versturen",
   "status.agent.gmailSend.sendAlways": "Versturen, niet meer vragen",
   "status.agent.gmailSend.automaticTitle": "Deze e-mail wordt verstuurd",
+  "status.agent.emailSend.signature": "Handtekening",
+  "status.agent.emailSend.noSignature": "Geen. Deze mailbox heeft geen standaardhandtekening.",
+  "status.agent.emailSend.signatureUnread": "Geen. OpenBot kon de handtekeningen niet lezen.",
+  "status.agent.emailSend.original": "Oorspronkelijk bericht",
+  "status.agent.emailSend.originalNewPeople": "Niet toegevoegd. Een ontvanger staat niet in de oorspronkelijke e-mail.",
+  "status.agent.emailSend.originalTooLong": "Niet toegevoegd. Er is geen ruimte voor.",
   "status.agent.questionLateSkipped": "Ik heb deze vraag overgeslagen.",
   "status.agent.channelAssignedTo": "Toegewezen aan {name}.",
   "status.agent.channelContinuedWith": "{name} gaat verder met het bestaande werk.",

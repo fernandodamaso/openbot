@@ -19,6 +19,9 @@ import {
   DYNAMIC_ISLAND_SIZE_LIMITS,
   dynamicIslandCompactHeight,
   MCP_ELICITATION_DECISION_QUESTION_ID,
+  promptQuestionDetail,
+  takesMoreChoices,
+  takesTypedAnswer,
 } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
@@ -600,6 +603,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
       ref={transitionRoot}
       class="openbot-dynamic-island-transition-root"
       data-mode-transitioning={modeTransitioning() ? "true" : undefined}
+      data-ambient-motion={ambientMotion() ? undefined : "paused"}
     >
       <AmbientMotion when={ambientMotion()}>
         <DynamicIsland
@@ -1369,6 +1373,18 @@ function QuestionContent(props: {
     const question = currentQuestion();
     return question ? pickedLabels(question).length : 0;
   };
+  const choicesFull = () => {
+    const question = currentQuestion();
+    return Boolean(question && !takesMoreChoices(question, currentPickCount()));
+  };
+  const typedAnswerFull = () => {
+    const question = currentQuestion();
+    return Boolean(question && !takesTypedAnswer(question, currentPickCount()));
+  };
+  const questionDetail = () => {
+    const question = currentQuestion();
+    return question && promptQuestionDetail(question, sourceText);
+  };
   const isPicked = (label: string) => {
     const question = currentQuestion();
     return question ? pickedLabels(question).includes(label) : false;
@@ -1383,7 +1399,7 @@ function QuestionContent(props: {
 
   function togglePick(label: string): void {
     const question = currentQuestion();
-    if (!question || pendingAnswer) return;
+    if (!question || pendingAnswer || (choicesFull() && !isPicked(label))) return;
     const picked = picks()[question.id] ?? [];
     setPicks({
       ...picks(),
@@ -1393,7 +1409,7 @@ function QuestionContent(props: {
 
   function answerWith(label: string): boolean | Promise<boolean> | undefined {
     const question = currentQuestion();
-    if (!question) return false;
+    if (!question || typedAnswerFull()) return false;
     const choice =
       question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? choiceNamed(label, question.options, sourceText) : label;
     return submitAnswer(question, question.multiSelect ? [...pickedLabels(question), choice] : [choice]);
@@ -1503,7 +1519,7 @@ function QuestionContent(props: {
       />
       <div class="dynamic-island-surface-question-body" data-island-motion-content>
         <div ref={questionStep} class="dynamic-island-surface-question-step">
-          <Show when={currentQuestion()?.detail}>
+          <Show when={questionDetail()}>
             {(detail) => (
               <ScrollEdges axis="y" class="dynamic-island-surface-question-detail">
                 <p>{detail()}</p>
@@ -1533,6 +1549,7 @@ function QuestionContent(props: {
                                 currentQuestion()?.multiSelect ? (isPicked(option.label) ? "true" : "false") : undefined
                               }
                               data-checked={isPicked(option.label) ? "" : undefined}
+                              disabled={choicesFull() && !isPicked(option.label)}
                               onClick={() =>
                                 currentQuestion()?.multiSelect ? togglePick(option.label) : answerWith(option.label)
                               }
@@ -1557,6 +1574,7 @@ function QuestionContent(props: {
                           ? "island.reply.answerPlaceholderWithOptions"
                           : "island.reply.answerPlaceholder",
                       )}
+                      disabled={typedAnswerFull()}
                       onSend={answerWith}
                     />
                   </Show>
@@ -1571,7 +1589,14 @@ function QuestionContent(props: {
         <Show when={!props.actionError && props.remainingCount > 0}>
           <small class="dynamic-island-surface-more">{t("island.moreRequests", { count: props.remainingCount })}</small>
         </Show>
-        <Show when={!props.actionError && props.remainingCount === 0 && choosingSeveral()}>
+        <Show
+          when={
+            !props.actionError &&
+            props.remainingCount === 0 &&
+            choosingSeveral() &&
+            currentQuestion()?.maxChoices === undefined
+          }
+        >
           <small class="dynamic-island-surface-more">{t("prompt.question.chooseAll")}</small>
         </Show>
         <Button size="sm" variant="ghost" onClick={props.onClose}>
@@ -1592,6 +1617,7 @@ function QuestionContent(props: {
 
 function IslandReplyField(props: {
   label: string;
+  disabled?: boolean;
   onSend: (text: string, clientMessageId: string) => boolean | Promise<boolean> | undefined;
 }): JSX.Element {
   const { t } = useText();
@@ -1602,7 +1628,7 @@ function IslandReplyField(props: {
 
   async function send(): Promise<void> {
     const body = text();
-    if (!body || sending()) return;
+    if (!body || sending() || props.disabled) return;
     const clientMessageId = failedSend?.text === body ? failedSend.clientMessageId : crypto.randomUUID();
     setSending(true);
     let sent: boolean;
@@ -1637,6 +1663,7 @@ function IslandReplyField(props: {
         aria-label={props.label}
         maxlength={INPUT_LIMITS.directMessageText}
         readonly={sending()}
+        disabled={props.disabled}
         autocomplete="off"
       />
       <IconButton
@@ -1644,7 +1671,7 @@ function IslandReplyField(props: {
         size="icon-xs"
         class="dynamic-island-reply-send"
         label={t("island.reply.send")}
-        disabled={!text()}
+        disabled={!text() || props.disabled}
         loading={sending()}
       >
         <ArrowUp aria-hidden="true" />

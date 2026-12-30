@@ -14,7 +14,7 @@ export function ScreenAskConversation(props: {
   replies: ScreenAskReplies;
   agents: AgentDockAgent[];
   pending: readonly { id: string; text: string }[];
-  thumbnail: string;
+  thumbnails: readonly { id: string; src: string }[];
   onOpenChat: (agentId?: string) => void;
 }) {
   const { t } = useText();
@@ -90,8 +90,10 @@ export function ScreenAskConversation(props: {
                     <Show when={message().senderMember?.name}>
                       {(name) => <span class="agent-dock-author">{name()}</span>}
                     </Show>
-                    <Show when={message().id === props.replies.messageId}>
-                      <img class="agent-dock-screen-preview" alt={t("agent.screenAsk.preview")} src={props.thumbnail} />
+                    <Show when={props.thumbnails.find((image) => image.id === message().id)}>
+                      {(image) => (
+                        <img class="agent-dock-screen-preview" alt={t("agent.screenAsk.preview")} src={image().src} />
+                      )}
                     </Show>
                     <div class="agent-dock-markdown message-markdown">
                       <MarkdownMessageText

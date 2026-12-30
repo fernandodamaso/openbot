@@ -1837,7 +1837,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Transaksi mana bulan ini yang belum ada struk atau catatannya?",
   "marketplace.plugin.metaAds.tagline": "Kampanye iklan Facebook dan Instagram",
   "marketplace.plugin.metaAds.description":
-    "Jika Facebook menampilkan “App inactive”, akun Anda tidak dapat terhubung melalui aplikasi masuk ini. Tanyakan kepada administrator server Anda apakah organisasi Anda memiliki aplikasi Meta yang disetujui. Dengan akses, agen dapat membaca hasil kampanye, set iklan, dan iklan serta membuat draf perubahan kampanye di akun iklan yang Anda kelola.",
+    "Agen dapat membaca hasil kampanye, set iklan, dan iklan serta membuat draf perubahan kampanye di akun iklan yang Anda kelola.",
   "marketplace.plugin.metaAds.app":
     "Pelaporan dan pengelolaan kampanye melalui server MCP Meta dengan proses masuk di browser.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2787,7 +2787,7 @@ export const messages = {
     "Menghapus keahlian ini dari pustaka keahlian dan dari semua agen yang memilikinya.",
   "marketplace.skills.library.confirmTitle": "Hapus “{name}”?",
   "marketplace.skills.library.confirmDescription":
-    "Keahlian ini akan dihapus dari pustaka keahlian. Tindakan ini tidak dapat diurungkan.",
+    "Keahlian ini akan dihapus dari pustaka keahlian. Jika obrolan alur kerja memilikinya, obrolan itu juga kehilangan keahlian ini. Tindakan ini tidak dapat diurungkan.",
   "marketplace.skills.library.confirm": "Hapus keahlian",
   "marketplace.skills.library.removedFrom": { other: "Dihapus dari {count} agen" },
   "marketplace.skills.library.unused": "Tidak ada pada agen mana pun",
@@ -2797,7 +2797,7 @@ export const messages = {
   "marketplace.skills.library.toDelete": "Keahlian yang akan dihapus",
   "marketplace.skills.library.confirmManyTitle": { other: "Hapus {count} keahlian?" },
   "marketplace.skills.library.confirmManyDescription":
-    "Tidak ada agen yang memiliki keahlian ini. Semua keahlian yang dipilih akan dihapus dari pustaka keahlian. Tindakan ini tidak dapat diurungkan.",
+    "Tindakan ini menghapus keahlian ini dari pustaka keahlian. Jika obrolan alur kerja memiliki salah satunya, obrolan itu juga kehilangan keahlian tersebut. Tindakan ini tidak dapat diurungkan.",
   "marketplace.skills.library.confirmMany": { other: "Hapus {count} keahlian" },
   "marketplace.notice.agentAdded": "{name} ditambahkan.",
   "marketplace.notice.agentUpdated": "{name} diperbarui.",
@@ -2842,4 +2842,81 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Jadwalkan rapat koordinasi proyek selama 30 menit besok sore di kalender Outlook saya.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Tampilkan undangan kalender yang belum saya jawab.",
+  "marketplace.notion.sectionTitle": "Gunakan OpenBot di Notion",
+  "marketplace.notion.sectionDescription":
+    "Hubungi agen OpenBot langsung dari Notion AI, komentar halaman, dan basis data tugas.",
+  "marketplace.notion.ai.title": "Notion AI dan Custom Agents",
+  "marketplace.notion.ai.description":
+    "Chat dari Notion AI, sebut dengan @ di komentar, dan tugaskan tugas lewat Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    other: "{name} · {count} agen",
+  },
+  "marketplace.notion.ai.connect": "Hubungkan",
+  "marketplace.notion.ai.creating": "Membuat…",
+  "marketplace.notion.ai.stepsLabel": "Langkah Notion AI",
+  "marketplace.notion.ai.stepAgents": "Pilih agen",
+  "marketplace.notion.ai.stepAdd": "Tambahkan di Notion",
+  "marketplace.notion.ai.chooseTitle": "Pilih agen untuk Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Pilih agen yang bisa dihubungi Notion. OpenBot membuat koneksi MCP cloud dengan aplikasi terhubungnya.",
+  "marketplace.notion.ai.agentsLabel": "Agen untuk Notion",
+  "marketplace.notion.ai.permissionsNote":
+    "Mengaktifkan balasan tugas, alat agen bernama, dan aplikasi terhubung. Computer Use dan tautan peer tetap mati.",
+  "marketplace.notion.ai.publishTitle": "Publikasikan server ini dulu",
+  "marketplace.notion.ai.publishDescription":
+    "Notion berjalan di cloud. Aktifkan Publikasikan server ini di Pengaturan server › Anggota.",
+  "marketplace.notion.ai.pickAgent": "Pilih minimal satu agen.",
+  "marketplace.notion.ai.createFailed": "Tidak dapat membuat koneksi Notion.",
+  "marketplace.notion.ai.addTitle": "Tambahkan OpenBot di Notion",
+  "marketplace.notion.ai.addDescription": "Tempel URL server dan kunci API ke Notion Custom Agent.",
+  "marketplace.notion.ai.serverUrl": "URL server",
+  "marketplace.notion.ai.copyUrl": "Salin URL",
+  "marketplace.notion.ai.apiKey": "Kunci API",
+  "marketplace.notion.ai.copyKey": "Salin kunci",
+  "marketplace.notion.ai.apiKeyNote": "Salin sekarang. Gunakan sebagai token Bearer di Notion.",
+  "marketplace.notion.ai.step1": "Di Notion, buka Agents › New Agent (atau Custom Agent yang ada).",
+  "marketplace.notion.ai.step2":
+    "Buka Tools & Access › Add Custom MCP server, tempel URL, lalu tambahkan kunci sebagai Bearer.",
+  "marketplace.notion.ai.step3": "Chat di Notion AI, sebut di komentar, atau tugaskan tugas.",
+  "marketplace.notion.ai.openNotion": "Buka Notion",
+  "marketplace.notion.ai.disconnectTitle": "Putuskan Notion AI?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Mencabut kunci MCP ini segera. Custom Agents tidak bisa lagi menghubungi OpenBot.",
+  "marketplace.notion.ai.disconnectFailed": "Tidak dapat memutuskan Notion AI.",
+  "marketplace.notion.webhook.title": "Komentar dan tugas (Webhook)",
+  "marketplace.notion.webhook.description": "Balas komentar dan tugas di paket Notion mana saja, tanpa Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Siapkan",
+  "marketplace.notion.webhook.verifyAgain": "Verifikasi lagi",
+  "marketplace.notion.webhook.stepsLabel": "Langkah webhook Notion",
+  "marketplace.notion.webhook.stepEvents": "Agen dan peristiwa",
+  "marketplace.notion.webhook.stepVerify": "Verifikasi di Notion",
+  "marketplace.notion.webhook.chooseTitle": "Hubungkan webhook Notion",
+  "marketplace.notion.webhook.chooseDescription":
+    "Pilih agen dan peristiwa Notion. OpenBot menyaring balasan bot untuk mencegah loop.",
+  "marketplace.notion.webhook.agentLabel": "Agen",
+  "marketplace.notion.webhook.eventsLabel": "Peristiwa",
+  "marketplace.notion.webhook.commentsLabel": "Komentar",
+  "marketplace.notion.webhook.commentsHint": "comment.created · melewati balasan bot secara otomatis",
+  "marketplace.notion.webhook.tasksLabel": "Pembaruan tugas dan halaman",
+  "marketplace.notion.webhook.tasksHint": "page.properties_updated · aktif saat properti atau penerima tugas berubah",
+  "marketplace.notion.webhook.pickAgent": "Pilih satu agen.",
+  "marketplace.notion.webhook.createFailed": "Tidak dapat membuat rutinitas webhook Notion.",
+  "marketplace.notion.webhook.verifyTitle": "Verifikasi di Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Tempel URL webhook di Notion. OpenBot menangkap token verifikasi secara otomatis.",
+  "marketplace.notion.webhook.urlLabel": "URL webhook",
+  "marketplace.notion.webhook.step1": "Buka Notion Integrations lalu tab Webhooks integrasi Anda.",
+  "marketplace.notion.webhook.step2": "Buat langganan dengan URL di atas dan pilih peristiwanya.",
+  "marketplace.notion.webhook.step3": "Tunggu token muncul di bawah, lalu tempel di Notion.",
+  "marketplace.notion.webhook.waiting": "Menunggu token verifikasi dari Notion…",
+  "marketplace.notion.webhook.readyTitle": "Token diterima dan disimpan",
+  "marketplace.notion.webhook.openIntegrations": "Buka Notion Integrations",
+  "marketplace.notion.webhook.removeTitle": "Hapus webhook Notion?",
+  "marketplace.notion.webhook.removeDescription": "Menghapus rutinitas webhook ini dan menghentikan peristiwa Notion.",
+  "marketplace.notion.webhook.removeFailed": "Tidak dapat menghapus webhook Notion.",
+  "marketplace.notion.webhook.routineCommentsName": "Komentar Notion",
+  "marketplace.notion.webhook.routineTasksName": "Tugas Notion",
+  "marketplace.notion.webhook.routineInstruction":
+    "Peristiwa webhook Notion diterima. Gunakan alat Notion untuk mengambil halaman atau utas komentar terkait, periksa apakah ada permintaan bantuan atau tugas, lalu balas atau perbarui halaman. Jika tidak perlu tindakan, jawab [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

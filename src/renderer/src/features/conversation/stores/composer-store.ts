@@ -78,9 +78,9 @@ export function createComposerStore(deps: ComposerStoreDeps) {
 
   const markMessageSeen = (messageId: string): boolean => {
     const key = `${conversationOwnerId(deps.props) ?? "none"}:${messageId}`;
-    if (deps.seenMessageIds.has(key)) return false;
+    const known = deps.seenMessageIds.has(key);
     deps.seenMessageIds.add(key);
-    return true;
+    return !known;
   };
 
   function clearConversationError(target: ConversationTarget): void {

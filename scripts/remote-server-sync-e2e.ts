@@ -1685,7 +1685,7 @@ try {
         if (event.type === "conversation-page") shown.push({ revision: event.page.revision, streaming });
       },
       onReceivedRuntimeSnapshot: () => undefined,
-      onMemberChatColors: () => undefined,
+      onMemberExtras: () => undefined,
       hasModelSources: () => false,
       hasUsageLimits: () => false,
       hasAgentWaits: () => false,
@@ -1714,6 +1714,33 @@ try {
     assert.equal(revisions.at(-1), revision, "The last page is not the newest page.");
     assert.ok(Math.min(...gaps) >= 240, `Two reads started ${Math.round(Math.min(...gaps))} ms apart.`);
     return { reads: starts.length, shownWhileBusy, smallestGapMs: Math.round(Math.min(...gaps)) };
+  });
+
+  await step("A license change on a joined server updates its member list at once", async () => {
+    const updates: string[] = [];
+    const shown: string[] = [];
+    const refresh = new RemoteEventRefresh({
+      request: () => Effect.fail(new RemoteWorkflowError({ cause: new Error("A license change made a request.") })),
+      hasServer: () => true,
+      emit: (_serverId, event) => shown.push(event.type),
+      onReceivedRuntimeSnapshot: () => undefined,
+      onMemberExtras: (changed) => updates.push(changed),
+      hasModelSources: () => false,
+      hasUsageLimits: () => false,
+      hasAgentWaits: () => false,
+      hasSyncedQueue: () => false,
+      hasSyncedConversation: () => false,
+    });
+    const change = (memberIds: string[]) =>
+      refresh.forwardSync(serverId, { type: "member-licensed-changed", memberIds });
+    assert.equal(change(["member-a"]), true);
+    assert.deepEqual(updates, [serverId], "The assigned license did not update the member list.");
+    change(["member-a"]);
+    assert.equal(updates.length, 1, "The same licenses updated the member list again.");
+    change([]);
+    assert.equal(updates.length, 2, "The removed license did not update the member list.");
+    assert.deepEqual(shown, []);
+    return { updates: updates.length };
   });
 
   const collectionMessages = (messages: readonly SyncServerMessage[], collection: string) =>

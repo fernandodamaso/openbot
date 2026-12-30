@@ -16,6 +16,7 @@ import {
   UnbrokenName,
 } from "./CompareParts";
 import { RivalMark } from "./RivalMark";
+import "./Compare.css";
 
 export interface ComparisonPageProps {
   collection: ContentCollection<"compare">;

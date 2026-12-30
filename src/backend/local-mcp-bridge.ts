@@ -62,7 +62,7 @@ export interface LocalMcpSession {
   reachedNone(): boolean;
   dropped(sentAt: number, limitMs: number): boolean;
   unlistedSince(sentAt: number): boolean;
-  listedWithin(from: number, limitMs: number): boolean;
+  listedWithin(from: number, limitMs: number, counts?: "sent" | "received", server?: string | null): boolean;
   calledSince(from: number): boolean;
   renew(): LocalMcpSession["servers"];
   renewAll(): LocalMcpSession["servers"];
@@ -319,8 +319,18 @@ export class LocalMcpBridge {
         }
         return dropped;
       },
-      listedWithin: (from, limitMs) =>
-        routes.some((route) => route.listedTimes.some((at) => at >= from && at - from <= limitMs)),
+      listedWithin: (from, limitMs, counts, server = null) => {
+        if (!counts) return routes.some((route) => route.listedTimes.some((at) => at >= from && at - from <= limitMs));
+        const requests = routes.flatMap((route) => route.exchanges.map(({ at }) => at).filter((at) => at >= from));
+        const start = Math.min(...requests);
+        return routes
+          .filter((route) => server === null || route.namespace.name === server)
+          .every((route) =>
+            (counts === "sent" ? route.listedTimes : route.receivedTimes).some(
+              (at) => at >= from && at - start <= limitMs,
+            ),
+          );
+      },
       calledSince: (from) => member.calledAt !== null && member.calledAt >= from,
       renew: () => renewTokens(routes.filter((route) => route.dropped)),
       renewAll: () => renewTokens(routes),

@@ -7,6 +7,7 @@ import {
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { isStoredRoutineCheckScriptResult, type StoredRoutineCheckScriptResult } from "./agent/routine-check-script";
 import { readCommandResults } from "./database/database-core";
 import {
   databaseRow,
@@ -32,6 +33,10 @@ import { latestWebhookReceipt } from "./webhook-route-store";
 
 function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
+}
+
+function checkScriptResultKey(runId: string): string {
+  return `routine:check-script-result:${runId}`;
 }
 
 function keptWhenLateKey(runId: string): string {
@@ -258,6 +263,47 @@ export class AgentRoutineStore extends RoutineStore {
       ],
       () => true,
     );
+  }
+
+  rememberCheckScriptResult(run: RoutineRun, result: StoredRoutineCheckScriptResult): void {
+    this.database.dispatch(
+      checkScriptResultKey(run.id),
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.check-script-result",
+          payload: { runId: run.id, kind: result.kind },
+        },
+      ],
+      () => result,
+    );
+  }
+
+  checkScriptResult(runId: string): StoredRoutineCheckScriptResult | null {
+    const saved = this.database.commandResult(checkScriptResultKey(runId));
+    return isStoredRoutineCheckScriptResult(saved) ? saved : null;
+  }
+
+  forgetCheckScriptResult(runId: string): void {
+    this.database.deleteEventsAndReceipt(checkScriptResultKey(runId));
+  }
+
+  forgetCheckScriptResultsForRoutine(routineId: string): string[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT DISTINCT json_extract(payload_json, '$.runId') AS run_id FROM orchestration_events
+         WHERE aggregate_type = ? AND aggregate_id = ? AND event_type = 'routine.check-script-result'`,
+      ).all(this.tables.runAggregate, routineId),
+    );
+    const runIds: string[] = [];
+    for (const row of rows) {
+      if (!isString(row.run_id)) continue;
+      this.forgetCheckScriptResult(row.run_id);
+      runIds.push(row.run_id);
+    }
+    return runIds;
   }
 
   keepWhenLate(run: RoutineRun): void {

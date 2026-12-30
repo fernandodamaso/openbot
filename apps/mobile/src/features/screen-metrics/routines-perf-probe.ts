@@ -1,6 +1,6 @@
 import { calendarDayOf } from "@openbot/team-client/routine-calendar-dates";
 import { router } from "expo-router";
-import { prefetchFirstScheduleWeek } from "@/features/servers/model/schedule-weeks";
+import { prefetchScheduleMonth } from "@/features/servers/model/schedule-calendar";
 import type { QueryScope } from "@/features/workspace/model/query-keys";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
@@ -53,7 +53,8 @@ function createRoutinesPerfProbe() {
     const current = workspace?.();
     if (!current || !scope) throw new Error("The workspace is not ready.");
     const today = calendarDayOf(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
-    void prefetchFirstScheduleWeek(queryClient, scope, serverId, today, current.loadCompactRoutineCalendar);
+    const filter = { agentIds: [], statuses: [], frequent: true };
+    void prefetchScheduleMonth(queryClient, scope, serverId, today, filter, current.loadRoutineMonth);
   };
 
   const open = async (serverId: string, latency: number, cold: boolean, prefetchMs: number | null = null) => {
@@ -97,7 +98,7 @@ function createRoutinesPerfProbe() {
       completeMs: completeAt === null ? null : Math.round(completeAt.at - startedAt),
       shownRequests,
       requests: totalRequests,
-      weeks: calendars.filter(([key]) => key.includes("week")).length,
+      months: calendars.filter(([key]) => key.includes("month")).length,
       representedRuns: calendars.reduce(
         (sum, [, data]) => sum + (data?.days ?? []).reduce((count, day) => count + day.count, 0),
         0,

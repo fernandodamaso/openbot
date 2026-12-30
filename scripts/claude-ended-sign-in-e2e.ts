@@ -254,7 +254,7 @@ async function callKeyRoute(
         token: "",
         sessionId: "",
         sessionExpiresAt: "",
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => {},
         agentLevel: notUsed,
         json: reply,
@@ -521,6 +521,41 @@ async function endedPlan() {
       back,
     );
   } finally {
+    await service.close();
+  }
+}
+
+async function localCommandKeepsSignInNotice() {
+  writeSignIn("rt-local-command");
+  let service = await openService("local-command", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Local", "LOCAL-FIRST");
+    const signInNotices = async () =>
+      (await runCauseEffect(service.agents.readConversation(agent))).messages.filter(({ itemType }) =>
+        itemType?.startsWith(SIGN_IN_FAILURE_ITEM_TYPE_PREFIX),
+      ).length;
+    writeFileSync(refusalFile, "Failed to authenticate. API Error: 401 OAuth access token is invalid.");
+    const refused = await service.send(agent, "LOCAL-REFUSED");
+    await runCauseEffect(service.agents.cancelQueuedMessage(agent, refused.deliveryId));
+    await service.close();
+    service = await openService("local-command", null);
+    await runCauseEffect(service.agents.initialize());
+    const local = await service.send(agent, "LOCAL-COMMAND");
+    const noticesAfterCommand = await signInNotices();
+    await rm(refusalFile);
+    const works = await service.send(agent, "LOCAL-WORKS");
+    const noticesAfterWork = await signInNotices();
+    pass(
+      "After a restart, a command that Claude Code answers itself keeps the sign-in notice, and an answer removes it",
+      local.status === "completed" &&
+        noticesAfterCommand === 1 &&
+        works.status === "completed" &&
+        noticesAfterWork === 0,
+      { local, noticesAfterCommand, works, noticesAfterWork },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
     await service.close();
   }
 }
@@ -830,6 +865,10 @@ async function refusedPlan() {
   try {
     await runCauseEffect(service.agents.initialize());
     const agent = await service.create("Refused", "REFUSED-FIRST");
+    const signInNotices = async () =>
+      (await runCauseEffect(service.agents.readConversation(agent))).messages.filter(({ itemType }) =>
+        itemType?.startsWith(SIGN_IN_FAILURE_ITEM_TYPE_PREFIX),
+      ).length;
     pass("Before a refusal, the default account is connected", ownRow(service).state === "connected", ownRow(service));
 
     writeFileSync(refusalFile, TOKEN_REFUSED);
@@ -880,6 +919,7 @@ async function refusedPlan() {
       local.status === "completed" && showsRefusal(service, EXPIRED),
       { local, row: ownRow(service) },
     );
+    const noticesWhileRefused = await signInNotices();
     await rm(refusalFile);
     const works = await service.send(agent, "REFUSED-WORKS");
     pass(
@@ -887,11 +927,18 @@ async function refusedPlan() {
       works.status === "completed" && ownRow(service).state === "connected",
       { works, row: ownRow(service) },
     );
+    const noticesAfterWork = await signInNotices();
+    pass(
+      "The chat keeps its sign-in notices while Claude refuses the sign-in, and loses them after a turn that works",
+      noticesWhileRefused > 0 && noticesAfterWork === 0,
+      { noticesWhileRefused, noticesAfterWork },
+    );
 
     writeFileSync(refusalFile, TOKEN_REFUSED);
     const waitsBefore = service.signInWaits.length;
     const beforeLogin = await service.send(agent, "REFUSED-LOGIN");
     assert.ok(showsRefusal(service, EXPIRED));
+    const noticesBeforeLogin = await signInNotices();
     await restart(service);
     pass(
       "A refused sign-in keeps its wait open, also after a restart of Claude Code",
@@ -919,6 +966,12 @@ async function refusedPlan() {
       "After the sign-in, the message that waited runs one time",
       beforeLogin.status === "waiting" && turnsWith("REFUSED-LOGIN").length === beforeLogin.turns.length + 1,
       { beforeLogin, turns: turnsWith("REFUSED-LOGIN") },
+    );
+    const noticesAfterLogin = await signInNotices();
+    pass(
+      "A new refusal shows one new sign-in notice, and the answer after the sign-in removes it",
+      noticesBeforeLogin === 1 && noticesAfterLogin === 0,
+      { noticesBeforeLogin, noticesAfterLogin },
     );
 
     writeFileSync(refusalFile, TOKEN_REFUSED);
@@ -2189,6 +2242,7 @@ try {
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();
+  await localCommandKeepsSignInNotice();
   claudeFolderPathsInTheChat();
   await brokenClaudeFolder();
   await refusedSavedKey();

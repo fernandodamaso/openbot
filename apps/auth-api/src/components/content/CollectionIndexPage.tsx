@@ -7,6 +7,7 @@ import { SiteHeader } from "../landing/SiteHeader";
 import { ArticleCard } from "./ArticleCard";
 import { ContentCallToAction } from "./ContentCallToAction";
 import { FeaturedArticle } from "./FeaturedArticle";
+import "./Article.css";
 
 export interface CollectionIndexPageProps {
   collection: ContentCollection;

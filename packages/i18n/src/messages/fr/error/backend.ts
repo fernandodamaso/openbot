@@ -99,6 +99,8 @@ export const messages = {
     "{provider} a refusé de compacter cette discussion. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent. Sélectionnez « Compacter » pour réessayer, ou démarrez une nouvelle discussion.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} a refusé de compacter cette discussion. Deux compactages de suite de cette discussion ont échoué, donc OpenBot ne la compacte plus automatiquement. Sélectionnez « Compacter » pour réessayer, ou démarrez une nouvelle discussion.",
+  "error.backend.contextCompactionCancelled":
+    "Une extension Pi a annulé ce compactage, donc la discussion n'a pas changé. L'extension peut réduire elle-même la discussion. Pour laisser OpenBot la compacter, modifiez les réglages de l'extension ou désactivez-la.",
   "error.backend.contextCompactionTimedOut":
     "Le compactage de cette discussion a pris trop de temps, donc OpenBot l’a arrêté. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent.",
   "error.backend.providerModelAtCapacity":
@@ -127,6 +129,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Le canal a un démarrage de tâche non confirmé. Vérifiez son résultat avant de le supprimer.",
   "error.backend.channelNotFound": "Canal introuvable.",
+  "error.backend.channelIdNear":
+    "Aucun canal n’a l’identifiant {id}. Le canal {name} a l’identifiant {nearId}, presque identique. S’il s’agit de ce canal, réessayez avec son identifiant.",
   "error.backend.channelMemberUnavailable": "Un membre du canal est indisponible.",
   "error.backend.channelInstructionsTooLong":
     "Raccourcissez les instructions à 2 000 caractères. Les instructions plus longues ne sont pas enregistrées.",
@@ -231,6 +235,8 @@ export const messages = {
     "L’exécution s’est arrêtée sur une erreur, sans raison indiquée. Ouvrez l’exécution pour voir ce que l’agent a fait.",
   "error.backend.routineRunNotStarted":
     "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré. Quand le dossier est de nouveau disponible, ouvrez la routine et lancez une exécution de test.",
   "error.backend.turnNotStarted": "Le fournisseur n’a pas démarré ce tour.",
   "error.backend.turnStartUnconfirmed":
     "{provider} n’a pas confirmé à temps qu’il a démarré ce message. OpenBot ne le renvoie pas, pour que le travail ne s’exécute pas deux fois. OpenBot attend jusqu’à 5 minutes que l’agent démarre.",
@@ -471,6 +477,8 @@ export const messages = {
     "Le serveur s’est arrêté avec le code de sortie {code} avant de répondre et n’a écrit aucun texte d’erreur. OpenBot le démarre avec moins de variables d’environnement qu’un terminal, et pas dans le dossier du terminal. S’il a besoin d’une variable, comme une clé d’API, ajoutez son nom dans Variables d’environnement transmises : le serveur reçoit alors la valeur de l’ordinateur qui exécute OpenBot. S’il lit des fichiers dans un dossier, indiquez ce dossier dans Répertoire de travail : seuls les agents Claude et Codex reçoivent alors ce serveur.",
   "error.backend.mcpServerDownloadFailed":
     "Le serveur n’a pas démarré, car son téléchargement a échoué. Vérifiez la connexion internet, puis réessayez.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Le serveur n’a pas démarré, car son téléchargement ne s’est pas terminé en {seconds} secondes. Aucune clé n’a encore été vérifiée. Réessayez : les parties déjà téléchargées sont conservées.",
   "error.backend.mcpServerCaFileUnusable":
     "Le serveur n’a pas démarré, car le fichier de certificat {path} est introuvable ou non valide. Corrigez ou supprimez la ligne cafile du fichier .npmrc ou .bunfig.toml dans le dossier personnel de l’ordinateur qui exécute OpenBot, puis réessayez.",
   "error.backend.mcpServerFailedToStart": "Le serveur n’a pas démarré : {reason}",
@@ -509,6 +517,12 @@ export const messages = {
     "{provider} n’a pas pu joindre le serveur MCP {name}. Ouvrez {name} dans Marketplace, Apps, et vérifiez que son adresse est correcte et que le serveur fonctionne. Commencez ensuite une nouvelle discussion pour réessayer.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} a joint le serveur MCP {name}, mais n’a pas reçu de liste d’outils utilisable. Vérifiez que l’app qui exécute le serveur est ouverte, prête et à jour. Attendez une minute, puis envoyez un nouveau message.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} ne peut pas utiliser le serveur MCP {name}, car il n’accepte pas une réponse du serveur. Un nouveau chat n’y change rien. Les agents d’autres fournisseurs le peuvent peut-être.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Au dernier démarrage du serveur MCP {name}, {provider} n’a pas accepté une réponse du serveur. Les agents d’autres fournisseurs peuvent peut-être l’utiliser.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} ne peut pas utiliser le serveur MCP {name}, car il n’accepte pas le format de l’outil {tool}. Un nouveau chat n’y change rien. Les agents d’autres fournisseurs le peuvent peut-être.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} n’a pas pu démarrer le serveur MCP {name}, car OpenBot n’a pas trouvé son programme. Commencez une nouvelle discussion pour réessayer. S’il ne démarre toujours pas, ouvrez {name} dans Marketplace, Apps, choisissez Modifier et vérifiez sa commande.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -525,6 +539,10 @@ export const messages = {
     "{provider} n’a pas pu obtenir les outils GitHub, car GitHub n’a pas répondu. Ouvrez GitHub dans Marketplace, Apps, et reconnectez-le s’il vous le demande. Commencez ensuite une nouvelle discussion pour réessayer.",
   "error.backend.computerUseNotStarted":
     "{provider} n’a pas pu démarrer Computer Use, donc les agents ne peuvent pas utiliser d’autres apps pour le moment. Commencez une nouvelle discussion pour réessayer. Si cela échoue encore, redémarrez OpenBot et vérifiez la configuration dans Réglages, Computer Use.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Computer Use n’a pas démarré pour {agent} dans le chat principal. Cet agent ne peut pas y utiliser d’autres apps. Commencez une nouvelle discussion avec lui pour réessayer. Si cela échoue encore, redémarrez OpenBot et vérifiez Réglages, Computer Use.",
+  "error.backend.computerUseNotStartedInThread":
+    "Computer Use n’a pas démarré pour {agent} dans « {thread} ». Cet agent ne peut pas y utiliser d’autres apps. Commencez une nouvelle discussion ou un nouveau fil. Si cela échoue encore, redémarrez OpenBot et vérifiez Réglages, Computer Use.",
   "error.backend.codexAutoReviewRequired":
     "La politique Codex de votre organisation exige la vérification automatique. Codex approuve ou refuse les actions de cet agent, donc OpenBot ne vous demande pas votre accord avant.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -534,7 +552,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot n’a pas pu renouveler la connexion à ce serveur MCP pour le moment. La connexion est conservée, et la prochaine requête réessaiera. Si cette erreur persiste, l’utilisateur peut se déconnecter du serveur dans OpenBot, puis se reconnecter.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Le serveur MCP a besoin de plus d’accès pour cette requête que la connexion Google d’OpenBot ne peut en donner. La connexion est conservée pour les autres outils, et une nouvelle connexion ne peut pas donner cet accès. L’utilisateur peut faire cette action dans l’app elle-même, par exemple sur sa page web, ou enregistrer sa propre app de connexion pour ce serveur dans OpenBot.",
+    "Le serveur MCP a besoin de plus d’accès pour cette requête que la connexion d’OpenBot ne peut en donner. La connexion est conservée pour les autres outils, et une nouvelle connexion ne peut pas donner cet accès. L’utilisateur peut faire cette action dans l’app elle-même, par exemple sur sa page web, ou enregistrer sa propre app de connexion pour ce serveur dans OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot n’a pas pu joindre le serveur. Vérifiez l’URL et votre réseau.",
   "error.backend.mcpServerUnreachableAt":
     "L’ordinateur qui exécute OpenBot n’a pas pu se connecter à {host}. Vérifiez qu’un pare-feu, un VPN, un proxy ou un filtre DNS de cet ordinateur ne bloque pas cette adresse.",
@@ -636,6 +654,11 @@ export const messages = {
   "error.backend.promptInactive": "Cette question n’est plus active.",
   "error.backend.promptAnswerMismatch": "Une réponse ne correspond à aucune question active.",
   "error.backend.promptChoiceOnly": "Cette question n’accepte que les choix proposés. Répondez par l’un d’eux.",
+  "error.backend.promptTooManyChoices": {
+    one: "Cette question n’accepte que {count} choix. Retirez les autres, puis renvoyez votre réponse.",
+    many: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
+    other: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
+  },
   "error.backend.approvalInactive": "Cette approbation n’est plus active.",
   "error.backend.feedbackNeedsPhone":
     "Seule l'app OpenBot du téléphone peut envoyer ce rapport, car elle ajoute la version et le journal d'assistance du téléphone. Ouvre cette discussion sur le téléphone. Si tu y vois ce message, mets à jour l'app du téléphone.",
@@ -721,6 +744,8 @@ export const messages = {
   "error.backend.browserInputProtected": "La saisie du navigateur est protégée pendant l’authentification.",
   "error.backend.browserScreenshotViewportCut":
     "La capture d’écran n’a pas pu afficher toute la zone d’affichage émulée, car la vue du navigateur a changé de taille pendant la capture. Refaites la capture d’écran.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot n'affiche plus le contenu de ses fenêtres, le navigateur ne peut donc pas faire de capture d'écran. OpenBot essaie de réparer cela lorsque l'ordinateur est déverrouillé et utilisé. Réessayez dans une minute. Si la fenêtre d'OpenBot est toujours figée, quittez OpenBot et rouvrez-le.",
   "error.backend.browserTypingValueRefused":
     "Le champ n’a pas accepté le texte et a conservé sa valeur. Utilisez le format {format}.",
   "error.backend.browserTypingReadOnly": "Le champ est en lecture seule et a conservé sa valeur.",

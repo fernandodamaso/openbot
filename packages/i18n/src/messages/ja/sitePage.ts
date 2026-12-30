@@ -150,9 +150,12 @@ export const messages = {
     "ギフトのアイコンが目印です。ウェルカムクレジットだけでリクエストの全額を支払える場合に使えます。購入したクレジットとの併用やサーバーへの移動はできません。",
   "sitePage.credits.license": "パックとライセンス",
   "sitePage.credits.licenseBody":
-    "アプリの「クレジット」で、自分用またはサーバー用のパックを購入できます。毎月、Starter には {starter} クレジット、Team には {people} 人分で {team} クレジットが付きます。Team は 1 人追加するごとに {extra} クレジット増えます。ライセンスの未使用クレジットは毎月失効します。",
+    "アプリの「クレジット」で、自分用またはサーバー用のパックを購入できます。毎月、ライセンスを持つ人それぞれに {amount} クレジットが付きます。ライセンスの未使用クレジットは毎月失効します。",
   "sitePage.credits.googleAppsBody":
     "OpenBot 経由で Google にログインすると、サーバーごとに Gmail、Google カレンダー、Google ドライブを合わせて月 {free} 回まで無料で呼び出せます。超過分は 1 クレジットで {perCredit} 回呼び出せます。Gmail のスレッド検索と下書き一覧の取得は、それぞれ 1 回につき {search} 回分の呼び出しとして数えます。",
+  "sitePage.credits.hosting": "アプリホスティングとライブデータ",
+  "sitePage.credits.hostingBody":
+    "公開されたウェブサイトやアプリは有効期限なしで公開され、静的ページにはクレジットを消費しません。ライブ機能（マルチプレイヤー、アンケート、ランキング、共有ステート）にはアカウントごとに毎月の小さな無料枠が含まれます。それ以降はアプリごとに月額上限付きでクレジットを有効化でき、1クレジットでマルチプレイヤー約50分または保存・回答約2,000件をカバーします。追加サイト枠は1枠あたり{slotCredits}クレジットです。",
   "sitePage.credits.unavailable": "現在、モデルの料金を表示できません。",
   "sitePage.credits.search": "モデル名や開発元で検索",
   "sitePage.credits.categories": "モデルの種類",
@@ -572,4 +575,27 @@ export const messages = {
   "sitePage.site.footer.available": "macOS、Windows、Linux、iOS、Android に対応",
   "sitePage.site.footer.made": "ポーランドで{love}を込めて制作",
   "sitePage.site.footer.love": "愛",
+  "sitePage.site.footer.cookies": "Cookie設定",
+  "sitePage.site.cookies.region": "Cookieの同意",
+  "sitePage.site.cookies.description": "訪問や広告の計測に任意のCookieを使用します。",
+  "sitePage.site.cookies.privacyPolicy": "プライバシーポリシー",
+  "sitePage.site.cookies.customize": "設定",
+  "sitePage.site.cookies.decline": "拒否",
+  "sitePage.site.cookies.accept": "許可",
+  "sitePage.site.cookies.acceptAll": "すべて許可",
+  "sitePage.site.cookies.dialogTitle": "Cookie設定",
+  "sitePage.site.cookies.dialogDescription":
+    "openbot.runでOpenBotが使用できる任意のCookieを選択してください。設定はいつでも変更または撤回できます。",
+  "sitePage.site.cookies.close": "Cookie設定を閉じる",
+  "sitePage.site.cookies.necessaryTitle": "必須",
+  "sitePage.site.cookies.necessaryDescription": "ログインセッション、言語設定、Cookieの選択を保持します。",
+  "sitePage.site.cookies.alwaysOn": "常にオン",
+  "sitePage.site.cookies.analyticsTitle": "分析 (Google)",
+  "sitePage.site.cookies.analyticsDescription":
+    "サイトの訪問状況とパフォーマンスを計測するためGoogle Tagを読み込みます。",
+  "sitePage.site.cookies.marketingTitle": "マーケティング (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "広告効果とデスクトップアプリのダウンロードを計測するためMeta Pixelを読み込みます。",
+  "sitePage.site.cookies.declineAll": "すべて拒否",
+  "sitePage.site.cookies.save": "設定を保存",
 } as const satisfies PartialTranslation<typeof source>;

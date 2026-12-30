@@ -13,6 +13,8 @@ enum class RouteKind(val path: String) {
   Channel("channel"),
   ChannelDetail("channelDetail"),
   ChannelListen("channelListen"),
+  Talk("talk"),
+  ChannelTalk("channelTalk"),
   ReviewMessage("reviewMessage"),
   ReviewChannel("reviewChannel"),
   ReviewAnswer("reviewAnswer");

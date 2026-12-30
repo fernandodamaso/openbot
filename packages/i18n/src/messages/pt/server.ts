@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Usar apps conectados dos agentes",
+  "server.mcp.appsShort": "Apps",
   "server.mcp.place": "Onde o app é executado",
   "server.mcp.placeLocal": "No computador deste servidor",
   "server.mcp.placeLocalHint": "Usa um endereço local. Outros computadores não podem se conectar.",
@@ -116,8 +118,9 @@ export const messages = {
   "server.add.use.work": "Trabalho",
   "server.add.license.people": "Pessoas no trabalho",
   "server.add.license.minimum": {
-    one: "{count} pessoa já usa seus servidores, então você não pode escolher menos.",
-    other: "{count} pessoas já usam seus servidores, então você não pode escolher menos.",
+    one: "{count} licença está atribuída agora, então você não pode escolher menos.",
+    many: "{count} licenças estão atribuídas agora, então você não pode escolher menos.",
+    other: "{count} licenças estão atribuídas agora, então você não pode escolher menos.",
   },
   "server.add.license.bundle": "Pacote −{percent}%",
   "server.add.license.included": "Inclui: {license}",
@@ -148,6 +151,8 @@ export const messages = {
     "O OpenBot para o servidor e move os agentes, chats e arquivos dele para a lixeira.",
   "server.local.deleteDefaultDescription":
     "O OpenBot reinicia. Ele mantém o banco de dados, as conversas e as pastas dos agentes por 30 dias e depois os envia para a lixeira do sistema. Os arquivos compartilhados, os downloads e os outros servidores permanecem no lugar.",
+  "server.local.deleteSharedDescription":
+    "O OpenBot reinicia e remove este servidor da sua conta. Outra conta neste computador ainda o usa, então os agentes, as conversas e os arquivos permanecem neste computador.",
   "server.local.pairingHost": "O Mobile Connect usa {name}.",
   "server.local.pairingUnavailable":
     "Selecione um servidor seu para parear um celular ou entre na sua conta pelo celular.",
@@ -156,6 +161,10 @@ export const messages = {
   "server.local.restore": "Restaurar servidor",
   "server.local.restoreDescription":
     "O OpenBot restaura os arquivos locais e reinicia. Talvez você precise convidar os membros novamente.",
+  "server.local.leftDescription":
+    "Outra conta neste computador ainda usa os agentes, as conversas e os arquivos deste servidor. Você pode adicionar o servidor à sua conta novamente.",
+  "server.local.rejoinDescription":
+    "O OpenBot mostra este servidor na sua conta novamente e reinicia. Talvez você precise convidar os membros novamente.",
   "server.local.discard": "Mover para a lixeira",
   "server.local.discardDescription":
     "O OpenBot moverá os arquivos para a lixeira do sistema agora. Você não poderá mais restaurar este servidor no OpenBot.",
@@ -653,6 +662,21 @@ export const messages = {
   "server.invite.description":
     "Os convites de uso único expiram após 24 horas. Um link permanente nunca expira e funciona para quem o tiver.",
   "server.invite.method": "Forma de convite",
+  "server.organization.owner": "Este servidor pertence a {name}",
+  "server.organization.access": "Só pessoas com licença podem entrar.",
+  "server.organization.inviteDescription":
+    "Os convites de uso único expiram após 24 horas. Um link permanente nunca expira.",
+  "server.organization.emailHint":
+    "Apenas o proprietário ou um admin da organização pode convidar uma pessoa sem licença. Ela recebe uma licença livre.",
+  "server.organization.linkHint":
+    "Com um link, só podem entrar pessoas que já têm licença. Para dar uma licença a uma pessoa, convide-a por e-mail.",
+  "server.organization.guest": "Convidado",
+  "server.organization.guestLicense": "Licença de outra organização",
+  "server.organization.noLicense": "Sem licença",
+  "server.organization.unlicensed":
+    "As pessoas sem licença mantêm o acesso. Dê uma licença a elas em Configurações > Faturamento.",
+  "server.organization.unlicensedAdmin":
+    "As pessoas sem licença mantêm o acesso. Um admin da organização pode dar uma licença a elas.",
   "server.invite.email": "E-mail",
   "server.invite.link": "Link do convite",
   "server.invite.permaLink": "Link fixo",
@@ -680,13 +704,17 @@ export const messages = {
     other:
       "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, altere o plano em Faturamento.",
   },
+  "server.invite.fullLicense": {
+    one: "Este servidor atingiu o máximo de {count} membro. Para convidar mais pessoas, adquira mais licenças em Configurações > Faturamento. Seu servidor poderá ter uma pessoa para cada licença.",
+    many: "Este servidor atingiu o máximo de {count} de membros. Para convidar mais pessoas, adquira mais licenças em Configurações > Faturamento. Seu servidor poderá ter uma pessoa para cada licença.",
+    other:
+      "Este servidor atingiu o máximo de {count} membros. Para convidar mais pessoas, adquira mais licenças em Configurações > Faturamento. Seu servidor poderá ter uma pessoa para cada licença.",
+  },
   "server.invite.planFullAskOwner": {
     one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
     other:
       "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
   },
-  "server.invite.planFullLicense":
-    "Sua licença não tem usuário livre, então uma nova pessoa também adiciona 1 usuário à sua licença.",
   "server.invite.qrLabel": "QR code do convite",
   "server.invite.qrDescription": "Escaneie este código no OpenBot Mobile para entrar neste servidor.",
   "server.invite.accepted": "Convite aceito",

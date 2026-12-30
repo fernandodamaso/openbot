@@ -41,14 +41,15 @@ export const messages = {
     "O OpenBot ainda não consegue ler as configurações de voz. Desbloqueie o telefone e tente de novo.",
   "mobile.car.voice.needsUnlockShort": "Desbloqueie o telefone e tente de novo",
   "mobile.car.voice.needsVoiceMatch":
-    "Para falar no carro, abra o OpenBot no seu telefone e ative {setting} em Ajustes > {section} > {page}.",
-  "mobile.car.voice.needsVoiceMatchShort": "Ative {setting} no OpenBot do seu telefone",
+    "Para falar no carro, ative {setting} no OpenBot do seu telefone: toque no seu nome na parte inferior da barra lateral e depois em {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort":
+    "Ative {setting} no OpenBot do seu telefone: toque no seu nome na barra lateral",
   "mobile.car.voice.needsReplyVoice":
     "Escolha uma voz das respostas no OpenBot do seu telefone: Ajustes > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "Escolha uma voz no OpenBot do seu telefone",
   "mobile.car.voice.needsVoiceModel":
-    "Baixe o modelo de voz no OpenBot do seu telefone: Ajustes > {section} > {setting}.",
-  "mobile.car.voice.needsVoiceModelShort": "Baixe o modelo de voz no OpenBot do seu telefone",
+    "Baixe o Supertonic 3 no OpenBot do seu telefone: Ajustes > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "Baixe o Supertonic 3 no OpenBot do seu telefone",
   "mobile.car.voice.ok": "OK",
   "mobile.car.action.mute": "Silenciar",
   "mobile.car.action.unmute": "Ativar",

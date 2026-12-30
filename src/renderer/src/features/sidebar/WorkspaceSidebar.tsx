@@ -1,4 +1,4 @@
-import type { ChatWindowTarget } from "@openbot/contracts/ipc";
+import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
@@ -7,18 +7,13 @@ import { SIDEBAR_FOLDER_PINS_CAPABILITY } from "@openbot/contracts/team-protocol
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { setForkTurnProgressReader } from "@openbot/ui/features/sidebar/fork-activity";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/SidebarChromeExtensionCard";
-import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
-import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobileAppCard";
-import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarOpenRequest } from "@openbot/ui/features/sidebar/sidebar-open-requests";
 import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
-import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
@@ -67,10 +62,10 @@ import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
 import { createNeighborAgentShortcuts, createNumberedShortcuts } from "../window/workspace-shortcuts";
 import { useWrapped } from "../wrapped/wrapped-context";
-import { createCardVisibility, createCommunityCardVisibility } from "./community-card";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
 import { createOpenRequests, type OpenAnswerDrafts } from "./open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
+import { SidebarPromoSlot } from "./SidebarPromoSlot";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
 
@@ -136,7 +131,8 @@ export function WorkspaceSidebar(props: {
   const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals, turnProgress, answerPromptRequest, respondToApprovalRequest } = useTurns();
+  const { pendingPrompts, approvals, turnProgress, answerPromptRequest, respondToApprovalRequest, wholeApproval } =
+    useTurns();
   const mediaApproval = useDesktopMediaApproval();
   setForkTurnProgressReader((agentId) => turnProgress()[agentId]);
   onCleanup(() => setForkTurnProgressReader(() => undefined));
@@ -189,7 +185,6 @@ export function WorkspaceSidebar(props: {
     reorderSidebarPeople,
   } = useSidebar();
   const folderPinsSupported = () => activeServerSupportsCapability(SIDEBAR_FOLDER_PINS_CAPABILITY);
-  const mobileAppVisibility = createCardVisibility("openbot:mobile-app-card-dismissed");
   const orderedAgents = createMemo(() =>
     sidebarAgentOrder(agentList(), {
       layout: sidebarLayout(),
@@ -198,57 +193,9 @@ export function WorkspaceSidebar(props: {
       hiddenAgentIds: userHiddenAgentIds(),
     }).filter((agent) => !userHiddenAgentIds().has(agent.id)),
   );
-  const chromeExtensionVisibility = createCardVisibility("openbot:chrome-extension-card-dismissed");
   const { centralAuth } = useAuth();
-  const chromeExtensionCard: SidebarPromoCard = {
-    id: "chrome-extension",
-    get label() {
-      return t("sidebar.chromeExtension.title");
-    },
-    content: () => (
-      <SidebarChromeExtensionCard
-        agents={orderedAgents()}
-        onAdd={() => void appPort().openExternal("chrome-extension")}
-        onDismiss={chromeExtensionVisibility.dismiss}
-      />
-    ),
-  };
-  const mobileAppPromoCard: SidebarPromoCard = {
-    id: "mobile-app",
-    get label() {
-      return t("sidebar.mobileApp.pocketTitle");
-    },
-    content: () => (
-      <SidebarMobileAppCard
-        agents={orderedAgents()}
-        onInstall={(phone) => openMobileInstall(phone)}
-        onDismiss={mobileAppVisibility.dismiss}
-      />
-    ),
-  };
   const wrapped = useWrapped();
   const setup = useSetup();
-  const wrappedPromoCard: SidebarPromoCard = {
-    id: "wrapped",
-    get label() {
-      return t("wrapped.title");
-    },
-    content: () => (
-      <Show when={wrapped.entry()}>
-        {(entry) => (
-          <WrappedPromoCard
-            year={entry().year}
-            onOpen={() => entry().onOpen()}
-            onDismiss={wrapped.dismissPromo}
-            onSeen={wrapped.markPromoSeen}
-          />
-        )}
-      </Show>
-    ),
-  };
-  const chromeExtensionCardShown = createMemo(
-    () => centralAuth().status === "signed_in" && !chromeExtensionVisibility.dismissed(),
-  );
   const firstChatOpen = () => {
     const target = setup.firstChat();
     const auth = centralAuth();
@@ -256,17 +203,18 @@ export function WorkspaceSidebar(props: {
       return false;
     return !agentListSettled() || agentList().some((agent) => agent.id === target.agentId);
   };
-  const promoted = () => !platform.landingPreview && !alertCards.shown() && !firstChatOpen();
-  const promoCards = createMemo(() => [
-    ...(wrapped.promoShown() ? [wrappedPromoCard] : []),
-    ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
-    ...(!mobileAppVisibility.dismissed() &&
-    serverActions.allServers().some((server) => server.kind === "local" || server.mobileConnectAvailable)
-      ? [mobileAppPromoCard]
-      : []),
-  ]);
-  const communityCard = createCommunityCardVisibility();
   const alertCards = createSidebarAlertCards(activeServer, serverSettingsOpen);
+  const promoBlocked = () =>
+    platform.landingPreview ||
+    platform.secondaryWindow ||
+    alertCards.shown() ||
+    firstChatOpen() ||
+    agentList().length === 0;
+  const mobileConnectAvailable = () =>
+    serverActions.allServers().some((server) => server.kind === "local" || server.mobileConnectAvailable);
+  const readPromoStats = (serverId: string) =>
+    serverId === LOCAL_SERVER_ID ? appPort().getSentMessageStats() : appPort().agent.getMemberMessageStats(serverId);
+  const promoReadStats = () => (platform.landingPreview ? undefined : readPromoStats);
 
   const sidebarChannels = () =>
     !channels.state.listed && (!serverScope.loaded() || channels.supported()) && serverScope.frameChannels().length > 0
@@ -452,6 +400,7 @@ export function WorkspaceSidebar(props: {
                 items: openRequests.items(),
                 answerDraft: props.answerDrafts,
                 media: mediaApproval,
+                wholeApproval,
                 sendShortcut: deviceSendShortcut(platform.appInfo()?.platform),
                 onAnswer: (request, answers) =>
                   answerPromptRequest(
@@ -544,16 +493,18 @@ export function WorkspaceSidebar(props: {
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            <Show when={promoted()}>
-              <SidebarPromoDeck cards={promoCards()} />
-            </Show>
-            <Show when={promoted() && promoCards().length === 0 && !communityCard.dismissed()}>
-              <SidebarCommunityCard
-                onJoinDiscord={() => void appPort().openExternal("discord")}
-                onFollowX={() => void appPort().openExternal("x")}
-                onDismiss={communityCard.dismiss}
-              />
-            </Show>
+            <SidebarPromoSlot
+              surface="desktop"
+              serverId={activeServerId()}
+              agents={orderedAgents()}
+              signedIn={centralAuth().status === "signed_in"}
+              mobileConnectAvailable={mobileConnectAvailable()}
+              blocked={promoBlocked()}
+              wrapped={wrapped}
+              readStats={promoReadStats()}
+              openExternal={(destination) => void appPort().openExternal(destination)}
+              openMobileInstall={(phone) => openMobileInstall(phone)}
+            />
             <SidebarUpdateIsland />
           </>
         }

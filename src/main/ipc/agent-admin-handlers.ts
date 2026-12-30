@@ -77,6 +77,7 @@ import {
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -252,7 +253,14 @@ export function agentAdminIpcHandlers({
       }),
       updateAgentHostSettings: scopedHandler(parseUpdateAgentHostSettingsInput, {
         local: (input) => runCauseEffect(hostSettings.update(input)),
-        remote: (input, serverId) => remoteHostSettings(serverId, AGENT_HOST_SETTINGS_ROUTES.update, input),
+        remote: (input, serverId) => {
+          if (
+            input.automationLevel !== undefined &&
+            !remoteServers.supportsCapability(serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY)
+          )
+            throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          return remoteHostSettings(serverId, AGENT_HOST_SETTINGS_ROUTES.update, input);
+        },
       }),
       getAgentBackupModels: scopedHandler((value) => requireString(value, "agentId"), {
         local: (agentId) => hostSettings.readBackupModels(agentId),
@@ -374,11 +382,22 @@ export function agentAdminIpcHandlers({
       }),
       updateAgentDefaultsOverview: scopedHandler(parseUpdateAgentDefaultsInput, {
         local: (input) => runCauseEffect(defaultsSettings.update(input)),
-        remote: (input, serverId) => remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.update, input),
+        remote: (input, serverId) => {
+          if (
+            input.automationLevel !== undefined &&
+            !remoteServers.supportsCapability(serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY)
+          )
+            throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          return remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.update, input);
+        },
       }),
       setAgentDefaultChoice: scopedHandler(parseSetAgentDefaultChoiceInput, {
         local: (input) => runCauseEffect(defaultsSettings.setChoice(input)),
-        remote: (input, serverId) => remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.choice, input),
+        remote: (input, serverId) => {
+          if (input.choice === "view" && !remoteServers.supportsCapability(serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY))
+            throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          return remoteAgentDefaults(serverId, AGENT_DEFAULTS_ROUTES.choice, input);
+        },
       }),
       listBrowserProxies: scopedQueryHandler({
         local: () => browserProfiles.listProxies(),

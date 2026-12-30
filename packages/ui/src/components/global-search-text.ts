@@ -1,14 +1,20 @@
+import { foldApostrophes } from "@openbot/contracts/search-text";
+
 export interface MatchPart {
   text: string;
   match: boolean;
 }
 
-export function normalizedSearchText(value: string): string {
+export function typedSearchText(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
+export function normalizedSearchText(value: string): string {
+  return foldApostrophes(typedSearchText(value));
+}
+
 function loweredForMatching(text: string): string | undefined {
-  const lowered = text.toLocaleLowerCase();
+  const lowered = foldApostrophes(text.toLocaleLowerCase());
   return lowered.length === text.length ? lowered : undefined;
 }
 
@@ -16,7 +22,8 @@ export function matchParts(text: string, query: string): MatchPart[] {
   return needleParts(text, normalizedSearchText(query));
 }
 
-export function needleParts(text: string, needle: string): MatchPart[] {
+export function needleParts(text: string, query: string): MatchPart[] {
+  const needle = foldApostrophes(query);
   const lowered = loweredForMatching(text);
   if (!needle || lowered === undefined) return [{ text, match: false }];
   const parts: MatchPart[] = [];

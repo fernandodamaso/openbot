@@ -116,6 +116,9 @@ export function GameStudioPage(props: { serverId: string }) {
       studioLimit(turns.usageLimits(), id, () => limitAsk(agents.studioProjects().find((agent) => agent.id === id))),
     history: (input) => localGameStudio().history(input, props.serverId),
     share: (input) => localGameStudio().share(input, props.serverId),
+    exploreList: (input) => localGameStudio().exploreList(input),
+    exploreRecordRemix: (input) => localGameStudio().exploreRecordRemix(input),
+    exploreHost: (input) => localGameStudio().exploreHost(input, props.serverId),
     app: (input) => localGameStudio().app(input, props.serverId),
     capture: (area) => localGameStudio().capture(area),
     changeModel: (id, choice) => agents.updateAgent(id, choice),
@@ -136,6 +139,7 @@ export function GameStudioPage(props: { serverId: string }) {
     answer: (prompt, answers) => turns.answerPromptRequest(prompt.agentId, prompt.threadId, prompt.requestId, answers),
     suggestion: (agentId) => promptSuggestions[composerDraftKey({ agentId, serverId: props.serverId })],
     media,
+    wholeApproval: turns.wholeApproval,
   };
   async function exportRemoteWeb(agentId: string) {
     const result = await latestStudioWeb(agentId, port.history);

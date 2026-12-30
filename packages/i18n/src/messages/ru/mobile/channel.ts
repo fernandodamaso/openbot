@@ -44,6 +44,8 @@ export const messages = {
   "mobile.channel.task.resume": "Продолжить",
   "mobile.channel.task.reassign": "Переназначить",
   "mobile.channel.task.cancel": "Отменить задачу",
+  "mobile.channel.task.confirmRequest":
+    "Будет отменён весь запрос, а не только эта задача. Агенты, которые ещё над ним работают, остановятся, и продолжить его будет нельзя. Чтобы сохранить остальную работу, продолжите или переназначьте эту задачу.",
   "mobile.channel.task.assignmentLoop":
     "{names} передавали эту задачу друг другу слишком много раз. Она остановлена, чтобы не зациклиться.",
   "mobile.channel.task.assignmentLoopMembers":

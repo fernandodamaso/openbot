@@ -262,6 +262,8 @@ export const messages = {
     "{detail}\n\nバックアップモデルに切り替えられませんでした。今使えるモデルがありません。エージェント設定の「バックアップモデル」を確認してください。",
   "error.agent.taskLimitLocalOnly": "タスクの上限は、エージェントを実行しているコンピューターでのみ設定できます。",
   "error.agent.localScriptsOff": "このエージェントはローカルスクリプトを許可していません。",
+  "error.agent.localScriptsViewOnly":
+    "このエージェントはローカルスクリプトに名前、アバター、状態の表示のみを許可しています。",
   "error.agent.localScriptsRateLimited":
     "過去 1 時間に、ローカルスクリプトがこのエージェントに {limit} 件のメッセージまたはルーティンのリクエストを送信しました。後でもう一度お試しください。",
   "error.agent.automationOff": "このエージェントは、ローカルスクリプトによるルーティンの実行を許可していません。",
@@ -321,6 +323,8 @@ export const messages = {
     "この領域は 1 つのディスプレイの中に収まっていません。list_capture_sources が返す 1 つのディスプレイの範囲内で、デスクトップのポイント座標を使ってください。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot に画面収録の権限がありません。ユーザーに「システム設定」→「プライバシーとセキュリティ」→「画面収録とシステムオーディオ録音」を開いて OpenBot をオンにし、OpenBot を終了してから再度開くよう依頼してください。",
+  "error.agent.screenPermissionForUser":
+    "システム設定で OpenBot に画面収録を許可してください。その後、OpenBot を終了して再度開いてください。",
   "error.agent.screenCaptureListPermission":
     "OpenBot にはまだ画面収録の権限がないため、ウインドウを一覧表示できません。ディスプレイをキャプチャするには、target screen で capture_screen を呼び出してください。ユーザーが先にキャプチャを承認し、その後 macOS がユーザーに権限を求めることがあります。",
   "error.agent.screenCaptureEmptyWindows":

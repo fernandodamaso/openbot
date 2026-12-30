@@ -48,8 +48,11 @@ import { StaticI18nProvider } from "../../i18n-context";
 import { startupLoadingScene } from "../../startup-animation-preference";
 import { syncTextStyle } from "../../text-style-preference";
 import { ChatChartProvider } from "../conversation/chat-chart";
-import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
-import { clearStoredComposerDrafts } from "../conversation/composer-draft-storage";
+import {
+  clearStoredComposerDrafts,
+  clearStoredQueueEdit,
+  clearStoredThreadQueueEdit,
+} from "../conversation/composer-draft-storage";
 import { clearSavedSends } from "../conversation/stores/pending-send-storage";
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { forgetFirstRun } from "../first-morning/first-morning-store";

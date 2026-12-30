@@ -37,6 +37,7 @@ async function run(
     | "always"
     | "sent"
     | "resume"
+    | "setup"
     | "held-errors"
     | "held-output"
     | "own-process"
@@ -272,6 +273,7 @@ const report: {
   always?: Result;
   sent?: Result;
   resume?: Result;
+  setup?: Result;
   heldErrors?: Result;
   heldOutput?: Result;
   ownProcess?: Result;
@@ -311,6 +313,8 @@ try {
     replies: 2,
   });
   const retried = { status: "completed", events: ["open", "open", "prompt"], errors: [], replies: 1 };
+  report.setup = await run("setup");
+  assert.deepEqual(report.setup, retried);
   report.heldErrors = await run("held-errors");
   assert.deepEqual(report.heldErrors, retried);
   report.heldOutput = await run("held-output");

@@ -6,6 +6,7 @@ import {
   AUTOMATED_EMAIL_HEADERS,
   EMAIL_CODE_DELIVERY_BUDGET_MS,
   type PreparedEmailMessage,
+  prepareAudienceLinkEmail,
   prepareComputerLinkEmail,
   prepareContactMessage,
   prepareEmailCode,
@@ -21,6 +22,7 @@ import {
   sendPrivateEmail,
 } from "./smtp-email-delivery";
 import type {
+  AudienceLinkEmailDelivery,
   ComputerLinkEmailDelivery,
   ContactMessageDelivery,
   EmailCodeDelivery,
@@ -148,6 +150,16 @@ export function createComputerLinkEmailDelivery(
   const senders = readEmailSenders(bindings);
   return senders
     ? { send: (email) => deliver(analytics, "computer_link", senders, prepareComputerLinkEmail(email)) }
+    : null;
+}
+
+export function createAudienceLinkEmailDelivery(
+  bindings: EmailDeliveryBindings,
+  analytics: AccountAnalytics,
+): AudienceLinkEmailDelivery | null {
+  const senders = readEmailSenders(bindings);
+  return senders
+    ? { send: (message) => deliver(analytics, "computer_link", senders, prepareAudienceLinkEmail(message)) }
     : null;
 }
 

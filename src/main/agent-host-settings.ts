@@ -19,6 +19,7 @@ import {
   type AgentTaskLimitSettings,
   agentAutoContinueEnabled,
   agentAutomationAllowed,
+  agentAutomationLevel,
   agentComputerUseEnabled,
   agentFastModeSettings,
   agentMemoryAppHasAuthHeader,
@@ -30,6 +31,7 @@ import {
   agentOpenBotMemoryActive,
   agentQuickAcknowledgementEnabled,
   agentSpeed,
+  automationLevelFields,
   isAgentMemoryApp,
   type UpdateAgentAutoContinueInput,
   type UpdateAgentBackupModelsInput,
@@ -125,9 +127,11 @@ export function createAgentHostSettings({
     return agent;
   }
   function settings(agent: AgentSummary): AgentHostSettings {
+    const defaults = agentDefaults.get();
     return {
       computerUse: agentComputerUseEnabled(agent),
-      allowAutomation: agentAutomationAllowed(agent, agentDefaults.get()),
+      allowAutomation: agentAutomationAllowed(agent, defaults),
+      automationLevel: agentAutomationLevel(agent, defaults),
       busyMessageMode: agent.busyMessageMode ?? null,
       defaultBusyMessageMode: busyMessageMode.get().mode,
     };
@@ -137,7 +141,13 @@ export function createAgentHostSettings({
     ...changes
   }: UpdateAgentHostSettingsInput) {
     yield* sync(() => requireAgent(agentId));
-    const agent = yield* agents.updateAgent({ agentId, ...changes }).pipe(toAgentHostSettingsFailure);
+    const normalized =
+      changes.automationLevel !== undefined
+        ? { ...changes, ...automationLevelFields(changes.automationLevel) }
+        : changes.allowAutomation !== undefined
+          ? { ...changes, ...automationLevelFields(changes.allowAutomation ? "full" : "off") }
+          : changes;
+    const agent = yield* agents.updateAgent({ agentId, ...normalized }).pipe(toAgentHostSettingsFailure);
     return settings(agent);
   });
   const backupModels = (agent: AgentSummary): AgentBackupModelSettings => ({

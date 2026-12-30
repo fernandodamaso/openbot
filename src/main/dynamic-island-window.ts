@@ -31,9 +31,10 @@ import {
 } from "./dynamic-island-preference-store";
 import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
-import { setX11InputShape } from "./linux-x11-input-shape";
+import { invalidateX11InputShape, setX11InputShape } from "./linux-x11-input-shape";
 import type { MacNotchReadFailed } from "./mac-notch-geometry";
 import { keepPanelStationary } from "./mac-panel-activation";
+import { OverlayWindowBoundsGuard } from "./overlay-window-bounds";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
@@ -122,7 +123,10 @@ export class DynamicIslandWindowController {
   readonly #collapseTimers = new Map<number, ReturnType<typeof setTimeout>>();
   readonly #inputRegions = new Map<number, AgentDockInputRect[]>();
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
-  readonly #pendingInputShapes = new WeakSet<BrowserWindow>();
+  readonly #shapeTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  readonly #inputShapeTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  readonly #boundsGuards = new WeakMap<BrowserWindow, OverlayWindowBoundsGuard>();
+  readonly #lastMovePositions = new WeakMap<BrowserWindow, { x: number; y: number }>();
   readonly #keyboardReturn = new Map<number, BrowserWindow | null>();
   readonly #preferenceMutation = Semaphore.makeUnsafe(1);
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
@@ -307,7 +311,7 @@ export class DynamicIslandWindowController {
       drag.moved = true;
       const placement = this.#placement(display);
       this.#syncLayout(displayId, window, placement.layout);
-      placeWindow(window, this.#windowBounds(placement, true));
+      this.#placeWindow(window, this.#windowBounds(placement, true));
       if (this.#options.windowKind === "x11") this.#applyShape(displayId, window);
     }
     if (phase !== "end") return Effect.void;
@@ -370,7 +374,7 @@ export class DynamicIslandWindowController {
     const display = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
     const placement = display ? this.#placement(display) : undefined;
     this.#cancelCollapse(displayId);
-    if (interactive && placement) placeWindow(window, this.#windowBounds(placement, true));
+    if (interactive && placement) this.#placeWindow(window, this.#windowBounds(placement, true));
     if (this.#options.windowKind === "x11") this.#applyShape(displayId, window);
     else letPointerThrough(this.#options.pointerForwarding, window, !interactive);
     const wantsKeyboard = interactive && keyboard;
@@ -412,7 +416,7 @@ export class DynamicIslandWindowController {
           return;
         const current = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
         if (!current) return;
-        placeWindow(window, this.#windowBounds(this.#placement(current), false));
+        this.#placeWindow(window, this.#windowBounds(this.#placement(current), false));
         if (this.#options.windowKind === "x11") this.#applyShape(displayId, window);
       }, DYNAMIC_ISLAND_COLLAPSE_SETTLE_MS),
     );
@@ -429,32 +433,84 @@ export class DynamicIslandWindowController {
     this.#applyShape(displayId, window);
   }
 
-  #applyShape(displayId: number, window: BrowserWindow): void {
+  #boundsGuard(window: BrowserWindow, initialBounds?: Rectangle): OverlayWindowBoundsGuard {
+    let guard = this.#boundsGuards.get(window);
+    if (!guard) {
+      guard = new OverlayWindowBoundsGuard(initialBounds);
+      this.#boundsGuards.set(window, guard);
+    }
+    return guard;
+  }
+
+  #placeWindow(window: BrowserWindow, bounds: Rectangle): boolean {
+    return this.#boundsGuard(window).place(window, bounds, () => {
+      if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+    });
+  }
+
+  #applyShapeNow(displayId: number, window: BrowserWindow): void {
+    const shapeTimer = this.#shapeTimers.get(displayId);
+    if (shapeTimer !== undefined) {
+      clearTimeout(shapeTimer);
+      this.#shapeTimers.delete(displayId);
+    }
+    if (this.#options.windowKind !== "x11" || this.#windows.get(displayId) !== window || window.isDestroyed()) return;
     const scaleFactor = this.#options.getDisplays().find((candidate) => candidate.id === displayId)?.scaleFactor;
     this.#setShape(window, this.#inputRegions.get(displayId) ?? [], scaleFactor);
     this.#scheduleInputShape(displayId, window);
   }
 
+  #applyShape(displayId: number, window: BrowserWindow): void {
+    if (this.#options.windowKind !== "x11") return;
+    if (this.#shapeTimers.has(displayId)) return;
+    this.#shapeTimers.set(
+      displayId,
+      setTimeout(() => {
+        this.#shapeTimers.delete(displayId);
+        if (this.#windows.get(displayId) !== window || window.isDestroyed()) return;
+        const scaleFactor = this.#options.getDisplays().find((candidate) => candidate.id === displayId)?.scaleFactor;
+        this.#setShape(window, this.#inputRegions.get(displayId) ?? [], scaleFactor);
+        this.#scheduleInputShape(displayId, window);
+      }, 0),
+    );
+  }
+
   #scheduleInputShape(displayId: number, window: BrowserWindow): void {
-    if (this.#options.windowKind !== "x11" || this.#pendingInputShapes.has(window)) return;
-    this.#pendingInputShapes.add(window);
-    setTimeout(() => {
-      this.#pendingInputShapes.delete(window);
-      if (this.#windows.get(displayId) !== window || window.isDestroyed()) return;
-      const display =
-        this.#options.getDisplays().find((candidate) => candidate.id === displayId) ??
-        this.#options.getPrimaryDisplay();
-      setX11InputShape(window, this.#inputRegions.get(displayId) ?? [], display.scaleFactor);
-    }, 0);
+    if (this.#options.windowKind !== "x11" || this.#inputShapeTimers.has(displayId)) return;
+    this.#inputShapeTimers.set(
+      displayId,
+      setTimeout(() => {
+        this.#inputShapeTimers.delete(displayId);
+        if (this.#windows.get(displayId) !== window || window.isDestroyed()) return;
+        const display =
+          this.#options.getDisplays().find((candidate) => candidate.id === displayId) ??
+          this.#options.getPrimaryDisplay();
+        setX11InputShape(window, this.#inputRegions.get(displayId) ?? [], display.scaleFactor);
+      }, 0),
+    );
+  }
+
+  #clearShapeTimers(displayId: number): void {
+    const shapeTimer = this.#shapeTimers.get(displayId);
+    if (shapeTimer !== undefined) {
+      clearTimeout(shapeTimer);
+      this.#shapeTimers.delete(displayId);
+    }
+    const inputTimer = this.#inputShapeTimers.get(displayId);
+    if (inputTimer !== undefined) {
+      clearTimeout(inputTimer);
+      this.#inputShapeTimers.delete(displayId);
+    }
   }
 
   #setShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number | undefined): void {
     if (this.#options.desktopIgnoresWindowShape) return;
     const drawnShape = shape.length > 0 ? shape : NOTHING_DRAWN_X11_SHAPE;
-    const key = `${scaleFactor ?? ""}:${JSON.stringify(drawnShape)}`;
+    const key = `${scaleFactor ?? ""}:${shapeKey(drawnShape)}`;
     if (this.#appliedShapes.get(window) === key) return;
     window.setShape(drawnShape);
     this.#appliedShapes.set(window, key);
+    if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
   }
 
   #topMode(): "screen" | "work-area" {
@@ -629,6 +685,8 @@ export class DynamicIslandWindowController {
       this.#inputRegions.delete(displayId);
       this.#keyboardReturn.delete(displayId);
       this.#cancelCollapse(displayId);
+      this.#clearShapeTimers(displayId);
+      this.#boundsGuards.get(window)?.clearRetry();
       if (this.#drag?.displayId === displayId) this.#drag = null;
       if (!window.isDestroyed()) window.destroy();
     }
@@ -640,7 +698,7 @@ export class DynamicIslandWindowController {
       const current = this.#windows.get(display.id);
       if (current && !current.isDestroyed()) {
         this.#syncLayout(display.id, current, placement.layout);
-        placeWindow(
+        this.#placeWindow(
           current,
           this.#windowBounds(
             placement,
@@ -649,7 +707,11 @@ export class DynamicIslandWindowController {
               (this.#drag?.displayId === display.id && !this.#drag.committing),
           ),
         );
-        if (this.#options.windowKind === "x11") this.#applyShape(display.id, current);
+        const hidden = !current.isVisible();
+        if (this.#options.windowKind === "x11") {
+          if (hidden) this.#applyShapeNow(display.id, current);
+          else this.#applyShape(display.id, current);
+        }
         if (notchSizeChanged(this.#notchSizes.get(display.id), notchSize)) {
           if (sendToRenderer(current, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
             this.#rememberNotchSize(display.id, notchSize);
@@ -684,7 +746,9 @@ export class DynamicIslandWindowController {
   }
 
   #openDisplayWindow(display: Display, placement: DynamicIslandPlacement): Effect.Effect<void, DynamicIslandFailed> {
-    const window = this.#options.createWindow(this.#windowBounds(placement, false));
+    const initialBounds = this.#windowBounds(placement, false);
+    const window = this.#options.createWindow(initialBounds);
+    const guard = this.#boundsGuard(window, initialBounds);
     this.#windows.set(display.id, window);
     window.setHasShadow(false);
     window.setAlwaysOnTop(true, this.#options.windowKind === "panel" ? "status" : "normal");
@@ -701,8 +765,19 @@ export class DynamicIslandWindowController {
     }
     if (this.#options.windowKind === "x11") {
       this.#setShape(window, [], display.scaleFactor);
-      const restoreInputShape = () => this.#scheduleInputShape(display.id, window);
-      window.on("move", restoreInputShape);
+      const restoreInputShape = () => {
+        if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
+        invalidateX11InputShape(window);
+        this.#scheduleInputShape(display.id, window);
+      };
+      window.on("move", () => {
+        if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
+        const { x, y } = window.getBounds();
+        const previous = this.#lastMovePositions.get(window);
+        if (previous?.x === x && previous.y === y) return;
+        this.#lastMovePositions.set(window, { x, y });
+        restoreInputShape();
+      });
       window.on("resize", restoreInputShape);
       window.on("show", restoreInputShape);
       this.#scheduleInputShape(display.id, window);
@@ -724,8 +799,16 @@ export class DynamicIslandWindowController {
         this.#rememberNotchSize(display.id, notchSize);
       }
     });
+    window.on("hide", () => {
+      if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
+      guard.clearRetry();
+      this.#clearShapeTimers(display.id);
+      this.#appliedShapes.delete(window);
+      if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+    });
     window.once("ready-to-show", () => {
       if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
+      if (this.#options.windowKind === "x11") this.#applyShapeNow(display.id, window);
       this.#show(window);
     });
     window.on("blur", () => this.setInteractive(window.webContents.id, false));
@@ -734,19 +817,24 @@ export class DynamicIslandWindowController {
       this.#options.showContextMenu?.(window, display.id);
     });
     window.on("move", () => {
-      if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
-      const current = this.#options.getDisplays().find((candidate) => candidate.id === display.id);
-      if (!current) return;
-      const interactive =
-        this.#interactiveDisplays.has(display.id) ||
-        this.#collapseTimers.has(display.id) ||
-        (this.#drag?.displayId === display.id && !this.#drag.committing);
-      const expected = this.#windowBounds(this.#placement(current), interactive);
-      const { x, y } = window.getBounds();
-      if (x === expected.x && y === expected.y) return;
-      window.setBounds(expected, false);
+      const expectedBounds = () => {
+        if (this.#windows.get(display.id) !== window || window.isDestroyed()) return null;
+        const current = this.#options.getDisplays().find((candidate) => candidate.id === display.id);
+        if (!current) return null;
+        const interactive =
+          this.#interactiveDisplays.has(display.id) ||
+          this.#collapseTimers.has(display.id) ||
+          (this.#drag?.displayId === display.id && !this.#drag.committing);
+        return this.#windowBounds(this.#placement(current), interactive);
+      };
+      const expected = expectedBounds();
+      if (!expected) return;
+      guard.correctMove(window, expected, expectedBounds, () => {
+        if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+      });
     });
     window.on("closed", () => {
+      guard.clearRetry();
       if (this.#windows.get(display.id) === window) {
         this.#windows.delete(display.id);
         this.#interactiveDisplays.delete(display.id);
@@ -755,6 +843,7 @@ export class DynamicIslandWindowController {
         this.#inputRegions.delete(display.id);
         this.#keyboardReturn.delete(display.id);
         this.#cancelCollapse(display.id);
+        this.#clearShapeTimers(display.id);
         if (this.#drag?.displayId === display.id) this.#drag = null;
       }
     });
@@ -764,7 +853,12 @@ export class DynamicIslandWindowController {
     }).pipe(
       Effect.tapError(() =>
         Effect.sync(() => {
-          if (this.#windows.get(display.id) === window) this.#windows.delete(display.id);
+          guard.clearRetry();
+          if (this.#windows.get(display.id) === window) {
+            this.#windows.delete(display.id);
+            this.#clearShapeTimers(display.id);
+            this.#cancelCollapse(display.id);
+          }
           this.#notchSizes.delete(display.id);
           this.#layouts.delete(display.id);
           if (this.#drag?.displayId === display.id) this.#drag = null;
@@ -792,6 +886,8 @@ export class DynamicIslandWindowController {
 
   private destroyWindows(): void {
     for (const displayId of [...this.#collapseTimers.keys()]) this.#cancelCollapse(displayId);
+    for (const displayId of [...this.#shapeTimers.keys()]) this.#clearShapeTimers(displayId);
+    for (const displayId of [...this.#inputShapeTimers.keys()]) this.#clearShapeTimers(displayId);
     const windows = [...this.#windows.values()];
     this.#windows.clear();
     this.#interactiveDisplays.clear();
@@ -801,6 +897,7 @@ export class DynamicIslandWindowController {
     this.#keyboardReturn.clear();
     this.#drag = null;
     for (const window of windows) {
+      this.#boundsGuards.get(window)?.clearRetry();
       if (!window.isDestroyed()) window.destroy();
     }
   }
@@ -968,8 +1065,8 @@ function criticalActionKey(action: CriticalAction): string {
   return [action.type, action.serverId, action.agentId, id].join("\u0000");
 }
 
-function placeWindow(window: BrowserWindow, bounds: Rectangle): void {
-  if (!isDeepStrictEqual(window.getBounds(), bounds)) window.setBounds(bounds, false);
+function shapeKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
 
 function dynamicIslandNotchSize(display: Pick<Display, "bounds">): DynamicIslandNotchSize {

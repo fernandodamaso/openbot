@@ -1,4 +1,6 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
+import type { CodexLeftOutTools } from "../codex-mcp-tools";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 
 const NAMED_TOOLS = 10;
@@ -7,6 +9,7 @@ export interface MissingChatTools {
   state: "next_message" | "starting" | "missing";
   tools: readonly string[];
   allTools: boolean;
+  refusal?: { readonly reason: string; readonly proven: boolean };
 }
 
 export interface MissingChatToolsReader {
@@ -30,7 +33,8 @@ export function missingChatToolsNote(
   const which = missing.allTools
     ? `the tools of ${name}`
     : `these tools of ${name}: ${missing.tools.slice(0, NAMED_TOOLS).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
-  const [when, status, ask] = arrival(missing.state, reader.waitsForBackground);
+  const [when, status, ask] =
+    missing.refusal === undefined ? arrival(missing.state, reader.waitsForBackground) : refused(missing.refusal);
   const tell = reader.person
     ? `tell the user in one plain sentence that ${name} ${status}, ${ask}, and end your turn`
     : `say in your report that ${name} ${status}, and end your turn. Nobody reads this turn live, so do not ask for a new message`;
@@ -43,6 +47,38 @@ export function missingChatToolsNote(
     tools: missing.tools,
     text: `${lacks} ${when} Do not test again in this turn, do not search for them${missing.state === "starting" ? " again" : ""}, and do not reach the server another way, such as curl or a script. Do not save, remove or add the server again. When the request needs them${missing.state === "starting" ? " and you do not have them" : ""}, ${tell}.`,
   };
+}
+
+export function leftOutToolsNote(
+  { name }: McpServerConfig,
+  { refused, appOnly }: CodexLeftOutTools,
+  person: boolean,
+): MissingChatToolsNote | null {
+  const provider = agentProviderName("codex");
+  const texts: string[] = [];
+  if (refused.length > 0)
+    texts.push(
+      `${provider} does not accept the input format of these tools of ${name}: ${refused.join(", ")}. This chat cannot use them, also after a new message or another test. Only the maker of ${name} can change their format. Do not search for them, and do not reach the server another way, such as curl or a script. When the request needs one of them, ${person ? "tell the user" : "say in your report"} in one plain sentence that ${provider} agents cannot use it because of its format, that agents with another provider can, and what you can do without it.`,
+    );
+  if (appOnly.length > 0)
+    texts.push(
+      `${name} keeps these tools for its own app view, not for agents: ${appOnly.join(", ")}. Do not search for them or call them.`,
+    );
+  return texts.length === 0 ? null : { server: name, tools: [...refused, ...appOnly], text: texts.join(" ") };
+}
+
+function refused({ reason, proven }: NonNullable<MissingChatTools["refusal"]>): [string, string, string] {
+  if (!proven)
+    return [
+      `${reason} ChatGPT tries the server again with the next message. That brings the tools only when the server changed since then.`,
+      "works in the test, but ChatGPT did not accept it at its last start",
+      "ask them to send the request again if they changed the server, say that an agent with another provider can possibly use it",
+    ];
+  return [
+    `${reason} While the server stays the same, a new message or another test will not bring them.`,
+    "works in the test but does not work with ChatGPT",
+    "that an agent with another provider can possibly use it, and what you can do without it",
+  ];
 }
 
 function arrival(state: MissingChatTools["state"], waitsForBackground: boolean): [string, string, string] {

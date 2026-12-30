@@ -40,6 +40,7 @@ import {
   skillSuggestionEvent,
   usageReadingEvent,
 } from "@openbot/contracts/ipc";
+import type { AppFormat, TranslatedLocale } from "@openbot/i18n";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
@@ -55,6 +56,7 @@ import type {
 import { formatChatTimestamp } from "@openbot/ui/features/conversation/chat-timestamp";
 import type { TaskListItem } from "@openbot/ui/features/conversation/TaskList";
 import { currentText } from "@openbot/ui/text";
+import { $PROXY } from "solid-js";
 import { messagePromptRequestKey, promptRequestKey } from "./features/conversation/conversation-keys";
 import { isRoutineEventItem } from "./features/conversation/conversation-read-state";
 
@@ -93,7 +95,86 @@ export function findPromptMessage(
   return messages?.findLast((item) => messagePromptRequestKey(item) === key);
 }
 
+const EMPTY_REACTIONS: NonNullable<AgentMessage["reactions"]> = [];
+const PROJECTED_MESSAGE_CACHE_LIMIT = 500;
+
+interface CachedProjectedMessage {
+  source: ConversationMessage;
+  locale: TranslatedLocale;
+  format: AppFormat;
+  dayKey: number;
+  projected: AgentMessage;
+}
+
+const projectedMessageCache = new Map<string, CachedProjectedMessage>();
+
+function currentDayKey(): number {
+  const now = new Date();
+  return now.getFullYear() * 10_000 + now.getMonth() * 100 + now.getDate();
+}
+
+function conversationMessagesEqual(left: ConversationMessage, right: ConversationMessage): boolean {
+  if (left === right) return true;
+  return (
+    left.id === right.id &&
+    left.turnId === right.turnId &&
+    left.turnStartedAt === right.turnStartedAt &&
+    left.author === right.author &&
+    left.text === right.text &&
+    left.createdAt === right.createdAt &&
+    left.status === right.status &&
+    left.itemType === right.itemType &&
+    left.source === right.source &&
+    left.senderAgentId === right.senderAgentId &&
+    left.replyToMessageId === right.replyToMessageId &&
+    left.steered === right.steered &&
+    left.reaction === right.reaction &&
+    (left.senderMember === right.senderMember ||
+      (left.senderMember?.id === right.senderMember?.id && left.senderMember?.name === right.senderMember?.name)) &&
+    (left.delivery === right.delivery ||
+      (left.delivery?.id === right.delivery?.id &&
+        left.delivery?.status === right.delivery?.status &&
+        left.delivery?.position === right.delivery?.position)) &&
+    sameJson(left.attachments, right.attachments) &&
+    sameJson(left.voiceRecording, right.voiceRecording) &&
+    sameJson(left.imageGeneration, right.imageGeneration) &&
+    sameJson(left.videoGeneration, right.videoGeneration) &&
+    sameJson(left.exchange, right.exchange) &&
+    sameJson(left.reactions, right.reactions) &&
+    sameJson(left.routine, right.routine) &&
+    sameJson(left.questionPrompt, right.questionPrompt) &&
+    sameJson(left.plan, right.plan) &&
+    sameJson(left.subagents, right.subagents) &&
+    sameJson(left.memoryChanges, right.memoryChanges) &&
+    sameJson(left.instructionsChange, right.instructionsChange) &&
+    sameJson(left.skillSuggestion, right.skillSuggestion) &&
+    sameJson(left.uiBlock, right.uiBlock) &&
+    sameJson(left.nearPayment, right.nearPayment) &&
+    sameJson(left.trace, right.trace)
+  );
+}
+
 export function toAgentMessage(message: ConversationMessage, ownerAgentId?: string): AgentMessage {
+  const text = currentText();
+  const locale = text.locale();
+  const { format } = text.resolve();
+  const cacheable = message.status !== "streaming" && !($PROXY in message);
+  const dayKey = cacheable ? currentDayKey() : 0;
+  const cacheKey = cacheable ? `${ownerAgentId ?? ""}\0${message.id}` : "";
+  if (cacheable) {
+    const cached = projectedMessageCache.get(cacheKey);
+    if (
+      cached &&
+      cached.locale === locale &&
+      cached.format === format &&
+      cached.dayKey === dayKey &&
+      conversationMessagesEqual(cached.source, message)
+    ) {
+      projectedMessageCache.delete(cacheKey);
+      projectedMessageCache.set(cacheKey, cached);
+      return cached.projected;
+    }
+  }
   const exchangeSenderId = message.senderAgentId ?? message.exchange?.senderAgentId;
   const routineEvent = routineConversationEvent(message);
   const routineRunEvent = routineRunConversationEvent(message);
@@ -113,13 +194,13 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
         : message.status === "interrupted"
           ? "Stopped"
           : undefined;
-  return {
+  const projected: AgentMessage = {
     id: message.id,
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
     ...(message.turnStartedAt === undefined ? {} : { turnStartedAt: message.turnStartedAt }),
     author: message.author === "user" ? "you" : "agent",
     body: meetingRequest?.speaker ? meetingRequest.text : body,
-    ...(meetingRequest?.speaker ? { meetSpeaker: currentText().sourceText(meetingRequest.speaker) } : {}),
+    ...(meetingRequest?.speaker ? { meetSpeaker: text.sourceText(meetingRequest.speaker) } : {}),
     time: formatMessageTime(message.createdAt),
     createdAt: message.createdAt,
     streaming: message.status === "streaming",
@@ -151,7 +232,8 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     ...(message.exchange === undefined ? {} : { exchange: message.exchange }),
     ...(message.reaction === undefined ? {} : { reaction: message.reaction }),
     reactions:
-      message.reactions ?? (message.reaction ? [{ emoji: message.reaction, actor: { kind: "user" as const } }] : []),
+      message.reactions ??
+      (message.reaction ? [{ emoji: message.reaction, actor: { kind: "user" as const } }] : EMPTY_REACTIONS),
     ...(message.routine === undefined ? {} : { routine: message.routine }),
     ...(actionMarker ? { actionMarker } : {}),
     ...(plan ? { plan } : {}),
@@ -160,6 +242,16 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     ...(message.trace === undefined ? {} : { trace: message.trace }),
     ...(status === undefined ? {} : { status }),
   };
+  if (cacheable) {
+    projectedMessageCache.delete(cacheKey);
+    projectedMessageCache.set(cacheKey, { source: message, locale, format, dayKey, projected });
+    while (projectedMessageCache.size > PROJECTED_MESSAGE_CACHE_LIMIT) {
+      const oldest = projectedMessageCache.keys().next().value;
+      if (oldest === undefined) break;
+      projectedMessageCache.delete(oldest);
+    }
+  }
+  return projected;
 }
 
 function messagePlan(message: ConversationMessage): AgentMessagePlan | null {
@@ -201,6 +293,78 @@ export function planTitle(plan: AgentMessagePlan, replaced: boolean): string {
   return t("chat.taskList.title");
 }
 
+export function isHiddenConversationMessage(message: ConversationMessage): boolean {
+  if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
+    return true;
+  }
+  if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) return true;
+  return isNextStepContinuationNotice(message);
+}
+
+export function isCommentaryConversationMessage(message: ConversationMessage): boolean {
+  return message.author === "assistant" && message.itemType === "commentary";
+}
+
+export function toThinkingAgentMessage(
+  key: string,
+  messages: readonly ConversationMessage[],
+  commentaryRow?: (message: ConversationMessage, index: number) => AgentMessage,
+): AgentMessage {
+  const first = messages[0];
+  if (!first) {
+    return {
+      id: `thinking:${key}`,
+      author: "agent",
+      body: "",
+      time: "",
+      createdAt: "",
+      streaming: false,
+      itemType: "commentary",
+      kind: "thinking",
+      items: [],
+      itemIds: [],
+      itemCreatedAt: [],
+      itemStreaming: [],
+    };
+  }
+  const items: string[] = [];
+  const itemIds: string[] = [];
+  const itemCreatedAt: string[] = [];
+  const itemStreaming: boolean[] = [];
+  let streaming = false;
+  let trace = first.trace;
+  let firstTime: string | undefined;
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message) continue;
+    const commentary = commentaryRow?.(message, index);
+    if (index === 0) firstTime = commentary?.time;
+    items.push(commentary?.body ?? cleanAgentMessageText(message.text));
+    itemIds.push(message.id);
+    itemCreatedAt.push(message.createdAt);
+    const itemIsStreaming = message.status === "streaming";
+    itemStreaming.push(itemIsStreaming);
+    streaming = streaming || itemIsStreaming;
+    if (message.trace) trace = message.trace;
+  }
+  return {
+    id: `thinking:${key}`,
+    ...(first.turnId === undefined ? {} : { turnId: first.turnId }),
+    author: "agent",
+    body: "",
+    time: firstTime ?? formatMessageTime(first.createdAt),
+    createdAt: first.createdAt,
+    streaming,
+    itemType: "commentary",
+    kind: "thinking",
+    items,
+    itemIds,
+    itemCreatedAt,
+    itemStreaming,
+    ...(trace === undefined ? {} : { trace }),
+  };
+}
+
 export function toAgentMessages(
   messages: readonly ConversationMessage[],
   ownerAgentId?: string,
@@ -211,12 +375,8 @@ export function toAgentMessages(
   const result: AgentMessage[] = [];
   const thinkingByTurn = new Map<string, AgentMessage>();
   for (const [index, message] of messages.entries()) {
-    if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
-      continue;
-    }
-    if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) continue;
-    if (isNextStepContinuationNotice(message)) continue;
-    if (message.author !== "assistant" || message.itemType !== "commentary") {
+    if (isHiddenConversationMessage(message)) continue;
+    if (!isCommentaryConversationMessage(message)) {
       result.push(convert(message, index));
       continue;
     }
@@ -226,31 +386,20 @@ export function toAgentMessages(
     const commentary = commentaryRow?.(message, index);
     const text = commentary?.body ?? cleanAgentMessageText(message.text);
     if (existing) {
-      existing.items = [...(existing.items ?? []), text];
-      existing.itemIds = [...(existing.itemIds ?? []), message.id];
-      existing.itemCreatedAt = [...(existing.itemCreatedAt ?? []), message.createdAt];
-      existing.itemStreaming = [...(existing.itemStreaming ?? []), message.status === "streaming"];
+      if (!existing.items) existing.items = [];
+      if (!existing.itemIds) existing.itemIds = [];
+      if (!existing.itemCreatedAt) existing.itemCreatedAt = [];
+      if (!existing.itemStreaming) existing.itemStreaming = [];
+      existing.items.push(text);
+      existing.itemIds.push(message.id);
+      existing.itemCreatedAt.push(message.createdAt);
+      existing.itemStreaming.push(message.status === "streaming");
       existing.streaming = existing.streaming || message.status === "streaming";
       if (message.trace) existing.trace = message.trace;
       continue;
     }
 
-    const thinking: AgentMessage = {
-      id: `thinking:${key}`,
-      ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
-      author: "agent",
-      body: "",
-      time: commentary?.time ?? formatMessageTime(message.createdAt),
-      createdAt: message.createdAt,
-      streaming: message.status === "streaming",
-      itemType: "commentary",
-      kind: "thinking",
-      items: [text],
-      itemIds: [message.id],
-      itemCreatedAt: [message.createdAt],
-      itemStreaming: [message.status === "streaming"],
-      ...(message.trace === undefined ? {} : { trace: message.trace }),
-    };
+    const thinking = toThinkingAgentMessage(key, [message], commentary ? () => commentary : undefined);
     thinkingByTurn.set(key, thinking);
     result.push(thinking);
   }
@@ -277,6 +426,7 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.access === right.access &&
     left.computerUse === right.computerUse &&
     left.allowAutomation === right.allowAutomation &&
+    left.automationLevel === right.automationLevel &&
     left.allowNewChat === right.allowNewChat &&
     left.quickAcknowledgement === right.quickAcknowledgement &&
     left.autoContinue === right.autoContinue &&
@@ -327,6 +477,18 @@ function stringArraysEqual(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
+function primitiveArraysEqual<T extends string | boolean | number | undefined>(
+  left: readonly T[] | undefined,
+  right: readonly T[] | undefined,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
 export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boolean {
   if (left === right) return true;
   return (
@@ -353,10 +515,10 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     sameJson(left.exchange, right.exchange) &&
     sameJson(left.routine, right.routine) &&
     sameJson(left.actionMarker, right.actionMarker) &&
-    sameJson(left.items, right.items) &&
-    sameJson(left.itemIds, right.itemIds) &&
-    sameJson(left.itemStreaming, right.itemStreaming) &&
-    sameJson(left.itemCreatedAt, right.itemCreatedAt) &&
+    primitiveArraysEqual(left.items, right.items) &&
+    primitiveArraysEqual(left.itemIds, right.itemIds) &&
+    primitiveArraysEqual(left.itemStreaming, right.itemStreaming) &&
+    primitiveArraysEqual(left.itemCreatedAt, right.itemCreatedAt) &&
     sameJson(left.plan, right.plan) &&
     sameJson(left.subagents, right.subagents) &&
     sameJson(left.voiceRecording, right.voiceRecording) &&
@@ -371,11 +533,14 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
 
 function sameJson(left: unknown, right: unknown): boolean {
   if (left === right) return true;
+  if (left === undefined || right === undefined || left === null || right === null) return false;
   if (hasOwnJson(left) || hasOwnJson(right)) return JSON.stringify(left) === JSON.stringify(right);
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right)) return false;
+    if (left.length !== right.length) return false;
+    if (left.length === 0) return true;
     if (left.some(hasOwnJson) || right.some(hasOwnJson)) return JSON.stringify(left) === JSON.stringify(right);
-    return left.length === right.length && left.every((item, index) => sameJsonArrayItem(item, right[index]));
+    return left.every((item, index) => sameJsonArrayItem(item, right[index]));
   }
   if (isJsonObject(left) || isJsonObject(right)) {
     if (!isJsonObject(left) || !isJsonObject(right)) return false;

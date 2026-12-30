@@ -776,6 +776,135 @@ async function runStayedCodeScenario(browser: BrowserHost): Promise<void> {
   }
 }
 
+const DOWNLOAD_PASSWORD = "Fixture p@ss!word+7301";
+const DOWNLOAD_CODE = "730164";
+const STATEMENT_START = "statement ";
+const STATEMENT_END = "complete";
+
+function slowStatement(): ReadableStream<Uint8Array> {
+  const text = new TextEncoder();
+  return new ReadableStream({
+    async start(controller) {
+      controller.enqueue(text.encode(STATEMENT_START));
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      controller.enqueue(text.encode(STATEMENT_END));
+      controller.close();
+    },
+  });
+}
+
+function downloadAfterSecretPage(url: URL): string {
+  const name = JSON.stringify(url.searchParams.get("name"));
+  const leaves = url.searchParams.has("leaves");
+  const field =
+    url.searchParams.get("method") === "otp" ? 'autocomplete="one-time-code" inputmode="numeric"' : 'type="password"';
+  return `<!doctype html><body>
+    <label>Document secret<input id="secret" ${field}></label>
+    <button id="open" type="button" onclick="openDocument()">Open</button>
+    <button type="button" onclick="save('later')">Download again</button><p id="answer"></p>
+    <script>
+    function save(tag) {
+      const link = document.createElement('a');
+      link.download = ${name} + '-' + tag + '.pdf';
+      link.href = URL.createObjectURL(new Blob(['${STATEMENT_START}${STATEMENT_END}'], { type: 'application/pdf' }));
+      link.click();
+      document.querySelector('#answer').textContent = 'Download completed';
+    }
+    function openDocument() {
+      if (!${leaves}) return save('first');
+      const link = document.createElement('a');
+      link.href = '/slow-statement?name=' + encodeURIComponent(${name} + '-' + document.querySelector('#secret').value + '.pdf');
+      link.click();
+      setTimeout(() => { location.href = '/complete'; }, 500);
+    }
+    </script></body>`;
+}
+
+async function runDownloadScenario(browser: BrowserHost, downloadsRoot: string): Promise<void> {
+  const texts: string[] = [];
+  const cases = await Promise.all(
+    (
+      [
+        { name: "password", method: "password", leaves: false },
+        { name: "code", method: "otp", leaves: false },
+        { name: "password-in-name", method: "password", leaves: true },
+        { name: "code-in-name", method: "otp", leaves: true },
+      ] as const
+    ).map(async ({ name, method, leaves }) => {
+      const address = `https://authentication.openbot.test/download-after-secret?name=${name}&method=${method}${leaves ? "&leaves" : ""}`;
+      const tab = await runCauseEffect(browser.open(address, "secret-thread", "secret-agent"));
+      try {
+        const handoff = await runCauseEffect(
+          browser.prepareSecret(
+            secretCall("submit_secret", `download-${name}`, {
+              tabId: tab.id,
+              method,
+              ...(method === "otp" ? { digits: 6 } : {}),
+              targets: [{ kind: "css", selector: "#secret" }],
+              submission: "click",
+              submitTarget: { kind: "css", selector: "#open" },
+            }),
+          ),
+        );
+        await runCauseEffect(handoff.submit(method === "otp" ? DOWNLOAD_CODE : DOWNLOAD_PASSWORD, false));
+        const readUntilComplete = async (count: number) => {
+          const deadline = Date.now() + 8_000;
+          const paths = () => [
+            ...new Set(
+              texts.flatMap((text) =>
+                text.startsWith(`Browser download in tab ${tab.id}: Download complete`)
+                  ? [...text.matchAll(/saved at (.+\.pdf) \(/gu)].map((match) => match[1] ?? "")
+                  : [],
+              ),
+            ),
+          ];
+          for (;;) {
+            const result = await runCauseEffect(
+              browser.handleDynamicTool(
+                secretCall("snapshot", `download-read-${name}-${texts.length}`, { tabId: tab.id, image: "never" }),
+              ),
+            );
+            for (const item of result.contentItems) if (item.type === "inputText") texts.push(...item.text.split("\n"));
+            if (paths().length >= count || Date.now() > deadline) return paths();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+        };
+        let paths = await readUntilComplete(1);
+        if (!leaves) {
+          const page = await runCauseEffect(browser.snapshot(tab.id));
+          const again = page.elements.find((element) => element.name === "Download again");
+          if (!again) throw new Error("The page has no second download button.");
+          await runCauseEffect(browser.act(tab.id, page.revision, { type: "click", ref: again.ref }));
+          paths = await readUntilComplete(2);
+        }
+        const contents = await Promise.all(paths.map((path) => readFile(path, "utf8").catch(() => "")));
+        const seen = [...texts, ...(await readdir(downloadsRoot).catch(() => []))].join("\n");
+        return {
+          name,
+          reported: paths.length,
+          expected: leaves ? 1 : 2,
+          whole: contents.every((content) => content === `${STATEMENT_START}${STATEMENT_END}`),
+          namedAsSuggested: paths.every((path) => path.startsWith(join(downloadsRoot, `${name}-`))),
+          secretSeen: [DOWNLOAD_PASSWORD, "p_ss_word_7301", "p@ss", DOWNLOAD_CODE].some((form) => seen.includes(form)),
+          leaves,
+        };
+      } finally {
+        await runCauseEffect(browser.close(tab.id));
+      }
+    }),
+  );
+  const passed = cases.every(
+    (item) =>
+      item.reported === item.expected && item.whole && !item.secretSeen && item.namedAsSuggested === !item.leaves,
+  );
+  await writeJsonReport(".openbot-build/browser-secret-downloads.json", {
+    status: passed ? "passed" : "issues_found",
+    cases,
+  });
+  if (!passed)
+    throw new Error(`A download after a secure fill was lost or showed the secret: ${JSON.stringify(cases)}`);
+}
+
 const RECORDED_PASSWORD = "fixture-recorded-password-551873";
 const recordingAnswerSchema = z.object({
   artifact: z.object({ path: z.string(), bytes: z.number(), stoppedReason: z.string() }),
@@ -1426,6 +1555,15 @@ export async function runSecretHandoffScenario(
         { headers: { "Content-Type": "text/html" } },
       );
     if (url.hostname !== "authentication.openbot.test") return new Response("Not found", { status: 404 });
+    if (url.pathname === "/download-after-secret")
+      return new Response(downloadAfterSecretPage(url), { headers: { "Content-Type": "text/html" } });
+    if (url.pathname === "/slow-statement")
+      return new Response(slowStatement(), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(url.searchParams.get("name") ?? "")}`,
+        },
+      });
     if (url.pathname === "/hash-sign-in")
       return new Response(hashSignInPage(url), { headers: { "Content-Type": "text/html" } });
     if (url.pathname === "/captcha-after-password")
@@ -1665,6 +1803,7 @@ export async function runSecretHandoffScenario(
     }
     if (downloadsRoot && runs("recording")) await runRecordingScenario(browser, downloadsRoot);
     if (runs("passcode")) await runPasscodeSignsInCase(browser);
+    if (downloadsRoot && runs("downloads")) await runDownloadScenario(browser, downloadsRoot);
     if (runs("stuck-submit")) await runStuckSubmitScenario(browser);
     if (runs("sign-in-pages")) {
       await runLiveViewScenario(browser);

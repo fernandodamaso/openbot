@@ -69,6 +69,13 @@ addresses and secrets. OpenBot refuses an update that saves such a mask over the
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
+The command finds the agents of each running server on this computer: the first server and the ones
+that you add with **New server on this computer**. For an agent on an added server, `list` also shows
+the server name, in a third column or in `server` with `--json`. If the first server has an agent with
+the name that you enter, the command uses that agent. To use an agent with the same name on an added
+server, enter its ID. If a server does not answer, `list` shows the other agents and writes a warning
+to standard error. Until that server answers, use the ID for an agent on an added server.
+
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.
 - Add `--wait` to get the answer when all work of the task ends. After a turn that used tools, OpenBot can
@@ -93,32 +100,40 @@ own sign-in.
 
 The command reads the files below each time and sends the token only in a request header. When
 OpenBot restarts during a wait, the command reads the new files and continues the wait.
-For a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
+To use only one server or a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
 
 ## Turn it on
 
-The setting is per agent and is off by default. Open the agent's settings, select **Permissions**,
-and turn on **Local scripts**. An owner or administrator can also change this setting from a
-connected desktop, web, or iPhone client when the host supports `agent-host-settings-v1`.
-An agent cannot turn it on for itself or for a teammate.
+The setting is per agent and is **Off** by default. Open the agent's settings, select **Permissions**,
+and choose a **Local scripts** level:
 
-For a headless host, connect as its owner or administrator and turn on the setting there. The
+| Level | Allowed routes |
+| --- | --- |
+| **Off** | None. The agent does not appear in `GET /v1/agents`. |
+| **View only** | `GET /v1/agents` (with `"access": "view"` and `"routines": []`) and `GET /v1/agents/:agentId/avatar`. All other routes return `403`. |
+| **Full** | All routes below, including sending messages, running routines, reading and answering questions, and accepting or declining approvals. |
+
+An owner or administrator can also change this setting from a
+connected desktop, web, or iPhone client when the host supports `agent-host-settings-v1` (and
+`agent-automation-level-v1` for **View only**). An agent cannot turn it on for itself or for a teammate.
+
+For a headless host, connect as its owner or administrator and set the level there. The
 listener and the files below are on the host. Run the script on that host, as the OS user that
-runs OpenBot. No local screen is necessary. Turn the same setting off to remove access for that agent.
+runs OpenBot. No local screen is necessary. Set the level to **Off** to remove access for that agent.
 
-The setting also permits scripts to answer questions and accept or decline approvals. Browser
+The **Full** level also permits scripts to answer questions and accept or decline approvals. Browser
 takeovers and secret questions must be completed in OpenBot.
 Agents that already have Local scripts enabled get these operations after upgrade. No new opt-in
-is needed. Older clients can still change this setting, although their text can describe routines only.
+is needed. Older clients can still switch between Off and Full.
 
 In the host's local desktop window, each routine of the agent has **Copy run command** when the
-setting is on. It copies a `curl`
+setting is **Full**. It copies a `curl`
 command on macOS and Linux and a PowerShell command on Windows. The agent also learns the command,
 so it can start a long command in the background and ask to be woken when it ends.
 
 ## Files
 
-While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
+While at least one agent has Local scripts set to **View only** or **Full**, OpenBot listens on `127.0.0.1` on a free port and
 writes three files in `<userData>/automation/`:
 
 | File | Contents |
@@ -138,6 +153,9 @@ OpenBot quits, OpenBot stops listening and deletes the files.
 - Linux: `~/.config/OpenBot`
 - Windows: `%APPDATA%\OpenBot`
 
+A server that you add with **New server on this computer** has its own `<userData>`:
+`local-servers/<server ID>` in the folder above.
+
 ## Routes
 
 Each request needs `Authorization: Bearer <token>`.
@@ -148,13 +166,16 @@ Responses remove secrets from text. These ID fields always have their real value
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their status, avatar version and routines:
+The agents with Local scripts set to **View only** or **Full**, with their access level, status, avatar version and routines.
+For **View only** agents, `access` is `"view"` and `routines` is `[]`. The
+`x-openbot-server-name` header has the URL-encoded server name, if the server has one.
 
 ```json
 [
   {
     "id": "agent-1",
     "name": "Ada",
+    "access": "full",
     "avatarVersion": "a1b2c3d4e5f60718",
     "status": "working",
     "turnStartedAt": "2026-12-26T09:00:00.000Z",
@@ -213,8 +234,10 @@ interrupts sends it again.
 
 An agent can stop a request and wait for an event: it opens a wait with `openbot.await_event` and
 gives the user its wait ID. A run without `waitId` wakes every open wait of the agent that has no
-routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open,
-the run starts without a wait. The run's input repeats the request and the agent's note, so the
+routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open, but
+exactly one open wait of the agent has almost the same ID (a UUID with at most 8 different characters),
+the run wakes that wait and tells the agent to check first that the event belongs to it. In all other
+cases the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
 A wait that opens after a run started wakes when that run ends, or at once when the run ended earlier
@@ -238,7 +261,15 @@ the run's instruction and the wait. That message continues the wait; it does not
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
 
-Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string }`.
+Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string,
+"waitMatched"?: false, "wokenWaitId"?: string }`.
+
+`"waitMatched": false` means that no open wait of the agent has the `waitId` of the request: the ID is
+wrong, or the wait is closed. The run starts all the same, so do not send the same event again. When the
+run woke the wait with almost the same ID, `wokenWaitId` names that wait. When an earlier wake of that
+wait is in progress, there is no `wokenWaitId`: the run wakes the wait after the run ends, if the wait is
+still open. An answer without `waitMatched` means that the wait was open, or that the request had no
+`waitId`. An older version of OpenBot never gives these two fields.
 
 `202` means that the run is in the queue, not that it ran. When the agent's provider account is at
 its usage limit, the run waits in the queue, with its payload, and starts after the reset. A routine

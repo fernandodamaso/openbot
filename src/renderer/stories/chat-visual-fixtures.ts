@@ -133,6 +133,19 @@ export const TALL_PAGE = `<!doctype html>
 </script>
 </body></html>`;
 
+export const OPTIONS_POPOVER = `<!doctype html>
+<html><head>
+<style>
+  button { font: inherit; color: var(--foreground); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; cursor: pointer; }
+  [popover] { width: 260px; color: var(--foreground); background: Canvas; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+  [popover] p { margin: 0; padding: 8px; }
+</style>
+</head><body>
+<p>Two items need a choice.</p>
+<button type="button" popovertarget="options">Show options</button>
+<div id="options" popover>${Array.from({ length: 12 }, (_, index) => `<p>Option ${index + 1}</p>`).join("")}</div>
+</body></html>`;
+
 export const INTERACTIVE_CHOICE = `<!doctype html>
 <html><head>
 <style>

@@ -1,7 +1,7 @@
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Button, Typography } from "heroui-native";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
@@ -102,8 +102,9 @@ export function MobileSearchResults({
 }) {
   const { t } = useText();
   const {
-    activeAgents,
+    activeAgents: listedActiveAgents,
     activeServer,
+    agentRecords,
     hiddenAgents,
     hiddenChannelIds,
     searchMessages,
@@ -111,6 +112,18 @@ export function MobileSearchResults({
     searchFiles,
     loadRoutineCalendar,
   } = useMobileWorkspace();
+  const subscribeAll = useCallback(
+    (listener: () => void) => (active ? agentRecords.subscribeAll(listener) : () => {}),
+    [active, agentRecords],
+  );
+  const liveAgents = useSyncExternalStore(subscribeAll, agentRecords.all, agentRecords.all);
+  const activeAgents = useMemo(
+    () =>
+      !agentRecords.seeded() || liveAgents.length === 0
+        ? listedActiveAgents
+        : listedActiveAgents.map((agent) => agentRecords.get(agent.serverId, agent.id) ?? agent),
+    [listedActiveAgents, agentRecords, liveAgents],
+  );
   const { session } = useMobileSession();
   const queryScope = useQueryScope();
   const serverId = activeServer.id;

@@ -698,7 +698,6 @@
     opacity var(--openbot-duration-overlay) var(--openbot-ease-out),
     filter var(--openbot-duration-overlay) var(--openbot-ease-out),
     transform var(--openbot-duration-overlay) var(--openbot-ease-out);
-  will-change: opacity, filter, transform;
 }
 
 @starting-style {
@@ -713,6 +712,7 @@
   opacity: 0;
   filter: blur(2px);
   transform: translateY(2px);
+  will-change: opacity, filter, transform;
 }
 
 .agent-activity-avatar {
@@ -907,6 +907,22 @@
   from {
     opacity: 0;
   }
+}
+
+:root .agent-activity-entry[data-state="exiting"] :is(.agent-activity-shine, .agent-activity-shine-text, *),
+:root .agent-activity-entry[data-state="exiting"] *::before,
+:root .agent-activity-entry[data-state="exiting"] *::after {
+  animation-play-state: paused;
+}
+
+:root[data-openbot-still-icons] .agent-activity-shine {
+  display: none;
+}
+
+:root[data-openbot-still-icons]
+  .agent-activity-entry[data-plain="true"]:not([data-waiting="true"])
+  .agent-activity-label {
+  -webkit-text-fill-color: var(--openbot-text-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {

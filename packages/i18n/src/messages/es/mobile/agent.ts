@@ -261,6 +261,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Dar secreto",
   "mobile.agent.webhook.giveFailed": "No se pudo dar el secreto de firma al agente. Inténtalo de nuevo.",
   "mobile.agent.webhook.given": "{name} tiene el nuevo secreto de firma.",
+  "mobile.agent.webhook.verifyNotion": "Verificar webhook de Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "Esperando a Notion… Crea la suscripción de webhook en Notion con el punto de enlace de arriba.",
+  "mobile.agent.webhook.notionReady":
+    "Pega este token en Notion para verificar. OpenBot lo guardó como secreto de firma.",
+  "mobile.agent.webhook.notionToken": "Token de verificación de Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copiar token de verificación",
+  "mobile.agent.webhook.notionFailed": "No se pudo iniciar la verificación de Notion.",
+  "mobile.agent.webhook.notionExpired": "Se agotó el tiempo de verificación. Empieza de nuevo para esperar a Notion.",
+  "mobile.agent.webhook.notionCancel": "Cancelar verificación",
   "mobile.agent.webhook.activity": "Actividad",
   "mobile.agent.webhook.activityFailed": "No se pudo cargar la actividad. Inténtalo de nuevo.",
   "mobile.agent.webhook.activity.ignored": "Ignorada",
@@ -427,6 +437,12 @@ export const messages = {
   "mobile.agent.host.automation": "Scripts locales",
   "mobile.agent.host.automationFooter":
     "Permitir que los scripts del equipo host envíen mensajes, ejecuten rutinas, respondan preguntas y acepten o rechacen solicitudes de aprobación",
+  "mobile.agent.host.automationOff": "Desactivado",
+  "mobile.agent.host.automationView": "Solo lectura",
+  "mobile.agent.host.automationFull": "Completo",
+  "mobile.agent.host.automationFooterOff": "Los scripts locales no pueden ver ni controlar este agente.",
+  "mobile.agent.host.automationFooterView":
+    "Los scripts locales pueden leer el nombre, el avatar y el estado de este agente. No pueden enviar mensajes, ejecutar rutinas ni aceptar aprobaciones.",
   "mobile.agent.host.failed": "No se pudo cambiar este ajuste.",
   "mobile.agent.host.unsupported": "Este host no puede cambiar estos ajustes desde un dispositivo remoto.",
   "mobile.agent.backupModels.title": "Modelos de respaldo",

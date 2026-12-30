@@ -56,8 +56,8 @@ export function useFileTransfer(
   function transferState(): FileTransferState {
     if (sending) return upload === undefined ? "unsent" : "uploading";
     if (download === "desktop") return "desktop";
-    if (uri) return "ready";
     if (file.isFetching) return "loading";
+    if (uri) return "ready";
     if (download === "ask") return "remote";
     if (file.error || (video && stopped)) return "stopped";
     return video ? "loading" : "ready";
@@ -65,9 +65,9 @@ export function useFileTransfer(
 
   async function openDocument() {
     try {
-      const found = uri
-        ? { data: uri, error: null }
-        : await requestFile(queryKeys.chatMediaFile(serverId, attachment.id), () => file.refetch());
+      const found = await requestFile(queryKeys.chatMediaFile(serverId, attachment.id), () =>
+        file.refetch({ cancelRefetch: false }),
+      );
       if (found.error) throw found.error;
       if (!found.data) throw new Error(text.t("mobile.chat.attachment.unavailable"));
       const local = { uri: found.data, name: attachment.name, mimeType: attachment.mimeType };

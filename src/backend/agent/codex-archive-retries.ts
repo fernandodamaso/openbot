@@ -64,9 +64,15 @@ export class CodexArchiveRetries {
     );
   });
 
-  readonly retry = Effect.fn("CodexArchiveRetries.retry")(function* (this: CodexArchiveRetries, client: AgentClient) {
+  readonly retry = Effect.fn("CodexArchiveRetries.retry")(function* (
+    this: CodexArchiveRetries,
+    client: AgentClient,
+    onlyThreadId?: string,
+  ) {
     if (!client.archiveThread || !client.newestTurn) return;
-    const pending = [...(yield* this.#writes.withPermit(this.#load()))];
+    const pending = [...(yield* this.#writes.withPermit(this.#load()))].filter(
+      ([threadId]) => onlyThreadId === undefined || threadId === onlyThreadId,
+    );
     const settled: [string, string | null][] = [];
     for (const [threadId, saved] of pending)
       if (yield* this.#settles(client, threadId, saved)) settled.push([threadId, saved]);

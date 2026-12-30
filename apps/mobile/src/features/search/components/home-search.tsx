@@ -46,6 +46,7 @@ import { useCSSVariable } from "uniwind";
 import { AgentAvatar } from "@/features/agents/components/agent-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
+import { useServerThreadReads } from "@/features/chat/components/use-agent-thread-reads";
 import { MobileSearchResults, SearchCaption } from "@/features/search/components/mobile-search-results";
 import { setHomeSearchOpener } from "@/features/search/model/home-search-request";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
@@ -976,6 +977,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
   const muted = String(useThemeColor("muted"));
   const color = avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor);
   const { tasks } = useServerTasks(agent.serverId, { agentId: agent.id });
+  const { known } = useServerThreadReads(agent.serverId, tasks);
   const sorted = newestFirst(tasks);
   const ideas = [...new Set(sorted.filter((task) => !isAgentTaskOpen(task)).map((task) => task.title.trim()))]
     .filter(Boolean)
@@ -1051,6 +1053,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
             <TaskListRow
               key={task.id}
               task={task}
+              read={isThreadRead(known, task)}
               onPress={() => {
                 search.closeSearch();
                 router.push({
@@ -1067,6 +1070,11 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
 }
 
 const SEARCH_TASK_LIMIT = 5;
+type KnownThreadReads = ReturnType<typeof useServerThreadReads>["known"];
+
+const isThreadRead = (known: KnownThreadReads, task: AgentTask) =>
+  known !== null && (known.get(task.id)?.unreadCount ?? 0) === 0;
+
 const foldedTitles = new WeakMap<AgentTask, string>();
 
 function foldedTitle(task: AgentTask): string {
@@ -1089,9 +1097,12 @@ function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }
   const { t } = useText();
   const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
   const { agents, tasks } = useServerTasks(serverId, { staleTime: TASK_LISTS_KEPT_BY_EVENTS_MS });
+  const { known, ready } = useServerThreadReads(serverId, tasks);
   const needle = query ? foldSearchText(query) : "";
   const shown = newestFirst(
-    tasks.filter((task) => (needle ? foldedTitle(task).includes(needle) : taskNeedsYou(task))),
+    tasks.filter((task) =>
+      needle ? foldedTitle(task).includes(needle) : ready && taskNeedsYou(task) && !isThreadRead(known, task),
+    ),
   ).slice(0, SEARCH_TASK_LIMIT);
   if (shown.length === 0) return null;
   return (
@@ -1103,6 +1114,7 @@ function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }
           task={task}
           agent={agents.find((agent) => agent.id === task.agentId)}
           dimmed={!isAgentTaskOpen(task)}
+          read={isThreadRead(known, task)}
           onPress={() => {
             onLeave();
             router.push({

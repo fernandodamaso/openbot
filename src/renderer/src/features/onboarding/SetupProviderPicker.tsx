@@ -637,6 +637,7 @@ export function SetupProviderPicker(props: SetupProviderPickerProps) {
       ? {
           connectKind: api.connectKind,
           alternativeKind: api.alternativeKind,
+          cancelWaiting: api.cancelWaiting,
           alternative: props.providers.alternativeSignIn,
           connect: async (provider) => {
             await props.providers.connectProvider(provider);

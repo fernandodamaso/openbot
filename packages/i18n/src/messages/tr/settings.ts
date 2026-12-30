@@ -196,6 +196,8 @@ export const messages = {
   "settings.agentDefaults.value": "Varsayılan: {value}",
   "settings.agentDefaults.on": "Açık",
   "settings.agentDefaults.off": "Kapalı",
+  "settings.agentDefaults.viewOnly": "Salt okunur",
+  "settings.agentDefaults.full": "Tam",
   "settings.agentDefaults.followDefault": "Varsayılan ({value})",
   "settings.agentDefaults.count": "{total} içinden {on} açık",
   "settings.agentDefaults.open": "Aç: {name}",
@@ -500,6 +502,96 @@ export const messages = {
   "settings.tab.computerUse.title": "Bilgisayar Kullanımı",
   "settings.tab.computerUse.description":
     "Bu bilgisayardaki OpenBot'un ajanlarının uygulamaları görmesine ve kullanmasına izin verin. Başka bir sunucudaki ajanlar o sunucunun bilgisayarını kullanır.",
+  "settings.tab.glide.description":
+    "Glide'ın bu bilgisayarda nasıl başlayacağını, yanıt vereceğini ve plan yapacağını seçin.",
+  "settings.glide.permissions.title": "İzinler",
+  "settings.glide.permissions.description":
+    "Glide bunları ekranı görmek, uygulamaları kullanmak ve sizi duymak için kullanır.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Glide sesli isteklerinizi duyar.",
+  "settings.glide.start.title": "Glide açıldığında",
+  "settings.glide.talkKey.title": "Bas-konuş tuşu",
+  "settings.glide.talkKey.description":
+    "Bas konuş modunda Mac ve Windows’ta Glide açıkken herhangi bir uygulamada, Linux’ta ise Glide penceresi etkinken tuşu basılı tutun. İsteği göndermek için tuşu bırakın.",
+  "settings.glide.start.input.title": "Giriş modu",
+  "settings.glide.start.input.description":
+    "Yazma modunda mikrofon kapalı kalır. Mac ve Windows’ta bas konuş modunda konuşmak için herhangi bir uygulamada Glide kısayolunu basılı tutun.",
+  "settings.glide.start.screen.title": "Ekranı paylaş",
+  "settings.glide.start.screen.description": "Glide açılır açılmaz ekranı görür ve kullanır. Her seferinde sormaz.",
+  "settings.glide.voice.title": "Konuşma tanıma",
+  "settings.glide.voice.description": "Glide, Ses ayarlarındaki konuşma modelini ve dilleri kullanır.",
+  "settings.glide.reply.title": "Ekrandaki yanıtlar",
+  "settings.glide.replySize.title": "Metin boyutu",
+  "settings.glide.replySize.description": "Model bir boyut seçmediğinde Glide bu boyutu kullanır.",
+  "settings.glide.replySize.small": "Küçük",
+  "settings.glide.replySize.medium": "Orta",
+  "settings.glide.replySize.large": "Büyük",
+  "settings.glide.replySize.huge": "Çok büyük",
+  "settings.glide.replyColor.title": "Metin rengi",
+  "settings.glide.replyColor.description": "Model bir renk seçmediğinde Glide bu rengi kullanır.",
+  "settings.glide.replyColor.automatic": "Otomatik",
+  "settings.glide.replyColor.white": "Beyaz",
+  "settings.glide.replyColor.yellow": "Sarı",
+  "settings.glide.replyColor.blue": "Mavi",
+  "settings.glide.replyColor.green": "Yeşil",
+  "settings.glide.replyColor.orange": "Turuncu",
+  "settings.glide.replyColor.pink": "Pembe",
+  "settings.glide.speakReplies.title": "Yanıtları seslendir",
+  "settings.glide.speakReplies.description":
+    "Kısa Glide yanıtlarını sesli okur ve konuşmaya başladığınızda hemen durur.",
+  "settings.glide.choice.title": "Model ayarları",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide, etkin sunucudaki bir modeli kullanır. Sohbet aracısına gerek yoktur.",
+  "settings.glide.model.automatic": "Otomatik",
+  "settings.glide.fastMode.title": "Hızlı mod",
+  "settings.glide.fastMode.description": "Model daha erken yanıt verir ve planınızın kullanımından daha fazla harcar.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Bu bilgisayardaki herhangi bir uygulamaya kısayolla sesli metin dikte edin.",
+  "settings.wisper.enable.title": "Wisper'ı etkinleştir",
+  "settings.wisper.enable.description":
+    "Sesinizi yazıya döküp imleç konumuna yapıştırmak için konuşma tuşunu herhangi bir yerde basılı tutun veya basın.",
+  "settings.wisper.talkKey.title": "Konuşma tuşu",
+  "settings.wisper.talkKey.description": "Herhangi bir uygulamada Wisper'ı başlatan genel tuş bileşimi.",
+  "settings.wisper.mode.title": "Etkinleştirme modu",
+  "settings.wisper.mode.description":
+    "Konuşurken tuşu basılı tutmayı ya da başlatıp durdurmak için bir kez basmayı seçin.",
+  "settings.wisper.mode.hold": "Konuşmak için basılı tut",
+  "settings.wisper.mode.toggle": "Açıp kapatmak için bas",
+  "settings.wisper.keepMicWarm.title": "Mikrofonu hazır tut",
+  "settings.wisper.keepMicWarm.description":
+    "İlk kelimenin kesilmemesi için ses yakalamayı kısa bir ön arabellekle hazır tutar.",
+  "settings.wisper.permissions.title": "İzinler",
+  "settings.wisper.permissions.description":
+    "Wisper sizi duymak ve etkin uygulamaya metin yapıştırmak için bunları kullanır.",
+  "settings.wisper.microphone.title": "Mikrofon",
+  "settings.wisper.microphone.description": "Wisper'ın sesinizi duymasını sağlar.",
+  "settings.wisper.model.section": "Konuşma modeli",
+  "settings.wisper.model.title": "Tanıma modeli",
+  "settings.wisper.model.description": "Ses ayarlarındaki yerel veya bulut konuşma modelinizi kullanır.",
+  "settings.wisper.overlay.section": "Katman ve yapıştırma",
+  "settings.wisper.overlayStyle.title": "Katman stili",
+  "settings.wisper.overlayStyle.description": "Dikte ederken yüzen kapsülün ne göstereceğini seçin.",
+  "settings.wisper.overlayStyle.full": "Tam",
+  "settings.wisper.overlayStyle.minimal": "Minimal",
+  "settings.wisper.idleBehavior.title": "Boştayken",
+  "settings.wisper.idleBehavior.description":
+    "Kapsülün sakin bir bekleme dalgasıyla görünür kalmasını mı yoksa alt kenara gizlenmesini mi istediğinizi seçin.",
+  "settings.wisper.idleBehavior.ambient": "Bekleme dalgası",
+  "settings.wisper.idleBehavior.hide": "Gizle",
+  "settings.wisper.doneHold.title": "Sonuç gösterim süresi",
+  "settings.wisper.doneHold.description": "Yapıştırdıktan sonra hızı okuyabilmeniz için kapsülün görünür kalma süresi.",
+  "settings.wisper.doneHold.seconds": "{seconds} sn",
+  "settings.wisper.pressEnter.title": "Yapıştırdıktan sonra Enter'a bas",
+  "settings.wisper.pressEnter.description": "Yapıştırılan metni sohbet uygulamalarında ve formlarda hemen gönderir.",
+  "settings.wisper.keepInClipboard.title": "Metni panoda tut",
+  "settings.wisper.keepInClipboard.description":
+    "Önceki pano içeriğini geri yüklemek yerine dikte edilen metni panoda bırakır.",
+  "settings.wisper.pill.sec": "sn",
+  "settings.wisper.pill.wpm": "k/dk",
+  "settings.wisper.error.microphone": "Mikrofona erişilemedi.",
+  "settings.wisper.error.accessibility": "Metin yapıştırmak için Erişilebilirlik izni verin.",
+  "settings.wisper.error.pasteFailed": "Etkin uygulamaya yapıştırılamadı.",
+  "settings.wisper.error.transcriptionFailed": "Sesiniz yazıya dökülemedi.",
   "settings.tab.profile.title": "Profilim",
   "settings.tab.profile.description": "OpenBot'ta başkalarına nasıl göründüğünüzü ayarlayın.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -728,6 +820,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Tüm bilgisayar ve telefonlardaki oturumlarınız",
   "settings.profile.deletion.dialog.deletedServers":
     "Sunucularınızın OpenBot bağlantısı, üyelikleriniz ve açık davetleriniz",
+  "settings.profile.deletion.dialog.deletedSites": "Web siteleriniz ve “Keşfet” bölümündeki uygulamalarınız",
   "settings.profile.deletion.dialog.kept": "Kalanlar",
   "settings.profile.deletion.dialog.keptLocal":
     "Bilgisayarlarınızdaki ve sunucularınızdaki ajanlar, sohbetler ve dosyalar. Bunlar oradan hiç ayrılmadı.",
@@ -802,13 +895,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Oturum açmış tüm sunucu üyeleri, bu bilgisayar boştayken güncelleme isteyebilir. Sahipler ve yöneticiler yeniden başlatmayı da zorlayabilir.",
   "settings.hostedSites.title": "Yayımlanan siteler",
+  "settings.hostedSites.edits": "Yeni düzenlemeler",
+  "settings.hostedSites.paused": "Duraklatıldı",
+  "settings.hostedSites.manage": "Yönet",
+  "settings.hostedSites.manageLabel": "{title} sitesini yönet",
+  "settings.hostedSites.delete": "Siteyi sil",
   "settings.hostedSites.unavailable": "Site barındırma şu an yapılamıyor.",
   "settings.hostedSites.usage": { one: "{count} siteden {used} tanesi", other: "{count} siteden {used} tanesi" },
-  "settings.hostedSites.expiryNote":
-    "Siteler yayımlandıktan 30 gün sonra sona erer. Bir ajandan siteyi yayımlamasını veya güncellemesini isteyin.",
   "settings.hostedSites.empty": "Bu sunucunun henüz barındırılan bir sitesi yok. Bir ajandan yayımlamasını isteyin.",
-  "settings.hostedSites.expires": "{date} tarihinde sona erer",
-  "settings.hostedSites.expiryUnavailable": "Bitiş tarihi kullanılamıyor",
+  "settings.hostedSites.limitSaveFailed": "Sınır kaydedilemedi.",
+  "settings.hostedSites.slotBuyFailed": "Site yeri eklenemedi.",
   "settings.hostedSites.blocked": "Erişime kapalı",
   "settings.hostedSites.unlinked": "Bir sunucuya bağlı değil",
   "settings.hostedSites.openLabel": "Aç: {hostname}",
@@ -910,15 +1006,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. İngilizce, Parakeet Unified EN ({englishSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
+    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. İngilizce, Parakeet Unified EN ({englishSize}) kullanır. Tayca, TinyASR ({thaiSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
   "settings.voice.language.englishOnly":
     "Bark yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
+    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Tayca, TinyASR ({thaiSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
   "settings.voice.language.automatic": "Otomatik",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot konuşmanızın bittiğini bu bilgisayarda algılar. Sözlerinizi aşağıdaki duraklama süresi dolmadan gönderebilir.",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":
-    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex ve Gemini canlı ses sonu kendisi bulur.",
+    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. GPT ve Gemini canlı ses sonu kendisi bulur.",
   "settings.voice.pause.seconds": "{seconds} sn",
   "settings.voice.pause.custom": "Özel",
   "settings.voice.pause.range": "{min} ile {max} saniye arasında bir değer girin.",
@@ -943,11 +1042,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Yanıtları sesli oku",
   "settings.voice.speech.readReplies.description":
     "Bir mesajı dikte ettiğinizde yanıt sesli okunur. Durdurmak için yeniden dikte edin.",
-  "settings.voice.speech.codexLive.title": "Codex canlı ses",
+  "settings.voice.speech.codexLive.title": "GPT canlı ses",
   "settings.voice.speech.codexLive.description":
-    "Herhangi bir ajanla sesli konuşmalar, Codex oturumunla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+    "Herhangi bir ajanla sesli konuşmalar, ChatGPT oturumunla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Herhangi bir ajanla sesli konuşmalar, sunucunun Codex oturumuyla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
+    "Herhangi bir ajanla sesli konuşmalar, sunucunun ChatGPT oturumuyla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
   "settings.voice.geminiLive.title": "Gemini canlı ses",
   "settings.voice.geminiLive.description":
     "Herhangi bir ajanla sesli konuşmalar, Gemini API anahtarınla Gemini 4 Live'ı kullanır. Sesin, isteklerin ve ajanın yanıtları Google'a gider.",
@@ -1065,6 +1164,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Buradaki hiçbir model şu dilleri henüz iyi bilmiyor: {languages}.",
   "settings.voice.model.gradeHelp":
     "Notlar, bir modelin dillerinizin her birini ne kadar iyi bildiğine dair OpenBot tahminidir; A (en iyi) ile C arasındadır. 3 veya daha fazla dilde satır en düşük notu gösterir. Tire, modelin o dili desteklemediği anlamına gelir.",
+  "settings.voice.model.tinyasr.description":
+    "En hızlı. 65 dilde dil başına küçük indirme. Konuşulan dili kendisi bulur veya bir dil seçebilirsiniz.",
   "settings.voice.model.parakeetUltra.description":
     "Aynı 25 Avrupa dilinde Parakeet TDT'den daha az hata. Konuşulan dili kendisi bulur.",
   "settings.voice.model.qwen.description":
@@ -1079,11 +1180,14 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open yalnızca Taycayı tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.languages.title": "Tercih edilen diller",
+  "settings.voice.languages.tinyasrDescription":
+    "Konuştuğunuz dilleri seçin. TinyASR İngilizce ve buradaki her dil için küçük bir paket yükler ve bunları otomatik algılar.",
   "settings.voice.languages.description":
-    "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. Codex canlı ses de bu dilleri duymayı bekler.",
+    "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. GPT ve Gemini canlı ses de bu dilleri duymayı bekler.",
+  "settings.voice.languages.liveDescription": "GPT ve Gemini canlı ses bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
   "settings.voice.languages.dialogDescription":
-    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. Codex canlı ses de bu dilleri duymayı bekler.",
+    "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir. GPT ve Gemini canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.search": "Dil ara",
   "settings.voice.languages.chosen": "Dilleriniz",
   "settings.voice.languages.all": "Tüm diller",

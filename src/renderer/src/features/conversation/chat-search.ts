@@ -1,3 +1,5 @@
+import { foldApostrophes } from "@openbot/contracts/search-text";
+
 const RESULTS_HIGHLIGHT = "openbot-chat-search-results";
 const CURRENT_HIGHLIGHT = "openbot-chat-search-current";
 
@@ -98,7 +100,7 @@ function escapeRegExp(value: string): string {
 }
 
 function searchPattern(query: string): RegExp | null {
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean).map(escapeRegExp);
+  const terms = foldApostrophes(query.trim().toLocaleLowerCase()).split(/\s+/u).filter(Boolean).map(escapeRegExp);
   return terms.length > 0 ? new RegExp(terms.join("\\s+"), "gu") : null;
 }
 
@@ -128,9 +130,9 @@ export function chatSearchCanOpen(text: string): boolean {
 
 export function chatSearchOpensMessage(text: string, query: string): boolean {
   if (!chatSearchCanOpen(text)) return false;
-  const terms = query.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+  const terms = foldApostrophes(query.trim().toLocaleLowerCase()).split(/\s+/u).filter(Boolean);
   if (terms.length === 0) return false;
-  const lower = text.toLocaleLowerCase();
+  const lower = foldApostrophes(text.toLocaleLowerCase());
   return terms.every((term) => lower.includes(term));
 }
 
@@ -171,7 +173,7 @@ export function findChatSearchMatches(root: HTMLElement, query: string): ChatSea
       node = walker.nextNode();
     }
 
-    const lower = lowercase(text);
+    const lower = lowercase(foldApostrophes(text));
     let index = 0;
     for (const found of lower.text.matchAll(pattern)) {
       const matchStart = lower.starts?.[found.index] ?? found.index;

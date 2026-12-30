@@ -4,13 +4,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DISCORD_GATEWAY_INTENTS, DISCORD_MESSAGE_CONTENT_INTENT } from "@openbot/contracts/discord-app";
-import { isDiscordRoleList } from "@openbot/contracts/ipc";
+import { type AgentEvent, isDiscordRoleList } from "@openbot/contracts/ipc";
 import {
+  DISCORD_MESSAGE_TEXT_LIMIT,
   decodeDiscordApiError,
   decodeDiscordChannels,
   decodeDiscordDelivery,
   decodeDiscordHistory,
 } from "@openbot/contracts/signal-protocol/discord-api";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { type DiscordRestRequest, DiscordTransportError, makeDiscordApi } from "../remote/api/src/discord-api";
 import { DiscordState } from "../remote/api/src/discord-events";
@@ -22,6 +24,9 @@ import {
   MessagingAdapterError,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
+import { slackMrkdwn } from "../src/backend/messaging/slack/slack-render";
+import { telegramHtml } from "../src/backend/messaging/telegram/telegram-render";
+import { whatsAppText } from "../src/backend/messaging/whatsapp/whatsapp-render";
 import { parseSetDiscordAccessInput } from "../src/main/ipc/messaging-inputs";
 import { type E2eStep, makeStep } from "./e2e-report";
 import {
@@ -194,10 +199,23 @@ const ingress: MessagingIngress = {
 
 const credentials = memoryCredentials();
 
+let emitAgentEvent: (event: AgentEvent) => void = () => {};
+
 type Booted = Parameters<Parameters<typeof withMessaging>[2]>[0];
 
 const boot = <T>(use: (services: Booted) => Promise<T>): Promise<T> =>
-  withMessaging({ userData, home }, () => ({ credentials, drivers: [discordDriver({ ingress })], ingress }), use);
+  withMessaging(
+    { userData, home },
+    () => ({
+      credentials,
+      drivers: [discordDriver({ ingress })],
+      ingress,
+      onAgentEvents: (listener) => {
+        emitAgentEvent = listener;
+      },
+    }),
+    use,
+  );
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -1020,6 +1038,56 @@ try {
       });
       await received(everyone);
       return { allowedRoles: access.allowedRoles };
+    });
+
+    await step("an approval that does not fit in one message offers only Deny, and names the app first", async () => {
+      const connection = services.threads.store.connectionForWorkspace("discord", GUILD_ONE);
+      assert.ok(connection?.orchestratorAgentId);
+      const link = services.threads.store.links(connection.orchestratorAgentId)[0];
+      assert.ok(link, "The Discord server has no conversation.");
+      const post = async (command: string) => {
+        const before = calls.length;
+        const isPost = (call: DiscordRestRequest) =>
+          calls.indexOf(call) >= before && call.method === "POST" && call.route.endsWith("/messages");
+        const sent = waitForCall(isPost);
+        emitAgentEvent({
+          type: "approval",
+          approval: {
+            requestId: `approval-${before}`,
+            agentId: link.agentId,
+            threadId: link.threadId,
+            turnId: "turn-approval",
+            kind: "permissions",
+            command,
+            cwd: null,
+            reason: sourceText("status.agent.mcpToolApproval", { app: "GitHub", tool: "create issue" }),
+            grantRoot: null,
+            permissions: null,
+          },
+        });
+        await sent;
+        return JSON.stringify(calls.find(isPost)?.body);
+      };
+      const input = (length: number) => JSON.stringify({ body: "x".repeat(length), notify: "team" });
+      const short = await post(input(1_000));
+      assert.match(short, /GitHub.*notify/u);
+      assert.match(short, /"label":"Approve".*"label":"Deny"/u);
+      const lengths: number[] = [];
+      for (const length of [1_900, 3_000]) {
+        const long = await post(input(length));
+        assert.match(long, /GitHub.*OpenBot host, to allow it\./u);
+        assert.doesNotMatch(long, /notify|"label":"Approve"/u);
+        assert.match(long, /"label":"Deny"/u);
+        const { content } = JSON.parse(long);
+        assert.ok(content.length <= DISCORD_MESSAGE_TEXT_LIMIT);
+        lengths.push(content.length);
+      }
+      const fenced = await post("echo ok\n```hidden-command```\n  ````other-command");
+      assert.match(fenced, /"label":"Approve"/u);
+      const { content } = JSON.parse(fenced);
+      for (const render of [slackMrkdwn, telegramHtml, whatsAppText])
+        assert.match(render(content), /hidden-command[\s\S]*other-command/u, "A chat app hides a part of the command.");
+      return { lengths };
     });
   });
 

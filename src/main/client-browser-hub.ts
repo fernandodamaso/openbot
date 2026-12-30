@@ -133,8 +133,9 @@ export class ClientBrowserHub implements ClientBrowser {
     return [...this.#drops.values()].some((drop) => drop.memberId === memberId && drop.until > Date.now());
   }
 
-  sentFromChrome(sessionId: string): boolean {
-    return this.shares(sessionId) || (this.#drops.get(sessionId)?.until ?? 0) > Date.now();
+  sentFromChrome(sessionId: string): string | null {
+    const shared = this.shares(sessionId) || (this.#drops.get(sessionId)?.until ?? 0) > Date.now();
+    return shared ? chromeKey(sessionId) : null;
   }
 
   shares(sessionId: string): boolean {

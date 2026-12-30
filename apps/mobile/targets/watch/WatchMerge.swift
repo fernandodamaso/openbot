@@ -70,6 +70,7 @@ enum WatchMerge {
       account: phone?.account ?? previous?.account,
       live: servers.contains { $0.online },
       paused: parts.isEmpty ? base.paused : false,
+      voice: phone == nil ? previous?.voice : phone?.voice,
       accent: base.accent,
       language: base.language,
       text: text,

@@ -21,7 +21,7 @@ const PLAN_NAME = {
 function serverPlan(t: AppTranslate, plan: BillingPlanId) {
   return {
     name: t(PLAN_NAME[plan]),
-    members: t("billing.order.memberCount", { count: memberLimitForPlan(plan) }),
+    members: t("server.members.count", { count: memberLimitForPlan(plan) }),
   };
 }
 

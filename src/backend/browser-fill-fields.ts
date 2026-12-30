@@ -95,7 +95,7 @@ const FILL_FIELD_STATE_FUNCTION = String.raw`function(previous, site, selectAll,
   let element = field;
   while (element) {
     const style = getComputedStyle(element);
-    if (Element.prototype.hasAttribute.call(element, 'hidden') || Element.prototype.hasAttribute.call(element, 'inert') || element.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || style.opacity === '0') return null;
+    if (Element.prototype.hasAttribute.call(element, 'inert') || element.getAttribute('aria-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || style.opacity === '0') return null;
     element = element.parentElement ?? element.getRootNode()?.host;
   }
   const attributes = ['id','name','aria-label','placeholder','maxlength','pattern'].map(attr);

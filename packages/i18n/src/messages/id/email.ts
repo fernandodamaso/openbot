@@ -212,6 +212,13 @@ export const messages = {
   "email.compose.senderReplaced": "Dikirim dari {address}",
   "email.compose.senderReplacedHint":
     "Gmail tidak memakai {alias}. Di Gmail, periksa apakah alamat itu sudah ditambahkan dan diverifikasi di Setelan > Akun > Kirim email sebagai.",
+  "email.compose.notInSent": "Tidak tersimpan di Terkirim",
+  "email.compose.notInSentHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim.",
+  "email.compose.notInSentCopyHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Salinannya ada di Arsip.",
+  "email.compose.notInSentDraftHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Draf terakhir yang tersimpan ada di Arsip.",
   "email.compose.failed": "Email tidak dapat dikirim.",
   "email.compose.tooManyRecipients": "Gunakan maksimal {limit} alamat di Kepada, Cc, dan Bcc.",
   "email.compose.invalidRecipients": "Perbaiki alamat berwarna merah.",

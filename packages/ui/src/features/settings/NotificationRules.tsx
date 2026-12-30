@@ -672,7 +672,7 @@ function AddExceptionMenu(props: {
           <DropdownMenu.Content class="notification-rules-menu">
             <For each={groups()} keyed={(group) => group.server.id}>
               {(group) => (
-                <DropdownMenu.Sub gutter={4}>
+                <DropdownMenu.Sub>
                   <DropdownMenu.SubTrigger>
                     <TargetFace server={group().server} scope="server" />
                     <span>{group().server.name}</span>

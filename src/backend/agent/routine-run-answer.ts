@@ -34,3 +34,16 @@ export function routineRunAnswer(run: RoutineRunTurns | null, read: (turnId: str
   if (earlier.length === 0 || (answer?.trim() && !isEmptyRunAnswer(answer))) return answer;
   return firstRunAnswer(earlier, read) ?? answer;
 }
+
+export function joinRunAnswers(answers: readonly (string | null)[]): string | null {
+  return [...new Set(answers.filter((answer) => answer !== null))].join("\n\n") || null;
+}
+
+export function allRunAnswers(
+  run: RoutineRunTurns | null,
+  laterTurnIds: readonly string[],
+  read: (turnId: string) => string | null,
+): string | null {
+  const answers = [routineRunAnswer(run, read), ...laterTurnIds.map(read)];
+  return joinRunAnswers(answers.filter((answer) => answer?.trim() && !isEmptyRunAnswer(answer)));
+}

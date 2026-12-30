@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, webcrypto } from "node:crypto";
 import { type BigIntStats, constants, realpath as realpathByPathParts } from "node:fs";
 import {
   chmod,
@@ -317,9 +317,16 @@ export class AttachmentFiles {
           yield* attachmentCall(() => writeFile(targetPath, bytes, { mode: 0o600 })).pipe(Effect.uninterruptible);
           const digest =
             bytes.byteLength >= 4 * 1024 * 1024
-              ? yield* sha256File(targetPath, bytes.byteLength).pipe(
-                  Effect.mapError((cause) => attachmentFailure(cause)),
-                )
+              ? Buffer.from(
+                  yield* attachmentCall(() =>
+                    webcrypto.subtle.digest(
+                      "SHA-256",
+                      bytes.buffer instanceof ArrayBuffer
+                        ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+                        : Buffer.from(bytes),
+                    ),
+                  ),
+                ).toString("hex")
               : createHash("sha256").update(bytes).digest("hex");
           prepared.push({
             ...attachmentRecord(id, name, bytes.byteLength, targetPath, digest, mimeType),

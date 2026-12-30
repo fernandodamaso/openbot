@@ -5,7 +5,7 @@ import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiv
 import type { MarketplaceAppsBlock } from "@openbot/ui/features/marketplace/marketplace-model";
 import type { SettingsPageBack } from "@openbot/ui/features/settings/SettingsDialogShell";
 import type { ComponentProps } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, omit, Show } from "solid-js";
+import { createMemo, createSignal, omit, onSettled, Show } from "solid-js";
 import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";
 import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
 import { useChannels } from "./features/channels/channels-context";
@@ -59,7 +59,7 @@ export function JoinServerOverlay(props: { open: boolean } & ComponentProps<type
   );
 }
 
-export function MarketplaceOverlay(props: {
+interface MarketplaceOverlayProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onBack?: ((back: SettingsPageBack | null) => void) | undefined;
@@ -84,7 +84,18 @@ export function MarketplaceOverlay(props: {
   mcpSignInRequest?: string | null | undefined;
   onMcpSignInRequestHandled?: (() => void) | undefined;
   onMcpSignIns?: ((serverId: string, states: Readonly<Record<string, McpSignInState>>) => void) | undefined;
-}) {
+}
+
+export function MarketplaceOverlay(props: MarketplaceOverlayProps) {
+  const content = omit(props, "open");
+  return (
+    <Show when={props.open}>
+      <MarketplaceOverlayContent {...content} />
+    </Show>
+  );
+}
+
+function MarketplaceOverlayContent(props: Omit<MarketplaceOverlayProps, "open">) {
   const controller = useConversationController();
   const manage = createMemo(() => serverCanAdminister(props.server, "skills-admin-v1"));
   const pluginServerId = createMemo(() => (serverCanManageMcp(props.server) ? props.server.id : undefined));
@@ -121,16 +132,15 @@ export function MarketplaceOverlay(props: {
       !controller.editingDeliveryId(),
   );
   const [pluginCatalogSettled, setPluginCatalogSettled] = createSignal(false);
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (!open) return;
-      setPluginCatalogSettled(false);
-      void loadMarketplacePlugins((props.calls ?? desktopMarketplaceCalls()).pluginCatalog).then(() =>
-        setPluginCatalogSettled(true),
-      );
-    },
-  );
+  onSettled(() => {
+    let active = true;
+    void loadMarketplacePlugins((props.calls ?? desktopMarketplaceCalls()).pluginCatalog).then(() => {
+      if (active) setPluginCatalogSettled(true);
+    });
+    return () => {
+      active = false;
+    };
+  });
   const plugins = createMemo(() => marketplacePluginsForServer(props.server));
   const initialPluginSlug = createMemo(() => {
     const slug = props.pluginSlug ?? undefined;
@@ -155,66 +165,66 @@ export function MarketplaceOverlay(props: {
   };
 
   return (
-    <Show when={props.open}>
-      <LatePage onClose={() => changeOpen(false)}>
-        <MarketplaceModal
-          open={true}
-          calls={props.calls}
-          macOS={props.macOS}
-          macAppsUnavailable={serverMacAppsUnavailable(props.server, props.macOS)}
-          connectors={props.connectors}
-          agents={manage() ? props.agents : []}
-          activeAgentId={manage() ? props.activeAgentId : ""}
-          hostServerId={remoteAdminServer(props.server, "skills-admin-v1")?.id}
-          agentServerId={remoteAdminServer(props.server, "agent-install-v1")?.id}
-          agentUpdateServerId={remoteAdminServer(props.server, "agent-update-v1")?.id}
-          xApp={manage() && serverCanAdminister(props.server, "agent-install-v1")}
-          githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
-          skillLibrary={manage() && serverCanAdminister(props.server, "skill-library-v1")}
-          newAgentSkills={manage() && serverCanAdminister(props.server, "new-agent-skills-v1")}
-          onOpenChange={changeOpen}
-          onBack={props.onBack}
-          onTrySkill={
-            composerFree()
-              ? (agentId, skill) => appendExample(agentId, (target) => controller.appendSkillExample(target, skill))
-              : undefined
-          }
-          onCreateSkill={
-            composerFree()
-              ? (agentId) => appendExample(agentId, (target) => controller.startSkillCreation(target))
-              : undefined
-          }
-          onAgentInstalled={props.onAgentInstalled}
-          plugins={plugins()}
-          initialPluginSlug={initialPluginSlug()}
-          initialPluginConnect={props.pluginConnect}
-          onInitialPluginSlugConsumed={props.onPluginSlugConsumed}
-          initialListing={props.marketplaceListing ?? undefined}
-          onInitialListingConsumed={props.onMarketplaceListingConsumed}
-          initialMcpInstall={pluginServerId() ? (props.mcpInstall ?? undefined) : undefined}
-          onInitialMcpInstallConsumed={props.onMcpInstallConsumed}
-          pluginServerId={pluginServerId()}
-          pluginsBlocked={pluginsBlocked()}
-          pluginSignInApp={serverSupportsCapability(props.server, "mcp-sign-in-app-v1")}
-          mcpToolRuntimeNote={props.mcpToolRuntimeNote}
-          mcpSignInRequest={props.mcpSignInRequest}
-          onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
-          onMcpSignIns={props.onMcpSignIns}
-          pluginHostName={pluginHostName()}
-          pluginSignInRelay={pluginSignInRelay()}
-          pluginHostView={pluginHostView()}
-          pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
-          pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
-          t3CodeFind={serverCanAdminister(props.server, "t3-code-v1")}
-          onRunPluginPrompt={
-            composerFree()
-              ? (agentId, prompt) =>
-                  appendExample(agentId, (target) => controller.appendPluginPrompt(target, prompt.text))
-              : undefined
-          }
-        />
-      </LatePage>
-    </Show>
+    <LatePage onClose={() => changeOpen(false)}>
+      <MarketplaceModal
+        open={true}
+        calls={props.calls}
+        macOS={props.macOS}
+        macAppsUnavailable={serverMacAppsUnavailable(props.server, props.macOS)}
+        connectors={props.connectors}
+        agents={manage() ? props.agents : []}
+        activeAgentId={manage() ? props.activeAgentId : ""}
+        hostServerId={remoteAdminServer(props.server, "skills-admin-v1")?.id}
+        agentServerId={remoteAdminServer(props.server, "agent-install-v1")?.id}
+        agentUpdateServerId={remoteAdminServer(props.server, "agent-update-v1")?.id}
+        xApp={manage() && serverCanAdminister(props.server, "agent-install-v1")}
+        githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
+        skillLibrary={manage() && serverCanAdminister(props.server, "skill-library-v1")}
+        newAgentSkills={manage() && serverCanAdminister(props.server, "new-agent-skills-v1")}
+        onOpenChange={changeOpen}
+        onBack={props.onBack}
+        onTrySkill={
+          composerFree()
+            ? (agentId, skill) => appendExample(agentId, (target) => controller.appendSkillExample(target, skill))
+            : undefined
+        }
+        onCreateSkill={
+          composerFree()
+            ? (agentId) => appendExample(agentId, (target) => controller.startSkillCreation(target))
+            : undefined
+        }
+        onAgentInstalled={props.onAgentInstalled}
+        plugins={plugins()}
+        initialPluginSlug={initialPluginSlug()}
+        initialPluginConnect={props.pluginConnect}
+        onInitialPluginSlugConsumed={props.onPluginSlugConsumed}
+        initialListing={props.marketplaceListing ?? undefined}
+        onInitialListingConsumed={props.onMarketplaceListingConsumed}
+        initialMcpInstall={pluginServerId() ? (props.mcpInstall ?? undefined) : undefined}
+        onInitialMcpInstallConsumed={props.onMcpInstallConsumed}
+        pluginServerId={pluginServerId()}
+        pluginsBlocked={pluginsBlocked()}
+        pluginSignInApp={serverSupportsCapability(props.server, "mcp-sign-in-app-v1")}
+        mcpToolRuntimeNote={props.mcpToolRuntimeNote}
+        mcpSignInRequest={props.mcpSignInRequest}
+        onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
+        onMcpSignIns={props.onMcpSignIns}
+        pluginHostName={pluginHostName()}
+        pluginSignInRelay={pluginSignInRelay()}
+        pluginHostView={pluginHostView()}
+        pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
+        pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
+        t3CodeFind={serverCanAdminister(props.server, "t3-code-v1")}
+        openbotMcp={serverCanAdminister(props.server, "openbot-mcp-v1")}
+        notionWebhooks={serverCanAdminister(props.server, "events-v1")}
+        onRunPluginPrompt={
+          composerFree()
+            ? (agentId, prompt) =>
+                appendExample(agentId, (target) => controller.appendPluginPrompt(target, prompt.text))
+            : undefined
+        }
+      />
+    </LatePage>
   );
 }
 

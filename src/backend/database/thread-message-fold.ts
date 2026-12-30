@@ -40,6 +40,7 @@ export class ThreadMessageFold {
   readonly #threadId: string;
   #latest: ConversationSnapshot | null = null;
   #latestSequence = 0;
+  #retainedBytes = 0;
 
   constructor(agentId: string, threadId: string) {
     this.#agentId = agentId;
@@ -52,6 +53,10 @@ export class ThreadMessageFold {
 
   get latestSequence(): number {
     return this.#latestSequence;
+  }
+
+  get retainedBytes(): number {
+    return this.#retainedBytes;
   }
 
   branchOf(event: ThreadEventMessages): ThreadEventBranch {
@@ -70,12 +75,20 @@ export class ThreadMessageFold {
     if (branch === "snapshot" && event.snapshot) {
       this.#latest = event.snapshot;
       this.#latestSequence = sequence;
+      this.#retainedBytes = estimateMessagesBytes(event.snapshot.messages);
     } else if (branch === "streamed" && this.#latest && event.streamedMessage) {
       const latest = this.#latest;
       const streamedMessage = event.streamedMessage;
       const index = latest.messages.findIndex((message) => message.id === streamedMessage.id);
-      if (index >= 0) latest.messages[index] = structuredClone(streamedMessage);
-      else latest.messages.push(structuredClone(streamedMessage));
+      const nextBytes = estimateMessageBytes(streamedMessage);
+      if (index >= 0) {
+        const previous = latest.messages[index];
+        if (previous) this.#retainedBytes -= estimateMessageBytes(previous);
+        latest.messages[index] = streamedMessage;
+      } else {
+        latest.messages.push(streamedMessage);
+      }
+      this.#retainedBytes += nextBytes;
       if (isString(activeTurnId) || activeTurnId === null) latest.activeTurnId = activeTurnId;
       this.#latestSequence = sequence;
     } else if (branch === "message") {
@@ -85,26 +98,38 @@ export class ThreadMessageFold {
       const index = latest.messages.findIndex((current) => current.id === message.id);
       const previousMessage = latest.messages[index];
       if (previousMessage && event.importedMessage) {
-        latest.messages[index] = mergeImportedMessage(previousMessage, message);
-      } else if (index < 0) latest.messages.push(structuredClone(message));
+        const merged = mergeImportedMessage(previousMessage, message);
+        this.#retainedBytes += estimateMessageBytes(merged) - estimateMessageBytes(previousMessage);
+        latest.messages[index] = merged;
+      } else if (index < 0) {
+        latest.messages.push(message);
+        this.#retainedBytes += estimateMessageBytes(message);
+      }
       if (isString(activeTurnId) || activeTurnId === null) latest.activeTurnId = activeTurnId;
       this.#latestSequence = sequence;
     } else if (branch === "changes") {
       const latest = this.#ensureLatest();
       const removed = new Set(event.removedMessageIds);
       const changedById = new Map(event.changedMessages.map((message) => [message.id, message]));
-      latest.messages = latest.messages
-        .filter((message) => !removed.has(message.id))
-        .map((message) => {
-          const changed = changedById.get(message.id);
-          return changed ? mergeLiveMessage(message, changed) : message;
-        });
-      const shown = new Set(latest.messages.map((message) => message.id));
+      let retainedBytes = 0;
+      const nextMessages: ConversationMessage[] = [];
+      const shown = new Set<string>();
+      for (const message of latest.messages) {
+        if (removed.has(message.id)) continue;
+        const changed = changedById.get(message.id);
+        const next = changed ? mergeLiveMessage(message, changed) : message;
+        nextMessages.push(next);
+        shown.add(next.id);
+        retainedBytes += estimateMessageBytes(next);
+      }
       for (const message of event.changedMessages) {
         if (shown.has(message.id)) continue;
-        latest.messages.push(structuredClone(message));
+        nextMessages.push(message);
         shown.add(message.id);
+        retainedBytes += estimateMessageBytes(message);
       }
+      latest.messages = nextMessages;
+      this.#retainedBytes = retainedBytes;
       if (isString(activeTurnId) || activeTurnId === null) latest.activeTurnId = activeTurnId;
       this.#latestSequence = sequence;
     }
@@ -144,4 +169,27 @@ export function conversationSnapshotValue(value: DynamicRecord | null): Conversa
     revision: value.revision,
     messages,
   };
+}
+
+function estimateMessageBytes(message: ConversationMessage): number {
+  let bytes = 128 + message.text.length * 2;
+  if (message.attachments) bytes += message.attachments.length * 256;
+  if (message.subagents) {
+    for (const subagent of message.subagents) {
+      bytes += 128 + (subagent.title.length + (subagent.prompt?.length ?? 0) + (subagent.error?.length ?? 0)) * 2;
+      for (const step of subagent.steps) bytes += 64 + step.text.length * 2;
+    }
+  }
+  if (message.plan) {
+    for (const step of message.plan.steps) bytes += 64 + step.text.length * 2;
+  }
+  if (message.uiBlock) bytes += 1024;
+  if (message.questionPrompt) bytes += 512;
+  return bytes;
+}
+
+function estimateMessagesBytes(messages: readonly ConversationMessage[]): number {
+  let total = 0;
+  for (const message of messages) total += estimateMessageBytes(message);
+  return total;
 }

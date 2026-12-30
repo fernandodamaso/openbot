@@ -125,7 +125,6 @@ function createLayoutReader(app: HTMLElement): {
 } {
   const appRect = app.getBoundingClientRect();
   const emptyRect = new DOMRect(0, 0, 0, 0);
-  const known = new Map<Element, DOMRect>([[app, appRect]]);
   const styles = new Map<Element, CSSStyleDeclaration>();
   function styleOf(element: Element): CSSStyleDeclaration {
     const cached = styles.get(element);
@@ -134,11 +133,20 @@ function createLayoutReader(app: HTMLElement): {
     styles.set(element, computed);
     return computed;
   }
+  let appHidden = false;
+  for (let current: Element | null = app; current !== null; current = current.parentElement) {
+    const style = styleOf(current);
+    if (style.display === "none" || style.opacity === "0" || style.contentVisibility === "hidden") {
+      appHidden = true;
+      break;
+    }
+  }
+  const known = new Map<Element, DOMRect>([[app, appHidden ? emptyRect : appRect]]);
   function visibleArea(element: Element): DOMRect {
     const cached = known.get(element);
     if (cached) return cached;
     const style = styleOf(element);
-    if (style.display === "none" || style.opacity === "0") {
+    if (style.display === "none" || style.opacity === "0" || style.contentVisibility === "hidden") {
       known.set(element, emptyRect);
       return emptyRect;
     }
@@ -167,15 +175,20 @@ function ownerSheet(sheets: Map<Element, ReadSheet>, element: Element): ReadShee
   return owner && !owner.matches(TARGETS.window) ? sheets.get(owner) : undefined;
 }
 
-function pictureCorner(image: HTMLImageElement, avatar: Element): string {
-  const own = getComputedStyle(image).borderRadius;
-  return own === "0px" ? getComputedStyle(avatar).borderRadius : own;
+function pictureCorner(
+  image: HTMLImageElement,
+  avatar: Element,
+  styleOf: (element: Element) => CSSStyleDeclaration,
+): string {
+  const own = styleOf(image).borderRadius;
+  return own === "0px" ? styleOf(avatar).borderRadius : own;
 }
 
 function readAvatars(
   app: HTMLElement,
   sheets: Map<Element, ReadSheet>,
   visibleArea: (element: Element) => DOMRect,
+  styleOf: (element: Element) => CSSStyleDeclaration,
 ): void {
   [...app.querySelectorAll(PICTURES)].forEach((avatar, index) => {
     const source = avatar.matches("img") ? avatar : (avatar.querySelector("svg, img") ?? avatar);
@@ -188,7 +201,7 @@ function readAvatars(
       box: within(sheet.area, full),
       bare: within(sheet.area, avatar.getBoundingClientRect()),
       tint: index % 3,
-      corner: source instanceof HTMLImageElement ? pictureCorner(source, avatar) : undefined,
+      corner: source instanceof HTMLImageElement ? pictureCorner(source, avatar, styleOf) : undefined,
       source,
     });
   });
@@ -200,26 +213,18 @@ function readMarks(
   visibleArea: (element: Element) => DOMRect,
   styleOf: (element: Element) => CSSStyleDeclaration,
 ): void {
-  const hasOffsetParent =
-    app.offsetParent !== null ||
-    (app.firstElementChild instanceof HTMLElement && app.firstElementChild.offsetParent !== null);
   const checkedVisible = new Map<Element, boolean>();
   const range = document.createRange();
 
   function isVisible(element: Element): boolean {
     const cached = checkedVisible.get(element);
     if (cached !== undefined) return cached;
-    if (hasOffsetParent && element instanceof HTMLElement && element.offsetParent === null) {
-      const style = styleOf(element);
-      if (style.position !== "fixed" && style.display !== "contents") {
-        checkedVisible.set(element, false);
-        return false;
-      }
-    }
+    const style = styleOf(element);
     const visible =
-      typeof element.checkVisibility === "function"
-        ? element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-        : true;
+      style.display !== "none" &&
+      style.opacity !== "0" &&
+      style.visibility !== "hidden" &&
+      style.visibility !== "collapse";
     checkedVisible.set(element, visible);
     return visible;
   }
@@ -256,12 +261,13 @@ function readMarks(
   }
 }
 
-function findPlaces(app: HTMLElement, name: SheetName): Element[] {
-  return [app, ...app.querySelectorAll(TARGETS[name])].filter(
-    (element) =>
-      element.matches(TARGETS[name]) &&
-      !element.closest(SPLASH) &&
-      element.checkVisibility({ visibilityProperty: true }),
+function isElementVisible(element: Element, styleOf: (node: Element) => CSSStyleDeclaration): boolean {
+  const style = styleOf(element);
+  return (
+    style.display !== "none" &&
+    style.visibility !== "hidden" &&
+    style.visibility !== "collapse" &&
+    style.contentVisibility !== "hidden"
   );
 }
 
@@ -272,10 +278,41 @@ function findApp(): HTMLElement | null {
 export function showsSheet(name: SheetName): boolean {
   const app = findApp();
   if (!app) return false;
-  return findPlaces(app, name).some((element) => {
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  const ancestorShown = new Map<Element, boolean>();
+  const styleOf = (element: Element): CSSStyleDeclaration => {
+    const cached = styles.get(element);
+    if (cached) return cached;
+    const computed = getComputedStyle(element);
+    styles.set(element, computed);
+    return computed;
+  };
+  const ancestorsVisible = (element: Element): boolean => {
+    const cached = ancestorShown.get(element);
+    if (cached !== undefined) return cached;
+    const style = styleOf(element);
+    if (style.display === "none" || style.contentVisibility === "hidden") {
+      ancestorShown.set(element, false);
+      return false;
+    }
+    const parent = element.parentElement;
+    const shown = parent ? ancestorsVisible(parent) : true;
+    ancestorShown.set(element, shown);
+    return shown;
+  };
+  const placeShown = (element: Element): boolean => {
+    if (element.closest(SPLASH)) return false;
     const area = element.getBoundingClientRect();
-    return area.width >= SMALLEST_PLACE && area.height >= SMALLEST_PLACE;
-  });
+    if (area.width < SMALLEST_PLACE || area.height < SMALLEST_PLACE) return false;
+    if (!isElementVisible(element, styleOf)) return false;
+    return ancestorsVisible(element);
+  };
+  const selector = TARGETS[name];
+  if (app.matches(selector) && placeShown(app)) return true;
+  for (const element of app.querySelectorAll(selector)) {
+    if (placeShown(element)) return true;
+  }
+  return false;
 }
 
 export function showsPage(): boolean {
@@ -293,27 +330,35 @@ export function readAppWindow(most: (name: SheetName) => number): FoundWindow | 
   const origin = app.getBoundingClientRect();
   const { visibleArea, styleOf } = createLayoutReader(app);
   const known = new Map<Element, ReadSheet>();
+  const addPlace = (name: SheetName, element: Element, nth: number): boolean => {
+    if (known.has(element) || element.closest(SPLASH) || !isElementVisible(element, styleOf)) return false;
+    const area = overlap(element.getBoundingClientRect(), visibleArea(element));
+    if (area.width < SMALLEST_PLACE || area.height < SMALLEST_PLACE) return false;
+    const under = ownerSheet(known, element);
+    known.set(element, {
+      name,
+      area,
+      box: within(origin, area),
+      corner: styleOf(element).borderRadius,
+      height: name === "card" ? (under?.height ?? 0) + CARD_LIFT : HEIGHTS[name](nth),
+      above: under && [...known.values()].indexOf(under),
+      marks: [],
+    });
+    return true;
+  };
   for (const name of SHEET_NAMES) {
+    const limit = most(name);
     let nth = 0;
-    for (const element of findPlaces(app, name)) {
-      if (nth >= most(name)) break;
-      if (known.has(element)) continue;
-      const area = overlap(element.getBoundingClientRect(), visibleArea(element));
-      if (area.width < SMALLEST_PLACE || area.height < SMALLEST_PLACE) continue;
-      const under = ownerSheet(known, element);
-      known.set(element, {
-        name,
-        area,
-        box: within(origin, area),
-        corner: styleOf(element).borderRadius,
-        height: name === "card" ? (under?.height ?? 0) + CARD_LIFT : HEIGHTS[name](nth),
-        above: under && [...known.values()].indexOf(under),
-        marks: [],
-      });
-      nth += 1;
+    const selector = TARGETS[name];
+    if (nth < limit && app.matches(selector) && addPlace(name, app, nth)) nth += 1;
+    if (nth < limit) {
+      for (const element of app.querySelectorAll(selector)) {
+        if (nth >= limit) break;
+        if (addPlace(name, element, nth)) nth += 1;
+      }
     }
   }
-  readAvatars(app, known, visibleArea);
+  readAvatars(app, known, visibleArea, styleOf);
   readMarks(app, known, visibleArea, styleOf);
   return {
     left: origin.left,
@@ -335,10 +380,44 @@ function hashText(text: string): string {
   return `${text.length}:${(first >>> 0).toString(36)}:${(second >>> 0).toString(36)}`;
 }
 
+function hrefFingerprint(href: string): string {
+  if (href.length <= 160) return href;
+  const mid = href.length >>> 1;
+  return `${href.length}:${href.slice(0, 48)}:${href.slice(mid - 24, mid + 24)}:${href.slice(-48)}`;
+}
+
+function avatarDataSignature(avatar: Element | null): string {
+  if (!avatar) return "";
+  let result = "";
+  for (const attribute of avatar.attributes) {
+    if (attribute.name.startsWith("data-")) result += `|${attribute.name}=${attribute.value}`;
+  }
+  return result;
+}
+
 function sourceSignature(source: Element): string | undefined {
   if (source instanceof HTMLImageElement) return source.currentSrc ? `img:${source.currentSrc}` : undefined;
   if (!(source instanceof SVGSVGElement)) return undefined;
-  return `svg:${hashText(source.outerHTML)}`;
+  const avatar = source.closest(".agent-avatar");
+  if (!source.classList.contains("bloub-avatar-svg") && !avatar) {
+    return `svg:raw:${hashText(source.outerHTML)}`;
+  }
+  let parts = avatarDataSignature(avatar);
+  for (const image of source.querySelectorAll("image")) {
+    const href = image.getAttribute("href");
+    if (href) parts += `|img:${hrefFingerprint(href)}`;
+  }
+  for (const rect of source.querySelectorAll("rect")) {
+    const fill = rect.getAttribute("fill");
+    if (fill) parts += `|rect:${fill}`;
+  }
+  for (const path of source.querySelectorAll("path")) {
+    if (path.hasAttribute("stroke")) continue;
+    const d = path.getAttribute("d");
+    if (d) parts += `|d:${d}`;
+  }
+  if (!parts) return `svg:raw:${hashText(source.outerHTML)}`;
+  return `svg:avatar:${hashText(parts)}`;
 }
 
 function inlineAddress(address: string): Promise<string> {
@@ -391,29 +470,74 @@ function waitRetry(duration: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+let sharedProbeCanvas: HTMLCanvasElement | undefined;
+let sharedProbeContext: CanvasRenderingContext2D | null | undefined;
+let sharedRenderCanvas: HTMLCanvasElement | undefined;
+let sharedRenderContext: CanvasRenderingContext2D | null | undefined;
+
+function resetProbeCanvas(): void {
+  sharedProbeCanvas = undefined;
+  sharedProbeContext = undefined;
+}
+
+function resetRenderCanvas(): void {
+  sharedRenderCanvas = undefined;
+  sharedRenderContext = undefined;
+}
+
+function probeContext(): CanvasRenderingContext2D | null {
+  if (sharedProbeCanvas?.ownerDocument === document && sharedProbeContext !== undefined) return sharedProbeContext;
+  const probe = document.createElement("canvas");
+  probe.width = PROBE_SIZE;
+  probe.height = PROBE_SIZE;
+  sharedProbeCanvas = probe;
+  sharedProbeContext = probe.getContext("2d", { willReadFrequently: true });
+  return sharedProbeContext;
+}
+
+function renderCanvas(): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | undefined {
+  if (sharedRenderCanvas?.ownerDocument === document && sharedRenderContext !== undefined) {
+    return sharedRenderContext ? { canvas: sharedRenderCanvas, context: sharedRenderContext } : undefined;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = PICTURE_SIZE;
+  canvas.height = PICTURE_SIZE;
+  const context = canvas.getContext("2d");
+  sharedRenderCanvas = canvas;
+  sharedRenderContext = context;
+  return context ? { canvas, context } : undefined;
+}
+
 async function paintWhole(image: HTMLImageElement, signal?: AbortSignal): Promise<string | undefined> {
   if (signal?.aborted) return undefined;
   const side = Math.min(image.naturalWidth, image.naturalHeight);
   if (side <= 0) return undefined;
-  const probe = document.createElement("canvas");
-  probe.width = PROBE_SIZE;
-  probe.height = PROBE_SIZE;
-  const probePaper = probe.getContext("2d", { willReadFrequently: true });
-  if (!probePaper) return undefined;
   const left = (image.naturalWidth - side) / 2;
   const top = (image.naturalHeight - side) / 2;
   for (let nth = 0; nth < PICTURE_TRIES; nth += 1) {
     if (signal?.aborted) return undefined;
+    const probePaper = probeContext();
+    if (!probePaper) return undefined;
     probePaper.clearRect(0, 0, PROBE_SIZE, PROBE_SIZE);
     probePaper.drawImage(image, left, top, side, side, 0, 0, PROBE_SIZE, PROBE_SIZE);
-    if (paintedShare(probePaper) >= FEWEST_PAINTED) {
-      const canvas = document.createElement("canvas");
-      canvas.width = PICTURE_SIZE;
-      canvas.height = PICTURE_SIZE;
-      const paper = canvas.getContext("2d");
-      if (!paper) return undefined;
-      paper.drawImage(image, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
-      return canvas.toDataURL("image/webp", 0.8);
+    let share: number;
+    try {
+      share = paintedShare(probePaper);
+    } catch {
+      resetProbeCanvas();
+      return undefined;
+    }
+    if (share >= FEWEST_PAINTED) {
+      const render = renderCanvas();
+      if (!render) return undefined;
+      render.context.clearRect(0, 0, PICTURE_SIZE, PICTURE_SIZE);
+      render.context.drawImage(image, left, top, side, side, 0, 0, PICTURE_SIZE, PICTURE_SIZE);
+      try {
+        return render.canvas.toDataURL("image/webp", 0.8);
+      } catch {
+        resetRenderCanvas();
+        return undefined;
+      }
     }
     if (nth + 1 < PICTURE_TRIES) await waitRetry(PICTURE_RETRY_MS, signal);
   }
@@ -469,7 +593,8 @@ export async function drawWindowPictures(found: FoundWindow, signal?: AbortSigna
           mark.picture = entry.picture;
           return;
         }
-        if (signature !== undefined) {
+        const shareAcrossElements = source instanceof HTMLImageElement;
+        if (shareAcrossElements && signature !== undefined) {
           const cached = lruGet(renderedPictures, signature);
           if (cached !== undefined) {
             mark.picture = cached;
@@ -481,7 +606,7 @@ export async function drawWindowPictures(found: FoundWindow, signal?: AbortSigna
         if (signal?.aborted) return;
         mark.picture = picture;
         drawn.set(source, { signature, picture });
-        if (picture !== undefined && signature !== undefined) {
+        if (shareAcrossElements && picture !== undefined && signature !== undefined) {
           lruSet(renderedPictures, signature, picture, RENDERED_PICTURES_LIMIT);
         }
       }),
@@ -494,6 +619,7 @@ export function missesPictures(found: FoundWindow): boolean {
 
 export function takeDrawnPictures(found: FoundWindow): boolean {
   const marks = found.sheets.flatMap((sheet) => sheet.marks).filter((mark) => mark.source);
+  let allResolved = true;
   for (const mark of marks) {
     const source = mark.source;
     if (!source) continue;
@@ -502,21 +628,35 @@ export function takeDrawnPictures(found: FoundWindow): boolean {
       mark.picture = host;
       continue;
     }
+    const signature = sourceSignature(source);
     const entry = drawn.get(source);
-    if (entry) {
+    if (entry && entry.signature === signature) {
       mark.picture = entry.picture;
       continue;
     }
-    const signature = sourceSignature(source);
-    if (signature !== undefined) {
+    if (source instanceof HTMLImageElement && signature !== undefined) {
       const cached = lruGet(renderedPictures, signature);
       if (cached !== undefined) {
         mark.picture = cached;
         drawn.set(source, { signature, picture: cached });
+        continue;
       }
     }
+    allResolved = false;
   }
-  return marks.every((mark) => Boolean(mark.picture) || Boolean(mark.source && drawn.has(mark.source)));
+  return allResolved;
+}
+
+export function avatarSignatures(): string {
+  const app = findApp();
+  if (!app) return "";
+  const parts: string[] = [];
+  for (const avatar of app.querySelectorAll(PICTURES)) {
+    if (avatar.closest(SPLASH)) continue;
+    const source = avatar.matches("img") ? avatar : (avatar.querySelector("svg, img") ?? avatar);
+    parts.push(hostPicture(source) ?? sourceSignature(source) ?? "");
+  }
+  return hashText(parts.join("\n"));
 }
 
 export function readRememberedWindow(): FoundWindow | undefined {

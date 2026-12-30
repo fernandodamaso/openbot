@@ -43,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "Catatan keahlian yang terinstal tidak valid dan dibiarkan tanpa perubahan.",
   "error.skill.recordDamaged": "Catatan instalasi keahlian ini rusak. Perbaiki atau hapus instalasi keahlian ini.",
   "error.skill.installPathSymlink": "Jalur instalasi keahlian tidak boleh berisi tautan simbolis.",
+  "error.skill.installPathLinked":
+    "OpenBot tidak dapat mengubah keahlian ini karena {path} di folder agen adalah tautan. Jika Anda tidak memerlukan tautan itu, ganti dengan salinan file yang ditujunya, lalu coba lagi.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot tidak dapat mengubah keahlian ini karena folder agen adalah tautan yang tidak membuka folder apa pun. Pulihkan folder yang ditujunya, lalu coba lagi.",
   "error.skill.duplicateSlug": "Dua keahlian bernama “{slug}”. Ganti nama salah satunya sebelum memublikasikan.",
   "error.skill.publishNeedsRepair": "{name} memiliki perubahan lokal atau perlu diperbaiki sebelum dipublikasikan.",
   "error.skill.publishUntracked":

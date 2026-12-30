@@ -35,6 +35,9 @@
 }
 
 .profile-hero-text {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
   min-width: 0;
   flex: 1 1 8rem;
 }

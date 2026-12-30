@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, statSync } from "node:fs";
 import { chmod, copyFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
@@ -18,25 +18,58 @@ import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
 import { MAIN_THREAD_CHECKPOINT_PAGES, WalCheckpointer } from "./wal-checkpointer";
 
-export interface OrchestrationEventInput {
+interface OrchestrationEventBase {
   aggregateType: string;
   aggregateId: string;
   eventType: string;
-  payload: unknown;
   occurredAt?: string;
+}
+
+export type OrchestrationEventInput =
+  | (OrchestrationEventBase & { payload: unknown; payloadJson?: undefined })
+  | (OrchestrationEventBase & { payloadJson: string; payload?: undefined });
+
+export interface DispatchOptions {
+  freshCommandId?: boolean;
+  keepsEvent?: boolean;
 }
 
 const SELECT_RECEIPT_SQL = "SELECT result_json FROM orchestration_command_receipts WHERE command_id = ?";
 const RESERVED_SEQUENCE_BLOCK = 256;
+const OFFLOAD_WAL_RECOVERY_WAL_BYTES = 4 * 1024 * 1024;
+const OFFLOAD_WAL_RECOVERY_DB_BYTES = 256 * 1024 * 1024;
+const openConnections = new WeakSet<DatabaseSync>();
+
+export function isDatabaseConnectionOpen(db: DatabaseSync): boolean {
+  return openConnections.has(db);
+}
 
 interface ReceiptRow {
   result_json: string;
 }
 
+interface DatabaseCheckOptions {
+  readonly skipReadAhead?: boolean;
+}
+
+interface DatabaseReadAheadOptions {
+  readonly recoverWal?: boolean;
+}
+
 export interface DatabaseCoreOptions {
   userDataPath: string;
-  checkIntegrity?: ((databasePath: string) => Effect.Effect<readonly unknown[] | null>) | undefined;
-  readAhead?: ((databasePath: string) => Effect.Effect<void>) | undefined;
+  checkIntegrity?:
+    | ((databasePath: string, options?: DatabaseCheckOptions) => Effect.Effect<readonly unknown[] | null>)
+    | undefined;
+  readAhead?: ((databasePath: string, options?: DatabaseReadAheadOptions) => Effect.Effect<void>) | undefined;
+}
+
+function shouldOffloadWalRecovery(databasePath: string): boolean {
+  const walSize = statSync(`${databasePath}-wal`, { throwIfNoEntry: false })?.size ?? 0;
+  if (walSize === 0) return false;
+  if (walSize >= OFFLOAD_WAL_RECOVERY_WAL_BYTES) return true;
+  const dbSize = statSync(databasePath, { throwIfNoEntry: false })?.size ?? 0;
+  return dbSize >= OFFLOAD_WAL_RECOVERY_DB_BYTES;
 }
 
 export class DatabaseCore {
@@ -61,6 +94,9 @@ export class DatabaseCore {
     if (this.#db) return;
     yield* storedIO(() => mkdir(dirname(this.path), { recursive: true, mode: 0o700 }));
     const closedCleanly = yield* storedSync(() => !existsSync(`${this.path}-wal`));
+    if (!closedCleanly && this.#readAhead && (yield* storedSync(() => shouldOffloadWalRecovery(this.path)))) {
+      yield* this.#readAhead(this.path, { recoverWal: true }).pipe(Effect.ignore);
+    }
     const db = yield* storedSync(() => new DatabaseSync(this.path));
     const configured = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -74,8 +110,12 @@ export class DatabaseCore {
           registerTextFunctions(db);
         });
         const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
-        if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db);
-        if (inspection.hasSchema && inspection.needsMigration && this.#readAhead) yield* this.#readAhead(this.path);
+        if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db, false);
+        let didReadAhead = false;
+        if (inspection.hasSchema && inspection.needsMigration && inspection.needsReadAhead && this.#readAhead) {
+          yield* this.#readAhead(this.path);
+          didReadAhead = true;
+        }
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
           return applyOpenBotMigrations(db, {
@@ -83,14 +123,19 @@ export class DatabaseCore {
             inspection,
           });
         });
+        yield* storedSync(() => db.exec("PRAGMA temp_store = MEMORY"));
         if (checkAfterMigration)
-          yield* inspection.hasSchema ? this.#assertIntact(db) : storedSync(() => assertQuickCheck(db));
+          yield* inspection.hasSchema ? this.#assertIntact(db, didReadAhead) : storedSync(() => assertQuickCheck(db));
         yield* storedIO(() => chmod(this.path, 0o600));
-        yield* storedSync(() => this.#checkpointOffMainThread(db));
+        yield* storedSync(() => {
+          openConnections.add(db);
+          this.#checkpointOffMainThread(db);
+        });
       }),
     );
     if (Result.isFailure(configured)) {
       yield* storedSync(() => {
+        openConnections.delete(db);
         db.close();
         this.#db = null;
       });
@@ -99,11 +144,11 @@ export class DatabaseCore {
     }
   }, Effect.uninterruptible);
 
-  #assertIntact(db: DatabaseSync) {
+  #assertIntact(db: DatabaseSync, skipReadAhead: boolean) {
     const checkIntegrity = this.#checkIntegrity;
     const path = this.path;
     return Effect.gen(function* () {
-      const problems = checkIntegrity ? yield* checkIntegrity(path) : null;
+      const problems = checkIntegrity ? yield* checkIntegrity(path, { skipReadAhead }) : null;
       yield* storedSync(() => (problems ? assertQuickCheckResult(problems) : assertQuickCheck(db)));
     });
   }
@@ -128,7 +173,10 @@ export class DatabaseCore {
     this.#searchIndexer = null;
     this.#checkpointer?.close();
     this.#checkpointer = null;
-    if (this.#db) forgetStatements(this.#db);
+    if (this.#db) {
+      openConnections.delete(this.#db);
+      forgetStatements(this.#db);
+    }
     this.#db?.close();
     this.#db = null;
   }
@@ -147,34 +195,41 @@ export class DatabaseCore {
     commandId: string,
     events: OrchestrationEventInput[],
     project: (db: DatabaseSync, sequences: number[]) => T,
+    options?: DispatchOptions,
   ): T {
     const db = this.connection;
-    const receipt = decodeReceiptRow(this.statement(SELECT_RECEIPT_SQL).get(commandId));
-    if (receipt) return JSON.parse(receipt.result_json);
+    if (!options?.freshCommandId) {
+      const receipt = decodeReceiptRow(this.statement(SELECT_RECEIPT_SQL).get(commandId));
+      if (receipt) return JSON.parse(receipt.result_json);
+    }
 
     return withTransaction(db, () => {
       const sequences: number[] = [];
-      const append = this.statement(`
-        INSERT INTO orchestration_events (
-          event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-      `);
-      for (const event of events) {
-        const result = append.run(
-          randomUUID(),
-          commandId,
-          event.aggregateType,
-          event.aggregateId,
-          event.eventType,
-          event.occurredAt ?? new Date().toISOString(),
-          JSON.stringify(event.payload),
-        );
-        sequences.push(Number(result.lastInsertRowid));
+      if (events.length > 0) {
+        const append = this.statement(`
+          INSERT INTO orchestration_events (
+            event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const event of events) {
+          const result = append.run(
+            randomUUID(),
+            commandId,
+            event.aggregateType,
+            event.aggregateId,
+            event.eventType,
+            event.occurredAt ?? new Date().toISOString(),
+            event.payloadJson ?? JSON.stringify(event.payload),
+          );
+          sequences.push(Number(result.lastInsertRowid));
+        }
       }
       const result = project(db, sequences);
-      const keepsEvent = this.statement("SELECT 1 FROM orchestration_events WHERE command_id = ? LIMIT 1").get(
-        commandId,
-      );
+      const keepsEvent =
+        events.length > 0 &&
+        (options?.keepsEvent === true ||
+          this.statement("SELECT 1 FROM orchestration_events WHERE command_id = ? LIMIT 1").get(commandId) !==
+            undefined);
       if (keepsEvent) {
         this.statement(
           `INSERT INTO orchestration_command_receipts

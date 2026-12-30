@@ -437,7 +437,7 @@ export interface RoutineCalendar {
 
 const ROUTINE_CALENDAR_RUN_STATUSES = ["scheduled", ...ROUTINE_RUN_STATUSES] as const;
 
-function isRoutineCalendarOwner(value: unknown): value is RoutineCalendarOwner {
+export function isRoutineCalendarOwner(value: unknown): value is RoutineCalendarOwner {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "agent") return isString(value.agentId);
   return value.kind === "channel" && isString(value.channelId);

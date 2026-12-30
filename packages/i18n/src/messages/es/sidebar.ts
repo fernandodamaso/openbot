@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "Pestañas de chats",
   "sidebar.tabs.all": "Todos",
   "sidebar.tabs.edit": "Editar pestañas",
+  "sidebar.tabs.show": "Mostrar pestañas",
   "sidebar.order.title": "Ordenar chats",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Actividad reciente",

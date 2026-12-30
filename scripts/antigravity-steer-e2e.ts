@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { steerAnswerNoteIds, type TurnTimelineEntry } from "@openbot/contracts/conversation-narration";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
@@ -41,6 +43,7 @@ interface CompletedItem {
   type: string | null;
   phase: string | null;
   text: string | null;
+  beforeWake: boolean;
 }
 
 interface CommandWake {
@@ -56,10 +59,12 @@ interface Report {
   twice?: Finished & { prompts: LogEntry[] };
   answerBeforeSteer?: { status: string | null; items: CompletedItem[] };
   codeBeforeSteer?: Record<string, { status: string | null; items: CompletedItem[] }>;
+  readLate?: Record<string, { items: CompletedItem[]; reply: string[] }>;
   beforeAnswer?: Finished & { events: string[] };
   wrongTurn?: { refused: string; prompts: number };
   afterTurn?: { refused: string; prompts: number };
   waitingOnUser?: { refused: string; prompts: number; reply: string; status: string | null };
+  processExit?: { unread: string[]; duringAnswer: string[]; read: string[] };
   refusedByCli?: { refused: string; cliRefusals: number; reply: string; status: string | null };
   oldCli?: { refused: string; prompts: number; status: string | null };
   heldWork?: { status: string | null; releasable: boolean | undefined; closedSessions: number; daemonRuns: boolean };
@@ -116,6 +121,7 @@ function collectCompletedItems(client: AgentClient, thread: string): { items: Co
       type: getString(item, "type"),
       phase: getString(item, "phase"),
       text: getString(item, "text"),
+      beforeWake: item?.beforeWake === true,
     });
   };
   client.on("notification", collect);
@@ -170,6 +176,7 @@ function steer(
   turnId: string,
   text: string,
   steerDuringCommand = false,
+  messageId = `delivery-${text}`,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
@@ -177,7 +184,7 @@ function steer(
       {
         threadId: thread,
         expectedTurnId: turnId,
-        clientUserMessageId: `delivery-${text}`,
+        clientUserMessageId: messageId,
         steerDuringCommand,
         input: [{ type: "text", text, text_elements: [] }],
       },
@@ -281,7 +288,40 @@ async function checkCommandProgress() {
   report.commandProgress = { waitMs: change.overwrite.WaitMsBeforeAsync, events, oldCliUnchanged: true };
 }
 
+async function steersUnreadAtExit(name: string, prompt: string, text: string): Promise<string[]> {
+  const { client, log } = await open(name, {});
+  client.start();
+  const thread = await startThread(client, { cwd: root });
+  const unread: string[] = [];
+  let answered: () => void = () => undefined;
+  const answer = new Promise<void>((done) => {
+    answered = done;
+  });
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    if (method === "item/agentMessage/delta") answered();
+    const reported = method === "turn/completed" ? getRecord(params, "turn") : params;
+    if (isRecord(reported) && Array.isArray(reported.unreadSteers)) unread.push(...reported.unreadSteers.map(String));
+  });
+  const turn = await startTurn(client, thread, log, prompt);
+  assert.equal(await steer(client, thread, turn.id, text), turn.id);
+  if (text === "report both") await answer;
+  if (text === "shorter") await new Promise((done) => setTimeout(done, 400));
+  process.kill(await sessionPid(log, prompt, 0), "SIGKILL");
+  assert.equal((await turn.done).status, "failed");
+  return unread;
+}
+
 try {
+  const [unreadAtExit, duringAnswer, readAtExit] = await Promise.all([
+    steersUnreadAtExit("exit-unread", "work", "more context"),
+    steersUnreadAtExit("exit-during-answer", "long report", "shorter"),
+    steersUnreadAtExit("exit-read", "parallel work", "report both"),
+  ]);
+  report.processExit = { unread: unreadAtExit, duringAnswer, read: readAtExit };
+  assert.deepEqual(duringAnswer, ["delivery-shorter"], "Text of the earlier answer is not an answer to the message.");
+  assert.deepEqual(unreadAtExit, ["delivery-more context"], "A message with no answer at the exit must run again.");
+  assert.deepEqual(readAtExit, [], "A message that Gemini answered must not run again.");
   await checkCommandProgress();
   const firstUpdateRelease = join(root, "native-release", "first-update");
   const afterSteerRelease = join(root, "native-release", "after-steer");
@@ -368,7 +408,13 @@ try {
   );
 
   report.codeBeforeSteer = {};
-  for (const prompt of ["code", "code on an old CLI", "code with ids", "code during a command"]) {
+  for (const prompt of [
+    "code",
+    "code on an old CLI",
+    "code with ids",
+    "code during a command",
+    "code while a subagent works",
+  ]) {
     const duringCommand = prompt === "code during a command";
     const { items, stop } = collectCompletedItems(client, thread);
     const codeTurn = await startTurn(client, thread, log, prompt);
@@ -388,6 +434,70 @@ try {
         ...(duringCommand ? [{ phase: "final_answer", text: "Done." }] : []),
       ],
       `The reply that streams on after a steer must stay whole (${prompt}).`,
+    );
+    assert.equal(
+      items.filter((item) => item.id?.includes(":before-steer") || item.id?.includes(":after-steer")).length,
+      prompt === "code while a subagent works" ? 2 : 0,
+      `The steps of a subagent must stay in the chat (${prompt}).`,
+    );
+  }
+
+  const { items: subagentItems, stop: stopSubagentItems } = collectCompletedItems(client, thread);
+  await (await startTurn(client, thread, log, "report after a subagent")).done;
+  stopSubagentItems();
+  assert.deepEqual(
+    subagentItems
+      .filter((item) => item.type === "agentMessage")
+      .map(({ phase, text, beforeWake }) => ({ phase, text, beforeWake })),
+    [
+      { phase: "commentary", text: "The helper works.", beforeWake: true },
+      { phase: "final_answer", text: "The helper is done.", beforeWake: false },
+    ],
+    "A reply that ended before a subagent runs a command must stay apart from the report after it.",
+  );
+
+  report.readLate = {};
+  for (const prompt of ["old step", "old answer", "open answer", "fast reply on an old CLI"]) {
+    const oldCli = prompt === "fast reply on an old CLI";
+    const { items, stop } = collectCompletedItems(client, thread);
+    const readTurn = await startTurn(client, thread, log, prompt);
+    await waitFor("the first command to end", () => items.some((item) => item.type === "toolCall"), 10_000);
+    const messageId = randomUUID();
+    assert.equal(await steer(client, thread, readTurn.id, "why is it slow?", false, messageId), readTurn.id);
+    assert.equal((await readTurn.done).status, "completed");
+    stop();
+    const at = (second: number) => new Date(second * 1000).toISOString();
+    const input = { kind: "input", turnId: readTurn.id, turnStartedAt: at(0), fromPerson: true } as const;
+    const entries: TurnTimelineEntry[] = [
+      { ...input, id: "first", createdAt: at(0), steered: false },
+      { ...input, id: messageId, createdAt: at(1), steered: true },
+      ...items.flatMap((item, index): TurnTimelineEntry[] =>
+        item.id && item.phase === "commentary"
+          ? [
+              {
+                kind: "note",
+                turnId: readTurn.id,
+                id: item.id,
+                text: item.text ?? "",
+                createdAt: at(index + 2),
+                streaming: false,
+              },
+            ]
+          : [],
+      ),
+    ];
+    const replies = steerAnswerNoteIds(entries);
+    const reply = items.filter((item) => item.id && replies.has(item.id)).map((item) => item.text?.trim() ?? "");
+    report.readLate[prompt] = { items, reply };
+    assert.deepEqual(
+      reply,
+      [`${oldCli ? "The first request is done.\n\n" : ""}It is slow because the disk is full.`],
+      `A text that Gemini was already writing must not count as the reply to a later message (${prompt}).`,
+    );
+    assert.deepEqual(
+      items.filter((item) => item.phase === "final_answer").map((item) => item.text?.trim()),
+      [...(prompt === "old step" || oldCli ? [] : ["The first request is done."]), "All done."],
+      `Only a finished answer stays a reply of its own (${prompt}).`,
     );
   }
 

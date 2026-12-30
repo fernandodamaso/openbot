@@ -3,7 +3,7 @@ import { render } from "@solidjs/web";
 import { syncColorScheme } from "./color-scheme";
 import { ServerSetupScreen } from "./features/server-setup/ServerSetupScreen";
 import { StaticI18nProvider } from "./i18n-context";
-import "./styles.css";
+import "./styles/shell.css";
 
 const root = document.getElementById("root");
 

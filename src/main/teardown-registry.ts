@@ -63,7 +63,17 @@ export class TeardownRegistry {
     const pending = [...this.#steps].sort((left, right) => left.order - right.order);
     this.#steps = [];
     this.#pending = pending;
-    for (let step = pending.shift(); step; step = pending.shift()) await this.#runStep(step);
+    while (pending.length > 0) {
+      const first = pending.shift();
+      if (!first) break;
+      const batch: TeardownStep[] = [first];
+      while (pending[0]?.order === first.order) {
+        const next = pending.shift();
+        if (next) batch.push(next);
+      }
+      if (batch.length === 1) await this.#runStep(first);
+      else await Promise.all(batch.map((step) => this.#runStep(step)));
+    }
     this.#pending = null;
   }
 

@@ -9,9 +9,11 @@ import type {
   ListEventActivityInput,
   ListEventRoutineRunsInput,
   ListEventRoutinesInput,
+  NotionWebhookVerificationState,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
   SetWebhookSecretInput,
+  VerifyNotionWebhookInput,
   WebhookDomainSettings,
   WebhookSecret,
   WebhookTestResult,
@@ -31,6 +33,7 @@ import {
   setEventRoutineSecret,
   setWebhookDomain,
   testEventRoutine,
+  verifyNotionEventRoutineWebhook,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import {
@@ -49,6 +52,9 @@ export interface RoutineWebhooksApi {
   listActivity: (input: ListEventActivityInput) => Promise<EventActivity[]>;
   readonly sendTestEvent?: ((input: EventRoutineRef) => Promise<WebhookTestResult>) | undefined;
   readonly setSecret?: ((input: SetWebhookSecretInput) => Promise<void>) | undefined;
+  readonly verifyNotionWebhook?:
+    | ((input: VerifyNotionWebhookInput) => Promise<NotionWebhookVerificationState>)
+    | undefined;
   readonly giveSecretToAgent?: ((input: EventRoutineRef) => Promise<AgentWebhookSecret>) | undefined;
   readonly connectAgain?: (() => Promise<void>) | undefined;
   readonly webhookDomain?: WebhookDomainApi | undefined;
@@ -103,6 +109,7 @@ export function desktopEventRoutinesApi(
     ...(recovery ? { listRuns: (input: ListEventRoutineRunsInput) => events.listRoutineRuns(input, serverId) } : {}),
     ...(tests ? { sendTestEvent: (input: EventRoutineRef) => events.sendTestEvent(input, serverId) } : {}),
     ...(senderSecret ? { setSecret: (input: SetWebhookSecretInput) => events.setSecret(input, serverId) } : {}),
+    verifyNotionWebhook: (input: VerifyNotionWebhookInput) => events.verifyNotionWebhook(input, serverId),
     ...(agentSecret
       ? { giveSecretToAgent: (input: EventRoutineRef) => events.giveSecretToAgent(input, serverId) }
       : {}),
@@ -161,6 +168,8 @@ export function webEventRoutinesApi(
     get setSecret() {
       return has("senderSecret") ? setSecret : undefined;
     },
+    verifyNotionWebhook: (input: VerifyNotionWebhookInput) =>
+      runTeamRequest(verifyNotionEventRoutineWebhook(request, input)),
     get giveSecretToAgent() {
       return has("agentSecret") ? giveSecretToAgent : undefined;
     },

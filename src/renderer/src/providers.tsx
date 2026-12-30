@@ -51,7 +51,7 @@ import { type DesktopAnalyticsProperties, desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
 import { conversationPort } from "./features/conversation/conversation-port";
-import { dismissCodexMissingNotices } from "./features/conversation/live-voice-fallback";
+import { dismissLiveVoiceNotices } from "./features/conversation/live-voice-fallback";
 import { hostCustomAgentsApi } from "./features/custom-agents/custom-agents-port";
 import { createCustomAgentsStore } from "./features/custom-agents/stores/custom-agents-store";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
@@ -81,7 +81,7 @@ const Providers = createSimpleContext({
     }
 
     const [refreshingProviders, setRefreshingProviders] = createSignal(false);
-    onCleanup(dismissCodexMissingNotices);
+    onCleanup(dismissLiveVoiceNotices);
     function systemCliVersion(provider: AgentProviderId, runtime: ProviderRuntimeStatus): string | null {
       const row = agentStatus().providers?.find((candidate) => candidate.id === provider);
       return row && providerCliSource(row, runtime) === "system" && !row.cliIncomplete ? row.version : null;

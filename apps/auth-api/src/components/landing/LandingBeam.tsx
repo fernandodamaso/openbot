@@ -6,6 +6,7 @@ export interface LandingBeamProps {
   source?: () => HTMLElement | undefined;
   avoid?: () => readonly Element[];
   color: string;
+  tint?: () => string | undefined;
   start?: Promise<void>;
   onImpact?: () => void;
   class?: string;

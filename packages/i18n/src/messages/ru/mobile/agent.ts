@@ -281,6 +281,15 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Передать",
   "mobile.agent.webhook.giveFailed": "Не удалось передать секрет подписи агенту. Повторите попытку.",
   "mobile.agent.webhook.given": "У агента {name} теперь новый секрет подписи.",
+  "mobile.agent.webhook.verifyNotion": "Подтвердить вебхук Notion",
+  "mobile.agent.webhook.notionWaiting": "Ожидание Notion… Создайте подписку вебхука в Notion с адресом выше.",
+  "mobile.agent.webhook.notionReady":
+    "Вставьте этот токен в Notion для подтверждения. OpenBot сохранил его как секрет подписи.",
+  "mobile.agent.webhook.notionToken": "Токен подтверждения Notion",
+  "mobile.agent.webhook.copyNotionToken": "Копировать токен подтверждения",
+  "mobile.agent.webhook.notionFailed": "Не удалось начать подтверждение Notion.",
+  "mobile.agent.webhook.notionExpired": "Время подтверждения истекло. Запустите снова, чтобы дождаться Notion.",
+  "mobile.agent.webhook.notionCancel": "Отменить подтверждение",
   "mobile.agent.webhook.activity": "Активность",
   "mobile.agent.webhook.activityFailed": "Активность не загрузилась. Попробуйте ещё раз.",
   "mobile.agent.webhook.activity.ignored": "Проигнорировано",
@@ -448,6 +457,12 @@ export const messages = {
   "mobile.agent.host.automation": "Локальные скрипты",
   "mobile.agent.host.automationFooter":
     "Разрешить скриптам на хосте отправлять сообщения, запускать регулярные задачи, отвечать на вопросы, принимать и отклонять запросы на подтверждение",
+  "mobile.agent.host.automationOff": "Выкл.",
+  "mobile.agent.host.automationView": "Просмотр",
+  "mobile.agent.host.automationFull": "Полный",
+  "mobile.agent.host.automationFooterOff": "Локальные скрипты не видят этого агента и не управляют им.",
+  "mobile.agent.host.automationFooterView":
+    "Локальные скрипты могут читать имя, аватар и статус этого агента. Они не могут отправлять сообщения, запускать регулярные задачи и подтверждать запросы.",
   "mobile.agent.host.failed": "Не удалось изменить этот параметр.",
   "mobile.agent.host.unsupported": "Этот хост не позволяет менять эти параметры с удалённого устройства.",
   "mobile.agent.backupModels.title": "Резервные модели",

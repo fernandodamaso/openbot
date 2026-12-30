@@ -90,7 +90,7 @@ function PendingAssistant({
     openChat(agentId, serverId);
     if (!wantsVoice || expired === request || !known || server.state !== "online" || !voice.ready) return;
     if (AppState.currentState !== "active" || !assistant?.takeGesture(request.gesture)) return;
-    const mode = voice.gptLive ? "gpt" : voice.phoneVoice && replyVoiceReady() ? "phone" : null;
+    const mode = voice.live ?? (voice.phoneVoice && replyVoiceReady() ? "phone" : null);
     if (mode) beginVoiceCall({ kind: "agent", serverId, id: agentId }, mode);
     else router.push("/settings/voice");
   }, [

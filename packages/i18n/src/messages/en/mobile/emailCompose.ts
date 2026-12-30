@@ -36,6 +36,13 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.senderReplaced": "Sent from {address}",
   "mobile.emailCompose.senderReplacedHint":
     "Gmail did not use {alias}. In Gmail, check that it is added and verified in Settings > Accounts > Send mail as.",
+  "mobile.emailCompose.notInSent": "Not saved in Sent",
+  "mobile.emailCompose.notInSentHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent. A copy is in Archive.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Your email to {recipient} was sent. Do not send it again. OpenBot could not save a copy in Sent. Its last saved draft is in Archive.",
   "mobile.emailCompose.failed": "The email could not be sent.",
   "mobile.emailCompose.saving": "Saving…",
   "mobile.emailCompose.saved": "Draft saved",

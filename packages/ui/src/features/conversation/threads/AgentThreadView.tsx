@@ -14,6 +14,7 @@ import type {
 import { latestTurnFailureNotice } from "@openbot/contracts/ipc";
 import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Button, CopyButton, toast } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type {
@@ -120,6 +121,11 @@ import {
   type VoicePhase,
   voicePlaceholder,
 } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import {
+  createRunningCardWatch,
+  createWaitingCardHold,
+  type WaitingCardHold,
+} from "@openbot/ui/features/conversation/waiting-card-hold";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -343,6 +349,7 @@ export interface AgentThreadViewProps {
   approval?: AgentApproval | undefined;
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
@@ -430,6 +437,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   let messageList: HTMLDivElement | undefined;
   const [virtualScrollMargin, setVirtualScrollMargin] = createSignal(0);
   let lengthHold: ChatLengthHold | undefined;
+  let cardHold: WaitingCardHold | undefined;
   let turnRuns = false;
   const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
   let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
@@ -444,6 +452,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         !untrack(() => props.olderMessages?.loading === true) &&
         !untrack(messageVirtualizer.isVirtualized),
     );
+  }
+  function queueInView(element: HTMLElement): boolean {
+    const waiting = [...element.querySelectorAll(".agent-queue-hold, .agent-thread-queued")].at(-1);
+    return !waiting || waiting.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom;
+  }
+  function followEnd(element: HTMLElement): void {
+    if (cardHold?.rests() && queueInView(element)) return;
+    element.scrollTop = element.scrollHeight;
+    cardHold?.noteRest();
   }
   function messageTop(element: HTMLElement, message: HTMLElement): number {
     return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
@@ -646,27 +663,32 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
+    const runningCard = createRunningCardWatch(() => messageList);
     const threadHold = createChatLengthHold(
       element,
       list,
       () => untrack(() => props.waitsForAnswer === true),
-      () =>
+      (keepsCard) =>
         atEnd &&
         !placeToRestore &&
+        !(keepsCard && runningCard.row()) &&
         !readerMovesUp() &&
         untrack(() => running() !== undefined && props.locationAsked !== true),
     );
     lengthHold = threadHold;
+    cardHold = createWaitingCardHold(element, threadHold.scrollForCard);
     const onClick = (event: MouseEvent) => {
       threadHold.noteReaderAction(event);
+      cardHold?.noteReaderAction(event);
     };
     const onScroll = () => {
       const { scrollTop } = element;
       if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
       else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
-      else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
+      else if (scrollTop < lastTop && atEnd) followEnd(element);
       syncPlaceAnchor();
       threadHold.noteScroll(atEnd);
+      cardHold?.noteScroll();
       setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
       lastTop = scrollTop;
       rememberPlace(element);
@@ -674,9 +696,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
     const follow = new ResizeObserver(() => {
       updateVirtualScrollMargin();
-      threadHold.keep(turnRuns && atEnd && !placeToRestore);
+      threadHold.keep(turnRuns && atEnd && !placeToRestore, runningCard.note());
       if (placeToRestore) restorePlace(element);
-      else if (atEnd) element.scrollTop = element.scrollHeight;
+      else {
+        cardHold?.keep(readerMovesUp());
+        if (atEnd) followEnd(element);
+      }
       setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
       syncPlaceAnchor();
       loadOlderNearTop(element);
@@ -1059,9 +1084,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     getItemKey: (index) => shownRows()[index]?.id ?? index,
     scrollMargin: virtualScrollMargin,
     stickToLatest: () => atEnd && !placeToRestore && !untrack(() => props.olderMessages?.loading === true),
-    followLatest: (element) => {
-      element.scrollTop = element.scrollHeight;
-    },
+    followLatest: followEnd,
   });
   const rail = createChatScrollRail({
     rows: shownRows,
@@ -1644,6 +1667,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       onApprove={() => props.onRespondApproval("accept")}
                       onReject={() => props.onRespondApproval("decline")}
                       media={props.media}
+                      wholeApproval={props.wholeApproval}
                       onHold={answeredApproval.hold(approval)}
                     />
                   )}

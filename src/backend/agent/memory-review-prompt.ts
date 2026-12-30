@@ -146,6 +146,20 @@ export function memoryReviewPrompt(
       description: agent.description.trim() || "No additional description configured.",
     }),
     "</agent_profile>",
+    ...(skillInput
+      ? [
+          "<skills>",
+          promptJson(
+            skillInput.skills.map((skill) => ({
+              id: skill.skillId,
+              name: skill.name,
+              description: skill.description?.slice(0, SKILL_DESCRIPTION_MAX_LENGTH) ?? "",
+              canUpdate: skill.updatable,
+            })),
+          ),
+          "</skills>",
+        ]
+      : []),
     "<memories>",
     promptJson({
       count: base.memories.length,
@@ -165,16 +179,6 @@ export function memoryReviewPrompt(
     "</memories>",
     ...(skillInput
       ? [
-          "<skills>",
-          promptJson(
-            skillInput.skills.map((skill) => ({
-              id: skill.skillId,
-              name: skill.name,
-              description: skill.description?.slice(0, SKILL_DESCRIPTION_MAX_LENGTH) ?? "",
-              canUpdate: skill.updatable,
-            })),
-          ),
-          "</skills>",
           "<earlier_skill_questions>",
           promptJson(skillInput.earlierSuggestions),
           "</earlier_skill_questions>",

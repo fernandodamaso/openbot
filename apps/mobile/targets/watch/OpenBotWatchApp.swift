@@ -31,10 +31,12 @@ enum WatchRoute: Hashable {
   case channel(AgentKey)
   case channelDetail(AgentKey)
   case channelListen(AgentKey)
+  case channelTalk(AgentKey)
   case detail(AgentKey)
   case questions(AgentKey)
   case review(ComposeTarget, String)
   case listen(AgentKey)
+  case talk(AgentKey)
   case stop(AgentKey)
 }
 
@@ -123,6 +125,8 @@ struct RootView: View {
       ChannelScreen(key: key) { channel in ChannelDetailView(channel: channel) }
     case .channelListen(let key):
       ChannelScreen(key: key) { channel in ListenView(recipient: .channel(channel), reply: channel.message ?? "") }
+    case .channelTalk(let key):
+      ChannelScreen(key: key) { channel in VoiceView(recipient: .channel(channel)) }
     case .review(.channel(let key), let text):
       ChannelScreen(key: key) { channel in
         ReviewView(recipient: .channel(channel), target: .channel(key), text: text, path: $path)
@@ -139,6 +143,8 @@ struct RootView: View {
       }
     case .listen(let key):
       AgentScreen(key: key) { agent in ListenView(recipient: .agent(agent), reply: agent.reply ?? "") }
+    case .talk(let key):
+      AgentScreen(key: key) { agent in VoiceView(recipient: .agent(agent)) }
     case .stop(let key):
       AgentScreen(key: key) { agent in StopConfirmView(agent: agent, path: $path) }
     }

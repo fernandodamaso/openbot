@@ -22,6 +22,8 @@
 //
 // `pod install` downloads sherpa-onnx into `modules/speech/ios/vendor/`, after EAS has already hashed the
 // project, so the build would hash a different tree. The podspec pins the archive's SHA-256 and is hashed.
+const { repository, commit, licenseSha256 } = require("../../tinyasr-runtime.lock.json");
+
 /** @type {import('@expo/fingerprint').Config} */
 module.exports = {
   preset: "strict",
@@ -31,11 +33,20 @@ module.exports = {
     { type: "dir", filePath: "plugins/notification-service", reasons: ["notificationService"] },
     { type: "dir", filePath: "plugins/shortcuts", reasons: ["shortcuts"] },
     { type: "dir", filePath: "plugins/widget-intents", reasons: ["widgetIntents"] },
+    { type: "dir", filePath: "plugins/launch-profile", reasons: ["launchProfile"] },
     { type: "dir", filePath: "assets/sounds", reasons: ["notificationSounds"] },
     { type: "dir", filePath: "targets", reasons: ["watchApp"] },
     { type: "dir", filePath: "certs", reasons: ["updateSigningCertificate"] },
     { type: "file", filePath: "../../packages/contracts/src/app-logo-color.ts", reasons: ["appIcons"] },
     { type: "file", filePath: "src/features/share/extension/share-sender.ts", reasons: ["shareExtension"] },
     { type: "file", filePath: "../../scripts/mobile-share-sender.ts", reasons: ["shareExtension"] },
+    {
+      type: "contents",
+      id: "tinyAsrSource",
+      contents: JSON.stringify({ repository, commit, licenseSha256 }),
+      reasons: ["tinyAsr"],
+    },
+    { type: "file", filePath: "../../scripts/build-tinyasr-runtime.ts", reasons: ["tinyAsr"] },
+    { type: "file", filePath: "../../scripts/prepare-mobile-tinyasr.ts", reasons: ["tinyAsr"] },
   ],
 };

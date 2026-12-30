@@ -426,6 +426,7 @@ export function RunGroup(props: {
       class="subagents-group"
       data-kind={props.group.kind}
       data-expanded={expanded() ? "" : undefined}
+      data-running={running() > 0 ? "" : undefined}
       role={props.group.kind === "routines" ? "group" : undefined}
       aria-label={t(labels().label)}
       data-single-routine={singleRoutine() ? "" : undefined}

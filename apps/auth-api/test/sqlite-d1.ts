@@ -13,3 +13,7 @@ export function migration(name: string): string {
 export function migratedBillingDatabase(): DatabaseSync {
   return migrated("migrations-billing");
 }
+
+export function migratedAppsDatabase(): DatabaseSync {
+  return migrated("migrations-apps");
+}

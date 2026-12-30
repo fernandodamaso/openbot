@@ -30,8 +30,7 @@ The gate fires if the release diff touches any file that prints. Five deliberate
 - **`-i`** — a prefixed field such as `layoutVersion !== 2` (`sidebar-layout-store.ts`) has a
   capital `V`, and a case-sensitive search skips it.
 
-The list is still only a starting point, and it is short enough to eyeball: if it prints nothing, or
-far less than the file inventory in `references/surfaces.md`, the pattern is broken rather than the
+The list is still only a starting point: if it prints nothing, the pattern is broken rather than the
 release clean. Step 1 is what actually guarantees an unmatched file gets looked at — a persistence
 change spelled in a way no pattern anticipates is caught by having to dismiss the file by name.
 
@@ -96,10 +95,7 @@ rewrites every stored `bot-<uuid>` pin to the matching `agent-<uuid>`. All of th
 inside the value. Had it been forgotten, every user's pins would point at ids the app no longer
 knows and would be dropped on the next read — and the key diff above would still print nothing.
 
-The trigger lives here rather than in `references/surfaces.md` because you classify triggers before
-you open any reference; a trigger that pointed at the inventory would need the inventory read first,
-and a file you did not already suspect would be classified as not triggered. Once this gate fires,
-open the inventory for the file-by-file detail.
+The trigger lives here because you classify triggers before you inspect persistence files; keeping it inline avoids missing new stores or files you did not already suspect. Once this gate fires, read the files that the `owners` and key queries above print.
 
 - **Did an on-disk filename constant change?** A rename is silent data loss: the old file is never
   found, never read, and never deleted. The new build starts from its defaults and the user's

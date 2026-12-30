@@ -505,7 +505,12 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     return tasks.sendToTask(agentId, id, text, attachmentDraftIds, replyToMessageId);
   }
 
-  async function sendDraft(agentId: string, text: string, attachmentDraftIds: string[]): Promise<boolean> {
+  async function sendDraft(
+    agentId: string,
+    text: string,
+    attachmentDraftIds: string[],
+    onStarted?: (taskId: string) => void,
+  ): Promise<boolean> {
     const started = await tasks.startTask(
       agentId,
       text,
@@ -522,6 +527,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       return true;
     }
     seen.add(started.id);
+    onStarted?.(started.id);
     const stillOpen = activeId(agentId) === DRAFT_THREAD_ID;
     setDraft(agentId, false);
     writeTabs(agentId, {

@@ -23,6 +23,7 @@ export const messages = {
   "server.mcp.tasks": "Kirim tugas dan baca balasan",
   "server.mcp.control": "Hentikan, tutup, dan buka kembali tugas",
   "server.mcp.files": "File tugas",
+  "server.mcp.apps": "Gunakan aplikasi terhubung agen",
   "server.mcp.publish": "Publikasikan alat yang ditentukan",
   "server.mcp.delegate": "Delegasikan pekerjaan ke satu server lagi",
   "server.mcp.routines": "Rutinitas",
@@ -36,6 +37,7 @@ export const messages = {
   "server.mcp.admin": "Administrasi server",
   "server.mcp.tasksShort": "Tugas",
   "server.mcp.controlShort": "Kendali tugas",
+  "server.mcp.appsShort": "Aplikasi",
   "server.mcp.publishShort": "Alat yang ditentukan",
   "server.mcp.delegateShort": "Delegasikan",
   "server.mcp.adminShort": "Administrasi",
@@ -178,7 +180,7 @@ export const messages = {
   "server.add.use.work": "Kerja",
   "server.add.license.people": "Orang di tempat kerja",
   "server.add.license.minimum": {
-    other: "Saat ini {count} orang menggunakan server Anda. Anda tidak dapat memilih jumlah yang lebih sedikit.",
+    other: "Saat ini {count} lisensi sudah diberikan. Anda tidak dapat memilih jumlah yang lebih sedikit.",
   },
   "server.add.license.bundle": "Paket gabungan −{percent}%",
   "server.add.license.included": "Termasuk {license}",
@@ -208,6 +210,8 @@ export const messages = {
     "OpenBot menghentikan server dan memindahkan agen, obrolan, serta filenya ke tempat sampah.",
   "server.local.deleteDefaultDescription":
     "OpenBot dimulai ulang. OpenBot menyimpan basis data, obrolan, dan folder agen selama 30 hari, lalu memindahkannya ke tempat sampah sistem. File bersama, unduhan, dan server lain tetap di tempatnya.",
+  "server.local.deleteSharedDescription":
+    "OpenBot dimulai ulang dan menghapus server ini dari akun Anda. Akun lain di komputer ini masih menggunakannya, jadi agen, obrolan, dan file tetap ada di komputer ini.",
   "server.local.pairingHost": "Koneksi ponsel menggunakan {name}.",
   "server.local.pairingUnavailable": "Pilih server milik Anda untuk memasangkan ponsel atau masuk di ponsel Anda.",
   "server.local.deletedDefault": "Server lokal yang dihapus",
@@ -215,6 +219,10 @@ export const messages = {
   "server.local.restore": "Pulihkan server",
   "server.local.restoreDescription":
     "OpenBot memulihkan file lokal dan dimulai ulang. Anda mungkin perlu mengundang anggota kembali.",
+  "server.local.leftDescription":
+    "Akun lain di komputer ini masih menggunakan agen, obrolan, dan file server ini. Anda dapat menambahkan server ini ke akun Anda lagi.",
+  "server.local.rejoinDescription":
+    "OpenBot menampilkan server ini di akun Anda lagi dan dimulai ulang. Anda mungkin perlu mengundang anggota kembali.",
   "server.local.discard": "Pindahkan ke Tempat Sampah",
   "server.local.discardDescription":
     "OpenBot akan memindahkan file ke tempat sampah sistem sekarang. Anda tidak akan dapat memulihkan server ini lagi di OpenBot.",
@@ -781,6 +789,21 @@ export const messages = {
   "server.invite.description":
     "Undangan sekali pakai kedaluwarsa setelah 24 jam. Tautan permanen tidak pernah kedaluwarsa dan dapat digunakan siapa pun yang memilikinya.",
   "server.invite.method": "Metode undangan",
+  "server.organization.owner": "Server ini milik {name}",
+  "server.organization.access": "Hanya orang dengan lisensi yang dapat bergabung.",
+  "server.organization.inviteDescription":
+    "Undangan sekali pakai kedaluwarsa setelah 24 jam. Tautan permanen tidak pernah kedaluwarsa.",
+  "server.organization.emailHint":
+    "Hanya pemilik atau admin organisasi yang dapat mengundang orang tanpa lisensi. Mereka mendapat lisensi yang belum dipakai.",
+  "server.organization.linkHint":
+    "Hanya orang yang sudah punya lisensi yang dapat bergabung dengan tautan. Untuk memberi seseorang lisensi, undang lewat email.",
+  "server.organization.guest": "Tamu",
+  "server.organization.guestLicense": "Lisensi dari organisasi lain",
+  "server.organization.noLicense": "Tanpa lisensi",
+  "server.organization.unlicensed":
+    "Orang tanpa lisensi tetap memiliki akses. Beri mereka lisensi di bagian penagihan pada pengaturan.",
+  "server.organization.unlicensedAdmin":
+    "Orang tanpa lisensi tetap memiliki akses. Admin organisasi dapat memberi mereka lisensi.",
   "server.invite.email": "Email",
   "server.invite.link": "Tautan undangan",
   "server.invite.permaLink": "Tautan permanen",
@@ -806,12 +829,14 @@ export const messages = {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di Tagihan.",
   },
+  "server.invite.fullLicense": {
+    other:
+      "Server ini telah mencapai batas {count} anggota. Untuk mengundang lebih banyak orang, tambah lisensi di Pengaturan > Tagihan. Server Anda kemudian dapat memiliki satu orang untuk setiap lisensi.",
+  },
   "server.invite.planFullAskOwner": {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
   },
-  "server.invite.planFullLicense":
-    "Lisensi Anda tidak punya pengguna kosong, jadi orang baru juga menambahkan 1 pengguna ke lisensi Anda.",
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",

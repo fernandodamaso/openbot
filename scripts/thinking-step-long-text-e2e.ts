@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { ConversationMessage } from "@openbot/contracts/ipc";
+import type { ConversationMessage, ConversationTraceStep } from "@openbot/contracts/ipc";
 import { MARKDOWN_PREVIEW_SOURCE_LIMIT, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage } from "@openbot/ui/data";
 import { createRoot } from "solid-js";
@@ -11,6 +11,7 @@ import {
   walkChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
 import { summarizeTurns, turnThinkingSteps } from "../apps/mobile/src/features/chat/model/turn-thinking";
+import { piMcpServerName } from "../src/backend/pi-mcp-names";
 import { createTurnSteps } from "../src/renderer/src/features/conversation/turn-steps";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thinking-step-long-text-e2e");
@@ -110,6 +111,43 @@ function stepsPlacement(messages: ConversationMessage[], activeTurnId: string | 
         trace: replies.filter((id) => steps.factsAbove(id) !== undefined),
         phone: Object.fromEntries([...phone].map(([id, summary]) => [id, summary.steps])),
       };
+    } finally {
+      dispose();
+    }
+  });
+}
+
+function toolStep(second: number, toolName: string, error?: string): ConversationTraceStep {
+  return {
+    id: `${toolName}-${second}`,
+    kind: "tool",
+    text: toolName,
+    toolName,
+    startedAt: `2026-12-12T10:00:0${second}.000Z`,
+    endedAt: `2026-12-12T10:00:0${second}.500Z`,
+    ...(error === undefined ? {} : { failed: true, error }),
+  };
+}
+
+function failedApps(steps: ConversationTraceStep[]): string[] | undefined {
+  return createRoot((dispose) => {
+    try {
+      const times = { startedAt: "2026-12-12T10:00:00.000Z", endedAt: "2026-12-12T10:00:09.000Z" };
+      const reply: AgentMessage = {
+        id: "reply",
+        turnId: "apps",
+        author: "agent",
+        kind: "text",
+        body: "Done",
+        time: "10:00",
+        createdAt: times.endedAt,
+        trace: { ...times, steps },
+      };
+      return createTurnSteps({
+        messages: () => [reply],
+        lines: () => undefined,
+        activeTurnId: () => null,
+      }).factsAbove("reply")?.failedApps;
     } finally {
       dispose();
     }
@@ -231,6 +269,23 @@ try {
     trace: ["opener", "final reply"],
     phone: { "final reply": 2 },
   });
+  const refused = "401 Unauthorized";
+  const issue = (second: number, error?: string) => toolStep(second, "github.create_issue", error);
+  assert.deepEqual(failedApps([issue(1, refused), issue(2, refused)]), ["github"]);
+  assert.deepEqual(failedApps([issue(1, refused), issue(2)]), [], "A retry that worked keeps the mark.");
+  assert.deepEqual(failedApps([issue(1), issue(2, refused)]), ["github"], "An earlier success hides the failure.");
+  assert.deepEqual(failedApps([issue(1, refused), issue(1)]), ["github"], "A parallel call hides the failure.");
+  assert.deepEqual(failedApps([issue(1, refused), toolStep(2, "github.list_issues")]), ["github"]);
+  assert.deepEqual(
+    failedApps([issue(1, "user rejected MCP tool call")]),
+    [],
+    "A call that the user refused has a mark.",
+  );
+  assert.deepEqual(failedApps([toolStep(1, "mcp__notion__pages__read", refused)]), ["notion"]);
+  const builtIn = ["Bash", "Read", "WebFetch", "openbot.send_message", "openbot_browser.click", "computer_use.click"];
+  assert.deepEqual(failedApps(builtIn.map((name, index) => toolStep(index, name, refused))), []);
+  const piTool = `mcp__${piMcpServerName("local", "openbot")}__send_message`;
+  assert.deepEqual(failedApps([toolStep(1, piTool, refused)]), [], "A tool of OpenBot on Pi has a mark.");
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

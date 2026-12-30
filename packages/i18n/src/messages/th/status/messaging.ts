@@ -32,6 +32,7 @@ export const messages = {
   "status.messaging.requestInactive": "คำขอนี้ไม่มีผลแล้ว",
   "status.messaging.onlyRequester": "มีเพียง {user} ที่ทำสิ่งนี้ได้ โฮสต์ OpenBot ก็ตอบได้เช่นกัน",
   "status.messaging.hostOnly": "มีเพียงโฮสต์ OpenBot ที่ตอบคำขอนี้ได้",
+  "status.messaging.approvalTooLong": "คำขอนี้ยาวเกินไปที่จะแสดงที่นี่ อ่านทั้งหมดใน OpenBot บนโฮสต์ OpenBot เพื่ออนุญาต",
   "status.messaging.filesSkipped": "ไม่ได้ส่งบางไฟล์: {names}",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "ตอบใน Slack และส่งงานให้ทีม",
@@ -62,6 +63,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "ยังไม่มีเอเจนต์ที่ตอบที่นี่ได้ ใน OpenBot ให้เปิด มาร์เก็ตเพลส > แอป > WhatsApp แล้วเพิ่ม WhatsApp Orchestrator",
   "status.messaging.whatsappApprovalMenu": "ตอบ 1 เพื่ออนุมัติ หรือ 2 เพื่อปฏิเสธ",
+  "status.messaging.whatsappDenyMenu": "ตอบ 2 เพื่อปฏิเสธ",
   "status.messaging.whatsappStopMenu": "ตอบ stop เพื่อหยุด",
   "status.messaging.whatsappQuotedMedia": "ไฟล์แนบ",
   "status.messaging.whatsappPairingCode": "หมายเลขนี้ตอบเฉพาะคนที่เจ้าของอนุญาตเท่านั้น แจ้งรหัสนี้ให้เจ้าของ: {code}",

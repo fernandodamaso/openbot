@@ -214,6 +214,7 @@ export interface ModelListResponse {
     reasoningEffortConfigurable?: boolean;
     reasoningEffortsPending?: boolean;
     hidden?: boolean;
+    retired?: boolean;
     upgrade?: string;
     serviceTiers?: Array<{ id: string; name?: string }>;
     additionalSpeedTiers?: string[];
@@ -236,6 +237,7 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
       ...(isString(item.displayName) ? { displayName: item.displayName } : {}),
       ...(isString(item.defaultReasoningEffort) ? { defaultReasoningEffort: item.defaultReasoningEffort } : {}),
       ...(isBoolean(item.hidden) ? { hidden: item.hidden } : {}),
+      ...(item.retired === true ? { retired: true } : {}),
       ...(isString(item.upgrade) ? { upgrade: item.upgrade } : {}),
       ...(item.steersTurns === true ? { steersTurns: true } : {}),
       ...(item.hearsAudio === true ? { hearsAudio: true } : {}),

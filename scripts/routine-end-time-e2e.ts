@@ -99,7 +99,12 @@ async function openFixture(root: string): Promise<Fixture> {
           onRoutineThread?.();
           return threads(agentId, routineId, routineName);
         },
-        checkScriptSkips: () => Effect.promise(() => checkScriptGate),
+        runCheckScript: (_run, checkScript) =>
+          Effect.promise(() => checkScriptGate).pipe(
+            Effect.map((skips) =>
+              skips ? { kind: "skip" as const } : { kind: "wake" as const, scriptName: checkScript },
+            ),
+          ),
         endNoticeShown: (report) => Effect.sync(() => shownNotices.push(report.messageId)),
         forkRun: (run) => {
           forkedRuns.push(Effect.runPromise(run));

@@ -12,6 +12,12 @@ const PLAIN_LETTERS = new Map([
   ["ς", "σ"],
 ]);
 
+export const APOSTROPHE_STYLES = ["'", "‘", "’"] as const;
+
+export function foldApostrophes(text: string): string {
+  return text.replace(/[‘’]/gu, "'");
+}
+
 export function plainSearchLetters(lowered: string): string {
   return lowered.replace(/[łøđðħıßæœþς]/gu, (letter) => PLAIN_LETTERS.get(letter) ?? letter);
 }
@@ -22,7 +28,7 @@ function foldLatinLetter(letter: string): string {
 }
 
 export function foldSearchText(text: string): string {
-  return text
+  return foldApostrophes(text)
     .normalize("NFC")
     .toLocaleLowerCase()
     .replace(/[\u00df-\u024f\u1e00-\u1eff]\p{M}*|[a-z]\p{M}+|ς/gu, foldLatinLetter);

@@ -4,6 +4,7 @@ import {
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactBeforeSend,
   redactPostText,
   redactSecrets,
   redactText,
@@ -535,6 +536,56 @@ describe("replaceSecretValueGroup", () => {
     replaceSecretValueGroup("test-prefix", []);
   });
 
+  it("handles nested overlapping prefixes, link users, percent escapes, and mixed-case header guards", () => {
+    replaceSecretValueGroup("test-overlap-guards", [
+      { values: ["abcd", "abcd efgh", "abcd efgh ijkl", "abcd@host"], allowShort: true },
+    ]);
+    try {
+      expect(
+        redactPostText(
+          "abcd efgh ijkls, abcd efgh., xabcd efgh, https://abcd@host.example/x, next=%20abcd%26y, https://abcd@example.com/r",
+        ),
+      ).toBe(
+        "[redacted] ijkls, [redacted]., xabcd efgh, https://[redacted]@host.example/x, next=%20[redacted]%26y, https://[redacted]@example.com/r",
+      );
+      expect(redactPostText("CoOkIe: sid=alpha123; path=/")).toBe("CoOkIe: [redacted]");
+      expect(redactPostText("AuThOrIzAtIoN: Basic YWxhZGRpbjpvcGVuc2VzYW1l")).toBe("AuThOrIzAtIoN: [redacted]");
+      expect(redactPostText("https://HOOKS.SLACK.COM/services/T01/B01/abcdefgh1234")).toBe(
+        "https://HOOKS.SLACK.COM/services/[redacted]",
+      );
+      expect(redactPostText("https://canary.discord.com/api/v10/webhooks/12345/abcdefgh1234")).toBe(
+        "https://canary.discord.com/api/v10/webhooks/[redacted]",
+      );
+      expect(redactPostText("https://ptb.discordapp.com/api/webhooks/12345/abcdefgh1234")).toBe(
+        "https://ptb.discordapp.com/api/webhooks/[redacted]",
+      );
+      const benign = "https://docs.example.com/guide?a=1&b=2 and code: x = 42 and -----BEGIN CERTIFICATE-----";
+      expect(redactPostText(benign)).toBe(benign);
+    } finally {
+      replaceSecretValueGroup("test-overlap-guards", []);
+    }
+  });
+
+  it("refreshes cached labeled-number checks when the secret registry or later values change", () => {
+    const appValues = ["Summer-1299"];
+    replaceSecretValueGroup("test-cached-later", [{ values: ["1299"], allowShort: true }]);
+    try {
+      expect(redactPostText("PIN is Summer-1299 and PIN is 1299", appValues)).toBe(
+        "PIN is Summer-1299 and PIN is [redacted]",
+      );
+      appValues[0] = "Winter-1299";
+      expect(redactPostText("PIN is Summer-1299 and PIN is Winter-1299", appValues)).toBe(
+        "PIN is Summer-[redacted] and PIN is Winter-1299",
+      );
+      replaceSecretValueGroup("test-cached-later", [{ values: ["1299", "482913"], allowShort: true }]);
+      expect(redactPostText("PIN is Winter-1299 and PIN is 482913", appValues)).toBe(
+        "PIN is Winter-1299 and PIN is [redacted]",
+      );
+    } finally {
+      replaceSecretValueGroup("test-cached-later", []);
+    }
+  });
+
   it("ends the post mask when a saved value that starts with an emoji is inside a word", () => {
     replaceSecretValueGroup("test-astral", [{ values: ["🔑abcd-77"] }]);
     expect(redactPostText("x🔑abcd-77 and 🔑abcd-77")).toBe("x🔑abcd-77 and [redacted]");
@@ -835,6 +886,80 @@ describe("containsSecretBesidesSavedValues", () => {
     expect(containsSecretBesidesSavedValues(`${prose} key sk-ant-abcdefgh1234`)).toBe(true);
     expect(containsSecret(prose)).toBe(true);
     replaceSecretValueGroup("test-publish", []);
+  });
+});
+
+describe("redactBeforeSend", () => {
+  const UNUSED = [
+    "Garden-Gate-42",
+    "hunter2x",
+    "ab1!",
+    "1299",
+    "20261229",
+    "Sunshine",
+    "Солнышко",
+    "correct horse battery",
+  ];
+  beforeEach(() =>
+    replaceSecretValueGroup("test-send", [
+      { values: ["filled-Pass-9", "path"], allowShort: true },
+      { values: UNUSED, allowShort: true, onlyBeforePublish: true },
+    ]),
+  );
+  afterEach(() => replaceSecretValueGroup("test-send", []));
+
+  it.each(["Garden-Gate-42", "hunter2x", "correct horse battery"])(
+    "finds a login password that was never filled: %s",
+    (password) => {
+      const text = `Hello Ada,\nuse ${password}.`;
+      expect(redactPostText(text)).toBe(text);
+      expect(redactBeforeSend(text)).toBe("Hello Ada,\nuse [redacted].");
+    },
+  );
+
+  it.each([
+    "It costs 1299 and ships on 20261229.",
+    "Sunshine again today, and ab1! is a typo.",
+    "Солнышко светит",
+    "Garden-Gate-421 and xhunter2x stay.",
+  ])("keeps ordinary text that equals an unused password: %s", (text) => {
+    expect(containsSecret(text)).toBe(true);
+    expect(redactBeforeSend(text)).toBe(text);
+  });
+
+  it.each([
+    ["The PIN is 1299", "The PIN is [redacted]"],
+    ["Wi-Fi Kennwort: Sunshine", "Wi-Fi Kennwort: [redacted]"],
+    ["Password: ab1!", "Password: [redacted]"],
+    ["Пароль: Солнышко", "Пароль: [redacted]"],
+    ["The passcode is 20261229.", "The passcode is [redacted]."],
+  ])("finds an ordinary value next to a label: %s", (text, redacted) => {
+    expect(redactBeforeSend(text)).toBe(redacted);
+  });
+
+  it("finds all that the chat mask finds", () => {
+    for (const text of ["use filled-Pass-9 now", "open path now", "key sk-abcdefghijklmnop1234 now"]) {
+      expect(redactPostText(text)).toContain("[redacted]");
+      expect(redactBeforeSend(text)).toBe(redactPostText(text));
+    }
+  });
+
+  it("keeps a saved value that the only recipient wrote, but not a part of a longer word", () => {
+    const answer = "You wrote Garden-Gate-42. The PIN is 1299.";
+    expect(redactBeforeSend(answer, "Is it Garden-Gate-42?")).toBe("You wrote Garden-Gate-42. The PIN is [redacted].");
+    expect(redactBeforeSend(answer, "Order 51299, Garden-Gate-421")).toBe(
+      "You wrote [redacted]. The PIN is [redacted].",
+    );
+  });
+
+  it("still finds a known key format that the recipient wrote", () => {
+    const key = "sk-abcdefghijklmnop1234";
+    expect(redactBeforeSend(`You wrote ${key}`, key)).toBe("You wrote [redacted]");
+  });
+
+  it("does not change what the chat mask hides", () => {
+    redactBeforeSend("Garden-Gate-42");
+    expect(redactPostText("Garden-Gate-42 filled-Pass-9")).toBe("Garden-Gate-42 [redacted]");
   });
 });
 

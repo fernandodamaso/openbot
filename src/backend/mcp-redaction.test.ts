@@ -81,13 +81,21 @@ describe("redactMcpModelText", () => {
 describe("redactMcpRecord", () => {
   it("keeps JSON literals and setting words when a known value is `true` or `null`", () => {
     const record = { path: "README.md", enabled: true, note: null, label: "true story", flag: "QA_READY=TRUE" };
-    expect(redactMcpRecord(record, ["true", "null", "TRUE", "false"])).toEqual({
+    expect(redactMcpRecord(record, ["true", "null", "TRUE", "false", "None"])).toEqual({
       path: "README.md",
       enabled: true,
       note: null,
       label: "true story",
       flag: "QA_READY=TRUE",
     });
+    expect(
+      redactMcpRecord({ a: "trues", b: "true_secret", c: "falsehood" }, ["trues", "true_secret", "falsehood"]),
+    ).toEqual({ a: "•••", b: "•••", c: "•••" });
+  });
+
+  it("preserves exact replacement order for overlapping values when non-present values are skipped", () => {
+    const values = ["unused-alpha", "ab12", "unused-beta", "ab12cd34", "unused-gamma"];
+    expect(redactMcpRecord({ line: "ab12cd34 and ab12" }, values)).toEqual({ line: "•••cd34 and •••" });
   });
 
   it("still masks a known value next to a setting word", () => {

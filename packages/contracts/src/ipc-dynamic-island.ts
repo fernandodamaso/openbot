@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { type AvatarColor, type AvatarHue, isAvatarColor, isAvatarHue } from "./ipc-agent-identity";
 import type { AgentApprovalKind, AgentApprovalPermissions } from "./ipc-approvals";
-import type { AgentPromptQuestion } from "./ipc-conversation-messages";
+import { type AgentPromptQuestion, isPromptChoiceLimit } from "./ipc-conversation-messages";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export interface DynamicIslandDisplayBounds {
@@ -503,6 +503,8 @@ function isQuestionItem(value: unknown): value is AgentPromptQuestion {
     (value.detail === undefined || isShortString(value.detail, INPUT_LIMITS.promptQuestion)) &&
     isBoolean(value.isSecret) &&
     (value.multiSelect === undefined || isBoolean(value.multiSelect)) &&
+    (value.maxChoices === undefined || isPromptChoiceLimit(value.maxChoices)) &&
+    (value.typedTextApart === undefined || isBoolean(value.typedTextApart)) &&
     (value.options === null ||
       (Array.isArray(value.options) &&
         value.options.length <= INPUT_LIMITS.promptOptions &&

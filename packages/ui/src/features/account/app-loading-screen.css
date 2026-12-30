@@ -197,13 +197,13 @@
   -webkit-app-region: no-drag;
 }
 
-.server-connection-notice-other {
+.server-connection-notice-wrap {
   flex-wrap: wrap;
 }
-.server-connection-notice-other > div:first-child {
+.server-connection-notice-wrap > div:first-child {
   flex: 1 1 260px;
 }
-.server-connection-notice-other .server-connection-actions {
+.server-connection-notice-wrap .server-connection-actions {
   flex-wrap: wrap;
   max-width: 100%;
 }

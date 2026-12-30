@@ -20,7 +20,8 @@ function showReadAloudFailure(failure: ReplyVoiceFailure, reason: string | null)
   const { t } = currentText();
   const title = t("mobile.chat.message.readAloudFailed");
   if (failure !== "not-ready" && failure !== "language") {
-    showFailureAlert(reason ?? undefined, "voice", title, replyVoiceFailureText(failure, reason));
+    const cause = failure === "voice-server" ? undefined : (reason ?? undefined);
+    showFailureAlert(cause, "voice", title, replyVoiceFailureText(failure, reason));
     return;
   }
   const message =

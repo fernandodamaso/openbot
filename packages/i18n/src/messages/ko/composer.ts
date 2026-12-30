@@ -87,10 +87,13 @@ export const messages = {
   "composer.voice.textAfterStop": "녹음을 멈추면 여기에 텍스트가 표시됩니다.",
   "composer.voice.start": "음성으로 프롬프트 만들기",
   "composer.voice.blocked": "마이크 접근이 차단되어 있어요. 시스템 설정에서 OpenBot의 마이크 사용을 허용해 주세요.",
-  "composer.voice.noMicrophone": "사용할 수 있는 마이크가 없어요.",
+  "composer.voice.noMicrophone":
+    "OpenBot이 마이크를 찾지 못했어요. 마이크를 연결하고 소리 설정에서 선택해 주세요. 다른 앱에서는 작동한다면 보안 프로그램에서 OpenBot을 허용한 뒤 다시 시도해 주세요.",
   "composer.voice.startFailed": "OpenBot이 음성 녹음을 시작하지 못했어요.",
   "composer.voice.microphoneUnavailable":
     "OpenBot이 마이크를 열지 못했어요. 마이크를 사용하는 다른 앱을 닫고, 마이크가 연결되어 있고 시스템 설정에서 허용되어 있는지 확인한 뒤 다시 시도해 주세요.",
+  "composer.voice.microphoneDidNotStart":
+    "마이크가 시작되지 않았어요. 마이크를 사용하거나 이 컴퓨터의 소리를 바꾸는 다른 앱을 닫은 뒤 다시 시도해 주세요.",
   "composer.voice.transcribeFailed": "OpenBot이 이 녹음을 받아쓰지 못했어요.",
   "composer.reply.toYou": "내 메시지에 답장하는 중",
   "composer.reply.toAgent": "에이전트에게 답장하는 중",
@@ -133,8 +136,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "마이크가 멈췄어요.",
   "composer.voice.stopped.left": "말하고 있던 메시지에서 벗어나 녹음이 중지되었어요.",
   "composer.voice.languageNotice":
-    "받아쓰기는 영어 등 25개 유럽 언어 중에서 언어를 스스로 찾아내요. 다른 언어를 쓰거나 말이 다른 언어로 적힌다면 사용하는 언어를 선택해 주세요. 그러면 받아쓰기가 더 큰 모델({size})을 사용하고, 텍스트는 멈춘 뒤에 나타나요.",
+    "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어를 선택하면 65개 언어 중 작은 팩({size})을 설치하며, 그 외 언어는 더 큰 모델로 전환합니다.",
   "composer.voice.languageNotice.action": "다른 언어로 말해요",
+  "composer.voice.liveLanguageNotice":
+    "라이브 음성이 말을 다른 언어로 적었다면 사용하는 언어를 선택해 주세요. 다음 통화부터 그 언어를 예상하고 들어요.",
+  "composer.voice.gptLiveNotice":
+    "이 음성 대화는 이 컴퓨터의 음성을 사용해요. GPT 라이브 음성은 ChatGPT 로그인으로 실시간으로 대화할 수 있어요. 이때 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT 라이브 음성이 꺼져 있어요. 서버의 ChatGPT 로그인으로 실시간으로 대화해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",
+  "composer.voice.gptLiveNotice.action": "GPT 라이브 음성 사용",
+  "composer.voice.gptLiveNotice.saved": "GPT 라이브 음성을 켰어요. 다음 음성 대화부터 적용돼요.",
   "composer.send.saveQueued": "대기열 메시지 저장",
   "composer.send.voice": "음성 메시지 보내기",
   "composer.send.message": "메시지 보내기",
@@ -167,7 +178,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "녹음된 음성이 없어요.",
   "composer.voice.noSpeechDetected": "감지된 음성이 없어요.",
   "composer.voice.otherLanguageOffer":
-    "받아쓰기는 영어 등 25개 유럽 언어를 알아들어요. 다른 언어로 말했다면 그 언어를 선택해 주세요. 그러면 받아쓰기가 더 큰 모델({size})을 사용해요.",
+    "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어로 말했다면 선택해 팩({size})을 설치하세요.",
   "composer.voice.transcriptTooShort": "이 녹음의 일부만 받아썼어요.",
   "composer.voice.silentMicrophone": "마이크 “{microphone}”에서 소리가 들어오지 않았어요.",
   "composer.voice.silentMicrophoneUnnamed": "마이크에서 소리가 들어오지 않았어요.",

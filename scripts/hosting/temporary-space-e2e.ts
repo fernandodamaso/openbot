@@ -104,7 +104,7 @@ async function reasons(update: RequestedUpdate, route: string, member = false) {
       agentLevel: () => "manage",
       sessionId: "test",
       sessionExpiresAt: "2027-01-01T00:00:00.000Z",
-      fromChrome: false,
+      fromChrome: null,
       sentMessage: () => undefined,
       json: (_status, value) => {
         body = value;

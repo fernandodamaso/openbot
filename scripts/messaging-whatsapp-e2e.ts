@@ -4530,6 +4530,24 @@ async function run() {
         assert.ok(
           newest?.type === "action" && newest.action.type === "approval" && newest.action.decision === "decline",
         );
+        chats.rememberMenu("DENYMENU", {
+          chatJid: OWNER_JID,
+          threadKey: "dm",
+          buttons: [{ action: "decline", label: "Deny", token: "d-decline" }],
+        });
+        for (const [text, decision] of [
+          ["1", "accept"],
+          ["2", "decline"],
+        ] as const) {
+          const denyOnly = await whatsAppInbound(message({ chat: OWNER_JID, fromMe: true, text }), context);
+          assert.ok(
+            denyOnly?.type === "action" &&
+              denyOnly.action.type === "approval" &&
+              denyOnly.action.token === "d-decline" &&
+              denyOnly.action.decision === decision,
+            `A reply of ${text} to a Deny-only menu did not reach that approval.`,
+          );
+        }
         const plain = await whatsAppInbound(message({ chat: `${STRANGER}@s.whatsapp.net`, text: "1" }), context);
         assert.equal(plain, null, "A stranger's 1 counted on a personal number.");
         chats.rememberMenu("GROUPMENU", {

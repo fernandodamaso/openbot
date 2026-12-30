@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import type { CollectionArticle, ContentCollection } from "../../lib/content-collection";
 import { createLandingReveal } from "../landing/createLandingReveal";
 import { ArticleCard } from "./ArticleCard";
+import "./Article.css";
 
 export interface MoreArticlesProps {
   collection: ContentCollection;

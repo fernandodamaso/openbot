@@ -21,6 +21,7 @@ import { DesktopMemory } from "../src/main/desktop-memory";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram } from "./provider-fakes/claude-program";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { readTurnMetric } from "./provider-turn-report";
 import { waitFor } from "./wait-for";
@@ -32,6 +33,7 @@ const home = join(root, "home");
 const processLog = join(root, "claude-processes.jsonl");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
+const WAKE_MESSAGE = "Is it ready?";
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -101,7 +103,11 @@ setInterval(() => {
   }
   if (taskEnded && !began && trigger("begin")) {
     began = true;
-    answer("Reading the result.");
+    if (fs.readFileSync(${JSON.stringify(root)} + "/begin-" + process.pid, "utf8") === "step")
+      write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
+        content: [{ type: "tool_use", id: "toolu_begin", name: "Bash", input: { command: "true" } }], stop_reason: null,
+        usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    else answer("Reading the result.");
   }
   if (taskEnded && !answered && trigger("answer")) {
     answered = true;
@@ -120,6 +126,7 @@ setInterval(() => {
 const turn = (message) => {
   const line = JSON.stringify(message);
   log({ event: "user", line });
+  if (began && !answered && line.includes(${JSON.stringify(WAKE_MESSAGE)})) return;
   const recovery = ${JSON.stringify(root)} + "/recovery";
   const lostWork = line.includes("openbot_lost_background_work");
   const limited = ${JSON.stringify(root)} + "/limit-wake";
@@ -456,7 +463,7 @@ try {
     assert.equal(background.modelRequests, 1);
   });
 
-  const wakeAnswer = async (name: string, text: string) => {
+  const wakeAnswer = async (name: string, text: string, message?: string) => {
     const before = starts().length;
     const waker = await runCauseEffect(
       agents.createAgent({
@@ -472,9 +479,11 @@ try {
     const pid = (await waitFor(`${name}'s process`, () => starts()[before])).pid;
     const completed: Extract<AgentEvent, { type: "turn-completed" }>[] = [];
     let shownWhileRunning = false;
+    let started = false;
     const watch = (event: AgentEvent) => {
       if (event.type === "turn-completed" && event.agentId === waker.id) completed.push(event);
-      if (JSON.stringify(event).includes(text.trim())) shownWhileRunning = true;
+      if (event.type === "turn-started" && event.agentId === waker.id) started = true;
+      if (JSON.stringify(event).includes(JSON.stringify(text.trim()).slice(1, -1))) shownWhileRunning = true;
     };
     await waitFor(`${name}'s first turn`, () => idle(waker.id) && entries().some((entry) => entry.pid === pid));
     await waitFor(`${name}'s first answer`, async () =>
@@ -485,22 +494,49 @@ try {
     await waitFor(`${name}'s background task to end`, () =>
       entries().some((entry) => entry.pid === pid && entry.event === "task-ended"),
     );
+    if (message) {
+      writeFileSync(join(root, `next-${pid}`), "step");
+      renameSync(join(root, `next-${pid}`), join(root, `begin-${pid}`));
+      await waitFor(`${name} to start`, () => started);
+      await runCauseEffect(agents.sendMessage({ agentId: waker.id, text: message }));
+      await waitFor(`${name} to take the message`, () =>
+        entries().some((entry) => entry.pid === pid && entry.line?.includes(message)),
+      );
+    }
     writeFileSync(join(root, `next-${pid}`), text);
     renameSync(join(root, `next-${pid}`), join(root, `answer-${pid}`));
-    const turn = await waitFor(`${name}'s own turn`, () => completed.find((event) => event.origin === "unknown"));
+    const turn = await waitFor(`${name}'s own turn`, () =>
+      completed.find((event) => message || event.origin === "unknown"),
+    );
     agents.off("event", watch);
     const { messages } = await runCauseEffect(agents.readConversation(waker.id));
     return {
       shown: messages.some((message) => message.text.trim() === text.trim()),
       shownWhileRunning,
       quiet: turn.quiet === true,
+      texts: messages.map((shown) => shown.text),
     };
   };
   const placeholder = await wakeAnswer("Placeholder wake", "\n\nNo response requested.");
   const reaction = await wakeAnswer("Reaction wake", "👍");
+  const notice = await wakeAnswer("Notice wake", CLAUDE_COPIED_NOTICE);
+  const answered = await wakeAnswer("Answered wake", CLAUDE_COPIED_NOTICE, WAKE_MESSAGE);
   step("a wake that answers only the placeholder shows nothing and is quiet", () =>
-    assert.deepEqual(placeholder, { shown: false, shownWhileRunning: false, quiet: true }),
+    assert.deepEqual(
+      { shown: placeholder.shown, shownWhileRunning: placeholder.shownWhileRunning, quiet: placeholder.quiet },
+      { shown: false, shownWhileRunning: false, quiet: true },
+    ),
   );
+  step("a wake that answers only a copy of the notice shows nothing", () => {
+    assert.equal(notice.shown, false);
+    assert.equal(notice.shownWhileRunning, false);
+    assert.equal(notice.quiet, true);
+  });
+  step("a wake that took a message and answers only a copy of the notice says that there is no answer", () => {
+    assert.equal(answered.shown, false);
+    assert.ok(!answered.texts.includes("No response requested."), answered.texts.join("\n"));
+    assert.ok(answered.texts.includes(sourceText("error.provider.stepsWithoutAnswer", { provider: "Claude" })));
+  });
   step("a wake that answers with no words still shows", () => {
     assert.equal(reaction.shown, true);
     assert.equal(reaction.quiet, false);

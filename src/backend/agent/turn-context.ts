@@ -3,6 +3,9 @@ import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts
 import { SHARED_COMPUTERS_CLEARED_NOTE } from "./client-computer-tools";
 import {
   agentContextUpdate,
+  type CodexPictureAccess,
+  codexPictureAccessNote,
+  type DeliveredPictureAccess,
   externalMemoryUpdate,
   type InstructionsFileText,
   instructionsFileUpdate,
@@ -49,6 +52,7 @@ export class TurnContext {
   readonly #agentContexts = new Map<string, SessionText<string>>();
   readonly #styleReminders = new Map<string, boolean>();
   readonly #sharedComputers = new Map<string, string>();
+  readonly #pictureAccess = new Map<string, DeliveredPictureAccess>();
   readonly #memoryMoved = new Map<string, string>();
   readonly #stopNotes = new Map<string, string>();
   readonly #compacted = new Set<string>();
@@ -57,6 +61,7 @@ export class TurnContext {
   readonly #userLanguageSamples = new Map<string, string>();
 
   set(threadId: string, params: unknown, resume: boolean): void {
+    if (resume && !this.#pictureAccess.has(threadId)) this.#pictureAccess.set(threadId, "unknown");
     if (isDynamicRecord(params) && params.turnStyleReminder === true) {
       if (!this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     } else this.#styleReminders.delete(threadId);
@@ -123,7 +128,7 @@ export class TurnContext {
       this.#sharedComputers.set(threadId, SHARED_COMPUTERS_START);
   }
 
-  take(threadId: string, params: unknown, command = false): string[] {
+  take(threadId: string, params: unknown, command = false, pictureAccess?: CodexPictureAccess): string[] {
     if (isDynamicRecord(params) && isString(params.openBotStopNote))
       this.#stopNotes.set(threadId, params.openBotStopNote);
     if (!command) this.rememberUserLanguage(threadId, params);
@@ -150,6 +155,14 @@ export class TurnContext {
             : null;
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
     else if (sharedComputers !== undefined) this.#sharedComputers.set(threadId, sharedComputers);
+    const deliveredAccess = this.#pictureAccess.get(threadId);
+    const noPersonWaits = isDynamicRecord(params) && params.openBotNoPersonWaits === true;
+    const pictureNote =
+      teammates && pictureAccess ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits) : null;
+    if (pictureAccess && (pictureAccess === "available" || !noPersonWaits)) {
+      const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
+      this.#pictureAccess.set(threadId, pictureAccess === "available" && hadNote ? "lifted" : pictureAccess);
+    }
     const blocks = command
       ? []
       : [
@@ -160,6 +173,7 @@ export class TurnContext {
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
           file ? instructionsFileUpdate(file.delivered, file.current) : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
+          pictureNote,
           sharedComputersBlock,
           this.#styleReminders.get(threadId) === false ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
@@ -193,6 +207,8 @@ export class TurnContext {
     if (context) context.delivered = context.atStart?.value;
     if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
+    const pictureAccess = this.#pictureAccess.get(threadId);
+    if (pictureAccess && pictureAccess !== "available") this.#pictureAccess.set(threadId, "unknown");
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);
   }
 
@@ -237,6 +253,7 @@ export class TurnContext {
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);
     this.#sharedComputers.delete(threadId);
+    this.#pictureAccess.delete(threadId);
     this.#memoryMoved.delete(threadId);
     this.#stopNotes.delete(threadId);
     this.#compacted.delete(threadId);

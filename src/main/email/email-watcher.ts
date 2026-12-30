@@ -263,6 +263,9 @@ const watchConnection = Effect.fn("EmailWatcher.connection")(function* (
           if (signals.closed) break;
           if (!woke) {
             yield* session.call((current) => current.noop());
+            const before = inbox.seen?.uid;
+            yield* check();
+            if (inbox.seen?.uid !== before) options.onMail(accountId);
             continue;
           }
           yield* Effect.sleep(SETTLE_MS);

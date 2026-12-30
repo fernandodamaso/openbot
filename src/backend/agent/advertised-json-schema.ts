@@ -1,4 +1,4 @@
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { z } from "zod";
 
 type JsonValue = null | boolean | number | string | JsonValue[] | JsonObject;
@@ -124,6 +124,11 @@ function uniqueBranches(branches: readonly JsonValue[]): JsonValue[] {
 const isUnrestrictedAdditionalProperties = (key: string, value: unknown): boolean =>
   key === "additionalProperties" && (value === true || (isDynamicRecord(value) && Object.keys(value).length === 0));
 
+const isFreeFormObject = (schema: DynamicRecord): boolean =>
+  isUnrestrictedAdditionalProperties("additionalProperties", schema.additionalProperties) &&
+  isDynamicRecord(schema.properties) &&
+  Object.keys(schema.properties).length === 0;
+
 function compact(schema: unknown): JsonValue | undefined {
   if (schema === null || typeof schema === "boolean" || typeof schema === "number" || typeof schema === "string")
     return schema;
@@ -145,6 +150,7 @@ function compact(schema: unknown): JsonValue | undefined {
         : compact(value);
     if (compacted !== undefined) result[key] = compacted;
   }
+  if (isFreeFormObject(schema)) result.additionalProperties = true;
   if (Array.isArray(result.anyOf)) {
     result.anyOf = uniqueBranches(result.anyOf.flatMap((branch) => (isBareAnyOf(branch) ? branch.anyOf : [branch])));
     const [only] = result.anyOf;

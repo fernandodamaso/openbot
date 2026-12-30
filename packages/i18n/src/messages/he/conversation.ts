@@ -185,9 +185,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "לחיצה כדי לדבר",
   "conversation.voice.holdToTalk": "להחזיק לחוץ כדי לדבר",
   "conversation.voice.downloading": "מתכונן {progress}%",
-  "conversation.voice.liveCodexMissing.title": "קול חי של Codex לא יכול להתחיל",
+  "conversation.voice.liveCodexMissing.title": "קול חי של GPT לא יכול להתחיל",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT לא הורד במחשב שמריץ את הסוכן הזה. השיחה הזו משתמשת בקול של OpenBot.",
+  "conversation.voice.geminiFallback.title": "השיחה הזו משתמשת בקול של OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "השרת הזה אינו תומך בקול החי של Gemini בשרשורים. יש לעדכן את OpenBot במחשב שמריץ אותו.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot לא הצליח לבדוק אם הסוכן הזה יכול להשתמש בקול החי של Gemini. יש לנסות שוב מאוחר יותר.",
   "conversation.voice.spaceKey": "מקש רווח",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -206,6 +211,8 @@ export const messages = {
   "conversation.voice.wordsKept": "הסוכן לא קיבל את המילים האחרונות שלך. הן נמצאות בתיבת ההודעה בצ'אט שלו.",
   "conversation.voice.notSent": "ההודעה לא נשלחה. יש לדבר שוב.",
   "conversation.voice.openSettings": "הגדרות קול",
+  "conversation.voice.chooseAccountLink": "לבחור חשבון אחר",
+  "conversation.voice.signInAgainLink": "להתחבר מחדש",
   "conversation.voice.replyFailed": "הסוכן לא הצליח לענות. הצ׳אט מציג את הסיבה.",
   "conversation.voice.offline": "השרת לא מחובר. השיחה תמשיך כשהוא יתחבר שוב.",
   "conversation.speech.label": "{name} מקריא את התשובה",

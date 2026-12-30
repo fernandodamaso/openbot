@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "Schede chat",
   "sidebar.tabs.all": "Tutte",
   "sidebar.tabs.edit": "Modifica schede",
+  "sidebar.tabs.show": "Mostra schede",
   "sidebar.order.title": "Ordina chat",
   "sidebar.order.manual": "Manuale",
   "sidebar.order.recent": "Attività recente",

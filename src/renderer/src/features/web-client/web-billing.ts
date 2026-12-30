@@ -101,6 +101,8 @@ export function createWebLicenseCalls(accountFetch: typeof fetch): LicenseDeskto
       window.location.assign(url);
     },
     setUsers: (users) => state("v1/me/license/users", JSON.stringify(users)),
+    changeSeat: (seat) => state("v1/me/license/seats", JSON.stringify(seat)),
+    renameOrganization: (organization) => state("v1/me/license/organization", JSON.stringify(organization)),
     changePlan: (plan) => state("v1/me/license/plan", JSON.stringify(plan)),
     setRenewal: (renewal) => state("v1/me/license/renewal", JSON.stringify(renewal)),
   };

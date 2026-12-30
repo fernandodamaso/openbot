@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { MobileWorkspaceActions, MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
+import { forgetWaitingListener, notifyAfterMotion } from "@/shared/lib/motion-hold";
 
 const MobileWorkspaceActionsContext = createContext<MobileWorkspaceActions | null>(null);
 
@@ -26,12 +27,19 @@ function createWorkspaceValueStore(initial: MobileWorkspaceContextValue): Worksp
     get: () => current,
     subscribe: (listener) => {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        listeners.delete(listener);
+        forgetWaitingListener(listener);
+      };
     },
     publish: (value) => {
       if (value === current) return;
+      const switchesServer = value.activeServer.id !== current.activeServer.id;
       current = value;
-      for (const listener of listeners) listener();
+      for (const listener of listeners) {
+        if (switchesServer) listener();
+        else notifyAfterMotion(listener);
+      }
     },
   };
 }

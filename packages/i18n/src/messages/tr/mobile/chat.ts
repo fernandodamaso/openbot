@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Yeniden deneyin.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Mikrofon başlatılamadı. Bir arama veya başka bir uygulama mikrofonu kullanıyor olabilir. Sonlandırıp yeniden deneyin.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Mikrofon başlamadı. Mikrofonu kullanan veya bu telefonun sesini değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.dictation.unavailable": "Dikte şu anda yapılamıyor",
   "mobile.chat.dictation.languageUnsupported": "Ses tanıma, kullandığınız dili desteklemiyor.",
   "mobile.chat.dictation.serviceUnavailable": "Konuşma tanıma kapalı veya bu cihazda kullanılamıyor.",
@@ -277,8 +279,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Mesaj gönderilmedi. Yeniden konuş.",
   "mobile.chat.liveVoice.offline": "Sunucu bağlı değil. Yeniden bağlandığında konuşma devam eder.",
   "mobile.chat.liveVoice.speakFailed": "Yanıt sesli okunamadı.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Hoparlör başlamadı. Bu telefonda ses çalan veya sesi değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.liveVoice.voiceNotReady": "Ayarlar > Ses bölümünden bir yanıt sesi seç.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Yanıt sesi hazır değil",
+  "mobile.chat.liveVoice.languageTitle": "Yanlış dil mi?",
+  "mobile.chat.liveVoice.languageBody":
+    "Canlı ses sözlerinizi yanlış dilde yazdıysa konuştuğunuz dili seçin. Sonraki aramanız bu dili bekler.",
+  "mobile.chat.liveVoice.languageAction": "Dil seç",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Sesli konuşma başlatmak için Ayarlar > Ses bölümünden ses modelini indirin.",
   "mobile.chat.liveVoice.languageUnsupported":
@@ -287,6 +295,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "ElevenLabs anahtarında bir izin eksik. Ayarlar > Ses bölümünden kontrol et.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs için ağ bağlantısı gerekir.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "mobile.chat.liveVoice.voiceServerFailed": "Ses sunucunuz yanıtı okuyamadı. Ayarlar > Ses bölümünden kontrol edin.",
   "mobile.chat.liveVoice.gptUnsupported":
     "Bu sunucu GPT Live Voice'u desteklemiyor. Onu çalıştıran bilgisayarda OpenBot'u güncelleyin.",
@@ -429,6 +438,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "Tek dosya",
   "mobile.chat.message.text": "Mesaj metni",
+  "mobile.chat.message.showFull": "Mesajın tamamını göster",
   "mobile.chat.message.addReaction": "Tepki ekle",
   "mobile.chat.message.react": "{emoji} ile tepki ver",
   "mobile.chat.message.moreEmoji": "Daha fazla emoji",
@@ -638,6 +648,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Düşünüyor",
   "mobile.chat.activity.starting": "{provider} başlatılıyor…",
   "mobile.chat.activity.waitingForProvider": "{provider} bekleniyor…",
+  "mobile.chat.activity.backgroundWork": "Arka plan işi bekleniyor…",
   "mobile.chat.providerSilent": {
     one: "{provider} {count} dakikadır bir şey göndermedi.",
     other: "{provider} {count} dakikadır bir şey göndermedi.",

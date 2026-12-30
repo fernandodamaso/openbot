@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "使用代理已连接的应用",
+  "server.mcp.appsShort": "应用",
   "server.mcp.place": "应用运行位置",
   "server.mcp.placeLocal": "在此服务器的计算机上",
   "server.mcp.placeLocalHint": "使用本地地址。其他计算机无法连接。",
@@ -110,7 +112,7 @@ export const messages = {
   "server.add.use.personal": "个人",
   "server.add.use.work": "工作",
   "server.add.license.people": "工作人数",
-  "server.add.license.minimum": { other: "目前有 {count} 人在使用你的服务器，因此不能选择更少。" },
+  "server.add.license.minimum": { other: "目前已分配 {count} 份许可证，因此不能选择更少。" },
   "server.add.license.bundle": "组合 −{percent}%",
   "server.add.license.included": "包含{license}",
   "server.add.license.includedTrial": "包含{license}，{date} 前免费",
@@ -136,12 +138,17 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot 会停止该服务器，并将其助手、对话和文件移到回收站。",
   "server.local.deleteDefaultDescription":
     "OpenBot 将重新启动。数据库、聊天和智能体文件夹将保留 30 天，随后移至系统回收站。共享文件、下载内容和其他服务器保持不变。",
+  "server.local.deleteSharedDescription":
+    "OpenBot 将重新启动，并从你的账号中移除此服务器。这台电脑上的另一个账号仍在使用它，因此智能体、聊天和文件会保留在这台电脑上。",
   "server.local.pairingHost": "Mobile Connect 使用 {name}。",
   "server.local.pairingUnavailable": "请选择你拥有的服务器来配对手机，或直接在手机上登录。",
   "server.local.deletedDefault": "已删除的本地服务器",
   "server.local.retention": "删除后 30 天内可恢复此服务器。",
   "server.local.restore": "恢复服务器",
   "server.local.restoreDescription": "OpenBot 将恢复本地文件并重新启动。你可能需要重新邀请成员。",
+  "server.local.leftDescription":
+    "这台电脑上的另一个账号仍在使用此服务器的智能体、聊天和文件。你可以将此服务器重新添加到你的账号。",
+  "server.local.rejoinDescription": "OpenBot 将在你的账号中重新显示此服务器并重新启动。你可能需要重新邀请成员。",
   "server.local.discard": "移至回收站",
   "server.local.discardDescription": "OpenBot 将立即把文件移至系统回收站。之后你将无法在 OpenBot 中恢复此服务器。",
   "server.local.deleting": "正在删除服务器…",
@@ -657,6 +664,16 @@ export const messages = {
   "server.invite.title": "邀请他人",
   "server.invite.description": "一次性邀请会在 24 小时后过期。永久链接永不过期，任何拿到它的人都可以使用。",
   "server.invite.method": "邀请的方式",
+  "server.organization.owner": "此服务器属于 {name}",
+  "server.organization.access": "只有拥有许可证的人可以加入。",
+  "server.organization.inviteDescription": "一次性邀请在 24 小时后过期。永久链接永不过期。",
+  "server.organization.emailHint": "只有该组织的所有者或管理者可以邀请没有许可证的人。对方会获得一份空闲许可证。",
+  "server.organization.linkHint": "只有已拥有许可证的人可以通过链接加入。要给某人许可证，请通过邮件邀请。",
+  "server.organization.guest": "访客",
+  "server.organization.guestLicense": "来自其他组织的许可证",
+  "server.organization.noLicense": "无许可证",
+  "server.organization.unlicensed": "没有许可证的人会保留访问权限。请在设置的账单中为他们分配许可证。",
+  "server.organization.unlicensedAdmin": "没有许可证的人会保留访问权限。该组织的管理者可以为他们分配许可证。",
   "server.invite.email": "电子邮件",
   "server.invite.link": "链接邀请",
   "server.invite.permaLink": "长期有效的链接",
@@ -680,10 +697,13 @@ export const messages = {
   "server.invite.planFull": {
     other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请在“账单与付款”中更改套餐。",
   },
+  "server.invite.fullLicense": {
+    other:
+      "该服务器成员已达上限 {count} 人。要邀请更多人，请在“设置 > 账单与付款”中增加许可证。之后，每份许可证可让一人加入你的服务器。",
+  },
   "server.invite.planFullAskOwner": {
     other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请让拥有者更改套餐。",
   },
-  "server.invite.planFullLicense": "你的许可证没有空余用户，因此邀请新成员时还会为许可证增加 1 个用户。",
   "server.invite.qrLabel": "邀请用的二维码",
   "server.invite.qrDescription": "在 OpenBot 手机版中扫描此二维码，即可加入此服务器。",
   "server.invite.accepted": "邀请已接受",

@@ -31,3 +31,33 @@ export function createComposerSendGate(holdsClosedField: boolean) {
     },
   };
 }
+
+const SENT_TEXT_MS = 1_000;
+
+export function createSentTextFilter() {
+  let sent = "";
+  let shown = "";
+  let until = 0;
+  return {
+    keep(fieldText: string) {
+      sent = fieldText;
+      shown = fieldText;
+      until = Date.now() + SENT_TEXT_MS;
+    },
+    drop() {
+      sent = "";
+    },
+    submitted(fieldText: string): string {
+      return sent && Date.now() < until && fieldText === shown ? fieldText.slice(sent.length) : fieldText;
+    },
+    strip(fieldText: string): string {
+      const oneKey = Math.abs(fieldText.length - shown.length) === 1;
+      if (!sent || Date.now() >= until || !oneKey || !fieldText.startsWith(sent)) {
+        sent = "";
+        return fieldText;
+      }
+      shown = fieldText;
+      return fieldText.slice(sent.length);
+    },
+  };
+}

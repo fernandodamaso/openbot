@@ -80,9 +80,9 @@ struct ConnectionNote: View {
       .background(.orange.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
     } else if session.showsAge, let updatedAt = session.updatedAt {
       VStack(alignment: .leading, spacing: 2) {
-        Label(ageText(updatedAt), systemImage: session.connected ? "clock" : "iphone.slash")
+        Label(ageText(updatedAt), systemImage: "clock")
           .foregroundStyle(.secondary)
-        if session.connected, let error = session.refreshError {
+        if let error = session.refreshError {
           Text(error)
             .foregroundStyle(.orange)
         }
@@ -98,8 +98,7 @@ struct ConnectionNote: View {
       Calendar.current.isDateInToday(date)
       ? date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
       : date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
-    let updated = text(TextKey.updated, ["time": time])
-    return session.connected ? updated : "\(text(TextKey.offlineTitle)) · \(updated)"
+    return text(TextKey.updated, ["time": time])
   }
 }
 

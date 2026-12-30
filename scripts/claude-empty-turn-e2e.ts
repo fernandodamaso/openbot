@@ -16,6 +16,7 @@ import { isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
+import { CLAUDE_COPIED_NOTICE } from "./provider-fakes/claude-task-notice";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-empty-turn-e2e");
@@ -26,6 +27,8 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
+const lostSession = join(root, "lost-session");
+const REASONING_THEN_LOST = "REASONING-THEN-LOST-SESSION";
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE });
@@ -101,6 +104,17 @@ const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (text.includes(${JSON.stringify(REASONING_THEN_LOST)})) {
+    if (fs.existsSync(${JSON.stringify(lostSession)})) {
+      assistant(message, [{ type: "text", text: "Done." }]);
+      result(message, "Done.");
+      return;
+    }
+    fs.writeFileSync(${JSON.stringify(lostSession)}, "");
+    assistant(message, [{ type: "thinking", thinking: "I look at the log first.", signature: "s" }]);
+    errorResult(message, ["No conversation found with session ID: " + sessionId]);
+    return;
+  }
   if (text.includes("OVERFLOW-")) {
     if (text.includes("OVERFLOW-ONCE") && !text.includes("OVERFLOW-ALWAYS") && text.includes("interrupted task progress")) {
       assistant(message, [{ type: "text", text: "Continued." }]);
@@ -126,6 +140,11 @@ const turn = (message) => {
   }
   if (text.includes("COMPACTION-STOP")) {
     errorResult(message, [${JSON.stringify(COMPACTION_STOP)}]);
+    return;
+  }
+  if (text.includes("COPIED-NOTICE")) {
+    assistant(message, [{ type: "text", text: ${JSON.stringify(CLAUDE_COPIED_NOTICE)} }]);
+    result(message, ${JSON.stringify(CLAUDE_COPIED_NOTICE)});
     return;
   }
   if (text.includes("ADVISOR-")) {
@@ -336,10 +355,11 @@ try {
     status: string,
     expectedErrors: string[],
     lastAnswer: string | null = null,
+    runs = 1,
   ) => {
     if (result.status !== status)
       report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (result.runs !== 1) report.failures.push(`${label}: the message ran ${result.runs} times, not once.`);
+    if (result.runs !== runs) report.failures.push(`${label}: the message ran ${result.runs} times, not ${runs}.`);
     if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
       report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}, not ${JSON.stringify(expectedErrors)}.`);
     const expectedNotices = expectedErrors.filter((error) => error === NO_ANSWER_AFTER_STEPS);
@@ -352,7 +372,8 @@ try {
   };
 
   expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
-  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
+  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
+  expect("a reply that is only a copied notice", await runCase("COPIED-NOTICE"), "failed", [NO_ANSWER], null, 2);
   expect("a /clear", await runCase("/clear"), "completed", []);
   expect("a message after /clear", await runCase("AFTER-CLEAR"), "completed", [], "Done.");
   expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
@@ -554,6 +575,17 @@ try {
         report.failures.push(`a refusal for the balance, ${text} ${label}: ${JSON.stringify(result)}.`);
     }
   }
+  const lost = await runCase(REASONING_THEN_LOST);
+  if (lost.status !== "completed" || lost.runs !== 2 || lost.lastAnswer !== "Done.")
+    report.failures.push(
+      `a lost session after only reasoning: ${JSON.stringify(lost)}, not a second run with an answer.`,
+    );
+  const leftReasoning = database
+    .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+    .messages.filter((message) => message.id.endsWith(":reasoning"));
+  if (leftReasoning.length > 0)
+    report.failures.push(`the chat keeps the reasoning of the first run: ${JSON.stringify(leftReasoning)}.`);
+
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

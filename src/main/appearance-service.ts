@@ -17,6 +17,8 @@ import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 import { readThemePalettes, watchThemePalettes } from "./theme-palette-files";
 
+export const APPEARANCE_PREFERENCE_FILE = "openbot-appearance-preference-v1.json";
+
 type StoredAppearancePreference = Pick<
   AppAppearancePreference,
   | "appearance"
@@ -89,6 +91,7 @@ export class AppearanceService {
   readonly #listeners = new Set<(preference: AppAppearancePreference) => void>();
   #preference: StoredAppearancePreference = { ...DEFAULT_PREFERENCE };
   #palettes: AppThemePalette[] = [];
+  #palettesLoaded = false;
   #writes = Semaphore.makeUnsafe(1);
   #paletteReads = Semaphore.makeUnsafe(1);
   #paletteReadQueued = false;
@@ -118,6 +121,7 @@ export class AppearanceService {
     return Effect.gen({ self: this }, function* () {
       this.#preference = yield* readAppearancePreference(this.#path);
       this.#palettes = yield* readThemePalettes(this.#paletteDirectory);
+      this.#palettesLoaded = true;
       this.#showFirstPalette();
       return this.preference;
     });
@@ -131,7 +135,7 @@ export class AppearanceService {
         this.#paletteReadQueued = true;
         Effect.runFork(this.refreshPalettes().pipe(Effect.forkIn(reads, { startImmediately: true })));
       }).pipe(Effect.orElseSucceed(() => () => undefined));
-      yield* this.refreshPalettes();
+      if (!this.#palettesLoaded) yield* this.refreshPalettes();
       return () => {
         stopWatch();
         return Effect.runPromise(Scope.close(reads, Exit.void));
@@ -144,6 +148,7 @@ export class AppearanceService {
       Effect.gen({ self: this }, function* () {
         this.#paletteReadQueued = false;
         const palettes = yield* readThemePalettes(this.#paletteDirectory);
+        this.#palettesLoaded = true;
         if (sameThemePalettes(palettes, this.#palettes)) return;
         this.#palettes = palettes;
         this.#showFirstPalette();

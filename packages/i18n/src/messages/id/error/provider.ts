@@ -333,6 +333,8 @@ export const messages = {
     "OpenCode Go menolak permintaan. Kunci API baru tidak akan mengatasinya. Paket OpenCode Go Anda mungkin tidak aktif atau OpenCode Go memblokir jaringan Anda. Beberapa layanan memblokir VPN, proksi, atau negara tertentu. Pastikan paket Anda aktif di OpenCode Console atau nonaktifkan VPN, lalu coba lagi. Anda juga dapat memilih model lain.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go menolak permintaan. Periksa paket dan kunci API Anda di OpenCode Console, atau pilih model lain.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode tidak dapat memperbarui sesi masuk akun OpenCode Anda saat ini. Kirim lagi pesan Anda sebentar lagi. Jika kesalahan berlanjut, periksa koneksi internet komputer yang menjalankan agen.",
   "error.provider.opencodeServiceFailure":
     "OpenCode gagal menyelesaikan giliran ini karena layanan lokalnya bermasalah. Coba lagi. Jika kesalahan berlanjut, hubungkan kembali OpenCode di Pengaturan.",
   "error.provider.opencodeStorageFailure":
@@ -356,10 +358,16 @@ export const messages = {
     "Model ini tidak dapat membaca file atau gambar di obrolan ini. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model yang dapat membaca file. Jika Anda menambahkan model ini ke penyedia khusus, hapus centang Gambar di bagian Input pada pengaturannya.",
   "error.provider.opencodeOutOfMemory":
     "Server model kehabisan memori untuk obrolan ini. Mulai obrolan baru atau muat model dengan konteks lebih pendek dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot.",
+  "error.provider.modelServerContextFull":
+    "Server model kehabisan konteks kosong, mungkin karena obrolan lain memakainya pada saat yang sama. Tunggu sampai selesai, lalu coba lagi. Jika ini terjadi lagi dan Anda menjalankan modelnya sendiri, muat model dengan konteks lebih panjang.",
   "error.provider.opencodeContextTooSmall":
     "Obrolan ini melebihi kapasitas jendela konteks model. Di Ollama atau LM Studio, muat model dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot. Anda juga dapat memilih model lebih besar.",
   "error.provider.customEndpointContextTooSmall":
     "Obrolan ini melebihi kapasitas jendela konteks model. Masukkan jendela konteks model yang sebenarnya di pengaturan penyedianya di OpenBot, atau pilih model dengan jendela lebih besar.",
+  "error.provider.customEndpointContextOverflow":
+    "Instruksi dan alat agen serta obrolan ini melebihi jendela konteks “{provider}”. Muat model di sana dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di OpenBot. Atau pilih model lebih besar.",
+  "error.provider.contextOverflow":
+    "Instruksi dan alat agen serta obrolan ini melebihi jendela konteks model. Pilih model lebih besar. Jika Anda menjalankan model sendiri, Anda juga dapat memuatnya dengan konteks lebih panjang dan memasukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Paket penyedia model hanya menerima {limit} token per menit. Pesan ini memerlukan {requested} token karena juga memuat instruksi dan alat agen. Menunggu atau mempersingkat pesan tidak akan membantu. Pilih model lain atau paket yang lebih besar di akun penyedia.",
   "error.provider.opencodeFreeLimit":
@@ -396,6 +404,8 @@ export const messages = {
     "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Model ini tidak berfungsi melalui penyedia ini. Pilih model lain, lalu kirim pesan Anda lagi.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Penyedia model saat ini tidak menawarkan model ini untuk akun Anda. Pilih model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeToolFormatRefused":
@@ -460,6 +470,8 @@ export const messages = {
     "{provider} menjalankan beberapa langkah tetapi tidak menjawab. Tanyakan kepada agen apa yang telah dilakukannya sebelum mencoba lagi.",
   "error.provider.routineNoReport":
     "{provider} menjalankan beberapa langkah tetapi tidak mengirim laporan. Buka pelaksanaan untuk melihat tindakan agen sebelum menjalankan rutinitas lagi.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} mengerjakan sesuatu tetapi tidak menulis jawaban untuk langkah ini. Buka chat agen untuk melihat apa yang dilakukannya sebelum menjalankan langkah ini lagi.",
   "error.provider.acpRefusedNoReason": "{provider} berhenti tanpa jawaban. Kirim ulang pesan.",
   "error.provider.channelNoAnswer":
     "{provider} mengakhiri giliran tanpa jawaban. Di saluran, klik Lanjutkan untuk menjalankan tugas lagi atau Alihkan untuk memberikannya kepada anggota lain.",
@@ -529,6 +541,8 @@ export const messages = {
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Penyedia model menolak obrolan ini. OpenBot memulai sesi Grok baru dengan riwayat obrolan. Jika kesalahan ini muncul lagi, kirim pesan di utas baru atau pilih model lain.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -602,6 +616,10 @@ export const messages = {
     "Koneksi Hermes terputus saat memproses pesan ini sehingga Hermes tidak tahu apakah pekerjaan sudah selesai. Periksa apa yang telah dilakukan agen sebelum mengirim ulang pesan.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes gagal beralih ke model itu. Periksa nama model dan penyedia dalam pesan Anda atau pilih model untuk agen ini di pemilih model.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes tidak dapat dimulai karena tugas latar belakangnya dimatikan di Windows. Buka Task Scheduler, klik kanan tugas Hermes, lalu pilih Enable. Kemudian mulai ulang OpenBot.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes tidak dapat memulai layanan latar belakangnya sehingga agen Hermes tidak dapat bekerja sekarang. Agen Anda yang lain tetap berfungsi. Periksa instalasi Hermes di komputer yang menjalankannya, lalu mulai ulang OpenBot.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot gagal menggunakan model ini karena model tidak menerima pengaturan penalarannya. Pilih model lain untuk agen ini, lalu kirim ulang pesan Anda.",
   "error.provider.copilotAnswerIncomplete":

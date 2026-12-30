@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { join, resolve } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import {
@@ -11,7 +11,14 @@ import {
   chatVisualStandaloneFrame,
 } from "@openbot/contracts/chat-visual";
 import { GAME_ENGINE_VERSION, hostedGameEngineKey } from "@openbot/contracts/game-studio";
-import { LIVE_APP_FILE, LIVE_APP_PATH, LIVE_PAUSE_FILE } from "@openbot/contracts/live-apps";
+import { hostedSiteDeploymentPrefix } from "@openbot/contracts/hosted-sites";
+import {
+  LIVE_APP_FILE,
+  LIVE_APP_PATH,
+  LIVE_CREDITS_INTERNAL_PATH,
+  LIVE_MICRODOLLARS_PER_CREDIT,
+  LIVE_PAUSE_FILE,
+} from "@openbot/contracts/live-apps";
 import type { StudioAnswer, StudioAppPatch } from "@openbot/contracts/studio-apps";
 import { Effect } from "effect";
 import { chromium, type Page } from "playwright-core";
@@ -150,10 +157,61 @@ await writeFile(
         simple: { limit: RATE, period: 60 },
       })),
     },
-    { LIVE_BUDGET_ALL: "0.005/0.05", LIVE_BUDGET_ACCOUNT: "0.003/0.03", LIVE_BUDGET_APP: "0.002/0.02" },
+    { LIVE_BUDGET_ALL: "0.005/0.05", LIVE_BUDGET_ACCOUNT: "0.003/0.03" },
   ),
 );
 
+interface CreditRequest {
+  siteId: string;
+  month: string;
+  requestId: string;
+  credits: number;
+}
+const creditsSecret = randomBytes(16).toString("hex");
+const creditRequests: CreditRequest[] = [];
+let answersToLose = 0;
+const SITE_WITH_NO_CREDITS = "site-empty";
+const creditServer = createServer((request, response) => {
+  const parts: Buffer[] = [];
+  request.on("data", (part: Buffer) => parts.push(part));
+  request.on("end", () => {
+    assert.equal(request.url, LIVE_CREDITS_INTERNAL_PATH);
+    assert.equal(request.headers.authorization, `Bearer ${creditsSecret}`);
+    const asked: CreditRequest = JSON.parse(Buffer.concat(parts).toString("utf8"));
+    creditRequests.push(asked);
+    if (answersToLose > 0) {
+      answersToLose -= 1;
+      request.socket.destroy();
+      return;
+    }
+    setTimeout(() => {
+      response.setHeader("Content-Type", "application/json");
+      if (asked.siteId === SITE_WITH_NO_CREDITS) {
+        response.statusCode = 409;
+        response.end(JSON.stringify({ error: { code: "credits_spend_not_enough", message: "No credits." } }));
+        return;
+      }
+      response.end(JSON.stringify({ grantedCredits: asked.credits }));
+    }, 150);
+  });
+});
+await new Promise<void>((done) => creditServer.listen(0, "127.0.0.1", done));
+const creditAddress = creditServer.address();
+assert.ok(creditAddress && typeof creditAddress === "object");
+const paidConfig = join(work, "paid.json");
+await writeFile(
+  paidConfig,
+  workerConfig(
+    {},
+    {
+      LIVE_BUDGET_ACCOUNT: "0/0",
+      LIVE_CREDITS_SECRET: creditsSecret,
+      ACCOUNT_ORIGIN: `http://127.0.0.1:${creditAddress.port}`,
+    },
+  ),
+);
+
+const READ_COST = 2;
 const PAUSE_TITLE = "This app is taking a nap";
 
 function pass(name: string) {
@@ -169,21 +227,29 @@ const startWorker = (settingsFile: string, state: string) =>
     logLevel: "error",
     experimental: { disableExperimentalWarning: true },
   });
-const [worker, tightWorker] = await Promise.all([
+const [worker, tightWorker, paidWorker] = await Promise.all([
   startWorker(config, "state"),
   startWorker(tightConfig, "tight-state"),
+  startWorker(paidConfig, "paid-state"),
 ]);
 const origin = `http://${label}.localhost:${worker.port}`;
 const tightOrigin = (name: string) => `http://${name}.localhost:${tightWorker.port}`;
+const paidOrigin = (name: string) => `http://${name}.localhost:${paidWorker.port}`;
 const live = await runCauseEffect(createLiveKeys());
 const link: LiveLink = { url: `${origin}/`, live };
 const html = livePage("<!doctype html><html><head><title>Live</title></head><body><h1>Live</h1></body></html>", live);
 const settings = JSON.stringify(liveConfig(live));
 
-async function publish(status: "active" | "deleted", at = origin, accountKey = "account") {
+interface SiteCredits {
+  siteId: string;
+  liveCreditCap: number;
+}
+
+async function publish(status: "active" | "deleted", at = origin, accountKey = "account", credits?: SiteCredits) {
   const site = `${new URL(at).hostname.split(".")[0]}.openbot.site`;
+  const folder = credits ? hostedSiteDeploymentPrefix(credits.siteId, "first") : prefix;
   const file = (name: string, text: string, mimeType: string) => ({
-    key: `${prefix}${name}`,
+    key: `${folder}${name}`,
     size: Buffer.byteLength(text),
     mimeType,
   });
@@ -192,6 +258,7 @@ async function publish(status: "active" | "deleted", at = origin, accountKey = "
     status,
     accountKey,
     siteId: "live-e2e",
+    ...credits,
     deploymentId: "first",
     expiresAt: Date.now() + 86_400_000,
     spaFallback: false,
@@ -203,12 +270,12 @@ async function publish(status: "active" | "deleted", at = origin, accountKey = "
   const response = await fetch(`${at}/seed`, {
     method: "POST",
     body: JSON.stringify([
-      { key: `${prefix}index.html`, text: html },
-      { key: `${prefix}${LIVE_APP_FILE}`, text: settings },
+      { key: `${folder}index.html`, text: html },
+      { key: `${folder}${LIVE_APP_FILE}`, text: settings },
       { key: `routes/${site}.json`, text: JSON.stringify(route) },
     ]),
   });
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, await response.text());
 }
 
 async function objectCalls(at: string): Promise<number> {
@@ -268,6 +335,91 @@ async function checkPauseScreen(at: string, page: Page) {
   pass("an open page of an app at its cost limit sends no requests while it waits");
 }
 
+const creditsOf = (siteId: string) => {
+  const purchases = new Map(
+    creditRequests.filter((asked) => asked.siteId === siteId).map((asked) => [asked.requestId, asked.credits]),
+  );
+  return [...purchases.values()].reduce((sum, credits) => sum + credits, 0);
+};
+
+async function readInParallelUntilClosed(at: string): Promise<number> {
+  let paid = 0;
+  for (let turn = 0; turn < 100; turn++) {
+    const answers = await Promise.all(
+      Array.from({ length: 400 }, (_, index) => readShared(at, `198.18.${turn}.${index % 10}`)),
+    );
+    paid += answers.filter((status) => status === 200).length;
+    if (answers.at(-1) === 429) return paid;
+  }
+  throw new Error("The site has no credit limit.");
+}
+
+async function untilOpen(at: string, address: string) {
+  const deadline = Date.now() + 40_000;
+  while ((await readShared(at, address)) !== 200) {
+    assert.ok(Date.now() < deadline, "The app did not open again.");
+    await new Promise((done) => setTimeout(done, 250));
+  }
+}
+
+async function checkPaidCredits() {
+  const [capped, off, lost, empty] = ["capped", "off", "lost", "empty"].map(paidOrigin);
+  assert.ok(capped && off && lost && empty);
+  const cap = 2;
+  await publish("active", off, "ada", { siteId: "site-off", liveCreditCap: 0 });
+  assert.equal(await readShared(off, "203.0.113.40"), 429);
+  assert.equal(creditsOf("site-off"), 0);
+  pass("a site with no credit limit stops at the free allowance and spends no credits");
+
+  await publish("active", capped, "ada", { siteId: "site-capped", liveCreditCap: cap });
+  const paidReads = await readInParallelUntilClosed(capped);
+  report.paidReads.credits = paidReads;
+  assert.equal(creditsOf("site-capped"), cap);
+  const affordable = (cap * LIVE_MICRODOLLARS_PER_CREDIT) / READ_COST;
+  assert.ok(paidReads > affordable * 0.9 && paidReads <= affordable, `The app made ${paidReads} reads.`);
+  const player = await visitor(`${capped}/`);
+  assert.equal(await run(player, "refused(() => openbot.joinRoom())"), "limit");
+  await player.context().close();
+  assert.equal(creditsOf("site-capped"), cap);
+  pass("visitors that come at the same time never spend more than the credit limit of the site");
+
+  await publish("active", capped, "ada", { siteId: "site-capped", liveCreditCap: cap + 1 });
+  await untilOpen(capped, "203.0.113.41");
+  assert.equal(creditsOf("site-capped"), cap + 1);
+  pass("a higher credit limit opens the site again and spends only the difference");
+
+  await publish("active", lost, "ada", { siteId: "site-lost", liveCreditCap: cap });
+  answersToLose = 1;
+  assert.equal(await readShared(lost, "203.0.113.42"), 429);
+  await untilOpen(lost, "203.0.113.42");
+  const asked = creditRequests.filter((request) => request.siteId === "site-lost");
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[1], asked[0]);
+  pass("a credit charge with a lost answer is asked again with the same request ID");
+
+  const asksOfEmpty = () => creditRequests.filter((request) => request.siteId === SITE_WITH_NO_CREDITS).length;
+  await publish("active", empty, "ada", { siteId: SITE_WITH_NO_CREDITS, liveCreditCap: cap });
+  const startedAt = Date.now();
+  assert.equal(await readShared(empty, "203.0.113.43"), 429);
+  const asks = asksOfEmpty();
+  assert.ok(asks >= 1 && asks <= 2, `The router asked ${asks} times.`);
+  while (Date.now() < startedAt + 6_000) {
+    assert.equal(await readShared(empty, "203.0.113.43"), 429);
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  assert.equal(asksOfEmpty(), asks);
+  pass("an account with no credits pauses the site, and visitors do not make the router ask for credits again");
+}
+
+async function checkManyQuietSites() {
+  const addresses = Array.from({ length: 30 }, (_, index) => `http://quiet-${index}.localhost:${worker.port}`);
+  for (const at of addresses) {
+    await publish("active", at, "eve");
+    for (let read = 0; read < 5; read++) assert.equal(await readShared(at, "203.0.113.50"), 200, `${at} is closed.`);
+  }
+  pass("30 apps with few visitors all stay open on the free allowance of one account");
+}
+
 async function checkCostLimits() {
   const [app, sibling, other, late] = ["app", "sibling", "other", "late"].map(tightOrigin);
   assert.ok(app && sibling && other && late);
@@ -286,15 +438,12 @@ async function checkCostLimits() {
     other: await readUntilClosed(other),
     late: await readUntilClosed(late),
   };
-  report.paidReads = paid;
-  assert.ok(paid.app > 500 && paid.app <= 1_000, `One app made ${paid.app} paid reads.`);
-  assert.ok(
-    paid.sibling > 200 && paid.sibling <= 500,
-    `The second app of the account made ${paid.sibling} paid reads.`,
-  );
+  Object.assign(report.paidReads, paid);
+  assert.ok(paid.app > 1_000 && paid.app <= 1_500, `One app made ${paid.app} paid reads.`);
+  assert.equal(paid.sibling, 0);
   assert.ok(paid.other > 500 && paid.other <= 1_000, `The app of another account made ${paid.other} paid reads.`);
   assert.equal(paid.late, 0);
-  pass("one app, one account and all apps together stop at their cost limit");
+  pass("all apps of one account share its free allowance, and all apps together stop at the cost limit of the service");
 
   const before = await objectCalls(app);
   for (let call = 0; call < 50; call++) assert.equal(await readShared(app, "203.0.113.9"), 429);
@@ -521,7 +670,9 @@ try {
   await checkRestartKeepsLastSave();
   await publish("active");
   await checkStorageReads();
+  await checkManyQuietSites();
   await checkCostLimits();
+  await checkPaidCredits();
   const idleOrigin = `http://idle.localhost:${worker.port}`;
   await publish("active", idleOrigin);
   const idle = await visitor(`${idleOrigin}/`);
@@ -794,6 +945,7 @@ try {
 } finally {
   await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await browser.close();
-  await Promise.all([worker.stop(), tightWorker.stop()]);
+  await Promise.all([worker.stop(), tightWorker.stop(), paidWorker.stop()]);
+  creditServer.close();
 }
 process.exit(report.passed ? 0 : 1);

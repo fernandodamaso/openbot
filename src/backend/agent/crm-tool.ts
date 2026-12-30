@@ -82,7 +82,7 @@ const changeSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("payment-paid"),
     paymentIds: z.array(id).min(1).max(CRM_LIMITS.paymentIds),
-    paidAt: timestamp.nullable().describe("null marks them not paid"),
+    paidAt: timestamp.nullable().describe("null: not paid"),
   }),
   z.strictObject({
     kind: z.literal("payment-split"),
@@ -96,8 +96,8 @@ const changeSchema = z.discriminatedUnion("kind", [
 
 const findSchema = z.strictObject({
   query: z.string().trim().min(1).max(200).optional().describe("text or customer number"),
-  status: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional().describe("status id or label"),
-  tag: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional().describe("tag id or label"),
+  status: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional().describe("id or label"),
+  tag: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional().describe("id or label"),
   payment: z.enum(["late", "open", "paid-up"]).optional(),
   cursor: cursor.optional(),
   limit,
@@ -109,34 +109,73 @@ const paymentsSchema = z.strictObject({
   cursor: cursor.optional(),
   limit,
 });
+const MAX_CHANGES = 50;
 const proposeSchema = z.strictObject({
-  change: changeSchema,
-  reason: z.string().trim().min(1).max(CRM_LIMITS.reason).describe("why, for the person who approves"),
+  changes: z.array(changeSchema).min(1).max(MAX_CHANGES),
+  createMissingLabels: z.boolean().optional(),
+  reason: z.string().trim().min(1).max(CRM_LIMITS.reason),
+});
+
+const advertisedObjectSchema = z.unknown().meta({ type: "object" });
+
+const advertisedChangeSchema = z
+  .object({
+    kind: z.enum([
+      "customer-create",
+      "customer-update",
+      "customer-tags",
+      "plan-create",
+      "plan-update",
+      "plan-end",
+      "payment-create",
+      "payment-update",
+      "payment-paid",
+      "payment-split",
+    ]),
+    customer: advertisedObjectSchema.optional(),
+    patch: advertisedObjectSchema.optional(),
+    tags: z.array(z.string()).optional(),
+    plan: advertisedObjectSchema.optional(),
+    payment: advertisedObjectSchema.optional(),
+    paymentIds: z.array(z.string()).optional(),
+    parts: z.array(z.object({ amount: z.string(), dueOn: z.string() })).optional(),
+  })
+  .catchall(z.unknown());
+
+const advertisedProposeSchema = z.strictObject({
+  changes: z
+    .array(advertisedChangeSchema)
+    .describe(
+      "By kind: customer-create{customer:{name,currency,contactName?,contactEmail?,phone?,billingEmail?,domain?,taxId?,address?,stripeCustomerId?,notes?,status?,ownerAgentId?,method?:stripe|transfer|crypto|paypal|cash,tags?}}, customer-update{customerId,patch}, customer-tags{customerId,tags}, plan-create{plan:{customerId,name,amount,every:month|quarter|year|once,startsOn}}, plan-update{planId,patch}, plan-end{planId,endsOn}, payment-create{payment:{customerId,label,amount,dueOn,method?,paidAt?}}, payment-update{paymentId,patch}, payment-paid{paymentIds,paidAt|null}, payment-split{paymentId,parts:[{amount,dueOn}]}.",
+    ),
+  createMissingLabels: z.boolean().optional(),
+  reason: z.string(),
 });
 
 export const CRM_TOOL_DEFINITIONS = [
   {
     name: "crm_find",
     description:
-      "Find CRM customers by text, number, status, tag or payment state. Gives id, number, name, status, tags and money due. Private fields are hidden or left out.",
+      "Find CRM customers: id, number, name, status, tags, money due. No filter: also lists all statuses and tags. Private fields are hidden.",
     shape: findSchema.shape,
   },
   {
     name: "crm_customer",
     description:
-      "Read one CRM customer: fields, plans, open and recent payments, and recent activity. Amounts are decimal text with the currency.",
+      "Read one CRM customer: fields, plans, open and recent payments, recent activity. Amounts are decimal text with currency.",
     shape: customerSchema.shape,
   },
   {
     name: "crm_payments",
-    description: "List open or late CRM payments, soonest due first, for all customers or one.",
+    description: "List open or late CRM payments, soonest due first.",
     shape: paymentsSchema.shape,
   },
   {
     name: "crm_propose",
     description:
-      "Propose a CRM change: a new or changed customer, tags, a plan, or a payment. A person approves it first. Rows with a source are read-only.",
+      "Propose CRM changes (all or none): customers, tags, plans, payments. A person approves first; a trusted agent's customer changes apply at once. Rows with a source are read-only.",
     shape: proposeSchema.shape,
+    advertisedSchema: advertisedProposeSchema,
   },
 ] as const;
 
@@ -167,11 +206,12 @@ export const handleCrmTool = Effect.fn("CrmTools.handle")(function* (
       return openBotToolResult(yield* crm.agentPayments(agentId, input));
     }
     const input = yield* toolStep(() => proposeSchema.parse(args));
-    const { proposalId } = yield* crm.agentPropose(agentId, { ...input, threadId });
+    const results = yield* crm.agentPropose(agentId, { ...input, threadId });
     return openBotToolResult({
-      proposalId,
-      status: "pending",
-      next: "An owner or admin approves or rejects it on the CRM page. Do not propose it again.",
+      results,
+      ...(results.some((result) => result.status === "pending")
+        ? { next: "An owner or admin approves or rejects pending changes on the CRM page. Do not propose them again." }
+        : {}),
     });
   });
 

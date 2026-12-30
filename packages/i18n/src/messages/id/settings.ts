@@ -199,6 +199,8 @@ export const messages = {
   "settings.agentDefaults.value": "Bawaan: {value}",
   "settings.agentDefaults.on": "Aktif",
   "settings.agentDefaults.off": "Nonaktif",
+  "settings.agentDefaults.viewOnly": "Hanya lihat",
+  "settings.agentDefaults.full": "Penuh",
   "settings.agentDefaults.followDefault": "Bawaan ({value})",
   "settings.agentDefaults.count": "{on} dari {total} aktif",
   "settings.agentDefaults.open": "Buka {name}",
@@ -505,6 +507,98 @@ export const messages = {
   "settings.tab.computerUse.title": "Kendali Komputer",
   "settings.tab.computerUse.description":
     "Izinkan agen OpenBot di komputer ini melihat dan menggunakan aplikasinya. Agen di server lain menggunakan komputer server tersebut.",
+  "settings.tab.glide.description": "Pilih cara Glide memulai, membalas, dan merencanakan di komputer ini.",
+  "settings.glide.permissions.title": "Izin",
+  "settings.glide.permissions.description":
+    "Glide menggunakan izin ini untuk melihat layar, menggunakan aplikasi, dan mendengar Anda.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Memungkinkan Glide mendengar permintaan yang Anda ucapkan.",
+  "settings.glide.start.title": "Saat Glide dibuka",
+  "settings.glide.talkKey.title": "Tombol tekan untuk bicara",
+  "settings.glide.talkKey.description":
+    "Dalam mode tekan untuk bicara, tahan tombol di aplikasi mana pun saat Glide terbuka di Mac dan Windows, atau saat Glide aktif di Linux. Lepaskan untuk mengirim permintaan Anda.",
+  "settings.glide.start.input.title": "Mode input",
+  "settings.glide.start.input.description":
+    "Dalam mode ketik, mikrofon tetap mati. Dalam mode tekan untuk bicara di Mac dan Windows, tahan pintasan Glide di aplikasi apa pun untuk berbicara.",
+  "settings.glide.start.screen.title": "Bagikan layar",
+  "settings.glide.start.screen.description":
+    "Glide melihat dan menggunakan layar begitu dibuka. Glide tidak meminta izin setiap kali.",
+  "settings.glide.voice.title": "Pengenalan suara",
+  "settings.glide.voice.description": "Glide menggunakan model suara dan bahasa dari pengaturan Suara.",
+  "settings.glide.reply.title": "Balasan di layar",
+  "settings.glide.replySize.title": "Ukuran teks",
+  "settings.glide.replySize.description": "Glide menggunakan ukuran ini jika model tidak memilih ukuran.",
+  "settings.glide.replySize.small": "Kecil",
+  "settings.glide.replySize.medium": "Sedang",
+  "settings.glide.replySize.large": "Besar",
+  "settings.glide.replySize.huge": "Sangat besar",
+  "settings.glide.replyColor.title": "Warna teks",
+  "settings.glide.replyColor.description": "Glide menggunakan warna ini jika model tidak memilih warna.",
+  "settings.glide.replyColor.automatic": "Otomatis",
+  "settings.glide.replyColor.white": "Putih",
+  "settings.glide.replyColor.yellow": "Kuning",
+  "settings.glide.replyColor.blue": "Biru",
+  "settings.glide.replyColor.green": "Hijau",
+  "settings.glide.replyColor.orange": "Oranye",
+  "settings.glide.replyColor.pink": "Merah muda",
+  "settings.glide.speakReplies.title": "Bacakan balasan",
+  "settings.glide.speakReplies.description":
+    "Bacakan balasan singkat Glide dengan lantang dan berhenti saat Anda berbicara.",
+  "settings.glide.choice.title": "Pengaturan model",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide menggunakan model di server aktif. Anda tidak memerlukan agen chat.",
+  "settings.glide.model.automatic": "Otomatis",
+  "settings.glide.fastMode.title": "Mode cepat",
+  "settings.glide.fastMode.description": "Model membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Dikte teks ke aplikasi mana pun di komputer ini dengan pintasan.",
+  "settings.wisper.enable.title": "Aktifkan Wisper",
+  "settings.wisper.enable.description":
+    "Tahan atau tekan tombol bicara di mana saja untuk mentranskripsi suara Anda dan menempelkannya di kursor.",
+  "settings.wisper.talkKey.title": "Tombol bicara",
+  "settings.wisper.talkKey.description": "Kombinasi tombol global yang memulai Wisper di aplikasi mana pun.",
+  "settings.wisper.mode.title": "Mode aktivasi",
+  "settings.wisper.mode.description":
+    "Pilih apakah menahan tombol saat berbicara atau menekan sekali untuk mulai dan berhenti.",
+  "settings.wisper.mode.hold": "Tahan untuk bicara",
+  "settings.wisper.mode.toggle": "Tekan untuk alih",
+  "settings.wisper.keepMicWarm.title": "Jaga mikrofon tetap siap",
+  "settings.wisper.keepMicWarm.description":
+    "Menjaga tangkapan audio siap dengan penyangga awal singkat agar kata pertama tidak terpotong.",
+  "settings.wisper.permissions.title": "Izin",
+  "settings.wisper.permissions.description":
+    "Wisper memerlukan izin ini untuk mendengar Anda dan menempelkan teks ke aplikasi aktif.",
+  "settings.wisper.microphone.title": "Mikrofon",
+  "settings.wisper.microphone.description": "Mengizinkan Wisper mendengar suara Anda.",
+  "settings.wisper.model.section": "Model suara",
+  "settings.wisper.model.title": "Model pengenalan",
+  "settings.wisper.model.description": "Menggunakan model suara lokal atau cloud dari pengaturan Suara.",
+  "settings.wisper.overlay.section": "Overlay dan penempelan",
+  "settings.wisper.overlayStyle.title": "Gaya overlay",
+  "settings.wisper.overlayStyle.description": "Pilih tampilan pil mengambang saat Anda mendikte.",
+  "settings.wisper.overlayStyle.full": "Penuh",
+  "settings.wisper.overlayStyle.minimal": "Minimal",
+  "settings.wisper.idleBehavior.title": "Saat siaga",
+  "settings.wisper.idleBehavior.description":
+    "Pilih apakah pil tetap terlihat dengan gelombang tenang atau tersembunyi ke tepi bawah.",
+  "settings.wisper.idleBehavior.ambient": "Gelombang tenang",
+  "settings.wisper.idleBehavior.hide": "Sembunyikan",
+  "settings.wisper.doneHold.title": "Lama tampilan hasil",
+  "settings.wisper.doneHold.description":
+    "Berapa lama pil tetap terlihat setelah menempel agar Anda dapat membaca kecepatannya.",
+  "settings.wisper.doneHold.seconds": "{seconds} dtk",
+  "settings.wisper.pressEnter.title": "Tekan Enter setelah menempel",
+  "settings.wisper.pressEnter.description":
+    "Kirim teks yang ditempel secara langsung di aplikasi obrolan dan formulir.",
+  "settings.wisper.keepInClipboard.title": "Simpan teks di papan klip",
+  "settings.wisper.keepInClipboard.description":
+    "Biarkan teks dikte di papan klip alih-alih memulihkan salinan sebelumnya.",
+  "settings.wisper.pill.sec": "dtk",
+  "settings.wisper.pill.wpm": "kpm",
+  "settings.wisper.error.microphone": "Tidak dapat mengakses mikrofon.",
+  "settings.wisper.error.accessibility": "Izinkan Aksesibilitas untuk menempelkan teks.",
+  "settings.wisper.error.pasteFailed": "Tidak dapat menempelkan ke aplikasi aktif.",
+  "settings.wisper.error.transcriptionFailed": "Tidak dapat mentranskripsi suara Anda.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Atur cara Anda ditampilkan di OpenBot.",
   "settings.tab.mobileConnect.title": "Koneksi ponsel",
@@ -725,6 +819,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Semua sesi masuk Anda di komputer dan ponsel",
   "settings.profile.deletion.dialog.deletedServers":
     "Koneksi server Anda ke OpenBot, keanggotaan Anda, dan undangan yang masih aktif",
+  "settings.profile.deletion.dialog.deletedSites": "Situs web Anda dan aplikasi Anda di “Jelajah”",
   "settings.profile.deletion.dialog.kept": "Disimpan",
   "settings.profile.deletion.dialog.keptLocal":
     "Agen, obrolan, dan file di komputer dan server Anda. Data ini tidak pernah meninggalkan perangkat tersebut.",
@@ -800,13 +895,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Semua anggota server yang sudah masuk dapat meminta pembaruan saat komputer ini tidak aktif. Pemilik dan admin juga dapat memaksa mulai ulang.",
   "settings.hostedSites.title": "Situs yang diterbitkan",
+  "settings.hostedSites.edits": "Perubahan baru",
+  "settings.hostedSites.paused": "Dijeda",
+  "settings.hostedSites.manage": "Kelola",
+  "settings.hostedSites.manageLabel": "Kelola {title}",
+  "settings.hostedSites.delete": "Hapus situs",
   "settings.hostedSites.unavailable": "Hosting situs tidak tersedia.",
   "settings.hostedSites.usage": { other: "{used} dari {count} situs" },
-  "settings.hostedSites.expiryNote":
-    "Masa berlaku situs berakhir 30 hari setelah diterbitkan. Minta agen menerbitkan atau memperbarui situs.",
   "settings.hostedSites.empty": "Server ini belum memiliki situs. Minta agen menerbitkannya.",
-  "settings.hostedSites.expires": "Kedaluwarsa {date}",
-  "settings.hostedSites.expiryUnavailable": "Tanggal kedaluwarsa tidak tersedia",
+  "settings.hostedSites.limitSaveFailed": "Tidak dapat menyimpan batas.",
+  "settings.hostedSites.slotBuyFailed": "Tidak dapat menambahkan slot situs.",
   "settings.hostedSites.blocked": "Diblokir",
   "settings.hostedSites.unlinked": "Tidak tertaut ke server",
   "settings.hostedSites.openLabel": "Buka {hostname}",
@@ -903,15 +1001,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
+    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot memeriksa di komputer ini kapan Anda selesai berbicara. OpenBot dapat mengirim ucapan Anda sebelum jeda di bawah berakhir.",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":
-    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung Codex dan Gemini mendeteksi akhir ucapan secara otomatis.",
+    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung GPT dan Gemini mendeteksi akhir ucapan secara otomatis.",
   "settings.voice.pause.seconds": "{seconds} dtk",
   "settings.voice.pause.custom": "Khusus",
   "settings.voice.pause.range": "Masukkan {min} hingga {max} detik.",
@@ -958,11 +1059,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",
-  "settings.voice.speech.codexLive.title": "Suara langsung Codex",
+  "settings.voice.speech.codexLive.title": "Suara langsung GPT",
   "settings.voice.speech.codexLive.description":
-    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun Codex Anda. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun Codex server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
   "settings.voice.geminiLive.title": "Suara langsung Gemini",
   "settings.voice.geminiLive.description":
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini Anda. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
@@ -1025,6 +1126,7 @@ export const messages = {
   "settings.shortcuts.command.back": "Mundur",
   "settings.shortcuts.command.forward": "Maju",
   "settings.shortcuts.command.toggleSidebar": "Tampilkan atau sembunyikan bilah sisi",
+  "settings.shortcuts.command.toggleSidePanel": "Tampilkan atau sembunyikan panel samping",
   "settings.shortcuts.command.showShortcuts": "Tampilkan pintasan papan ketik",
   "settings.shortcuts.command.openSettings": "Buka pengaturan",
   "settings.shortcuts.command.stopAllAgents": "Hentikan semua agen",
@@ -1108,6 +1210,8 @@ export const messages = {
     "Belum ada model di sini yang menguasai bahasa berikut dengan baik: {languages}.",
   "settings.voice.model.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "settings.voice.model.tinyasr.description":
+    "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
   "settings.voice.model.qwen.description":
@@ -1123,11 +1227,15 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
+  "settings.voice.languages.tinyasrDescription":
+    "Pilih bahasa yang Anda gunakan. TinyASR memasang bahasa Inggris dan paket kecil untuk setiap bahasa di sini, lalu mendeteksinya secara otomatis.",
   "settings.voice.languages.description":
-    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
+    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung GPT dan Gemini juga memperkirakan Anda berbicara dalam bahasa ini.",
+  "settings.voice.languages.liveDescription":
+    "Suara langsung GPT dan Gemini memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription":
-    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung GPT dan Gemini juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",
   "settings.voice.languages.chosen": "Bahasa Anda",
   "settings.voice.languages.all": "Semua bahasa",

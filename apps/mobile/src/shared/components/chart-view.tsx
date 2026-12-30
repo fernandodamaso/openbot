@@ -4,6 +4,7 @@ import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useUniwind } from "uniwind";
 import { useText } from "@/shared/lib/text";
+import { clearChartTooltips, registerChartTooltip } from "./chart-tooltips";
 import { CHART_VIEW_DOCUMENT } from "./chart-view-document.generated";
 
 const PAGE_ADDRESS = "about:blank";
@@ -17,11 +18,6 @@ export function chartScrolls(type: ChatChartType | null): boolean {
 }
 
 const HIDDEN_FRAME = { height: 0, overflow: "hidden" } as const;
-const shownCharts = new Map<symbol, () => void>();
-
-export function clearChartTooltips(except?: symbol): void {
-  for (const [id, clear] of shownCharts) if (id !== except) clear();
-}
 
 type ChartPhase = "loading" | "shown" | "unavailable";
 
@@ -82,10 +78,7 @@ export function ChartView({
 
   useEffect(() => {
     if (!ready) return;
-    shownCharts.set(chartId, () => webView.current?.injectJavaScript(CLEAR_SCRIPT));
-    return () => {
-      shownCharts.delete(chartId);
-    };
+    return registerChartTooltip(chartId, () => webView.current?.injectJavaScript(CLEAR_SCRIPT));
   }, [ready, chartId]);
 
   const failed = phase === "unavailable";

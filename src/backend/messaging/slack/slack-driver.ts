@@ -62,6 +62,7 @@ const cachedName = Effect.fnUntraced(function* (
 const UPLOAD_BYTES = 100 * 1024 * 1024;
 const SLACK_USER_ID = /^[UW][A-Z0-9]+$/;
 const HISTORY_LIMIT = 100;
+const SLACK_SECTION_CHARACTERS = 3_000;
 const RECENT_THREAD_LIMIT = 200;
 const RECENT_THREAD_PAGES = 5;
 const SLACK_THREAD_CUT =
@@ -566,6 +567,10 @@ class SlackAdapter implements MessagingAdapter {
       return yield* new MessagingAdapterError({ cause: new SlackApiError("chat.postMessage", "no_ts") });
     return response.ts;
   });
+
+  fits(body: MessageBody): boolean {
+    return this.#statusText(body.text).length <= SLACK_SECTION_CHARACTERS;
+  }
 
   #content(body: MessageBody): DynamicRecord {
     const text = this.#statusText(body.text);

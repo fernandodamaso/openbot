@@ -35,6 +35,21 @@ store or log them. OAuth sign-in, one-time invitations and progress messages do 
 address. To connect another OpenBot server, add the URL there as a custom MCP server with an
 `Authorization` header.
 
+### Use OpenBot from Notion Custom Agents
+
+1. In **Server Settings → MCP access**, select **New connection** and choose the agents you want to
+   reach from Notion.
+2. Enable **Send tasks and read replies**, **Use agents' connected apps** (if the agents should use
+   their connected apps such as Notion, Linear or GitHub), and optionally **Publish named tools**.
+3. Under **Where the app runs**, select **On another computer or in the cloud**, then **Create**.
+4. In Notion, open your Custom Agent's **Tools & Access**, add a **Custom MCP server**, paste the
+   public URL, and set the API key as a bearer token (`Authorization: Bearer <key>`).
+
+External callers can pass `waitSeconds` (up to `25`) to `start_task`, `send_task_message` or a
+published `ask_<agent>` tool to get the agent's answer in a single call, or follow up with
+`wait_for_task` when work takes longer. Even with **Use agents' connected apps** enabled, incoming
+MCP tasks never get Computer Use or peer-server links.
+
 The rest of this page is for your own HTTPS origin. Use it when requests must not pass through
 OpenBot Signal, or when a client needs OAuth. The public address of OpenBot is off while
 `OPENBOT_MCP_PUBLIC_ORIGIN` is set.

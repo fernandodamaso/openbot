@@ -12,7 +12,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { setPerfProbeSink } from "../src/backend/perf-probe-hooks";
-import { TeamApiServer } from "../src/main/team-api-server";
+import { SLOW_EVENT_CLIENT_BUFFER_LIMIT, TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
 import {
   countPerfProbes,
@@ -40,6 +40,12 @@ interface Report {
     ordered: boolean;
   };
   fastClient: { received: number; lastStep: number | null };
+  stalledNonCoalesced?: {
+    emittedBytes: number;
+    slowClientClosed: number;
+    closed: boolean;
+    fastReceived: number;
+  };
   wallMs: number;
 }
 
@@ -85,15 +91,19 @@ function receive(received: Received, text: string): void {
   received.wake?.();
 }
 
-function scopeMessage(): string {
+function scopeMessage(includeConversations = false): string {
   return JSON.stringify({
     type: "agent-event-scope",
-    includeConversations: false,
+    includeConversations,
     capabilities: [...TEAM_CURRENT_CAPABILITIES],
   });
 }
 
-async function openSlowClient(port: number, token: string): Promise<{ socket: Socket; received: Received }> {
+async function openSlowClient(
+  port: number,
+  token: string,
+  includeConversations = false,
+): Promise<{ socket: Socket; received: Received; closed: Promise<boolean> }> {
   const received: Received = { steps: [], userControlAfterStep: null, runtimeSnapshots: 0, wake: null };
   const socket = connect(port, "127.0.0.1");
   await new Promise<void>((resolveConnect, reject) => {
@@ -116,6 +126,11 @@ async function openSlowClient(port: number, token: string): Promise<{ socket: So
   let buffer = Buffer.alloc(0);
   let upgraded = false;
   let upgradeFailed: ((error: Error) => void) | null = null;
+  let closedByPeer = false;
+  let markClosed: ((closed: boolean) => void) | null = null;
+  const closed = new Promise<boolean>((resolveClosed) => {
+    markClosed = resolveClosed;
+  });
   const upgrade = new Promise<void>((resolveUpgrade, reject) => {
     upgradeFailed = reject;
     socket.on("data", (chunk: Buffer) => {
@@ -150,14 +165,21 @@ async function openSlowClient(port: number, token: string): Promise<{ socket: So
         const payload = buffer.subarray(offset, offset + length);
         buffer = buffer.subarray(offset + length);
         if (opcode === 0x1) receive(received, payload.toString("utf8"));
+        if (opcode === 0x8) {
+          closedByPeer = true;
+          markClosed?.(true);
+        }
       }
     });
   });
-  socket.once("close", () => upgradeFailed?.(new Error("The slow client socket closed.")));
+  socket.once("close", () => {
+    upgradeFailed?.(new Error("The slow client socket closed."));
+    markClosed?.(closedByPeer || upgraded);
+  });
   await upgrade;
-  socket.write(maskedTextFrame(scopeMessage()));
+  socket.write(maskedTextFrame(scopeMessage(includeConversations)));
   await waitForEvent(received, () => received.runtimeSnapshots >= 1, "the first runtime snapshot");
-  return { socket, received };
+  return { socket, received, closed };
 }
 
 async function openFastClient(port: number, token: string): Promise<{ socket: WebSocket; received: Received }> {
@@ -256,6 +278,64 @@ try {
     wallMs,
   };
   slow.socket.destroy();
+
+  const stalled = await openSlowClient(port, slowSession.sessionToken, true);
+  stalled.socket.pause();
+  probes.clear();
+  const payloadText = "x".repeat(128 * 1024);
+  const floodEvents = Math.ceil((SLOW_EVENT_CLIENT_BUFFER_LIMIT * 2) / payloadText.length) + 16;
+  const createdAt = new Date().toISOString();
+  for (let index = 0; index < floodEvents; index += 1) {
+    emit({
+      type: "agent-task-conversation",
+      taskId: "task-1",
+      snapshot: {
+        agentId: "agent-1",
+        threadId: "thread-1",
+        activeTurnId: "turn-1",
+        revision: index + 1,
+        messages: [
+          {
+            id: `msg-${index}`,
+            turnId: "turn-1",
+            author: "assistant",
+            text: `${index}:${payloadText}`,
+            createdAt,
+            status: "streaming",
+          },
+        ],
+      },
+    });
+  }
+  const slowClientClosed = probes.get("teamapi.slowClientClosed") ?? 0;
+  const sentConversation = probes.get("teamapi.send agent-task-conversation") ?? 0;
+  stalled.socket.resume();
+  const stalledClosed = await Promise.race([
+    stalled.closed,
+    new Promise<boolean>((resolveTimeout) => setTimeout(() => resolveTimeout(false), 3_000)),
+  ]);
+  if (slowClientClosed < 1) {
+    failures.push(
+      `The host did not close a stalled event client whose send buffer exceeded the limit (sent=${sentConversation}).`,
+    );
+  }
+  if (!stalledClosed) {
+    failures.push("The stalled event client socket did not receive a close frame.");
+  }
+  const fastBefore = fast.received.steps.length;
+  emit(burstEvent(BURST + 1));
+  await waitForEvent(
+    fast.received,
+    () => fast.received.steps.length > fastBefore,
+    "the fast client still gets events after closing a stalled client",
+  );
+  report.stalledNonCoalesced = {
+    emittedBytes: floodEvents * payloadText.length,
+    slowClientClosed,
+    closed: stalledClosed,
+    fastReceived: fast.received.steps.length - fastBefore,
+  };
+  stalled.socket.destroy();
   fast.socket.close();
 } catch (error) {
   failures.push(error instanceof Error ? error.message : String(error));

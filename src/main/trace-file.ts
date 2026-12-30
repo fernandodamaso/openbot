@@ -1,12 +1,75 @@
 import { appendFile, mkdir, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { AgentEvent } from "@openbot/contracts/ipc";
+import { type AgentEvent, IPC_ENDPOINTS } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { toLogValue } from "@openbot/logging";
+import { redactText, secretRegistryMayMatchIsoTimestamp, secretRegistryVersion, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Scope, Semaphore } from "effect";
 import { analyticsIO } from "./analytics-effects";
 
 const TRACE_KINDS = ["ipc", "turn", "crash", "connect", "exit", "stall"] as const;
+const TRACE_KIND_SET: ReadonlySet<string> = new Set(TRACE_KINDS);
+
+function collectIpcChannels(value: unknown, channels: Set<string>): void {
+  if (typeof value !== "object" || value === null) return;
+  if ("channel" in value && typeof value.channel === "string") {
+    channels.add(value.channel);
+    return;
+  }
+  for (const entry of Object.values(value)) collectIpcChannels(entry, channels);
+}
+
+const KNOWN_IPC_CHANNELS: ReadonlySet<string> = (() => {
+  const channels = new Set<string>();
+  collectIpcChannels(IPC_ENDPOINTS, channels);
+  return channels;
+})();
+
+const TRACE_STATIC_KEYS = ["at", "kind", "name", "durationMs", "outcome"] as const;
+let cachedSecretVersion = -1;
+let cachedStaticKeysSafe = false;
+let cachedRedactIsoTimestamp = false;
+const cachedChannelNames = new Map<string, string>();
+const cachedKinds = new Map<string, string>();
+let cachedErrorOutcome: string | null = null;
+
+function syncRedactionCache(): void {
+  const version = secretRegistryVersion();
+  if (version === cachedSecretVersion) return;
+  cachedSecretVersion = version;
+  cachedChannelNames.clear();
+  cachedKinds.clear();
+  cachedErrorOutcome = null;
+  cachedStaticKeysSafe = TRACE_STATIC_KEYS.every((key) => redactText(key) === key);
+  cachedRedactIsoTimestamp = secretRegistryMayMatchIsoTimestamp();
+}
+
+function formatSpanKind(kind: string): string {
+  let formatted = cachedKinds.get(kind);
+  if (formatted === undefined) {
+    formatted = JSON.stringify(redactText(kind));
+    cachedKinds.set(kind, formatted);
+  }
+  return formatted;
+}
+
+function formatSpanName(name: string): string {
+  if (!KNOWN_IPC_CHANNELS.has(name)) return JSON.stringify(redactText(name));
+  let formatted = cachedChannelNames.get(name);
+  if (formatted === undefined) {
+    formatted = JSON.stringify(redactText(name));
+    cachedChannelNames.set(name, formatted);
+  }
+  return formatted;
+}
+
+function formatSpanOutcome(outcome: string): string {
+  if (outcome === "ok") return '"ok"';
+  if (outcome === "error") {
+    cachedErrorOutcome ??= JSON.stringify(redactText("error"));
+    return cachedErrorOutcome;
+  }
+  return JSON.stringify(redactText(outcome));
+}
 
 export interface TraceSpan {
   kind: (typeof TRACE_KINDS)[number];
@@ -44,14 +107,43 @@ export class TraceFile {
 
   record(span: TraceSpan): void {
     if (this.#pending.length + this.#writingLines >= MAX_BUFFERED_LINES) return;
-    const line = toLogValue({
-      at: new Date().toISOString(),
-      kind: span.kind,
-      name: span.name,
-      durationMs: Math.max(0, Math.round(span.durationMs)),
-      outcome: span.outcome,
-    });
-    this.#pending.push(JSON.stringify(line));
+    const at = new Date().toISOString();
+    const durationMs = Math.max(0, Math.round(span.durationMs));
+    if (
+      TRACE_KIND_SET.has(span.kind) &&
+      typeof span.name === "string" &&
+      typeof span.outcome === "string" &&
+      Number.isFinite(durationMs)
+    ) {
+      syncRedactionCache();
+      if (cachedStaticKeysSafe) {
+        const atJson = cachedRedactIsoTimestamp ? JSON.stringify(redactText(at)) : `"${at}"`;
+        const kindJson = formatSpanKind(span.kind);
+        const nameJson = formatSpanName(span.name);
+        const outcomeJson = formatSpanOutcome(span.outcome);
+        this.#pending.push(
+          `{"at":${atJson},"kind":${kindJson},"name":${nameJson},"durationMs":${durationMs},"outcome":${outcomeJson}}`,
+        );
+      } else {
+        const line = toLogValue({
+          at,
+          kind: span.kind,
+          name: span.name,
+          durationMs,
+          outcome: span.outcome,
+        });
+        this.#pending.push(JSON.stringify(line));
+      }
+    } else {
+      const line = toLogValue({
+        at,
+        kind: span.kind,
+        name: span.name,
+        durationMs,
+        outcome: span.outcome,
+      });
+      this.#pending.push(JSON.stringify(line));
+    }
     if (this.#pending.length >= MAX_PENDING_LINES) {
       this.#flushLater();
       return;

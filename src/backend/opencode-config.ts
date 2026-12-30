@@ -127,7 +127,9 @@ type OpenCodePermissionLayer = Readonly<Record<string, "allow" | "ask" | "deny">
 
 interface OpenCodePluginEntry {
   readonly package: string;
-  readonly options: { readonly savedLimits: Readonly<Record<string, boolean>> };
+  readonly options:
+    | { readonly savedLimits: Readonly<Record<string, boolean>> }
+    | { readonly configFiles: readonly string[] };
 }
 
 interface OpenCodeConfig {
@@ -163,6 +165,12 @@ export function openCodeAgentConfig(mediaSignIn: boolean, userExperimental: Sche
 }
 
 const OPENCODE_CONFIG_ENV = "OPENCODE_CONFIG_CONTENT";
+
+const MAX_CONFIG_VARIABLE_BYTES = 120_000;
+
+const CONFIG_PART = new RegExp(`.{1,${MAX_CONFIG_VARIABLE_BYTES}}`, "gu");
+
+const OPENCODE_REFERENCE = /(\{(?:env|file):[^}]+\})/u;
 
 export const OPENCODE_GO_PROVIDER = "opencode-go";
 
@@ -350,6 +358,7 @@ interface OpenCodePluginAddresses {
   readonly nulText?: string | null;
   readonly thinkingLimit?: string | null;
   readonly mediaProvider?: string | null;
+  readonly discoveredModels?: OpenCodePluginEntry | null;
 }
 
 function savedOutputLimits(providers: readonly CustomProviderConfig[]): Readonly<Record<string, boolean>> {
@@ -380,7 +389,9 @@ function mergeOpenCodeConfig(
   const thinkingLimit = plugins.thinkingLimit
     ? { package: plugins.thinkingLimit, options: { savedLimits: savedOutputLimits(providers) } }
     : null;
-  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider].filter((plugin) => plugin != null);
+  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider, plugins.discoveredModels].filter(
+    (plugin) => plugin != null,
+  );
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,
@@ -394,13 +405,35 @@ export function clearedInheritedOpenCodeKeyEnv(apiKey: string | null): Record<st
   return apiKey && process.env.OPENCODE_API_KEY?.trim() ? { OPENCODE_API_KEY: "" } : {};
 }
 
+function withAsciiOnly(json: string): string {
+  return json.replace(/[\u0080-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+function configVariables(json: string): Record<string, string> {
+  if (Buffer.byteLength(json) <= MAX_CONFIG_VARIABLE_BYTES) return { [OPENCODE_CONFIG_ENV]: json };
+  const parts: Record<string, string> = {};
+  const content = json
+    .split(OPENCODE_REFERENCE)
+    .flatMap((piece, index) => {
+      const isReference = index % 2 === 1;
+      if (isReference) return [piece];
+      return (withAsciiOnly(piece).match(CONFIG_PART) ?? []).map((value) => {
+        const name = `${OPENCODE_CONFIG_ENV}_PART_${Object.keys(parts).length + 1}`;
+        parts[name] = value;
+        return `{env:${name}}`;
+      });
+    })
+    .join("");
+  return { [OPENCODE_CONFIG_ENV]: content, ...parts };
+}
+
 export function openCodeConfigEnv(
   base: OpenCodeConfigBase,
   source: CustomProviderSource,
   apiKey: string | null,
   plugins: OpenCodePluginAddresses = {},
 ): Record<string, string> {
-  return { [OPENCODE_CONFIG_ENV]: JSON.stringify(mergeOpenCodeConfig(base, source(), apiKey, plugins)) };
+  return configVariables(JSON.stringify(mergeOpenCodeConfig(base, source(), apiKey, plugins)));
 }
 
 const OPENCODE_PROVIDER_NAMES: Readonly<Record<string, string>> = {

@@ -17,6 +17,11 @@ const AREA_EYE_RANGE = { x: 9, y: 7 };
 const BLINK_PERIOD = 4_800;
 const BLINK_DURATION = 192;
 const FIRST_BLINK_DELAY = 2_112;
+const PAUSE_ATTRIBUTES = [
+  "data-openbot-ambient-motion-paused",
+  "data-openbot-still-faces",
+  "data-openbot-still-icons",
+] as const;
 
 export function AppLogo(props: AppLogoProps) {
   const [clickReaction, setClickReaction] = createSignal(false);
@@ -124,22 +129,56 @@ export function AppLogo(props: AppLogoProps) {
     () => animation() === "blink",
     (blinks) => {
       if (!blinks) return;
+      let firstBlinkTimer: number | undefined;
       let blinkEndTimer: number | undefined;
       let blinkInterval: number | undefined;
-      const blink = () => {
-        if (shouldReduceMotion()) return;
-        setBlinking(true);
-        blinkEndTimer = window.setTimeout(() => setBlinking(false), BLINK_DURATION);
+      const shouldPause = () => {
+        const root = document.documentElement;
+        return document.hidden || shouldReduceMotion() || PAUSE_ATTRIBUTES.some((attr) => root.hasAttribute(attr));
       };
-      const firstBlinkTimer = window.setTimeout(() => {
-        blink();
-        blinkInterval = window.setInterval(blink, BLINK_PERIOD);
-      }, FIRST_BLINK_DELAY);
-      return () => {
+      const stop = () => {
         window.clearTimeout(firstBlinkTimer);
         window.clearInterval(blinkInterval);
         window.clearTimeout(blinkEndTimer);
+        firstBlinkTimer = undefined;
+        blinkInterval = undefined;
+        blinkEndTimer = undefined;
         setBlinking(false);
+      };
+      const blink = () => {
+        if (shouldPause()) {
+          stop();
+          return;
+        }
+        setBlinking(true);
+        blinkEndTimer = window.setTimeout(() => setBlinking(false), BLINK_DURATION);
+      };
+      const start = () => {
+        if (firstBlinkTimer !== undefined || blinkInterval !== undefined || shouldPause()) return;
+        firstBlinkTimer = window.setTimeout(() => {
+          firstBlinkTimer = undefined;
+          if (shouldPause()) return;
+          blink();
+          blinkInterval = window.setInterval(blink, BLINK_PERIOD);
+        }, FIRST_BLINK_DELAY);
+      };
+      const sync = () => {
+        if (shouldPause()) stop();
+        else start();
+      };
+      const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      const observer = new MutationObserver(sync);
+      observer.observe(document.documentElement, { attributeFilter: [...PAUSE_ATTRIBUTES] });
+      document.addEventListener("visibilitychange", sync);
+      window.addEventListener("focus", sync);
+      media?.addEventListener?.("change", sync);
+      sync();
+      return () => {
+        stop();
+        observer.disconnect();
+        document.removeEventListener("visibilitychange", sync);
+        window.removeEventListener("focus", sync);
+        media?.removeEventListener?.("change", sync);
       };
     },
   );

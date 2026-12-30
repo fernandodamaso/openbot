@@ -188,6 +188,13 @@ export const OptionIcons: Story = {
   },
 };
 
+export const MultiSelectWithLimit: Story = {
+  args: {
+    questions: multiSelectQuestion.map((question) => ({ ...question, detail: "Choose up to 2.", maxChoices: 2 })),
+    initialPicks: { checks: ["Unit tests", "Type check"] },
+  },
+};
+
 export const MultiSelect: Story = {
   args: { questions: multiSelectQuestion },
 };

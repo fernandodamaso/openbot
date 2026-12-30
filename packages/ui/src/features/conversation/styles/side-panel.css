@@ -35,13 +35,16 @@
   pointer-events: none;
 }
 
-.side-panel-tabs {
+.side-panel-tabs,
+.panel-tab-row {
   display: flex;
   flex: 1;
   align-items: center;
   gap: var(--openbot-space-1);
   min-width: 0;
+}
 
+.side-panel-tabs {
   direction: ltr;
 }
 
@@ -161,7 +164,7 @@
   opacity: 0;
 }
 
-.side-panel-header .side-panel-tab-close {
+.panel-tab-row .side-panel-tab-close {
   position: absolute;
   z-index: 1;
   top: 50%;
@@ -191,7 +194,7 @@
   outline: none;
 }
 
-.side-panel-header > .side-panel-tabs {
+.panel-tab-row {
   --side-panel-tab-fade: calc(var(--openbot-space-8) * 2);
   --side-panel-tab-basis: 140px;
   position: relative;
@@ -201,11 +204,11 @@
   scrollbar-width: none;
 }
 
-.side-panel-header > .side-panel-tabs[data-fade-start] {
+.panel-tab-row[data-fade-start] {
   mask-image: linear-gradient(to right, transparent, var(--openbot-text-primary) var(--side-panel-tab-fade));
 }
 
-.side-panel-header > .side-panel-tabs[data-fade-end] {
+.panel-tab-row[data-fade-end] {
   mask-image: linear-gradient(
     to right,
     var(--openbot-text-primary) calc(100% - var(--side-panel-tab-fade)),
@@ -213,7 +216,7 @@
   );
 }
 
-.side-panel-header > .side-panel-tabs[data-fade-start][data-fade-end] {
+.panel-tab-row[data-fade-start][data-fade-end] {
   mask-image: linear-gradient(
     to right,
     transparent,
@@ -223,7 +226,7 @@
   );
 }
 
-.side-panel-header .side-panel-tab {
+.panel-tab-row .side-panel-tab {
   flex: 0 1 auto;
   min-width: min(96px, 100%);
   max-width: var(--side-panel-tab-basis, 140px);
@@ -235,7 +238,7 @@
 }
 
 @supports (min-width: calc-size(max-content, size)) {
-  .side-panel-header .side-panel-tab {
+  .panel-tab-row .side-panel-tab {
     min-width: calc-size(max-content, min(96px, 100%, size));
   }
 }
@@ -245,7 +248,7 @@
   transition-property: transform;
 }
 
-.side-panel-header .side-panel-tab-select {
+.panel-tab-row .side-panel-tab-select {
   display: flex;
   flex: 1;
   align-items: center;
@@ -258,7 +261,7 @@
   text-align: start;
 }
 
-.side-panel-header .side-panel-tab-label {
+.panel-tab-row .side-panel-tab-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,16 +512,16 @@
 }
 
 @media (pointer: coarse) {
-  .side-panel-header .side-panel-tab:not([data-selected], :focus-within) .side-panel-tab-close {
+  .panel-tab-row .side-panel-tab:not([data-selected], :focus-within) .side-panel-tab-close {
     pointer-events: none;
   }
 
-  .side-panel-header .side-panel-tab[data-selected] .side-panel-tab-icon,
-  .side-panel-header .side-panel-tab[data-selected] .side-panel-tab-icon:has(.agent-threads-state) {
+  .panel-tab-row .side-panel-tab[data-selected] .side-panel-tab-icon,
+  .panel-tab-row .side-panel-tab[data-selected] .side-panel-tab-icon:has(.agent-threads-state) {
     opacity: 0;
   }
 
-  .side-panel-header .side-panel-tab[data-selected] .side-panel-tab-x {
+  .panel-tab-row .side-panel-tab[data-selected] .side-panel-tab-x {
     opacity: 1;
   }
 }
@@ -613,12 +616,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .side-panel-header .side-panel-tab {
+  .panel-tab-row .side-panel-tab {
     transition: none;
   }
 }
 
-.side-panel-header .side-panel-tab:has(.agent-threads-state-working) {
+.panel-tab-row .side-panel-tab:has(.agent-threads-state-working) {
   --side-panel-tab-mark: var(--openbot-space-6);
 }
 

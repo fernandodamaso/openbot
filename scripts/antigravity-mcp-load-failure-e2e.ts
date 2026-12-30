@@ -516,7 +516,7 @@ try {
   assert.deepEqual(blankDrops, [], "No server is left out when OpenBot cannot find the refused tool.");
 
   const listCauses = new Map<string, string | null>();
-  const listAgent = async (name: string, env: Record<string, string>) => {
+  const listAgent = async (name: string, env: Record<string, string>, apps: ReturnType<typeof httpServer>[] = []) => {
     const executable = join(root, `agy-list-${name}`, "bin", "antigravity");
     const workspace = join(root, `list-${name}`);
     await mkdir(workspace, { recursive: true });
@@ -524,7 +524,7 @@ try {
     const listClient = requireProviderDriver("antigravity").createClient(
       { executable, version: env.FAKE_VERSION ?? "1.5.12", source: "managed" },
       20_000,
-      { apiKey: () => null, customProviders: () => [], mcpServers: () => [] },
+      { apiKey: () => null, customProviders: () => [], mcpServers: () => apps },
     );
     clients.push(listClient);
     listClient.on("request", (request: AppServerRequest) => {
@@ -598,6 +598,68 @@ try {
   report.turns.toolsKept = keptTurn;
   assert.equal(keptTurn.status, "completed", "The next prompt has the tools of the late list.");
   assert.equal(await resumes(), resumesBefore + 1, "A session with a late list stays open.");
+
+  const confirming = { FAKE_OPEN_LIST: "now", FAKE_VERSION: "1.5.31" };
+  const [lostAll, lostOne, lateReceipt, lostEach, lostOneEach, onePage, confirmed] = await Promise.all([
+    listAgent("lost-all", { ...confirming, FAKE_LOSES_LIST: "all" }),
+    listAgent("lost-one", { ...confirming, FAKE_LOSES_LIST: "openbot_browser" }),
+    listAgent("late-receipt", { ...confirming, FAKE_LOSES_LIST: "all", FAKE_LATE_RECEIPT: "1" }),
+    listAgent("lost-each", { ...confirming, FAKE_LOSES_LIST: "all", FAKE_LOSES_EACH: "1" }),
+    listAgent("lost-one-each", { ...confirming, FAKE_LOSES_LIST: "openbot_browser", FAKE_LOSES_EACH: "1" }),
+    listAgent("one-page", { ...confirming, FAKE_ONE_PAGE: "1" }),
+    listAgent("confirmed", confirming),
+  ]);
+  for (const [name, agent, count] of [
+    ["listSentNotReceived", lostAll, 2],
+    ["oneListNotReceived", lostOne, 2],
+    ["listReceivedTooLate", lateReceipt, 2],
+    ["browserListNeverReceived", lostOneEach, 2],
+    ["listsOnePageInTime", onePage, 1],
+    ["listReceived", confirmed, 1],
+  ] as const) {
+    assert.equal(await opens(agent.log), count, `${name}: the session opens ${count} time(s) before the first prompt.`);
+    const turn = await runTurn(agent.listClient, agent.threadId, plain);
+    report.turns[name] = turn;
+    assert.equal(turn.status, "completed", `${name}: the turn completes.`);
+    assert.equal(turn.error, null, `${name}: the turn has no error.`);
+  }
+  assert.equal(await opens(lostEach.log), 2, "A session that loses its lists each time opens again only once.");
+  const lostTurn = await runTurn(lostEach.listClient, lostEach.threadId, plain);
+  report.turns.listNeverReceived = lostTurn;
+  assert.equal(lostTurn.status, "failed", "A turn whose tool lists did not arrive fails.");
+  assert.match(lostTurn.error ?? "", /without OpenBot's tools/u, "The error says that the tools were missing.");
+  const recovered = await runTurn(lostEach.listClient, lostEach.threadId, plain);
+  report.turns.listReceivedAfterFailure = recovered;
+  assert.equal(recovered.status, "completed", "The next message opens the session again and has the tools.");
+
+  const silentApp = createServer((request) => {
+    request.resume();
+    request.socket.once("close", () => silentApp.emit("tested"));
+  });
+  await new Promise<void>((ready) => silentApp.listen(0, "127.0.0.1", ready));
+  try {
+    const address = silentApp.address();
+    assert.ok(address && typeof address === "object");
+    const appTested = once(silentApp, "tested", { signal: AbortSignal.timeout(40_000) });
+    const moved = await listAgent(
+      "moved",
+      { ...confirming, FAKE_SLOW_OPEN: "1", FAKE_LOSES_RESUME: "1", FAKE_LATE_RECEIPT: "1" },
+      [httpServer("silent", "silent", `http://127.0.0.1:${address.port}/mcp`)],
+    );
+    const beforeMove = await runTurn(moved.listClient, moved.threadId, plain);
+    assert.equal(beforeMove.status, "completed", "A slow start whose lists arrived in time has the tools.");
+    await appTested;
+    const movedTurn = await runTurn(moved.listClient, moved.threadId, plain);
+    report.turns.listLostInNewProcess = movedTurn;
+    assert.equal(movedTurn.status, "failed", "A chat that loses its lists in a new process fails.");
+    assert.match(movedTurn.error ?? "", /without OpenBot's tools/u, "The error says that the tools were missing.");
+    const afterMove = await runTurn(moved.listClient, moved.threadId, plain);
+    report.turns.listReceivedAfterMove = afterMove;
+    assert.equal(afterMove.status, "completed", "The next message of the moved chat has the tools.");
+  } finally {
+    silentApp.closeAllConnections();
+    silentApp.close();
+  }
 
   const called = await listAgent("called", { FAKE_OPEN_LIST: "never" });
   const calledTurn = await runTurn(called.listClient, called.threadId, { ...plain, text: "call the tool" });

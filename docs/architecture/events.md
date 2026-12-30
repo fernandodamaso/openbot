@@ -332,6 +332,20 @@ owner or admin changes a Slack node (`route-workflows.ts`).
   `eventId` or `event_id` as the delivery ID when it matches `WEBHOOK_DELIVERY_ID_PATTERN`, so a
   sender retry is a duplicate. The event type is the first string of `type`, `eventType`,
   `event_type` or `event`, else `webhook`, and `data` is the complete body. nginx logs no request to a token path.
+- Signal also accepts Notion webhooks (`format: "notion"`), signed with `X-Notion-Signature`
+  (`sha256=<HMAC-SHA256(verification_token, rawBody)>`) on `POST /v1/webhooks/<routeId>`, and tiny
+  unsigned `{"verification_token": "..."}` handshake requests (relayed with `signature: "notion-verify"`).
+  Signal forwards `x-notion-signature` on ingress hops and relays `notion` only to a host whose hello lists
+  `notion` in `webhookFormats`. On the host, `HostEventsService` refuses `notion-verify` with `401` unless
+  an administrator armed verification for that routine within the last 5 minutes via
+  `POST /v1/admin/events/routines/notion-verify` (gated on `events-v1` and advertised to clients via the
+  optional `notionVerify: true` field on `POST /v1/admin/events/status`, because protocol 10 capability
+  lists are at their 256-name limit). When armed, the host
+  registers the token for redaction, saves it encrypted as the routine's signing secret, stops accepting
+  further handshakes, and returns the token on admin polls until verification is cancelled, the secret
+  changes, or 5 minutes pass after capture. Signed Notion
+  events deduplicate by Notion's `id` field, read `timestamp` as `occurredAt`, and pass the full Notion
+  body as `data`. On `url-token` routes, a `verification_token` body is never forwarded to an agent.
 - Released schedule-only routine views do not show webhook routines. Their delete and test routes
   answer "routine gone" for a webhook routine, because they have no administrator check. Only a
   schedule routine writes a conversation event.

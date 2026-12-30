@@ -106,6 +106,7 @@ function seedSql(): string {
       ([userId, role]) =>
         `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${HOST_ID}:${userId}`)}, ${quote(HOST_ID)}, ${quote(userId)}, ${quote(role)}, 'active', 1, 1);`,
     ),
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${SOURCE_HOST_ID}:alice`)}, ${quote(SOURCE_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
   ].join("\n");
 }
 
@@ -492,20 +493,42 @@ async function sourcePushChecks() {
   check("an object with no host truth checks the credential in D1", isOutcome(fallback, 204, null), fallback);
 
   await probe({ op: "sync-source", hostId: SOURCE_HOST_ID });
+  const sourcePresenceClient = await open(accountUrl(true), bearer("alice"));
+  await sourcePresenceClient.next();
   const source = await open(pushHostUrl(SOURCE_HOST_ID), { ...hostHeaders(SOURCE_TOKEN), ...pushSource });
   await source.next();
+  await probe({ op: "source-member-queries", hostId: SOURCE_HOST_ID });
+  source.socket.terminate();
+  const sourceOffline = parsed(await sourcePresenceClient.next());
+  const sourceOfflineQueries = (await probe({ op: "source-member-queries", hostId: SOURCE_HOST_ID })).memberQueries;
+  const sourceBack = await open(pushHostUrl(SOURCE_HOST_ID), { ...hostHeaders(SOURCE_TOKEN), ...pushSource });
+  await sourceBack.next();
+  const sourceOnline = parsed(await sourcePresenceClient.next());
+  const sourceOnlineQueries = (await probe({ op: "source-member-queries", hostId: SOURCE_HOST_ID })).memberQueries;
+  check(
+    "an object with synced host truth announces offline and online using local truth members with 0 D1 membership reads",
+    sourceOffline.type === "presence" &&
+      sourceOffline.host === SOURCE_HOST_ID &&
+      sourceOffline.online === false &&
+      sourceOnline.type === "presence" &&
+      sourceOnline.host === SOURCE_HOST_ID &&
+      sourceOnline.online === true &&
+      sourceOfflineQueries === 0 &&
+      sourceOnlineQueries === 0,
+    { sourceOffline, sourceOnline, sourceOfflineQueries, sourceOnlineQueries },
+  );
   await probe({ op: "rotate", hostId: SOURCE_HOST_ID, hash: tokenHash("host-push-source-new-token-0123456789") });
-  const own = await pushResult(source, "push-source", DEVICES.sent);
+  const own = await pushResult(sourceBack, "push-source", DEVICES.sent);
   check("an object with host truth checks the credential with no D1 read", isOutcome(own, 204, null), own);
 
   await probe({ op: "sync-source", hostId: SOURCE_HOST_ID });
-  const refused = await pushResult(source, "push-source-rotated", DEVICES.sent);
+  const refused = await pushResult(sourceBack, "push-source-rotated", DEVICES.sent);
   check(
     "the next push after the host truth gets a new credential answers 401",
     isOutcome(refused, 401, "host_unauthorized"),
     refused,
   );
-  const closed = await source.closed;
+  const closed = await sourceBack.closed;
   check(
     "the object closes the socket of the old credential with 4003",
     closed.code === HOST_LIVE_CREDENTIAL_CLOSE_CODE,

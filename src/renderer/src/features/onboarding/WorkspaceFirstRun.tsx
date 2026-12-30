@@ -3,7 +3,7 @@ import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
-import { PAGE_RAIL_PINNABLE_PAGES, type PageRailPinnablePage } from "@openbot/ui/features/window/PageRail";
+import { PAGE_RAIL_PINNABLE_PAGES, type PageRailPinnablePage } from "@openbot/ui/features/window/rail-pages";
 import { useText } from "@openbot/ui/text";
 import { errorReference } from "@openbot/user-errors";
 import { createSignal, untrack } from "solid-js";
@@ -119,11 +119,9 @@ export function WorkspaceFirstRun(props: WorkspaceFirstRunProps) {
       const pages: Partial<Record<PageRailPinnablePage, boolean>> = {};
       for (const page of answers?.pages ?? []) pages[page] = true;
       if (answers && goalFocuses(answers.goals, answers.task).includes("email") && emailAvailable()) pages.email = true;
-      if (result.newWorkspace && !resume) layout.setFirstRunPins(pages);
-      else
-        for (const page of PAGE_RAIL_PINNABLE_PAGES) {
-          if (pages[page]) layout.setRailPinned(page, true);
-        }
+      for (const page of PAGE_RAIL_PINNABLE_PAGES) {
+        if (pages[page]) layout.setRailPinned(page, true);
+      }
       if (!resume) sidebar.pinSidebarItem({ kind: "agent", id: main.id });
       navigation.openCreatedAgent(main.id);
       const target = { accountId: props.accountId, serverId, agentId: main.id, threadId: main.threadId };

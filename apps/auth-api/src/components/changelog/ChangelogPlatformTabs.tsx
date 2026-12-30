@@ -6,6 +6,7 @@ import {
   type ChangelogSearch,
   type ChangelogView,
 } from "../../lib/changelog";
+import "./Changelog.css";
 
 export const PLATFORM_LABELS: Record<ChangelogPlatform, string> = {
   desktop: "Desktop & web",

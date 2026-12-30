@@ -37,7 +37,8 @@ import {
   creditAuditTrace,
   upstreamDetail,
 } from "./credit-audit";
-import { CreditGrants, serverOwnerStatement, welcomeTenthsSql } from "./credit-grants";
+import { CreditGrants, welcomeTenthsSql } from "./credit-grants";
+import { PERSONAL_CREDIT_SERVER_SQL } from "./credit-server-wallets";
 import {
   availableTenthsSql,
   type CreditHold,
@@ -48,7 +49,6 @@ import {
   type CreditJobRelease,
   CreditSpending,
   type CreditSubmitTarget,
-  PERSONAL_CREDIT_SERVER_SQL,
   paidTenthsSql,
 } from "./credit-spending";
 import {
@@ -63,6 +63,7 @@ import {
   type MediaGatewayModel,
   peekMediaOutput,
 } from "./media-gateway";
+import { primaryD1, replicaD1 } from "./observed-d1";
 import { replicaFirstRow } from "./token-owner-reads";
 
 type Failure = BillingError | BillingOperationError;
@@ -87,6 +88,7 @@ export interface CreditMediaServiceOptions {
   now: () => number;
   analytics?: AccountAnalytics;
   replicaOwnerReads?: boolean;
+  hostOwner?: ((serverId: string, now: number) => Effect.Effect<string | null>) | undefined;
 }
 
 interface ModelRow {
@@ -351,6 +353,18 @@ export const readCreditMediaSubmission = Effect.fn("CreditMedia.readSubmission")
   return { request: parsed, inputs };
 });
 
+interface DisplayServerOwner {
+  readonly owner_user_id: string;
+  readonly personal: number;
+  readonly confirmPersonal?: boolean;
+}
+
+const DISPLAY_SERVER_OWNER_SQL = `SELECT h.owner_user_id, (${PERSONAL_CREDIT_SERVER_SQL}) AS personal
+  FROM remote_hosts h WHERE h.host_id = ?1`;
+
+const CONFIRM_PERSONAL_SERVER_SQL = `SELECT 1 AS allowed FROM remote_hosts h
+  WHERE h.host_id = ?1 AND h.owner_user_id = ?2 AND ${PERSONAL_CREDIT_SERVER_SQL}`;
+
 export class CreditMediaService {
   readonly #hosts: D1Database;
   readonly #billing: D1Database;
@@ -358,12 +372,15 @@ export class CreditMediaService {
   readonly #spending: CreditSpending;
   readonly #audit: CreditAudit;
   readonly #grants: CreditGrants;
+  readonly #now: () => number;
   readonly #replicaOwnerReads: boolean;
+  readonly #hostOwner: ((serverId: string, now: number) => Effect.Effect<string | null>) | null;
 
   constructor(options: CreditMediaServiceOptions) {
     this.#hosts = options.hosts ?? options.database;
     this.#billing = options.billing;
     this.#gateway = options.gateway;
+    this.#now = options.now;
     this.#spending = new CreditSpending({
       database: options.database,
       ...(options.hosts ? { hosts: options.hosts } : {}),
@@ -379,8 +396,10 @@ export class CreditMediaService {
       now: options.now,
       ...(options.analytics ? { analytics: options.analytics } : {}),
       replicaOwnerReads: options.replicaOwnerReads === true,
+      ...(options.hostOwner ? { hostOwner: options.hostOwner } : {}),
     });
-    this.#replicaOwnerReads = options.replicaOwnerReads === true && this.#hosts === options.database;
+    this.#replicaOwnerReads = options.replicaOwnerReads === true;
+    this.#hostOwner = options.hostOwner ?? null;
   }
 
   #audited<A>(
@@ -446,19 +465,38 @@ export class CreditMediaService {
     );
   }
 
-  #serverOwner(serverId: string): Effect.Effect<string | null, Failure> {
-    return billingCall(() => serverOwnerStatement(this.#hosts, serverId).first<{ owner_user_id: string }>()).pipe(
-      Effect.map((row) => row?.owner_user_id ?? null),
+  #confirmsPersonalServer(serverId: string, ownerId: string, confirmPersonal = false): Effect.Effect<boolean, Failure> {
+    if (!this.#replicaOwnerReads && !confirmPersonal) return Effect.succeed(true);
+    const statement = (database: D1Database) => database.prepare(CONFIRM_PERSONAL_SERVER_SQL).bind(serverId, ownerId);
+    const confirmOnPrimary = () =>
+      billingCall(() => statement(primaryD1(this.#hosts)).first<{ allowed: number }>()).pipe(
+        Effect.map((row) => row !== null),
+      );
+    if (!confirmPersonal || !this.#replicaOwnerReads) return confirmOnPrimary();
+    return billingCall(() => statement(replicaD1(this.#hosts)).first<{ allowed: number }>()).pipe(
+      Effect.flatMap((row) => (row === null ? Effect.succeed(false) : confirmOnPrimary())),
     );
   }
 
-  #displayServerOwner(serverId: string): Effect.Effect<string | null, Failure> {
-    if (!this.#replicaOwnerReads) return this.#serverOwner(serverId);
-    return replicaFirstRow<{ owner_user_id: string }>(this.#hosts, (database) =>
-      serverOwnerStatement(database, serverId),
-    ).pipe(
-      Effect.mapError(() => new BillingOperationError({})),
-      Effect.map((row) => row?.owner_user_id ?? null),
+  #displayServerOwner(serverId: string): Effect.Effect<DisplayServerOwner | null, Failure> {
+    const readFromD1 = () => {
+      const statement = (database: D1Database) => database.prepare(DISPLAY_SERVER_OWNER_SQL).bind(serverId);
+      if (!this.#replicaOwnerReads) return billingCall(() => statement(this.#hosts).first<DisplayServerOwner>());
+      return replicaFirstRow<DisplayServerOwner>(this.#hosts, statement).pipe(
+        Effect.mapError(() => new BillingOperationError({})),
+      );
+    };
+    if (!this.#hostOwner) return readFromD1();
+    return this.#hostOwner(serverId, this.#now()).pipe(
+      Effect.flatMap((ownerId) =>
+        ownerId !== null
+          ? Effect.succeed<DisplayServerOwner | null>({
+              owner_user_id: ownerId,
+              personal: 1,
+              confirmPersonal: true,
+            })
+          : readFromD1(),
+      ),
     );
   }
 
@@ -494,17 +532,9 @@ export class CreditMediaService {
     yield* this.#issueWelcome(payer);
     const column = payer.wallet === "personal" ? "user_id" : "server_id";
     const id = payer.wallet === "personal" ? payer.userId : payer.serverId;
-    const owner = payer.wallet === "server" ? yield* this.#displayServerOwner(payer.serverId) : null;
+    const serverOwner = payer.wallet === "server" ? yield* this.#displayServerOwner(payer.serverId) : null;
+    const owner = serverOwner?.owner_user_id ?? null;
     if (owner) yield* this.#issueWelcome({ wallet: "personal", userId: owner });
-    const personal =
-      owner &&
-      (yield* billingCall(() =>
-        this.#hosts
-          .prepare(`SELECT 1 AS allowed FROM remote_hosts h
-          WHERE h.host_id = ?1 AND h.owner_user_id = ?2 AND ${PERSONAL_CREDIT_SERVER_SQL}`)
-          .bind(id, owner)
-          .first<{ allowed: number }>(),
-      ));
     const row = yield* billingCall(() =>
       this.#billing
         .prepare(
@@ -513,7 +543,7 @@ export class CreditMediaService {
                   ${welcomeTenthsSql("user_id", "?2")} AS owner_welcome_tenths,
                   CASE WHEN ?3 = 1 THEN ${paidTenthsSql("user_id", "?2")} ELSE 0 END AS owner_paid_tenths`,
         )
-        .bind(id, owner, personal ? 1 : 0)
+        .bind(id, owner, serverOwner?.personal ?? 0)
         .first<{
           available_tenths: number;
           welcome_tenths: number;
@@ -523,7 +553,12 @@ export class CreditMediaService {
     );
     const ownTenths = Math.max(0, row?.available_tenths ?? 0);
     const ownerWelcomeTenths = Math.max(0, row?.owner_welcome_tenths ?? 0);
-    const availableTenths = Math.max(ownTenths, row?.owner_paid_tenths ?? 0) + ownerWelcomeTenths;
+    const ownerPaidTenths = row?.owner_paid_tenths ?? 0;
+    const showsOwnerPaid =
+      owner !== null &&
+      ownerPaidTenths > ownTenths &&
+      (yield* this.#confirmsPersonalServer(id, owner, serverOwner?.confirmPersonal === true));
+    const availableTenths = (showsOwnerPaid ? ownerPaidTenths : ownTenths) + ownerWelcomeTenths;
     const welcomeTenths = Math.min(ownTenths, Math.max(0, row?.welcome_tenths ?? 0)) + ownerWelcomeTenths;
     const balance: CreditMediaBalance = { wallet: payer.wallet, available: creditsFromTenths(availableTenths) };
     if (welcomeTenths > 0) balance.welcome = creditsFromTenths(welcomeTenths);

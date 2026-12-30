@@ -15,7 +15,6 @@
   flex: 0 0 auto;
   align-items: center;
   margin: 0 4px 4px;
-  padding-inline-end: 4px;
   box-shadow: inset 0 -1px 0 var(--openbot-hover);
 }
 
@@ -104,13 +103,4 @@
 .sidebar-tab[aria-selected="true"] .sidebar-tab-count.z-badge {
   background: var(--openbot-accent);
   color: var(--openbot-text-on-accent);
-}
-
-.sidebar-tabs-edit.sidebar-icon-button {
-  border-radius: var(--openbot-radius-pill);
-}
-
-.sidebar-tabs-edit svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
 }

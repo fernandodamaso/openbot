@@ -8,11 +8,12 @@ import type {
   QueuedMessageReceipt,
   SendMessageInput,
 } from "@openbot/contracts/ipc";
-import { DEFAULT_VOICE_MODEL_ID } from "@openbot/contracts/ipc";
+import { DEFAULT_MEET_MODEL_ID } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import {
   appendMeetMessage,
+  isMeetFailureReason,
   type MeetTranscript,
   meetAction,
   meetCode,
@@ -120,6 +121,7 @@ export function isMeetRetryMessage(input: SendMessageInput) {
 }
 
 class MeetDeclined extends Schema.TaggedError<MeetDeclined>()("MeetDeclined", {}) {}
+class MeetGuestBlocked extends Schema.TaggedError<MeetGuestBlocked>()("MeetGuestBlocked", {}) {}
 class MeetFormTimeout extends Schema.TaggedError<MeetFormTimeout>()("MeetFormTimeout", {}) {}
 class MeetRequestTimeout extends Schema.TaggedError<MeetRequestTimeout>()("MeetRequestTimeout", {}) {}
 class MeetAdmitTimeout extends Schema.TaggedError<MeetAdmitTimeout>()("MeetAdmitTimeout", {}) {}
@@ -138,10 +140,18 @@ function finalStatus(cause: Cause.Cause<unknown> | undefined, guest: string) {
   if (!cause || Cause.hasInterruptsOnly(cause)) return sourceText("status.agent.meetEnded");
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
   if (error instanceof MeetDeclined) return sourceText("status.agent.meetDeclined");
+  if (error instanceof MeetGuestBlocked) return sourceText("status.agent.meetGuestBlocked", { guest });
   if (error instanceof MeetFormTimeout) return sourceText("status.agent.meetFormTimeout");
   if (error instanceof MeetRequestTimeout) return sourceText("status.agent.meetRequestTimeout", { guest });
   if (error instanceof MeetAdmitTimeout) return sourceText("status.agent.meetAdmitTimeout", { guest });
   return sourceText("status.agent.meetFailed");
+}
+
+function failureReason(cause: Cause.Cause<unknown> | undefined) {
+  const error = cause && Option.getOrUndefined(Cause.findErrorOption(cause));
+  if (!(error instanceof BrowserOperationError) || !(error.cause instanceof Error)) return;
+  const { message } = error.cause;
+  return isMeetFailureReason(message) ? message : undefined;
 }
 
 interface Meeting {
@@ -232,12 +242,15 @@ const waitForPage = Effect.fn("Meet.waitForPage")(function* (
   code: string,
   accept: (state: unknown) => boolean = (state) => state === true,
 ) {
-  const check = `[...document.querySelectorAll('h1,h2,[role="heading"]')].some(heading =>
-    heading.clientHeight && /you can['’]t join (?:this )?(?:video call|meeting)|request to join was denied|you were denied entry/i.test(heading.innerText)
-  ) ? "declined" : (${code})`;
+  const hasHeading = (text: RegExp) =>
+    `[...document.querySelectorAll('h1,h2,[role="heading"]')].some(heading => heading.clientHeight && ${text}.test(heading.innerText))`;
+  const check = `${hasHeading(/request to join was denied|you were denied entry/i)} ? "declined"
+    : ${hasHeading(/you can['’]t join (?:this )?(?:video call|meeting)/i)} ? "blocked"
+    : (${code})`;
   for (;;) {
     const state = yield* evaluate(page, path, check);
     if (state === "declined") return yield* new MeetDeclined();
+    if (state === "blocked") return yield* new MeetGuestBlocked();
     if (accept(state)) return state;
     yield* Effect.sleep(250);
   }
@@ -588,7 +601,7 @@ export class AgentMeet {
     this: AgentMeet,
     agentId: string,
     work: MeetWork,
-    end?: { id: string; status: string },
+    end?: { id: string; status: string; reason: string | undefined },
   ) {
     const current = this.#active?.work === work ? this.#active : undefined;
     const history = current?.discussion.history;
@@ -605,6 +618,7 @@ export class AgentMeet {
     if (current) this.#active = undefined;
     if (this.#chat.agents.get(agentId)) {
       if (!current?.carry && work.taskId) this.#chat.archive(agentId, work.taskId);
+      if (end?.reason) this.#chat.publish(agentId, end.reason, false, undefined, end.id);
       if (end) this.#chat.publish(agentId, end.status, false, undefined, end.id);
     }
     if (current?.carry) return;
@@ -691,6 +705,7 @@ export class AgentMeet {
             this.#finish(agentId, work, {
               id,
               status: finalStatus(exit._tag === "Failure" ? exit.cause : undefined, guest),
+              reason: failureReason(exit._tag === "Failure" ? exit.cause : undefined),
             }),
           ),
           Effect.ignore,
@@ -761,6 +776,7 @@ export class AgentMeet {
           if (asked === "waiting") {
             yield* progress(sourceText("status.agent.meetStepAdmit", { guest }));
             yield* waitForPage(page, path, admission, admitted).pipe(
+              Effect.catchTag("MeetGuestBlocked", () => Effect.fail(new MeetDeclined())),
               Effect.timeoutOrElse({ duration: 180000, orElse: () => admitLimit(page, path) }),
             );
           }
@@ -771,12 +787,12 @@ export class AgentMeet {
           const call = this.#active;
           if (call?.id !== id) return yield* browserFailure("Inactive meeting");
           const selected = call.modelId;
-          if (selected !== DEFAULT_VOICE_MODEL_ID) {
+          if (selected !== DEFAULT_MEET_MODEL_ID) {
             const ready = yield* this.#options.models.available().pipe(
               Effect.map(({ available }) => available.includes(selected)),
               Effect.orElseSucceed(() => false),
             );
-            if (!ready) call.modelId = DEFAULT_VOICE_MODEL_ID;
+            if (!ready) call.modelId = DEFAULT_MEET_MODEL_ID;
           }
           call.flushAudio = () => evaluate(page, path, "openbotListener.switchModel()");
           yield* progress(sourceText("status.agent.meetJoined"));
@@ -995,16 +1011,16 @@ export class AgentMeet {
     const audio = new Uint8Array(pcm);
     const text = yield* this.#options.transcribe(audio, modelId).pipe(
       Effect.catch((error) => {
-        if (modelId === DEFAULT_VOICE_MODEL_ID) return Effect.fail(error);
-        return this.#options.transcribe(audio, DEFAULT_VOICE_MODEL_ID).pipe(
+        if (modelId === DEFAULT_MEET_MODEL_ID) return Effect.fail(error);
+        return this.#options.transcribe(audio, DEFAULT_MEET_MODEL_ID).pipe(
           Effect.tap(() =>
             this.#audio.withPermit(
               browserSync(() => {
                 call.queuedModels = call.queuedModels.map((queued) =>
-                  queued === modelId ? DEFAULT_VOICE_MODEL_ID : queued,
+                  queued === modelId ? DEFAULT_MEET_MODEL_ID : queued,
                 );
                 if (call.modelId !== modelId || this.#active !== call) return;
-                call.modelId = DEFAULT_VOICE_MODEL_ID;
+                call.modelId = DEFAULT_MEET_MODEL_ID;
                 this.#chat.publish(agentId, sourceText("status.agent.meetModelFallback"), false, undefined, id);
               }),
             ),

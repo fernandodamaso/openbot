@@ -46,7 +46,7 @@ import {
 import { ThreadTabIcon } from "../features/conversation/threads/ThreadStatusMark";
 import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
-import { normalizedSearchText, snippetAround } from "./global-search-text";
+import { normalizedSearchText, snippetAround, typedSearchText } from "./global-search-text";
 import { createOpenerFocus, DialogMotion, Highlighted, ResultHighlight, ResultsBody } from "./SearchDialogParts";
 import { TypingDots } from "./TypingDots";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
@@ -677,12 +677,13 @@ export function GlobalSearch(props: GlobalSearchProps) {
     ),
   );
   const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
+  const typedQuery = createMemo(() => typedSearchText(query()));
   const normalizedQuery = createMemo(() => normalizedSearchText(query()));
 
   const messageSearch = createRemoteSearch(
     () => {
       const search = props.onSearchMessages;
-      const value = normalizedQuery();
+      const value = typedQuery();
       const category = tab();
       if (!search || !value || (category !== "all" && category !== "messages")) return null;
       return { search, query: value };
@@ -692,7 +693,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const fileSearch = createRemoteSearch(
     () => {
       const search = props.onSearchFiles;
-      const value = normalizedQuery();
+      const value = typedQuery();
       const category = tab();
       if (!search || (category === "all" ? !value : category !== "files")) return null;
       return { search, query: value };

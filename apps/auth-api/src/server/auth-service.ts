@@ -1186,7 +1186,7 @@ export class AuthService {
   });
 }
 
-const ensureMailDomain = Effect.fn("AuthService.ensureMailDomain")(function* (
+export const ensureMailDomain = Effect.fn("AuthService.ensureMailDomain")(function* (
   dependencies: Pick<AuthDependencies["Service"], "receivesMail">,
   email: string,
 ) {

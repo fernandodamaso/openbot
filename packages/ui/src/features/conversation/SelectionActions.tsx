@@ -257,7 +257,7 @@ export function SelectionActionsBar(props: {
   });
 
   const schedulePosition = () => {
-    if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+    if (animationFrame !== undefined) return;
     animationFrame = requestAnimationFrame(() => {
       animationFrame = undefined;
       updateGeometry();
@@ -342,15 +342,18 @@ export function SelectionActionsBar(props: {
           observer.observe(element);
         });
     }
-    window.addEventListener("resize", schedulePosition);
-    window.addEventListener("scroll", schedulePosition, true);
+    window.addEventListener("resize", schedulePosition, { passive: true });
+    window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     schedulePosition();
     updateWidth();
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", schedulePosition);
       window.removeEventListener("scroll", schedulePosition, true);
-      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+      if (animationFrame !== undefined) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = undefined;
+      }
     };
   });
 

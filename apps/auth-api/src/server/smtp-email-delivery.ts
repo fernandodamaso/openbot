@@ -3,11 +3,13 @@ import { isCanonicalInviteUrl } from "@openbot/contracts/invite-links";
 import { isValidHostname as isSharedValidHostname } from "@openbot/contracts/validation";
 import { Effect, Fiber, Option, Result, Schema } from "effect";
 import {
+  type AudienceLinkEmailInput,
   type ContactMessageEmailInput,
   type LicenseEmailInput,
   type OwnerTransferEmailInput,
   type PaymentFailedEmailInput,
   type RenderedEmail,
+  renderAudienceLinkEmail,
   renderComputerLinkEmail,
   renderContactMessageEmail,
   renderLicenseEmail,
@@ -199,6 +201,13 @@ export function prepareComputerLinkEmail(email: string) {
   return smtpValidate((): PreparedEmailMessage => {
     validateEmail(email, "recipient");
     return { email, content: renderComputerLinkEmail() };
+  });
+}
+
+export function prepareAudienceLinkEmail(message: AudienceLinkEmailInput & { email: string }) {
+  return smtpValidate((): PreparedEmailMessage => {
+    validateEmail(message.email, "recipient");
+    return { email: message.email, content: renderAudienceLinkEmail(message) };
   });
 }
 

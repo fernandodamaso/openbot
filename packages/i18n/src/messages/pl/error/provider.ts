@@ -327,6 +327,8 @@ export const messages = {
     "OpenCode Go odrzucił żądanie. Nowy klucz API tego nie naprawi. Twój plan OpenCode Go może być nieaktywny albo OpenCode Go może blokować Twoją sieć: niektóre usługi blokują VPN, serwery proxy lub niektóre kraje. Sprawdź w OpenCode Console, czy plan jest aktywny, albo wyłącz VPN, a potem spróbuj ponownie. Możesz też wybrać inny model.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go odrzucił żądanie. Sprawdź swój plan i klucz API w OpenCode Console albo wybierz inny model.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode nie mógł teraz odnowić logowania do Twojego konta OpenCode. Za chwilę wyślij wiadomość ponownie. Jeśli błąd się powtarza, sprawdź połączenie internetowe komputera, na którym działa agent.",
   "error.provider.opencodeServiceFailure":
     "OpenCode nie ukończył tej tury, ponieważ jego lokalna usługa uległa awarii. Spróbuj ponownie. Jeśli błąd się powtarza, połącz ponownie OpenCode w Ustawieniach.",
   "error.provider.opencodeStorageFailure":
@@ -350,10 +352,16 @@ export const messages = {
     "Ten model nie może odczytać pliku lub obrazu w tym czacie. OpenBot rozpoczął nową sesję OpenCode z historią czatu. Wyślij wiadomość ponownie bez pliku albo wybierz model, który odczytuje pliki. Jeśli ten model dodano do własnego dostawcy, odznacz „Obrazy” przy „Przyjmuje” w jego ustawieniach.",
   "error.provider.opencodeOutOfMemory":
     "Serwerowi modelu zabrakło pamięci na ten czat. Zacznij nowy czat albo wczytaj model z mniejszą długością kontekstu i wpisz to samo okno w ustawieniach jego dostawcy w OpenBot.",
+  "error.provider.modelServerContextFull":
+    "Serwerowi modelu zabrakło wolnego kontekstu, prawdopodobnie dlatego, że w tym samym czasie używały go inne czaty. Poczekaj, aż skończą, i spróbuj ponownie. Jeśli to się powtórzy, a model uruchamiasz samodzielnie, wczytaj go z większą długością kontekstu.",
   "error.provider.opencodeContextTooSmall":
     "Ten czat nie mieści się w oknie kontekstu modelu. W Ollama lub LM Studio wczytaj model z większą długością kontekstu i wpisz to samo okno w ustawieniach jego dostawcy w OpenBot. Możesz też wybrać większy model.",
   "error.provider.customEndpointContextTooSmall":
     "Ten czat nie mieści się w oknie kontekstu modelu. Wpisz prawdziwe okno kontekstu modelu w ustawieniach jego dostawcy w OpenBot albo wybierz model z większym oknem.",
+  "error.provider.customEndpointContextOverflow":
+    "Instrukcje i narzędzia agenta oraz ten czat nie mieszczą się w oknie kontekstu „{provider}”. Wczytaj tam model z większą długością kontekstu i wpisz to samo okno w OpenBot. Możesz też wybrać większy model.",
+  "error.provider.contextOverflow":
+    "Instrukcje i narzędzia agenta oraz ten czat nie mieszczą się w oknie kontekstu modelu. Wybierz większy model. Jeśli uruchamiasz model u siebie, możesz też wczytać go z większą długością kontekstu i wpisać to samo okno w ustawieniach jego dostawcy w OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Plan dostawcy modelu przyjmuje tylko {limit} tokenów na minutę. Ta wiadomość potrzebuje {requested} tokenów, bo zawiera też instrukcje i narzędzia agenta. Czekanie ani krótsza wiadomość tego nie naprawi. Wybierz inny model albo większy plan na koncie dostawcy.",
   "error.provider.opencodeFreeLimit":
@@ -396,6 +404,8 @@ export const messages = {
     "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź. Skompaktuj kontekst lub rozpocznij nowy czat, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode nie mógł odczytać rozumowania tego modelu przy tym poziomie wysiłku. Wybierz niższy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Ten model nie działa przez tego dostawcę. Wybierz inny model, a potem wyślij wiadomość ponownie.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Dostawca modelu nie udostępnia teraz tego modelu Twojemu kontu. Wybierz inny model, a następnie wyślij wiadomość ponownie.",
   "error.provider.opencodeToolFormatRefused":
@@ -461,6 +471,8 @@ export const messages = {
     "{provider} wykonał kilka kroków, ale nie odpowiedział. Zanim spróbujesz ponownie, zapytaj agenta, co zrobił.",
   "error.provider.routineNoReport":
     "{provider} wykonał kilka kroków, ale nie wysłał raportu. Zanim uruchomisz rutynę ponownie, otwórz to uruchomienie i sprawdź, co zrobił agent.",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} wykonał część pracy, ale nie napisał odpowiedzi dla tego kroku. Zanim uruchomisz krok ponownie, otwórz czat agenta i sprawdź, co zrobił.",
   "error.provider.acpRefusedNoReason": "{provider} zatrzymał się bez odpowiedzi. Wyślij wiadomość ponownie.",
   "error.provider.channelNoAnswer":
     "{provider} zakończył turę bez odpowiedzi. Na kanale kliknij Dalej, aby uruchomić zadanie ponownie, albo Przekaż, aby dać je innemu członkowi.",
@@ -530,6 +542,8 @@ export const messages = {
     "Grok nie może połączyć się ze swoją usługą. Sprawdź połączenie z internetem, a potem wyślij wiadomość ponownie.",
   "error.provider.grokRefused":
     "Model Grok odmówił wykonania tej prośby. Zmień prośbę albo wybierz inny model dla tego agenta, a potem spróbuj ponownie.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Dostawca modelu odrzucił ten czat. OpenBot rozpoczął nową sesję Grok z historią czatu. Jeśli ten błąd pojawi się ponownie, wyślij wiadomość w nowym wątku albo wybierz inny model.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} nie może używać narzędzi tego agenta w starszym silniku. Edytuj tego własnego agenta ACP, dodaj „--agent-engine=v3” na końcu Argumentów i wyślij wiadomość ponownie. Potrzebujesz Kiro CLI 2.36 lub nowszego.",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -600,6 +614,10 @@ export const messages = {
     "Hermes utracił połączenie podczas tej wiadomości, więc nie wie, czy praca się zakończyła. Sprawdź, co zrobił agent, zanim wyślesz wiadomość ponownie.",
   "error.provider.hermesModelSwitchFailed":
     "Hermes nie mógł przełączyć się na ten model. Sprawdź nazwy modelu i dostawcy w wiadomości albo wybierz model dla tego agenta w selektorze modeli.",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes nie może się uruchomić, ponieważ jego zadanie w tle jest wyłączone w systemie Windows. Otwórz Harmonogram zadań, kliknij prawym przyciskiem zadanie Hermes i wybierz Włącz. Następnie uruchom ponownie OpenBot.",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes nie może uruchomić swojej usługi w tle, więc agenci Hermes nie mogą teraz działać. Twoi pozostali agenci nadal działają. Sprawdź instalację Hermes na komputerze, na którym działa, a potem uruchom ponownie OpenBot.",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot nie mógł użyć tego modelu: model nie przyjął jego ustawienia myślenia. Wybierz inny model dla tego agenta, a potem wyślij wiadomość ponownie.",
   "error.provider.copilotAnswerIncomplete":

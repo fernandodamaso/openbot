@@ -4,6 +4,7 @@ import { formatArticleDate } from "../../lib/content-collection";
 import { createLandingReveal } from "../landing/createLandingReveal";
 import { ChangelogInline } from "./ChangelogInline";
 import { ChangelogStores } from "./ChangelogStores";
+import "./Changelog.css";
 
 const GROUP_LABELS: Record<Exclude<ChangelogGroupType, "other">, string> = {
   added: "New",

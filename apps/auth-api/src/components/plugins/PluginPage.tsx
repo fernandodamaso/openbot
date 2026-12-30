@@ -25,6 +25,9 @@ import { SiteHeader } from "../landing/SiteHeader";
 import { PluginIcon } from "./PluginIcon";
 import { PluginLogo } from "./PluginLogo";
 import { PluginOpenButtons } from "./PluginOpenButtons";
+import "../content/Article.css";
+import "./Plugin.css";
+import "../providers/Provider.css";
 
 function PluginSection(props: { id: string; title: string; count?: number; children: JSX.Element }) {
   return (

@@ -3,6 +3,9 @@ import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 const LAST_ISSUER_METADATA_PATH = "/.well-known/openid-configuration";
 const HOST_METADATA_PATH = "/.well-known/oauth-authorization-server";
+const OTHER_ISSUER_ORIGINS: Readonly<Record<string, readonly string[]>> = {
+  "https://www.facebook.com/ads": ["https://graph.facebook.com", "https://mcp.facebook.com"],
+};
 
 export function withHostSignInMetadata(fetch: FetchLike, resource: string): FetchLike {
   const host = new URL(resource).origin;
@@ -10,11 +13,20 @@ export function withHostSignInMetadata(fetch: FetchLike, resource: string): Fetc
     const response = await fetch(input, init);
     const issuer = (init?.method ?? "GET") === "GET" ? issuerOfLastMetadataAddress(String(input)) : null;
     if (issuer === null || issuer === host || !hasNoMetadata(response.status)) return response;
-    const metadata = await readMetadata(fetch, `${host}${HOST_METADATA_PATH}`, init);
-    if (!metadata || !describesIssuer(metadata, issuer)) return response;
-    await response.body?.cancel();
-    return Response.json(metadata);
+    for (const address of hostMetadataAddresses(host, issuer)) {
+      const metadata = await readMetadata(fetch, address, init);
+      if (!metadata || !describesIssuer(metadata, issuer)) continue;
+      await response.body?.cancel();
+      return Response.json(metadata);
+    }
+    return response;
   };
+}
+
+function hostMetadataAddresses(host: string, issuer: string): string[] {
+  const path = new URL(issuer).pathname.replace(/\/$/u, "");
+  const root = `${host}${HOST_METADATA_PATH}`;
+  return path ? [`${root}${path}`, root] : [root];
 }
 
 function issuerOfLastMetadataAddress(address: string): string | null {
@@ -42,11 +54,12 @@ async function readMetadata(
 
 function describesIssuer(metadata: OAuthMetadata, issuer: string): boolean {
   if (metadata.issuer.replace(/\/$/u, "") !== issuer) return false;
-  const { origin } = new URL(issuer);
+  const others = Object.hasOwn(OTHER_ISSUER_ORIGINS, issuer) ? OTHER_ISSUER_ORIGINS[issuer] : undefined;
+  const origins = [new URL(issuer).origin, ...(others ?? [])];
   return [
     metadata.authorization_endpoint,
     metadata.token_endpoint,
     metadata.registration_endpoint,
     metadata.revocation_endpoint,
-  ].every((endpoint) => endpoint === undefined || URL.parse(endpoint)?.origin === origin);
+  ].every((endpoint) => endpoint === undefined || origins.includes(URL.parse(endpoint)?.origin ?? ""));
 }

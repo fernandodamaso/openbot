@@ -65,10 +65,21 @@ export function marketplaceCreatorName(name: string | null | undefined): string 
 }
 
 export function marketplaceLikePattern(value: string): string {
+  return likePattern(value.toLowerCase());
+}
+
+export function marketplaceLikePatterns(value: string): string[] {
+  const lower = value.toLowerCase();
+  const capitalized = lower.replace(/(^|\s)(\S)/gu, (letters) => letters.toUpperCase());
+  const spellings = /^\p{ASCII}*$/u.test(value) ? [lower] : [lower, value, capitalized, value.toUpperCase()];
+  return [...new Set(spellings.map(likePattern))];
+}
+
+function likePattern(value: string): string {
   const encoder = new TextEncoder();
   let body = "";
   let bytes = 2;
-  for (const character of value.toLowerCase()) {
+  for (const character of value) {
     const escaped = LIKE_ESCAPED.has(character) ? `\\${character}` : character;
     const size = encoder.encode(escaped).byteLength;
     if (bytes + size > MARKETPLACE_LIKE_PATTERN_BYTES) break;

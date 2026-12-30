@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { type LocalAnswerCache, localAnswerCache } from "./truth-local-cache";
 
-type ServerWalletCacheKey = `server-wallets:${string}` | `locked-currency:${string}`;
+type ServerWalletCacheKey = `server-wallets:${string}` | `host-server-wallets:${string}` | `locked-currency:${string}`;
 
 interface ServerWalletCacheBindings {
   readonly SERVER_WALLET_CACHE?: string | undefined;
@@ -20,6 +20,8 @@ export function serverWalletCache(bindings: ServerWalletCacheBindings): ServerWa
 
 export const serverWalletKey = (userId: string): ServerWalletCacheKey => `server-wallets:${userId}`;
 
+export const hostServerWalletKey = (userId: string): ServerWalletCacheKey => `host-server-wallets:${userId}`;
+
 export const lockedCurrencyKey = (userId: string): ServerWalletCacheKey => `locked-currency:${userId}`;
 
 export function purgeServerWallets(
@@ -27,7 +29,12 @@ export function purgeServerWallets(
   userIds: readonly string[],
   now: number,
 ): Effect.Effect<void> {
-  return cache && userIds.length > 0 ? cache.purge([...new Set(userIds)].map(serverWalletKey), now) : Effect.void;
+  if (!cache || userIds.length === 0) return Effect.void;
+  const unique = [...new Set(userIds)];
+  return cache.purge(
+    unique.flatMap((userId) => [serverWalletKey(userId), hostServerWalletKey(userId)]),
+    now,
+  );
 }
 
 export function purgeLockedCurrency(

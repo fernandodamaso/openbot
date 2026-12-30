@@ -11,7 +11,7 @@ import {
   preparePlushLoop,
   preparePlushTransition,
 } from "@/features/agents/model/plush/plush-frames";
-import { useAppDrawerShownOnUI } from "@/features/servers/components/app-drawer-activity";
+import { pageMovesOnUI, useAppDrawerShownOnUI } from "@/features/servers/components/app-drawer-activity";
 import { isAndroid } from "@/shared/lib/platform";
 import { useAppActive } from "@/shared/lib/use-app-active";
 
@@ -57,7 +57,7 @@ export function usePlushFrame(geometry: PlushGeometry, animate: boolean) {
   }, []);
 
   const clock = useFrameCallback(({ timeSincePreviousFrame }) => {
-    if (isAndroid && drawerShown.get()) return;
+    if (pageMovesOnUI.get() || (isAndroid && drawerShown.get())) return;
     const current = playback.get();
     const last = current.frames.length - 1;
     if (!current.loop && current.index >= last) return;

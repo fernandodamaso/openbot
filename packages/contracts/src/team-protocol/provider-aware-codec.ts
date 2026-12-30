@@ -66,7 +66,7 @@ export interface TeamProtocolProviderAwareJsonObject {
   [key: string]: TeamProtocolProviderAwareJsonValue;
 }
 
-interface TeamProtocolProviderAwarePresenceMember {
+type TeamProtocolProviderAwarePresenceMember = {
   id: string;
   username: string;
   email: string | null;
@@ -77,15 +77,15 @@ interface TeamProtocolProviderAwarePresenceMember {
   disabled: boolean;
   online: boolean;
   typingBotId: string | null;
-}
+};
 
-interface TeamProtocolProviderAwarePresenceSnapshot {
+type TeamProtocolProviderAwarePresenceSnapshot = {
   serverId: string | null;
   members: TeamProtocolProviderAwarePresenceMember[];
   updatedAt: string;
-}
+};
 
-interface TeamProtocolProviderAwareDirectMessage {
+type TeamProtocolProviderAwareDirectMessage = {
   id: string;
   threadId: string;
   senderMemberId: string;
@@ -93,7 +93,7 @@ interface TeamProtocolProviderAwareDirectMessage {
   text: string;
   createdAt: string;
   sequence: number;
-}
+};
 
 export type TeamProtocolProviderAwareEvent =
   | { type: "status"; status: TeamProtocolProviderAwareJsonObject }

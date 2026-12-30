@@ -10,12 +10,14 @@ import {
   type CrmPrivateField,
   type CrmTextField,
   crmFractionDigits,
+  isCrmChange,
   isCrmProposedChange,
 } from "@openbot/contracts/ipc";
 import { isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
 import { databaseRows } from "../database/database-rows";
+import { withTransaction } from "../database/sqlite-transaction";
 import { CrmError } from "./crm-handle";
 import {
   CRM_CUSTOMER_COLUMNS,
@@ -23,6 +25,7 @@ import {
   type CrmDetails,
   type CrmPaymentRecord,
   type CrmStore,
+  CrmWrite,
   crmMissing,
   crmRefused,
   decodeCrmActivity,
@@ -124,9 +127,17 @@ export type CrmAgentChange =
   | { kind: "payment-split"; paymentId: string; parts: { amount: string; dueOn: string }[] };
 
 export interface CrmAgentProposeInput {
-  change: CrmAgentChange;
+  changes: readonly CrmAgentChange[];
+  createMissingLabels?: boolean | undefined;
   reason: string;
   threadId: string | null;
+}
+
+type CrmAgentChangeOutcome = { status: "applied"; customerId: string } | { status: "pending"; proposalId: string };
+
+export interface CrmAgentProposeResult {
+  outcomes: CrmAgentChangeOutcome[];
+  customerIds: readonly string[];
 }
 
 type CrmAgentValue = string | number | boolean | null | CrmAgentValue[] | { [key: string]: CrmAgentValue };
@@ -136,7 +147,7 @@ export interface CrmAgentOperations {
   agentFind(agentId: string, input: CrmAgentFindInput): Effect.Effect<CrmAgentRecord, CrmError>;
   agentCustomer(agentId: string, customerId: string): Effect.Effect<CrmAgentRecord, CrmError>;
   agentPayments(agentId: string, input: CrmAgentPaymentsInput): Effect.Effect<CrmAgentRecord, CrmError>;
-  agentPropose(agentId: string, input: CrmAgentProposeInput): Effect.Effect<{ proposalId: string }, CrmError>;
+  agentPropose(agentId: string, input: CrmAgentProposeInput): Effect.Effect<CrmAgentChangeOutcome[], CrmError>;
 }
 
 function formatCrmAmount(minor: number, currency: string): string {
@@ -171,6 +182,50 @@ function compact(record: { [key: string]: CrmAgentValue | undefined }): CrmAgent
   return result;
 }
 
+interface MissingLabels {
+  hidden: Hidden;
+  create: ((kind: "status-create" | "tag-create", label: string) => string | null) | null;
+}
+
+const MISSING_LABEL_CHOICES = 50;
+const TRUSTED_CHANGES =
+  "New customers, customer fields and tags apply at once. Plans, payments and values for hidden fields wait for a person.";
+
+function missingLabel(key: "error.crm.statusMissing" | "error.crm.tagMissing", choices: readonly string[]): CrmError {
+  if (choices.length === 0) return crmMissing(key);
+  const shown = choices.slice(0, MISSING_LABEL_CHOICES).map((choice) => JSON.stringify(choice));
+  const more = choices.length > shown.length ? `, and ${choices.length - shown.length} more` : "";
+  return new CrmError({ code: "missing", message: `${sourceText(key)} Use one of: ${shown.join(", ")}${more}.` });
+}
+
+const PATCH_PARTS = [
+  ["status", "status"],
+  ["ownerAgentId", "owner"],
+  ["method", "method"],
+] as const;
+
+function setsHiddenField(fields: AgentCustomerFields, hidden: Hidden): boolean {
+  return (
+    CRM_TEXT_FIELDS.some((field) => fields[field] !== undefined && hidden.has(field)) ||
+    PATCH_PARTS.some(([field, part]) => fields[field] !== undefined && hidden.has(part))
+  );
+}
+
+function appliesAtOnce(change: CrmAgentChange, hidden: Hidden): boolean {
+  switch (change.kind) {
+    case "customer-create": {
+      const { tags, ...fields } = change.customer;
+      return !setsHiddenField(fields, hidden) && (!tags?.length || !hidden.has("tags"));
+    }
+    case "customer-tags":
+      return !hidden.has("tags");
+    case "customer-update":
+      return !setsHiddenField(change.patch, hidden);
+    default:
+      return false;
+  }
+}
+
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const CUSTOMER_OPEN_PAYMENTS = 50;
@@ -202,20 +257,29 @@ export class CrmAgentView {
     return status?.label ?? statusId;
   }
 
-  #resolveStatus(value: string): string {
+  #statusLabels(): string[] {
+    return this.#store.statuses().map((status) => status.label ?? status.id);
+  }
+
+  #resolveStatus(value: string, labels: MissingLabels): string {
     const lower = value.toLowerCase();
     const status = this.#store
       .statuses()
       .find((item) => item.id === value || item.label?.toLowerCase() === lower || item.id === lower);
-    if (!status) throw crmMissing("error.crm.statusMissing");
-    return status.id;
+    if (status) return status.id;
+    const created = labels.create && !labels.hidden.has("status") ? labels.create("status-create", value) : null;
+    if (created) return created;
+    throw missingLabel("error.crm.statusMissing", labels.hidden.has("status") ? [] : this.#statusLabels());
   }
 
-  #resolveTag(value: string): string {
+  #resolveTag(value: string, labels: MissingLabels): string {
     const lower = value.toLowerCase();
-    const tag = this.#store.tags().find((item) => item.id === value || item.label.toLowerCase() === lower);
-    if (!tag) throw crmMissing("error.crm.tagMissing");
-    return tag.id;
+    const tags = this.#store.tags();
+    const tag = tags.find((item) => item.id === value || item.label.toLowerCase() === lower);
+    if (tag) return tag.id;
+    const created = labels.create && !labels.hidden.has("tags") ? labels.create("tag-create", value) : null;
+    if (created) return created;
+    throw missingLabel("error.crm.tagMissing", labels.hidden.has("tags") ? [] : tags.map((item) => item.label));
   }
 
   #tagLabels(tagIds: readonly string[]): string[] {
@@ -314,10 +378,11 @@ export class CrmAgentView {
     if (input.status !== undefined) refuse("status");
     if (input.tag !== undefined) refuse("tags");
     if (input.payment === "late" || input.payment === "paid-up") refuse("dates");
-    if (input.status !== undefined) where.push(`c.status_id = ${param(this.#resolveStatus(input.status))}`);
+    if (input.status !== undefined)
+      where.push(`c.status_id = ${param(this.#resolveStatus(input.status, { hidden, create: null }))}`);
     if (input.tag !== undefined)
       where.push(
-        `EXISTS (SELECT 1 FROM crm_customer_tags AS ct WHERE ct.customer_id = c.customer_id AND ct.tag_id = ${param(this.#resolveTag(input.tag))})`,
+        `EXISTS (SELECT 1 FROM crm_customer_tags AS ct WHERE ct.customer_id = c.customer_id AND ct.tag_id = ${param(this.#resolveTag(input.tag, { hidden, create: null }))})`,
       );
     const late =
       "EXISTS (SELECT 1 FROM crm_payments AS p WHERE p.customer_id = c.customer_id AND p.paid_at IS NULL AND p.due_on < ?1)";
@@ -343,6 +408,13 @@ export class CrmAgentView {
     const last = customers.at(-1);
     return {
       customers: customers.map((customer) => this.#summary(customer, hidden)),
+      ...(where.length === 0
+        ? compact({
+            statuses: hidden.has("status") ? null : this.#statusLabels(),
+            tags: hidden.has("tags") ? null : this.#store.tags().map((tag) => tag.label),
+            yourChanges: this.#store.isTrustedAgent(agentId) ? TRUSTED_CHANGES : null,
+          })
+        : {}),
       ...(rows.length > limit && last ? { next: String(last.number) } : {}),
       ...compact({ hiddenFields: hiddenList(hidden) }),
     };
@@ -445,32 +517,56 @@ export class CrmAgentView {
     };
   }
 
-  propose(agentId: string, input: CrmAgentProposeInput): string {
-    this.#allow(agentId);
-    const { change, customerId } = this.#proposedChange(input.change);
-    if (!isCrmProposedChange(change) || input.reason.length > CRM_LIMITS.reason)
-      throw crmRefused("error.crm.invalidChange");
-    if (this.#store.sourceOwns(change)) throw crmRefused("error.crm.sourceOwned");
-    return this.#store.propose({
-      agentId,
-      customerId,
-      threadId: input.threadId !== null && input.threadId.length <= 128 ? input.threadId : null,
-      reason: input.reason,
-      change,
+  propose(agentId: string, input: CrmAgentProposeInput): CrmAgentProposeResult {
+    const hidden = this.#allow(agentId);
+    if (input.reason.length > CRM_LIMITS.reason) throw crmRefused("error.crm.invalidChange");
+    const trusted = this.#store.isTrustedAgent(agentId);
+    const threadId = input.threadId !== null && input.threadId.length <= 128 ? input.threadId : null;
+    return withTransaction(this.#store.db, () => {
+      const write = new CrmWrite(this.#store, { kind: "agent", id: agentId, name: null }, null);
+      const createLabel = (kind: "status-create" | "tag-create", label: string) => {
+        const change = { kind, label };
+        if (!isCrmChange(change)) throw crmRefused("error.crm.invalidChange");
+        const created = write.apply(change);
+        return created.ok ? created.id : null;
+      };
+      const outcomes = input.changes.map((requested, index): CrmAgentChangeOutcome => {
+        try {
+          const direct = trusted && appliesAtOnce(requested, hidden);
+          const { change, customerId } = this.#proposedChange(requested, {
+            hidden,
+            create: direct && input.createMissingLabels ? createLabel : null,
+          });
+          if (!isCrmProposedChange(change)) throw crmRefused("error.crm.invalidChange");
+          if (this.#store.sourceOwns(change)) throw crmRefused("error.crm.sourceOwned");
+          if (!direct) {
+            const proposalId = this.#store.propose({ agentId, customerId, threadId, reason: input.reason, change });
+            return { status: "pending", proposalId };
+          }
+          const applied = write.apply(change);
+          const appliedTo = customerId ?? (applied.ok ? applied.id : null);
+          if (appliedTo === null) throw crmRefused("error.crm.invalidChange");
+          return { status: "applied", customerId: appliedTo };
+        } catch (error) {
+          if (!(error instanceof CrmError) || input.changes.length === 1) throw error;
+          throw new CrmError({ code: error.code, message: `Change ${index + 1}: ${error.message}` });
+        }
+      });
+      return { outcomes, customerIds: write.changedCustomerIds() ?? [] };
     });
   }
 
-  #customerFields(fields: AgentCustomerFields): { [key: string]: unknown } {
+  #customerFields(fields: AgentCustomerFields, labels: MissingLabels): { [key: string]: unknown } {
     const result: { [key: string]: unknown } = {};
     for (const field of CRM_TEXT_FIELDS) if (fields[field] !== undefined) result[field] = fields[field];
-    if (fields.status !== undefined) result.statusId = this.#resolveStatus(fields.status);
+    if (fields.status !== undefined) result.statusId = this.#resolveStatus(fields.status, labels);
     if (fields.ownerAgentId !== undefined) result.ownerAgentId = fields.ownerAgentId;
     if (fields.method !== undefined) result.method = fields.method;
     if (fields.currency !== undefined) result.currency = fields.currency.toUpperCase();
     return result;
   }
 
-  #proposedChange(change: CrmAgentChange): { change: unknown; customerId: string | null } {
+  #proposedChange(change: CrmAgentChange, labels: MissingLabels): { change: unknown; customerId: string | null } {
     const store = this.#store;
     const defined = (record: { [key: string]: unknown }) =>
       Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
@@ -482,10 +578,10 @@ export class CrmAgentView {
           change: {
             kind: change.kind,
             customer: defined({
-              ...this.#customerFields(fields),
+              ...this.#customerFields(fields, labels),
               name: fields.name,
               currency: fields.currency.toUpperCase(),
-              tagIds: tags?.map((tag) => this.#resolveTag(tag)),
+              tagIds: tags ? [...new Set(tags.map((tag) => this.#resolveTag(tag, labels)))] : undefined,
             }),
           },
         };
@@ -494,7 +590,11 @@ export class CrmAgentView {
         store.customerRecord(change.customerId);
         return {
           customerId: change.customerId,
-          change: { kind: change.kind, customerId: change.customerId, patch: this.#customerFields(change.patch) },
+          change: {
+            kind: change.kind,
+            customerId: change.customerId,
+            patch: this.#customerFields(change.patch, labels),
+          },
         };
       case "customer-tags":
         store.customerRecord(change.customerId);
@@ -503,7 +603,7 @@ export class CrmAgentView {
           change: {
             kind: change.kind,
             customerId: change.customerId,
-            tagIds: [...new Set(change.tags.map((tag) => this.#resolveTag(tag)))],
+            tagIds: [...new Set(change.tags.map((tag) => this.#resolveTag(tag, labels)))],
           },
         };
       case "plan-create": {

@@ -38,6 +38,8 @@ export const messages = {
   "mobile.channel.task.resume": "Doorgaan",
   "mobile.channel.task.reassign": "Opnieuw toewijzen",
   "mobile.channel.task.cancel": "Taak annuleren",
+  "mobile.channel.task.confirmRequest":
+    "Hiermee annuleer je het hele verzoek, niet alleen deze taak. Agents die er nog aan werken, stoppen en je kunt het niet hervatten. Wil je het andere werk behouden, ga dan door met deze taak of wijs die opnieuw toe.",
   "mobile.channel.task.assignmentLoop":
     "{names} gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",
   "mobile.channel.task.assignmentLoopMembers":

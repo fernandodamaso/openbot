@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { makeMutable, type SharedValue } from "react-native-reanimated";
+import { updatesHeld } from "@/shared/lib/motion-hold";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 
@@ -23,7 +24,7 @@ export function createRestingClock({ steps, stepMs, restMs }: RestingClockOption
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tick = () => {
     step = step === steps ? 1 : step + 1;
-    progress.set(step / steps);
+    if (!updatesHeld()) progress.set(step / steps);
     timer = setTimeout(tick, step === steps ? restMs : stepMs);
   };
   const run = () => {

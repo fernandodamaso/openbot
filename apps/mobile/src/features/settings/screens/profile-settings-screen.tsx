@@ -14,8 +14,10 @@ import { ProfileActivity } from "@/features/settings/components/profile-activity
 import { ProfileHeaderActions } from "@/features/settings/components/profile-header-actions";
 import { SettingsContent } from "@/features/settings/components/settings-content";
 import { IDENTITY_PICTURE_SIZE, SettingsIdentityHeader } from "@/features/settings/components/settings-identity-header";
+import { useLicensedAccount } from "@/features/settings/model/license";
 import { renderProfileShareImage } from "@/features/settings/model/profile-share-image";
 import { useProfileActivity } from "@/features/settings/model/use-profile-activity";
+import { LicensedStar } from "@/shared/components/licensed-star";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { SaveError } from "@/shared/components/save-error";
 import { APP_FONT } from "@/shared/lib/app-font";
@@ -37,6 +39,7 @@ export function ProfileSettingsScreen() {
   const locked = useRef(false);
   const { failure, fail, clear } = useSaveFailure();
   const activity = useProfileActivity();
+  const licensed = useLicensedAccount();
   const shareColors = {
     surface: String(useCSSVariable("--openbot-paper")),
     text: String(useCSSVariable("--openbot-paper-text")),
@@ -186,6 +189,7 @@ export function ProfileSettingsScreen() {
           clear();
         }}
         onNameSubmit={() => void saveName()}
+        nameMark={licensed ? <LicensedStar /> : null}
         subtitle={
           <Typography.Paragraph
             selectable

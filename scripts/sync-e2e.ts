@@ -1187,13 +1187,15 @@ try {
       const from = owner.received.length;
       const fullFrom = crmCustomerReads;
       const keyedFrom = crmKeyedReads;
-      const { proposalId } = await Effect.runPromise(
+      const [outcome] = await Effect.runPromise(
         crm.agentPropose(visibleAgent.id, {
-          change: { kind: "customer-update", customerId, patch: { name: "Proposed name" } },
+          changes: [{ kind: "customer-update", customerId, patch: { name: "Proposed name" } }],
           reason: "Sync check",
           threadId: null,
         }),
       );
+      assert.ok(outcome?.status === "pending");
+      const { proposalId } = outcome;
       await arrived(owner, from, "crm-changed");
       await quiet(owner, from, CUSTOMERS);
       const proposalReads = crmCustomerReads - fullFrom + (crmKeyedReads - keyedFrom);

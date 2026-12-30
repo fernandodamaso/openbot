@@ -85,10 +85,13 @@ export const messages = defineMessages("composer", {
   "composer.voice.textAfterStop": "Your text appears here when you stop recording.",
   "composer.voice.start": "Create prompt with voice",
   "composer.voice.blocked": "Microphone access is blocked. Allow OpenBot to use the microphone in system settings.",
-  "composer.voice.noMicrophone": "No microphone is available.",
+  "composer.voice.noMicrophone":
+    "OpenBot found no microphone. Connect one and select it in your sound settings. If it works in other apps, allow OpenBot in your security software, then try again.",
   "composer.voice.startFailed": "OpenBot could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "OpenBot could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",
+  "composer.voice.microphoneDidNotStart":
+    "The microphone did not start. Close other apps that use the microphone or change the sound of this computer, then try again.",
   "composer.voice.transcribeFailed": "OpenBot could not transcribe this recording.",
   "composer.reply.toYou": "Replying to your message",
   "composer.reply.toAgent": "Replying to Agent",
@@ -133,8 +136,16 @@ export const messages = defineMessages("composer", {
   "composer.voice.stopped.microphone": "The microphone stopped.",
   "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
-    "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
+    "Dictation installs English and your chosen language by default. Select another language to install its small pack ({size}) across 65 languages, or switch to a larger model for other languages.",
   "composer.voice.languageNotice.action": "I speak another language",
+  "composer.voice.liveLanguageNotice":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
+  "composer.voice.gptLiveNotice":
+    "This voice conversation uses the voice of this computer. GPT live voice can talk with you in real time with your ChatGPT sign-in. Your voice, your requests and the agent's replies then go to OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "GPT live voice is off. It talks with you in real time with the ChatGPT sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Use GPT live voice",
+  "composer.voice.gptLiveNotice.saved": "GPT live voice is on. It starts in your next voice conversation.",
   "composer.send.saveQueued": "Save queued message",
   "composer.send.voice": "Send voice message",
   "composer.send.message": "Send message",
@@ -168,7 +179,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.noSpeechRecorded": "No speech was recorded.",
   "composer.voice.noSpeechDetected": "No speech was detected.",
   "composer.voice.otherLanguageOffer":
-    "Dictation knows 25 European languages, such as English. If you spoke another language, select it. Dictation then uses a larger model ({size}).",
+    "Dictation installs English and your chosen language by default. If you spoke another language, select it to install its pack ({size}).",
   "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",
   "composer.voice.silentMicrophone": "The microphone “{microphone}” sent no sound.",
   "composer.voice.silentMicrophoneUnnamed": "The microphone sent no sound.",

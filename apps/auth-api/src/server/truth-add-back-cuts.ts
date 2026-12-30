@@ -20,6 +20,8 @@ const CUTS = [
   "session-open",
   "member-rows-compare",
   "member-rows",
+  "register-fast",
+  "host-truth-reads",
 ] as const;
 
 export type TruthAddBackCut = (typeof CUTS)[number];

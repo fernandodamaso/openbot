@@ -1,6 +1,7 @@
 import { chunkMarkdown, FENCE } from "../messaging-chunks";
 
 const SLACK_CHUNK_CHARACTERS = 3_900;
+const CODE_OR_BOLD = /`[^`]*`|(?<!\w)(\*\*|__)(?!\s)((?:`[^`]*`|(?!\1)[^`])+?)(?<!\s)\1(?!\w)/g;
 
 export function slackMrkdwn(markdown: string, userMentions = false): string {
   const lines = escapeSlack(markdown).split("\n");
@@ -38,6 +39,9 @@ function blockMrkdwn(line: string): string {
 
 function inlineMrkdwn(line: string, userMentions: boolean): string {
   return line
+    .replace(CODE_OR_BOLD, (match, _marker: string | undefined, inner: string | undefined) =>
+      inner?.includes("`") ? `\uE005${inner}\uE005` : match,
+    )
     .split(/(`[^`]*`)/)
     .map((part) => {
       if (part.startsWith("`") && part.endsWith("`") && part.length > 1) return part;
@@ -57,7 +61,8 @@ function inlineMrkdwn(line: string, userMentions: boolean): string {
         .map((text) => (text.startsWith("<") ? text : text.replace(/&lt;@([UW][A-Z0-9]+)&gt;/g, "<@$1>")))
         .join("");
     })
-    .join("");
+    .join("")
+    .replaceAll("\uE005", "*");
 }
 
 export function slackChunks(text: string, limit = SLACK_CHUNK_CHARACTERS): string[] {

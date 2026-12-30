@@ -34,6 +34,33 @@ function mergedSkills(lists: readonly InstalledSkill[][]): InstalledSkill[] {
   return [...skills.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
+function sameInstalledSkill(left: InstalledSkill, right: InstalledSkill): boolean {
+  return (
+    left === right ||
+    (left.skillId === right.skillId &&
+      left.slug === right.slug &&
+      left.name === right.name &&
+      left.installedVersion === right.installedVersion &&
+      left.availableVersion === right.availableVersion &&
+      left.state === right.state &&
+      left.enabled === right.enabled &&
+      left.origin === right.origin &&
+      left.description === right.description &&
+      left.location === right.location &&
+      left.problem === right.problem)
+  );
+}
+
+function sameInstalledSkills(left: readonly InstalledSkill[], right: readonly InstalledSkill[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((skill, index) => {
+      const other = right[index];
+      return other !== undefined && sameInstalledSkill(skill, other);
+    })
+  );
+}
+
 export function createSkillsStore(deps: SkillsStoreDeps) {
   const [installedSkills, setInstalledSkills] = createSignal<InstalledSkill[]>([]);
   const [installedSkillsLoadFailed, setInstalledSkillsLoadFailed] = createSignal(false);
@@ -48,8 +75,10 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
   let lastReload = 0;
   let lastSettingsOpen = false;
   let lastTurnKey = "";
+  const writeInstalledSkills = (next: InstalledSkill[]) =>
+    setInstalledSkills((current) => (sameInstalledSkills(current, next) ? current : next));
   const showLoadedSkills = (agentIds: readonly string[]) =>
-    setInstalledSkills(mergedSkills(agentIds.map((agentId) => skillsByAgent.get(agentId) ?? [])));
+    writeInstalledSkills(mergedSkills(agentIds.map((agentId) => skillsByAgent.get(agentId) ?? [])));
   const agentIdsKey = createMemo(() => skillAgentIds(deps.props).join(SKILL_AGENT_ID_SEPARATOR));
   const installedSkillsSource = createMemo(() =>
     installedSkillsRequestKey(agentIdsKey(), deps.props.server, deps.props.skillsMarketplaceOpen === true),
@@ -134,7 +163,7 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
     if (!agentIdsText) {
       installedSkillsSourceId = undefined;
       failedInstalledSkillsAttempt = undefined;
-      setInstalledSkills([]);
+      writeInstalledSkills([]);
       setInstalledSkillsLoadFailed(false);
       return;
     }
@@ -155,7 +184,7 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
     if (support === "unsupported") {
       failedInstalledSkillsAttempt = undefined;
       skillsByAgent = new Map();
-      setInstalledSkills([]);
+      writeInstalledSkills([]);
       setInstalledSkillsLoadFailed(false);
       return;
     }

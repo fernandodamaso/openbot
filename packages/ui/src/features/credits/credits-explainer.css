@@ -140,15 +140,11 @@
   width: 44px;
   height: 44px;
   margin: -22px 0 0 -22px;
-  transform: rotate(calc(var(--item) * 120deg - 90deg)) translateX(84px) rotate(calc(var(--item) * -120deg + 90deg));
+  transform: rotate(calc(var(--item) * 180deg - 90deg)) translateX(84px) rotate(calc(var(--item) * -180deg + 90deg));
 }
 
 .credits-explainer-orbit-item[data-kind="video"] {
   --tone: var(--openbot-credit-max);
-}
-
-.credits-explainer-orbit-item[data-kind="voice"] {
-  --tone: var(--openbot-credit-plus);
 }
 
 .credits-explainer-orbit-tile {

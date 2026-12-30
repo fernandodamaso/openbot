@@ -9,11 +9,11 @@ import { MachineResources } from "@openbot/ui/features/files/MachineResources";
 import { RetentionLoadError, RetentionSection } from "@openbot/ui/features/files/RetentionSection";
 import { StorageOverview } from "@openbot/ui/features/files/StorageOverview";
 import { BackgroundProcessesSection } from "@openbot/ui/features/settings/BackgroundProcessesSection";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { type FilesPort, filesPort } from "./files-port";
 import { createMachineResources } from "./machine-resources";
 import { createServerBackgroundProcesses } from "./server-background-processes";
-import { createServerRetention } from "./server-retention";
+import { createServerRetention, type RetentionDraft } from "./server-retention";
 import { createServerAgents, createStorageUsage } from "./storage-usage";
 
 export interface ServerStorageOptions {
@@ -32,6 +32,7 @@ export function ServerStoragePanel(
   props: ServerStorageOptions & {
     serverId: string;
     storageGb?: number | null;
+    retentionDraft: RetentionDraft;
   },
 ) {
   const calls = () => props.calls ?? filesPort();
@@ -49,6 +50,7 @@ export function ServerStoragePanel(
   const retention = createServerRetention(
     () => ({ serverId: props.serverId, shown: props.retention === true && calls().retention !== undefined }),
     calls,
+    untrack(() => props.retentionDraft),
   );
 
   function readAfterScan<Source, Value>(
@@ -172,7 +174,15 @@ export function ServerStoragePanel(
           when={retention.state.policy}
           fallback={<Show when={retention.state.loadFailed}>{<RetentionLoadError />}</Show>}
         >
-          {(policy) => <RetentionSection policy={policy()} onPreview={retention.preview} onSave={retention.save} />}
+          {(policy) => (
+            <RetentionSection
+              policy={policy()}
+              draft={props.retentionDraft.read(props.serverId)}
+              onDraftChange={(draft) => props.retentionDraft.write(props.serverId, draft)}
+              onPreview={retention.preview}
+              onSave={retention.save}
+            />
+          )}
         </Show>
       }
       machine={

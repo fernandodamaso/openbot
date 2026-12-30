@@ -37,91 +37,156 @@ export const PICTURE_VENDOR = "picture";
 const CHALLENGE_SCRIPT = String.raw`(() => {
   const body = document.body;
   const title = (document.title || "").trim();
-  const raw = body ? body.textContent || "" : "";
-  const text = raw.length < 8000 && body ? (body.innerText || "").replace(/\s+/g, " ").trim() : "";
-  const short = raw.length < 8000 && text.length < 1500;
+  const underLimit = (() => {
+    if (!body) return true;
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    let chars = 0;
+    let nodes = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      chars += (node.nodeValue || "").length;
+      if (chars >= 8000) return false;
+      nodes += 1;
+      if (nodes >= 4000) return false;
+    }
+    return true;
+  })();
+  const text = underLimit && body ? (body.innerText || "").replace(/\s+/g, " ").trim() : "";
+  const short = underLimit && text.length < 1500;
   const has = (selector) => document.querySelector(selector) !== null;
   const shown = (element) => element.checkVisibility({ visibilityProperty: true });
   const visible = (element) => {
     const rect = element.getBoundingClientRect();
     return rect.width > 20 && rect.height > 20 && shown(element);
   };
+  const iframes = [...document.getElementsByTagName("iframe")];
+  const scripts = [...document.scripts];
   const frame = (pattern) =>
-    [...document.querySelectorAll("iframe")].some((element) => {
+    iframes.some((element) => {
       const source = element.src || "";
       return pattern.test(source) && !/size=invisible/.test(source) && visible(element);
     });
-  const filled = (selector) => [...document.querySelectorAll(selector)].some((element) => (element.value || "").length > 0);
-  const turnstilePassed = filled("input[name='cf-turnstile-response']");
-  const recaptchaPassed = filled("textarea[name='g-recaptcha-response']");
-  const hcaptchaPassed = filled("textarea[name='h-captcha-response']");
-  const puzzle = [...document.querySelectorAll("iframe")].some((element) => {
-    if (!/\/recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com.*frame=challenge/.test(element.src || "")) return false;
-    const rect = element.getBoundingClientRect();
-    return rect.width > 100 && rect.height > 100 && getComputedStyle(element).visibility !== "hidden";
-  });
-  const checkbox = (() => {
-    if (puzzle) return null;
-    const widgets = [...document.querySelectorAll("iframe")].filter((element) => {
+  const filledByName = (tagName, name) => {
+    const elements = document.getElementsByName(name);
+    for (let index = 0; index < elements.length; index += 1) {
+      const element = elements[index];
+      if (element.localName === tagName && (element.value || "").length > 0) return true;
+    }
+    return false;
+  };
+  let turnstilePassedValue;
+  const turnstilePassed = () => (turnstilePassedValue ??= filledByName("input", "cf-turnstile-response"));
+  let recaptchaPassedValue;
+  const recaptchaPassed = () => (recaptchaPassedValue ??= filledByName("textarea", "g-recaptcha-response"));
+  let hcaptchaPassedValue;
+  const hcaptchaPassed = () => (hcaptchaPassedValue ??= filledByName("textarea", "h-captcha-response"));
+  let puzzleValue;
+  const puzzle = () =>
+    (puzzleValue ??= iframes.some((element) => {
+      if (!/\/recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com.*frame=challenge/.test(element.src || "")) return false;
+      const rect = element.getBoundingClientRect();
+      return rect.width > 100 && rect.height > 100 && getComputedStyle(element).visibility !== "hidden";
+    }));
+  let checkboxValue;
+  const checkbox = () => {
+    if (checkboxValue !== undefined) return checkboxValue;
+    if (puzzle() || iframes.length === 0) return (checkboxValue = null);
+    const widgets = iframes.filter((element) => {
       const source = element.src || "";
       if (!shown(element)) return false;
       return (
-        (!turnstilePassed && /challenges\.cloudflare\.com/.test(source)) ||
-        (!recaptchaPassed && /\/recaptcha\/(api2|enterprise)\/anchor/.test(source) && !/size=invisible/.test(source)) ||
-        (!hcaptchaPassed && /hcaptcha\.com.*frame=checkbox/.test(source))
+        (!turnstilePassed() && /challenges\.cloudflare\.com/.test(source)) ||
+        (!recaptchaPassed() && /\/recaptcha\/(api2|enterprise)\/anchor/.test(source) && !/size=invisible/.test(source)) ||
+        (!hcaptchaPassed() && /hcaptcha\.com.*frame=checkbox/.test(source))
       );
     });
     for (const widget of widgets) {
       const rect = widget.getBoundingClientRect();
       if (rect.width < 200 || rect.width > 420 || rect.height < 50 || rect.height > 100) continue;
       if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) continue;
-      return { x: Math.round(rect.left + 28), y: Math.round(rect.top + rect.height / 2) };
+      return (checkboxValue = { x: Math.round(rect.left + 28), y: Math.round(rect.top + rect.height / 2) });
     }
-    return null;
-  })();
-  const turnstileField = !turnstilePassed && checkbox === null && has("input[name='cf-turnstile-response']");
+    return (checkboxValue = null);
+  };
+  let turnstileFieldValue;
+  const turnstileField = () =>
+    (turnstileFieldValue ??=
+      !turnstilePassed() &&
+      checkbox() === null &&
+      [...document.getElementsByName("cf-turnstile-response")].some((element) => element.localName === "input"));
   const viewport = { width: innerWidth, height: innerHeight };
-  const pictureCaptcha = (${FIND_PICTURE_CAPTCHA})();
-  const signIn = [...document.querySelectorAll("input[type='password']")].some(visible);
-  const pictureCheck = pictureCaptcha && (signIn || short) ? { answered: pictureCaptcha.field.value.trim().length > 0 } : null;
+  let signIn = false;
+  for (const input of document.getElementsByTagName("input")) {
+    if (input.type === "password" && visible(input)) {
+      signIn = true;
+      break;
+    }
+  }
+  let pictureCheck = null;
+  if (signIn || short) {
+    const pictureCaptcha = (${FIND_PICTURE_CAPTCHA})();
+    if (pictureCaptcha) pictureCheck = { answered: pictureCaptcha.field.value.trim().length > 0 };
+  }
   const found = (vendor, kind, signal) =>
     kind === "block"
-      ? { vendor, kind, signal, checkbox: null, puzzle, turnstileField: false, viewport }
-      : { vendor, kind, signal, checkbox, puzzle, turnstileField, viewport };
+      ? { vendor, kind, signal, checkbox: null, puzzle: puzzle(), turnstileField: false, viewport }
+      : { vendor, kind, signal, checkbox: checkbox(), puzzle: puzzle(), turnstileField: turnstileField(), viewport };
 
-  if ((has("#cf-error-details") || has(".cf-error-code")) && /blocked|error 10(0[0-9]|20)|access denied/i.test(text))
+  if (
+    /blocked|error 10(0[0-9]|20)|access denied/i.test(text) &&
+    (document.getElementById("cf-error-details") !== null || has(".cf-error-code"))
+  )
     return found("cloudflare", "block", "cloudflare-error-page");
-  const cloudflare = frame(/challenges\.cloudflare\.com/) || has("script[src*='/cdn-cgi/challenge-platform/']");
-  if ((cloudflare || short) && has("#challenge-form, #challenge-running, #challenge-stage, #cf-challenge-running, .cf-browser-verification, #cf-please-wait"))
+  const cloudflare =
+    frame(/challenges\.cloudflare\.com/) ||
+    scripts.some((script) => (script.getAttribute("src") || "").includes("/cdn-cgi/challenge-platform/"));
+  if (
+    (cloudflare || short) &&
+    (document.getElementById("challenge-form") !== null ||
+      document.getElementById("challenge-running") !== null ||
+      document.getElementById("challenge-stage") !== null ||
+      document.getElementById("cf-challenge-running") !== null ||
+      document.getElementById("cf-please-wait") !== null ||
+      has(".cf-browser-verification"))
+  )
     return found("cloudflare", "non-interactive", "cloudflare-challenge-markup");
-  const challengePage = has("script[src*='/cdn-cgi/challenge-platform/'][src*='/orchestrate/chl_page/']");
+  const challengePage = scripts.some((script) => {
+    const src = script.getAttribute("src") || "";
+    return src.includes("/cdn-cgi/challenge-platform/") && src.includes("/orchestrate/chl_page/");
+  });
   if ((/^(just a moment|attention required)/i.test(title) && (short || challengePage)) || (/^one more step/i.test(title) && cloudflare))
     return found("cloudflare", "non-interactive", "cloudflare-title");
   if (frame(/captcha-delivery\.com/)) return found("datadome", "interactive", "datadome-frame");
-  if (has("#px-captcha")) return found("perimeterx", "interactive", "px-captcha");
+  if (document.getElementById("px-captcha") !== null) return found("perimeterx", "interactive", "px-captcha");
   if (/incapsula incident id/i.test(text)) return found("imperva", "block", "incapsula-incident");
   if (short && frame(/_Incapsula_Resource/)) return found("imperva", "interactive", "incapsula-frame");
   if (/^access denied/i.test(title) && /reference #\s*\d+\.[0-9a-f]+/i.test(text))
     return found("akamai", "block", "akamai-reference");
   if (short && [...document.querySelectorAll("#sec-if-cpt-container, #sec-cpt-if, #sec-container")].some(visible))
     return found("akamai", "non-interactive", "akamai-sec-cpt");
-  if (has("html:has(head > script[src*='.awswaf.com/'][src$='/captcha.js']) > body > #captcha-container"))
+  const headScripts = document.head ? [...document.head.children].filter((child) => child.localName === "script") : [];
+  const hasAwsScript = (suffix) =>
+    headScripts.some((script) => {
+      const src = script.getAttribute("src") || "";
+      return src.includes(".awswaf.com/") && src.endsWith(suffix);
+    });
+  if (body && document.getElementById("captcha-container")?.parentElement === body && hasAwsScript("/captcha.js"))
     return found("aws-waf", "interactive", "aws-waf-captcha");
-  if (has("html:has(head > script[src*='.awswaf.com/'][src$='/challenge.js']) > body > #challenge-container"))
+  if (body && document.getElementById("challenge-container")?.parentElement === body && hasAwsScript("/challenge.js"))
     return found("aws-waf", "non-interactive", "aws-waf-challenge");
   const foundPicture = pictureCheck && { ...found("picture", "interactive", "picture-field"), checkbox: null, turnstileField: false, answered: pictureCheck.answered };
   if (!short) return foundPicture;
-  if (!turnstilePassed && frame(/challenges\.cloudflare\.com/)) return found("turnstile", "interactive", "turnstile-frame");
-  if (turnstileField) return { ...found("turnstile", "interactive", "turnstile-field"), behind: foundPicture };
-  if (!hcaptchaPassed && frame(/hcaptcha\.com/)) return found("hcaptcha", "interactive", "hcaptcha-frame");
-  if (!recaptchaPassed && frame(/\/recaptcha\/(api2|enterprise)\/|recaptcha\.net/))
+  if (!turnstilePassed() && frame(/challenges\.cloudflare\.com/)) return found("turnstile", "interactive", "turnstile-frame");
+  if (turnstileField()) return { ...found("turnstile", "interactive", "turnstile-field"), behind: foundPicture };
+  if (!hcaptchaPassed() && frame(/hcaptcha\.com/)) return found("hcaptcha", "interactive", "hcaptcha-frame");
+  if (!recaptchaPassed() && frame(/\/recaptcha\/(api2|enterprise)\/|recaptcha\.net/))
     return found("recaptcha", "interactive", "recaptcha-frame");
   if (/you have been blocked|your request (has been|was) blocked|request blocked/i.test(text))
     return found("generic", "block", "block-text");
   if (foundPicture) return foundPicture;
   if (/checking (if the site connection is secure|your browser)|verifying you are human|please wait while we (verify|check)/i.test(text))
     return found("generic", "non-interactive", "wait-text");
-  if (turnstilePassed || recaptchaPassed || hcaptchaPassed) return null;
+  if (turnstilePassed() || recaptchaPassed() || hcaptchaPassed()) return null;
   if (/verify (that )?you are (a )?human|are you a robot|press (and|&) hold|complete the security check|unusual traffic from your (computer|network)/i.test(text))
     return found("generic", "interactive", "captcha-text");
   return null;
@@ -200,12 +265,13 @@ export const detectChallenge = Effect.fn("Browser.detectChallenge")(function* (
   contents: WebContents,
   send: SendCommand,
   childFrameIds: readonly string[],
+  mainContextId?: number,
 ) {
   if (contents.isDestroyed()) return null;
   const url = contents.getURL();
   if (!url.startsWith("https://") && !url.startsWith("http://")) return null;
   return yield* Effect.gen(function* () {
-    const contextId = yield* automationContextId(send);
+    const contextId = mainContextId ?? (yield* automationContextId(send));
     const result = yield* send("Runtime.evaluate", { expression: CHALLENGE_SCRIPT, contextId, returnByValue: true });
     const value = isDynamicRecord(result.result) ? result.result.value : undefined;
     const detected = readChallenge(value);
@@ -232,8 +298,16 @@ const PICTURE_AFTER_TAKEOVER_NEXT =
 const HTTP_SIGN_IN_NEXT =
   "The site asks for a username and password in its own sign-in prompt, not in the page, so the page has no fields to fill. Call request_takeover: the user types them in the sign-in box of the browser. Never ask for them in chat. In a routine run, report the sign-in requirement.";
 
-export function httpSignInChallenge(): BrowserChallenge {
-  return { vendor: "http-sign-in", status: "needs-user", waitedMs: 0, next: HTTP_SIGN_IN_NEXT };
+const HELD_HTTP_SIGN_IN_NEXT =
+  "A request of this page waits, because the site answered it with its own sign-in prompt. That sign-in can be separate from a form in the page, so do not decide that the account data in the form is wrong, and do not submit the form again. Call request_takeover: the user answers or closes the sign-in box of the browser, and then the request ends. Never ask for the username or password in chat. In a routine run, report the sign-in requirement.";
+
+export function httpSignInChallenge(held: boolean): BrowserChallenge {
+  return {
+    vendor: "http-sign-in",
+    status: "needs-user",
+    waitedMs: 0,
+    next: held ? HELD_HTTP_SIGN_IN_NEXT : HTTP_SIGN_IN_NEXT,
+  };
 }
 
 const INSECURE_HTTP_SIGN_IN_NEXT =

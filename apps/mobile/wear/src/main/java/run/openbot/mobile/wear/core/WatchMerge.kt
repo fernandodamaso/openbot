@@ -79,6 +79,7 @@ object WatchMerge {
       account = phone?.account ?: previous?.account,
       live = servers.any { it.online },
       paused = if (parts.isEmpty()) base.paused else false,
+      voice = if (phone != null) phone.voice else previous?.voice,
       accent = base.accent,
       language = base.language,
       text = text,

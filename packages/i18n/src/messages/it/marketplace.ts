@@ -1891,7 +1891,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "A quali transazioni di questo mese manca la ricevuta o la nota?",
   "marketplace.plugin.metaAds.tagline": "Campagne pubblicitarie su Facebook e Instagram",
   "marketplace.plugin.metaAds.description":
-    "Se Facebook mostra “App inactive”, il tuo account non può collegarsi tramite questa app di accesso. Chiedi all'amministratore del server se la tua organizzazione ha un'app Meta approvata. Con l'accesso, gli agenti possono leggere i risultati di campagne, gruppi di inserzioni e inserzioni e preparare modifiche alle campagne negli account pubblicitari che gestisci.",
+    "Gli agenti possono leggere i risultati di campagne, gruppi di inserzioni e inserzioni e preparare modifiche alle campagne negli account pubblicitari che gestisci.",
   "marketplace.plugin.metaAds.app":
     "Report e gestione delle campagne, tramite il server MCP di Meta con accesso dal browser.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2869,7 +2869,7 @@ export const messages = {
     "Elimina questa skill dalla libreria delle skill. Anche gli agenti che la hanno la perdono.",
   "marketplace.skills.library.confirmTitle": 'Eliminare "{name}"?',
   "marketplace.skills.library.confirmDescription":
-    "La skill viene eliminata dalla libreria delle skill. Non si può annullare.",
+    "La skill viene eliminata dalla libreria delle skill. Se la chat del flusso di lavoro la ha, la perde anche lei. Non si può annullare.",
   "marketplace.skills.library.confirm": "Elimina skill",
   "marketplace.skills.library.removedFrom": { one: "Rimossa da {count} agente", other: "Rimossa da {count} agenti" },
   "marketplace.skills.library.unused": "Su nessun agente",
@@ -2879,7 +2879,7 @@ export const messages = {
   "marketplace.skills.library.toDelete": "Skill da eliminare",
   "marketplace.skills.library.confirmManyTitle": { one: "Eliminare {count} skill?", other: "Eliminare {count} skill?" },
   "marketplace.skills.library.confirmManyDescription":
-    "Nessun agente ha queste skill. Vengono eliminate dalla libreria delle skill. Non si può annullare.",
+    "Queste skill vengono eliminate dalla libreria delle skill. Se la chat del flusso di lavoro ne ha una, la perde anche lei. Non si può annullare.",
   "marketplace.skills.library.confirmMany": {
     one: "Cancella {count} skill",
     many: "Cancella {count} di skill",
@@ -2938,4 +2938,83 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Pianifica un allineamento di progetto di 30 minuti domani pomeriggio nel mio calendario Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Mostra gli inviti del calendario a cui non ho ancora risposto.",
+  "marketplace.notion.sectionTitle": "Usa OpenBot in Notion",
+  "marketplace.notion.sectionDescription":
+    "Raggiungi gli agenti OpenBot da Notion AI, commenti e database di attività.",
+  "marketplace.notion.ai.title": "Notion AI e Custom Agents",
+  "marketplace.notion.ai.description":
+    "Chatta da Notion AI, menziona con @ nei commenti e assegna attività con un Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} agente",
+    other: "{name} · {count} agenti",
+  },
+  "marketplace.notion.ai.connect": "Connetti",
+  "marketplace.notion.ai.creating": "Creazione…",
+  "marketplace.notion.ai.stepsLabel": "Passaggi Notion AI",
+  "marketplace.notion.ai.stepAgents": "Scegli agenti",
+  "marketplace.notion.ai.stepAdd": "Aggiungi in Notion",
+  "marketplace.notion.ai.chooseTitle": "Scegli agenti per Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Scegli quali agenti Notion può raggiungere. OpenBot crea una connessione MCP cloud con le loro app.",
+  "marketplace.notion.ai.agentsLabel": "Agenti per Notion",
+  "marketplace.notion.ai.permissionsNote":
+    "Abilita risposte, strumenti dedicati e app connesse. Computer Use e collegamenti peer restano spenti.",
+  "marketplace.notion.ai.publishTitle": "Pubblica prima questo server",
+  "marketplace.notion.ai.publishDescription":
+    "Notion gira nel cloud. Attiva Pubblica il server in Impostazioni server › Membri.",
+  "marketplace.notion.ai.pickAgent": "Seleziona almeno un agente.",
+  "marketplace.notion.ai.createFailed": "Impossibile creare la connessione Notion.",
+  "marketplace.notion.ai.addTitle": "Aggiungi OpenBot in Notion",
+  "marketplace.notion.ai.addDescription": "Incolla URL del server e chiave API in un Notion Custom Agent.",
+  "marketplace.notion.ai.serverUrl": "URL del server",
+  "marketplace.notion.ai.copyUrl": "Copia URL",
+  "marketplace.notion.ai.apiKey": "Chiave API",
+  "marketplace.notion.ai.copyKey": "Copia chiave",
+  "marketplace.notion.ai.apiKeyNote": "Copiala ora. Usala come token Bearer in Notion.",
+  "marketplace.notion.ai.step1": "In Notion apri Agents › New Agent (o un Custom Agent esistente).",
+  "marketplace.notion.ai.step2":
+    "Apri Tools & Access › Add Custom MCP server, incolla l'URL e aggiungi la chiave come Bearer.",
+  "marketplace.notion.ai.step3": "Chatta in Notion AI, menzionalo nei commenti o assegna attività.",
+  "marketplace.notion.ai.openNotion": "Apri Notion",
+  "marketplace.notion.ai.disconnectTitle": "Disconnettere Notion AI?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Revoca subito questa chiave MCP. I Custom Agents non raggiungeranno più OpenBot.",
+  "marketplace.notion.ai.disconnectFailed": "Impossibile disconnettere Notion AI.",
+  "marketplace.notion.webhook.title": "Commenti e attività (Webhook)",
+  "marketplace.notion.webhook.description":
+    "Rispondi a commenti e attività assegnate su qualsiasi piano Notion, senza Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Configura",
+  "marketplace.notion.webhook.verifyAgain": "Verifica di nuovo",
+  "marketplace.notion.webhook.stepsLabel": "Passaggi webhook Notion",
+  "marketplace.notion.webhook.stepEvents": "Agente ed eventi",
+  "marketplace.notion.webhook.stepVerify": "Verifica in Notion",
+  "marketplace.notion.webhook.chooseTitle": "Connetti webhook Notion",
+  "marketplace.notion.webhook.chooseDescription":
+    "Scegli un agente e gli eventi Notion. OpenBot filtra le risposte dei bot per evitare loop.",
+  "marketplace.notion.webhook.agentLabel": "Agente",
+  "marketplace.notion.webhook.eventsLabel": "Eventi",
+  "marketplace.notion.webhook.commentsLabel": "Commenti",
+  "marketplace.notion.webhook.commentsHint": "comment.created · ignora automaticamente le risposte dei bot",
+  "marketplace.notion.webhook.tasksLabel": "Aggiornamenti di attività e pagine",
+  "marketplace.notion.webhook.tasksHint": "page.properties_updated · si attiva quando cambiano proprietà o assegnatari",
+  "marketplace.notion.webhook.pickAgent": "Seleziona un agente.",
+  "marketplace.notion.webhook.createFailed": "Impossibile creare la routine webhook Notion.",
+  "marketplace.notion.webhook.verifyTitle": "Verifica in Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Incolla l'URL webhook in Notion. OpenBot cattura automaticamente il token di verifica.",
+  "marketplace.notion.webhook.urlLabel": "URL webhook",
+  "marketplace.notion.webhook.step1": "Apri Notion Integrations e la scheda Webhooks della tua integrazione.",
+  "marketplace.notion.webhook.step2": "Crea una sottoscrizione con l'URL sopra e scegli gli eventi.",
+  "marketplace.notion.webhook.step3": "Attendi il token qui sotto e incollalo in Notion.",
+  "marketplace.notion.webhook.waiting": "In attesa del token di verifica di Notion…",
+  "marketplace.notion.webhook.readyTitle": "Token ricevuto e salvato",
+  "marketplace.notion.webhook.openIntegrations": "Apri Notion Integrations",
+  "marketplace.notion.webhook.removeTitle": "Rimuovere webhook Notion?",
+  "marketplace.notion.webhook.removeDescription": "Elimina questa routine webhook e interrompe gli eventi da Notion.",
+  "marketplace.notion.webhook.removeFailed": "Impossibile rimuovere il webhook Notion.",
+  "marketplace.notion.webhook.routineCommentsName": "Commenti Notion",
+  "marketplace.notion.webhook.routineTasksName": "Attività Notion",
+  "marketplace.notion.webhook.routineInstruction":
+    "È arrivato un evento webhook da Notion. Usa gli strumenti Notion per leggere la pagina o il thread di commenti, verificare se serve aiuto o un'attività assegnata, e rispondere o aggiornare la pagina. Se non serve alcuna azione, rispondi [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

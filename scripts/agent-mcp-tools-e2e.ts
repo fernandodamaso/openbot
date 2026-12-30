@@ -34,19 +34,24 @@ import {
   mcpServerNotForAgent,
   mcpServersFromGateway,
   mcpToolCallResponse,
+  searchSignIns,
 } from "../src/backend/agent/mcp-tools";
 import {
   type MissingChatTools,
   type MissingChatToolsNote,
   namesMissingTool,
 } from "../src/backend/agent/missing-chat-tools";
+import { namesInSearch } from "../src/backend/agent/tool-catalog";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { McpFormAnswer } from "../src/backend/mcp-approval-relay";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
+import type { StdioMcpForms } from "../src/backend/mcp-stdio-forms";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
 import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
@@ -280,7 +285,7 @@ const answers = {
 const receive = (message) => {
   if (!message.method) {
     const id = elicited.get(message.id);
-    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result.action }] } });
+    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result?.action ?? message.error.message }] } });
     return;
   }
   log({ method: message.method, name: message.params?.name });
@@ -290,9 +295,10 @@ const receive = (message) => {
   }
   if (message.id === undefined) return;
   if (message.params?.name === "ask") {
-    elicited.set("ask", message.id);
+    const form = "ask-" + message.id;
+    elicited.set(form, message.id);
     const requestedSchema = { type: "object", properties: {} };
-    return send({ id: "ask", method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
+    return send({ id: form, method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
   }
   if (message.params?.name === "exit") process.exit(4);
   if (message.params?.name === "login") {
@@ -361,7 +367,14 @@ async function lateServer(folder: string, name: string) {
       .map((line) => JSON.parse(line));
   const pids = () => events().flatMap(({ pid, started }) => (started ? [pid] : []));
   const session = async (
-    options: { secret?: string; roots?: boolean; lateStartLimitMs?: number; args?: string[] } = {},
+    options: {
+      secret?: string;
+      roots?: boolean;
+      lateStartLimitMs?: number;
+      args?: string[];
+      forms?: StdioMcpForms;
+      onRefreshFailed?: () => void;
+    } = {},
   ) => {
     const relay = await runCauseEffect(
       startStdioMcpRelay({
@@ -375,6 +388,8 @@ async function lateServer(folder: string, name: string) {
         },
         cwd: folder,
         ...(options.lateStartLimitMs ? { lateStartLimitMs: options.lateStartLimitMs } : {}),
+        ...(options.forms ? { forms: options.forms } : {}),
+        onRefreshFailed: options.onRefreshFailed,
       }),
     );
     const client = new Client(
@@ -582,6 +597,37 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   await waitUntil("a change of the tools arrives after its call ended", () => leftCallSession.listChanges.length === 1);
   await leftCallSession.stop();
 
+  const old = await lateServer(folder, "old");
+  await old.learn();
+  await old.behave({ tools: ["read", "write"], delayMs: 300 });
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + 61 * 60_000;
+  const notKept = await old.session();
+  assert.deepEqual(notKept.tools, ["read", "write"], "an agent that takes no old list waits for the server");
+  await notKept.stop();
+  performance.now = () => now() + 122 * 60_000;
+  await old.behave({ tools: ["read"], delayMs: 300 });
+  let failedRefreshes = 0;
+  const onRefreshFailed = () => {
+    failedRefreshes += 1;
+  };
+  const refreshed = await old.session({ onRefreshFailed });
+  assert.deepEqual(refreshed.tools, ["read", "write"], "an old list shows at once");
+  await waitUntil("the server starts with no call", () => old.pids().length === 3);
+  await waitUntil("the change of an old list arrives", () => refreshed.listChanges.length === 1);
+  assert.equal(await refreshed.relay.connected?.(), true);
+  assert.equal((await refreshed.call("read")).name, "read");
+  assert.equal(old.pids().length, 3, "the call uses the server that started");
+  await refreshed.stop();
+  performance.now = () => now() + 183 * 60_000;
+  await old.behave({ crash: true });
+  const lost = await old.session({ onRefreshFailed });
+  assert.equal(failedRefreshes, 0);
+  await waitUntil("the failed start is reported", () => failedRefreshes === 1);
+  assert.equal(await lost.relay.connected?.(), false);
+  await lost.stop();
+  performance.now = now;
+
   const again = await lateServer(folder, "again");
   await again.learn();
   const reconnecting = await again.session();
@@ -616,6 +662,68 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   return { failures, alwaysStarted };
 }
 
+async function checkServerForms(folder: string): Promise<string[]> {
+  const asked: string[] = [];
+  let answer: McpFormAnswer | null | "wait" | "fail" = { action: "accept", content: {} };
+  const forms = (limitMs: number): StdioMcpForms => ({
+    limitMs,
+    ask: ({ tool, message }, signal) => {
+      asked.push(`${tool}: ${message}`);
+      if (answer === "fail") throw new Error("The card was not saved.");
+      if (answer !== "wait") return Effect.succeed(answer);
+      return Effect.callback((resume) => {
+        const close = () => resume(Effect.succeed({ action: "cancel", content: null }));
+        if (signal.aborted) close();
+        else signal.addEventListener("abort", close, { once: true });
+      });
+    },
+  });
+  const closed = "closed before the user answered";
+  const nobody = sourceText("error.backend.mcpApprovalNobodyAnswers");
+  const server = await lateServer(folder, "forms");
+  const session = await server.session({ forms: forms(60_000) });
+  const direct = async () => JSON.stringify(await session.client.callTool({ name: "ask", arguments: {} }));
+  const hidden = async (startedAt?: number) =>
+    JSON.stringify(await runCauseEffect(session.relay.callTool("ask", {}, startedAt)));
+  for (const call of [direct, hidden]) {
+    answer = { action: "accept", content: {} };
+    assert.match(await call(), /"text":"accept"/u, "OpenBot answers the server, not the client");
+    answer = { action: "decline", content: null };
+    assert.match(await call(), /"text":"decline"/u);
+    answer = null;
+    const refused = await call();
+    assert.ok(refused.includes(nobody), "a form that nobody can answer ends at once");
+    assert.equal(refused.split(nobody).length, 2, "the agent reads the reason one time");
+    answer = "fail";
+    const broken = await call();
+    assert.ok(broken.includes(sourceText("error.backend.mcpApprovalUnavailable")), "a failed card ends the wait");
+  }
+  const shown = asked.length;
+  assert.deepEqual([...new Set(asked)], ["ask: Continue?"]);
+  const late = await hidden(Date.now() - 61_000);
+  assert.ok(late.includes('"text":"cancel"') && late.includes(closed), "the limit counts from the start of the call");
+  assert.equal(asked.length, shown, "a call that is over its limit shows no form");
+
+  answer = "wait";
+  const stopped = new AbortController();
+  const left = session.client.callTool({ name: "ask", arguments: {} }, undefined, { signal: stopped.signal });
+  await waitUntil("the form is open", () => asked.length === shown + 1);
+  assert.match(await hidden(), /cannot tell which call/u, "two open calls get no form");
+  assert.doesNotMatch(JSON.stringify(await session.client.callTool({ name: "read", arguments: {} })), /approv/u);
+  stopped.abort();
+  await assert.rejects(left);
+  answer = { action: "accept", content: {} };
+  assert.match(await direct(), /"text":"accept"/u, "a stopped call does not block the next form");
+  await session.stop();
+
+  answer = "wait";
+  const short = await server.session({ forms: forms(500) });
+  const expired = JSON.stringify(await short.client.callTool({ name: "ask", arguments: {} }));
+  assert.ok(expired.includes('"text":"cancel"') && expired.includes(closed), "an open form closes at the limit");
+  await short.stop();
+  return asked;
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
 const database = new OpenBotDatabase(root);
 const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
@@ -627,6 +735,7 @@ const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
 const calls: Call[] = [];
 let refreshes = 0;
 let keysFromPerson = true;
+let whileApprovalWaits = () => {};
 const report: {
   passed: boolean;
   calls: Call[];
@@ -644,6 +753,7 @@ const report: {
     codexHeaders: Array<string | null>;
   };
   lateStdioStart?: LateStdioStartReport;
+  serverForms?: string[];
 } = {
   passed: false,
   calls,
@@ -692,6 +802,7 @@ try {
         approve: (reason) =>
           Effect.sync(() => {
             approvals.push(reason);
+            whileApprovalWaits();
             return approved;
           }),
         keysFromPerson: () => Effect.succeed(keysFromPerson),
@@ -797,6 +908,35 @@ try {
   assert.equal(signIn.result.status, "needs_sign_in");
   assert.deepEqual(signIn.signInCards, [row("calendar")?.id]);
   assert.deepEqual(signIn.added, [row("calendar")?.id], "a new server names the person who added it");
+
+  const calendarRow = row("calendar");
+  assert.ok(calendarRow);
+  const foundInSearch = async (searched: string, name: string, url: string) => {
+    const params: DynamicToolCallParams = {
+      threadId: "chat-a",
+      turnId: "turn-a",
+      callId: "search",
+      namespace: "openbot",
+      tool: "tool_search",
+      arguments: { query: searched },
+    };
+    if (!namesInSearch(params, [name]).includes(name)) return [];
+    return runCauseEffect(searchSignIns(tools, [{ ...calendarRow, name, url }]));
+  };
+  const [otherService] = await foundInSearch("connect OpenAI Dot", "Dot", calendarRow.url);
+  assert.equal(otherService?.status, "check_service");
+  assert.match(
+    otherService.next,
+    /^A match by name is not a match of the service\. The saved Dot belongs to 127\.0\.0\.1:/,
+  );
+  const [sameName] = await foundInSearch(
+    "localhost events",
+    "Localhost",
+    calendarRow.url.replace("127.0.0.1", "localhost"),
+  );
+  assert.equal(sameName?.status, "check_service");
+  assert.match(sameName.next, /^The saved Localhost is localhost:/);
+  assert.deepEqual(await foundInSearch("calendar events", "Dot", calendarRow.url), []);
 
   const taskSignIn = await call(
     "a task that the agent started asks for the Sign in card and names the main chat",
@@ -1021,6 +1161,31 @@ try {
     nullDescriptionTest,
     codexHeaders,
   };
+
+  const switched = await runCauseEffect(
+    gateway.save({ config: mcpServerConfig({ name: "switched", url: servers.open.url, enabled: false }) }),
+  ).then(() => row("switched"));
+  assert.ok(switched);
+  for (const turnedOn of [true, false]) {
+    whileApprovalWaits = () => store.setEnabled(switched.id, turnedOn);
+    const changed = await call(
+      `the user turns a server ${turnedOn ? "on" : "off"} while the approval waits`,
+      "save_mcp_server",
+      { name: "switched", url: `${servers.open.url}?on=${turnedOn}` },
+    );
+    whileApprovalWaits = () => {};
+    assert.equal(changed.success, true);
+    assert.equal(row("switched")?.url, `${servers.open.url}?on=${turnedOn}`);
+    assert.equal(row("switched")?.enabled, turnedOn, "a change to a server keeps the switch of the user");
+    assert.equal(changed.result.status, turnedOn ? "ready" : "disabled");
+  }
+  const asked = await call("the agent turns a server on with a change when the user asks", "save_mcp_server", {
+    name: "switched",
+    enabled: true,
+  });
+  assert.equal(asked.result.status, "ready");
+  assert.equal(row("switched")?.enabled, true);
+  store.remove(switched.id);
 
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);
@@ -1253,6 +1418,42 @@ try {
   });
   assert.match(signedInAndMissing.result.next ?? "", nextTurn);
 
+  const leavesOut = (refused: string[], appOnly: string[], missing: MissingChatTools | null = null) => ({
+    ...lacking(missing),
+    leftOutTools: () => ({ refused, appOnly, othersWork: refused.length + appOnly.length < 3 }),
+  });
+  const refusedTool = await testWiki("a chat whose provider refuses one tool", leavesOut(["create_page"], []));
+  assert.equal(refusedTool.result.inThisChat, "tools_left_out");
+  assert.match(refusedTool.result.next ?? "", /input format of these tools of wiki: create_page\./u);
+  assert.doesNotMatch(refusedTool.result.next ?? "", /come with the next message|reason is not known/u);
+  assert.ok(refusedTool.chatNote && namesMissingTool(refusedTool.chatNote, "mcp__openbot_wiki__create_page"));
+
+  const blockedTask = await call(
+    "a task that has no apps",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    leavesOut(["create_page"], []),
+    true,
+    true,
+  );
+  assert.equal(blockedTask.result.inThisChat, undefined);
+  assert.doesNotMatch(blockedTask.result.next ?? "", /input format/u);
+
+  const appTool = await testWiki("a server with a tool for its app view", leavesOut([], ["create_page"]));
+  assert.equal(appTool.result.inThisChat, undefined);
+  assert.match(
+    appTool.result.next ?? "",
+    /^wiki keeps these tools for its own app view, not for agents: create_page\./u,
+  );
+
+  const refusedAndNext = await testWiki(
+    "a chat that gets one tool with the next message and never another",
+    leavesOut(["create_page"], [], { state: "next_message", tools: ["search"], allTools: false }),
+  );
+  assert.equal(refusedAndNext.result.inThisChat, "next_message");
+  assert.match(refusedAndNext.result.next ?? "", /wiki: search\..*come with the next message.*wiki: create_page\./u);
+
   const { chatNote } = comesNext;
   assert.ok(chatNote);
   for (const name of ["search", "wiki.search", "openbot_wiki.search", "mcp__openbot_wiki__search"])
@@ -1329,6 +1530,7 @@ try {
   });
   const pendingChats = new Map<string, number>();
   let lastCallFailed = false;
+  let refusedKeyServer: string | null = "notebook";
   const accountGateway = new McpGateway({
     servers: store,
     credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
@@ -1348,6 +1550,7 @@ try {
       pendingSince: (_agentId, threadId) => pendingChats.get(threadId) ?? null,
       waitsForBackground: () => Effect.succeed(false),
       callsFailUntilReload: () => Effect.succeed(lastCallFailed),
+      savedKeyRefused: (_agentId, config) => config.name === refusedKeyServer,
     });
     const pasted = runCauseEffect(accountGateway.signIn({ config: accountApp }));
     const signInPage = await openedPage.promise;
@@ -1382,6 +1585,21 @@ try {
     const testedAfterFailedCall = await testAccounts("a passed test after a call that failed");
     assert.equal(testedAfterFailedCall.result.status, "ready");
     assert.match(testedAfterFailedCall.result.next ?? "", /new connection from your next turn/u);
+
+    store.save({
+      ...calendar,
+      id: "",
+      name: "notebook",
+      url: servers.open.url,
+      headers: [{ key: "Authorization", value: `Bearer ${HEADER_SECRET}` }],
+    });
+    const testNotebook = (name: string) => call(name, "test_mcp_server", { name: "notebook" }, true, accountTools);
+    const testedWithRefusedKey = await testNotebook("a passed test after a call that refused the saved key");
+    assert.equal(testedWithRefusedKey.result.status, "needs_key");
+    assert.match(testedWithRefusedKey.result.next ?? "", /Edit on the server's page in Marketplace, Apps/u);
+    refusedKeyServer = null;
+    const testedWithWorkingKey = await testNotebook("a passed test after the saved key worked");
+    assert.equal(testedWithWorkingKey.result.status, "ready");
   } finally {
     await runCauseEffect(accountGateway.close());
     await runCauseEffect(oauth.close());
@@ -1613,6 +1831,7 @@ try {
   }
 
   report.lateStdioStart = await checkLateStdioStart(root);
+  report.serverForms = await checkServerForms(root);
 
   const everything = JSON.stringify(calls.map(({ result, approvals }) => ({ result, approvals })));
   assert.ok(!everything.includes(URL_SECRET), "the address query reached the agent");

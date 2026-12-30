@@ -1,5 +1,8 @@
 import { createRequire } from "node:module";
+import { promisify } from "node:util";
+import { SCREEN_ASK_MAX_PIXELS } from "@openbot/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Effect } from "effect";
 import type * as Koffi from "koffi";
 
 const logger = createOpenBotLogger("mac-display-capture");
@@ -11,6 +14,7 @@ const UTF8_ENCODING = 0x08000100;
 const PREMULTIPLIED_FIRST = 2;
 const BYTE_ORDER_32_LITTLE = 2 << 12;
 const BLEND_MODE_COPY = 17;
+const FRAME_LIMIT_MS = 2_000;
 
 export interface DisplayPixels {
   bgra: Buffer;
@@ -19,7 +23,7 @@ export interface DisplayPixels {
 }
 
 interface CoreGraphics {
-  createImage: (displayId: number) => unknown;
+  createImage: Koffi.KoffiFunc<(displayId: number) => unknown>;
   imageWidth: (image: unknown) => number | bigint;
   imageHeight: (image: unknown) => number | bigint;
   releaseImage: (image: unknown) => void;
@@ -33,7 +37,9 @@ interface CoreGraphics {
     info: number,
   ) => unknown;
   setBlendMode: (context: unknown, mode: number) => void;
-  drawImage: (context: unknown, rect: { x: number; y: number; width: number; height: number }, image: unknown) => void;
+  drawImage: Koffi.KoffiFunc<
+    (context: unknown, rect: { x: number; y: number; width: number; height: number }, image: unknown) => void
+  >;
   releaseContext: (context: unknown) => void;
   srgb: unknown;
 }
@@ -73,10 +79,14 @@ function coreGraphics(): CoreGraphics | null {
   return graphics;
 }
 
-function draw(api: CoreGraphics, image: unknown): DisplayPixels | undefined {
-  const width = Number(api.imageWidth(image));
-  const height = Number(api.imageHeight(image));
-  if (width < 1 || height < 1) return undefined;
+function bitmap(api: CoreGraphics, image: unknown, limit = Infinity) {
+  const sourceWidth = Number(api.imageWidth(image));
+  const sourceHeight = Number(api.imageHeight(image));
+  if (sourceWidth < 1 || sourceHeight < 1) return undefined;
+  const areaScale = Math.sqrt(SCREEN_ASK_MAX_PIXELS / (sourceWidth * sourceHeight));
+  const scale = Math.min(1, limit / Math.max(sourceWidth, sourceHeight), areaScale);
+  const width = Math.max(1, Math.floor(sourceWidth * scale));
+  const height = Math.max(1, Math.floor(sourceHeight * scale));
   const bgra = Buffer.alloc(width * height * 4);
   const context = api.createContext(
     bgra,
@@ -88,14 +98,88 @@ function draw(api: CoreGraphics, image: unknown): DisplayPixels | undefined {
     PREMULTIPLIED_FIRST | BYTE_ORDER_32_LITTLE,
   );
   if (!context) return undefined;
+  return { context, pixels: { bgra, width, height }, rect: { x: 0, y: 0, width, height } };
+}
+
+function draw(api: CoreGraphics, image: unknown): DisplayPixels | undefined {
+  const target = bitmap(api, image);
+  if (!target) return undefined;
+  const { context, rect, pixels } = target;
   try {
     api.setBlendMode(context, BLEND_MODE_COPY);
-    api.drawImage(context, { x: 0, y: 0, width, height }, image);
+    api.drawImage(context, rect, image);
   } finally {
     api.releaseContext(context);
   }
-  return { bgra, width, height };
+  return pixels;
 }
+
+async function frameWithinLimit(capture: Promise<DisplayPixels | undefined>): Promise<DisplayPixels | undefined> {
+  const limit = Promise.withResolvers<null>();
+  const timer = setTimeout(() => limit.resolve(null), FRAME_LIMIT_MS);
+  timer.unref();
+  try {
+    const pixels = await Promise.race([capture, limit.promise]);
+    if (pixels !== null) return pixels;
+  } finally {
+    clearTimeout(timer);
+  }
+  logger.warn("A display capture took too long.", { limitMs: FRAME_LIMIT_MS });
+  void capture.then(
+    (late) => late?.bgra.fill(0),
+    () => undefined,
+  );
+  return undefined;
+}
+
+async function macFrame(api: CoreGraphics, displayId: number, maxDimension = 1440): Promise<DisplayPixels | undefined> {
+  const image = await promisify(api.createImage.async)(displayId);
+  if (!image) return undefined;
+  try {
+    const target = bitmap(api, image, maxDimension);
+    if (!target) return undefined;
+    const { context, rect, pixels } = target;
+    try {
+      api.setBlendMode(context, BLEND_MODE_COPY);
+      await promisify(api.drawImage.async)(context, rect, image);
+      return pixels;
+    } finally {
+      api.releaseContext(context);
+    }
+  } finally {
+    api.releaseImage(image);
+  }
+}
+
+export const captureMacFrame = Effect.fn("ScreenAssistant.captureMacFrame")(function* (
+  displayId: number,
+  maxDimension = 1440,
+) {
+  if (process.platform !== "darwin" || !Number.isInteger(displayId) || displayId < 0) return undefined;
+  const api = coreGraphics();
+  if (!api) return undefined;
+  let pending: Promise<DisplayPixels | undefined> | null = null;
+  return yield* Effect.tryPromise({
+    try: () => {
+      pending = frameWithinLimit(macFrame(api, displayId, maxDimension));
+      return pending;
+    },
+    catch: (error) => {
+      logger.warn("A display frame capture failed:", toLogValue(error));
+      return undefined;
+    },
+  }).pipe(
+    Effect.onInterrupt(() =>
+      Effect.sync(() => {
+        void pending?.then(
+          (late) => late?.bgra.fill(0),
+          () => undefined,
+        );
+      }),
+    ),
+    Effect.orElseSucceed(() => undefined),
+  );
+});
 
 export function captureMacDisplay(displayId: number): DisplayPixels | undefined {
   if (process.platform !== "darwin" || !Number.isInteger(displayId) || displayId < 0) return undefined;

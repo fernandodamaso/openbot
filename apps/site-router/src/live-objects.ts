@@ -11,7 +11,8 @@ export interface LiveEnv extends Pick<SiteRouterEnv, "SITES"> {
   LIVE_ENABLED?: string;
   LIVE_BUDGET_ALL?: string;
   LIVE_BUDGET_ACCOUNT?: string;
-  LIVE_BUDGET_APP?: string;
+  ACCOUNT_ORIGIN?: string;
+  LIVE_CREDITS_SECRET?: string;
 }
 
 export interface LiveAdmission {
@@ -21,8 +22,10 @@ export interface LiveAdmission {
 
 export interface LiveVisit {
   site: string;
+  siteId: string | null;
   owner: string;
   account: string | null;
+  creditCap: number;
   visitor: string;
 }
 
@@ -35,7 +38,17 @@ export function liveVisit(headers: Headers): LiveVisit | null {
   const site = headers.get(LIVE_HEADERS.site);
   const owner = headers.get(LIVE_HEADERS.owner);
   const visitor = headers.get(LIVE_HEADERS.visitor);
-  return site && owner && visitor ? { site, owner, visitor, account: headers.get(LIVE_HEADERS.account) } : null;
+  if (!site || !owner || !visitor) return null;
+  const rawCap = Number(headers.get(LIVE_HEADERS.creditCap) ?? "0");
+  const creditCap = Number.isFinite(rawCap) && rawCap > 0 ? Math.trunc(rawCap) : 0;
+  return {
+    site,
+    siteId: headers.get(LIVE_HEADERS.siteId),
+    owner,
+    visitor,
+    account: headers.get(LIVE_HEADERS.account),
+    creditCap,
+  };
 }
 
 export interface LiveRoomPlace {

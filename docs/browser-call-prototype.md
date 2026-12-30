@@ -16,7 +16,7 @@ bun run dev
 3. Send the Google Meet link by itself or put `/meet` before it. You can also put a short request such as `join here`, `please join the call`, or `Dołącz do rozmowy` before or after the link in the same message.
 4. The meeting card shows the agent’s name and each step of the join. Wait for Meet to show a request. Check the guest name before you admit the agent. Other guests can use the same name. Allow up to 3 minutes for admission.
 5. When the card shows “Live”, speak and pause. Select the card to open the transcript in the right panel. You can resize or maximize the panel and copy the transcript. Scroll up to read older lines. Select “Scroll to latest message” to follow the call again.
-6. Ask a question aloud. For example, say “OpenBot, what date did we agree on?” or “Chief, what is the next step?” Use your agent’s actual name. Or start a Meet chat message with `@Chief` or `@OpenBot`. Any participant can do this. The answer appears in Meet chat and in the transcript panel.
+6. Ask a question aloud. For example, say “OpenBot, what date did we agree on?” or “Chief, what is the next step?” Use your agent’s actual name. Or start a Meet chat message with the name, with or without `@`: `OpenBot, what date did we agree on?` or `@Chief what is the next step?`. Any participant can do this. The answer appears in Meet chat and in the transcript panel.
 7. Open the card. Select **Cancel** while the agent waits for admission. Select **Leave** during a call. Closing the panel keeps the agent in the meeting. When the call ends, the card shows “Saved” if the transcript has lines.
 8. To join the same meeting again, open its card and select **Reconnect**. The host may need to admit the agent again. Each connection has its own transcript. The refresh button on a live call disconnects the guest and keeps the discussion in memory for the new connection. Reconnecting to an ended or interrupted call starts a new reply history.
 9. You can also send `/meet leave` or `/meet quit` to leave the current call. Send `/meet reconnect` to use the last invitation in this agent chat.
@@ -28,11 +28,15 @@ The avatar stays in place while the eyes move and blink. The ring brightens grad
 The thinking dots and turning arc show while the agent prepares a reply. An uploaded picture shows the arc.
 OpenBot uses no physical camera or microphone.
 
-During a call, the agent answers direct spoken requests and messages that start with an @ mention. If you say just the name, start the question within six seconds.
+During a call, the agent answers direct spoken requests and Meet chat messages that start with its name or “OpenBot”, with or without `@`. If you say just the name, start the question within six seconds.
 A common greeting before the name also works in each language of the app, such as “Hej OpenBot” or “Cześć Chief”.
-Other words before the name do not. Western, full-width, Chinese, Japanese and Arabic punctuation after the name counts.
+The same greetings work in a typed message, such as “Hey OpenBot” or “Hey @Chief”.
+Other words before the name do not work, and a name in the middle or at the end gets no answer. Western, full-width, Chinese, Japanese and Arabic punctuation after the name counts.
+In Thai, Chinese and Japanese, the next word can follow the name with no space, such as “小明帮我总结”. A longer word that starts with the name does not count.
+A typed link, email address or hyphenated word that starts with the name, such as `openbot.run` or “Nora-Marie”, is not a request.
+The agent answers 5 typed messages without `@` in a row from one name. Then it asks for `@` and ignores more of them for 3 minutes after its last reply. This stops two agents that answer each other. A message with `@` always gets an answer and starts a new count.
 The transcript can still mix languages. Each call finds the language itself, and Parakeet accepts no language setting.
-A different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
+In speech, a different spelling with the same sound also counts, such as “John” for an agent named “Jon”.
 Without a greeting such as “Hey”, that spelling must have a punctuation mark after it. It does not count when a person with that name was visible in the call, also after that person left.
 The agent continues to listen while it answers. It handles new questions in order.
 The transcript card and panel show progress. These updates do not add transcript lines.
@@ -104,7 +108,9 @@ OpenBot says that nobody admitted the agent only if Meet still shows the waiting
 If not, it says that Meet did not confirm the request. The host can have admitted the agent in that case.
 Meet can show a guest a notice that the call is transcribed or recorded. OpenBot does not accept it for you, and the agent does not join. Ask the host to stop the transcription or recording, then select **Reconnect**.
 The card shows “Live” when Meet shows a button that only the call has, such as captions. Without that button, the call page must stay without a waiting text for 3 seconds.
-If Meet refuses guest access, ask the host to check the meeting settings before you try again.
+If Meet refuses the guest before the host gets a request, it does not say why. Meet can do this also when the meeting is open.
+Select **Reconnect** to try again. If the host denies the request, ask the host to admit the agent before you try again.
+If the server or computer does not have enough free memory to open the meeting, the card says so. Close a browser tab, or wait for other agents to finish, then try again.
 After a failed request, send `try again`, `try again now`, or `Spróbuj ponownie` in the same agent chat.
 OpenBot uses the last link you sent if it is less than 30 minutes old and you have not changed the subject.
 After you leave a call, use **Reconnect** on its transcript. If the original invitation is unavailable, send the link again.

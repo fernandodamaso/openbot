@@ -1600,6 +1600,20 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         `/v2/remote/hosts/${encodeURIComponent(hostId)}/invites`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) },
         decodeCreatedRemoteInvite,
+      ).pipe(
+        Effect.mapError((error) =>
+          error.cause instanceof AuthApiError && error.cause.code === "member_limit_reached"
+            ? new CentralAuthOperationError({
+                cause: new AuthApiError(
+                  error.cause.status,
+                  error.cause.code,
+                  sourceText("error.remote.memberLimitReached"),
+                  error.cause.retryAfterSeconds,
+                  error.cause.reference,
+                ),
+              })
+            : error,
+        ),
       );
     },
     (operation) => this.#owned(operation),

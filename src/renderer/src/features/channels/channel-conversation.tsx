@@ -88,7 +88,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   });
   const parentName = () => channels.state.channels.find((channel) => channel.id === parentId)?.name;
   const threads = () => summary()?.threads;
-  const readOnly = () => page()?.channel.archived === true;
+  const readOnly = createMemo(() => page()?.channel.archived === true);
   const memberThreadIds = createMemo(() => new Set(threads()?.map((thread) => thread.threadId)));
   const memberAgentIds = createMemo(() => new Set(page()?.channel.members.map((member) => member.agentId)));
   const browserOwner = createMemo(() => {

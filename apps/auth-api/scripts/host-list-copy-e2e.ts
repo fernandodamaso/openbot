@@ -54,6 +54,8 @@ function seedSql(): string {
     membershipSql("bob", "member"),
     membershipSql("carol", "member"),
     membershipSql("dave", "member"),
+    `INSERT INTO hosted_sites(id, user_id, hostname, title, description, framework, status, created_at, updated_at) VALUES ('remix-site', 'alice', 'remix-site.openbot.site', 'Remix', '', 'vanilla', 'active', 1, 1);`,
+    `INSERT INTO studio_explore_apps(id, owner_user_id, site_id, title, description, created_at, updated_at) VALUES ('remix-app', 'alice', 'remix-site', 'Remix', '', 1, 1);`,
     ...(process.env.HOST_D1_CAPTURE === "on" ? ["UPDATE host_d1_capture SET enabled = 1 WHERE id = 1;"] : []),
   ].join("\n");
 }
@@ -162,6 +164,33 @@ class Probe {
     return { status: response.status, retryAfter: response.headers.get("retry-after"), text, body: JSON.parse(text) };
   }
 
+  async browserList(userId: UserId): Promise<Listed> {
+    const response = await this.worker.fetch("http://probe.test/api/browser/v2/remote/hosts", {
+      headers: { Cookie: `__Host-openbot-web=${sessionToken(userId)}` },
+    });
+    const text = await response.text();
+    if (!response.headers.get("content-type")?.includes("json"))
+      throw new Error(`Browser list failed with ${response.status}: ${text.slice(0, 2_000)}`);
+    return { status: response.status, retryAfter: response.headers.get("retry-after"), text, body: JSON.parse(text) };
+  }
+
+  async browserRemix(userId: UserId, appId: string, body: object): Promise<{ status: number; body: unknown }> {
+    const response = await this.worker.fetch(
+      `http://probe.test/api/browser/v1/studio/explore/apps/${encodeURIComponent(appId)}/remix`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: `__Host-openbot-web=${sessionToken(userId)}`,
+          Origin: "http://probe.test",
+          "X-OpenBot-Browser": "1",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    return { status: response.status, body: await response.json() };
+  }
+
   async queries(userId: UserId): Promise<Queries> {
     const result = await this.call({ op: "queries", userId });
     const main = result.main ?? [];
@@ -227,6 +256,22 @@ async function onMode(offBody: string): Promise<void> {
       isDeepStrictEqual(order, { reads: 2, joined: true, original: true, recent: true, cached: true, repeated: true }),
       order,
     );
+    const walletBookmarks = await probe.mutate({ op: "server-wallet-bookmarks", user: authUser("alice") });
+    check(
+      "server wallet copy checks both main and host bookmarks and keeps primary reads for legacy main-only bookmarks on separate HOST_DB",
+      isDeepStrictEqual(walletBookmarks, {
+        emptyCovered: true,
+        emptyNewerMain: true,
+        emptyNewerHost: true,
+        walletReads: 2,
+        mainFirstEmpty: true,
+        mainCachedEmpty: true,
+        mainNewerRefreshed: true,
+        legacyHostSession: "first-primary",
+        legacyShowsWrites: true,
+      }),
+      walletBookmarks,
+    );
     const first = await probe.list("alice");
     const firstQueries = await probe.queries("alice");
     check("the list answers", first.status === 200, { status: first.status });
@@ -244,6 +289,42 @@ async function onMode(offBody: string): Promise<void> {
       "repeated lists make 0 host-list D1 queries",
       repeated.every((entry) => entry.list === 0 && entry.object === 0),
       repeated,
+    );
+    const browserListed = await probe.browserList("alice");
+    const browserQueries = await probe.queries("alice");
+    check(
+      "browser GET /api/browser/v2/remote/hosts reuses AccountLive HostListCopy with 0 host-list D1 queries",
+      browserListed.status === 200 &&
+        browserListed.text === first.text &&
+        browserQueries.list === 0 &&
+        browserQueries.object === 0,
+      { status: browserListed.status, browserQueries },
+    );
+    const remixes = [
+      await probe.browserRemix("bob", "remix-app", { receiptId: "remix-receipt-1" }),
+      await probe.browserRemix("bob", "remix-app", { receiptId: "remix-receipt-1" }),
+      await probe.browserRemix("bob", "remix-app", { receiptId: "remix-receipt-2" }),
+      await probe.browserRemix("carol", "remix-app", { receiptId: "remix-receipt-3" }),
+    ];
+    check(
+      "a remix from the web client counts one time for each person",
+      isDeepStrictEqual(
+        remixes,
+        [1, 1, 1, 2].map((count) => ({ status: 200, body: { ok: true, remixes: count } })),
+      ),
+      remixes,
+    );
+    const refusedRemixes = [
+      await probe.browserRemix("bob", "remix-app", {}),
+      await probe.browserRemix("bob", "missing-app", { receiptId: "remix-receipt-4" }),
+    ];
+    check(
+      "a remix from the web client without a receipt or an app is refused",
+      isDeepStrictEqual(
+        refusedRemixes.map(({ status }) => status),
+        [400, 404],
+      ),
+      refusedRemixes,
     );
     report.on = {
       first: firstQueries,

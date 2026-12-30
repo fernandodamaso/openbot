@@ -112,7 +112,7 @@ const HOSTED_CASES: Readonly<Record<string, HostedCase>> = {
   "starter with a license for 2 users": { plan: "starter", raises: true, limit: 1, licenseUsers: 2 },
   "starter with the old limit": { plan: "starter", raises: true, limit: 3, legacy: true },
   "standard with a license for 5 users": { plan: "standard", raises: true, limit: 5, licenseUsers: 5 },
-  "standard with a license for 2 users": { plan: "standard", raises: false, limit: 2, licenseUsers: 2 },
+  "standard with a license for 2 users": { plan: "standard", raises: true, limit: 5, licenseUsers: 2 },
   "pro, the largest plan": { plan: "pro", raises: false, limit: 25 },
   "starter that ends at the renewal": { plan: "starter", raises: false, limit: 1, canceled: true },
   "starter with a failed payment": { plan: "starter", raises: false, limit: 1, status: "past_due" },
@@ -262,7 +262,7 @@ async function main() {
   check("the host list has the four servers", hosts.length === 4, { hosts: hosts.map((host) => host.hostId) });
   check("a custom member limit row sets the limit", byId.get("host-custom")?.memberLimit === 4, limits);
   check(
-    "an owner license sets the limit and raises it for the owner",
+    "a license of 7 seats sets the limit of its owner's server",
     byId.get("host-licensed")?.memberLimit === 7 && byId.get("host-licensed")?.licenseRaisesMemberLimit === true,
     limits,
   );

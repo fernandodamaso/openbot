@@ -105,6 +105,7 @@ export function buildHarness(source: string, name: string): string {
     "--target=node",
     "--format=cjs",
     "--external=electron",
+    "--external=x11",
     "--define=__dirname=__bundleDirectory",
     '--banner=var __bundleDirectory = require("node:path").dirname(__filename);',
     `--outfile=${bundle}`,
@@ -386,6 +387,7 @@ function placedByWindowManager(properties: string): boolean {
   return (
     /_NET_WM_WINDOW_TYPE_DOCK/u.test(properties) &&
     /_NET_WM_STATE_ABOVE/u.test(properties) &&
+    /_NET_WM_STATE_SKIP_TASKBAR/u.test(properties) &&
     (/_NET_WM_STATE_STICKY/u.test(properties) || /_NET_WM_DESKTOP\(CARDINAL\) = 4294967295/u.test(properties))
   );
 }
@@ -401,6 +403,7 @@ export async function windowManagerProperties(session: Session, xid: number): Pr
   }
   assert.match(properties, /_NET_WM_WINDOW_TYPE_DOCK/u, "the window is a DOCK window");
   assert.match(properties, /_NET_WM_STATE_ABOVE/u, "the window is above other windows");
+  assert.match(properties, /_NET_WM_STATE_SKIP_TASKBAR/u, "the window is not on the taskbar");
   assert.ok(
     /_NET_WM_STATE_STICKY/u.test(properties) || /_NET_WM_DESKTOP\(CARDINAL\) = 4294967295/u.test(properties),
     "the window is on all workspaces",

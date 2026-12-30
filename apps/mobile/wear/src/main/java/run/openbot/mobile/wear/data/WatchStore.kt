@@ -65,6 +65,7 @@ class WatchStore private constructor(context: Context) {
     const val TICK_MS = 5_000L
     const val ANSWER_TIMEOUT_MS = 25_000L
     const val OFFLINE_GRACE_MS = 4_000L
+    const val SETTLE_LIMIT_MS = 8_000L
     const val AVATAR_BATCH = WatchMerge.AGENT_LIMIT
     const val AVATAR_LOAD_LIMIT_MS = 10_000L
     const val PAIR_MARGIN_MS = 7L * 24 * 60 * 60 * 1000
@@ -98,6 +99,7 @@ class WatchStore private constructor(context: Context) {
   private val feedbackIds = AtomicLong()
   private val mutableState: MutableStateFlow<WatchState>
   private var credentials: WatchDirectCredentials? = null
+  private val directFailures = mutableMapOf<String, WatchDirectFailure>()
   private var nextPairAttemptMs = 0L
   private var refreshing = false
   private var pushJob: Job? = null
@@ -167,6 +169,8 @@ class WatchStore private constructor(context: Context) {
 
   fun start() {
     if (activeJob?.isActive == true) return
+    val opened = System.currentTimeMillis()
+    mutableState.update { it.copy(settled = false) }
     activeJob =
       scope.launch {
         scheduleBackgroundRefresh()
@@ -174,7 +178,7 @@ class WatchStore private constructor(context: Context) {
         while (isActive) {
           link.check()
           val now = System.currentTimeMillis()
-          mutableState.update { it.copy(clockMs = now) }
+          mutableState.update { it.copy(clockMs = now, settled = it.settled || now - opened >= SETTLE_LIMIT_MS) }
           if (now - lastRefresh >= currentRefreshInterval) {
             lastRefresh = now
             scope.launch { refresh() }
@@ -248,20 +252,33 @@ class WatchStore private constructor(context: Context) {
     try {
       if (phoneReady) pairIfNeeded()
       val result = refreshEverywhere(phoneReady)
-      val error =
-        when {
-          result.ok -> null
-          result.error == WatchErrorCode.Timeout -> text(TextKey.error(WatchErrorCode.Timeout))
-          else -> result.message ?: text(TextKey.error(result.error ?: WatchErrorCode.Failed))
-        }
-      mutableState.update { it.copy(refreshError = error) }
+      val error = if (result.ok) null else refreshMessage(result)
+      if (result.ok) markFresh()
+      mutableState.update { it.copy(refreshError = error, settled = true) }
       if (result.ok) {
-        markFresh()
         loadMissingAvatars(phoneReady)
       }
       registerPush()
     } finally {
       refreshing = false
+    }
+  }
+
+  private fun refreshMessage(result: WatchResult): String? {
+    val servers = usableCredentials?.servers.orEmpty()
+    if (servers.isNotEmpty()) return directMessage(servers, TextKey.DISCONNECTED_TITLE)
+    if (result.error == WatchErrorCode.Timeout) return text.optional(TextKey.OFFLINE_PHONE_UPDATE)
+    return result.message ?: text(TextKey.error(result.error ?: WatchErrorCode.Failed))
+  }
+
+  private fun directMessage(servers: List<WatchDirectServer>, unavailable: String): String {
+    val failures = servers.mapNotNull { directFailures[it.serverId] }
+    val failed = text(TextKey.error(WatchErrorCode.Failed))
+    return when {
+      failures.isNotEmpty() && failures.all { it is WatchDirectFailure.Network } ->
+        text.optional(TextKey.OFFLINE_NETWORK) ?: failed
+      failures.any { it.isUnavailable } -> text(unavailable)
+      else -> failed
     }
   }
 
@@ -304,6 +321,7 @@ class WatchStore private constructor(context: Context) {
     return try {
       val result = direct.run(command, server, credentials)
       mutableState.update { it.copy(directActive = true) }
+      directFailures.remove(server.serverId)
       result
     } catch (_: WatchDirectFailure.SessionEnded) {
       if (this.credentials?.watchSessionId == credentials.watchSessionId) {
@@ -311,7 +329,8 @@ class WatchStore private constructor(context: Context) {
         useCredentials(null)
       }
       null
-    } catch (_: WatchDirectFailure) {
+    } catch (failure: WatchDirectFailure) {
+      directFailures[server.serverId] = failure
       null
     }
   }
@@ -346,7 +365,11 @@ class WatchStore private constructor(context: Context) {
     }
     rememberHostText(parts)
     val failed = reachableServers.any { it.serverId !in parts }
-    if (phoneResult == null && failed && phoneAllowed) phoneResult = exchange(WatchCommand.Refresh(null))
+    if (failed && parts.isEmpty()) {
+      val error = directMessage(reachableServers, TextKey.DISCONNECTED_TITLE)
+      mutableState.update { it.copy(refreshError = error) }
+    }
+    if (phoneResult == null && failed && phoneAllowed) phoneResult = exchangeNearby(WatchCommand.Refresh(null))
     var phone: WatchReadySnapshot? = null
     val phoneJson = phoneResult?.snapshot
     val decoded = phoneJson?.let(WatchSnapshot::decode)
@@ -429,8 +452,12 @@ class WatchStore private constructor(context: Context) {
         return result to true
       }
     }
-    val result = exchange(command)
+    val result = if (server == null) exchange(command) else exchangeNearby(command)
     result.snapshot?.let { applyJson(it, fresh = true, origin = Origin.Phone) }
+    if (server != null && result.error == WatchErrorCode.Timeout) {
+      val message = directMessage(listOf(server), TextKey.error(WatchErrorCode.Offline))
+      return WatchResult(ok = false, error = WatchErrorCode.Failed, message = message) to false
+    }
     return result to false
   }
 
@@ -522,7 +549,7 @@ class WatchStore private constructor(context: Context) {
     offlineJob =
       scope.launch {
         delay(OFFLINE_GRACE_MS)
-        mutableState.update { it.copy(reachable = false, lastFreshMs = null) }
+        mutableState.update { it.copy(reachable = false) }
       }
   }
 
@@ -534,10 +561,14 @@ class WatchStore private constructor(context: Context) {
   private fun failedResult(): WatchResult =
     WatchResult(ok = false, error = WatchErrorCode.Failed, message = text(TextKey.error(WatchErrorCode.Failed)))
 
-  private suspend fun exchange(command: WatchCommand): WatchResult {
-    val timeout = WatchResult(ok = false, error = WatchErrorCode.Timeout, message = text(TextKey.error(WatchErrorCode.Timeout)))
-    return link.exchange(command, ANSWER_TIMEOUT_MS, failedResult(), timeout)
-  }
+  private fun timeoutResult(): WatchResult =
+    WatchResult(ok = false, error = WatchErrorCode.Timeout, message = text(TextKey.error(WatchErrorCode.Timeout)))
+
+  private suspend fun exchange(command: WatchCommand): WatchResult =
+    link.exchange(command, ANSWER_TIMEOUT_MS, failedResult(), timeoutResult())
+
+  private suspend fun exchangeNearby(command: WatchCommand): WatchResult =
+    if (link.isPhoneNear()) exchange(command) else timeoutResult()
 
   private fun applyJson(json: String, fresh: Boolean, origin: Origin) {
     val next = WatchSnapshot.decode(json) ?: return

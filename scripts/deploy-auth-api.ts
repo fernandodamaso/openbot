@@ -103,6 +103,7 @@ function plannedSecrets(): WorkerSecret[] {
   secrets.push(...plannedOptionalSecret("COMPANY_SIGN_IN_SECRET"));
   secrets.push(...plannedSecretSet("HOSTED_ARCHIVE_KEY_SECRET", "B2_WORKER_KEY_ID_EU", "B2_WORKER_APPLICATION_KEY_EU"));
   secrets.push(...plannedOptionalSecret("SERVER_CLAIMS_ADMIN_TOKEN"));
+  secrets.push(...plannedOptionalSecret("LIVE_CREDITS_SECRET"));
   secrets.push(...plannedSecretSet("STORE_REVIEW_EMAIL", "STORE_REVIEW_CODE"));
   secrets.push(...plannedSecretSet("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"));
   if (!cloudflareEnvironment) secrets.push(...plannedOptionalSecret("HOSTED_POOL_ALERT_WEBHOOK_URL"));

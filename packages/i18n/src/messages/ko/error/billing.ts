@@ -13,10 +13,15 @@ export const messages = {
   "error.billing.planChangeUnavailable": "이 서버에서는 이 요금제 변경을 사용할 수 없어요.",
   "error.billing.planPaymentFailed": "새 요금제 결제에 실패했어요. 결제 수단을 업데이트한 후 다시 시도해 주세요.",
   "error.billing.planQuoteExpired": "가격이 변경됐어요. 새 가격을 확인한 후 다시 시도해 주세요.",
-  "error.billing.licenseExists": "이 계정에는 이미 라이선스가 있어요. 대신 사용자 수를 변경해 주세요.",
+  "error.billing.licenseExists": "이 계정에는 이미 라이선스가 있어요. 대신 라이선스 수를 변경해 주세요.",
   "error.billing.licenseCurrency": "라이선스는 다른 요금제와 같은 통화를 사용해야 해요.",
   "error.billing.planCurrency": "새 요금제는 다른 요금제와 같은 통화를 사용해야 해요.",
-  "error.billing.licenseUsersInUse": "라이선스 사용자 수는 현재 사용 중인 사람 수보다 적을 수 없어요.",
+  "error.billing.licenseUsersInUse":
+    "라이선스 수는 라이선스를 할당받은 사람 수보다 적을 수 없어요. 먼저 사람을 제거해 주세요.",
+  "error.billing.licenseSeatsFull": "모든 라이선스가 사용 중이에요. 라이선스를 추가하거나 사람을 제거해 주세요.",
+  "error.billing.licenseRemovalIncomplete": "이 사람을 모든 서버에서 제거하지 못했습니다. 다시 시도하세요.",
+  "error.billing.organizationManagersOnly": "이 조직의 관리자만 할 수 있습니다.",
+  "error.billing.organizationOwnerOnly": "이 조직의 소유자만 할 수 있습니다.",
   "error.billing.licensePaymentFailed":
     "추가한 사용자의 결제에 실패했어요. 결제 수단을 업데이트한 후 다시 시도해 주세요.",
   "error.billing.licenseUnavailable": "지금은 라이선스를 사용할 수 없어요.",
@@ -27,7 +32,7 @@ export const messages = {
   "error.billing.mediaContentRefused":
     "모델의 안전 검사에서 프롬프트 또는 이미지를 거부했습니다. 실제 인물, 유명 캐릭터, 브랜드, 폭력, 성인 콘텐츠는 자주 거부됩니다. 내용을 바꾼 뒤 다시 시도하세요. 크레딧은 사용되지 않았습니다.",
   "error.billing.mediaResultInvalid": "모델이 이미지나 동영상이 아닌 파일을 보냈어요. 다른 모델을 사용해 보세요.",
-  "error.billing.licenseOneUser": "이 라이선스는 사용자 1명용이에요. 사용자를 추가하려면 Team으로 변경해 주세요.",
+  "error.billing.licenseOneUser": "라이선스가 1개 있어요. 라이선스를 추가하려면 Team으로 변경해 주세요.",
   "error.billing.licensePlanChange":
     "이 라이선스는 해당 요금제로 변경할 수 없어요. 라이선스를 취소한 후 새 요금제를 구매해 주세요.",
   "error.billing.noLicense": "이 계정에는 라이선스가 없어요.",

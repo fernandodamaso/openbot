@@ -34,12 +34,21 @@ const REFUSALS: Readonly<Record<string, AcpError>> = {
     },
   },
 };
+const REFUSED_HISTORY = "case:grok-refused-history";
+const REFUSED_KEY = "case:grok-refused-key";
+const badRequest = (reason: string): AcpError => ({
+  code: -32603,
+  message: "Internal error",
+  data: { message: `API error (status 400 Bad Request): ${reason}`, http_status: 400 },
+});
+const refusedSessions = new Set<string>();
 let count = 0;
 const setup = (request: AcpRequest, peer: AcpPeer) => {
   const sessionId =
     request.method === "session/new" ? `grok-${process.pid}-${++count}` : (request.params.sessionId ?? "");
   logEntry({ event: request.method, sessionId });
   peer.reply(request, { sessionId, models: { availableModels: MODELS, currentModelId: "grok-4.5" } });
+  peer.notify("_x.ai/mcp_initialized", { sessionId });
 };
 const settings = (request: AcpRequest, peer: AcpPeer) => {
   logEntry({ event: request.method, hang: hangs() });
@@ -62,7 +71,22 @@ serveFakeAcpAgent({
   "session/prompt": (request, peer) => {
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     const refusal = Object.entries(REFUSALS).find(([marker]) => text.includes(marker))?.[1];
-    logEntry({ event: "prompt", sessionId: request.params.sessionId ?? "" });
+    const sessionId = request.params.sessionId ?? "";
+    logEntry({ event: "prompt", sessionId });
+    if (text.includes(REFUSED_KEY)) {
+      peer.fail(request, badRequest("invalid-argument: Incorrect API key provided."));
+      return;
+    }
+    if (text.includes(REFUSED_HISTORY) && !text.includes("Continue the unfinished task below.")) {
+      const call = { toolCallId: "refused-step", title: "Submit application 1", kind: "execute" as const };
+      peer.update(sessionId, { sessionUpdate: "tool_call", ...call, status: "in_progress" });
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed" });
+      refusedSessions.add(sessionId);
+    }
+    if (refusedSessions.has(sessionId)) {
+      peer.fail(request, badRequest("invalid_request_error: Invalid tool call function name"));
+      return;
+    }
     if (refusal) {
       peer.fail(request, refusal);
       return;

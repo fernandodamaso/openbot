@@ -98,6 +98,8 @@ export const messages = {
     "{provider} odmówił skompaktowania tego czatu. Czat się nie zmienił. Oczekujące wiadomości trafiają teraz do agenta. Wybierz „Kompaktuj”, aby spróbować ponownie, albo zacznij nowy czat.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} odmówił skompaktowania tego czatu. Dwa kompaktowania tego czatu z rzędu się nie udały, więc OpenBot przestaje go kompaktować automatycznie. Wybierz „Kompaktuj”, aby spróbować ponownie, albo zacznij nowy czat.",
+  "error.backend.contextCompactionCancelled":
+    "Rozszerzenie Pi anulowało to kompaktowanie, więc czat się nie zmienił. Rozszerzenie może samo zmniejszyć czat. Aby OpenBot mógł go skompaktować, zmień ustawienia rozszerzenia albo je wyłącz.",
   "error.backend.contextCompactionTimedOut":
     "Kompaktowanie tego czatu trwało zbyt długo, więc OpenBot je zatrzymał. Czat się nie zmienił. Oczekujące wiadomości trafiają teraz do agenta.",
   "error.backend.providerModelAtCapacity":
@@ -126,6 +128,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Kanał ma niepotwierdzone rozpoczęcie przydziału. Sprawdź jego wynik przed usunięciem.",
   "error.backend.channelNotFound": "Nie znaleziono kanału.",
+  "error.backend.channelIdNear":
+    "Żaden kanał nie ma identyfikatora {id}. Kanał {name} ma prawie taki sam identyfikator {nearId}. Jeśli chodzi o ten kanał, spróbuj ponownie z jego identyfikatorem.",
   "error.backend.channelMemberUnavailable": "Członek kanału jest niedostępny.",
   "error.backend.channelInstructionsTooLong":
     "Skróć instrukcje do 2000 znaków. Dłuższe instrukcje nie zostaną zapisane.",
@@ -223,6 +227,8 @@ export const messages = {
     "Uruchomienie zatrzymało się z błędem, ale bez podanego powodu. Otwórz uruchomienie, aby zobaczyć, co zrobił agent.",
   "error.backend.routineRunNotStarted":
     "OpenBot nie mógł otworzyć folderu agenta, więc to uruchomienie się nie zaczęło.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot nie mógł otworzyć folderu agenta, więc to uruchomienie się nie zaczęło. Gdy folder będzie znowu dostępny, otwórz rutynę i wybierz „Uruchom test”.",
   "error.backend.turnNotStarted": "Dostawca nie rozpoczął tej tury.",
   "error.backend.turnStartUnconfirmed":
     "{provider} nie potwierdził na czas, że rozpoczął tę wiadomość. OpenBot nie wysyła jej ponownie, aby praca nie wykonała się dwa razy. OpenBot czeka do 5 minut, aż agent zacznie.",
@@ -452,6 +458,8 @@ export const messages = {
     "Serwer zatrzymał się z kodem wyjścia {code} przed odpowiedzią i nie napisał żadnego tekstu błędu. OpenBot uruchamia go z mniejszą liczbą zmiennych środowiskowych niż terminal i nie w folderze terminala. Jeśli potrzebuje zmiennej, na przykład klucza API, dodaj jej nazwę w sekcji Przekazywanie zmiennych środowiskowych: serwer dostanie wtedy wartość z komputera, na którym działa OpenBot. Jeśli czyta pliki z folderu, ustaw Katalog roboczy na ten folder: wtedy ten serwer dostaną tylko agenci Claude i Codex.",
   "error.backend.mcpServerDownloadFailed":
     "Serwer się nie uruchomił, bo jego pobieranie się nie powiodło. Sprawdź połączenie z internetem, a potem spróbuj ponownie.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "Serwer się nie uruchomił, bo jego pobieranie nie skończyło się w ciągu {seconds} s. Żaden klucz nie został jeszcze sprawdzony. Spróbuj ponownie: pobrane już części zostają zachowane.",
   "error.backend.mcpServerCaFileUnusable":
     "Serwer się nie uruchomił, bo brakuje pliku certyfikatu {path} lub jest on nieprawidłowy. Popraw lub usuń wiersz cafile w pliku .npmrc lub .bunfig.toml w folderze domowym komputera, na którym działa OpenBot, a potem spróbuj ponownie.",
   "error.backend.mcpServerFailedToStart": "Serwer się nie uruchomił: {reason}",
@@ -490,6 +498,12 @@ export const messages = {
     "{provider} nie może połączyć się z serwerem MCP {name}. Otwórz {name} w Marketplace, Aplikacje, i sprawdź, czy adres jest poprawny i czy serwer działa. Potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} połączył się z serwerem MCP {name}, ale nie otrzymał listy narzędzi, których może użyć. Sprawdź, czy aplikacja, która uruchamia serwer, jest otwarta, gotowa i aktualna. Odczekaj minutę i wyślij nową wiadomość.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} nie może użyć serwera MCP {name}, bo nie akceptuje odpowiedzi serwera. Nowy czat nie pomoże. Agenci z innymi dostawcami mogą być w stanie go użyć.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Przy ostatnim uruchomieniu serwera MCP {name} {provider} nie zaakceptował odpowiedzi serwera. Agenci z innymi dostawcami mogą być w stanie go użyć.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} nie może użyć serwera MCP {name}, bo nie akceptuje formatu narzędzia {tool}. Nowy czat nie pomoże. Agenci z innymi dostawcami mogą być w stanie go użyć.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ OpenBot nie znalazł jego programu. Rozpocznij nowy czat, aby spróbować ponownie. Jeśli nadal się nie uruchamia, otwórz {name} w Marketplace, Aplikacje, wybierz Edytuj i sprawdź jego polecenie.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -506,6 +520,10 @@ export const messages = {
     "{provider} nie może pobrać narzędzi GitHub, ponieważ GitHub nie odpowiedział. Otwórz GitHub w Marketplace, Aplikacje, i połącz go ponownie, jeśli o to poprosi. Potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.computerUseNotStarted":
     "{provider} nie może uruchomić Sterowania PC, więc agenci nie mogą teraz używać innych aplikacji. Rozpocznij nowy czat, aby spróbować ponownie. Jeśli znowu się nie uda, uruchom ponownie OpenBot i sprawdź konfigurację w Ustawienia, Sterowanie PC.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "Sterowanie PC nie uruchomiło się dla {agent} w czacie głównym, więc ten agent nie może tam używać innych aplikacji. Rozpocznij z nim nowy czat, aby spróbować ponownie. Jeśli znowu się nie uda, uruchom ponownie OpenBot i sprawdź Ustawienia, Sterowanie PC.",
+  "error.backend.computerUseNotStartedInThread":
+    "Sterowanie PC nie uruchomiło się dla {agent} w „{thread}”, więc ten agent nie może tam używać innych aplikacji. Rozpocznij nowy czat lub wątek, aby spróbować ponownie. Jeśli znowu się nie uda, uruchom ponownie OpenBot i sprawdź Ustawienia, Sterowanie PC.",
   "error.backend.codexAutoReviewRequired":
     "Zasady Codex w twojej organizacji wymagają automatycznej weryfikacji. Codex zatwierdza lub odrzuca działania tego agenta, więc OpenBot nie pyta cię wcześniej.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -515,7 +533,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot nie mógł teraz odnowić logowania do tego serwera MCP. Logowanie zostaje zachowane, a następne żądanie spróbuje ponownie. Jeśli błąd się powtarza, użytkownik może wylogować się z serwera w OpenBot i zalogować ponownie.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie Google w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
+    "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
   "error.backend.mcpServerUnreachable": "OpenBot nie mógł połączyć się z serwerem. Sprawdź URL i sieć.",
   "error.backend.mcpServerUnreachableAt":
     "Komputer, na którym działa OpenBot, nie mógł połączyć się z {host}. Sprawdź, czy zapora, VPN, proxy lub filtr DNS na tym komputerze nie blokuje tego adresu.",
@@ -612,6 +630,12 @@ export const messages = {
   "error.backend.promptInactive": "Ten prompt nie jest już aktywny.",
   "error.backend.promptAnswerMismatch": "Odpowiedź na prompt nie pasuje do aktywnego pytania.",
   "error.backend.promptChoiceOnly": "To pytanie przyjmuje tylko podane opcje. Odpowiedz jedną z nich.",
+  "error.backend.promptTooManyChoices": {
+    one: "To pytanie przyjmuje tylko {count} opcję. Usuń pozostałe i wyślij odpowiedź ponownie.",
+    few: "To pytanie przyjmuje maksymalnie {count} opcje. Usuń część z nich i wyślij odpowiedź ponownie.",
+    many: "To pytanie przyjmuje maksymalnie {count} opcji. Usuń część z nich i wyślij odpowiedź ponownie.",
+    other: "To pytanie przyjmuje maksymalnie {count} opcji. Usuń część z nich i wyślij odpowiedź ponownie.",
+  },
   "error.backend.approvalInactive": "To zatwierdzenie nie jest już aktywne.",
   "error.backend.feedbackNeedsPhone":
     "To zgłoszenie może wysłać tylko aplikacja OpenBot na telefon, bo dodaje wersję i dziennik pomocy telefonu. Otwórz ten czat na telefonie. Jeśli zobaczysz tam ten komunikat, zaktualizuj aplikację na telefonie.",
@@ -695,6 +719,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
   "error.backend.browserScreenshotViewportCut":
     "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot przestał rysować swoje okna, więc przeglądarka nie może zrobić zrzutu ekranu. OpenBot spróbuje to naprawić, gdy komputer będzie odblokowany i używany. Spróbuj ponownie za minutę. Jeśli okno OpenBot będzie nadal zamrożone, zamknij OpenBot i otwórz go ponownie.",
   "error.backend.browserTypingValueRefused":
     "Pole nie przyjęło tekstu i zachowało swoją wartość. Użyj formatu {format}.",
   "error.backend.browserTypingReadOnly": "Pole jest tylko do odczytu i zachowało swoją wartość.",

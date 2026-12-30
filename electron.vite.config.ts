@@ -46,6 +46,7 @@ export default defineConfig({
       pdfCMapFiles(),
       languageCatalogsOnDisk(),
       databaseHostImportsEffect(),
+      fflateRequireBinding(),
       latin1Source(),
       externalizeDepsPlugin({ exclude: BUNDLED_COPIES_OF_PACKAGED_LIBRARIES }),
       bundledLicenses(),
@@ -160,6 +161,29 @@ function databaseHostImportsEffect(): Plugin {
       source === "effect" && importer !== undefined && normalizePath(importer) === host
         ? { id: source, external: true }
         : null,
+  };
+}
+
+function fflateRequireBinding(): Plugin {
+  const declaration = "var require = createRequire('/');";
+  const workerLoad = "(_a = require('worker_threads'),";
+  return {
+    name: "openbot:fflate-require-binding",
+    apply: "build",
+    transform: {
+      filter: { id: /[/\\]node_modules[/\\]fflate[/\\]esm[/\\]index\.mjs(?:\?.*)?$/u },
+      handler(code) {
+        if (!code.includes(declaration) || !code.includes(workerLoad)) {
+          this.error("Unexpected fflate ESM require binding; update openbot:fflate-require-binding.");
+        }
+        return {
+          code: code
+            .replace(declaration, "var __fflate_require__ = createRequire('/');")
+            .replace(workerLoad, "(_a = __fflate_require__('worker_threads'),"),
+          map: null,
+        };
+      },
+    },
   };
 }
 

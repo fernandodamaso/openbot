@@ -4,10 +4,8 @@ import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useUniwind } from "uniwind";
 import { openEmailLink } from "@/features/links/model/open-email-link";
-import { useText } from "@/shared/lib/text";
 import { htmlPageDocument, htmlPageReplyScript, parseHtmlPageMessage } from "../model/html-page-document";
 import type { HtmlPageProps } from "./html-page";
-import { copyToClipboard } from "./use-copy-message";
 
 const TAP_WINDOW_MS = 1_000;
 const REPEAT_LOSS_WINDOW_MS = 60_000;
@@ -38,7 +36,6 @@ export function HtmlPageView({
   coveredBottom = 0,
   onReady,
 }: HtmlPageProps) {
-  const { t } = useText();
   const { theme } = useUniwind();
   const appearance = theme === "dark" ? "dark" : "light";
   const screen = mode === "screen";
@@ -115,22 +112,12 @@ export function HtmlPageView({
               ? (event: { nativeEvent: { data: string } }) => receive(event.nativeEvent.data)
               : undefined
         }
-        menuItems={
-          quote
-            ? [
-                { key: "quote", label: quote.label },
-                { key: "copy", label: t("common.copy") },
-              ]
-            : undefined
-        }
+        menuItems={quote ? [{ key: "quote", label: quote.label }] : undefined}
         onCustomMenuSelection={
           quote
             ? ({ nativeEvent }) => {
                 const text = nativeEvent.selectedText.replace(/\s+/gu, " ").trim();
-                if (!text) return;
-                if (nativeEvent.key === "copy")
-                  void copyToClipboard(nativeEvent.selectedText, "mobile.browser.notice.copyFailed", t);
-                else quote.send(text);
+                if (text) quote.send(text);
               }
             : undefined
         }

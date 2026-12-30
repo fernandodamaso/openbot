@@ -19,6 +19,7 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DashboardPageLinkContext } from "@/features/chat/components/chat-dashboard-links";
+import { SharedFileLinks } from "@/features/chat/components/chat-file-actions";
 import { DashboardAskBar } from "@/features/dashboard/components/dashboard-ask-bar";
 import { DashboardHtmlPage, DashboardPageLoading } from "@/features/dashboard/components/dashboard-html-page";
 import { DashboardList } from "@/features/dashboard/components/dashboard-list";
@@ -107,7 +108,11 @@ function DashboardTabEmpty() {
 
 export function ServerDashboardScreen() {
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
-  return <ServerDashboard key={serverId} serverId={serverId} />;
+  return (
+    <SharedFileLinks key={serverId} serverId={serverId}>
+      <ServerDashboard serverId={serverId} />
+    </SharedFileLinks>
+  );
 }
 
 function useRequestedPage(serverId: string, pages: readonly DashboardPageSummary[] | null) {

@@ -1,4 +1,5 @@
 import { isKeyOnlyProvider, isKnownAgentProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
+import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
 import { providerCliSource } from "@openbot/contracts/cli-version";
 import { bugReportFormUrl } from "@openbot/contracts/feedback";
 import type {
@@ -183,6 +184,7 @@ const WEB_EXTERNAL_DESTINATIONS: Partial<Record<ExternalDestination, string>> = 
   guides: "https://openbot.run/guides",
   discord: "https://discord.openbot.run",
   x: "https://x.com/OpenBot_",
+  "chrome-extension": CHROME_EXTENSION_URL,
 };
 
 export function openWebDestination(destination: ExternalDestination): Promise<void> {

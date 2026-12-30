@@ -40,8 +40,15 @@ export function withHostAccounts(
   };
 }
 
+const hostAgentAccountsCache = new WeakMap<HostProviderAccounts, Map<string, string>>();
+
 function hostAgentAccount(host: HostProviderAccounts, agentId: string): string | undefined {
-  return host.agents.find((agent) => agent.agentId === agentId)?.accountId;
+  let byAgent = hostAgentAccountsCache.get(host);
+  if (!byAgent) {
+    byAgent = new Map(host.agents.map((agent) => [agent.agentId, agent.accountId]));
+    hostAgentAccountsCache.set(host, byAgent);
+  }
+  return byAgent.get(agentId);
 }
 
 type AgentAccount = Pick<ClientAgentSummary, "id" | "providerAccountId">;

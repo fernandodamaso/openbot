@@ -1,12 +1,14 @@
 package run.openbot.speech
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.AssetManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
 import android.util.Base64
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -46,6 +48,12 @@ private const val INTERIM_FRAMES = 10
 private const val RECOGNITION_PEAK = 0.7f
 private const val MAXIMUM_RECOGNITION_GAIN = 10f
 
+internal interface PhoneRecognizer {
+  var language: String
+  fun decode(samples: FloatArray): String
+  fun release()
+}
+
 /** The speech models of the phone in sherpa-onnx. */
 internal enum class RecognizerModel { PARAKEET, QWEN3_ASR, WHISPER, ZIPFORMER, SENSE_VOICE }
 
@@ -54,10 +62,11 @@ internal enum class RecognizerModel { PARAKEET, QWEN3_ASR, WHISPER, ZIPFORMER, S
  * desktop; Qwen3-ASR 0.6B also hears Chinese mixed with English. Both find the spoken language
  * themselves. Only the recognition executor uses it.
  */
-internal class OfflineSpeechRecognizer(val directory: String, val model: RecognizerModel, threads: Int) {
+internal class OfflineSpeechRecognizer(directory: String, private val model: RecognizerModel, threads: Int) :
+  PhoneRecognizer {
   private val recognizer: OfflineRecognizer
 
-  var language = ""
+  override var language = ""
     set(value) {
       if (field == value) return
       field = value
@@ -141,7 +150,7 @@ internal class OfflineSpeechRecognizer(val directory: String, val model: Recogni
     )
   }
 
-  fun decode(samples: FloatArray): String {
+  override fun decode(samples: FloatArray): String {
     if (samples.isEmpty()) return ""
     val stream = recognizer.createStream()
     if (model == RecognizerModel.WHISPER) stream.setOption("max_tokens_per_second", "15")
@@ -155,7 +164,7 @@ internal class OfflineSpeechRecognizer(val directory: String, val model: Recogni
     }
   }
 
-  fun release() = recognizer.release()
+  override fun release() = recognizer.release()
 }
 
 private class SettledText(val segment: Int, val voiced: Int, val text: String)
@@ -219,11 +228,12 @@ private class LoudnessMeter {
 internal class SpeechCapture(
   private val executor: ExecutorService,
   private val recognition: ExecutorService,
-  private val recognizer: () -> OfflineSpeechRecognizer?,
+  private val recognizer: () -> PhoneRecognizer?,
   private val send: (String, Map<String, Any?>) -> Unit,
   private val interrupt: () -> Unit,
   private val assets: () -> AssetManager?,
   private val replyInHeadphones: () -> Boolean,
+  private val context: () -> Context?,
 ) {
   private var conversation = false
   private var echoCancelling = false
@@ -242,6 +252,7 @@ internal class SpeechCapture(
 
   private var record: AudioRecord? = null
   private var external: ExternalMicrophone? = null
+  private var speech: RemoteRecognizer? = null
   private var reader: Thread? = null
   private var meter = LoudnessMeter()
   private val segment = SampleBuffer()
@@ -288,16 +299,18 @@ internal class SpeechCapture(
   private fun buildSpeakerCheck() {
     val model = speakerModel
     val profile = voiceProfile
-    speaker = if (conversation && model != null && profile != null) SpeakerCheck(model, profile.first, profile.second) else null
+    val checks = conversation && !RemoteVoice.routed
+    speaker = if (checks && model != null && profile != null) SpeakerCheck(model, profile.first, profile.second) else null
   }
 
   fun speechOnlySamples(samples: FloatArray): FloatArray = speechOnly(samples, SpeechDetector.load(assets()))
 
   /** Runs on `executor`. The caller checked the microphone permission. */
   @SuppressLint("MissingPermission")
-  fun start(mode: String) {
+  fun start(mode: String, locale: String? = null) {
     val interrupted = if (this.mode == "monitor" && watch.fired) watch.speech() else emptyList()
     stopRecord()
+    stopSpeech()
     session += 1
     this.mode = mode
     reset()
@@ -308,7 +321,8 @@ internal class SpeechCapture(
     } else {
       MediaRecorder.AudioSource.VOICE_RECOGNITION
     }
-    val car = CarMicrophone.open()
+    if (mode == "speech") startSpeech(locale)
+    val car = if (RemoteVoice.routed) RemoteMicrophone() else CarMicrophone.open()
     if (car != null) {
       startCar(car, interrupted, replying)
       return
@@ -401,6 +415,37 @@ internal class SpeechCapture(
     }, "openbot-speech-car-capture").apply { start() }
   }
 
+  private fun startSpeech(locale: String?) {
+    val context = context()
+    if (context == null || !RemoteVoice.routed || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      mode = null
+      throw IllegalStateException("The speech recognizer could not start.")
+    }
+    val own = session
+    speech = RemoteRecognizer(
+      context = context,
+      locale = locale,
+      onText = { text, final ->
+        executor.execute {
+          if (own == session && mode == "speech") send("onCaptureText", mapOf("text" to text, "final" to final))
+        }
+      },
+      onEnd = { error ->
+        executor.execute {
+          if (own == session) {
+            stopRecord()
+            end(error)
+          }
+        }
+      },
+    ).also { it.start() }
+  }
+
+  private fun stopSpeech() {
+    speech?.cancel()
+    speech = null
+  }
+
   private fun attachEffects(sessionId: Int) {
     echoCanceller = if (AcousticEchoCanceler.isAvailable()) {
       try {
@@ -437,6 +482,10 @@ internal class SpeechCapture(
       frames.forEach(::sendAudio)
       return
     }
+    if (mode == "speech") {
+      frames.forEach(::appendSpeech)
+      return
+    }
     frames.forEach(segment::append)
     spoke = true
     loudFrames = SPEECH_START_FRAMES
@@ -447,7 +496,10 @@ internal class SpeechCapture(
     val current = mode ?: return
     stopRecord()
     val own = session
-    if (current == "transcribe") {
+    val recognizing = speech
+    if (recognizing != null) {
+      recognizing.finish()
+    } else if (current == "transcribe") {
       if (spoke) commit()
       recognition.execute { executor.execute { if (own == session) end(null) } }
     } else {
@@ -458,6 +510,7 @@ internal class SpeechCapture(
   /** Runs on `executor`. No event follows. */
   fun cancel() {
     stopRecord()
+    stopSpeech()
     session += 1
     mode = null
     reset()
@@ -471,6 +524,7 @@ internal class SpeechCapture(
   }
 
   private fun end(error: String?) {
+    stopSpeech()
     session += 1
     mode = null
     reset()
@@ -542,12 +596,16 @@ internal class SpeechCapture(
         return
       }
       frames = passed.flatMap { (part, user) -> gate.pass(part, user) }
-      if (frames.isEmpty() && mode == "stream") frames = listOf(FloatArray(frame.size))
+      if (frames.isEmpty() && (mode == "stream" || mode == "speech")) frames = listOf(FloatArray(frame.size))
     }
     send("onCaptureLevel", mapOf("level" to loudness * loudness, "speaking" to speaking))
     if (mode == "monitor") return
     if (mode == "stream") {
       frames.forEach(::sendAudio)
+      return
+    }
+    if (mode == "speech") {
+      frames.forEach(::appendSpeech)
       return
     }
     frames.forEach(segment::append)
@@ -643,8 +701,16 @@ internal class SpeechCapture(
   }
 
   private fun sendAudio(frame: FloatArray) {
+    send("onCaptureAudio", mapOf("pcm" to Base64.encodeToString(pcmOf(frame), Base64.NO_WRAP)))
+  }
+
+  private fun appendSpeech(frame: FloatArray) {
+    speech?.append(pcmOf(frame))
+  }
+
+  private fun pcmOf(frame: FloatArray): ByteArray {
     val bytes = ByteBuffer.allocate(frame.size * 2).order(ByteOrder.LITTLE_ENDIAN)
     for (sample in frame) bytes.putShort((max(-1f, min(1f, sample)) * 32_767).toInt().toShort())
-    send("onCaptureAudio", mapOf("pcm" to Base64.encodeToString(bytes.array(), Base64.NO_WRAP)))
+    return bytes.array()
   }
 }

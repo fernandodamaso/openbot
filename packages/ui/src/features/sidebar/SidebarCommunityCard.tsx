@@ -1,6 +1,8 @@
-import { Button, IconButton, X } from "@openbot/ui";
+import { Button, IconButton } from "@openbot/ui";
+import { PlushMascot } from "../../plush-loader";
 import { useText } from "../../text";
 import { DiscordMark, XMark } from "../settings/brand-marks";
+import { SidebarPromoCardFrame } from "./SidebarPromoCardFrame";
 
 export function SidebarCommunityCard(props: {
   onJoinDiscord: () => void;
@@ -9,36 +11,42 @@ export function SidebarCommunityCard(props: {
 }) {
   const { t } = useText();
   return (
-    <section class="sidebar-mobile-app" aria-labelledby="sidebar-community-title">
-      <div class="sidebar-mobile-app-header">
-        <DiscordMark class="sidebar-mobile-app-icon" />
-        <strong id="sidebar-community-title">{t("sidebar.community.title")}</strong>
-        <IconButton
-          class="sidebar-mobile-app-dismiss"
-          size="icon-xs"
-          variant="ghost"
-          label={t("sidebar.community.dismiss")}
-          data-cuelume-tap="close"
-          onClick={() => props.onDismiss()}
-        >
-          <X aria-hidden="true" />
-        </IconButton>
-      </div>
-      <p class="sidebar-mobile-app-body">{t("sidebar.community.body")}</p>
-      <div class="sidebar-community-actions">
-        <Button type="button" variant="secondary" size="sm" onClick={() => props.onJoinDiscord()}>
-          <DiscordMark class="sidebar-community-mark" />
-          <span class="sidebar-mobile-app-button-label">{t("sidebar.community.joinDiscord")}</span>
-        </Button>
-        <IconButton
-          variant="secondary"
-          size="icon-sm"
-          label={t("sidebar.community.followX")}
-          onClick={() => props.onFollowX()}
-        >
-          <XMark class="sidebar-community-mark" />
-        </IconButton>
-      </div>
-    </section>
+    <SidebarPromoCardFrame
+      class="sidebar-community-card"
+      title={t("sidebar.community.title")}
+      body={t("sidebar.community.body")}
+      dismissLabel={t("sidebar.community.dismiss")}
+      actionsLayout="split"
+      onDismiss={props.onDismiss}
+      stage={() => (
+        <div class="sidebar-community-stage" aria-hidden="true">
+          <span class="sidebar-community-tile" data-index="0">
+            <DiscordMark class="sidebar-community-tile-mark" />
+          </span>
+          <span class="sidebar-community-tile" data-index="1">
+            <XMark class="sidebar-community-tile-mark" />
+          </span>
+          <span class="sidebar-community-plush">
+            <PlushMascot face="happy" />
+          </span>
+        </div>
+      )}
+      actions={
+        <>
+          <Button type="button" size="sm" onClick={() => props.onJoinDiscord()}>
+            <DiscordMark class="sidebar-mobile-app-platform-logo" />
+            <span class="sidebar-mobile-app-button-label">{t("sidebar.community.joinDiscord")}</span>
+          </Button>
+          <IconButton
+            size="icon-sm"
+            class="sidebar-promo-icon-action"
+            label={t("sidebar.community.followX")}
+            onClick={() => props.onFollowX()}
+          >
+            <XMark class="sidebar-mobile-app-platform-logo" />
+          </IconButton>
+        </>
+      }
+    />
   );
 }

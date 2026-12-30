@@ -304,6 +304,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
           {(approval) => (
             <ApprovalCard
               approval={approval()}
+              wholeApproval={props.workspace.wholeApproval}
               agentName={props.agent.name}
               onApprove={() => props.workspace.answerApproval({ requestId: approval().requestId, decision: "accept" })}
               onReject={() => props.workspace.answerApproval({ requestId: approval().requestId, decision: "decline" })}

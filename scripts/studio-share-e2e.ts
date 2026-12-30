@@ -8,6 +8,11 @@ import { GAME_STUDIO_PROFILE, type StudioShareResult } from "@openbot/contracts/
 import { HOSTED_SITE_UNLINKED_LIMIT, HOSTED_SITE_UPLOAD_LIMITS } from "@openbot/contracts/hosted-sites";
 import { DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import {
+  isStudioExploreApp,
+  type StudioExploreApp,
+  type StudioExploreHostInput,
+} from "@openbot/contracts/studio-explore";
 import { replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
 import { chromium, type Locator } from "playwright-core";
@@ -20,7 +25,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { type HostedSiteAuthClient, HostedSiteDesktopService } from "../src/main/hosted-site-service";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-store";
-import { StudioGameSharing } from "../src/main/studio-game-sharing";
+import { type StudioExploreApi, StudioGameSharing } from "../src/main/studio-game-sharing";
 import { createLiveKeys } from "../src/main/studio-live-link";
 import { parseRemix, STUDIO_REMIX_FILE } from "../src/main/studio-remix";
 import { threeGameHost } from "../src/main/three-game-builder";
@@ -83,6 +88,31 @@ await runCauseEffect(agents.initialize());
 const folder = join(root, "shared-games");
 let signedIn = true;
 
+let lostPublishAnswers = 0;
+const exploreApp = (value: unknown) => z.custom<StudioExploreApp>(isStudioExploreApp).parse(value);
+const exploreApi: StudioExploreApi = {
+  publish: (input) =>
+    auth
+      .requestAuthorized(
+        "/v1/studio/explore/apps",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) },
+        exploreApp,
+      )
+      .pipe(
+        Effect.filterOrFail(
+          () => lostPublishAnswers === 0,
+          () => {
+            lostPublishAnswers -= 1;
+            return new CentralAuthOperationError({ cause: new TypeError("The connection closed.") });
+          },
+        ),
+      ),
+  unpublish: (appOrSiteId) =>
+    auth.requestAuthorized(`/v1/studio/explore/apps/${appOrSiteId}`, { method: "DELETE" }, () => undefined),
+  find: (appOrSiteId) =>
+    auth.requestAuthorized(`/v1/studio/explore/apps/${appOrSiteId}`, { method: "GET" }, exploreApp),
+};
+
 async function openSharing() {
   const store = new SharedGamesStore(join(root, SHARED_GAMES_FILE));
   await runCauseEffect(store.initialize());
@@ -99,6 +129,7 @@ async function openSharing() {
     localSites: true,
     signedIn: () => signedIn,
     saveAnswers: () => Effect.void,
+    exploreApi,
   });
   sharing.start();
   return { store, sharing };
@@ -115,6 +146,11 @@ const page = (agent: Game, html: string) => writeFile(join(agent.workspacePath, 
 function startNewPublishHour() {
   d1(
     `UPDATE site_deployments SET activation_authorized_at = activation_authorized_at - 3600000
+     WHERE user_id IN (${quote(userId)}, ${quote(otherUserId)})`,
+    z.unknown(),
+  );
+  d1(
+    `UPDATE site_creation_events SET created_at = created_at - 3600000
      WHERE user_id IN (${quote(userId)}, ${quote(otherUserId)})`,
     z.unknown(),
   );
@@ -189,7 +225,7 @@ try {
 
   const first = sharedLink(await ask("share", web));
   assert.equal(first.current, true);
-  assert.ok(first.expiresAt > now + 29 * 86_400_000);
+  assert.equal(first.expiresAt, 0);
   const opened = await openLink(first.url);
   assert.equal(opened.status, 200);
   assert.ok(opened.text.includes("First game"));
@@ -254,20 +290,18 @@ try {
   pass("a copy of an app has the scripts next to its page");
 
   const DAY = 86_400_000;
-  const endSoon = async (agent = web) => {
+  const saveOldEndDate = async (agent: Game, expiresAt: number) => {
     const game = store.get(agent.id);
     assert.ok(game);
-    await runCauseEffect(store.set(agent.id, { ...game, expiresAt: Date.now() + 2 * DAY }));
-    await runCauseEffect(sharing.renewLinks());
+    await runCauseEffect(store.set(agent.id, { ...game, expiresAt }));
+    await runCauseEffect(sharing.clearOldEndDates());
     return sharedLink(await ask("status", agent));
   };
   await writeFile(join(scripted.workspacePath, "player.js"), "const secretPlan = 1;\n");
-  assert.ok((await endSoon(scripted)).expiresAt < Date.now() + 3 * DAY);
+  assert.equal((await saveOldEndDate(scripted, Date.now() + 2 * DAY)).expiresAt, 0);
   assert.ok(!(await (await fetch(remixAddress(scriptedLink.url))).text()).includes("secretPlan"));
-  await writeFile(join(scripted.workspacePath, "player.js"), playerScript);
-  assert.ok((await endSoon(scripted)).expiresAt > Date.now() + 29 * DAY);
   await ask("stop", scripted);
-  pass("a renewal does not publish changed sources of an app that friends can copy");
+  pass("an old end date goes away without a publish of the changed sources");
 
   await runCauseEffect(sharing.allowRemix(web.id, false));
   assert.equal(sharedLink(await ask("share", web)).url, first.url);
@@ -334,12 +368,29 @@ try {
   accountToken = token;
   pass("a second account cannot lose the link that the first account made");
 
-  assert.ok((await endSoon()).expiresAt < Date.now() + 3 * DAY);
+  const kept = await saveOldEndDate(web, Date.now() - DAY);
+  assert.deepEqual(kept, { kind: "shared", url: first.url, expiresAt: 0, current: false });
   await page(web, secondGame);
-  const renewed = await endSoon();
-  assert.equal(renewed.url, first.url);
-  assert.ok(renewed.expiresAt > Date.now() + 29 * DAY);
-  pass("a link that ends soon gets a new end date by itself, but never with a changed app");
+  pass("an app that is online stays shared after its old end date");
+
+  const saveOffline = async () => {
+    const game = store.get(web.id);
+    assert.ok(game);
+    await runCauseEffect(store.set(web.id, { ...game, expiresAt: Date.now() - DAY }));
+    signedIn = false;
+    await runCauseEffect(sharing.clearOldEndDates());
+    signedIn = true;
+    assert.deepEqual(await ask("status", web), { kind: "private" });
+  };
+  await saveOffline();
+  assert.equal(sharedLink(await ask("share", web)).url, first.url);
+  pass("a share after an old end date updates the site that is still online and keeps its link");
+  await saveOffline();
+  sharing.signInChanged();
+  for (const end = Date.now() + 15_000; store.get(web.id)?.expiresAt !== 0 && Date.now() < end; )
+    await Effect.runPromise(Effect.sleep("100 millis"));
+  assert.equal(sharedLink(await ask("status", web)).url, first.url);
+  pass("a sign-in clears the old end date of a site that is online");
 
   const live = { status: 500, type: "application/json", deleted: 0, calls: "", answers: Promise.resolve() };
   const liveServer = createServer(async (request, response) => {
@@ -424,10 +475,32 @@ try {
     assert.equal(live.calls, "GET DELETE ");
     await ask("stop", web);
     await forgotten();
+    startNewPublishHour();
+    await liveGame();
+    const capped = store.get(web.id);
+    assert.ok(capped);
+    const setCap = (liveCreditCap: number) =>
+      runCauseEffect(sharing.explore({ kind: "liveBudget", agentId: web.id, liveCreditCap }, web));
+    assert.deepEqual(await setCap(5), { kind: "liveBudget", liveCreditCap: 5, liveCreditsUsed: 0 });
+    assert.equal(store.get(web.id)?.liveCreditCap, 5);
+    await runCauseEffect(
+      auth.requestAuthorized(
+        `/v1/sites/${capped.siteId}`,
+        { method: "DELETE", headers: { "Idempotency-Key": randomUUID() } },
+        (body) => body,
+      ),
+    );
+    live.status = 500;
+    assert.equal((await setCap(10)).kind, "refused");
+    assert.equal(store.get(web.id)?.live?.privateKey, keys.privateKey);
+    live.status = 200;
+    await ask("stop", web);
+    await forgotten();
   } finally {
     liveServer.close();
   }
-  assert.equal(live.deleted, 7);
+  assert.equal(live.deleted, 8);
+  pass("a new monthly limit for an app that another device deleted keeps its last answers until they are saved");
   pass("an app that another device deleted gets a new link only after its last answers are saved");
   pass("a stop does not wait for a live app that answers slowly");
   pass("a stop closes the link at once and keeps the key until the last answers are saved");
@@ -436,10 +509,10 @@ try {
   const endingGame = store.get(web.id);
   assert.ok(endingGame);
   await runCauseEffect(store.set(web.id, { ...endingGame, expiresAt: Date.now() + 2 * DAY }));
-  await Promise.all([runCauseEffect(sharing.renewLinks()), ask("stop", web)]);
+  await Promise.all([runCauseEffect(sharing.clearOldEndDates()), ask("stop", web)]);
   assert.deepEqual(await ask("status", web), { kind: "private" });
   await closed(raced.url);
-  pass("a renewal never opens a link again that the person stops at the same time");
+  pass("a cleared end date never opens a link again that the person stops at the same time");
 
   const last = sharedLink(await ask("share", web));
   assert.deepEqual(await ask("stop", web), { kind: "private" });
@@ -447,6 +520,123 @@ try {
   assert.ok(!(await closed(last.url)).includes("Second game"));
   assert.deepEqual(await ask("stop", web), { kind: "private" });
   pass("a stopped game does not open any more, and a second stop is safe");
+
+  startNewPublishHour();
+  const listed = await createGame("Listed game");
+  await page(listed, "<!doctype html><title>Listed</title><p>Listed game</p>");
+  const inExplore = (input: StudioExploreHostInput, game = listed) => runCauseEffect(sharing.explore(input, game));
+  const listInExplore = (game = listed) =>
+    inExplore(
+      {
+        kind: "publish",
+        agentId: game.id,
+        title: "Listed game",
+        description: "A game for the share check.",
+        category: "games",
+        allowsRemix: true,
+      },
+      game,
+    );
+  const exploreState = async () => (await inExplore({ kind: "status", agentId: listed.id })).kind;
+  const forgetExplore = async () => {
+    const game = store.get(listed.id);
+    assert.ok(game?.explore);
+    const { explore: _, ...forgotten } = game;
+    await runCauseEffect(store.set(listed.id, forgotten));
+  };
+  lostPublishAnswers = 1;
+  assert.equal((await listInExplore()).kind, "published");
+  assert.equal(lostPublishAnswers, 0);
+  assert.equal((await inExplore({ kind: "status", agentId: listed.id })).kind, "published");
+  const listing = store.get(listed.id);
+  assert.ok(listing?.explore?.appId);
+  await Effect.runPromise(exploreApi.unpublish(listing.explore.appId));
+  assert.equal((await inExplore({ kind: "status", agentId: listed.id })).kind, "unlisted");
+  assert.equal(store.get(listed.id)?.explore, undefined);
+  assert.equal((await openLink(listing.url)).status, 200);
+  pass("an app that left Explore on another device shows as not listed and keeps its link");
+
+  lostPublishAnswers = 2;
+  assert.equal((await listInExplore()).kind, "refused");
+  assert.equal(store.get(listed.id)?.explore, undefined);
+  const recovered = await inExplore({ kind: "statuses", agentId: listed.id });
+  assert.ok(recovered.kind === "statuses" && recovered.items.find(({ agentId }) => agentId === listed.id)?.public);
+  assert.ok(store.get(listed.id)?.explore?.appId);
+  assert.equal(await exploreState(), "published");
+  pass("an app that is in Explore shows as listed when the answer to its publish was lost");
+
+  accountToken = otherToken;
+  startNewPublishHour();
+  const remixed = await createGame("Remixed game");
+  await page(remixed, "<!doctype html><title>Remixed</title><p>Remixed game</p>");
+  assert.equal((await listInExplore(remixed)).kind, "published");
+  const remixSite = store.get(remixed.id);
+  assert.ok(remixSite);
+  const catalogAllowsRemix = async () => (await Effect.runPromise(exploreApi.find(remixSite.siteId))).allowsRemix;
+  const savedAllowsRemix = () => store.get(remixed.id)?.explore?.allowsRemix;
+  const shareWithRemix = async (allow: boolean) => {
+    await runCauseEffect(sharing.allowRemix(remixed.id, allow));
+    return ask("share", remixed);
+  };
+  const isCurrent = (result: StudioShareResult) => result.kind === "shared" && result.current;
+  assert.equal(await catalogAllowsRemix(), true);
+  assert.ok(isCurrent(await shareWithRemix(false)));
+  assert.equal(await catalogAllowsRemix(), false);
+  assert.equal(savedAllowsRemix(), false);
+  lostPublishAnswers = 1;
+  assert.ok(!isCurrent(await shareWithRemix(true)));
+  assert.equal(lostPublishAnswers, 0);
+  assert.equal(savedAllowsRemix(), false);
+  assert.ok(isCurrent(await ask("share", remixed)));
+  assert.equal(await catalogAllowsRemix(), true);
+  assert.equal(savedAllowsRemix(), true);
+  assert.ok(isCurrent(await ask("status", remixed)));
+  await Effect.runPromise(exploreApi.unpublish(remixSite.siteId));
+  assert.ok(isCurrent(await shareWithRemix(false)));
+  assert.equal((await inExplore({ kind: "status", agentId: remixed.id }, remixed)).kind, "unlisted");
+  assert.deepEqual(await ask("stop", remixed), { kind: "private" });
+  accountToken = token;
+  pass("a new link version tells Explore if a remix is permitted, and never lists a removed app again");
+
+  const remixInBrowser = () =>
+    fetch(new URL(`/api/browser/v1/studio/explore/apps/${listing.siteId}/remix`, origin), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `__Host-openbot-web=${otherToken}`,
+        Origin: origin.origin,
+        "X-OpenBot-Browser": "1",
+      },
+      body: JSON.stringify({ receiptId: "" }),
+    });
+  const remixAnswers = await Promise.all(Array.from({ length: 80 }, remixInBrowser));
+  assert.deepEqual([...new Set(remixAnswers.map(({ status }) => status))].sort(), [400, 429]);
+  const limited = remixAnswers.find(({ status }) => status === 429);
+  assert.ok(Number(limited?.headers.get("Retry-After")) > 0);
+  assert.ok(JSON.stringify(await limited?.json()).includes('"rate_limited"'));
+  pass("too many remixes in the web client get a clear answer to try again later");
+
+  await forgetExplore();
+  await inExplore({ kind: "unpublish", agentId: listed.id });
+  assert.equal(await exploreState(), "unlisted");
+  assert.equal((await listInExplore()).kind, "published");
+  await Effect.runPromise(exploreApi.unpublish(listing.siteId));
+  assert.equal((await inExplore({ kind: "unpublish", agentId: listed.id })).kind, "unlisted");
+  assert.equal(await exploreState(), "unlisted");
+  pass("an app leaves Explore with no local record, and a second removal is safe");
+
+  d1(
+    [
+      `DELETE FROM site_hostname_reservations WHERE hostname IN (SELECT hostname FROM hosted_sites WHERE id = ${quote(listing.siteId)})`,
+      `DELETE FROM site_deployments WHERE site_id = ${quote(listing.siteId)}`,
+      `DELETE FROM hosted_sites WHERE id = ${quote(listing.siteId)}`,
+    ].join("; "),
+    z.unknown(),
+  );
+  startNewPublishHour();
+  assert.notEqual(sharedLink(await ask("share", listed)).url, listing.url);
+  assert.deepEqual(await ask("stop", listed), { kind: "private" });
+  pass("an app with no site row on the service gets a new link");
 
   const removed = sharedLink(await ask("share", other));
   signedIn = false;
@@ -469,6 +659,7 @@ try {
   ({ store, sharing } = await openSharing());
   pass("a deleted project removes its shared game, also after a sign-out and a restart");
 
+  startNewPublishHour();
   const copied = await createGame("Copied computer");
   await page(copied, "<!doctype html><title>Copied</title><p>Old server game</p>");
   const oldServer = sharedLink(await ask("share", copied));
@@ -582,6 +773,7 @@ try {
   d1(
     [
       `DELETE FROM site_hostname_reservations WHERE hostname IN (SELECT hostname FROM hosted_sites WHERE user_id IN ${ids})`,
+      `DELETE FROM studio_explore_apps WHERE owner_user_id IN ${ids}`,
       `DELETE FROM site_deployments WHERE user_id IN ${ids}`,
       `DELETE FROM hosted_sites WHERE user_id IN ${ids}`,
       `DELETE FROM site_creation_events WHERE user_id IN ${ids}`,

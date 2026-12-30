@@ -294,7 +294,7 @@ An image costs `⌈width / 28⌉ × ⌈height / 28⌉` visual tokens on Claude. 
 
 ### Screenshots and clicks
 
-The computer use driver (cua-driver, `cua-driver-rs-v0.87.0`) has two screenshots on Linux:
+The computer use driver (cua-driver, `cua-driver-rs-v0.88.0`) has two screenshots on Linux:
 
 - **One window** (`get_window_state`). The driver makes the image 1.15 megapixels or less, with a long
   edge of 1568 px or less, and changes the x and y of each click back to screen pixels. A 1260x780
@@ -479,8 +479,8 @@ Threat model:
   `BASE=ubuntu:26.04` and the package list without `libminiupnpc17` (the 0.48.1 list stops that
   build). The server started with the Electron sandbox on, `openbot status` answered, and it stopped
   with exit code 0. The install with systemd and a native x86_64 run were not tested.
-- Remote desktop on Ubuntu 26.04: the runtime build checks with `ldd` that the x86_64 runtime finds
-  all its libraries there (see [Linux runtime](RELEASING.md#linux-runtime-recipe-16)). In the x86_64
+- Remote desktop on Ubuntu 26.04: the runtime build checks with `ldd` that the x86_64 and arm64
+  runtimes find all their libraries there (see [Linux runtime](RELEASING.md#linux-runtime-recipe-16)). In the x86_64
   Docker image under emulation, Sunshine and Moonlight Web started. A streamed remote desktop
   session on Ubuntu 26.04 was not tested.
 - The full install was not run on a Linux computer before the first release that has the setup

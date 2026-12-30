@@ -20,6 +20,8 @@ import { preserveKnownDirectUnread } from "./conversation-read-state";
 
 const LATEST_DIRECT_PAGE_SIZE = 50;
 const REMOTE_LATEST_DIRECT_PAGE_SIZE = 24;
+const MAX_RETAINED_DIRECT_THREADS = 12;
+const OPEN_DIRECT_HARD_MESSAGE_CAP = LATEST_DIRECT_PAGE_SIZE * 6;
 
 function recoveredDirectConversation(
   page: DirectConversationPage,
@@ -78,8 +80,39 @@ const DirectMessages = createSimpleContext({
     const [directOlderErrors, setDirectOlderErrors] = createSignal<Record<string, string | null>>({});
     const [directTypingMemberIds, setDirectTypingMemberIds] = createSignal<Set<string>>(new Set());
     const directConversationReadOperations = new Map<string, Promise<void>>();
+    const recentDirectMembers = new Set<string>();
+    let trimmedActiveDirectWhileHidden: string | null = null;
     let directConversationRequest = 0;
     let directThreadsRequest = 0;
+
+    function touchDirectConversation(memberId: string): void {
+      recentDirectMembers.delete(memberId);
+      recentDirectMembers.add(memberId);
+      if (recentDirectMembers.size <= MAX_RETAINED_DIRECT_THREADS) return;
+      const activeId = activeDirectMemberId();
+      const olderLoading = directOlderLoading();
+      const evicted: string[] = [];
+      for (const candidateId of recentDirectMembers) {
+        if (recentDirectMembers.size - evicted.length <= MAX_RETAINED_DIRECT_THREADS) break;
+        if (candidateId === activeId || olderLoading[candidateId]) continue;
+        evicted.push(candidateId);
+      }
+      if (evicted.length === 0) return;
+      for (const id of evicted) recentDirectMembers.delete(id);
+      const omitEvicted = <T,>(current: Record<string, T>): Record<string, T> => {
+        let changed = false;
+        const next: Record<string, T> = {};
+        for (const [id, value] of Object.entries(current)) {
+          if (evicted.includes(id)) changed = true;
+          else next[id] = value;
+        }
+        return changed ? next : current;
+      };
+      setDirectConversations(omitEvicted);
+      setDirectConversationPages(omitEvicted);
+      setDirectOlderLoading(omitEvicted);
+      setDirectOlderErrors(omitEvicted);
+    }
 
     const activeDirectMember = createMemo(() =>
       peopleEnabled ? directPeople().find((member) => member.id === activeDirectMemberId()) : undefined,
@@ -161,6 +194,7 @@ const DirectMessages = createSimpleContext({
           [memberId]: snapshot,
         }));
         setDirectConversationPages((current) => ({ ...current, [memberId]: snapshot.pageInfo }));
+        touchDirectConversation(memberId);
         if (conversationVisible() && (snapshot.readState?.unreadCount ?? 0) > 0) {
           void markDirectMessagesRead(memberId, snapshot.messages.at(-1)?.sequence).catch(() => undefined);
         }
@@ -229,6 +263,7 @@ const DirectMessages = createSimpleContext({
         if (request !== directConversationRequest || activeDirectMemberId() !== memberId) return;
         setDirectConversations((current) => ({ ...current, [memberId]: page }));
         setDirectConversationPages((current) => ({ ...current, [memberId]: page.pageInfo }));
+        touchDirectConversation(memberId);
       } catch (error) {
         if (request !== directConversationRequest || activeDirectMemberId() !== memberId) return;
         const text = currentText();
@@ -352,6 +387,7 @@ const DirectMessages = createSimpleContext({
     }
 
     function mergeDirectMessage(memberId: string, message: DirectMessage): void {
+      let trimmed = false;
       setDirectConversations((current) => {
         const snapshot = current[memberId] ?? {
           threadId: message.threadId,
@@ -383,20 +419,43 @@ const DirectMessages = createSimpleContext({
             firstUnreadMessageId: readState.firstUnreadMessageId ?? message.id,
           };
         }
+        const last = snapshot.messages[snapshot.messages.length - 1];
+        let nextMessages =
+          !last || message.sequence >= last.sequence
+            ? [...snapshot.messages, message]
+            : [...snapshot.messages, message].sort((left, right) => left.sequence - right.sequence);
+        const isActive = activeDirectMemberId() === memberId;
+        const documentHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+        if (!isActive && nextMessages.length > LATEST_DIRECT_PAGE_SIZE) {
+          nextMessages = nextMessages.slice(-LATEST_DIRECT_PAGE_SIZE);
+          trimmed = true;
+        } else if (
+          isActive &&
+          documentHidden &&
+          nextReadState.unreadCount === 0 &&
+          nextMessages.length > OPEN_DIRECT_HARD_MESSAGE_CAP
+        ) {
+          nextMessages = nextMessages.slice(-OPEN_DIRECT_HARD_MESSAGE_CAP);
+          trimmedActiveDirectWhileHidden = memberId;
+          trimmed = true;
+        }
         return {
           ...current,
           [memberId]: {
             ...snapshot,
-            messages: (() => {
-              const last = snapshot.messages[snapshot.messages.length - 1];
-              if (!last || message.sequence >= last.sequence) return [...snapshot.messages, message];
-              return [...snapshot.messages, message].sort((left, right) => left.sequence - right.sequence);
-            })(),
+            messages: nextMessages,
             revision: Math.max(snapshot.revision, message.sequence),
             readState: nextReadState,
           },
         };
       });
+      if (trimmed) {
+        setDirectConversationPages((current) => ({
+          ...current,
+          [memberId]: { hasOlder: true, olderCursor: null },
+        }));
+      }
+      touchDirectConversation(memberId);
     }
 
     function handleDirectMessageEvent(event: DirectMessageRealtimeEvent): void {
@@ -467,9 +526,21 @@ const DirectMessages = createSimpleContext({
       const unsubscribeTyping = conversationPort().servers.onDirectTyping((event) =>
         flush(() => handleDirectTypingEvent(event)),
       );
+      const handleVisibilityChange = () => {
+        if (document.visibilityState !== "visible") return;
+        const trimmedMemberId = trimmedActiveDirectWhileHidden;
+        if (trimmedMemberId !== null && trimmedMemberId === activeDirectMemberId()) {
+          trimmedActiveDirectWhileHidden = null;
+          void refreshDirectConversation();
+        }
+      };
+      document.addEventListener("visibilitychange", handleVisibilityChange);
       return () => {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
         unsubscribeMessage();
         unsubscribeTyping();
+        trimmedActiveDirectWhileHidden = null;
+        recentDirectMembers.clear();
       };
     });
 

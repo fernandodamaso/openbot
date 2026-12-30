@@ -9,7 +9,7 @@ This Worker is the public application path for `*.openbot.site`. The Auth API is
 3. Create `openbot-sites-test` for preview and test deployments.
 4. Add a proxied wildcard `AAAA` record. Use name `*` and placeholder value `100::`. Keep the record of the bare `openbot.site` proxied too: the router route `openbot.site/*` answers it with a `302` to `ACCOUNT_ORIGIN`, before the launch switches, so it does not wait for an origin.
 5. Confirm that Universal SSL covers `*.openbot.site`.
-6. Apply the lifecycle rule with `bun run sites:lifecycle`.
+6. Clear any bucket auto-delete rule with `bun run sites:lifecycle`. The Auth API cleanup cron deletes expired and removed site deployments; `r2-lifecycle.json` keeps `"rules": []` so active sites are never auto-deleted by R2 age.
 7. Add `openbot.site` to the Public Suffix List and confirm the deployed list contains it. This is a launch requirement because tenant JavaScript can otherwise set cookies for sibling sites.
 
 R2 bindings do not have a per-binding read-only mode. The router code only calls `get` on the bucket. Limit the deployment credentials for the router to the minimum Worker deployment permissions. Keep Auth API deployment credentials separate from public request handling.
@@ -18,7 +18,7 @@ R2 bindings do not have a per-binding read-only mode. The router code only calls
 
 1. Keep `SITE_PUBLISH_ENABLED`, `SITE_COOKIE_ISOLATION_READY`, and `SITE_SERVE_ENABLED` absent or set to `false`.
 2. Deploy the router with `bun run sites:deploy`.
-3. Run `bun run sites:lifecycle` before each Auth API version that makes links last longer. The rule in `r2-lifecycle.json` must keep the files longer than `paidAppLifetimeMs`. CI does not run this command.
+3. Run `bun run sites:lifecycle` once on an existing bucket to remove the old `delete-orphaned-site-deployments` auto-delete rule. CI does not run this command.
 4. Deploy the Auth API. Its deployment command applies D1 migration `0016_hosted_sites.sql` before the Worker update.
 5. Confirm that `openbot.site` is present in the Public Suffix List.
 6. Set all three launch flags to `true` and deploy the router and Auth API again.
@@ -33,6 +33,8 @@ R2 bindings do not have a per-binding read-only mode. The router code only calls
 
 `/_openbot/live/v1/*` serves survey answers, shared values, leaderboards and game rooms. See [Live App Studio apps](../../docs/architecture/computer-use.md#live-app-studio-apps). `src/worker.ts` exports three Durable Object classes: `LiveSite` (one for each host name), `LiveRoom` (one for each room) and `LiveBudget` (one for the service, with the spending). The migration `live-v1` in `wrangler.jsonc` creates them at the first deployment. Do not remove or rename a class: that deletes its data.
 
+Do not roll the router back to a version from before live credits (`live-budget.ts` with `paid_credits`). An earlier version reads `expiresAt: null` as an ended site, so sites with no end stop. Fix forward, or set `LIVE_ENABLED` to another value to stop only the live part.
+
 `LIVE_ENABLED` is `true` in `wrangler.jsonc`. With another value, each live call gets `503`, and the pages still load. Deploy the router before a desktop version that has live apps.
 
 The deployment token must have permission to deploy a Worker with Durable Objects. The token "OpenBot site router production deploy" has **Workers Scripts: Edit** (checked on 2026-12-28).
@@ -43,9 +45,9 @@ In development, the account service serves the shared apps on `*.openbot.localho
 
 | Setting in `wrangler.jsonc` | Value | Meaning |
 | --- | --- | --- |
-| `LIVE_BUDGET_APP` | `1/5` | US dollars each day and month for one app |
-| `LIVE_BUDGET_ACCOUNT` | `2/10` | The same for all apps of one account |
-| `LIVE_BUDGET_ALL` | `20/200` | The same for all apps of the service |
+| `LIVE_BUDGET_ACCOUNT` | `0.01/0.01` | Free US dollars each day and month for all apps of one account (`10,000 µ$`). Paid credits continue past this cap up to each app's `liveCreditCap` (`1 credit = $0.01`). |
+| `LIVE_BUDGET_ALL` | `20/200` | US dollars each day and month across all apps of the service |
+| `LIVE_CREDITS_SECRET` | secret | Shared bearer token used to charge `POST /v1/internal/live-credits` on Auth API when an app uses credits |
 | `limits.cpu_ms` | `2000` | CPU time of one request |
 | `SITE_VISITOR_RATE` | 3000 each 60 s | Page and file requests of one network |
 | `LIVE_VISITOR_RATE` | 600 each 60 s | Live calls of one network to one app |
@@ -57,9 +59,9 @@ The rate limits are approximate: Cloudflare counts them in each location, and so
 
 Known limits of this design:
 
-- One visitor can use the daily budget of one app, or many places in it. The room places are not limited for each network on purpose, because a class or a family shares one address. The app opens again the next day, and other apps continue.
+- One visitor can use the free allowance of an account or the monthly credit limit of one site, or many places in an app. The room places are not limited for each network on purpose, because a class or a family shares one address. The app opens again the next month, or when the owner sets a higher limit. The apps of other accounts continue.
 - The router keeps the state of a site for up to 20 seconds. An answer that a visitor sends in the 20 seconds after **Stop sharing** can be lost.
-- About 10 accounts, each at its limit, use the daily budget of the service. Then the live part of all apps stops until the next day. The pages still open. Watch the `live_budget` event at 80%, and block a site with the admin endpoint.
+- About 2,000 accounts that use their full free allowance on one day, or $20 of paid credits, use the daily budget of the service. Then the live part of all apps stops until the next day. The pages still open. Watch the `live_budget` event at 80%, and block a site with the admin endpoint.
 
 These limits do not cap the price of the Worker requests ($0.30 for each million): Cloudflare counts a request before the code can refuse it. Two settings in the Cloudflare account can do that:
 
@@ -74,7 +76,7 @@ Cloudflare cannot roll a Worker back to a version from before its Durable Object
 
 ## Game engine files
 
-Shared App Studio games made with Godot load the engine from `/_openbot/game-engine/<version>/` on each host name. The router reads the files from `engine/<version>/` in the site bucket, where each file is stored with Brotli (6.7 MB in total) and with gzip (9.6 MB, for a browser without Brotli). The edge cache keeps the engine and the files of each site, pages included, so a repeated view does not read the bucket. A file key contains the deployment, so a new version of a site never gets an old file. The route and block checks run before the cache. The lifecycle rule applies only to `sites/`, so the engine files stay.
+Shared App Studio games made with Godot load the engine from `/_openbot/game-engine/<version>/` on each host name. The router reads the files from `engine/<version>/` in the site bucket, where each file is stored with Brotli (6.7 MB in total) and with gzip (9.6 MB, for a browser without Brotli). The edge cache keeps the engine and the files of each site, pages included, so a repeated view does not read the bucket. A file key contains the deployment, so a new version of a site never gets an old file. The route and block checks run before the cache.
 
 Before you release a desktop version with **Share with friends**:
 

@@ -37,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Этот запрос уже неактуален.",
   "status.messaging.onlyRequester": "Это может сделать только {user}. Ответить может и хост OpenBot.",
   "status.messaging.hostOnly": "Ответить на этот запрос может только хост OpenBot.",
+  "status.messaging.approvalTooLong":
+    "Этот запрос слишком длинный, чтобы показать его здесь. Чтобы разрешить его, прочитайте его полностью в OpenBot на хосте OpenBot.",
   "status.messaging.filesSkipped": "Часть файлов не отправлена: {names}.",
   "status.messaging.orchestratorName": "Slack-оркестратор",
   "status.messaging.orchestratorTitle": "Отвечает в Slack и спрашивает команду",
@@ -69,6 +71,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "Пока нет агента, который мог бы здесь ответить. В OpenBot откройте Маркетплейс > Приложения > WhatsApp и добавьте Оркестратора WhatsApp.",
   "status.messaging.whatsappApprovalMenu": "Ответьте 1, чтобы одобрить, или 2, чтобы отклонить.",
+  "status.messaging.whatsappDenyMenu": "Ответьте 2, чтобы отклонить.",
   "status.messaging.whatsappStopMenu": "Ответьте «stop», чтобы остановить.",
   "status.messaging.whatsappQuotedMedia": "Вложение",
   "status.messaging.whatsappPairingCode":

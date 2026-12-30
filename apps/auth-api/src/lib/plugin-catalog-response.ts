@@ -1,4 +1,5 @@
 import { PLUGIN_CATALOG_SCHEMA_VERSION } from "@openbot/contracts/plugin-catalog";
+import { matchesEtag } from "./etag";
 import {
   PLUGIN_CATALOG_DETAILS,
   PLUGIN_CATALOG_INDEX,
@@ -29,10 +30,6 @@ export function createPluginCatalogResponder(
     if (matchesEtag(request.headers.get("If-None-Match"), etag)) return new Response(null, { status: 304, headers });
     return new Response(body, { headers: { ...headers, "Content-Type": "application/json; charset=utf-8" } });
   };
-}
-
-function matchesEtag(header: string | null, etag: string): boolean {
-  return (header ?? "").split(",").some((value) => value.trim().replace(/^W\//u, "") === etag);
 }
 
 export const pluginCatalogResponse = createPluginCatalogResponder(PLUGIN_CATALOG_INDEX, PLUGIN_CATALOG_DETAILS);

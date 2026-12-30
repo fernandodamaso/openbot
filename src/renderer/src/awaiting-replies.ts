@@ -109,7 +109,11 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
           rows.push(thread ? threadRow(row, delivery.recipientAgentId, thread) : row);
           continue;
         }
-      }
+      } else if (
+        delivery.status === "cancelled" &&
+        !input.agents.some((candidate) => candidate.id === delivery.recipientAgentId)
+      )
+        continue;
       if (thread) {
         const stopped = stoppedDelivery(delivery.status);
         const result = endedWithoutResult(delivery.status)

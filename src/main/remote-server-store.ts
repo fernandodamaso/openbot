@@ -22,6 +22,7 @@ import {
   serializeStoredRemoteServers,
 } from "./remote-server-stored-shape";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
+import type { LeftHost } from "./team-store";
 
 export interface TokenCipher {
   encrypt: (value: string) => Buffer;
@@ -68,10 +69,18 @@ export class RemoteServerStore implements RemoteServerDirectory {
   #writes = Semaphore.makeUnsafe(1);
   #activeServerRevision = 0;
 
-  readonly defaultServerDeleted: boolean;
+  readonly #defaultServerDeleted: boolean;
 
-  constructor(options: { path: string; cipher: TokenCipher; defaultServerDeleted?: boolean }) {
-    this.defaultServerDeleted = options.defaultServerDeleted ?? false;
+  readonly #leftHost: (accountId: string | null) => LeftHost | null;
+
+  constructor(options: {
+    path: string;
+    cipher: TokenCipher;
+    defaultServerDeleted?: boolean;
+    leftHost?: ((accountId: string | null) => LeftHost | null) | undefined;
+  }) {
+    this.#defaultServerDeleted = options.defaultServerDeleted ?? false;
+    this.#leftHost = options.leftHost ?? (() => null);
     this.#path = options.path;
     this.#cipher = options.cipher;
   }
@@ -94,13 +103,21 @@ export class RemoteServerStore implements RemoteServerDirectory {
     this.#selectFallback();
   });
 
+  get localServerGone(): boolean {
+    return this.#defaultServerDeleted || this.leftHost !== null;
+  }
+
+  get leftHost(): LeftHost | null {
+    return this.#leftHost(this.#state.accountId);
+  }
+
   get activeServerId(): string {
-    if (this.defaultServerDeleted && this.#state.activeServerId === LOCAL_SERVER_ID) return "";
+    if (this.localServerGone && this.#state.activeServerId === LOCAL_SERVER_ID) return "";
     return this.#state.activeServerId;
   }
 
   #selectFallback(): void {
-    if (this.defaultServerDeleted && this.#state.activeServerId === LOCAL_SERVER_ID && this.#state.servers[0])
+    if (this.localServerGone && this.#state.activeServerId === LOCAL_SERVER_ID && this.#state.servers[0])
       this.#state.activeServerId = this.#state.servers[0].id;
   }
 

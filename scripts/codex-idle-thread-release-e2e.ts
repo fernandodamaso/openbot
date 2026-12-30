@@ -117,8 +117,9 @@ const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify(
       return send();
     }
     case "thread/turns/list": {
-      const last = rollouts().findLast((turn) => turn.threadId === params.threadId);
-      return reply(message, { data: last ? [{ id: last.turnId, startedAt: last.startedAt, items: [] }] : [], nextCursor: null });
+      const turns = rollouts().filter((turn) => turn.threadId === params.threadId).reverse().slice(0, params.limit);
+      const items = (turn) => (params.itemsView === "notLoaded" || turn.compaction ? [] : [{ type: "userMessage", id: "item-" + turn.turnId, content: [] }]);
+      return reply(message, { data: turns.map((turn) => ({ id: turn.turnId, startedAt: turn.startedAt, items: items(turn) })), nextCursor: null });
     }
     case "turn/start": {
       if (!loaded.has(params.threadId))
@@ -249,6 +250,12 @@ interface Report {
     restoredBeforeCodexStartKept: boolean;
     continuedInOtherAppKept: boolean;
     openThreadKept: boolean;
+    afterSkillChange: {
+      sessionInactive: boolean;
+      savedForStoppedCodex: boolean;
+      continuedInOtherAppKept: boolean;
+      restoredBeforeCodexStartKept: boolean;
+    };
   };
   heldRoutine?: {
     ranInNewSession: boolean;
@@ -586,10 +593,10 @@ function pendingArchives(): string[] {
   }
 }
 
-function addRolloutTurn(threadId: string, startedAt: number): void {
+function addRolloutTurn(threadId: string, startedAt: number, compaction = false): void {
   const path = join(defaultHome, "fake-rollouts.json");
   const turns = JSON.parse(readFileSync(path, "utf8"));
-  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
+  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt, compaction }]));
 }
 
 const codexRuns = () => protocol().some((line) => line.start && isProcessAlive(line.pid));
@@ -686,6 +693,20 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   control({});
   const restoredAfterRefusedArchive = await restore(first);
 
+  const changed = await startThread("Archive after a skill change.");
+  const changedLater = await startThread("Archive after a skill change, with Codex stopped.");
+  const changedContinued = await startThread("Continue in another app after a skill change.");
+  const changedKept = await startThread("Restore after a skill change.");
+  const compacted = await startThread("Archive a compacted chat after a skill change.");
+  addRolloutTurn(compacted.thread, Math.floor(Date.now() / 1000), true);
+  await runCauseEffect(app.agents.skillsChanged(agentId, "manual"));
+  const inactive = ({ threadId }: Thread) => app.database.activeProviderSession(threadId, "codex") === null;
+  const sessionInactive = [changed, changedLater, changedContinued, changedKept].every(inactive);
+  await close(changed);
+  await waitFor("the archive after a skill change", () => archives(changed.thread) === 1);
+  await close(compacted);
+  await waitFor("the archive of a compacted chat", () => archives(compacted.thread) === 1);
+
   const later = await startThread("Archive later.");
   const kept = await startThread("Restore before Codex starts.");
   const continued = await startThread("Continue in another app.");
@@ -706,10 +727,19 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   await waitFor("the second saved archive", () => pendingArchives().includes(kept.thread));
   app.agents.reopenTask({ agentId, taskId: kept.taskId });
   await waitFor("the drop of the second saved archive", () => !pendingArchives().includes(kept.thread));
+  for (const thread of [changedLater, changedContinued, changedKept]) await close(thread);
+  await waitFor("the saved archives after a skill change", () =>
+    [changedLater, changedContinued, changedKept].every(({ thread }) => pendingArchives().includes(thread)),
+  );
+  const savedForStoppedCodex = archives(changedLater.thread) === 0;
+  addRolloutTurn(changedContinued.thread, Math.floor(Date.now() / 1000));
+  app.agents.reopenTask({ agentId, taskId: changedKept.taskId });
+  await waitFor("the drop of a saved inactive archive", () => !pendingArchives().includes(changedKept.thread));
   await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start Codex." }));
   await waitFor("the archive after the Codex start", () => archives(later.thread, laterFrom) === 1);
   await waitFor("the last turn to end", () => idle(app, agentId));
   await waitFor("the end of the saved archives", () => pendingArchives().length === 0);
+  await waitFor("the archive after a skill change and a Codex start", () => archives(changedLater.thread) === 1);
 
   return {
     archivedWhileAgentWorks,
@@ -722,6 +752,12 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
     restoredBeforeCodexStartKept: archives(kept.thread) === 0,
     continuedInOtherAppKept: archives(continued.thread) === 0,
     openThreadKept: archives(open.thread) === 0 && count("thread/unsubscribe", open.thread) > 0,
+    afterSkillChange: {
+      sessionInactive,
+      savedForStoppedCodex,
+      continuedInOtherAppKept: archives(changedContinued.thread) === 0,
+      restoredBeforeCodexStartKept: archives(changedKept.thread) === 0,
+    },
   };
 }
 
@@ -1270,6 +1306,7 @@ try {
     report.archivedThreads.restoredBeforeCodexStartKept &&
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
+    Object.values(report.archivedThreads.afterSkillChange).every(Boolean) &&
     Object.values(report.heldRoutine).every(Boolean) &&
     report.lostArchiveRoutine.ranInNewSession &&
     report.lostArchiveRoutine.gotEarlierRuns &&

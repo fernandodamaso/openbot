@@ -350,8 +350,14 @@ export function majorUnits(minor: number, currency: string): number {
 
 export function formatMoney(format: AppFormat, minor: number, currency: string): string {
   const digits = crmFractionDigits(currency);
+  const shownDigits = minor % 10 ** digits === 0 ? 0 : digits;
   try {
-    return format.number(minor / 10 ** digits, { style: "currency", currency });
+    return format.number(minor / 10 ** digits, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: shownDigits,
+      maximumFractionDigits: shownDigits,
+    });
   } catch {
     return `${format.number(minor / 10 ** digits)} ${currency}`;
   }
@@ -397,7 +403,17 @@ export function formatTotals(format: AppFormat, totals: readonly CurrencyTotal[]
   return totals.map((total) => formatMoney(format, total.minor, total.currency));
 }
 
-export const CRM_CURRENCIES = ["EUR", "USD", "GBP", "PLN", "CHF", "BRL", "CAD", "AUD", "JPY"] as const;
+export function websiteUrl(domain: string): string | null {
+  const text = domain.trim();
+  if (text === "" || /\s/u.test(text)) return null;
+  const address = /^[a-z][a-z\d+.-]*:\/\//iu.test(text) ? text : `https://${text}`;
+  if (!URL.canParse(address)) return null;
+  const url = new URL(address);
+  const web = url.protocol === "https:" || url.protocol === "http:";
+  return web && url.hostname.includes(".") && url.username === "" && url.password === "" ? url.href : null;
+}
+
+export const CRM_CURRENCIES = ["EUR", "USD", "GBP", "PLN", "CHF", "BRL", "CAD", "AUD", "JPY", "TRY"] as const;
 
 export interface CustomerSummary {
   late: CrmPayment[];

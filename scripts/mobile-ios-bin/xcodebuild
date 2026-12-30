@@ -4,41 +4,50 @@ for arg in "$@"; do
 done
 
 previous=""
+build=""
 device_build=""
+simulator_build=""
 signing_updates=""
 for arg in "$@"; do
   if [ "$arg" = "-allowProvisioningUpdates" ]; then signing_updates=1; fi
   if [ "$previous" = "-destination" ]; then
+    build=1
     case "$arg" in
       id=*)
         udid="${arg#id=}"
-        if ! xcrun simctl list devices 2>/dev/null | grep -q "$udid"; then device_build=1; fi
+        if xcrun simctl list devices 2>/dev/null | grep -q "$udid"; then simulator_build=1; else device_build=1; fi
         ;;
+      *Simulator*) simulator_build=1 ;;
     esac
   fi
   previous="$arg"
 done
+
 if [ -n "$device_build" ] && [ -z "$signing_updates" ]; then
   set -- "$@" -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 fi
 
-for arg in "$@"; do
-  if [ "$arg" = "-destination" ] && [ -n "$OPENBOT_XCODE_COMPILATION_CACHE" ]; then
-    set -- "$@" \
-      COMPILATION_CACHE_ENABLE_CACHING=YES \
-      "COMPILATION_CACHE_CAS_PATH=$OPENBOT_XCODE_COMPILATION_CACHE" \
-      COMPILATION_CACHE_LIMIT_SIZE=20G \
-      CLANG_ENABLE_PREFIX_MAPPING=YES \
-      CLANG_ENABLE_PROJECT_PREFIX_MAPPING=YES \
-      SWIFT_ENABLE_PREFIX_MAPPING=YES \
-      SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=YES \
-      "CLANG_OTHER_PREFIX_MAPPINGS=$OPENBOT_XCODE_PREFIX_MAPPINGS" \
-      "SWIFT_OTHER_PREFIX_MAPPINGS=$OPENBOT_XCODE_PREFIX_MAPPINGS"
-    break
-  fi
-done
+if [ -n "$simulator_build" ] && [ "$(uname -m)" = "arm64" ]; then
+  set -- "$@" ONLY_ACTIVE_ARCH=YES EXCLUDED_ARCHS=x86_64
+fi
 
-if [ -n "$OPENBOT_XCODE_DERIVED_DATA" ]; then
-  exec /usr/bin/xcodebuild -derivedDataPath "$OPENBOT_XCODE_DERIVED_DATA" "$@"
+if [ -n "$build" ] && [ -n "$OPENBOT_XCODE_COMPILATION_CACHE" ]; then
+  mkdir -p "$OPENBOT_XCODE_COMPILATION_CACHE"
+  limit=$(df -Pk "$OPENBOT_XCODE_COMPILATION_CACHE" | awk 'NR == 2 { gb = int($2 / 1048576 / 25); print (gb > 20 ? 20 : gb < 5 ? 5 : gb) }')
+  set -- "$@" \
+    COMPILATION_CACHE_ENABLE_CACHING=YES \
+    "COMPILATION_CACHE_CAS_PATH=$OPENBOT_XCODE_COMPILATION_CACHE" \
+    "COMPILATION_CACHE_LIMIT_SIZE=${limit:-20}G" \
+    CLANG_ENABLE_PREFIX_MAPPING=YES \
+    CLANG_ENABLE_PROJECT_PREFIX_MAPPING=YES \
+    SWIFT_ENABLE_PREFIX_MAPPING=YES \
+    SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=YES \
+    "CLANG_OTHER_PREFIX_MAPPINGS=$OPENBOT_XCODE_PREFIX_MAPPINGS" \
+    "SWIFT_OTHER_PREFIX_MAPPINGS=$OPENBOT_XCODE_PREFIX_MAPPINGS"
+fi
+
+if [ -n "$OPENBOT_XCODE_DERIVED_DATA" ]; then set -- -derivedDataPath "$OPENBOT_XCODE_DERIVED_DATA" "$@"; fi
+if [ -n "$build" ]; then
+  exec "$(dirname "$0")/../native-build-slot" "${OPENBOT_XCODE_DERIVED_DATA:-.}/Build" /usr/bin/xcodebuild "$@"
 fi
 exec /usr/bin/xcodebuild "$@"

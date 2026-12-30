@@ -38,6 +38,8 @@ export const messages = {
   "mobile.channel.task.resume": "Continua",
   "mobile.channel.task.reassign": "Riassegna",
   "mobile.channel.task.cancel": "Annulla attività",
+  "mobile.channel.task.confirmRequest":
+    "Questo annulla l’intera richiesta, non solo questa attività. Gli agenti ancora al lavoro si fermano e non potrai riprenderla. Per mantenere il resto del lavoro, continua o riassegna questa attività.",
   "mobile.channel.task.assignmentLoop":
     "{names} si sono passati questa attività troppe volte. È stata interrotta per evitare un ciclo.",
   "mobile.channel.task.assignmentLoopMembers":

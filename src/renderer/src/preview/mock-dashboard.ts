@@ -349,7 +349,7 @@ const BUSIEST_AGENTS = chart(["type: bar", "title: 가장 바쁜 봇 TOP 8", "ho
   "게임개발자봇,150",
 ]);
 const MODEL_TOKENS = chart(["type: pie", "title: 모델별 토큰 사용", "unit: M tokens"], "model,tokens", [
-  "claude-opus-5-5,7893.7",
+  "claude-opus-5-6,7893.7",
   "opencode-go/deepseek-v4,2814.8",
   "commandcode/deepseek-v4-pro,2297.5",
   "claude-sonnet-5-5,1349.3",

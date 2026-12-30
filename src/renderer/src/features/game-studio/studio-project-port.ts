@@ -15,6 +15,15 @@ import type {
   TeamRealtimeEvent,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
+import type {
+  StudioExploreHostInput,
+  StudioExploreHostResult,
+  StudioExploreListInput,
+  StudioExploreListResult,
+  StudioExploreRecordRemixInput,
+  StudioExploreRecordRemixResult,
+} from "@openbot/contracts/studio-explore";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
@@ -66,6 +75,9 @@ export interface StudioProjectPort {
   build?: ((id: string) => Promise<void>) | undefined;
   limit(id: string): StudioLimit | undefined;
   share(input: StudioShareInput): Promise<StudioShareResult>;
+  exploreList?: ((input: StudioExploreListInput) => Promise<StudioExploreListResult>) | undefined;
+  exploreRecordRemix?: ((input: StudioExploreRecordRemixInput) => Promise<StudioExploreRecordRemixResult>) | undefined;
+  exploreHost?: ((input: StudioExploreHostInput) => Promise<StudioExploreHostResult>) | undefined;
   app: StudioAppRequest;
   capture?: ((area: StudioCaptureArea) => Promise<Uint8Array>) | undefined;
   history(input: StudioHistoryInput): Promise<StudioHistoryResult>;
@@ -84,4 +96,5 @@ export interface StudioProjectPort {
   answer(prompt: StudioPrompt, answers: Record<string, string[]>): Promise<boolean>;
   suggestion(id: string): PromptSuggestion | undefined;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
 }

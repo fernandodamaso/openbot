@@ -35,6 +35,8 @@ export const messages = {
   "status.messaging.requestInactive": "הבקשה הזו כבר אינה פעילה.",
   "status.messaging.onlyRequester": "רק {user} יכול לבצע זאת. אפשר גם לענות במארח OpenBot.",
   "status.messaging.hostOnly": "רק מארח OpenBot יכול לענות על הבקשה הזו.",
+  "status.messaging.approvalTooLong":
+    "הבקשה הזו ארוכה מכדי להציג אותה כאן. כדי לאשר אותה, יש לקרוא את כולה ב-OpenBot במארח OpenBot.",
   "status.messaging.filesSkipped": "חלק מהקבצים לא נשלחו: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "עונה ב-Slack ושואל את הצוות",
@@ -66,6 +68,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "עדיין אין סוכן שיכול לענות כאן. ב-OpenBot, יש לעבור אל חנות ← אפליקציות ← WhatsApp ולהוסיף את WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "יש להשיב 1 לאישור או 2 לדחייה.",
+  "status.messaging.whatsappDenyMenu": "יש להשיב 2 לדחייה.",
   "status.messaging.whatsappStopMenu": "יש להשיב stop כדי לעצור.",
   "status.messaging.whatsappQuotedMedia": "קובץ מצורף",
   "status.messaging.whatsappPairingCode":

@@ -20,6 +20,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.access === undefined ? {} : { access: stored.access }),
     ...(stored.computerUse === undefined ? {} : { computerUse: stored.computerUse }),
     ...(stored.allowAutomation === undefined ? {} : { allowAutomation: stored.allowAutomation }),
+    ...(stored.automationLevel === undefined ? {} : { automationLevel: stored.automationLevel }),
     ...(stored.allowNewChat === undefined ? {} : { allowNewChat: stored.allowNewChat }),
     ...(stored.quickAcknowledgement === undefined ? {} : { quickAcknowledgement: stored.quickAcknowledgement }),
     ...(stored.autoContinue === undefined ? {} : { autoContinue: stored.autoContinue }),

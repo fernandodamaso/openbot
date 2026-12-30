@@ -179,9 +179,14 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.talkMode.push": "Push to talk",
   "conversation.voice.holdToTalk": "Hold to talk",
   "conversation.voice.downloading": "Getting ready {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex live voice cannot start",
+  "conversation.voice.liveCodexMissing.title": "GPT live voice cannot start",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is not downloaded on the computer that runs this agent. This conversation uses the OpenBot voice.",
+  "conversation.voice.geminiFallback.title": "This conversation uses the OpenBot voice",
+  "conversation.voice.geminiFallback.threads":
+    "This server does not support Gemini live voice in threads. Update OpenBot on the computer that runs it.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot could not check if this agent can use Gemini live voice. Try again later.",
   "conversation.voice.spaceKey": "Space",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -200,6 +205,8 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.wordsKept": "The agent did not get your last words. They are in the message box of its chat.",
   "conversation.voice.notSent": "The message was not sent. Speak again.",
   "conversation.voice.openSettings": "Voice settings",
+  "conversation.voice.chooseAccountLink": "Choose another",
+  "conversation.voice.signInAgainLink": "sign in again",
   "conversation.voice.replyFailed": "The agent could not answer. The chat shows the reason.",
   "conversation.voice.offline": "The server is not connected. The conversation continues when it connects again.",
   "conversation.speech.label": "{name} reads the reply aloud",

@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2-alpine AS dependencies
+FROM oven/bun:1.5.0-alpine AS dependencies
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY patches ./patches
@@ -16,7 +16,7 @@ COPY packages/whatsapp/package.json ./packages/whatsapp/package.json
 COPY remote/api/package.json ./remote/api/package.json
 RUN bun install --production --ignore-scripts --frozen-lockfile --filter @openbot/remote-api
 
-FROM oven/bun:1.4.2-alpine
+FROM oven/bun:1.5.0-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=dependencies /app/node_modules ./node_modules

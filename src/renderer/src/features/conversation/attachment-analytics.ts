@@ -3,6 +3,7 @@ import type { DesktopAnalyticsProperties } from "../../analytics";
 
 type AttachmentKind = NonNullable<DesktopAnalyticsProperties<"message_send">["attachment_kinds"]>[number];
 
+const ATTACHMENT_KINDS_LIMIT = 500;
 const kinds = new Map<string, AttachmentKind>();
 
 function attachmentKind(attachment: DraftAttachment): AttachmentKind {
@@ -25,7 +26,15 @@ function attachmentKind(attachment: DraftAttachment): AttachmentKind {
 }
 
 export function rememberAttachmentKinds(attachments: readonly DraftAttachment[]): void {
-  for (const attachment of attachments) kinds.set(attachment.id, attachmentKind(attachment));
+  for (const attachment of attachments) {
+    if (kinds.has(attachment.id)) kinds.delete(attachment.id);
+    kinds.set(attachment.id, attachmentKind(attachment));
+    while (kinds.size > ATTACHMENT_KINDS_LIMIT) {
+      const oldest = kinds.keys().next().value;
+      if (oldest === undefined) break;
+      kinds.delete(oldest);
+    }
+  }
 }
 
 export function takeAttachmentKinds(draftIds: readonly string[]): AttachmentKind[] {

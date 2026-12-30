@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "Tab obrolan",
   "sidebar.tabs.all": "Semua",
   "sidebar.tabs.edit": "Edit tab",
+  "sidebar.tabs.show": "Tampilkan tab",
   "sidebar.order.title": "Urutkan obrolan",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Aktivitas terbaru",

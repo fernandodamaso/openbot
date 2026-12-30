@@ -11,8 +11,9 @@ const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "d1-split-state-cache");
 const ENTRY = join(APP, "scripts", "d1-split-state-cache-worker.ts");
 const MEASURE_SECONDS = 120;
+const SETTLED_MEASURE_SECONDS = 500;
 const SECOND_MS = 1_000;
-const SETTLED_TTL_MS = 60_000;
+const SETTLED_TTL_MS = 240_000;
 const SHORT_TTL_MS = 2_000;
 const CUTOVER_TICKS = 12;
 const SEED_ROWS = 5;
@@ -94,7 +95,8 @@ async function main() {
   });
   const probe = caller(worker);
   const advance = (milliseconds: number) => probe<{ now: number }>({ op: "advance", milliseconds });
-  const read = (isolate: string, mode: D1SplitMode) => probe<ReadResult>({ op: "read", isolate, mode });
+  const read = (isolate: string, mode: D1SplitMode, version?: string) =>
+    probe<ReadResult>({ op: "read", isolate, mode, ...(version ? { version } : {}) });
   const tick = (isolate: string, mode: D1SplitMode) => probe<TickResult>({ op: "tick", isolate, mode });
   const sql = <T>(database: "main" | "billing", query: string) =>
     probe<{ rows: T[]; now: number }>({ op: "sql", database, sql: query });
@@ -108,22 +110,29 @@ async function main() {
   const mainClosed = async () =>
     (await sql<{ closed: number }>("main", "SELECT closed FROM billing_d1_capture WHERE id = 1")).rows[0]?.closed;
 
-  const measure = async (label: string, isolate: string, mode: D1SplitMode, tickEveryMinute = false) => {
+  const measure = async (
+    label: string,
+    isolate: string,
+    mode: D1SplitMode,
+    tickEveryMinute = false,
+    seconds = MEASURE_SECONDS,
+  ) => {
     const reads: Measurement["reads"] = [];
     const ticks: Measurement["ticks"] = [];
     const startedAt = (await probe<{ now: number }>({ op: "measurementClock", enabled: true })).now;
     let endedAt = startedAt;
-    for (let second = 0; second < MEASURE_SECONDS; second += 1) {
+    for (let second = 0; second < seconds; second += 1) {
       if (tickEveryMinute && second > 0 && second % 60 === 0) ticks.push({ ...(await tick("cron", mode)), second });
       reads.push(...(await read(isolate, mode)).reads.map((entry) => ({ ...entry, second })));
       endedAt = (await advance(SECOND_MS)).now;
     }
     await probe({ op: "measurementClock", enabled: false });
+    const primaryReads = reads.filter((entry) => entry.session === "primary");
     const stateReads = reads.length;
-    const perMinute = (stateReads * 60) / MEASURE_SECONDS;
+    const perMinute = (primaryReads.length * 60) / seconds;
     measurements[label] = {
       stateReads,
-      seconds: MEASURE_SECONDS,
+      seconds,
       perMinute,
       clockMs: endedAt - startedAt,
       reads,
@@ -150,19 +159,33 @@ async function main() {
     }
     check("write: the cutover completes and the state is settled", state !== undefined && settled(state), state);
 
-    await measure("write-completed", "write-completed-isolate", "write", true);
+    await measure("write-completed", "write-completed-isolate", "write", true, SETTLED_MEASURE_SECONDS);
     const completed = measurements["write-completed"];
     const completedGaps =
       completed?.reads.slice(1).map((entry, index) => entry.at - (completed.reads[index]?.at ?? 0)) ?? [];
     check(
-      "write after cutover: the state is read once per 60 s, cron ticks included",
+      "write after cutover: the settled state is read from the replica once per 240 s with 0 primary reads, cron ticks included",
       completed !== undefined &&
         completed.reads[0]?.second === 0 &&
+        completed.reads.every((entry) => entry.session === "replica") &&
+        completed.perMinute === 0 &&
         completed.ticks.length > 0 &&
         completed.ticks.every((entry) => entry.ok && entry.result?.step === "hold") &&
-        completedGaps.length > 0 &&
+        completedGaps.length >= 2 &&
         completedGaps.every((gap) => gap >= SETTLED_TTL_MS && gap <= SETTLED_TTL_MS + SECOND_MS),
       { gaps: completedGaps, measurement: completed },
+    );
+
+    const popVersion = "split-pop-version-1";
+    const popFirst = await read("pop-isolate-a", "write", popVersion);
+    const popSecond = await read("pop-isolate-b", "write", popVersion);
+    check(
+      "write after cutover: a versioned isolate shares the settled state via PoP cache with 0 state reads on a second isolate",
+      popFirst.reads.length === 1 &&
+        popFirst.reads[0]?.session === "replica" &&
+        popSecond.reads.length === 0 &&
+        popFirst.row.total === popSecond.row.total,
+      { popFirst, popSecond },
     );
 
     const holdAt = (await advance(0)).now;
@@ -228,7 +251,7 @@ async function main() {
       rollbackDetail,
     );
     check(
-      "rollback: the split fence closes at least 60 s after the rollback tick starts",
+      "rollback: the split fence closes at least 240 s after the rollback tick starts",
       fenceClosedAt !== null && fenceClosedAt - leasedAt >= SETTLED_TTL_MS,
       rollbackDetail,
     );

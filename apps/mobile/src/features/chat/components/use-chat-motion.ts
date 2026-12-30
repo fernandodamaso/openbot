@@ -15,7 +15,7 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { perfMarks } from "@/features/screen-metrics/perf-marks";
-import { clearChartTooltips } from "@/shared/components/chart-view";
+import { clearChartTooltips } from "@/shared/components/chart-tooltips";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { MOTION_MS } from "@/shared/lib/motion-values";
 import { chatContentIsVisible } from "../model/chat-layout";

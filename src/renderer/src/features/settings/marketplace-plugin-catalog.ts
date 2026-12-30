@@ -7621,7 +7621,7 @@ const META_ADS: MarketplacePluginDetail = {
   name: "Meta Ads",
   tagline: "Facebook and Instagram ad campaigns",
   description:
-    "If Facebook shows “App inactive”, your account cannot connect through this sign-in app. Ask your server administrator if your organization has an approved Meta app. With access, agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
+    "Agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
   category: "data-analytics",
   creatorName: "Meta",
   iconUrl:

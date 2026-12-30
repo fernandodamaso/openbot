@@ -2,7 +2,8 @@ import { type D1Split, type D1SplitTable, d1SplitQueryTables, d1SplitTable, prim
 
 const APPS_D1_CREATORS = `SELECT owner_user_id FROM marketplace_skills
  UNION SELECT owner_user_id FROM marketplace_agents
- UNION SELECT owner_user_id FROM agent_templates`;
+ UNION SELECT owner_user_id FROM agent_templates
+ UNION SELECT owner_user_id FROM studio_explore_apps`;
 
 const APPS_D1_USER_PROFILES: D1SplitTable = {
   name: "apps_user_profiles",
@@ -38,6 +39,7 @@ export const APPS_D1_TABLES: readonly D1SplitTable[] = [
       "blocked_at",
       "route_synced_at",
       "server_id",
+      "live_credit_cap",
     ],
   ),
   d1SplitTable(
@@ -102,6 +104,7 @@ export const APPS_D1_TABLES: readonly D1SplitTable[] = [
     ["server_id"],
     ["server_id", "owner_user_id", "site_limit", "created_at", "updated_at"],
   ),
+  d1SplitTable("account_site_limits", ["user_id"], ["user_id", "extra_slots", "custom_limit", "updated_at"]),
   d1SplitTable(
     "marketplace_skills",
     ["id"],
@@ -202,6 +205,28 @@ export const APPS_D1_TABLES: readonly D1SplitTable[] = [
       "updated_at",
     ],
   ),
+  d1SplitTable(
+    "studio_explore_apps",
+    ["id"],
+    [
+      "id",
+      "owner_user_id",
+      "site_id",
+      "title",
+      "description",
+      "category",
+      "cover_key",
+      "cover_aspect_ratio",
+      "allows_remix",
+      "remixes",
+      "featured",
+      "spotlight_rank",
+      "unpublished_at",
+      "created_at",
+      "updated_at",
+    ],
+  ),
+  d1SplitTable("studio_explore_remix_receipts", ["receipt_id"], ["receipt_id", "app_id", "user_id", "created_at"]),
   APPS_D1_USER_PROFILES,
 ];
 
@@ -209,10 +234,12 @@ const APPS_D1_SUM_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   site_deployments: ["file_count", "total_bytes", "upload_claims", "upload_bytes_claimed"],
   site_upload_files: ["size"],
   server_site_limits: ["site_limit"],
+  account_site_limits: ["extra_slots", "custom_limit"],
   marketplace_skills: ["installs", "featured", "verified"],
   marketplace_skill_versions: ["version"],
   marketplace_agents: ["installs", "featured", "verified"],
   marketplace_agent_versions: ["version"],
+  studio_explore_apps: ["remixes", "featured"],
 };
 
 export const APPS_D1: D1Split = { prefix: "apps", tables: APPS_D1_TABLES, sumColumns: APPS_D1_SUM_COLUMNS };

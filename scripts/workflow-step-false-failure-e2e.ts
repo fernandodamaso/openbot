@@ -53,6 +53,9 @@ const REPEATED_FAILURE = "The API returned 503.";
 const THEN = " THEN ";
 const WITHDRAW = "WITHDRAW";
 const GIVE_ANSWER = "GIVE-ANSWER";
+const SILENT = "SILENT-STEP";
+const SILENT_ONCE = `${SILENT} ONCE`;
+const SAYS_QUIET = `${SILENT} [[no-update]]`;
 const ANSWER_SUMMARY = "Selected 50 posts.";
 const LIMIT_MARK = "REACH-USAGE-LIMIT";
 const READ_MARK = "READ-TOOL";
@@ -145,6 +148,19 @@ const askHealth = (threadId, turnId, reply = "") => {
   waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false, healthReply: reply, reply: ${JSON.stringify(CARD_WAIT_REPLY)} });
   write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "read_health", arguments: ${JSON.stringify(HEALTH_READ)} } });
 };
+const silentOnce = new Set();
+const endSilent = (threadId, turnId, mark) => {
+  const used = mark.match(/WITH (\\S+)/)?.[1];
+  const item = used
+    ? { type: "dynamicToolCall", id: "used-" + turnId, namespace: "openbot", tool: used, arguments: {} }
+    : { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/tmp" };
+  write({ method: "item/started", params: { threadId, turnId, item: { ...item, status: "inProgress" } } });
+  write({ method: "item/completed", params: { threadId, turnId, item: { ...item, status: "completed", ...(used ? { success: true, contentItems: [] } : { aggregatedOutput: "", exitCode: 0 }) } } });
+  if (mark === ${JSON.stringify(SAYS_QUIET)}) return finish(threadId, turnId, "[[no-update]]");
+  if (mark === ${JSON.stringify(SILENT_ONCE)} && silentOnce.has(mark)) return finish(threadId, turnId, ${JSON.stringify(ANSWER)});
+  silentOnce.add(mark);
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+};
 const reachLimit = (threadId, turnId) => {
   const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded", additionalDetails: null };
   write({ method: "error", params: { threadId, turnId, error, willRetry: false } });
@@ -190,8 +206,10 @@ const answer = (message) => {
       const read = [...text.matchAll(/READ-TOOL (\\S+) (\\{.*?\\})/g)].at(-1);
       if (read) return readTool(params.threadId, turnId, read[1], JSON.parse(read[2]));
       if (text.includes(${JSON.stringify(LIMIT_MARK)})) return reachLimit(params.threadId, turnId);
+      if (text.lastIndexOf("Your answer did not fit") > text.lastIndexOf(${JSON.stringify(CALL_MARK)})) return finish(params.threadId, turnId, JSON.stringify({ summary: ${JSON.stringify(ANSWER_SUMMARY)} }));
       const match = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<REASON([\\s\\S]*?)REASON>>/g)].at(-1) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId, "Done."), 20);
+      if (match[1].startsWith(${JSON.stringify(SILENT)})) return endSilent(params.threadId, turnId, match[1]);
       return callTool(params.threadId, turnId, match[1].split(${JSON.stringify(THEN)}));
     }
     case "turn/steer": {
@@ -522,6 +540,52 @@ try {
     "A step that gives its answer with workflow_answer after one failure report ends done (#39228)",
     answered.select?.status === "done" && answered.select.output?.includes(ANSWER_SUMMARY) === true,
     JSON.stringify(answered.select),
+  );
+
+  const noAnswer = sourceText("error.provider.workflowStepNoAnswer", { provider: "ChatGPT" });
+  const silent = await runWorkflow("no answer", agent.id, SILENT_ONCE);
+  pass(
+    "A step that works and writes no answer fails with the reason, and the next step is skipped (#45889)",
+    silent.detail.run.status === "failed" &&
+      silent.select?.status === "failed" &&
+      silent.select.error === noAnswer &&
+      silent.next?.status === "skipped",
+    JSON.stringify({ run: silent.detail.run, select: silent.select, next: silent.next }),
+  );
+  const handle = workflows;
+  await runCauseEffect(handle.retryStep({ stepId: silent.select?.id ?? "", requestId: crypto.randomUUID() }));
+  const retried = await waitFor("the retried run to end", async () => {
+    await Effect.runPromise(handle.sweep());
+    const current = await runCauseEffect(handle.run(silent.detail.run.id));
+    return current.run.status !== "running" && current;
+  });
+  pass(
+    "Retry of that step runs it again, and the run ends done",
+    retried.run.status === "done" &&
+      retried.steps.findLast((step) => step.nodeId === "select")?.output === ANSWER &&
+      retried.steps.findLast((step) => step.nodeId === "next")?.status === "done",
+    JSON.stringify(retried),
+  );
+
+  const saysQuiet = await runWorkflow("nothing to report", agent.id, SAYS_QUIET);
+  pass(
+    "A step that says it has nothing to report still ends done with no output",
+    saysQuiet.select?.status === "done" && !saysQuiet.select.output && saysQuiet.detail.run.status === "done",
+    JSON.stringify(saysQuiet.detail),
+  );
+  for (const tool of ["execute_data", "messaging_post"]) {
+    const delivered = await runWorkflow(`result with ${tool}`, agent.id, `${SILENT} WITH ${tool}`);
+    pass(
+      `A step that leaves its result with ${tool} and writes no answer still ends done`,
+      delivered.select?.status === "done" && delivered.detail.run.status === "done",
+      JSON.stringify(delivered.detail),
+    );
+  }
+  const corrected = await runWorkflow("no typed answer", agent.id, `${SILENT} TYPED`, "summary: text");
+  pass(
+    "A step with answer fields and no answer is still asked to correct it",
+    corrected.select?.status === "done" && corrected.select.output?.includes(ANSWER_SUMMARY) === true,
+    JSON.stringify(corrected.detail),
   );
 
   const limited = await runCauseEffect(

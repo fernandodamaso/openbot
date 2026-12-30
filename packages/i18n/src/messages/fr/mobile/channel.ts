@@ -39,6 +39,8 @@ export const messages = {
   "mobile.channel.task.resume": "Continuer",
   "mobile.channel.task.reassign": "Réattribuer",
   "mobile.channel.task.cancel": "Annuler la tâche",
+  "mobile.channel.task.confirmRequest":
+    "Cela annule toute la demande, pas seulement cette tâche. Les agents qui y travaillent encore s’arrêtent et vous ne pourrez pas la reprendre. Pour garder le reste du travail, continuez ou réattribuez cette tâche.",
   "mobile.channel.task.assignmentLoop":
     "{names} se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
   "mobile.channel.task.assignmentLoopMembers":

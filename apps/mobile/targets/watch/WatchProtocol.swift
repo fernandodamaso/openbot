@@ -190,6 +190,7 @@ struct WatchReadySnapshot: Codable, Hashable {
   var account: String?
   var live: Bool
   var paused: Bool?
+  var voice: Bool?
   var accent: String
   var language: String
   var text: [String: String]

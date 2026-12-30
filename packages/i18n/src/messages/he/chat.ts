@@ -52,6 +52,8 @@ export const messages = {
   "chat.steps.list": "שלבי הסוכן",
   "chat.steps.count": { one: "שלב אחד", two: "שני שלבים", other: "{count} שלבים" },
   "chat.steps.failed": { one: "אחד נכשל", two: "שניים נכשלו", other: "{count} נכשלו" },
+  "chat.steps.appsFailed": "נכשל: {names}",
+  "chat.steps.chatGptApp": "אפליקציית ChatGPT",
   "chat.steps.memory": "זיכרון: {changes}",
   "chat.steps.memorySaved": { one: "אחד נשמר", two: "שניים נשמרו", other: "{count} נשמרו" },
   "chat.steps.memoryUpdated": { one: "אחד עודכן", two: "שניים עודכנו", other: "{count} עודכנו" },

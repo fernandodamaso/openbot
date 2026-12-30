@@ -13,9 +13,9 @@ import {
   PageRail,
   type PageRailHideableItem,
   type PageRailPage,
-  type PageRailPinnablePage,
   type PageRailProps,
 } from "@openbot/ui/features/window/PageRail";
+import type { PageRailPinnablePage } from "@openbot/ui/features/window/rail-pages";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
@@ -383,6 +383,7 @@ export const Accounts: Story = {
       ],
       onSwitch: fn(),
       onAdd: fn(),
+      onOpenLicensed: fn(),
     },
   },
 };

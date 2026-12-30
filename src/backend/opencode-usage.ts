@@ -7,6 +7,7 @@ import type { UsageTokens } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
 import type { AcpProviderRefusal } from "./acp-flavor";
+import { databaseStatVersion } from "./file-stat-version";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
@@ -82,6 +83,7 @@ export const readOpenCodeGoUsage = Effect.fn("OpenCode.readGoUsage")(function* (
   for (const credential of credentials) {
     const usage = yield* readGoUsage(credential);
     if (usage) return usage;
+    if (!apiKey) storedGoCredentialsCache = null;
   }
   return NO_USAGE;
 });
@@ -115,13 +117,12 @@ const readOwnCredentials = Effect.fn("OpenCode.readOwnCredentials")(function* ()
   const consoleFileKey = consoleFile?.servedByConsole ? consoleFile.key.trim() : undefined;
   const databasePath = openCodeDatabasePath(env);
   const storedKeysPath = inlineAuth ? null : databasePath;
-  const consoleCredential = storedKeysPath ? yield* readConsoleServedCredential(storedKeysPath, "opencode") : undefined;
-  const storedGoCredential = storedKeysPath
-    ? yield* readConsoleServedCredential(storedKeysPath, OPENCODE_GO_PROVIDER)
-    : undefined;
+  const stored = storedKeysPath
+    ? yield* readConsoleServedCredentials(storedKeysPath)
+    : { consoleCredential: undefined, storedGoCredential: undefined };
   return distinctCredentials([
-    consoleCredential,
-    storedGoCredential,
+    stored.consoleCredential,
+    stored.storedGoCredential,
     keyCredential(goKey),
     keyCredential(consoleFileKey),
   ]);
@@ -159,7 +160,7 @@ const hasStoredCredential = Effect.fn("OpenCode.hasStoredCredential")(function* 
   provider: string,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (env.OPENCODE_AUTH_CONTENT || !databasePath) return false;
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath)) return false;
   return yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(
@@ -201,7 +202,7 @@ export const readOpenCodeStoredSecrets = Effect.fn("OpenCode.readStoredSecrets")
     ? Object.values(entries.value).flatMap((entry) => storedSecretValues(decodeStoredSecretFields(entry)))
     : [];
   const databasePath = openCodeDatabasePath(env);
-  if (env.OPENCODE_AUTH_CONTENT || !databasePath) return fileSecrets;
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath)) return fileSecrets;
   const rows = yield* Effect.try({
     try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(ACTIVE_CREDENTIAL_VALUES_QUERY).all()),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
@@ -213,7 +214,7 @@ const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialPr
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (env.OPENCODE_AUTH_CONTENT || !databasePath) return [];
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath)) return [];
   return yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -422,7 +423,7 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const row = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -462,7 +463,7 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const row = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -497,7 +498,7 @@ export const countOpenCodeFailedReplies = Effect.fn("OpenCode.countFailedReplies
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const row = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) =>
@@ -541,11 +542,7 @@ interface OpenCodeSubagentUsage {
   readonly tokens: UsageTokens;
 }
 
-const readSubagentUsage = Effect.fn("OpenCode.readSubagentUsage")(function* (databasePath: string, sessionId: string) {
-  const rows = yield* Effect.try({
-    try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(SUBAGENT_USAGE_QUERY).all(sessionId)),
-    catch: (cause) => new OpenCodeUsageFailed({ cause }),
-  }).pipe(Effect.orElseSucceed(() => []));
+function decodeSubagentRows(rows: readonly unknown[]): OpenCodeSubagentUsage[] {
   return rows.flatMap((row): OpenCodeSubagentUsage[] =>
     Option.toArray(decodeSubagentSession(row)).map((session) => ({
       sessionId: session.id,
@@ -560,7 +557,7 @@ const readSubagentUsage = Effect.fn("OpenCode.readSubagentUsage")(function* (dat
       },
     })),
   );
-});
+}
 
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
   sessionId: string,
@@ -568,13 +565,22 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   const stored = yield* Effect.try({
     try: () =>
-      readOpenCodeDatabase(databasePath, (database) => ({
-        requests: database.prepare(TURN_TOKENS_QUERY).all(sessionId, sinceMs),
-        session: database.prepare(SESSION_TREE_COST_QUERY).get(sessionId),
-      })),
+      readOpenCodeDatabase(databasePath, (database) => {
+        const requests = database.prepare(TURN_TOKENS_QUERY).all(sessionId, sinceMs);
+        const session = database.prepare(SESSION_TREE_COST_QUERY).get(sessionId);
+        let subagentUsage: OpenCodeSubagentUsage[] = [];
+        if (requests.length > 0) {
+          try {
+            subagentUsage = decodeSubagentRows(database.prepare(SUBAGENT_USAGE_QUERY).all(sessionId));
+          } catch {
+            subagentUsage = [];
+          }
+        }
+        return { requests, session, subagentUsage };
+      }),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => null));
   if (!stored) return null;
@@ -596,7 +602,7 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
     replyTokens: requests.reduce((sum, { type, counts }) => (type === "assistant" ? sum + tokenSum(counts) : sum), 0),
     sessionCost: typeof sessionCost === "number" && Number.isFinite(sessionCost) ? sessionCost : null,
     lastRequestAt: Math.max(...requests.map(({ createdAt }) => createdAt)),
-    subagentUsage: yield* readSubagentUsage(databasePath, sessionId),
+    subagentUsage: stored.subagentUsage,
   };
 });
 
@@ -624,17 +630,29 @@ function servedByOpenCodeConsole(server: unknown): boolean {
   return url !== null && `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === OPENCODE_CONSOLE_URL;
 }
 
-function newestStoredCredential(databasePath: string, integration: string) {
-  const row = readOpenCodeDatabase(databasePath, (database) =>
-    database
-      .prepare(
-        `SELECT value FROM credential
+const NEWEST_CREDENTIAL_QUERY = `SELECT value FROM credential
          WHERE integration_id = ? AND active IS NOT 0
-         ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`,
-      )
-      .get(integration),
-  );
+         ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`;
+
+function newestStoredCredentialFrom(database: DatabaseSync, integration: string) {
+  const row = database.prepare(NEWEST_CREDENTIAL_QUERY).get(integration);
   return decodeStoredCredential(row?.value);
+}
+
+function newestStoredCredential(databasePath: string, integration: string) {
+  return readOpenCodeDatabase(databasePath, (database) => newestStoredCredentialFrom(database, integration));
+}
+
+let storedGoCredentialsCache: {
+  readonly path: string;
+  readonly version: string;
+  readonly opencode: Option.Option<StoredCredential>;
+  readonly go: Option.Option<StoredCredential>;
+} | null = null;
+
+function consoleUsageCredential(stored: Option.Option<StoredCredential>, now: number): GoUsageCredential | undefined {
+  if (Option.isNone(stored) || !servedByOpenCodeConsole(stored.value.metadata?.server)) return undefined;
+  return usageCredential(stored.value, now);
 }
 
 function signInExpired(expires: number, now: number): boolean {
@@ -655,7 +673,7 @@ export const readOpenCodeStoredKey = Effect.fn("OpenCode.readStoredKey")(functio
   env: NodeJS.ProcessEnv,
 ) {
   const databasePath = openCodeDatabasePath(env);
-  if (!databasePath) return null;
+  if (!databasePath || !existsSync(databasePath)) return null;
   return yield* Effect.try({
     try: () => {
       const stored = newestStoredCredential(databasePath, integration);
@@ -665,18 +683,30 @@ export const readOpenCodeStoredKey = Effect.fn("OpenCode.readStoredKey")(functio
   }).pipe(Effect.orElseSucceed(() => null));
 });
 
-const readConsoleServedCredential = Effect.fn("OpenCode.readConsoleServedCredential")(function* (
+const readConsoleServedCredentials = Effect.fn("OpenCode.readConsoleServedCredentials")(function* (
   databasePath: string,
-  integration: "opencode" | typeof OPENCODE_GO_PROVIDER,
 ) {
-  return yield* Effect.try({
-    try: () => {
-      const stored = newestStoredCredential(databasePath, integration);
-      if (Option.isNone(stored) || !servedByOpenCodeConsole(stored.value.metadata?.server)) return undefined;
-      return usageCredential(stored.value, Date.now());
-    },
-    catch: (cause) => new OpenCodeUsageFailed({ cause }),
-  }).pipe(Effect.orElseSucceed(() => undefined));
+  const version = yield* Effect.promise(() => databaseStatVersion(databasePath));
+  if (version === null) return { consoleCredential: undefined, storedGoCredential: undefined };
+  let entry = storedGoCredentialsCache;
+  if (!entry || entry.path !== databasePath || entry.version !== version) {
+    const loaded = yield* Effect.try({
+      try: () =>
+        readOpenCodeDatabase(databasePath, (database) => ({
+          opencode: newestStoredCredentialFrom(database, "opencode"),
+          go: newestStoredCredentialFrom(database, OPENCODE_GO_PROVIDER),
+        })),
+      catch: (cause) => new OpenCodeUsageFailed({ cause }),
+    }).pipe(Effect.orElseSucceed(() => null));
+    if (!loaded) return { consoleCredential: undefined, storedGoCredential: undefined };
+    entry = { path: databasePath, version, ...loaded };
+    storedGoCredentialsCache = entry;
+  }
+  const now = Date.now();
+  return {
+    consoleCredential: consoleUsageCredential(entry.opencode, now),
+    storedGoCredential: consoleUsageCredential(entry.go, now),
+  };
 });
 
 function goUsageHeaders(credential: GoUsageCredential): Record<string, string> {

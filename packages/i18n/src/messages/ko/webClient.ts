@@ -57,7 +57,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot이 이 녹음을 알아듣지 못했어요. 다시 말해 주세요. 계속 이러면 이 서버의 소유자나 관리자가 서버 설정 → 에이전트 → 음성 인식에서 다른 모델을 선택할 수 있어요.",
   "webClient.voice.liveTimedOut":
-    "Codex 라이브 음성이 제시간에 시작되지 않았어요. 인터넷 연결을 확인하고 다시 시도하세요.",
+    "GPT 라이브 음성이 제시간에 시작되지 않았어요. 인터넷 연결을 확인하고 다시 시도하세요.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI가 라이브 음성을 시작하지 못했습니다. 이 서버의 ChatGPT 계정이나 OpenAI 측 문제가 원인일 수 있습니다. 나중에 다시 시도하거나, 이 서버에서 다른 ChatGPT 계정을 사용하세요.",
   "webClient.settings.preferences.title": "환경설정",
   "webClient.settings.preferences.description": "이 브라우저에서 OpenBot의 언어와 소리를 선택하세요.",
   "webClient.error.checkConversation": "다시 보내기 전에 대화를 확인해 주세요.",

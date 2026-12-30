@@ -18,6 +18,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpSignInPageDeclineDetail": "The request stops.",
   "status.agent.mcpToolApproval": "Use the {app} app: {tool}",
   "status.agent.elicitationMoreOptions": "More choices: {options}. To select one, type it as your answer.",
+  "status.agent.choiceLimit": { one: "Choose only {count}.", other: "Choose up to {count}." },
   "status.agent.mcpConsentAllowOnce": "Allow once",
   "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",
   "status.agent.mcpConsentAllowAlways": "Always allow",
@@ -126,6 +127,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.creditMediaLateFile": "Its file is {file}",
   "status.agent.creditMediaLateFailed": "The video or image that you started was not made. {reason}",
   "status.agent.creditsHoldBalance": "This uses {credits} credits, and the balance is {balance} credits.",
+  "status.agent.creditsHoldPaidOnly":
+    "This uses {credits} credits, and the balance is {balance} credits. {model} does not take free credits ({free}).",
   "status.agent.creditsHoldAgentsOff": "Agents on this server cannot use credits.",
   "status.agent.screenCapturePermissionNext": "macOS can then ask you to allow Screen Recording for OpenBot.",
   "status.agent.screenCaptureDisplay": "Capture the display {name} and send the image to the agent's model.",
@@ -269,6 +272,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetGap": "Some speech could not be transcribed.",
   "status.agent.meetGuestBlocked":
     "Google Meet did not let {guest} ask to join. Google can block guests that it thinks are automated.",
+  "status.agent.meetRefused": "Google Meet refused the guest and did not say why. Select Reconnect to try again.",
   "status.agent.meetAdmitTimeout": "Nobody admitted {guest} in 3 minutes.",
   "status.agent.meetModel": "Google Meet transcription model — {modelId}",
   "status.agent.meetModelFallback": "The selected speech model is unavailable. This call now uses local Parakeet.",
@@ -291,6 +295,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetSwitching": "Switching to {target}…",
   "status.agent.meetUpdating": "I’ll use your correction…",
   "status.agent.meetCancelled": "I’ve cancelled that request.",
+  "status.agent.meetMentionNeeded":
+    "I answered several messages in a row. For another answer, start your message with @{name}.",
   "status.agent.meetReviewing": "Reading the meeting notes…",
   "status.agent.meetThinking": "I’m working on your question…",
   "status.agent.meetSending": "Sending the reply to Meet…",
@@ -455,6 +461,12 @@ export const messages = defineMessages("status.agent", {
   "status.agent.gmailSend.cancel": "Don't send",
   "status.agent.gmailSend.sendAlways": "Send, don't ask again",
   "status.agent.gmailSend.automaticTitle": "Sending this email",
+  "status.agent.emailSend.signature": "Signature",
+  "status.agent.emailSend.noSignature": "None. This mailbox has no default signature.",
+  "status.agent.emailSend.signatureUnread": "None. OpenBot could not read the signatures.",
+  "status.agent.emailSend.original": "Original message",
+  "status.agent.emailSend.originalNewPeople": "Not included. A recipient is not in the original email.",
+  "status.agent.emailSend.originalTooLong": "Not included. There is no room for it.",
   "status.agent.importedChatTitle": "Imported chat",
   "status.agent.takeoverLateCompleted":
     "I finished the browser takeover in tab {tabId}. Take a fresh snapshot and continue.",

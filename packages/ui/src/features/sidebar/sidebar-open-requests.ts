@@ -1,4 +1,5 @@
 import type { AgentApproval, AgentPromptQuestion } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import type { AgentProfile } from "../../data";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import type { SendShortcut } from "../conversation/send-shortcut";
@@ -33,6 +34,7 @@ export interface OpenAnswerDraft {
 export interface SidebarOpenRequests {
   items: readonly SidebarOpenRequest[];
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   sendShortcut?: SendShortcut | undefined;
   answerDraft: (request: SidebarOpenQuestion) => OpenAnswerDraft;
   onAnswer: (request: SidebarOpenQuestion, answers: Record<string, string[]>) => Promise<boolean>;

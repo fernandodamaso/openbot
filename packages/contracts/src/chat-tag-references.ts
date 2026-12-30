@@ -88,10 +88,12 @@ function chatTagReference(match: RegExpExecArray | RegExpMatchArray): ChatTagRef
 }
 
 export function chatTagReferences(value: string): ChatTagReference[] {
+  if (!value.includes("@[")) return [];
   return [...value.matchAll(CHAT_TAG_REFERENCE_PATTERN)].map(chatTagReference);
 }
 
 export function chatTagReferenceAt(value: string): ChatTagReference | undefined {
+  if (!value.startsWith("@[")) return undefined;
   const match = CHAT_TAG_REFERENCE_AT_START.exec(value);
   return match ? chatTagReference(match) : undefined;
 }
@@ -125,6 +127,7 @@ export function expandChatTagReferences(
   resolveName?: (reference: ChatTagReference) => string | undefined,
   options: { fileHeadings?: boolean } = {},
 ): string {
+  if (!value.includes("@[")) return value;
   const text = { first: value.search(/\S/u), last: value.trimEnd().length, quoteEnd: -1 };
   return value.replace(
     CHAT_TAG_REFERENCE_PATTERN,

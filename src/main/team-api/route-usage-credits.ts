@@ -7,6 +7,42 @@ import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson } from "./request-helpers";
 
+interface InFlightCreditsRead {
+  readonly providerAccounts: Pick<TeamApiProviderAccounts, "usage"> | undefined;
+  readonly promise: Promise<ReturnType<typeof creditsOf>>;
+}
+
+const inFlightCredits = new WeakMap<Pick<TeamApiAgents, "getUsage">, Map<string, InFlightCreditsRead>>();
+
+function readCreditsCoalesced(
+  agents: Pick<TeamApiAgents, "getUsage">,
+  providerAccounts: Pick<TeamApiProviderAccounts, "usage"> | undefined,
+  includeOthers: boolean,
+): Promise<ReturnType<typeof creditsOf>> {
+  const key = includeOthers ? "admin" : "member";
+  let byScope = inFlightCredits.get(agents);
+  const existing = byScope?.get(key);
+  if (existing && (!includeOthers || existing.providerAccounts === providerAccounts)) return existing.promise;
+  if (!byScope) {
+    byScope = new Map();
+    inFlightCredits.set(agents, byScope);
+  }
+  const activeScope = byScope;
+  const promise = (async () => {
+    const [ownUsage, accountUsage] = await Promise.all([
+      runCauseEffect(agents.getUsage()),
+      includeOthers && providerAccounts ? runCauseEffect(providerAccounts.usage()) : Promise.resolve(null),
+    ]);
+    const signIns = ownUsage.limits.filter((limit) => limit.accountId === undefined);
+    const others = accountUsage ? accountUsage.limits.filter((limit) => limit.accountId !== undefined) : [];
+    return [...signIns, ...others].flatMap(creditsOf);
+  })().finally(() => {
+    if (activeScope.get(key)?.promise === promise) activeScope.delete(key);
+  });
+  activeScope.set(key, { providerAccounts, promise });
+  return promise;
+}
+
 export async function routeUsageCredits(
   context: TeamApiRequestContext,
   agents: Pick<TeamApiAgents, "getUsage">,
@@ -17,12 +53,9 @@ export async function routeUsageCredits(
   if (!capabilities.has(USAGE_CREDITS_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.providersUnsupported"));
   await readJson(request);
-  const signIns = (await runCauseEffect(agents.getUsage())).limits.filter((limit) => limit.accountId === undefined);
-  const others =
-    providerAccounts && canAdministerServer(member.role)
-      ? (await runCauseEffect(providerAccounts.usage())).limits.filter((limit) => limit.accountId !== undefined)
-      : [];
-  return json(200, { accounts: [...signIns, ...others].flatMap(creditsOf) });
+  const includeOthers = Boolean(providerAccounts && canAdministerServer(member.role));
+  const accounts = await readCreditsCoalesced(agents, providerAccounts, includeOthers);
+  return json(200, { accounts });
 }
 
 function creditsOf(limit: AccountUsageLimit) {

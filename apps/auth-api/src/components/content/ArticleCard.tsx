@@ -2,6 +2,7 @@ import { Link } from "@tanstack/solid-router";
 import type { CollectionArticle, ContentCollection } from "../../lib/content-collection";
 import { ArticleByline } from "./ArticleByline";
 import { ArticleGradient } from "./ArticleGradient";
+import "./Article.css";
 
 export interface ArticleCardProps {
   collection: ContentCollection;

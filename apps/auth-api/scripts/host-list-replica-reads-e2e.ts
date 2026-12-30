@@ -7,16 +7,18 @@ import {
   rememberAccountBookmark,
 } from "@openbot/team-client/account-bookmark";
 import type { Effect } from "effect";
+import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { copiedListResponse, HostListCopy, requestBookmarks } from "../src/server/host-list-copy";
 import { type HostListChangeSql, type HostListClientBookmarks, HostListReads } from "../src/server/host-list-reads";
+import { primaryD1 } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { copyHostRows, migrate } from "./migrated-databases";
 import { runOperation } from "./run-operation";
 import { sqliteD1 } from "./sqlite-d1";
-import { ticketKeys } from "./test-keys";
+import { ticketKeys, tokenHash } from "./test-keys";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "host-list-replica-reads");
@@ -98,6 +100,7 @@ interface World {
   readonly replica: DatabaseSync;
   readonly host: HostD1;
   readonly plane: RemoteControlPlane;
+  readonly bindings: ConstructorParameters<typeof RemoteControlPlane>[0];
   register(hostId: string, name: string): Promise<void>;
   sync(): void;
   reset(): void;
@@ -134,6 +137,7 @@ async function world(): Promise<World> {
     replica,
     host,
     plane,
+    bindings,
     register: async (hostId, name) => {
       await runOperation(registrar.registerHost(OWNER, { hostId, name, ownerMembershipId: `membership-${hostId}` }));
       copyHostRows(main, primary);
@@ -241,6 +245,73 @@ async function workerEmptyReplicaRechecksPrimary() {
       target.host.reads.includes("replica") &&
       target.host.reads.includes("primary"),
     { names: names(listed), ...trace(target) },
+  );
+}
+
+async function inviteListFollowsClient() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.sync();
+  const plane = new RemoteControlPlane(target.bindings, {
+    now: () => NOW,
+    fetch: async () => new Response(null, { status: 204 }),
+    hostTruthDatabase: primaryD1(target.host.binding),
+  });
+  const url = "https://account.test/v2/remote/hosts/host-a/invites";
+  const send = async <A, E>(method: string, headers: Record<string, string>, operation: () => Effect.Effect<A, E>) => {
+    target.reset();
+    const results: A[] = [];
+    const response = await withD1RequestSession(
+      new Request(url, { method, headers: { Authorization: "Bearer client", ...headers } }),
+      target.mainD1,
+      async () => {
+        results.push(await runOperation(operation()));
+        return new Response("{}");
+      },
+      target.host.binding,
+    );
+    return { results, bookmark: response.headers.get(ACCOUNT_HOST_BOOKMARK_HEADER) ?? "" };
+  };
+  const list = async (headers: Record<string, string>) => {
+    const { results } = await send("GET", headers, () => plane.listInvites(OWNER.id, "host-a"));
+    return {
+      invites: results.flat().map((invite) => `${invite.role}:${invite.revokedAt === null}`),
+      lastRead: target.host.reads.at(-1),
+      reads: [...target.host.reads],
+    };
+  };
+  const hostHeader = (bookmark: string) => ({ [ACCOUNT_HOST_BOOKMARK_HEADER]: bookmark });
+
+  target.host.state.primaryAt += 1;
+  const created = await send("POST", {}, () => plane.createInvite(OWNER, { hostId: "host-a", role: "member" }));
+  const writer = await list(hostHeader(created.bookmark));
+  const unmarked = await list({});
+  const older = await list({ [ACCOUNT_BOOKMARK_HEADER]: bookmarkAt(1) });
+  check(
+    "invite list: while the replica lags, the client that made an invite sees it, and a client with no host bookmark reads the primary",
+    created.bookmark !== "" &&
+      [writer, unmarked, older].every(
+        (listed) => listed.invites.join(",") === "member:true" && listed.lastRead === "primary",
+      ),
+    { created: created.bookmark, writer, unmarked, older },
+  );
+
+  target.sync();
+  const caught = await list(hostHeader(created.bookmark));
+  check(
+    "invite list: a replica that has reached the client bookmark answers with no primary read",
+    caught.invites.join(",") === "member:true" && caught.reads.every((read) => read === "replica"),
+    caught,
+  );
+
+  const inviteId = created.results[0]?.inviteId ?? "";
+  target.host.state.primaryAt += 1;
+  const revoked = await send("DELETE", hostHeader(created.bookmark), () => plane.revokeInvite(OWNER.id, inviteId));
+  const after = await list(hostHeader(revoked.bookmark));
+  check(
+    "invite list: while the replica lags, the client that revoked an invite sees it as revoked",
+    revoked.bookmark !== "" && after.invites.join(",") === "member:false" && after.lastRead === "primary",
+    { revoked: revoked.bookmark, after },
   );
 }
 
@@ -581,16 +652,136 @@ async function clientLearnsHostBookmark() {
   );
 }
 
+const DESKTOP_TOKEN = "desktop-token";
+const DEVICE_LIST_URL = "https://account.test/v1/mobile-auth/devices";
+
+function signIn(target: World, id: string, token: string, phone: boolean) {
+  target.main
+    .prepare(
+      `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(id, OWNER.id, tokenHash(token), NOW + 86_400_000, NOW - 1_000, NOW - 1_000);
+  if (!phone) return;
+  target.main
+    .prepare(
+      `INSERT INTO mobile_auth_sessions(session_id, user_id, device_id, device_name, platform, created_at)
+       VALUES (?, ?, ?, 'Phone', 'ios', ?)`,
+    )
+    .run(id, OWNER.id, id, NOW - 1_000);
+}
+
+function addPoolServer(target: World, sessionId: string) {
+  target.primary
+    .prepare(
+      `INSERT INTO hosted_servers(
+         server_id, owner_user_id, name, size, plan, billing_interval, currency, desired_state, observed_state,
+         auth_session_id, operator_host, idempotency_key, created_at, updated_at
+       ) VALUES ('host-a', ?, 'Alpha', 'small', 'starter', 'month', 'usd', 'running', 'running', ?, 'pool', 'key-a', 1, 1)`,
+    )
+    .run(OWNER.id, sessionId);
+  target.host.state.primaryAt += 1;
+}
+
+async function deviceLists(target: World, headers: Record<string, string> = {}) {
+  const repository = new D1AuthRepository(target.mainD1, { hostTruth: primaryD1(target.host.binding) });
+  const read = async <A, E>(operation: () => Effect.Effect<A, E>) => {
+    target.reset();
+    const results: A[] = [];
+    await withD1RequestSession(
+      new Request(DEVICE_LIST_URL, { method: "GET", headers }),
+      target.mainD1,
+      async () => {
+        results.push(await runOperation(operation()));
+        return new Response("{}");
+      },
+      target.host.binding,
+    );
+    return { results, reads: target.host.reads.join(",") };
+  };
+  const devices = await read(() => repository.listMobileAuthDevices(OWNER.id, NOW, "host-a"));
+  const sessions = await read(() => repository.listAccountSessions(OWNER.id, DESKTOP_TOKEN, NOW));
+  const poolSession = await read(() => repository.isPoolServerSession(OWNER.id, "server"));
+  return {
+    devices: devices.results.flat().map((device) => device.sessionId),
+    deviceReads: devices.reads,
+    sessions: sessions.results
+      .flat()
+      .map((session) => `${session.sessionId}:${session.hostedServer === true}:${session.revocable !== false}`)
+      .sort(),
+    sessionReads: sessions.reads,
+    poolSession: poolSession.results[0],
+    poolReads: poolSession.reads,
+  };
+}
+
+async function deviceListsReadReplica() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.primary.prepare("UPDATE remote_hosts SET device_public_key = 'key'").run();
+  signIn(target, "desktop", DESKTOP_TOKEN, false);
+  signIn(target, "server", "server-token", false);
+  signIn(target, "phone", "phone-token", true);
+  const labeled = "desktop:false:true,phone:false:true,server:true:false";
+  const unlabeled = "desktop:false:true,phone:false:true,server:false:true";
+
+  const joined = await deviceLists(target);
+  check(
+    "device list: a server that the replica does not have yet is read again from the primary, so the phones show",
+    joined.devices.join(",") === "phone" && joined.deviceReads === "replica,primary",
+    joined,
+  );
+
+  addPoolServer(target, "server");
+  const lagging = await deviceLists(target);
+  const own = await deviceLists(target, { [ACCOUNT_HOST_BOOKMARK_HEADER]: bookmarkAt(target.host.state.primaryAt) });
+  const older = await deviceLists(target, { [ACCOUNT_BOOKMARK_HEADER]: bookmarkAt(1) });
+  check(
+    "session list: a lagging replica hides no session, and the revoke check still finds the pool server on the primary",
+    lagging.sessions.join(",") === unlabeled &&
+      lagging.sessionReads === "replica" &&
+      lagging.poolSession === true &&
+      lagging.poolReads === "primary",
+    lagging,
+  );
+  check(
+    "session list: a client that wrote the server row, or that sends only the main bookmark, gets the server label at once",
+    own.sessions.join(",") === labeled && older.sessions.join(",") === labeled,
+    { own, older },
+  );
+
+  target.sync();
+  const caught = await deviceLists(target);
+  check(
+    "device and session lists: a replica that has the rows answers with no primary read",
+    caught.devices.join(",") === "phone" &&
+      caught.deviceReads === "replica" &&
+      caught.sessions.join(",") === labeled &&
+      caught.sessionReads === "replica",
+    caught,
+  );
+
+  target.main.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = 'phone'").run(NOW);
+  const revoked = await deviceLists(target);
+  check(
+    "device and session lists: a signed-out phone does not show",
+    revoked.devices.length === 0 && !revoked.sessions.some((session) => session.startsWith("phone")),
+    revoked,
+  );
+}
+
 const scenarios: [string, () => Promise<void>][] = [
   ["worker replica", workerReadsReplicaWithoutBookmarks],
   ["worker old client", workerOldClientReadsPrimary],
   ["worker host bookmark", workerHostBookmark],
   ["worker empty replica", workerEmptyReplicaRechecksPrimary],
+  ["invite list", inviteListFollowsClient],
   ["AccountLive", accountLiveReads],
   ["AccountLive after a start", accountLiveColdReads],
   ["AccountLive empty list", accountLiveEmptyList],
   ["kept list", keptListFollowsHostBookmark],
   ["client host bookmark", clientLearnsHostBookmark],
+  ["device and session lists", deviceListsReadReplica],
 ];
 
 for (const [name, scenario] of scenarios) {

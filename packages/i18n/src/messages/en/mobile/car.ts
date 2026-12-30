@@ -39,14 +39,14 @@ export const messages = defineMessages("mobile.car", {
   "mobile.car.voice.needsUnlock": "OpenBot cannot read your voice settings yet. Unlock your phone, then try again.",
   "mobile.car.voice.needsUnlockShort": "Unlock your phone, then try again",
   "mobile.car.voice.needsVoiceMatch":
-    "To talk in the car, open OpenBot on your phone and turn on “{setting}” in Settings > {section} > {page}.",
-  "mobile.car.voice.needsVoiceMatchShort": "Turn on “{setting}” in OpenBot on your phone",
+    "To talk in the car, turn on “{setting}” in OpenBot on your phone: tap your name at the bottom of the sidebar, then {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort": "Turn on “{setting}” in OpenBot on your phone: tap your name in the sidebar",
   "mobile.car.voice.needsReplyVoice":
     "Choose a reply voice in OpenBot on your phone: Settings > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "Choose a reply voice in OpenBot on your phone",
   "mobile.car.voice.needsVoiceModel":
-    "Download the voice model in OpenBot on your phone: Settings > {section} > {setting}.",
-  "mobile.car.voice.needsVoiceModelShort": "Download the voice model in OpenBot on your phone",
+    "Download Supertonic 3 in OpenBot on your phone: Settings > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "Download Supertonic 3 in OpenBot on your phone",
   "mobile.car.voice.ok": "OK",
   "mobile.car.action.mute": "Mute",
   "mobile.car.action.unmute": "Unmute",

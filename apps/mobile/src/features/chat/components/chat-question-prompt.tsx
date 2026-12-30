@@ -2,6 +2,7 @@ import {
   type AgentPromptResolution,
   answeredPromptResolution,
   type ConversationQuestionPrompt,
+  promptQuestionDetail,
 } from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_CHOICE_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import { sourceText as sourceMessage } from "@openbot/i18n/source";
@@ -249,11 +250,14 @@ export function ChatQuestionPrompt({
     replyInChat,
     setReplyInChat,
     picked,
+    choicesFull,
+    replyInactive,
     togglePick,
     apiKeyScope,
     chooseApiKeyScope,
   } = controller;
 
+  const detail = promptQuestionDetail(question, sourceText);
   const described = question.options?.filter((option) => option.description) ?? [];
   const pageTitle = formTitleOf(uiBlock, question.question);
   const givenResolution = answeredPromptResolution(questions, answers);
@@ -311,7 +315,7 @@ export function ChatQuestionPrompt({
           </View>
         ))}
         {hasPages || titleText ? questionText : null}
-        {question.detail ? <QuestionDetail detail={question.detail} remoteContent={remoteContent} /> : null}
+        {detail ? <QuestionDetail detail={detail} remoteContent={remoteContent} /> : null}
         {described.length ? (
           <View className="gap-2 pt-1">
             {described.map((option) => (
@@ -382,17 +386,18 @@ export function ChatQuestionPrompt({
       <View className="flex-row flex-wrap gap-2">
         {question.options?.map((option) => {
           const checked = picked.includes(option.label);
+          const inactive = disabled || (choicesFull && !checked);
           return (
             <Button
               key={option.label}
               size="sm"
               variant={checked ? "primary" : "tertiary"}
               className="h-auto min-h-10 max-w-full rounded-full py-2"
-              isDisabled={disabled}
+              isDisabled={inactive}
               accessibilityRole={question.multiSelect ? "checkbox" : "button"}
               accessibilityLabel={promptOptionText(question, option.label, sourceText)}
               accessibilityHint={promptOptionText(question, option.description, sourceText)}
-              accessibilityState={question.multiSelect ? { checked, disabled } : { disabled }}
+              accessibilityState={question.multiSelect ? { checked, disabled: inactive } : { disabled }}
               onPress={() => {
                 if (!takesTap()) return;
                 if (question.multiSelect) return togglePick(option.label);
@@ -411,10 +416,10 @@ export function ChatQuestionPrompt({
             size="sm"
             variant={replyInChat ? "primary" : "tertiary"}
             className="rounded-full"
-            isDisabled={disabled}
+            isDisabled={disabled || replyInactive}
             accessibilityLabel={t("mobile.chat.question.replyInChat")}
             accessibilityHint={t("mobile.chat.question.replyInChatHint")}
-            accessibilityState={{ selected: replyInChat, disabled }}
+            accessibilityState={{ selected: replyInChat, disabled: disabled || replyInactive }}
             onPress={() => setReplyInChat(!replyInChat)}
           >
             <Button.Label className="font-sans font-semibold">{t("mobile.chat.question.replyInChat")}</Button.Label>

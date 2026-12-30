@@ -1,9 +1,8 @@
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
 import {
-  LICENSE_INCLUDED_USERS,
   LICENSE_MAX_USERS,
+  LICENSE_SEAT_MONTHLY_CREDITS,
   type LicenseState,
-  licenseMonthlyCredits,
   licenseOrderFor,
   licenseOrderMonthly,
 } from "@openbot/contracts/license";
@@ -102,9 +101,7 @@ export function LicenseReminderDialog(props: {
                 <div>
                   <strong>{t("billing.license.reminder.creditsTitle")}</strong>
                   {t("billing.license.reminder.credits", {
-                    starter: format.number(licenseMonthlyCredits("starter", 1)),
-                    team: format.number(licenseMonthlyCredits("team", LICENSE_INCLUDED_USERS)),
-                    people: format.number(LICENSE_INCLUDED_USERS),
+                    amount: format.number(LICENSE_SEAT_MONTHLY_CREDITS),
                   })}
                 </div>
               </li>

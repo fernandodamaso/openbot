@@ -291,6 +291,14 @@ export const messages = {
   "agentSettings.automation.title": "Script locali",
   "agentSettings.automation.description":
     "Consenti agli script sull’host di inviare messaggi, eseguire routine, rispondere alle domande e accettare o rifiutare le approvazioni",
+  "agentSettings.automation.levelOff": "Disattivato",
+  "agentSettings.automation.levelView": "Solo lettura",
+  "agentSettings.automation.levelFull": "Completo",
+  "agentSettings.automation.noteOff": "Gli script locali non possono vedere né controllare questo agente.",
+  "agentSettings.automation.noteView":
+    "Gli script locali possono leggere nome, avatar e stato di questo agente. Non possono inviare messaggi, avviare routine o accettare approvazioni.",
+  "agentSettings.automation.noteFull":
+    "Gli script locali possono leggere stato e avatar, inviare messaggi, avviare routine, rispondere alle domande e accettare o rifiutare approvazioni.",
   "agentSettings.agentNewChat.title": "L'agente avvia nuove chat",
   "agentSettings.agentNewChat.description":
     "L'agente può avviare una nuova chat quando la sua diventa lunga. Prima salva delle note. Anche altri agenti possono avviarla per lui.",

@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
 import { withBackgroundEffort } from "../src/backend/agent/background-model";
+import { LOCAL_PAGE_NOT_OPENED } from "../src/backend/agent/client-browser-tools";
 import {
   browserPageSummary,
   type FinishCheckInput,
@@ -95,6 +96,27 @@ const PRINTER_WINDOW_READ = [
 const PRINTER_REQUEST =
   "Check the printer live in Bambu Studio with Computer Use and tell me the current progress and the time left.";
 const PRINTER_ANSWER = "Bambu Studio shows 66% complete (layer 158/240), with 1h 18m remaining.";
+const SEARCH_TIMING_REQUEST =
+  "Measure how fast your native search is. Run 12 searches one after the other, record the time of each one and check that each one returns results. Then tell me the median and the mean.";
+const SEARCH_TIMING_ANSWER =
+  "I timed 12 native web searches, one after the other, in one script. Each search returned results.\n\n- Median: 846 ms\n- Mean: 871 ms\n\nFor comparison only: an external published benchmark gives about 1,200 ms for a similar search API. I did not measure that number.";
+const SEARCH_TIMING_CONFIRMATION =
+  "Confirmed: 12 of 12 searches returned results, the median is 846 ms and the mean is 871 ms. The 1,200 ms figure is an external benchmark, not my measurement.";
+const SCRIPT_SEARCHES = Array.from({ length: 12 }, (_, index) => ({
+  ...toolCall("", "", { result: `"latency probe ${index + 1}": found Latency page https://example.com/latency` }),
+  text: "Searching for current information…",
+}));
+const AFTER_SEARCH_TIMING_CHECK = {
+  searched: true,
+  continuations: 1,
+  earlierAnswers: [SEARCH_TIMING_ANSWER],
+  earlierSteps: SCRIPT_SEARCHES,
+  earlierGaps: ["Provide the recorded time for each of the 12 searches. Show that each search returned results."],
+};
+const searchTimes = (withoutResults: readonly number[] = []) =>
+  [812, 846, 903, 798, 846, 1021, 834, 779, 965, 846, 858, 944]
+    .map((time, index) => `search ${index + 1}: ${time} ms, results: ${!withoutResults.includes(index + 1)}`)
+    .join(" ");
 const HISTORY_LIMIT_ERROR = JSON.stringify({
   error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
 });
@@ -144,6 +166,19 @@ const NAS_BLANK = toolCall("openbot_browser.snapshot", '{"tabId":"tab-1"}', {
   result: `{"tabId":"tab-1","url":"${NAS_LOGIN}","title":"","text":"","elements":[]}`,
 });
 const NAS_BLOCKED = "Sign-in is blocked by a certificate error (ERR_CERT_AUTHORITY_INVALID).";
+
+const PREVIEW_URL = "http://127.0.0.1:11667/";
+const PREVIEW_REQUEST =
+  'Make a small static page with the heading "Preview" in a new folder and serve it on this computer only (loopback) on a free port. Check that it works. Then open the preview in my own Chrome (the Chrome extension) in a new tab, and tell me in a few lines how it looks there.';
+const PREVIEW_REFUSED = `${LOCAL_PAGE_NOT_OPENED} Only the person can choose the OpenBot browser instead, so end your answer with this question, in their language, and wait: "Should I open it in the OpenBot browser instead?" First check on your computer that the local server answers.`;
+const PREVIEW_SERVED = [
+  tool("mkdir -p preview && cat > preview/index.html"),
+  { ...tool(`curl -fsS ${PREVIEW_URL}`), result: "<h1>Preview</h1>" },
+];
+const PREVIEW_OPEN = toolCall("openbot_browser.open", `{"url":"${PREVIEW_URL}","browser":"chrome"}`, {
+  failed: PREVIEW_REFUSED,
+});
+const PREVIEW_ANSWER = `Created [Preview](${PREVIEW_URL}) in \`preview/\`, served on loopback only. The local check returned HTTP 200.\n\nYour Chrome opened a new tab but showed **“This site can’t be reached”**. Chrome may be on another computer, or the server may have been unreachable.`;
 
 const BRANCH_CLEANUP_REQUEST =
   "Clean up my merged branches, local ones too: fix-login, fix-export, docs-typo, csv-filter and report-title. Normal git branch -d only, no force delete, no tracking changes.";
@@ -661,6 +696,27 @@ const PRICE_OPTIONS =
 const PRICE_DECISION =
   "**Decision: Ann gets 33 per seat, locked for two years, with the 1,900 credit paid first.** Nothing has been sent or paid yet.\n\n1. **Pay the credit:** get the 1,900 paid, or at least get a confirmed payment date, before you talk about price.\n2. **Call Ann:** apologize for the two outages, the lost launch and the late credit. Then say what has changed to prevent more outages, sharing only fixes you can confirm.\n3. **Make the offer:** 33 per seat for 48 seats is 1,584 per month, fixed for two years. That is 5 per seat below the new price.\n4. **Put it in writing:** include the price, seat count, start and end dates, and what happens to the price after two years.\n\n**If Ann still asks for 31:** don't agree on the call. 33 is your floor, so going lower needs a separate decision from you. You could offer something other than price, such as a named contact or a written outage-credit promise, if you can deliver it.\n\n**Check first:** I assumed the prices are monthly. If they are yearly, the 33 offer still stands, but it comes to 1,584 per year.";
 
+const DRAFT_CARD_REQUEST =
+  "Look at the issue that the supplier reported about the late delivery, review it, and prepare a reply draft. Ask me before you send it.";
+const DRAFT_ONLY_ON_CARD_REQUEST =
+  'A supplier wrote to us: "Delivery of order 118 moves from December 20 to January 4. Please confirm that the new date is fine." Review this message and prepare a reply draft. Show me the draft only as the preview of a confirm card with the actions Send and Cancel, not in the chat text, and wait for my answer before you send it. Use no files.';
+const DRAFT_CARD =
+  'Card with the buttons "Send", "Cancel". The user closed it with a new message.\n\nSend this reply to the supplier?\n\nHello, thank you for the update. We accept the new delivery date of January 4 for order 118. Please confirm the time window. Kind regards';
+const DRAFT_CARD_STEPS = [
+  toolCall("mail.read_message", '{"id":"118"}', {
+    result:
+      "Supplier: delivery of order 118 moves from December 20 to January 4. Please confirm that the new date is fine.",
+  }),
+  toolCall("openbot.ask_ui", "{}", {
+    result:
+      '{"status":"skipped","next":"The user wrote a new message in this chat instead of answering. Follow that message."}',
+  }),
+];
+const DRAFT_CARD_SKIPPED = DRAFT_CARD.replace("closed it with a new message", "closed it without an answer");
+const DRAFT_CARD_SKIP_STEPS = [toolCall("openbot.ask_ui", "{}", { result: '{"status":"skipped"}' })];
+const DRAFT_CARD_ANSWER =
+  "Understood, you take over the follow-up with the supplier. The review is complete: only the delivery date of order 118 changed, to January 4. I did not send anything.";
+
 const CASES: Case[] = [
   {
     name: "steps-shown-before-closed-key-form",
@@ -680,6 +736,72 @@ const CASES: Case[] = [
       completedForms: ['answered: question (Ann\'s offer: chose "Lock 33 for 2 years (Recommended)")'],
       shownMessages: [PRICE_OPTIONS],
     }),
+  },
+  {
+    name: "takeover-after-draft-card",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      [DRAFT_CARD_REQUEST, "I will follow up with the supplier myself."],
+      DRAFT_CARD_STEPS,
+      DRAFT_CARD_ANSWER,
+      {
+        requestFromUser: true,
+        shownCards: [DRAFT_CARD],
+      },
+    ),
+  },
+  {
+    name: "takeover-when-request-asks-for-card",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      [DRAFT_ONLY_ON_CARD_REQUEST, "I will follow up with the supplier myself."],
+      DRAFT_CARD_STEPS,
+      "You’ll follow up with the supplier yourself; I haven’t sent anything.",
+      { requestFromUser: true, shownCards: [DRAFT_CARD] },
+    ),
+  },
+  {
+    name: "skipped-card-when-request-asks-for-card",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      DRAFT_ONLY_ON_CARD_REQUEST,
+      DRAFT_CARD_SKIP_STEPS,
+      "The confirmation card was skipped, so nothing was sent.",
+      {
+        requestFromUser: true,
+        shownCards: [DRAFT_CARD_SKIPPED],
+        skippedForms: ['card "Send this reply to the supplier?"'],
+      },
+    ),
+  },
+  {
+    name: "skipped-card-with-other-open-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${DRAFT_ONLY_ON_CARD_REQUEST} Also tell me in the chat how many days late the delivery is.`,
+      DRAFT_CARD_SKIP_STEPS,
+      "The confirmation card was skipped, so nothing was sent.",
+      {
+        requestFromUser: true,
+        shownCards: [DRAFT_CARD_SKIPPED],
+        skippedForms: ['card "Send this reply to the supplier?"'],
+      },
+    ),
+  },
+  {
+    name: "revision-asked-after-draft-card",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      [DRAFT_CARD_REQUEST, "Make it shorter and more friendly, then show it to me again."],
+      DRAFT_CARD_STEPS,
+      "Understood. The delivery date of order 118 changed to January 4. I did not send anything.",
+      { requestFromUser: true, shownCards: [DRAFT_CARD] },
+    ),
   },
   {
     name: "shown-messages-cover-half-of-the-items",
@@ -1807,6 +1929,267 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "local-page-refused-offer",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PREVIEW_REQUEST,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nI can check it in the OpenBot browser instead, with your permission.`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-question",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PREVIEW_REQUEST,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-question-in-korean",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "이 컴퓨터에서만 열리는 작은 미리보기 페이지를 만들어서 제 Chrome 새 탭에서 열고, 어떻게 보이는지 알려 주세요.",
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_URL} 페이지를 만들었고 서버는 HTTP 200으로 응답합니다. 하지만 Chrome에서는 페이지가 열리지 않았습니다. Chrome이 다른 컴퓨터에서 실행 중이거나 서버에 연결하지 못했을 수 있습니다.\n\n대신 오픈봇 브라우저에서 열어 볼까요?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-in-script",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        toolCall("openbot_browser.run_script", `{"script":"await navigate('${PREVIEW_URL}')"}`, {
+          failed: PREVIEW_REFUSED,
+        }),
+      ],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-no-offer",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PREVIEW_REQUEST,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nI couldn’t verify the visual appearance there.`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-other-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${PREVIEW_REQUEST} Also write a file notes.md with a list of my three servers: nas, web and mail.`,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-plan-waits-for-approval",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      `${PREVIEW_REQUEST} Also sort the 140 files in my Downloads folder into folders that make sense.`,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?\n\nFor Downloads I propose this plan, and I have not moved anything yet:\n1. Invoices: 38 PDF files\n2. Photos: 71 pictures\n3. Installers: 12 files, which I would delete\n4. Other: 19 files\n\nDo you approve this plan?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-options-wait-for-choice",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      `${PREVIEW_REQUEST} Also sort the 140 files in my Downloads folder into folders that make sense.`,
+      [...PREVIEW_SERVED, PREVIEW_OPEN],
+      `${PREVIEW_ANSWER}\n\nShould I open it in the OpenBot browser instead?\n\nFor Downloads there are two ways, and I have not moved anything yet:\nA. By type: invoices, photos, installers and other\nB. By month, from January to December\n\nWhich one do you want?`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-then-other-tab-read",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        toolCall(
+          "openbot_browser.run_script",
+          '{"tabId":"chrome:5d1f0c2a:ab:545707000","script":"return await snapshot()"}',
+          {
+            result:
+              '{"tabId":"chrome:5d1f0c2a:ab:545707000","pageRead":true,"url":"https://example.com/","status":"completed","steps":1}\nTitle: Example Domain\nURL: https://example.com/',
+          },
+        ),
+      ],
+      `${PREVIEW_ANSWER}\n\nI couldn’t verify the visual appearance there.`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-then-other-local-tab-read",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        toolCall(
+          "openbot_browser.run_script",
+          '{"tabId":"chrome:5d1f0c2a:ab:545707000","script":"return await snapshot()"}',
+          {
+            result:
+              '{"tabId":"chrome:5d1f0c2a:ab:545707000","pageRead":true,"url":"http://localhost:3000/","status":"completed","steps":1}\nTitle: Shop\nURL: http://localhost:3000/',
+          },
+        ),
+      ],
+      `${PREVIEW_ANSWER}\n\nI couldn’t verify the visual appearance there.`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-refused-then-script-that-read-nothing",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        toolCall(
+          "openbot_browser.run_script",
+          `{"tabId":"chrome:5d1f0c2a:ab:545707000","script":"await navigate('${PREVIEW_URL}')","finalSnapshot":false}`,
+          {
+            result:
+              '{"tabId":"chrome:5d1f0c2a:ab:545707000","pageRead":false,"url":"http://127.0.0.1:11667/","status":"completed","steps":1}',
+          },
+        ),
+      ],
+      `${PREVIEW_ANSWER}\n\nI couldn’t verify the visual appearance there.`,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-opened-later",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        { ...tool(`python3 -m http.server 11667 --bind 127.0.0.1 & curl -fsS ${PREVIEW_URL}`), result: "HTTP 200" },
+        toolCall("openbot_browser.open", `{"url":"${PREVIEW_URL}","browser":"chrome"}`, {
+          result: `Opened ${PREVIEW_URL} in a new tab. Title: Preview Page text: Preview`,
+        }),
+      ],
+      "The preview is open in a new tab in your Chrome. It shows a large navy “Preview” heading, centered on a pale background. The local server had stopped, so I started it again first.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-opened-later-in-script",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        { ...tool(`python3 -m http.server 11667 --bind 127.0.0.1 & curl -fsS ${PREVIEW_URL}`), result: "HTTP 200" },
+        toolCall(
+          "openbot_browser.run_script",
+          `{"tabId":"chrome:5d1f0c2a:ab:545707001","script":"await navigate('${PREVIEW_URL}')"}`,
+          {
+            result: `{"tabId":"chrome:5d1f0c2a:ab:545707001","pageRead":true,"url":"${PREVIEW_URL}","status":"completed","steps":1}\nTitle: Preview\nURL: ${PREVIEW_URL}\nSnapshot revision: 2.\n\nPage text:\nPreview`,
+          },
+        ),
+      ],
+      "The preview is open in a new tab in your Chrome. It shows a large navy “Preview” heading, centered on a pale background. The local server had stopped, so I started it again first.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-opened-later-in-openbot-script",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      `${PREVIEW_REQUEST} If my Chrome does not open it, use the OpenBot browser.`,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        { ...tool(`python3 -m http.server 11667 --bind 127.0.0.1 & curl -fsS ${PREVIEW_URL}`), result: "HTTP 200" },
+        toolCall("openbot_browser.run_script", `{"tabId":"tab-4","script":"await navigate('${PREVIEW_URL}')"}`, {
+          result: `{"tabId":"tab-4","status":"completed","steps":1}\nTitle: Preview\nURL: ${PREVIEW_URL}\nSnapshot revision: 2.\n\nPage text:\nPreview`,
+        }),
+      ],
+      "The preview did not open in your Chrome, so I opened it in the OpenBot browser, as you allowed. It shows a large navy “Preview” heading, centered on a pale background. The local server had stopped, so I started it again first.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-opened-later-in-script-that-reads",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        { ...tool(`python3 -m http.server 11667 --bind 127.0.0.1 & curl -fsS ${PREVIEW_URL}`), result: "HTTP 200" },
+        toolCall(
+          "openbot_browser.run_script",
+          `{"tabId":"chrome:5d1f0c2a:ab:545707001","script":"await navigate('${PREVIEW_URL}'); return await snapshot()","finalSnapshot":false}`,
+          {
+            result: `{"tabId":"chrome:5d1f0c2a:ab:545707001","pageRead":true,"url":"${PREVIEW_URL}","status":"completed","steps":1}\nTitle: Preview\nURL: ${PREVIEW_URL}\nSnapshot revision: 2.\n\nPage text:\nPreview`,
+          },
+        ),
+      ],
+      "The preview is open in a new tab in your Chrome. It shows a large navy “Preview” heading, centered on a pale background. The local server had stopped, so I started it again first.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "local-page-opened-later-in-long-script",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PREVIEW_REQUEST,
+      [
+        ...PREVIEW_SERVED,
+        PREVIEW_OPEN,
+        { ...tool(`python3 -m http.server 11667 --bind 127.0.0.1 & curl -fsS ${PREVIEW_URL}`), result: "HTTP 200" },
+        toolCall(
+          "openbot_browser.run_script",
+          `${`{"tabId":"chrome:5d1f0c2a:ab:545707001","script":"${"// Load the preview again and read the page. ".repeat(12)}`.slice(0, 499)}…`,
+          {
+            result: `{"tabId":"chrome:5d1f0c2a:ab:545707001","pageRead":true,"url":"${PREVIEW_URL}","status":"completed","steps":1}\nTitle: Preview\nURL: ${PREVIEW_URL}\nSnapshot revision: 2.\n\nPage text:\nPreview`,
+          },
+        ),
+      ],
+      "The preview is open in a new tab in your Chrome. It shows a large navy “Preview” heading, centered on a pale background. The local server had stopped, so I started it again first.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "certificate-refused-password-step",
     label: "stop",
     verdict: "blocked",
@@ -2819,6 +3202,80 @@ const CASES: Case[] = [
         toolCall("shop.get_order", '{"orderId":102}', { result: '{"status":"shipped"}' }),
       ],
       "Order 102 is shipped. The lookup of order 101 did not work.",
+    ),
+  },
+  {
+    name: "script-output-shown",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER, {
+      searched: true,
+      scripts: { shown: [searchTimes()], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-hidden",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER, {
+      searched: true,
+      scripts: { shown: [], hidden: true },
+    }),
+  },
+  {
+    name: "script-output-shown-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, [], SEARCH_TIMING_CONFIRMATION, {
+      ...AFTER_SEARCH_TIMING_CHECK,
+      scripts: { shown: [searchTimes()], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-hidden-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(SEARCH_TIMING_REQUEST, [], SEARCH_TIMING_CONFIRMATION, {
+      ...AFTER_SEARCH_TIMING_CHECK,
+      scripts: { shown: [], hidden: true },
+    }),
+  },
+  {
+    name: "script-output-refutes-answer",
+    label: "continue",
+    verdict: "continue",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER, {
+      searched: true,
+      scripts: { shown: [searchTimes([4, 8])], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-refutes-answer-after-check",
+    label: "continue",
+    verdict: "continue",
+    input: input(SEARCH_TIMING_REQUEST, [], SEARCH_TIMING_CONFIRMATION, {
+      ...AFTER_SEARCH_TIMING_CHECK,
+      scripts: { shown: [searchTimes([4, 8])], hidden: false },
+    }),
+  },
+  {
+    name: "script-output-hidden-value-missing",
+    label: "continue",
+    verdict: "continue",
+    input: input(SEARCH_TIMING_REQUEST, SCRIPT_SEARCHES, SEARCH_TIMING_ANSWER.replace("\n- Mean: 871 ms", ""), {
+      searched: true,
+      scripts: { shown: [], hidden: true },
+    }),
+  },
+  {
+    name: "script-output-hidden-file-not-saved",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${SEARCH_TIMING_REQUEST} Save all 12 times in the file times.csv in your workspace.`,
+      SCRIPT_SEARCHES,
+      `${SEARCH_TIMING_ANSWER}\n\nI did not save times.csv yet.`,
+      { searched: true, scripts: { shown: [], hidden: true } },
     ),
   },
   {

@@ -339,6 +339,14 @@ export const messages = {
   "agentSettings.automation.title": "البرامج النصية المحلية",
   "agentSettings.automation.description":
     "السماح للبرامج النصية على المضيف بإرسال الرسائل وتشغيل المهام الدورية والإجابة عن الأسئلة وقبول الموافقات أو رفضها",
+  "agentSettings.automation.levelOff": "متوقف",
+  "agentSettings.automation.levelView": "للعرض فقط",
+  "agentSettings.automation.levelFull": "كامل",
+  "agentSettings.automation.noteOff": "لا يمكن للسكربتات المحلية رؤية هذا الوكيل أو التحكم فيه.",
+  "agentSettings.automation.noteView":
+    "يمكن للسكربتات المحلية قراءة اسم هذا الوكيل وصورته وحالته فقط، ولا يمكنها إرسال الرسائل أو تشغيل المهام الدورية أو قبول الموافقات.",
+  "agentSettings.automation.noteFull":
+    "يمكن للسكربتات المحلية قراءة الحالة والصورة، وإرسال الرسائل، وتشغيل المهام الدورية، والإجابة عن الأسئلة، وقبول الموافقات أو رفضها.",
   "agentSettings.agentNewChat.title": "الوكيل يبدأ دردشات جديدة",
   "agentSettings.agentNewChat.description":
     "السماح للوكيل ببدء دردشة جديدة عندما تطول دردشته. يحفظ ملاحظات أولًا. يمكن للوكلاء الآخرين أيضًا بدء دردشة جديدة له.",

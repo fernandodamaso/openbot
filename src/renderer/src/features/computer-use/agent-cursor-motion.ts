@@ -19,7 +19,10 @@ const distance = (a: CursorPoint, b: CursorPoint) => Math.hypot(b.x - a.x, b.y -
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-const agentCursorMoveMs = (d: number) => Math.min(950, Math.max(160, 60 + 130 * Math.log2(d / TARGET_POINTS + 1)));
+function agentCursorMoveMs(distance: number, pressed: boolean) {
+  const size = Math.log2(distance / TARGET_POINTS + 1);
+  return Math.min(pressed ? 420 : 950, Math.max(160, 60 + (pressed ? 65 : 130) * size));
+}
 
 function carriedVelocity(velocity: CursorPoint | undefined, d: number, durationMs: number): CursorPoint {
   if (!velocity) return { x: 0, y: 0 };
@@ -37,11 +40,18 @@ function quintic(p0: number, p1: number, carry: number) {
   return (t: number) => p0 + t * (carry + t * t * (a3 + t * (a4 + t * a5)));
 }
 
-export function planAgentCursorMove(from: CursorPoint, to: CursorPoint, velocity?: CursorPoint): CursorMove {
+export function planAgentCursorMove(
+  from: CursorPoint,
+  to: CursorPoint,
+  velocity?: CursorPoint,
+  pressed = false,
+  rapid = false,
+): CursorMove {
   const d = distance(from, to);
   const moving = velocity ? Math.hypot(velocity.x, velocity.y) > 0.01 : false;
   if (d < 0.5 && !moving) return [];
-  const durationMs = agentCursorMoveMs(d);
+  const travelMs = agentCursorMoveMs(d, pressed);
+  const durationMs = rapid ? Math.min(100, travelMs * 0.4) : travelMs;
   const carry = carriedVelocity(velocity, d, durationMs);
   const x = quintic(from.x, to.x, carry.x);
   const y = quintic(from.y, to.y, carry.y);

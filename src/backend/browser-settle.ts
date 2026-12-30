@@ -1,8 +1,7 @@
 import { isBoolean, isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import { MAX_SNAPSHOT_SCANNED_NODES } from "./browser-cdp-snapshot";
 import { automationContextId, type SendCommand } from "./browser-cdp-values";
-
-const BUSY_SELECTOR = `[aria-busy="true"], [class*="skeleton" i], [class*="shimmer" i]`;
 
 export const SETTLE_BUSY_WAIT_MS = 2_000;
 
@@ -20,10 +19,30 @@ const SETTLE_AFTER_LOAD_MS = 500;
 
 const SETTLE_QUIET_MS = 150;
 
-const BUSY_FUNCTION = `() => [...document.querySelectorAll(${JSON.stringify(BUSY_SELECTOR)})].some((element) => {
-  const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0;
-})`;
+const BUSY_FUNCTION = `() => {
+  const root = document.documentElement;
+  if (!root) return false;
+  const isBusy = (element) => {
+    const busy = element.getAttribute("aria-busy") === "true";
+    const classValue = busy
+      ? ""
+      : typeof element.className === "string"
+        ? element.className
+        : element.getAttribute("class") || "";
+    if (!busy && !/skeleton|shimmer/i.test(classValue)) return false;
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  };
+  if (isBusy(root)) return true;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let scanned = 0;
+  let node;
+  while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES}) {
+    scanned += 1;
+    if (isBusy(node)) return true;
+  }
+  return false;
+}`;
 
 export const PAGE_SCRIPTS_DISABLED = "matchMedia('(scripting: none)').matches";
 
@@ -38,13 +57,14 @@ const evaluateMain = Effect.fn("Browser.evaluateSettle")(function* (
   send: SendCommand,
   expression: string,
   awaitPromise: boolean,
+  mainContextId?: number,
 ) {
-  const contextId = yield* automationContextId(send);
+  const contextId = mainContextId ?? (yield* automationContextId(send));
   const result = yield* send("Runtime.evaluate", { expression, contextId, returnByValue: true, awaitPromise });
   return isDynamicRecord(result.result) ? result.result.value : undefined;
 });
 
-export const probeSettle = Effect.fn("Browser.probeSettle")(function* (send: SendCommand) {
+export const probeSettle = Effect.fn("Browser.probeSettle")(function* (send: SendCommand, mainContextId?: number) {
   const value = yield* evaluateMain(
     send,
     `(() => {
@@ -70,6 +90,7 @@ export const probeSettle = Effect.fn("Browser.probeSettle")(function* (send: Sen
   };
 })()`,
     false,
+    mainContextId,
   ).pipe(Effect.catch(() => Effect.succeed(undefined)));
   if (
     !isDynamicRecord(value) ||

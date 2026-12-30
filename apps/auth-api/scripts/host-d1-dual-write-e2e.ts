@@ -839,14 +839,14 @@ try {
   const settleCaller = async () => {
     setState("host", 0);
     forgetHostD1Truth(hostD1);
-    clockOffset += 130_000;
+    clockOffset += 490_000;
     await resolveHostD1Truth(callerEnv);
     return settledHostD1At(callerEnv);
   };
 
   setState("host", 1);
   forgetHostD1Truth(hostD1);
-  clockOffset += 130_000;
+  clockOffset += 490_000;
   await resolveHostD1Truth(callerEnv);
   const unsettledAt = settledHostD1At(callerEnv);
 
@@ -854,7 +854,7 @@ try {
   const callerReads = callerLog.stateReads;
   object.sessionTruthRead("absent", Date.now(), settledAt);
   const carried = await objectReads();
-  clockOffset += 57_000;
+  clockOffset += 237_000;
   const carriedLate = await objectReads();
   clockOffset += 1_000;
   const carriedExpired = await objectReads();
@@ -864,7 +864,7 @@ try {
   const carriedList = await object.hostList(user, null, null, listAt);
   const listReads = objectLog.stateReads - listReadsBefore;
   check(
-    "a call from the main Worker carries the settled host truth: the object reads no state for 58 s, then reads it again",
+    "a call from the main Worker carries the settled host truth: the object reads no state for 238 s, then reads it again",
     unsettledAt === undefined &&
       settledAt !== undefined &&
       settledHostD1At({ ...callerEnv, HOST_D1_MODE: "read" }) === undefined &&
@@ -880,7 +880,7 @@ try {
   );
 
   await settleCaller();
-  for (const at of [Date.now() - 58_000, Date.now() + 5_000, Number.NaN, undefined])
+  for (const at of [Date.now() - 238_000, Date.now() + 5_000, Number.NaN, undefined])
     object.sessionTruthRead("absent", Date.now(), at);
   const refusedRead = await objectReads();
 

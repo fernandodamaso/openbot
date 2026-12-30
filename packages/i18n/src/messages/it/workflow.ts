@@ -781,11 +781,6 @@ export const messages = {
   "workflow.canvas.deleteConfirm.title": "Eliminare {name}?",
   "workflow.canvas.deleteConfirm.body":
     "Il flusso di lavoro e le sue esecuzioni vengono eliminati per ogni membro del server.",
-  "workflow.canvas.none.lead": "Configura i passaggi una volta.",
-  "workflow.canvas.none.title": "Lascialo {run}.",
-  "workflow.canvas.none.run": "girare",
-  "workflow.canvas.none.trigger": "Un trigger avvia il flusso di lavoro.",
-  "workflow.canvas.none.handoff": "Ogni passaggio passa il suo risultato al successivo.",
   "workflow.builder.minimize": "Riduci la chat del flusso di lavoro",
   "workflow.builder.expand": "Espandi la chat del flusso di lavoro",
   "workflow.builder.title": "Chat del flusso di lavoro",

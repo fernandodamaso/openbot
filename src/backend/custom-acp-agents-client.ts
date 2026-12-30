@@ -381,9 +381,10 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     config,
     tool,
     args,
+    startedAt,
   ) => {
     const held = this.#sessions.get(externalThreadId);
-    return held?.child.callRelayedMcpTool?.(held.sessionId, config, tool, args) ?? Effect.succeed(null);
+    return held?.child.callRelayedMcpTool?.(held.sessionId, config, tool, args, startedAt) ?? Effect.succeed(null);
   };
 
   readonly relaysMcpServer: NonNullable<AgentClient["relaysMcpServer"]> = (externalThreadId, config) => {

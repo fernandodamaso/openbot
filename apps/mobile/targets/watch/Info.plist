@@ -6,6 +6,12 @@
 	<string>$(AppIdentifierPrefix)run.openbot.mobile.watch</string>
 	<key>WKApplication</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Allow OpenBot to use the microphone to talk with your agents.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>WKRunsIndependentlyOfCompanionApp</key>
 	<false/>
 	<key>CFBundleURLTypes</key>

@@ -41,6 +41,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
     let sizedDirty = true;
     let slideEnd = 0;
     let list: HTMLElement | null = null;
+    let lastModelFit = row.getAttribute("data-model-fit");
     const schedule = () => {
       if (frame === 0)
         frame = requestAnimationFrame(() => {
@@ -76,6 +77,15 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
         const { target, type, attributeName } = record;
         if (target === element) continue;
         if (type === "attributes") {
+          if (attributeName === "data-model-fit" && target === row) {
+            const currentModelFit = row.getAttribute("data-model-fit");
+            if (currentModelFit !== lastModelFit) {
+              lastModelFit = currentModelFit;
+              fitChanged = true;
+              break;
+            }
+            continue;
+          }
           if (attributeName !== null && FIT_ATTRIBUTES.has(attributeName)) {
             fitChanged = true;
             break;
@@ -138,6 +148,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
     const place = () => {
       cancelAnimationFrame(frame);
       frame = 0;
+      lastModelFit = row.getAttribute("data-model-fit");
       const parent = element.offsetParent;
       if (!(parent instanceof HTMLElement)) {
         hide();

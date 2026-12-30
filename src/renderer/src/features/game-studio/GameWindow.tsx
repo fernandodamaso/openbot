@@ -1,5 +1,7 @@
 import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { GameWindowView } from "@openbot/ui/features/game-studio/GameWindowView";
+import "@openbot/ui/features/agent-dock/agent-dock.css";
+import "@openbot/ui/features/game-studio/game-studio.css";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import { agentsPort } from "../agents/agents-port";
@@ -75,7 +77,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
         serverId={serverId}
         serverKind={serverId === LOCAL_SERVER_ID ? "local" : "remote"}
         revision={revision()}
-        previewOpen
+        alwaysOpen
         downloading={engine().downloading}
         building={engine().building.includes(agentId)}
         problem={engine().problems[agentId]}

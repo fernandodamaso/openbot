@@ -8,6 +8,7 @@ export const SHARED_FOLDER_PATH = /^Shared[/\\]/u;
 
 const INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 const CACHE_CHARACTERS = 16 * 1024 * 1024;
+const CACHE_ENTRY_LIMIT = 200;
 
 const INLINE_IMAGE_TYPES: ReadonlySet<string> = new Set([
   "image/png",
@@ -34,6 +35,7 @@ export function createMessageImageFiles(
     const entry = cache.get(key);
     if (!entry) return;
     cache.delete(key);
+    sharedFallbacks.delete(key);
     total -= entry.characters;
   };
   const keyOf = (file: MessageImageFile, scope: MessageImageScope) =>
@@ -76,11 +78,15 @@ export function createMessageImageFiles(
     const entry = { job: read(file, scope.agentId, key).catch(() => null), characters: 0 };
     cache.set(key, entry);
     void entry.job.then((url) => {
-      if (cache.get(key) !== entry) return;
+      if (cache.get(key) !== entry) {
+        if (!cache.has(key)) sharedFallbacks.delete(key);
+        return;
+      }
       entry.characters = url?.length ?? 0;
       total += entry.characters;
       for (const oldKey of cache.keys()) {
-        if (total <= CACHE_CHARACTERS || oldKey === key) break;
+        if (total <= CACHE_CHARACTERS && cache.size <= CACHE_ENTRY_LIMIT) break;
+        if (oldKey === key) break;
         drop(oldKey);
       }
     });

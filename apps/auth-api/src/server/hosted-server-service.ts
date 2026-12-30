@@ -99,7 +99,8 @@ import {
   requestRechecksOnPrimary,
 } from "./observed-d1";
 import type { RemoteFailure } from "./remote-control-plane";
-import { sessionDirectoryEntry } from "./session-directory";
+import type { SessionCache } from "./session-cache";
+import { type SessionOwnerSharing, sessionDirectoryEntry, sessionTokenOwner } from "./session-directory";
 import { PERSISTENT_SESSION_EXPIRES_AT } from "./session-policy";
 import type { SessionTruth } from "./session-truth";
 import { priceHasCurrency } from "./stripe-client";
@@ -450,6 +451,8 @@ const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, nam
   last_active_at, lease_until, next_run_at, last_wake_reason, start_requested_at, created_at, updated_at, deletion_scheduled_at,
   deletion_subscription_id, storage_tier, plan_ended_at, move_started_at, restore_failures, ${ARCHIVED_SQL} AS archived`;
 
+type HostedStatusRead = (HostedServerRow & { member: number }) | { server_id: null; registered: number };
+
 export type HostedServerBilling = Pick<
   BillingService,
   | "catalog"
@@ -472,6 +475,7 @@ export interface HostedServerServiceOptions {
   analytics?: AccountAnalytics;
   developerKey?: string | null;
   schedule?: (work: Effect.Effect<void>) => void;
+  sessionCache?: SessionCache | null;
   sessionTruth?: SessionTruth | null;
   flushSessionRevocations?: () => Effect.Effect<void>;
   hostTruth?: D1Database | null;
@@ -516,7 +520,9 @@ class HostedServerDependencies extends Context.Service<
     removeHost: ((ownerUserId: string, hostId: string) => Effect.Effect<void, RemoteFailure>) | null;
     analytics: AccountAnalytics;
     schedule: (work: Effect.Effect<void>) => void;
+    sessionCache: SessionCache | null;
     sessionTruth: SessionTruth | null;
+    ownerSharing: SessionOwnerSharing;
     flushSessionRevocations: () => Effect.Effect<void>;
     d1Cuts: boolean;
     lifecycleCut: boolean;
@@ -580,7 +586,9 @@ export class HostedServerService {
       removeHost,
       analytics: this.#analytics,
       schedule: options.schedule ?? ((work) => void Effect.runFork(work)),
+      sessionCache: options.sessionCache ?? null,
       sessionTruth: options.sessionTruth ?? null,
+      ownerSharing: truthAddBackCuts(bindings).has("owner") ? "colo" : "isolate",
       flushSessionRevocations: options.flushSessionRevocations ?? (() => Effect.void),
       d1Cuts: hostedServerD1Cuts(bindings),
       lifecycleCut: truthAddBackCuts(bindings).has("hosted-lifecycle"),
@@ -1449,46 +1457,60 @@ export class HostedServerService {
       const dependencies = yield* HostedServerDependencies;
       const sessionTokenHash = yield* sha256(sessionToken).pipe(Effect.mapError(hostedFailure));
       const now = dependencies.now();
+      const reported = report.nextRunAt;
+      const keepsNextRun = reported === undefined;
+      const nextRunAt =
+        keepsNextRun ||
+        (reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS)
+          ? (reported ?? null)
+          : null;
       if (dependencies.lifecycleCut) {
-        const reported = report.nextRunAt;
-        const keepsNextRun = reported === undefined;
-        const nextRunAt =
-          keepsNextRun ||
-          (reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS)
-            ? (reported ?? null)
-            : null;
         const hostTruth = dependencies.hostTruth;
-        const written = hostTruth
-          ? yield* this.#reportOrderedActivity(hostTruth, sessionTokenHash, serverId, {
-              keepsNextRun,
-              nextRunAt,
-              inUse: report.inUse,
-              now,
-            })
-          : yield* hostedCall(() =>
-              dependencies.database
-                .prepare(
-                  `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
+        if (hostTruth) {
+          const ordered = yield* this.#reportOrderedActivity(hostTruth, sessionTokenHash, serverId, {
+            keepsNextRun,
+            nextRunAt,
+            inUse: report.inUse,
+            now,
+          });
+          const orderedSession = ordered.session;
+          if (!orderedSession) return yield* notFound();
+          if (ordered.written) {
+            if (report.inUse && ordered.written.desired_state === "running")
+              yield* this.#extendLease(ordered.written, now);
+            return;
+          }
+          const exists = yield* hostedCall(() =>
+            hostTruth
+              .prepare(
+                `SELECT 1 AS ok FROM hosted_servers
+                 WHERE server_id = ? AND desired_state != 'deleted' AND auth_session_id = ?`,
+              )
+              .bind(serverId, orderedSession.id)
+              .first<{ ok: number }>(),
+          );
+          if (!exists) return yield* notFound();
+          return;
+        }
+        const written = yield* hostedCall(() =>
+          dependencies.database
+            .prepare(
+              `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
              last_active_at = CASE WHEN ?3 AND desired_state = 'running' THEN ?4 ELSE last_active_at END
            WHERE server_id = ?5 AND desired_state != 'deleted' AND auth_session_id = (
              SELECT id FROM auth_sessions WHERE token_hash = ?6 AND revoked_at IS NULL AND expires_at > ?4
            ) AND ((?3 AND desired_state = 'running') OR (NOT ?1 AND next_run_at IS NOT ?2))
            RETURNING server_id, desired_state, observed_state, provider_sandbox_id, lease_until`,
-                )
-                .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
-                .first<ReportedActivityRow>(),
-            );
+            )
+            .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
+            .first<ReportedActivityRow>(),
+        );
         if (written) {
           if (report.inUse && written.desired_state === "running") yield* this.#extendLease(written, now);
           return;
         }
       }
-      const session = yield* hostedCall(() =>
-        dependencies.database
-          .prepare("SELECT id FROM auth_sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
-          .bind(sessionTokenHash, now)
-          .first<{ id: string }>(),
-      );
+      const session = yield* this.#activitySession(sessionTokenHash, now);
       if (!session) return yield* notFound();
       const row = yield* hostedCall(() =>
         dependencies.hosts
@@ -1500,15 +1522,9 @@ export class HostedServerService {
           .first<HostedServerRow>(),
       );
       if (!row) return yield* notFound();
-      const reported = report.nextRunAt;
-      const nextRunAt =
-        reported === undefined
-          ? row.next_run_at
-          : reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS
-            ? reported
-            : null;
+      const resolvedNextRunAt = keepsNextRun ? row.next_run_at : nextRunAt;
       const active = report.inUse && row.desired_state === "running";
-      if (!active && nextRunAt === row.next_run_at) return;
+      if (!active && resolvedNextRunAt === row.next_run_at) return;
       yield* hostedCall(() =>
         dependencies.hosts
           .prepare(
@@ -1516,7 +1532,7 @@ export class HostedServerService {
            last_active_at = CASE WHEN ? AND desired_state = 'running' THEN ? ELSE last_active_at END
          WHERE server_id = ? AND desired_state != 'deleted'`,
           )
-          .bind(nextRunAt, active ? 1 : 0, now, row.server_id)
+          .bind(resolvedNextRunAt, active ? 1 : 0, now, row.server_id)
           .run(),
       );
       if (active) yield* this.#extendLease(row, now);
@@ -1524,22 +1540,62 @@ export class HostedServerService {
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
 
+  readonly #activitySession = Effect.fn("HostedServerService.activitySession")(function* (
+    this: HostedServerService,
+    sessionTokenHash: string,
+    now: number,
+  ): Effect.fn.Return<{ id: string } | null, HostedFailure, HostedServerDependencies> {
+    const dependencies = yield* HostedServerDependencies;
+    const cache = dependencies.sessionCache;
+    const lookup = cache ? yield* cache.lookup(`token:${sessionTokenHash}`, now) : null;
+    if (lookup?.cached) return { id: lookup.cached.sessionId };
+    const truth = dependencies.sessionTruth;
+    if (truth?.openAuth && (truth.source === "object" || truth.read !== null)) {
+      const owner = yield* Effect.result(
+        sessionTokenOwner(dependencies.database, "auth", sessionTokenHash, dependencies.ownerSharing),
+      );
+      if (Result.isSuccess(owner)) {
+        if (!owner.success) return null;
+        const { userId, sessionId, createdAt } = owner.success;
+        const answered = yield* Effect.result(
+          truth.openAuth({
+            userId,
+            sessionId,
+            now,
+            createdAt,
+            changedSince:
+              cache && lookup?.mark !== null ? (at) => cache.changedAfter(sessionId, userId, at) : () => false,
+            shared: cache !== null && lookup?.mark !== null,
+          }),
+        );
+        if (Result.isSuccess(answered)) {
+          return answered.success ? { id: answered.success.sessionId } : null;
+        }
+      }
+    }
+    return yield* hostedCall(() =>
+      dependencies.database
+        .prepare("SELECT id FROM auth_sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
+        .bind(sessionTokenHash, now)
+        .first<{ id: string }>(),
+    );
+  });
+
   readonly #reportOrderedActivity = Effect.fn("HostedServerService.reportOrderedActivity")(function* (
     this: HostedServerService,
     hostTruth: D1Database,
     sessionTokenHash: string,
     serverId: string,
     activity: { keepsNextRun: boolean; nextRunAt: number | null; inUse: boolean; now: number },
-  ): Effect.fn.Return<ReportedActivityRow | null, HostedFailure, HostedServerDependencies> {
-    const dependencies = yield* HostedServerDependencies;
-    const session = yield* hostedCall(() =>
-      dependencies.database
-        .prepare("SELECT id FROM auth_sessions WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
-        .bind(sessionTokenHash, activity.now)
-        .first<{ id: string }>(),
-    );
-    if (!session) return null;
-    return yield* hostedCall(() =>
+  ): Effect.fn.Return<
+    { session: { id: string } | null; written: ReportedActivityRow | null },
+    HostedFailure,
+    HostedServerDependencies
+  > {
+    const session = yield* this.#activitySession(sessionTokenHash, activity.now);
+    if (!session) return { session: null, written: null };
+    if (!activity.inUse && activity.keepsNextRun) return { session, written: null };
+    const written = yield* hostedCall(() =>
       hostTruth
         .prepare(
           `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
@@ -1558,6 +1614,7 @@ export class HostedServerService {
         )
         .first<ReportedActivityRow>(),
     );
+    return { session, written };
   });
 
   readonly redeemClaim = Effect.fn("HostedServerService.redeemClaim")(
@@ -1663,7 +1720,13 @@ export class HostedServerService {
             ]),
           ))[0];
       if (!d1Wrote(redeemed)) return yield* invalidClaim();
-      if (dependencies.sessionTruth) yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      if (dependencies.sessionTruth) {
+        if (row.auth_session_id) yield* dependencies.sessionTruth.forget([row.auth_session_id], now);
+        yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      }
+      if (dependencies.sessionCache && row.auth_session_id) {
+        yield* dependencies.sessionCache.forget({ subjects: [`session:${row.auth_session_id}`] }, now);
+      }
       if (row.auth_session_id) yield* dependencies.flushSessionRevocations();
       if (poolStart) yield* this.#recordReady(poolStart, now);
       const user = yield* hostedCall(() =>
@@ -1707,7 +1770,13 @@ export class HostedServerService {
     );
     const revocationNotice = Effect.gen(function* () {
       if (!row.auth_session_id) return;
-      if (dependencies.sessionTruth) yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      if (dependencies.sessionTruth) {
+        yield* dependencies.sessionTruth.forget([row.auth_session_id], now);
+        yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+      }
+      if (dependencies.sessionCache) {
+        yield* dependencies.sessionCache.forget({ subjects: [`session:${row.auth_session_id}`] }, now);
+      }
       yield* dependencies.flushSessionRevocations();
     });
     const [claimed] = yield* hostedCall(() =>
@@ -4061,8 +4130,8 @@ export class HostedServerService {
       yield* dependencies.removeHost(row.owner_user_id, row.server_id).pipe(Effect.mapError(hostedFailure));
     const now = dependencies.now();
     const hostTruth = dependencies.hostTruth;
-    if (hostTruth) yield* this.#markOrderedDeleted(hostTruth, row.server_id, now);
-    else
+    const orderedRevoked = hostTruth ? yield* this.#markOrderedDeleted(hostTruth, row.server_id, now) : [];
+    if (!hostTruth)
       yield* hostedCall(() =>
         dependencies.database.batch([
           dependencies.database
@@ -4077,7 +4146,14 @@ export class HostedServerService {
             .bind(now, row.auth_session_id),
         ]),
       );
-    if (dependencies.sessionTruth) yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+    const revokedSessions = [...new Set([...(row.auth_session_id ? [row.auth_session_id] : []), ...orderedRevoked])];
+    if (dependencies.sessionTruth) {
+      if (revokedSessions.length > 0) yield* dependencies.sessionTruth.forget(revokedSessions, now);
+      yield* dependencies.sessionTruth.changedNow([row.owner_user_id], now);
+    }
+    if (dependencies.sessionCache && revokedSessions.length > 0) {
+      yield* dependencies.sessionCache.forget({ subjects: revokedSessions.map((id) => `session:${id}` as const) }, now);
+    }
     yield* dependencies.flushSessionRevocations();
   });
 
@@ -4103,7 +4179,7 @@ export class HostedServerService {
     hostTruth: D1Database,
     serverId: string,
     now: number,
-  ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
+  ): Effect.fn.Return<readonly string[], HostedFailure, HostedServerDependencies> {
     const dependencies = yield* HostedServerDependencies;
     const revoke = (sessionId: string | null) =>
       hostedCall(() =>
@@ -4132,6 +4208,7 @@ export class HostedServerService {
     );
     const latest = deleted?.auth_session_id ?? null;
     if (latest !== null && latest !== revoked) yield* revoke(latest);
+    return [revoked, latest].filter((id): id is string => id !== null);
   });
 
   readonly #findLostSandbox = Effect.fn("HostedServerService.findLostSandbox")(function* (
@@ -4264,16 +4341,24 @@ export class HostedServerService {
           `SELECT ${ROW_COLUMNS}, (owner_user_id = ? OR EXISTS(
            SELECT 1 FROM remote_memberships m
            WHERE m.host_id = hosted_servers.server_id AND m.user_id = ? AND m.status = 'active'
-         )) AS member FROM hosted_servers WHERE server_id = ?`,
+         )) AS member, EXISTS(
+           SELECT 1 FROM remote_hosts h WHERE h.host_id = asked.asked_server_id
+         ) AS registered
+         FROM (SELECT ? AS asked_server_id) AS asked
+         LEFT JOIN hosted_servers ON hosted_servers.server_id = asked.asked_server_id`,
         )
         .bind(user.id, user.id, serverId)
-        .first<HostedServerRow & { member: number }>(),
+        .first<HostedStatusRead>(),
     );
-    if (row) {
+    if (row && row.server_id !== null) {
       if (row.desired_state !== "deleted") {
         if (row.member) return row;
         return requestRechecksOnPrimary(dependencies.hosts) ? yield* notFound() : null;
       }
+      yield* rememberAbsent(dependencies.absence, serverId, now);
+      return yield* notFound();
+    }
+    if (row?.registered) {
       yield* rememberAbsent(dependencies.absence, serverId, now);
       return yield* notFound();
     }

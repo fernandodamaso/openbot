@@ -77,7 +77,7 @@ import { useThreadOlderMessages } from "@/features/servers/model/use-thread-olde
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
-import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
+import { useTurnStepLines, useWaitsForBackgroundWork } from "@/features/workspace/components/use-agent-activity";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -477,6 +477,7 @@ function AgentTaskChat({
     [agentId, serverId, taskId],
   );
   const threadWaits = useThreadWaits(serverId);
+  const waitsForBackgroundWork = useWaitsForBackgroundWork(serverId, agentId, taskId);
   const activePrompt = messages.findLast(
     (row) =>
       row.kind === "question" &&
@@ -672,7 +673,7 @@ function AgentTaskChat({
     return () => clearTimeout(timer);
   }, [awaitingTurn]);
 
-  async function send(value: string): Promise<boolean> {
+  async function send(value: string, keepFocus: boolean): Promise<boolean> {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
     if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return false;
@@ -686,7 +687,7 @@ function AgentTaskChat({
     setDraft("");
     setSendError(null);
     setSelectingMessageId(null);
-    Keyboard.dismiss();
+    if (!keepFocus) Keyboard.dismiss();
     void haptics.impact();
     if (answersQuestion && files.length === 0) {
       return questionForm.answerText(mentionDraft(text).text);
@@ -769,7 +770,7 @@ function AgentTaskChat({
       message.failed();
       motion.cancelSend();
       void haptics.notification("error");
-      setDraft((current) => (current.trim() ? current : value));
+      setDraft((current) => (current.trim() ? `${value}\n${current}` : value));
       if (submittedReply) setReplyTarget((current) => current ?? submittedReply);
       setSendError(errorMessage(error, t("mobile.server.threads.error.send")));
       return false;
@@ -950,12 +951,7 @@ function AgentTaskChat({
           chatBackground={chatBackground}
           onBack={leaveTask}
         />
-        <KeyboardGestureArea
-          style={{ flex: 1 }}
-          textInputNativeID="chat-composer-input"
-          interpolator="ios"
-          enableSwipeToDismiss
-        >
+        <KeyboardGestureArea style={{ flex: 1 }} interpolator="ios" enableSwipeToDismiss>
           <ChatMessageList
             bubbleSurface={chatBackground}
             pullGesture={endPull.gesture}
@@ -970,6 +966,7 @@ function AgentTaskChat({
             canSend={canSend && !closed}
             online={online}
             activity={activity}
+            waitsForBackgroundWork={waitsForBackgroundWork}
             historyState={
               ready
                 ? "ready"
@@ -1151,6 +1148,7 @@ function AgentTaskChat({
               raised={raised}
               onChangeDraft={setDraft}
               onSend={send}
+              closesAfterSend={answersQuestion}
               onStop={task?.state === "running" && !answersQuestion ? () => threadActions.run(task, "stop") : undefined}
               stopping={task ? threadActions.acting(task) : false}
               keyboardProgress={motion.keyboardProgress}

@@ -233,13 +233,13 @@ function threadRows(
 export function naturalThreadRows(
   messages: readonly AgentMessage[],
   provider: AgentProviderRef | undefined,
-  held: (message: AgentMessage) => boolean,
+  held: (message: AgentMessage, provider: AgentProviderRef | undefined) => boolean,
   showAcpNotes: boolean,
   channel = false,
   answers?: TurnAnswerLookup,
 ): AgentMessage[] {
   const rows = threadRows(withoutWaitWakes(messages), provider, agentChatUpdate(showAcpNotes), answers).filter(
-    (message) => !held(message),
+    (message) => !held(message, provider),
   );
   return channel ? rows : placeFilesBelowAnswers(rows);
 }

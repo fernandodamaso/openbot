@@ -95,7 +95,11 @@ const LOAD_ERRORS = [
   ["stack-overflow", BOTH_REPLACED],
   ["internal-classified", BOTH_KEPT],
   ["unreadable-store", BOTH_REPLACED],
+  ["unreadable-store-on-resume", BOTH_REPLACED],
+  ["full-store", BOTH_REPLACED],
+  ["full-store-on-resume", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],
+  ["other-31002-on-resume", BOTH_KEPT],
   ["invalid-id", CUSTOM_AGENT_ONLY],
   ["invalid-id-other", BOTH_KEPT],
   ["unknown-id", CUSTOM_AGENT_ONLY],
@@ -1379,7 +1383,7 @@ try {
     const result: CaseResult = {
       command: agent.command,
       loadError: agent.loadError,
-      loads: requests.filter((request) => request.method === "session/load").length,
+      loads: requests.filter(({ method }) => method === "session/load" || method === "session/resume").length,
       outcome: resumed === null ? "restored" : isMissingProviderSessionError(resumed, "acp") ? "replaced" : "kept",
       diagnostics: diagnostics.slice(before),
     };

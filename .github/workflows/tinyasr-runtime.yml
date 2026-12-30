@@ -1,0 +1,173 @@
+name: TinyASR runtime
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/tinyasr-runtime.yml"
+      - "tinyasr-runtime.lock.json"
+      - "scripts/build-tinyasr-runtime.ts"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tinyasr-runtime.yml"
+      - "tinyasr-runtime.lock.json"
+      - "scripts/build-tinyasr-runtime.ts"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tinyasr-runtime-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Read build identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      input_digest: ${{ steps.identity.outputs.digest }}
+      release_tag: ${{ steps.identity.outputs.tag }}
+      should_publish: ${{ steps.identity.outputs.should_publish }}
+      stable_release: ${{ steps.identity.outputs.stable_release }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+
+      - name: Read input digest
+        id: identity
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest="$(bun -e 'import { createTinyAsrInputDigest, loadTinyAsrRuntimeLock } from "./scripts/build-tinyasr-runtime"; console.log(createTinyAsrInputDigest(await loadTinyAsrRuntimeLock()))')"
+          stable="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "tag=tinyasr-runtime-${digest}" >> "$GITHUB_OUTPUT"
+          echo "stable_release=$stable" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            os: macos-15
+          - target: darwin-x64
+            os: macos-15-intel
+          - target: linux-x64
+            os: ubuntu-24.04
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+          - target: win32-x64
+            os: windows-2025
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+
+      - name: Set up Rust
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup default stable
+
+      - name: Build TinyASR shared library
+        run: bun scripts/build-tinyasr-runtime.ts
+
+      - name: Package artifact
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p dist-tinyasr
+          tar -czf "dist-tinyasr/tinyasr-${TARGET}.tar.gz" -C "build/tinyasr-runtime/${TARGET}" .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: tinyasr-${{ matrix.target }}
+          path: dist-tinyasr/tinyasr-${{ matrix.target }}.tar.gz
+          retention-days: 7
+
+  publish:
+    name: Publish TinyASR runtime release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: tinyasr-*
+          merge-multiple: true
+          path: dist-tinyasr
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          INPUT_DIGEST: ${{ needs.prepare.outputs.input_digest }}
+        run: |
+          cd dist-tinyasr
+          sha256sum tinyasr-*.tar.gz > SHA256SUMS.txt
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists."
+          else
+            gh release create "$RELEASE_TAG" tinyasr-*.tar.gz SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "TinyASR runtime ${INPUT_DIGEST}" \
+              --notes "Pinned TinyASR native shared libraries for OpenBot. This prerelease is not an OpenBot application update." \
+              --prerelease \
+              --latest=false
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' | grep -Fx latest.yml; then
+            echo "A runtime prerelease must not contain latest.yml." >&2
+            exit 1
+          fi
+
+      - name: Confirm stable OpenBot release did not change
+        shell: bash
+        env:
+          BEFORE: ${{ needs.prepare.outputs.stable_release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          after="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          test "$BEFORE" = "$after"

@@ -71,6 +71,18 @@ export function latestVisibleAgentMessageId(messages: readonly AgentMessage[] | 
   return messages?.findLast(isIncomingAgentMessage)?.id ?? null;
 }
 
+export function onlyUnreadReplyIsInProgress(
+  unreadCount: number,
+  firstUnreadMessageId: string | null | undefined,
+  messages: readonly AgentMessage[],
+): boolean {
+  if (unreadCount !== 1 || !firstUnreadMessageId) return false;
+  const message = messages.findLast(
+    ({ id, itemIds }) => id === firstUnreadMessageId || itemIds?.includes(firstUnreadMessageId),
+  );
+  return message !== undefined && (message.streaming === true || message.itemType === "commentary");
+}
+
 export function readStateForMessages(
   state: ConversationReadState,
   messages: readonly { author: ConversationMessageAuthor; id: string; itemType?: string | undefined }[],

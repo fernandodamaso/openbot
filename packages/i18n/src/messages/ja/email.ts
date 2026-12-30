@@ -229,6 +229,13 @@ export const messages = {
   "email.compose.senderReplaced": "{address} から送信しました",
   "email.compose.senderReplacedHint":
     "Gmail は {alias} を使用しませんでした。Gmail の「設定 > アカウント > 名前」（送信元アドレスの一覧）に追加され、確認済みになっているか確かめてください。",
+  "email.compose.notInSent": "送信済みに保存できませんでした",
+  "email.compose.notInSentHint":
+    "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。",
+  "email.compose.notInSentCopyHint":
+    "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。コピーはアーカイブにあります。",
+  "email.compose.notInSentDraftHint":
+    "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。最後に保存された下書きはアーカイブにあります。",
   "email.compose.failed": "メールを送信できませんでした。",
   "email.compose.tooManyRecipients": "宛先、CC、BCC のアドレスは合わせて {limit} 件以下にしてください。",
   "email.compose.invalidRecipients": "赤色のアドレスを修正してください。",

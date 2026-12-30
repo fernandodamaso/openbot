@@ -1,11 +1,13 @@
+import { randomBytes } from "node:crypto";
 import type { EmailListFlag, EmailPerson } from "@openbot/contracts/ipc";
 import { EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { FetchMessageObject, FetchQueryObject, MailboxObject, MessageAddressObject, SearchObject } from "imapflow";
+import { htmlOfPlainPage, htmlToText, startsAsHtmlPage } from "../../backend/mail-text";
 import { type BoundedCache, type MessageCacheScope, mailboxKey, messageKey } from "./email-cache";
 import { emailError } from "./email-errors";
 import type { ImapSession } from "./email-imap";
-import { hasAttachments, partText, type TextPart, textPart } from "./email-structure";
+import { hasAttachments, htmlAlternatives, partText, type TextPart, textPart } from "./email-structure";
 import { messageIds, parseHeaderBlock, previewText } from "./email-text";
 import type { ListedMessage } from "./email-threads";
 
@@ -79,25 +81,38 @@ function listing(folderPath: string, message: FetchMessageObject, preview: strin
   };
 }
 
-function searchCriteria(
-  query: string | undefined,
-  before: number | undefined,
-  tagId: string | undefined,
-  flag: EmailListFlag | undefined,
-): SearchObject | null {
-  const trimmed = query?.trim();
-  const range: SearchObject = {
+export interface ListSearch {
+  query: string | undefined;
+  before: number | undefined;
+  tagId: string | undefined;
+  flag: EmailListFlag | undefined;
+}
+
+export type TextSearch = "combined" | "keyed" | "none";
+
+function filterCriteria({ before, tagId, flag }: ListSearch): SearchObject {
+  return {
     ...(before === undefined ? {} : { uid: `1:${before - 1}` }),
     ...(tagId === undefined ? {} : { keyword: tagId }),
     ...(flag === "starred" ? { flagged: true } : {}),
     ...(flag === "unread" ? { seen: false } : {}),
   };
-  if (trimmed) return { ...range, ...textCriteria(trimmed) };
-  return Object.keys(range).length === 0 ? null : range;
+}
+
+function textKeys(text: string): SearchObject[] {
+  return [{ subject: text }, { from: text }, { body: text }];
 }
 
 function textCriteria(text: string): SearchObject {
-  return { or: [{ subject: text }, { from: text }, { body: text }] };
+  return { or: textKeys(text) };
+}
+
+function searchCriteria(search: ListSearch, textSearch: TextSearch): SearchObject[] {
+  const filters = filterCriteria(search);
+  const text = search.query?.trim();
+  if (!text) return Object.keys(filters).length === 0 ? [] : [filters];
+  const keys = textSearch === "keyed" ? textKeys(text) : [textCriteria(text)];
+  return keys.map((key) => ({ ...filters, ...key }));
 }
 
 export type TextKind = "ascii" | "unicode";
@@ -158,43 +173,109 @@ const findsKnownText = Effect.fn("EmailList.findsKnownText")(function* (
   return false;
 });
 
-export function searchesText(session: ImapSession, folderPath: string, kind: TextKind) {
-  return session
-    .withMailbox(folderPath, (mailbox) => findsKnownText(session, mailbox.exists, kind))
-    .pipe(
-      Effect.timeoutOrElse({
-        duration: TEXT_CHECK_TIMEOUT_MS,
-        orElse: () => Effect.fail(emailError("timeout")),
-      }),
-    );
+const FIRST_IDEOGRAPH = 0x4e00;
+const IDEOGRAPHS = 0x5000;
+
+function randomText(kind: TextKind): string {
+  if (kind === "ascii") return randomBytes(16).toString("hex");
+  const codes = Array.from({ length: 16 }, () => FIRST_IDEOGRAPH + (randomBytes(2).readUInt16BE() % IDEOGRAPHS));
+  return String.fromCodePoint(...codes);
 }
 
-const fetchPreviews = Effect.fn("EmailList.previews")(function* (
+const textSearches = new WeakMap<ImapSession["client"], Map<TextKind, TextSearch>>();
+
+const textSearchWith = Effect.fn("EmailList.textSearchWith")(function* (session: ImapSession, search: ListSearch) {
+  const kind = textKind(search.query ?? "");
+  const answers = textSearches.get(session.client) ?? new Map<TextKind, TextSearch>();
+  textSearches.set(session.client, answers);
+  const known = answers.get(kind);
+  if (known !== undefined) return known;
+  const nowhere = randomText(kind);
+  const filters = filterCriteria(search);
+  const finds = (criteria: SearchObject) =>
+    session
+      .call((client) => client.search({ ...filters, ...criteria }, { uid: true }))
+      .pipe(Effect.flatMap((found) => (found ? Effect.succeed(found.length > 0) : Effect.fail(emailError("server")))));
+  let answer: TextSearch = "combined";
+  if (yield* finds(textCriteria(nowhere))) {
+    answer = "keyed";
+    for (const key of textKeys(nowhere)) if (answer === "keyed" && (yield* finds(key))) answer = "none";
+  }
+  answers.set(kind, answer);
+  return answer;
+});
+
+function withinTextCheckTime<A, E>(check: Effect.Effect<A, E>) {
+  return check.pipe(
+    Effect.timeoutOrElse({ duration: TEXT_CHECK_TIMEOUT_MS, orElse: () => Effect.fail(emailError("timeout")) }),
+  );
+}
+
+export function searchesText(session: ImapSession, folderPath: string, kind: TextKind) {
+  return withinTextCheckTime(
+    session.withMailbox(folderPath, (mailbox) => findsKnownText(session, mailbox.exists, kind)),
+  );
+}
+
+export function textSearchOf(session: ImapSession, folderPath: string, search: ListSearch) {
+  return withinTextCheckTime(session.withMailbox(folderPath, () => textSearchWith(session, search)));
+}
+
+const fetchPartTexts = Effect.fn("EmailList.partTexts")(function* (
   session: ImapSession,
-  messages: readonly FetchMessageObject[],
+  wanted: ReadonlyMap<number, TextPart>,
+  maxLengthOf: (html: boolean) => number,
 ) {
   const groups = new Map<string, { key: string; html: boolean; parts: Map<number, TextPart> }>();
-  for (const message of messages) {
-    const part = textPart(message.bodyStructure);
-    if (!part) continue;
+  for (const [uid, part] of wanted) {
     const id = `${part.key}\n${part.html}`;
     const group = groups.get(id) ?? { key: part.key, html: part.html, parts: new Map<number, TextPart>() };
-    group.parts.set(message.uid, part);
+    group.parts.set(uid, part);
     groups.set(id, group);
   }
-  const previews = new Map<number, string>();
+  const texts = new Map<number, string>();
   for (const { key, html, parts } of groups.values()) {
-    const maxLength = html ? HTML_PREVIEW_BYTES : PREVIEW_BYTES;
+    const maxLength = maxLengthOf(html);
     const fetched = yield* session.call((client) =>
       client.fetchAll([...parts.keys()], { uid: true, bodyParts: [{ key, start: 0, maxLength }] }, { uid: true }),
     );
     for (const message of fetched) {
       const part = parts.get(message.uid);
       const text = part ? partText(message, part) : null;
-      if (text !== null) previews.set(message.uid, previewText(text));
+      if (text !== null) texts.set(message.uid, text);
     }
   }
-  return previews;
+  return texts;
+});
+
+function pageWords(text: string, isCut: boolean): string {
+  const page = htmlOfPlainPage(text) ?? (isCut ? text : null);
+  return page === null ? text : htmlToText(page);
+}
+
+const fetchPreviews = Effect.fn("EmailList.previews")(function* (
+  session: ImapSession,
+  messages: readonly FetchMessageObject[],
+) {
+  const parts = new Map<number, TextPart>();
+  for (const message of messages) {
+    const part = textPart(message.bodyStructure);
+    if (part) parts.set(message.uid, part);
+  }
+  const texts = yield* fetchPartTexts(session, parts, (html) => (html ? HTML_PREVIEW_BYTES : PREVIEW_BYTES));
+  const pages = new Map<number, TextPart>();
+  for (const { uid, bodyStructure, flags } of messages) {
+    const part = parts.get(uid);
+    if (part && !part.html && !flags?.has("\\Draft") && startsAsHtmlPage(texts.get(uid) ?? ""))
+      pages.set(uid, htmlAlternatives(bodyStructure, part)[0] ?? part);
+  }
+  const pageTexts = yield* fetchPartTexts(session, pages, () => HTML_PREVIEW_BYTES);
+  for (const [uid, page] of pages) {
+    const read = pageTexts.get(uid);
+    if (read) texts.set(uid, page.html ? read : pageWords(read, page.size > HTML_PREVIEW_BYTES));
+    else texts.set(uid, pageWords(texts.get(uid) ?? "", (parts.get(uid)?.size ?? 0) > PREVIEW_BYTES));
+  }
+  return new Map([...texts].map(([uid, text]) => [uid, previewText(text)]));
 });
 
 export interface ListedPage {
@@ -278,35 +359,33 @@ const newestUids = Effect.fn("EmailList.newest")(function* (
 
 const searchedUids = Effect.fn("EmailList.searched")(function* (
   session: ImapSession,
-  criteria: SearchObject,
+  searches: readonly SearchObject[],
   before: number | undefined,
 ) {
-  const found = yield* session.call((client) => client.search(criteria, { uid: true }));
-  if (found === false) return yield* Effect.fail(emailError("server"));
-  const uids = [...(found ?? [])]
-    .filter((uid) => before === undefined || uid < before)
-    .sort((left, right) => right - left);
+  const matched = new Set<number>();
+  for (const criteria of searches) {
+    const found = yield* session.call((client) => client.search(criteria, { uid: true }));
+    if (found === false) return yield* Effect.fail(emailError("server"));
+    for (const uid of found ?? []) matched.add(uid);
+  }
+  const uids = [...matched].filter((uid) => before === undefined || uid < before).sort((left, right) => right - left);
   return { uids: uids.slice(0, LIST_PAGE_SIZE), more: uids.length > LIST_PAGE_SIZE, flags: null } satisfies PageUids;
 });
 
 export const listMessages = Effect.fn("EmailList.messages")(function* (
   session: ImapSession,
   scope: MessageCacheScope,
-  search: {
-    query: string | undefined;
-    before: number | undefined;
-    tagId: string | undefined;
-    flag: EmailListFlag | undefined;
-  },
+  search: ListSearch,
   cache: BoundedCache<CachedListing>,
+  textSearch: TextSearch = "combined",
 ) {
   if (search.before !== undefined && search.before <= 1) return { messages: [], next: null } satisfies ListedPage;
   const openBefore = session.client.mailbox ? session.client.mailbox.path : null;
   return yield* session.withMailbox(scope.folderPath, (mailbox) =>
     Effect.gen(function* () {
-      const criteria = searchCriteria(search.query, search.before, search.tagId, search.flag);
-      const listed = criteria
-        ? yield* searchedUids(session, criteria, search.before)
+      const searches = searchCriteria(search, textSearch);
+      const listed = searches.length
+        ? yield* searchedUids(session, searches, search.before)
         : yield* newestUids(session, mailbox, openBefore === mailbox.path);
       const page = listed.uids;
       if (page.length === 0) return { messages: [], next: null } satisfies ListedPage;
@@ -348,7 +427,7 @@ const listedOf = Effect.fn("EmailList.listedOf")(function* (
   return fetched.map((entry) => withFlags(entry.listing, entry.flags));
 });
 
-const exactMatch = Effect.fn("EmailList.exactMatch")(function* (
+export const exactMatch = Effect.fn("EmailList.exactMatch")(function* (
   session: ImapSession,
   folderPath: string,
   messageId: string,

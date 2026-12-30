@@ -18,6 +18,7 @@ export type VoiceEngine = "supertonic" | "elevenlabs" | "voice-server";
 
 export type RecognitionEngine =
   | "system"
+  | "tinyasr"
   | "parakeet"
   | "parakeet-unified"
   | "qwen3-asr"
@@ -32,6 +33,7 @@ export type RecognitionEngine =
 
 const RECOGNITION_ENGINES: readonly RecognitionEngine[] = [
   "system",
+  "tinyasr",
   "parakeet",
   "parakeet-unified",
   "qwen3-asr",
@@ -82,6 +84,7 @@ interface VoiceSettings {
   carOnlyMyVoice: boolean;
   preferredLanguages: string[] | null;
   gptLive: boolean;
+  geminiLive: boolean;
   gptLiveVoice: CodexLiveVoice | null;
   gptLiveModel: CodexLiveModel | null;
 }
@@ -100,6 +103,7 @@ const DEFAULT_SETTINGS: VoiceSettings = {
   carOnlyMyVoice: false,
   preferredLanguages: null,
   gptLive: false,
+  geminiLive: false,
   gptLiveVoice: null,
   gptLiveModel: null,
 };
@@ -153,6 +157,7 @@ function decodeSettings(raw: string | null): VoiceSettings {
     carOnlyMyVoice: value.carOnlyMyVoice === true,
     preferredLanguages: decodeLanguages(value.preferredLanguages),
     gptLive: value.gptLive === true,
+    geminiLive: value.geminiLive === true && value.gptLive !== true,
     gptLiveVoice: isCodexLiveVoice(value.gptLiveVoice) ? value.gptLiveVoice : null,
     gptLiveModel: isCodexLiveModel(value.gptLiveModel) ? value.gptLiveModel : null,
   };
@@ -193,6 +198,7 @@ export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise
     carOnlyMyVoice: next.carOnlyMyVoice,
     preferredLanguages: next.preferredLanguages,
     gptLive: next.gptLive,
+    geminiLive: next.geminiLive,
     gptLiveVoice: next.gptLiveVoice,
     gptLiveModel: next.gptLiveModel,
   };

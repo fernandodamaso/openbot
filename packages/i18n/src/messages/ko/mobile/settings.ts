@@ -44,6 +44,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "모든 잔액 보기",
   "mobile.settings.credits.onServers": { other: "서버 {amount}개에 크레딧이 있습니다" },
   "mobile.settings.credits.yours": "개인 계정",
+  "mobile.settings.credits.activity.license": "라이선스 크레딧",
+  "mobile.settings.credits.activity.licenseExpired": "라이선스 크레딧 종료",
   "mobile.settings.credits.move.serverHas": { other: "{name}에 크레딧 {amount}개가 있습니다" },
   "mobile.settings.credits.move.from": "보내는 곳",
   "mobile.settings.credits.move.to": "받는 곳",
@@ -492,6 +494,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "여기에는 모든 언어를 잘 아는 모델이 없습니다.",
   "mobile.settings.voice.models.gradeHelp":
     "등급은 모델이 각 언어를 얼마나 잘 아는지에 대한 OpenBot의 추정치로, A(최고)부터 C까지입니다. 언어가 3개 이상이면 행에 가장 낮은 등급이 표시됩니다. 대시는 모델이 그 언어를 지원하지 않는다는 뜻입니다.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice가 켜져 있어요. 서버가 지원하면 에이전트와의 음성 대화는 이 답변 목소리가 아니라 GPT Live Voice를 사용해요. 음성 대화에서 답변 목소리를 사용하려면 설정 > 음성에서 GPT Live Voice를 끄세요.",
   "mobile.settings.voice.models.gradeUnknown": "서버에 따라 다름",
   "mobile.settings.voice.models.notSupported": "지원 안 함",
   "mobile.settings.voice.models.allLanguages": "전체",
@@ -533,10 +537,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "같은 25개 유럽 언어에서 Parakeet v3보다 오류가 적습니다.",
   "mobile.settings.voice.models.description.zipformerThai": "태국어 전용. 작고 빠름.",
   "mobile.settings.voice.models.description.lomasubOpen": "태국어 전용. Zipformer Thai보다 오류가 적음.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 감지하거나 직접 지정할 수 있습니다.",
   "mobile.settings.voice.models.description.senseVoice": "중국어, 광둥어, 일본어, 한국어, 영어. 빠름.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90개 이상의 언어. 음성을 ElevenLabs로 보냅니다.",
   "mobile.settings.voice.models.description.serverListen": "Whisper 같은 내 음성 서버에서 실행됩니다.",
@@ -566,6 +573,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "오프라인",
   "mobile.settings.voice.gptLive.status.update": "해당 컴퓨터에 더 새로운 OpenBot이 필요합니다",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT로 Codex에 로그인",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "에이전트와 음성 대화를 할 때 이 휴대폰 대신 Gemini Live Voice가 듣고 말합니다. 서버의 Gemini API 키를 사용하며, 요금은 Google이 키 소유자에게 청구합니다. 음성은 이 휴대폰과 Google 사이를 오가며, Google이 에이전트의 답변을 말합니다. 다른 서버는 이 휴대폰의 음성을 사용합니다.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "소유자나 관리자가 컴퓨터의 OpenBot 서버 설정에서 Gemini API 키를 저장합니다.",
+  "mobile.settings.voice.geminiLive.status.key": "Gemini API 키가 필요합니다",
   "mobile.settings.voice.server.title": "음성 서버",
   "mobile.settings.voice.server.footer":
     "데스크톱과 같이 Speaches나 Kokoro-FastAPI처럼 OpenAI /v1/audio 경로가 있는 내 서버입니다. OpenBot은 녹음과 답장 텍스트를 그 주소로만 보내며, 같은 네트워크처럼 휴대폰이 그 주소에 연결할 수 있어야 합니다.",
@@ -596,6 +609,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "기본값",
   "mobile.settings.agents.on": "켜짐",
   "mobile.settings.agents.off": "꺼짐",
+  "mobile.settings.agents.viewOnly": "보기 전용",
+  "mobile.settings.agents.full": "전체",
   "mobile.settings.agents.count": "{total}개 중 {on}개 켜짐",
   "mobile.settings.agents.followDefault": "기본값({value})",
   "mobile.settings.agents.default": "기본값",
@@ -778,6 +793,6 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "차 마이크로 목소리를 녹음할 때까지 {car} 음성 대화는 꺼져 있어요. 차 마이크는 휴대폰과 다르게 목소리를 듣기 때문에 OpenBot은 차용 녹음을 따로 보관해요.",
   "mobile.settings.voice.carPlay.connect":
-    "차 마이크로 녹음하려면 이 휴대폰을 {car}에 연결하세요. 차가 주차된 상태에서 하세요.",
+    "이 휴대폰을 {car}에 연결하고 차 화면에서 OpenBot을 여세요. 그런 다음 차를 주차한 채 이 화면에서 차 마이크로 녹음하세요.",
   "mobile.settings.voice.carPlay.deleteBody": "차에서 목소리를 다시 녹음할 때까지 {car} 음성 대화는 꺼져 있어요.",
 } as const satisfies PartialTranslation<typeof source>;

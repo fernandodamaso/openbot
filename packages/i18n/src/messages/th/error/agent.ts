@@ -215,7 +215,9 @@ export const messages = {
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nไม่มีโมเดลสำรองมาทำงานแทน เพราะตอนนี้ไม่มีโมเดลใดพร้อมใช้งาน ตรวจสอบโมเดลสำรองในการตั้งค่าเอเจนต์",
   "error.agent.taskLimitLocalOnly": "ตั้งค่าขีดจำกัดงานได้เฉพาะบนคอมพิวเตอร์ที่เรียกใช้เอเจนต์เท่านั้น",
+  "error.agent.avatarFrameLocalOnly": "เปลี่ยนรูปทรงกรอบอวาตาร์ได้เฉพาะในคอมพิวเตอร์ที่ใช้งานเอเจนต์เท่านั้น",
   "error.agent.localScriptsOff": "เอเจนต์นี้ไม่อนุญาตสคริปต์ในเครื่อง",
+  "error.agent.localScriptsViewOnly": "เอเจนต์นี้อนุญาตให้สคริปต์ในเครื่องดูชื่อ อวาตาร์ และสถานะเท่านั้น",
   "error.agent.localScriptsRateLimited":
     "สคริปต์ในเครื่องส่งคำขอข้อความหรืองานประจำถึงเอเจนต์นี้ {limit} ครั้งในชั่วโมงที่ผ่านมา ลองอีกครั้งภายหลัง",
   "error.agent.automationOff": "เอเจนต์นี้ไม่อนุญาตให้สคริปต์ในเครื่องเรียกใช้งานประจำของเอเจนต์",
@@ -278,6 +280,7 @@ export const messages = {
     "พื้นที่ไม่ได้อยู่ภายในจอแสดงผลเดียว ใช้จุดบนเดสก์ท็อปภายในขอบเขตของจอแสดงผลเดียวจาก list_capture_sources",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot ไม่มีสิทธิ์บันทึกหน้าจอ ขอให้ผู้ใช้เปิด System Settings > Privacy & Security > Screen & System Audio Recording แล้วเปิด OpenBot จากนั้นออกและเปิด OpenBot อีกครั้ง",
+  "error.agent.screenPermissionForUser": "อนุญาตให้ OpenBot บันทึกหน้าจอในการตั้งค่าระบบ จากนั้นปิด OpenBot แล้วเปิดใหม่",
   "error.agent.screenCaptureListPermission":
     "OpenBot ยังไม่มีสิทธิ์บันทึกหน้าจอ จึงแสดงรายการหน้าต่างไม่ได้ หากต้องการจับภาพจอแสดงผล ให้เรียก capture_screen ด้วย target screen ผู้ใช้จะอนุมัติการจับภาพก่อน แล้ว macOS อาจขอสิทธิ์จากผู้ใช้",
   "error.agent.screenCaptureEmptyWindows":

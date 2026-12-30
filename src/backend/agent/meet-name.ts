@@ -3,6 +3,9 @@ import { leadingMarks, nameMarks } from "./meet-greeting";
 const word = /[\p{L}\p{M}\p{N}'’]+/gu;
 const greetedEnd = new RegExp(`^(?:[\\s${nameMarks}]|$)`, "u");
 const spokenEnd = new RegExp(`^\\s*(?:[${nameMarks}]|$)`, "u");
+const unspaced = /[\p{scx=Thai}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u;
+const wordStart = /^(?![的の])[\p{L}\p{N}]/u;
+const segmenter = new Intl.Segmenter("en", { granularity: "word" });
 const letterVariants: Record<string, string> = { ł: "l", ø: "o", ß: "ss" };
 
 function fold(value: string) {
@@ -40,6 +43,13 @@ function belongsToParticipant(heard: string, name: string, participants: Iterabl
     if (parts.includes(heard) || parts.join("") === heard) return true;
   }
   return false;
+}
+
+export function endsUnspacedName(text: string, end: number) {
+  const tail = text.slice(end);
+  if (!wordStart.test(tail)) return false;
+  if (unspaced.test(text.slice(end - 1, end))) return segmenter.segment(text).containing(end)?.index === end;
+  return unspaced.test(tail.slice(0, 1));
 }
 
 export function afterSpokenName(request: string, name: string, greeted: boolean, participants: Iterable<string>) {

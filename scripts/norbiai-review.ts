@@ -1192,20 +1192,27 @@ async function reviewChanges(
     output.fixed.push(...run.output.fixed);
     output.withdrawn.push(...run.output.withdrawn);
     for (const item of run.output.findings) {
-      const earlier = findings.get(item.id);
-      if (earlier && (earlier.file !== item.file || earlier.line !== item.line)) {
-        return failed("Review sections used the same finding ID at different locations.");
-      }
-      if (earlier?.severity !== "blocker") findings.set(item.id, item);
+      const key = JSON.stringify([item.id, item.file, item.line]);
+      if (findings.get(key)?.severity !== "blocker") findings.set(key, item);
     }
     usage.completed++;
   }
-  if ([...output.fixed, ...output.withdrawn].some((item) => findings.has(item.id))) {
+  const reported = [...findings.values()];
+  const resolved = [...output.fixed, ...output.withdrawn];
+  if (resolved.some(({ id }) => reported.some((item) => item.id === id))) {
     return failed("Review sections disagree about an open finding.");
   }
-  output.findings = [...findings.values()].sort(
-    (a, b) => Number(b.severity === "blocker") - Number(a.severity === "blocker"),
-  );
+  const reserved = new Set([...resolved, ...(history.previous?.withdrawn ?? []), ...reported].map((item) => item.id));
+  const kept = new Set<string>();
+  output.findings = reported
+    .map((item) => {
+      let id = item.id;
+      for (let suffix = 2; kept.has(item.id) && reserved.has(id); suffix++) id = `${item.id}-${suffix}`;
+      kept.add(id);
+      reserved.add(id);
+      return { ...item, id };
+    })
+    .sort((a, b) => Number(b.severity === "blocker") - Number(a.severity === "blocker"));
   if (output.findings[MAX_FINDINGS]?.severity === "blocker")
     return failed("Too many blockers in one review. Split the changes.");
   output.findings = output.findings.slice(0, MAX_FINDINGS);

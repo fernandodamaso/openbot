@@ -40,12 +40,16 @@ import {
 } from "@openbot/contracts/ipc";
 
 import { isOneOf } from "@openbot/contracts/runtime-values";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { z } from "zod";
+import { savesReadMask } from "../agent/agent-profile-text";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
+import { isNearId, isNearUuid } from "../agent/near-id";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
+import { capHeadTailText } from "../model-text-limit";
 import { githubTriggerRepositories } from "./github-matching";
 import {
   memberCanUseWorkflow,
@@ -66,7 +70,7 @@ import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun, retriedStepIds } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
-import type { WorkflowsHandle } from "./workflows";
+import type { WorkflowFailed, WorkflowsHandle } from "./workflows";
 
 export type WorkflowTools = Pick<
   WorkflowsHandle,
@@ -117,7 +121,14 @@ const opSchema = z
 export type WorkflowOp = z.infer<typeof opSchema>;
 
 const listSchema = z.object({}).strict();
-const readSchema = z.object({ workflowId: identifier, layout: z.boolean().optional() }).strict();
+const readSchema = z
+  .object({
+    workflowId: identifier,
+    layout: z.boolean().optional(),
+    nodeId: identifier.optional(),
+    field: z.string().min(1).max(64).optional(),
+  })
+  .strict();
 const editSchema = z
   .object({
     workflowId: identifier.optional(),
@@ -148,7 +159,7 @@ export const WORKFLOW_TOOL_DEFINITIONS = [
   {
     name: "read_workflow",
     description:
-      "Read a workflow: nodes with run fields (e.g. github repositories), edges, manual/schedule/webhook triggers. layout adds positions, sizes.",
+      "Read a workflow: nodes with run fields (e.g. github repositories), edges, manual/schedule/webhook triggers. layout adds positions, sizes; nodeId (and optional field) reads full fields.",
     shape: readSchema.shape,
   },
   {
@@ -268,6 +279,9 @@ const CANVAS_FIELDS: Partial<Record<WorkflowNodeKind, readonly string[]>> = {
   trigger: ["repository"],
 };
 const OUTPUT_CHARS = 600;
+const READ_WORKFLOW_MAX_BYTES = 32_000;
+const READ_WORKFLOW_MIN_FIELD_CHARS = 160;
+const READ_TRUNCATION_NOTICE = /\.\.\.\[truncated \d+ chars\]\.\.\./u;
 
 class WorkflowEditRefused extends Error {}
 
@@ -275,13 +289,34 @@ function refuse(message: string): never {
   throw new WorkflowEditRefused(message);
 }
 
+function savesReadArtifact(saved: unknown, next: unknown): boolean {
+  if (typeof next !== "string") return false;
+  const prior = typeof saved === "string" ? saved : "";
+  if (READ_TRUNCATION_NOTICE.test(next) && !READ_TRUNCATION_NOTICE.test(prior)) return true;
+  return savesReadMask(prior, next, redactSecretsKeepingUnscanned);
+}
+
+function checkEditedFields(existing: WorkflowNode["fields"], patch: WorkflowOp["fields"], op: number): void {
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (savesReadArtifact(existing[key], value)) {
+      refuse(
+        `Op ${op}: ${key} contains a read mask or truncation notice that would overwrite existing text. Call read_workflow with nodeId and field to read the full value first, and leave unchanged secrets untouched.`,
+      );
+    }
+  }
+}
+
 function readFields(node: WorkflowNode) {
   const name = stepNameOf(node);
   const fields = name ? { ...runtimeFields(node), [WORKFLOW_STEP_NAME_FIELD]: name } : runtimeFields(node);
-  if (node.kind !== "trigger" || node.fields.trigger !== "github") return fields;
+  const redacted: WorkflowNode["fields"] = {};
+  for (const [key, value] of Object.entries(fields)) {
+    redacted[key] = typeof value === "string" ? redactSecretsKeepingUnscanned(value) : value;
+  }
+  if (node.kind !== "trigger" || node.fields.trigger !== "github") return redacted;
   const repositories = githubTriggerRepositories(node).join("\n");
-  delete fields.repositories;
-  return repositories ? { ...fields, repositories } : fields;
+  delete redacted.repositories;
+  return repositories ? { ...redacted, repositories: redactSecretsKeepingUnscanned(repositories) } : redacted;
 }
 
 function compactGraph(graph: WorkflowGraph, layout: boolean) {
@@ -300,6 +335,103 @@ function compactGraph(graph: WorkflowGraph, layout: boolean) {
       ...(edge.type === "text" ? {} : { type: edge.type }),
       ...(edge.branch ? { branch: edge.branch } : {}),
     })),
+  };
+}
+
+function boundedReadWorkflowPayload(
+  base: {
+    title: string;
+    revision: number;
+    paused?: true;
+    triggers: readonly { nodeId: string; type: string; nextDueAt?: string; webhookUrl?: string }[];
+  },
+  graph: ReturnType<typeof compactGraph>,
+) {
+  const full = { ...base, ...graph };
+  if (Buffer.byteLength(JSON.stringify(full)) <= READ_WORKFLOW_MAX_BYTES) return full;
+  const capNodes = (limit: number) => {
+    let truncatedFields = 0;
+    const nodes = graph.nodes.map((node) => {
+      const fields: WorkflowNode["fields"] = {};
+      for (const [key, value] of Object.entries(node.fields)) {
+        if (typeof value === "string" && value.length > limit) {
+          fields[key] = capHeadTailText(value, limit);
+          truncatedFields += 1;
+        } else {
+          fields[key] = value;
+        }
+      }
+      return { ...node, fields };
+    });
+    return {
+      payload: {
+        ...base,
+        nodes,
+        edges: graph.edges,
+        truncated: true,
+        truncatedFields,
+        note: "Long workflow field values were truncated to fit the size limit. Call read_workflow with nodeId (and field if needed) to read full text before editing.",
+      },
+      nodes,
+      truncatedFields,
+    };
+  };
+  let low = READ_WORKFLOW_MIN_FIELD_CHARS;
+  let high = Math.max(
+    low,
+    ...graph.nodes.flatMap((node) =>
+      Object.values(node.fields).map((value) => (typeof value === "string" ? value.length : 0)),
+    ),
+  );
+  let best = capNodes(low);
+  if (Buffer.byteLength(JSON.stringify(best.payload)) <= READ_WORKFLOW_MAX_BYTES) {
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const candidate = capNodes(mid);
+      if (Buffer.byteLength(JSON.stringify(candidate.payload)) <= READ_WORKFLOW_MAX_BYTES) {
+        best = candidate;
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return best.payload;
+  }
+  const keptNodes: typeof best.nodes = [];
+  const note = "Workflow response truncated to fit the size limit.";
+  const skeletonBytes = Buffer.byteLength(
+    JSON.stringify({
+      ...base,
+      nodes: [],
+      edges: [],
+      truncated: true,
+      omittedNodes: best.nodes.length,
+      note,
+    }),
+  );
+  let used = skeletonBytes;
+  for (const node of best.nodes) {
+    const nodeBytes = Buffer.byteLength(JSON.stringify(node)) + (keptNodes.length === 0 ? 0 : 1);
+    if (used + nodeBytes > READ_WORKFLOW_MAX_BYTES) break;
+    keptNodes.push(node);
+    used += nodeBytes;
+  }
+  const keptIds = new Set(keptNodes.map((node) => node.id));
+  const keptEdges: typeof graph.edges = [];
+  for (const edge of graph.edges) {
+    if (!keptIds.has(edge.from) || !keptIds.has(edge.to)) continue;
+    const edgeBytes = Buffer.byteLength(JSON.stringify(edge)) + (keptEdges.length === 0 ? 0 : 1);
+    if (used + edgeBytes > READ_WORKFLOW_MAX_BYTES) break;
+    keptEdges.push(edge);
+    used += edgeBytes;
+  }
+  return {
+    ...base,
+    nodes: keptNodes,
+    edges: keptEdges,
+    truncated: true,
+    omittedNodes: best.nodes.length - keptNodes.length,
+    note,
   };
 }
 
@@ -604,6 +736,7 @@ function applyWorkflowOps(
       }
       case "update": {
         const node = resolve(op.node, n);
+        checkEditedFields(node.fields, op.fields, n);
         checkAgentStepModel(node.kind, op.fields, n);
         badFieldNames ??= fieldNameProblem(node.kind, op.fields, n);
         const fields = withRepositoryList(node.kind, mergeFields(node.fields, op.fields), op.fields, n);
@@ -993,8 +1126,32 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
 
+  const visibleSummaries = Effect.fn("WorkflowTools.visibleSummaries")(function* () {
+    if (!member) return yield* workflows.list();
+    return (yield* workflows.listWithGraphs())
+      .filter(({ graph, needsNewerApp }) => !needsNewerApp && memberSeesWorkflow(member, graph, agentIds))
+      .map(({ summary }) => summary);
+  });
+  const refuseUnknown = Effect.fn("WorkflowTools.refuseUnknown")(function* (
+    workflowId: string,
+    failure: WorkflowFailed,
+  ) {
+    if (!(failure.cause instanceof WorkflowStoreError) || failure.cause.code !== "missing") return yield* failure;
+    const known = yield* visibleSummaries();
+    if (known.some(({ id }) => id === workflowId)) return yield* failure;
+    const [near, ...others] = known.filter(({ id }) => isNearId(workflowId, id) || isNearUuid(workflowId, id));
+    return yield* toolStep(() =>
+      refuse(
+        near && others.length === 0
+          ? `No workflow has the id ${workflowId}. Workflow ${JSON.stringify(redactSecretsKeepingUnscanned(near.title))} has the id ${near.id}, which is almost the same. If you mean that workflow, try again with its id.`
+          : `No workflow has the id ${workflowId}. Get the ids from openbot.list_workflows, then try again.`,
+      ),
+    );
+  });
   const seen = Effect.fn("WorkflowTools.seen")(function* (workflowId: string) {
-    const detail = yield* workflows.get(workflowId);
+    const detail = yield* workflows
+      .get(workflowId)
+      .pipe(Effect.catchTag("WorkflowFailed", (failure) => refuseUnknown(workflowId, failure)));
     if (member && (detail.needsNewerApp || !memberSeesWorkflow(member, detail.graph, agentIds)))
       return yield* toolStep(() => refuse(`No workflow ${workflowId}.`));
     return detail;
@@ -1074,13 +1231,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   const operation = Effect.gen(function* () {
     if (tool === "list_workflows") {
       yield* toolStep(() => listSchema.parse(args ?? {}));
-      const summaries = member
-        ? (yield* workflows.listWithGraphs())
-            .filter(({ graph, needsNewerApp }) => !needsNewerApp && memberSeesWorkflow(member, graph, agentIds))
-            .map(({ summary }) => summary)
-        : yield* workflows.list();
       return openBotToolResult(
-        summaries.map((summary) => ({
+        (yield* visibleSummaries()).map((summary) => ({
           workflowId: summary.id,
           title: summary.title,
           steps: summary.steps,
@@ -1092,18 +1244,57 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     if (tool === "read_workflow") {
       const input = yield* toolStep(() => readSchema.parse(args));
       const detail = yield* seen(input.workflowId);
-      return openBotToolResult({
-        title: detail.summary.title,
-        revision: detail.revision,
-        ...(detail.summary.paused ? { paused: true } : {}),
-        ...compactGraph(detail.graph, input.layout === true),
-        triggers: detail.triggers.map((trigger) => ({
-          nodeId: trigger.nodeId,
-          type: trigger.type,
-          ...(trigger.nextDueAt ? { nextDueAt: trigger.nextDueAt } : {}),
-          ...(trigger.webhookUrl && (member?.admin ?? true) ? { webhookUrl: trigger.webhookUrl } : {}),
-        })),
-      });
+      if (input.nodeId !== undefined) {
+        const node = detail.graph.nodes.find((candidate) => candidate.id === input.nodeId);
+        if (!node) return openBotToolFailure(`No node ${input.nodeId} in this workflow.`);
+        const fields = readFields(node);
+        if (input.field !== undefined) {
+          return openBotToolResult({
+            workflowId: detail.summary.id,
+            revision: detail.revision,
+            nodeId: node.id,
+            field: input.field,
+            value: Object.hasOwn(fields, input.field) ? fields[input.field] : null,
+          });
+        }
+        const entry = {
+          id: node.id,
+          kind: node.kind,
+          fields,
+          ...(node.schedule ? { schedule: node.schedule } : {}),
+          ...(node.locked ? { locked: true } : {}),
+          ...(input.layout === true ? { at: node.at, size: cardSize(node) } : {}),
+        };
+        const single = { workflowId: detail.summary.id, revision: detail.revision, node: entry };
+        if (Buffer.byteLength(JSON.stringify(single)) <= READ_WORKFLOW_MAX_BYTES) return openBotToolResult(single);
+        const boundedFields: WorkflowNode["fields"] = {};
+        for (const [key, value] of Object.entries(fields)) {
+          boundedFields[key] = typeof value === "string" ? capHeadTailText(value, 2_000) : value;
+        }
+        return openBotToolResult({
+          workflowId: detail.summary.id,
+          revision: detail.revision,
+          node: { ...entry, fields: boundedFields },
+          truncated: true,
+          note: "This node has multiple large fields. Call read_workflow with nodeId and field to read one field in full.",
+        });
+      }
+      return openBotToolResult(
+        boundedReadWorkflowPayload(
+          {
+            title: redactSecretsKeepingUnscanned(detail.summary.title),
+            revision: detail.revision,
+            ...(detail.summary.paused ? { paused: true as const } : {}),
+            triggers: detail.triggers.map((trigger) => ({
+              nodeId: trigger.nodeId,
+              type: trigger.type,
+              ...(trigger.nextDueAt ? { nextDueAt: trigger.nextDueAt } : {}),
+              ...(trigger.webhookUrl && (member?.admin ?? true) ? { webhookUrl: trigger.webhookUrl } : {}),
+            })),
+          },
+          compactGraph(detail.graph, input.layout === true),
+        ),
+      );
     }
     if (tool === "edit_workflow") {
       const input = yield* toolStep(() => editSchema.parse(args));

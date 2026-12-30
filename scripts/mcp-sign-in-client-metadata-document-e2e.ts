@@ -69,7 +69,7 @@ interface TestConnectionCase {
   tests: { place: "here" | "host"; error: string | null }[];
   signInError: string | null;
   agentTest: { status: unknown; error: unknown; lastSignInError: unknown; toolCount: unknown; signInCards: number };
-  search: { statuses: unknown[]; signInCards: number };
+  search: { statuses: unknown[] };
   appStatus: unknown;
   pagesOpened: number;
   registrations: number;
@@ -117,7 +117,8 @@ async function fakeServer(
       if (request.method === "GET" && path === "/.well-known/oauth-protected-resource/mcp")
         return json(response, 200, { resource: `${base}/mcp`, authorization_servers: [signInServer?.issuer ?? base] });
       if (signInServer && path !== "/mcp")
-        return path === "/.well-known/oauth-authorization-server"
+        return path ===
+          `/.well-known/oauth-authorization-server${new URL(signInServer.issuer).pathname.replace(/\/$/u, "")}`
           ? json(response, signInServer.hostStatus, signInServer.hostMetadata)
           : json(response, 404, { error: "not found" });
       if (request.method === "GET" && path === "/.well-known/oauth-authorization-server")
@@ -392,13 +393,7 @@ async function runTestConnection(
         toolCount: z.unknown().optional(),
       })
       .parse(JSON.parse(text));
-    const searchCards: string[] = [];
-    const found = await runCauseEffect(
-      searchSignIns(tools, [config], {
-        requestSignIn: (row) => Effect.sync(() => void searchCards.push(row.id)),
-        inAgentTask: false,
-      }),
-    );
+    const found = await runCauseEffect(searchSignIns(tools, [config]));
     const app = await runCauseEffect(
       marketplaceAppStatus(
         tools,
@@ -419,7 +414,7 @@ async function runTestConnection(
         toolCount: agentResult.toolCount,
         signInCards: agentCards.length,
       },
-      search: { statuses: found.map((entry) => entry.status), signInCards: searchCards.length },
+      search: { statuses: found.map((entry) => entry.status) },
       appStatus: z.object({ status: z.unknown() }).parse(JSON.parse(appText)).status,
       pagesOpened: server.pageClientIds.length,
       registrations: server.registrations,
@@ -453,6 +448,7 @@ interface RecordingServer {
 }
 
 const RENEWED_TOKEN = "e2e-renewed-token";
+const ISSUER_PATH = "/ads";
 const ISSUER_PATHS = { page: "/oauth/authorize", token: "/api/token", revoke: "/api/revoke" };
 
 async function recordingServer(registers: boolean): Promise<RecordingServer> {
@@ -516,17 +512,19 @@ interface HostMetadataSetup {
   signInApp?: boolean;
   registers?: boolean;
   hostStatus?: number;
+  issuerPath?: string;
   metadata?: (issuer: string, other: string) => HostMetadataChange;
 }
 
 async function runHostMetadata(name: string, setup: HostMetadataSetup): Promise<HostMetadataCase> {
   const issuer = await recordingServer(setup.registers ?? false);
   const other = await recordingServer(false);
+  const issuerUrl = `${issuer.origin}${setup.issuerPath ?? ""}`;
   const server = await fakeServer(false, false, false, false, {
-    issuer: issuer.origin,
+    issuer: issuerUrl,
     hostStatus: setup.hostStatus ?? 200,
     hostMetadata: {
-      issuer: issuer.origin,
+      issuer: issuerUrl,
       authorization_endpoint: `${issuer.origin}${ISSUER_PATHS.page}`,
       token_endpoint: `${issuer.origin}${ISSUER_PATHS.token}`,
       revocation_endpoint: `${issuer.origin}${ISSUER_PATHS.revoke}`,
@@ -534,7 +532,7 @@ async function runHostMetadata(name: string, setup: HostMetadataSetup): Promise<
       grant_types_supported: ["authorization_code", "refresh_token"],
       token_endpoint_auth_methods_supported: ["client_secret_post"],
       code_challenge_methods_supported: ["S256"],
-      ...setup.metadata?.(issuer.origin, other.origin),
+      ...setup.metadata?.(issuerUrl, other.origin),
     },
   });
   const records = new Map<string, McpOAuthRecord>();
@@ -596,24 +594,36 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
   check(appNeeded, appNeeded.offer === "refused", `the offer was ${appNeeded.offer}`);
   check(appNeeded, appNeeded.issuerRequests.length === 0, `the issuer got ${appNeeded.issuerRequests.join()}`);
 
-  const app = await runHostMetadata("host-metadata-saved-sign-in-app", { signInApp: true });
-  check(app, app.attempt.error === null && app.attempt.toolCount === 1, `the sign-in said: ${app.attempt.error}`);
-  check(app, app.pages.join() === `issuer${ISSUER_PATHS.page}`, `the pages were ${app.pages.join()}`);
   const expected = [
     `${ISSUER_PATHS.token} authorization_code e2e-app-secret`,
     `${ISSUER_PATHS.token} refresh_token e2e-app-secret`,
     `${ISSUER_PATHS.revoke} refresh_token e2e-app-secret`,
     `${ISSUER_PATHS.revoke} access_token e2e-app-secret`,
   ];
-  check(app, app.issuerRequests.join() === expected.join(), `the issuer got ${app.issuerRequests.join()}`);
-  check(app, app.renewed === true, "the token was not renewed");
+  const used: HostMetadataCase[] = [];
+  for (const [name, issuerPath] of [
+    ["host-metadata-saved-sign-in-app", ""],
+    ["host-metadata-issuer-with-path", ISSUER_PATH],
+  ] as const) {
+    const app = await runHostMetadata(name, { signInApp: true, issuerPath });
+    check(app, app.attempt.error === null && app.attempt.toolCount === 1, `the sign-in said: ${app.attempt.error}`);
+    check(app, app.pages.join() === `issuer${ISSUER_PATHS.page}`, `the pages were ${app.pages.join()}`);
+    check(app, app.issuerRequests.join() === expected.join(), `the issuer got ${app.issuerRequests.join()}`);
+    check(app, app.renewed === true, "the token was not renewed");
+    used.push(app);
+  }
 
   const ignored: HostMetadataCase[] = [];
-  for (const [name, metadata] of [
+  for (const [name, metadata, issuerPath = ""] of [
     ["host-metadata-other-issuer", (_issuer: string, other: string) => ({ issuer: other })],
     [
       "host-metadata-other-token-address",
       (_issuer: string, other: string) => ({ token_endpoint: `${other}${ISSUER_PATHS.token}` }),
+    ],
+    [
+      "host-metadata-issuer-with-path-other-token-address",
+      (_issuer: string, other: string) => ({ token_endpoint: `${other}${ISSUER_PATHS.token}` }),
+      ISSUER_PATH,
     ],
     [
       "host-metadata-other-sign-in-page",
@@ -628,7 +638,7 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
       (_issuer: string, other: string) => ({ registration_endpoint: `${other}/register` }),
     ],
   ] as const) {
-    const entry = await runHostMetadata(name, { signInApp: true, metadata });
+    const entry = await runHostMetadata(name, { signInApp: true, metadata, issuerPath });
     check(entry, entry.pages.join() === "issuer/authorize", `the pages were ${entry.pages.join()}`);
     check(entry, entry.otherRequests.length === 0, `another server got ${entry.otherRequests.join()}`);
     ignored.push(entry);
@@ -646,7 +656,7 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
     check(entry, entry.renewed === true, "the token was not renewed");
     registered.push(entry);
   }
-  return [appNeeded, app, ...ignored, ...registered];
+  return [appNeeded, ...used, ...ignored, ...registered];
 }
 
 interface UnusableAnswerCase {
@@ -725,10 +735,10 @@ function checkTestConnection(entry: TestConnectionCase, expected: { here: string
   check(entry, here?.error === expected.here, `Test connection said: ${here?.error}`);
   check(entry, host?.error === expected.host, `Test connection on the host said: ${host?.error}`);
   check(entry, entry.agentTest.status === expected.status, `test_mcp_server said ${entry.agentTest.status}`);
-  check(entry, entry.search.statuses.join() === expected.status, `the tool search said ${entry.search.statuses}`);
+  const searched = expected.status === "needs_sign_in" ? "check_service" : expected.status;
+  check(entry, entry.search.statuses.join() === searched, `the tool search said ${entry.search.statuses}`);
   const cards = expected.status === "needs_sign_in" ? 1 : 0;
   check(entry, entry.agentTest.signInCards === cards, `test_mcp_server posted ${entry.agentTest.signInCards} cards`);
-  check(entry, entry.search.signInCards === cards, `the tool search posted ${entry.search.signInCards} cards`);
   check(entry, entry.pagesOpened === 0, "a test opened a sign-in page");
   check(entry, entry.registrations === 0, `a test registered ${entry.registrations} times`);
 }
@@ -1183,8 +1193,7 @@ async function main(): Promise<void> {
     );
     check(failed, failed.agentTest.toolCount === 1, `test_mcp_server listed ${failed.agentTest.toolCount} tools`);
     check(failed, failed.agentTest.signInCards === 1, `test_mcp_server posted ${failed.agentTest.signInCards} cards`);
-    check(failed, failed.search.statuses.join() === "needs_sign_in", `the tool search said ${failed.search.statuses}`);
-    check(failed, failed.search.signInCards === 1, `the tool search posted ${failed.search.signInCards} cards`);
+    check(failed, failed.search.statuses.join() === "check_service", `the tool search said ${failed.search.statuses}`);
     check(failed, failed.appStatus === "needs_sign_in", `the Marketplace app status said ${failed.appStatus}`);
     report.cases.push(failed);
 

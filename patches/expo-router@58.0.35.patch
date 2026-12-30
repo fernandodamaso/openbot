@@ -1,3 +1,16 @@
+diff --git a/build/ExpoRoot.js b/build/ExpoRoot.js
+index 3bace451f5f5ff46d18cee7cd84eb071c57cd11b..2b5f242df47af67e14418928e0b31cd09ac672dc 100644
+--- a/build/ExpoRoot.js
++++ b/build/ExpoRoot.js
+@@ -122,7 +122,7 @@ function AppWrapper({ children }) {
+     return /*#__PURE__*/ (0, _jsxruntime().jsx)(_LinkPreviewContext.LinkPreviewContextProvider, {
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_SafeAreaProvider.SafeAreaProvider, {
+             // SSR support
+-            initialMetrics: INITIAL_METRICS,
++            initialMetrics: INITIAL_METRICS ?? globalThis.openBotWindowlessMetrics?.(),
+             children: children
+         })
+     });
 diff --git a/build/global-state/routingQueueContext.js b/build/global-state/routingQueueContext.js
 index e30e6369c57582cb602c0fb5df69b142427b42c2..c8c6a44717f8717a70a8fdf21742166667f71785 100644
 --- a/build/global-state/routingQueueContext.js

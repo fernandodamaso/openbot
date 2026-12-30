@@ -167,8 +167,7 @@ a gate can be selected without opening anything:
   (`docs/RELEASING.md` preflight item 16); this is not a stop for the version bump. #1661 is the
   failure this catches: v0.33.0 clients sent webhook routes to a Signal older than #1520.
 
-`references/surfaces.md` holds the exhaustive path inventory. Load it when a gate fires and you
-need the exact file, not before.
+Derive affected files directly from git and code searches rather than any hand-maintained path list.
 
 **Some checks in those gates pass by producing no output. Prove the command can still speak before
 you trust its silence** — run it over a range you know contains a hit, or confirm a list you expect

@@ -171,7 +171,7 @@ async function memberLimitReadsTruth() {
   );
 }
 
-async function memberSeatReadsTruth() {
+async function memberPlaceReadsTruth() {
   const { target } = await registered();
   const invite = await runOperation(target.plane().createInvite(OWNER, { hostId: HOST, role: "member" }));
   copyHostRows(target.main, target.host);
@@ -181,9 +181,9 @@ async function memberSeatReadsTruth() {
   );
   for (const seat of SEATS) insert.run(`membership-${seat.id}`, HOST, seat.id, NOW, NOW);
   const result = await attempt(target.plane({ write: true }).acceptInvite(MEMBER, invite.token));
-  noteReplicaReads("requireMemberSeat", target);
+  noteReplicaReads("requireMemberPlace", target);
   check(
-    "#requireMemberSeat: stale extra members on the main D1 do not use the seats that HOST_DB has free",
+    "#requireMemberPlace: stale extra members on the main D1 do not use the places that HOST_DB has free",
     result.ok && role(target.host, MEMBER.id) === "member:active",
     { error: failed(result), host: role(target.host, MEMBER.id) },
   );
@@ -207,10 +207,19 @@ async function ownerLicenseReadsTruth() {
        VALUES ('sub_write_reads', ?, 'cus_write_reads', 10, 'eur', 'active', ?, ?)`,
     )
     .run(OWNER.id, NOW + 30 * 86_400_000, NOW);
-  const result = await attempt(target.plane({ write: true }).acceptInvite(MEMBER, invite.token));
-  noteReplicaReads("ownerLicenseForHost", target);
+  const refused = await attempt(target.plane({ write: true }).acceptInvite(MEMBER, invite.token));
   check(
-    "#ownerLicense: the host owner comes from HOST_DB and the license from the main D1, so the license raises the member limit",
+    "#memberLimit: a person with no license cannot join a server of an organization",
+    !refused.ok && refused.code === "organization_members_only" && role(target.host, MEMBER.id) === null,
+    { error: failed(refused), host: role(target.host, MEMBER.id) },
+  );
+  target.main
+    .prepare("INSERT INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, 2, ?, ?)")
+    .run(OWNER.id, MEMBER.email, NOW);
+  const result = await attempt(target.plane({ write: true }).acceptInvite(MEMBER, invite.token));
+  noteReplicaReads("ownerLicense", target);
+  check(
+    "#memberLimit: the owner comes from HOST_DB and the license from the main D1, so a license of 10 seats admits a fifth member",
     result.ok && role(target.host, MEMBER.id) === "member:active",
     { error: failed(result), host: role(target.host, MEMBER.id) },
   );
@@ -667,7 +676,7 @@ async function unsetFlow() {
 const scenarios: [string, () => Promise<void>][] = [
   ["acceptInvite", acceptInviteReadsTruth],
   ["memberLimit", memberLimitReadsTruth],
-  ["requireMemberSeat", memberSeatReadsTruth],
+  ["requireMemberPlace", memberPlaceReadsTruth],
   ["ownerLicense", ownerLicenseReadsTruth],
   ["changeMembership", changeMembershipReadsTruth],
   ["requireRole", requireRoleReadsTruth],

@@ -1,6 +1,7 @@
 import { type BugReport, type FeatureRequest, type Feedback, feedbackPreview } from "@openbot/contracts/feedback";
-import type { AgentApproval } from "@openbot/contracts/ipc";
+import type { AgentApproval, AgentRuntimeApproval } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import type { WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -238,3 +239,20 @@ export const ReportPhoneProblem: Story = {
 export const SendingFeedback: Story = {
   args: { agentName: "Chief", approval: feedbackApproval(preview(bugReport)), sending: true },
 };
+const cutApproval: AgentRuntimeApproval = {
+  ...approval,
+  command: "cat > report.txt <<'EOF' All work and no play makes a long command. ".repeat(4).slice(0, 240),
+  truncated: true,
+};
+const cutStory = (read: WholeApprovalRead): Story => ({
+  args: {
+    agentName: "Chief",
+    approval: cutApproval,
+    onAlwaysAllow: fn(async () => false),
+    wholeApproval: { state: () => read, retry: fn() },
+  },
+});
+export const WholeRequestLoading = cutStory("loading");
+export const WholeRequestFailed = cutStory("failed");
+export const WholeRequestOldServer = cutStory("unsupported");
+export const WholeRequestInChat: Story = { args: { agentName: "Chief", approval: cutApproval } };

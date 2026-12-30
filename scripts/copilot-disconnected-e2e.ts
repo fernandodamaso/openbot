@@ -183,7 +183,7 @@ const server = createServer((request, response) => {
       token: "test",
       sessionId: "test",
       sessionExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-      fromChrome: false,
+      fromChrome: null,
       sentMessage: () => undefined,
       agentLevel: () => "manage",
       json,

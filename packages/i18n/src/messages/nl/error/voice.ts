@@ -49,13 +49,14 @@ export const messages = {
     "Live spraak heeft de verbinding verloren. Zet de microfoon weer aan om opnieuw te starten.",
   "error.voice.live.startFailed":
     "Live spraak kon niet starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten. Reden: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Live spraak kon niet starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.hostFailed":
     "De server kon live spraak niet starten. Als de server een oudere versie van OpenBot gebruikt, vraag de eigenaar dan om OpenBot op die computer bij te werken en probeer het opnieuw. Of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.signIn": "Meld je met je ChatGPT-account aan bij Codex om live spraak te gebruiken.",
-  "error.voice.live.chooseAccount":
-    "Dit ChatGPT-account kan geen live spraak gebruiken. Kies in Instellingen → Spraak een account waarvan het abonnement spraak bevat.",
+  "error.voice.live.chooseAccount": "OpenAI heeft dit ChatGPT-account geweigerd. Kies een ander of log opnieuw in.",
   "error.voice.live.unavailable":
-    "OpenAI kon live spraak niet starten. Het probleem ligt bij OpenAI. Probeer het later opnieuw.",
+    "OpenAI kon live spraak niet starten. De oorzaak kan het ChatGPT-account of een probleem bij OpenAI zijn. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.refused":
     "OpenAI weigerde live spraak te starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.signInRefused":
@@ -73,6 +74,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google stuurde een antwoord dat OpenBot niet kan lezen. Probeer het opnieuw.",
   "error.voice.geminiLive.connectionLost":
     "Gemini live spraak heeft de verbinding verloren. Zet de microfoon weer aan om opnieuw te starten.",
+  "error.voice.server.routeOff": "De spraakserver is hier niet voor ingesteld. Controleer Instellingen.",
+  "error.voice.server.keyRefused": "{host} heeft de API-sleutel geweigerd.",
+  "error.voice.server.invalidAnswer": "{host} stuurde geen OpenAI-compatibel antwoord.",
+  "error.voice.server.invalidAudio":
+    "{host} stuurde audio die OpenBot niet kan afspelen. Gebruik een server die WAV stuurt.",
+  "error.voice.server.tooLarge": "Het antwoord van {host} is te groot.",
   "error.voice.server.modelUnsupported":
     "{host} kan niet transcriberen met {model}. Kies in Instellingen een ander dicteermodel voor de spraakserver.",
   "error.voice.server.speechModelUnsupported":

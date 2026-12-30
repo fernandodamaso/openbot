@@ -22,6 +22,7 @@ import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import { addPromptTeammateMarks } from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
 import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import {
   TEAM_SIDE_ROUTE_RESPONSE_OPTIONS,
@@ -203,6 +204,7 @@ export function decodeRemoteBody<T>(
   if (capabilities?.includes(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(decoded, input);
+  addPromptTeammateMarks(decoded, input);
   if (capabilities?.includes(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)) addUiBlockAdminActions(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)) addUiBlockArchiveThreads(decoded, input);

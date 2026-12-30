@@ -16,7 +16,9 @@ export function claudeEndedReplyItemId(turnId: string, index: number): string {
   return `${turnId}:narration:reply:narration:${index}`;
 }
 
-const CLAUDE_NOTE_BEFORE_STEERS_ID = /:narration:before:([^:]+):narration:/u;
+const NOTE_BEFORE_STEERS_ID = /:before:([^:]+):(?:narration|assistant)(?::|$)/u;
+
+const ACP_NOTE_PARTS = /^(.*?)(?::before:[^:]+)?(:assistant(?::\d+)?)$/u;
 
 const NAMED_UNREAD_STEERS = 5;
 
@@ -26,11 +28,25 @@ function shortSteerId(steerId: string): string {
   return steerId.slice(0, 6);
 }
 
-export function claudeNoteBeforeSteersOwner(turnId: string, unreadSteerIds: readonly string[]): string {
-  if (unreadSteerIds.length === 0) return turnId;
+function namedSteers(unreadSteerIds: readonly string[]): string {
   const named = unreadSteerIds.slice(0, NAMED_UNREAD_STEERS).map(shortSteerId);
   if (unreadSteerIds.length > named.length) named.push(MORE_UNREAD_STEERS);
-  return `${turnId}:narration:before:${named.join(".")}`;
+  return named.join(".");
+}
+
+export function claudeNoteBeforeSteersOwner(turnId: string, unreadSteerIds: readonly string[]): string {
+  if (unreadSteerIds.length === 0) return turnId;
+  return `${turnId}:narration:before:${namedSteers(unreadSteerIds)}`;
+}
+
+export function acpNoteIdBeforeSteers(itemId: string, unreadSteerIds: readonly string[]): string {
+  const before = unreadSteerIds.length === 0 ? "" : `:before:${namedSteers(unreadSteerIds)}`;
+  return itemId.replace(ACP_NOTE_PARTS, (_, turnId: string, end: string) => `${turnId}${before}${end}`);
+}
+
+export function wasSteerReadBeforeNote(noteId: string, steerId: string): boolean {
+  const unread = NOTE_BEFORE_STEERS_ID.exec(noteId)?.[1]?.split(".") ?? [];
+  return !unread.includes(MORE_UNREAD_STEERS) && !unread.includes(shortSteerId(steerId));
 }
 
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
@@ -147,11 +163,9 @@ export function steerAnswerNoteIds(entries: Iterable<TurnTimelineEntry>): Readon
     const steers = sentDuringTurn(inputs.sort(byTime));
     const answered = new Set<TurnTimelineInput>();
     for (const note of notes.sort(byTime)) {
-      const unread = CLAUDE_NOTE_BEFORE_STEERS_ID.exec(note.id)?.[1]?.split(".") ?? [];
-      if (unread.includes(MORE_UNREAD_STEERS)) continue;
       const newlyRead = steers.filter(
         (steer) =>
-          steer.createdAt <= note.createdAt && !answered.has(steer) && !unread.includes(shortSteerId(steer.id)),
+          steer.createdAt <= note.createdAt && !answered.has(steer) && wasSteerReadBeforeNote(note.id, steer.id),
       );
       if (newlyRead.length === 0) continue;
       for (const steer of newlyRead) answered.add(steer);

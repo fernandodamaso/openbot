@@ -6,7 +6,18 @@ const SERVER_ID = "local";
 const THREAD_ID = "voice-late-card-answer-e2e-thread";
 
 interface Step {
-  do: "speak" | "type" | "agent" | "answer" | "say-answer" | "reopen" | "interrupt" | "end";
+  do:
+    | "speak"
+    | "join"
+    | "type"
+    | "agent"
+    | "report"
+    | "chatter"
+    | "answer"
+    | "say-answer"
+    | "reopen"
+    | "interrupt"
+    | "end";
   turn?: string;
   continues?: "completed" | "interrupted";
 }
@@ -149,6 +160,34 @@ const CASES: Case[] = [
     ],
     read: ["a", "own"],
   },
+  {
+    name: "message that joins a running turn is read once",
+    steps: [
+      { do: "join", turn: "running" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["running"],
+  },
+  {
+    name: "each report from another agent that answers the user is read",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "report", turn: "first" },
+      { do: "report", turn: "second" },
+      { do: "chatter", turn: "other" },
+    ],
+    read: ["a", "first", "second"],
+  },
+  {
+    name: "report from another agent after an interrupted reading is read",
+    steps: [{ do: "speak", turn: "a" }, { do: "interrupt" }, { do: "report", turn: "report" }],
+    read: ["a", "report"],
+  },
+  {
+    name: "report from another agent after the conversation ended stays silent",
+    steps: [{ do: "speak", turn: "a" }, { do: "end" }, { do: "report", turn: "report" }],
+    read: ["a"],
+  },
 ];
 
 const logger = createOpenBotLogger("voice-late-card-answer-e2e");
@@ -168,8 +207,16 @@ const results = await page.evaluate(
         if (who.agentId === agentId && ending) read.push(ending);
       });
       const isMainThread = () => true;
-      const turn = async (turnId = "", origin: "user" | "unknown", continues?: string) => {
+      const turn = async (
+        turnId = "",
+        origin: "user" | "agent" | "unknown",
+        continues?: string,
+        answersUser = false,
+      ) => {
         speech.readDictatedReplies({ type: "turn-started", agentId, threadId, turnId, origin }, serverId, isMainThread);
+        await complete(turnId, continues, answersUser);
+      };
+      const complete = async (turnId: string, continues?: string, answersUser = false) => {
         ending = turnId;
         speech.readDictatedReplies(
           {
@@ -179,6 +226,7 @@ const results = await page.evaluate(
             turnId,
             status: continues ?? "completed",
             ...(continues ? { continues: true } : {}),
+            ...(answersUser ? { answersUser: true } : {}),
           },
           serverId,
           isMainThread,
@@ -192,7 +240,25 @@ const results = await page.evaluate(
         if (step.do === "speak") {
           speech.noteDictatedMessage(agent, "Sign in to the site for me.", { always: true });
           await turn(step.turn, "user");
-        } else if (step.do === "type") await turn(step.turn, "user", step.continues);
+        } else if (step.do === "join") {
+          const { turn: turnId = "" } = step;
+          const id = `${agentId}-joins`;
+          speech.readDictatedReplies(
+            { type: "turn-started", agentId, threadId, turnId, origin: "user" },
+            serverId,
+            isMainThread,
+          );
+          speech.noteDictatedMessage(agent, "Tell me the time too.", { always: true });
+          speech.claimDictatedSend(agent)?.(id);
+          speech.readDictatedReplies(
+            { type: "queue-changed", snapshot: { agentId, deliveries: [{ id, turnId, status: "running" }] } },
+            serverId,
+            isMainThread,
+          );
+          await complete(turnId);
+        } else if (step.do === "report") await turn(step.turn, "agent", undefined, true);
+        else if (step.do === "chatter") await turn(step.turn, "agent");
+        else if (step.do === "type") await turn(step.turn, "user", step.continues);
         else if (step.do === "agent") await turn(step.turn, "unknown");
         else if (step.do === "answer") speech.noteLateCardAnswer(agent, step.turn);
         else if (step.do === "say-answer") {

@@ -3,7 +3,7 @@ import { Socket } from "node:net";
 import { isAbsolute } from "node:path";
 import type { Readable } from "node:stream";
 import { decodeHostKeyHandover, type HostKeyHandover } from "@openbot/contracts/host-key-handover";
-import { HOSTED_SITE_RELEASE_ON_FAILURE_HEADER } from "@openbot/contracts/hosted-sites";
+import { HOSTED_SITE_OPEN_END_HEADER, HOSTED_SITE_RELEASE_ON_FAILURE_HEADER } from "@openbot/contracts/hosted-sites";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
@@ -25,7 +25,12 @@ const LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX = "OPENBOT_LOCAL_SERVER_REQUEST ma
 const LOCAL_SERVER_MARKETPLACE_TIMEOUT_MS = 60_000;
 const LOCAL_SERVER_ANSWER_MARGIN_MS = 20_000;
 const LOCAL_SERVER_CONCURRENT_FILES = 2;
-const LOCAL_SERVER_REQUEST_HEADERS = ["Content-Type", "Idempotency-Key", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER];
+const LOCAL_SERVER_REQUEST_HEADERS = [
+  "Content-Type",
+  "Idempotency-Key",
+  HOSTED_SITE_OPEN_END_HEADER,
+  HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+];
 
 export const LOCAL_SERVER_CONTROL_FD = 3;
 export const LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE = 65;
@@ -124,7 +129,7 @@ function parseLocalServerCommand(line: string): ParsedLocalServerCommand | null 
 
 const localServerMarketplaceRequestSchema = Schema.Struct({
   id: Schema.String,
-  method: Schema.Literals(["GET", "POST", "PUT", "DELETE"]),
+  method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path: Schema.String,
   download: Schema.Boolean,
   body: Schema.optional(Schema.String),
@@ -283,6 +288,7 @@ export class LocalServerMarketplace {
   readonly #pending = new Map<string, Deferred.Deferred<LocalServerMarketplaceAnswer, CentralAuthOperationError>>();
   readonly #files = Semaphore.makeUnsafe(LOCAL_SERVER_CONCURRENT_FILES);
   #signedIn = false;
+  #onSignedIn: (() => void) | undefined;
 
   constructor(write: (line: string) => void, resolveApiUrl: (path: string) => string) {
     this.#write = write;
@@ -299,6 +305,11 @@ export class LocalServerMarketplace {
 
   setSignedIn(signedIn: boolean): void {
     this.#signedIn = signedIn;
+    if (signedIn) this.#onSignedIn?.();
+  }
+
+  onSignedIn(listener: () => void): void {
+    this.#onSignedIn = listener;
   }
 
   requestAuthorized<T>(

@@ -1413,7 +1413,7 @@ export function agentIpcHandlers({
           if (input.computerUse !== undefined) {
             throw new Error(sourceText("error.agent.computerUseLocalOnly"));
           }
-          if (input.allowAutomation !== undefined) {
+          if (input.allowAutomation !== undefined || input.automationLevel !== undefined) {
             throw new Error(sourceText("error.agent.automationLocalOnly"));
           }
           if (input.allowNewChat !== undefined) {
@@ -1918,39 +1918,46 @@ export function agentIpcHandlers({
           const requested = remoteServers.supportsCapability(serverId, AGENT_THREAD_REQUESTS_CAPABILITY);
           return runCauseEffect(
             Effect.gen(function* () {
-              let snapshot = yield* remoteServers.request(
-                serverId,
-                AGENT_TASKS_ROUTES.list,
-                decodeRemoteAgentTasks,
-                init,
+              const [listed, links] = yield* Effect.all(
+                [
+                  remoteServers.request(serverId, AGENT_TASKS_ROUTES.list, decodeRemoteAgentTasks, init),
+                  branched
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_BRANCHES_ROUTES.list,
+                        decodeRemoteAgentThreadBranches,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                ],
+                { concurrency: "unbounded" },
               );
-              if (branched) {
-                const links = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_BRANCHES_ROUTES.list,
-                  decodeRemoteAgentThreadBranches,
-                  init,
-                );
-                snapshot = withAgentThreadBranches(snapshot, links.branches);
-              }
+              let snapshot = links ? withAgentThreadBranches(listed, links.branches) : listed;
               if (snapshot.readOnly) return snapshot;
-              if (requested) {
-                const requests = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_REQUESTS_ROUTES.list,
-                  decodeRemoteAgentThreadRequests,
-                  init,
-                );
-                snapshot = withAgentThreadRequests(snapshot, requests);
-              }
-              if (!queued) return snapshot;
-              const queues = yield* remoteServers.request(
-                serverId,
-                AGENT_THREAD_QUEUE_ROUTES.list,
-                decodeRemoteAgentThreadQueues,
-                init,
+              const [requests, queues] = yield* Effect.all(
+                [
+                  requested
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_REQUESTS_ROUTES.list,
+                        decodeRemoteAgentThreadRequests,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                  queued
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_QUEUE_ROUTES.list,
+                        decodeRemoteAgentThreadQueues,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                ],
+                { concurrency: "unbounded" },
               );
-              return withAgentThreadQueues(snapshot, queues);
+              if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
+              if (queues) snapshot = withAgentThreadQueues(snapshot, queues);
+              return snapshot;
             }),
           );
         },

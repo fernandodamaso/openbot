@@ -40,6 +40,10 @@ export const messages = {
   "error.skill.lockInvalid": "已安裝技能的記錄無效。它保持不變。",
   "error.skill.recordDamaged": "此技能的安裝記錄已損壞。請修復或移除此技能。",
   "error.skill.installPathSymlink": "技能的安裝路徑不能包含符號連結。",
+  "error.skill.installPathLinked":
+    "OpenBot 無法更改此技能，因為助手資料夾中的 {path} 是一個連結。如果不需要該連結，請將其替換為它所指向檔案的副本，然後重試。",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot 無法更改此技能，因為助手的資料夾是一個無法開啟任何資料夾的連結。請恢復它所指向的資料夾，然後重試。",
   "error.skill.duplicateSlug": "有兩項技能都叫「{slug}」。發布之前，請重新命名其中一項。",
   "error.skill.publishNeedsRepair": "{name} 有本機更改或需要修復，之後才能發布。",
   "error.skill.publishUntracked": "{name} 安裝時尚未跟蹤精確版本。發布之前，請先更新或修復它。",

@@ -73,8 +73,34 @@ export class PushHostState extends MeasuredHostState {
 }
 
 export class SourceHostState extends PushHostState {
+  readonly #memberQueries: string[];
+
   constructor(ctx: DurableObjectState, env: ProbeBindings) {
-    super(ctx, { ...env, ...objectSource });
+    const memberQueries: string[] = [];
+    const wrap = (source: D1Database | D1DatabaseSession) => (sql: string) => {
+      if (sql.includes("remote_memberships")) memberQueries.push(sql);
+      return source.prepare(sql);
+    };
+    const countedDb: D1Database = {
+      prepare: wrap(env.DB),
+      batch: (statements) => env.DB.batch(statements),
+      exec: (query) => env.DB.exec(query),
+      withSession: (constraint) => {
+        const session = env.DB.withSession(constraint);
+        return {
+          prepare: wrap(session),
+          batch: (statements) => session.batch(statements),
+          getBookmark: () => session.getBookmark(),
+        };
+      },
+      dump: () => env.DB.dump(),
+    };
+    super(ctx, { ...env, ...objectSource, DB: countedDb });
+    this.#memberQueries = memberQueries;
+  }
+
+  takeMemberQueries(): number {
+    return this.#memberQueries.splice(0).length;
   }
 }
 
@@ -113,6 +139,7 @@ interface ProbeBindings extends WorkerBindings {
 export type ProbeRequest =
   | { op: "sync"; id: string }
   | { op: "sync-source"; hostId: string; rolledBack?: boolean }
+  | { op: "source-member-queries"; hostId: string }
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
   | { op: "held-failure" }
@@ -141,6 +168,7 @@ export interface ProbeResult {
   releasedDecoderDrops?: boolean;
   presenceDecoded?: boolean;
   reads?: string[];
+  memberQueries?: number;
   failures?: Record<string, number>;
 }
 
@@ -163,6 +191,10 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
       "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'live.host.%' GROUP BY kind",
     ).all<{ kind: string; count: number }>();
     return { ok: true, failures: Object.fromEntries(results.map(({ kind, count }) => [kind, count])) };
+  }
+  if (request.op === "source-member-queries") {
+    const stub = env.HOST_STATE_SOURCE.get(env.HOST_STATE_SOURCE.idFromName(request.hostId));
+    return { ok: true, memberQueries: await stub.takeMemberQueries() };
   }
   if (request.op === "sync-source") {
     const hosts = hostTruthStore({

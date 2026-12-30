@@ -1,12 +1,12 @@
 import { Check, ChevronRight, ContextMenu, Folder, FolderInput } from "@openbot/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
+import { SidebarFolderItem } from "./SidebarFolderItem";
 import { SidebarSectionAction } from "./SidebarSectionEditor";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarMoveToSubmenu(menuProps: { chatId: string }) {
-  const { assignChatSection, customSectionById, layoutMutable, props, sectionLabel, visibleSectionIds } =
-    useSidebarScope();
+  const { assignChatSection, customSectionById, layoutMutable, props, visibleSectionIds } = useSidebarScope();
   const folderIds = () => visibleSectionIds().filter((sectionId) => customSectionById().has(sectionId));
   const { t } = useText();
   const currentSectionId = () =>
@@ -28,15 +28,11 @@ export function SidebarMoveToSubmenu(menuProps: { chatId: string }) {
           >
             <For each={folderIds()}>
               {(sectionId) => (
-                <ContextMenu.Item onSelect={() => assignChatSection(menuProps.chatId, sectionId)}>
-                  <Show
-                    when={currentSectionId() === sectionId}
-                    fallback={<Folder class="agent-context-icon size-4" aria-hidden="true" />}
-                  >
-                    <Check class="agent-context-icon size-4" aria-hidden="true" />
-                  </Show>
-                  <span>{sectionLabel(sectionId)}</span>
-                </ContextMenu.Item>
+                <SidebarFolderItem
+                  sectionId={sectionId}
+                  checked={currentSectionId() === sectionId}
+                  onSelect={() => assignChatSection(menuProps.chatId, sectionId)}
+                />
               )}
             </For>
             <ContextMenu.Item onSelect={() => assignChatSection(menuProps.chatId, null)}>

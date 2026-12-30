@@ -1,5 +1,6 @@
 import { cx } from "@openbot/ui/utils";
 import { type CollectionArticle, formatArticleDate } from "../../lib/content-collection";
+import "./Article.css";
 
 export interface ArticleBylineProps {
   article: CollectionArticle;

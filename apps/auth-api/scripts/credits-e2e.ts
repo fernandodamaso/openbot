@@ -17,6 +17,7 @@ import {
 } from "@openbot/contracts/credits";
 import { Effect } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
+import { licenseHolders } from "../src/server/billing-entitlement";
 import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
 import { BillingSales } from "../src/server/billing-sales";
 import { creditActivity as readCreditActivity } from "../src/server/credit-activity";
@@ -29,7 +30,7 @@ import {
   creditCodeHash,
   generateCreditCode,
 } from "../src/server/credit-codes";
-import { CreditGrants, consumeGrantsSql, licenseCreditSlot } from "../src/server/credit-grants";
+import { CreditGrants, consumeGrantsSql, licenseCreditSlot, seatGrantTenths } from "../src/server/credit-grants";
 import type { CreditService } from "../src/server/credit-service";
 import {
   CREDIT_HOLD_FIRST_CHECK_MS,
@@ -41,6 +42,7 @@ import {
 } from "../src/server/credit-spending";
 import { forgetHostD1Truth, type HostD1ModeBindings, withHostD1Truth } from "../src/server/host-d1";
 import { createHostedBilling } from "../src/server/hosted-billing";
+import { assignSeat, preferredSeat, removeSeat, sweepLicenseSeats } from "../src/server/license-seats";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SalesAnalyticsDelivery } from "../src/server/sales-analytics-delivery";
 import { EARLY_START_METADATA } from "../src/server/stripe-client";
@@ -307,6 +309,7 @@ async function harness(welcome: WelcomeStart = "used", now?: () => number, hostB
       removeHost: () => Effect.void,
       planChanged: () => Effect.void,
       licenseChanged: () => Effect.void,
+      seatChanged: () => Effect.void,
       schedule: (effect) => work.push(Effect.runPromise(effect)),
       fetch: stripe.fetch,
       ...(now ? { now } : {}),
@@ -352,6 +355,7 @@ async function harness(welcome: WelcomeStart = "used", now?: () => number, hostB
   };
   return {
     database,
+    billing,
     stripe,
     credits,
     deliver,
@@ -1523,7 +1527,18 @@ async function freeMonthlyCredits() {
   const grants = new CreditGrants({ database: d1, billing: d1, now: () => clock, analytics });
   const spending = new CreditSpending({ database: d1, billing: d1, now: () => clock });
   const teamEnd = start + 20 * DAY_MS;
-  const yearEnd = start + 300 * DAY_MS;
+  const today = new Date(start);
+  const yearEnd = Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth() + 10,
+    Math.min(today.getUTCDate(), 28),
+    today.getUTCHours(),
+    today.getUTCMinutes(),
+  );
+  const seat = (owner: string, number: number, email: string) =>
+    database
+      .prepare("INSERT OR REPLACE INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, ?, ?, 1)")
+      .run(owner, number, email);
   const license = (
     id: string,
     user: string,
@@ -1543,6 +1558,14 @@ async function freeMonthlyCredits() {
   license("sub_trial", MEMBER.id, "trialing", "starter", 1, "month", start + 10 * DAY_MS);
   license("sub_team", OWNER.id, "active", "team", 3, "month", teamEnd);
   license("sub_year", OUTSIDER.id, "active", "starter", 1, "year", yearEnd);
+  database
+    .prepare("UPDATE licenses SET legacy_benefits_until = ? WHERE stripe_subscription_id = 'sub_team'")
+    .run(teamEnd);
+  seat(MEMBER.id, 1, MEMBER.email);
+  seat(OWNER.id, 1, OWNER.email);
+  seat(OWNER.id, 2, MEMBER.email);
+  seat(OWNER.id, 3, "waiting@example.com");
+  seat(OUTSIDER.id, 1, OUTSIDER.email);
   const grantRows = async (user: string) =>
     (
       await d1
@@ -1557,7 +1580,7 @@ async function freeMonthlyCredits() {
   const team = (await grantRows(OWNER.id))[0];
   const year = (await grantRows(OUTSIDER.id))[0];
   check(
-    "a paid license gives free credits to its owner, and a trial gives none",
+    "a paid license gives free credits, a trial gives none, and before the seat change only the buyer gets them",
     first.issued === 2 &&
       database.prepare("SELECT count(*) AS n FROM billing_d1_changes WHERE table_name = 'credit_grants'").get()?.n ===
         2 &&
@@ -1567,7 +1590,7 @@ async function freeMonthlyCredits() {
     { first, team, year },
   );
   check(
-    "a Team license with 3 users gives 200 credits for its current month",
+    "a Team license from before the seat change keeps 200 credits for 3 users in its paid period",
     team?.credits === 200 && team.expires_at === teamEnd && team.expires_at - team.starts_at >= 28 * DAY_MS,
     team,
   );
@@ -1699,16 +1722,19 @@ async function freeMonthlyCredits() {
     { expiry, nextYear },
   );
 
-  const renewedEnd = teamEnd + 31 * DAY_MS;
+  const renewedEnd = nextYear[1]?.expires_at ?? 0;
   database
     .prepare("UPDATE licenses SET current_period_end = ? WHERE stripe_subscription_id = 'sub_team'")
     .run(renewedEnd);
   const renewed = await run(grants.issue("sub_team"));
   const renewal = (await grantRows(OWNER.id)).find((row) => row.status === "active" && row.user_id === OWNER.id);
   check(
-    "a renewed license gives the credits of the new month",
-    renewed === 1 && renewal?.credits === 200 && renewal.expires_at === renewedEnd,
-    renewal,
+    "a renewed license gives 50 credits to each assigned account, and a seat with no account gives none",
+    renewed === 2 &&
+      renewal?.credits === 50 &&
+      renewal.expires_at === renewedEnd &&
+      (await grantRows(MEMBER.id)).map((row) => row.credits).join() === "50",
+    { renewed, renewal, member: await grantRows(MEMBER.id) },
   );
 
   const grantEvents = (await creditEvents()).filter((event) =>
@@ -1716,14 +1742,63 @@ async function freeMonthlyCredits() {
   );
   check(
     "each free credit grant and each expiry of unused free credits sends one event, and a server's expiry counts for its owner",
-    JSON.stringify(countActions(grantEvents)) === JSON.stringify({ granted: 4, grant_expired: 3 }) &&
-      eventsOf(grantEvents, OWNER.id, { action: "granted", wallet: "personal", credits: 200 }).length === 2 &&
+    JSON.stringify(countActions(grantEvents)) === JSON.stringify({ granted: 5, grant_expired: 3 }) &&
+      eventsOf(grantEvents, OWNER.id, { action: "granted", wallet: "personal", credits: 200 }).length === 1 &&
+      eventsOf(grantEvents, OWNER.id, { action: "granted", wallet: "personal", credits: 50 }).length === 1 &&
+      eventsOf(grantEvents, MEMBER.id, { action: "granted", wallet: "personal", credits: 50 }).length === 1 &&
       eventsOf(grantEvents, OUTSIDER.id, { action: "granted", wallet: "personal", credits: 50 }).length === 2 &&
       eventsOf(grantEvents, OWNER.id, { action: "grant_expired", wallet: "server", credits: 30 }).length === 1 &&
       eventsOf(grantEvents, OWNER.id, { action: "grant_expired", wallet: "personal", credits: 20 }).length === 1 &&
       eventsOf(grantEvents, OUTSIDER.id, { action: "grant_expired", wallet: "personal", credits: 50 }).length === 1 &&
       keepsPrivate(grantEvents, [SERVER_ID, "sub_"]),
     readable(grantEvents),
+  );
+
+  seat(OWNER.id, 2, OUTSIDER.email);
+  seat(OWNER.id, 3, MEMBER.email);
+  check(
+    "a seat that moves to another person, and a person who moves to another seat, give no second credits in one month",
+    (await run(grants.issue("sub_team"))) === 0,
+  );
+  clock += 10 * DAY_MS;
+  database.prepare("DELETE FROM license_seats WHERE owner_user_id = ? AND seat = 2").run(OWNER.id);
+  seat(OWNER.id, 3, OUTSIDER.email);
+  seat(OWNER.id, 4, MEMBER.email);
+  const late = await run(grants.issue("sub_team"));
+  const lateGrant = (await grantRows(OUTSIDER.id)).at(-1);
+  const teamSlot = licenseCreditSlot(renewedEnd, "month", clock);
+  check(
+    "a person added late in the month gets a part of its credits, and a seat above the paid number gives none",
+    late === 1 &&
+      teamSlot !== null &&
+      lateGrant?.credits === seatGrantTenths(teamSlot, clock) / 10 &&
+      lateGrant.credits > 30 &&
+      lateGrant.credits < 40 &&
+      lateGrant.expires_at === renewedEnd,
+    { late, lateGrant },
+  );
+
+  database.prepare("DELETE FROM license_seats WHERE owner_user_id = ? AND seat = 4").run(OWNER.id);
+  const live = await run(grants.liveSeats("sub_team"));
+  const free = { taken: [1, 3], users: 5, grants: live };
+  const seats = {
+    newPerson: preferredSeat({ ...free, userId: null }),
+    returning: preferredSeat({ ...free, userId: MEMBER.id }),
+    onlyUsedSeats: preferredSeat({ ...free, users: 3, userId: null }),
+  };
+  const returned = await run(assignSeat(d1, OWNER.id, MEMBER.email, clock, seats.returning));
+  const returnedSeat = database
+    .prepare("SELECT seat FROM license_seats WHERE owner_user_id = ? AND email = ?")
+    .get(OWNER.id, MEMBER.email);
+  check(
+    "a new person gets a license that gave no credits this month, and a returning person gets their own license",
+    live.length === 3 &&
+      seats.newPerson === 4 &&
+      seats.returning === 2 &&
+      seats.onlyUsedSeats === null &&
+      returned === "assigned" &&
+      Number(returnedSeat?.seat) === 2,
+    { live, seats, returned, returnedSeat },
   );
 
   await run(credits.transfer(OWNER.id, { serverId: SERVER_ID, direction: "to_server", credits: 40 }));
@@ -1734,7 +1809,7 @@ async function freeMonthlyCredits() {
     "removing a server gives its free credits back to the owner with the same end date",
     back.length === 2 &&
       back.every((row) => row.user_id === OWNER.id && row.server_id === null && row.expires_at === renewedEnd) &&
-      back.reduce((sum, row) => sum + row.remaining, 0) === 200,
+      back.reduce((sum, row) => sum + row.remaining, 0) === 50,
     back,
   );
 }
@@ -1768,10 +1843,13 @@ async function monthlyCreditsOfManyLicenses() {
   const insertGrant = database.prepare(
     `INSERT INTO credit_grants(grant_id, user_id, server_id, credits_tenths, remaining_tenths, source, starts_at,
        expires_at, created_at)
-     VALUES (?1, ?2, NULL, 500, 500, 'license:' || ?1, 1, ?3, 1)`,
+     VALUES (?1, ?2, NULL, 500, 500, 'license:' || ?1 || ':seat:1', 1, ?3, 1)`,
   );
   const end = now + 10 * DAY_MS;
   const due = [0, 2_500, licenses - 1];
+  database
+    .prepare("INSERT INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, 1, ?, 1)")
+    .run(OWNER.id, OWNER.email);
   database.exec("BEGIN");
   for (let index = 0; index < licenses; index += 1) {
     insertLicense.run(id(index), OWNER.id, end);
@@ -1793,9 +1871,196 @@ async function monthlyCreditsOfManyLicenses() {
     "the monthly sweep finds each due license among 4,500 and never sends more than 100 KB in one value",
     first.issued === due.length &&
       second.issued === 0 &&
-      JSON.stringify(granted) === JSON.stringify(due.map((index) => `license:${id(index)}`)) &&
+      JSON.stringify(granted) === JSON.stringify(due.map((index) => `license:${id(index)}:seat:1`)) &&
       largestValue < 100_000,
     { first, second, granted, largestValue },
+  );
+}
+
+async function currentLicensesGetTheirPeople() {
+  const { database } = await harness();
+  const people = [
+    { id: "left", status: "revoked", joined: 2 },
+    { id: "second", status: "active", joined: 3 },
+    { id: "third", status: "active", joined: 4 },
+  ];
+  for (const person of people) {
+    database
+      .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
+      .run(person.id, `email:${person.id}@example.test`, `${person.id}@example.test`);
+    database
+      .prepare(
+        `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'member', ?, ?, 1)`,
+      )
+      .run(`m-${person.id}`, SERVER_ID, person.id, person.status, person.joined);
+  }
+  const license = database.prepare(
+    `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status,
+       current_period_end, cancel_at_period_end, tier, billing_interval, bundle, updated_at)
+     VALUES (?, ?, ?, ?, 'eur', ?, 1, 0, 'team', 'month', 0, 1)`,
+  );
+  license.run("sub_current", OWNER.id, "cus_owner", 3, "active");
+  license.run("sub_ended", OUTSIDER.id, "cus_outsider", 3, "canceled");
+  database
+    .prepare("INSERT INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, 1, ?, 1)")
+    .run(OWNER.id, OWNER.email);
+  const seats = () =>
+    database.prepare("SELECT owner_user_id, seat, email FROM license_seats ORDER BY owner_user_id, seat").all();
+  const d1 = sqliteD1(database);
+  const sweep = () => run(sweepLicenseSeats({ database: d1, hosts: d1, now: Date.now() }));
+  const first = await sweep();
+  const given = seats();
+  const claims = database.prepare("SELECT count(*) AS n FROM billing_webhook_events").get()?.n;
+  database.prepare("DELETE FROM license_seats WHERE email = ?").run(MEMBER.email);
+  const second = await sweep();
+  check(
+    "a license from before the change goes to its buyer and the first active members, once and with no email",
+    first.licenses === 1 &&
+      second.licenses === 0 &&
+      claims === 0 &&
+      JSON.stringify(given.map((row) => [row.owner_user_id, row.seat, row.email])) ===
+        JSON.stringify([
+          [OWNER.id, 1, OWNER.email],
+          [OWNER.id, 2, MEMBER.email],
+          [OWNER.id, 3, "second@example.test"],
+        ]) &&
+      seats().length === 2,
+    { first, second, given, claims },
+  );
+}
+
+async function endedLicensesLoseTheirPeople() {
+  const start = Date.now();
+  let clock = start;
+  const { database, billing } = await harness("used", () => clock);
+  const d1 = sqliteD1(database);
+  const periodEnd = start + 300 * DAY_MS;
+  const sync = (id: string, user: string, status: string) =>
+    run(
+      billing.license.sync(
+        {
+          id,
+          customer: `cus_${user}`,
+          status,
+          currency: "eur",
+          cancel_at_period_end: false,
+          items: {
+            data: [
+              {
+                id: `si_${id}`,
+                quantity: 2,
+                current_period_end: Math.floor(periodEnd / 1000),
+                price: {
+                  id: "price_license",
+                  lookup_key: "openbot_license_month",
+                  currency: "eur",
+                  unit_amount: 1_000,
+                  metadata: {},
+                },
+              },
+            ],
+          },
+          metadata: {},
+        },
+        user,
+        clock,
+      ),
+    );
+  const people = (user: string) =>
+    Number(database.prepare("SELECT count(*) AS n FROM license_seats WHERE owner_user_id = ?").get(user)?.n);
+  const sweep = () => run(sweepLicenseSeats({ database: d1, hosts: d1, now: clock }));
+  for (const user of [OWNER, MEMBER, OUTSIDER]) {
+    await sync(`sub_${user.id}`, user.id, "active");
+    await run(assignSeat(d1, user.id, "waiting@example.com", clock, null));
+  }
+  clock = start + DAY_MS;
+  await sync(`sub_${OWNER.id}`, OWNER.id, "canceled");
+  await sync(`sub_${MEMBER.id}`, MEMBER.id, "canceled");
+  clock = start + 20 * DAY_MS;
+  await sync(`sub_${OWNER.id}`, OWNER.id, "canceled");
+  await sync("sub_again", MEMBER.id, "active");
+  clock = start + 28 * DAY_MS;
+  const early = await sweep();
+  const kept = [OWNER, MEMBER, OUTSIDER].map((user) => people(user.id));
+  clock = start + 29 * DAY_MS;
+  const late = await sweep();
+  const left = [OWNER, MEMBER, OUTSIDER].map((user) => people(user.id));
+  await sync("sub_return", OWNER.id, "active");
+  check(
+    "28 days after the last license ends its people are deleted, a later sync does not move that day, and a buyer with an open license keeps them",
+    early.deleted === 0 &&
+      JSON.stringify(kept) === "[2,2,2]" &&
+      late.deleted === 2 &&
+      JSON.stringify(left) === "[0,2,2]" &&
+      people(OWNER.id) === 1,
+    { early, kept, late, left, returned: people(OWNER.id) },
+  );
+}
+
+async function starterReorderSeatsBuyerAndIsNotOrgGuest() {
+  const start = Date.now();
+  let clock = start;
+  const { database, billing } = await harness("used", () => clock);
+  const d1 = sqliteD1(database);
+  const periodEnd = start + 300 * DAY_MS;
+  const syncPlan = (id: string, user: string, status: string, lookupKey: string, quantity: number) =>
+    run(
+      billing.license.sync(
+        {
+          id,
+          customer: `cus_${user}`,
+          status,
+          currency: "eur",
+          cancel_at_period_end: false,
+          items: {
+            data: [
+              {
+                id: `si_${id}`,
+                quantity,
+                current_period_end: Math.floor(periodEnd / 1000),
+                price: {
+                  id: `price_${lookupKey}`,
+                  lookup_key: lookupKey,
+                  currency: "eur",
+                  unit_amount: 1_000,
+                  metadata: {},
+                },
+              },
+            ],
+          },
+          metadata: {},
+        },
+        user,
+        clock,
+      ),
+    );
+  await syncPlan("sub_team_owner", OWNER.id, "active", "openbot_license_month", 2);
+  await run(assignSeat(d1, OWNER.id, MEMBER.email, clock, null));
+  await run(removeSeat(d1, OWNER.id, OWNER.email));
+  await run(assignSeat(d1, OWNER.id, OUTSIDER.email, clock, null));
+  clock = start + DAY_MS;
+  await syncPlan("sub_team_owner", OWNER.id, "canceled", "openbot_license_month", 2);
+  clock = start + 5 * DAY_MS;
+  await syncPlan("sub_starter_owner", OWNER.id, "active", "openbot_license_starter_month", 1);
+  const ownerSeats = database
+    .prepare("SELECT seat, email FROM license_seats WHERE owner_user_id = ? ORDER BY seat")
+    .all(OWNER.id)
+    .map((row) => [Number(row.seat), String(row.email)]);
+  await syncPlan("sub_team_member", MEMBER.id, "active", "openbot_license_month", 2);
+  const holders = await Effect.runPromise(licenseHolders(d1, [OWNER.id, MEMBER.id], clock));
+  check(
+    "re-buying Starter within 28 days after giving away the buyer seat seats the buyer first and trims old seats, and a Starter seat is not an organization guest",
+    JSON.stringify(ownerSeats) === JSON.stringify([[1, OWNER.email]]) &&
+      holders.licensed(OWNER.id) &&
+      !holders.guestOf(OWNER.id, MEMBER.id) &&
+      holders.guestOf(MEMBER.id, OWNER.id),
+    {
+      ownerSeats,
+      ownerLicensed: holders.licensed(OWNER.id),
+      starterGuest: holders.guestOf(OWNER.id, MEMBER.id),
+      teamGuest: holders.guestOf(MEMBER.id, OWNER.id),
+    },
   );
 }
 
@@ -2624,6 +2889,9 @@ try {
   await holdLimits();
   await freeMonthlyCredits();
   await monthlyCreditsOfManyLicenses();
+  await currentLicensesGetTheirPeople();
+  await endedLicensesLoseTheirPeople();
+  await starterReorderSeatsBuyerAndIsNotOrgGuest();
   await balancesFoldInShortWindows();
   await welcomeCredits();
   await welcomeOncePerInbox();

@@ -259,6 +259,15 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Berikan rahasia",
   "mobile.agent.webhook.giveFailed": "Gagal memberikan rahasia penandatanganan kepada agen. Coba lagi.",
   "mobile.agent.webhook.given": "{name} sudah menerima rahasia penandatanganan baru.",
+  "mobile.agent.webhook.verifyNotion": "Verifikasi webhook Notion",
+  "mobile.agent.webhook.notionWaiting": "Menunggu Notion… Buat langganan webhook di Notion dengan endpoint di atas.",
+  "mobile.agent.webhook.notionReady":
+    "Tempel token ini di Notion untuk verifikasi. OpenBot menyimpannya sebagai rahasia penandatanganan.",
+  "mobile.agent.webhook.notionToken": "Token verifikasi Notion",
+  "mobile.agent.webhook.copyNotionToken": "Salin token verifikasi",
+  "mobile.agent.webhook.notionFailed": "Tidak dapat memulai verifikasi Notion.",
+  "mobile.agent.webhook.notionExpired": "Waktu verifikasi habis. Mulai lagi untuk menunggu Notion.",
+  "mobile.agent.webhook.notionCancel": "Batalkan verifikasi",
   "mobile.agent.webhook.activity": "Aktivitas",
   "mobile.agent.webhook.activityFailed": "Gagal memuat aktivitas. Coba lagi.",
   "mobile.agent.webhook.activity.ignored": "Diabaikan",
@@ -421,6 +430,12 @@ export const messages = {
   "mobile.agent.host.automation": "Skrip lokal",
   "mobile.agent.host.automationFooter":
     "Izinkan skrip di host mengirim pesan, menjalankan rutinitas, menjawab pertanyaan, serta menyetujui atau menolak permintaan",
+  "mobile.agent.host.automationOff": "Nonaktif",
+  "mobile.agent.host.automationView": "Hanya lihat",
+  "mobile.agent.host.automationFull": "Penuh",
+  "mobile.agent.host.automationFooterOff": "Skrip lokal tidak dapat melihat atau mengontrol agen ini.",
+  "mobile.agent.host.automationFooterView":
+    "Skrip lokal dapat membaca nama, avatar, dan status agen ini. Skrip tidak dapat mengirim pesan, menjalankan rutinitas, atau menyetujui permintaan.",
   "mobile.agent.host.failed": "Gagal mengubah pengaturan ini.",
   "mobile.agent.host.unsupported": "Host ini tidak dapat mengubah pengaturan ini dari perangkat jarak jauh.",
   "mobile.agent.backupModels.title": "Model cadangan",

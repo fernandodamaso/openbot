@@ -6,6 +6,7 @@ import type {
   HostTruthEnded,
   HostTruthEndInput,
   HostTruthHost,
+  HostTruthHostMembershipAnswer,
   HostTruthHostSessionsAnswer,
   HostTruthSessionAnswer,
   HostTruthStarted,
@@ -59,6 +60,11 @@ interface SourceHostSessions {
 
 export interface HostTruthSourceStore {
   readonly host: (hostId: string, now: number) => Effect.Effect<SourceHost>;
+  readonly hostMembership?: (
+    hostId: string,
+    userId: string,
+    now: number,
+  ) => Effect.Effect<HostTruthHostMembershipAnswer | null>;
   readonly session: (hostId: string, sessionId: string, now: number) => Effect.Effect<SourceSession>;
   readonly hostSessions: (
     hostId: string,
@@ -103,6 +109,9 @@ const CachedHost = Schema.Union([
       machine_token_hash: NullableText,
       device_public_key: NullableText,
       signal_home: NullableText,
+      name: Schema.optionalKey(NullableText),
+      signal_home_failed: Schema.optionalKey(NullableText),
+      signal_home_failed_at: Schema.optionalKey(Schema.NullOr(Schema.Number)),
     }),
   }),
   Schema.Struct({ state: Schema.Literal("deleted") }),
@@ -167,6 +176,7 @@ function joinedNeedsRepair(reply: JoinedReply): boolean {
 }
 
 const joinedReadUnsupported = new WeakMap<DurableObjectNamespace<HostState>, number>();
+const hostMembershipUnsupported = new WeakMap<DurableObjectNamespace<HostState>, number>();
 
 const UNAVAILABLE: Unavailable = { state: "unavailable" };
 
@@ -242,6 +252,35 @@ export function hostTruthSourceStore(
     const limit = (yield* CheckingLiveCredential) ? LIVE_CREDENTIAL_READ_LIMIT : OBJECT_CALL_LIMIT;
     const reply = yield* ask<HostTruthAnswer>(hostId, now, async () => await stub(hostId).readTruth(), limit);
     return yield* settleHost(hostId, reply, now);
+  });
+
+  const hostMembership = Effect.fn("HostTruthSource.hostMembership")(function* (
+    hostId: string,
+    userId: string,
+    now: number,
+  ): Effect.fn.Return<HostTruthHostMembershipAnswer | null> {
+    const unsupportedUntil = hostMembershipUnsupported.get(namespace);
+    if (unsupportedUntil !== undefined && now < unsupportedUntil) return null;
+    const reply = yield* Effect.tryPromise({
+      try: async () => await stub(hostId).readTruthHostMembership(userId),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((answer): HostTruthHostMembershipAnswer | "unsupported" | null => answer),
+      Effect.timeoutOrElse({
+        duration: OBJECT_CALL_LIMIT,
+        orElse: () => Effect.succeed<HostTruthHostMembershipAnswer | "unsupported" | null>(null),
+      }),
+      Effect.catch((error) =>
+        Effect.succeed<HostTruthHostMembershipAnswer | "unsupported" | null>(
+          missingRpcMethod(error) ? "unsupported" : null,
+        ),
+      ),
+    );
+    if (reply === "unsupported") {
+      hostMembershipUnsupported.set(namespace, now + JOINED_READ_UNSUPPORTED_MS);
+      return null;
+    }
+    return reply;
   });
 
   const settleSession = Effect.fn("HostTruthSource.settleSession")(function* (
@@ -373,5 +412,5 @@ export function hostTruthSourceStore(
     yield* objectCall(async () => await stub(hostId).flushTruth());
   });
 
-  return { host, session, hostSessions, start, end, copy };
+  return { host, hostMembership, session, hostSessions, start, end, copy };
 }

@@ -1,0 +1,128 @@
+.t-skel {
+  position: relative;
+}
+.t-skel-skeleton,
+.t-skel-content {
+  position: absolute;
+  inset: 0;
+}
+
+.t-skel-skeleton {
+  z-index: 1;
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--reveal-dur) var(--reveal-ease),
+    filter var(--reveal-dur) var(--reveal-ease);
+}
+.t-skel-content {
+  z-index: 2;
+  opacity: 0;
+  filter: blur(var(--reveal-blur));
+  transition:
+    opacity var(--reveal-dur) var(--reveal-ease),
+    filter var(--reveal-dur) var(--reveal-ease);
+}
+.t-skel.is-revealed .t-skel-skeleton {
+  opacity: 0;
+  filter: blur(var(--reveal-blur));
+}
+.t-skel.is-revealed .t-skel-content {
+  opacity: 1;
+  filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-skel-skeleton,
+  .t-skel-content {
+    transition: none;
+  }
+}
+
+.landing-preview {
+  scroll-margin-top: 24px;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  max-height: 760px;
+  margin-top: clamp(68px, 9vw, 112px);
+  border: 1px solid var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-sidebar);
+  box-shadow: inset 0 1px var(--openbot-glass-highlight);
+}
+
+.landing-preview-window-controls {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.landing-preview-window-controls i {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: 0.5px solid rgba(0, 0, 0, 0.18);
+  border-radius: var(--openbot-radius-pill);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+}
+
+.landing-preview-window-controls i:nth-child(1) {
+  background: #ff5f57;
+}
+
+.landing-preview-window-controls i:nth-child(2) {
+  background: #febc2e;
+}
+
+.landing-preview-window-controls i:nth-child(3) {
+  background: #28c840;
+}
+
+.landing-preview-stage {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: calc(var(--openbot-radius-lg) - 1px);
+  background: var(--openbot-bg-canvas);
+}
+
+.landing-preview-placeholder {
+  overflow: hidden;
+  border-radius: calc(var(--openbot-radius-lg) - 1px);
+  background: var(--openbot-bg-canvas);
+}
+
+.landing-app-preview iframe {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: 0;
+  background: var(--openbot-bg-canvas);
+}
+
+@media (max-width: 959px) {
+  .landing-preview {
+    aspect-ratio: auto;
+    height: 620px;
+    max-height: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .landing-preview {
+    height: 590px;
+    margin-top: 64px;
+  }
+
+  .landing-preview-window-controls {
+    display: none;
+  }
+}

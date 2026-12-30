@@ -81,6 +81,8 @@ export interface AccountDeletionOptions {
   closeAccount: (userId: string, now: number) => Effect.Effect<void, unknown>;
   removeAvatar: (userId: string, avatarUrl: string) => Effect.Effect<void, unknown>;
   removeTemplates: (userId: string) => Effect.Effect<{ finished: boolean }, unknown>;
+  removeSites: (userId: string) => Effect.Effect<{ finished: boolean }, unknown>;
+  removeExploreApps: (userId: string) => Effect.Effect<{ finished: boolean }, unknown>;
   profileChanged: (userId: string) => Effect.Effect<void, unknown>;
 }
 
@@ -229,8 +231,8 @@ export class AccountDeletion {
     for (const hostId of yield* remote.ownedHosts(userId)) yield* remote.removeOwnedHost(userId, hostId);
     for (const membership of memberships) yield* remote.leave(userId, membership);
     yield* remote.endUserSessions(userId);
-    const templates = yield* options.removeTemplates(userId);
-    if (!templates.finished) {
+    for (const remove of [options.removeTemplates, options.removeSites, options.removeExploreApps]) {
+      if ((yield* remove(userId)).finished) continue;
       yield* deletionCall(() => options.database.prepare(CONTINUE_SQL).bind(userId).run());
       return "continued" as const;
     }

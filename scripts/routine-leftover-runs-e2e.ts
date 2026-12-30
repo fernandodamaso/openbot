@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Routine, RoutineMissedPolicy, RoutineSchedule } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect } from "effect";
@@ -14,6 +15,7 @@ const OUT = resolve(import.meta.dirname, "..", ".openbot-build", "routine-leftov
 const LEFTOVERS = 41;
 const FAILURES_BEFORE_SLOWER_RUNS = 3;
 const MINUTE = 60_000;
+const FOLDER_RETRY_DELAYS_MS = [40, 40, 40];
 
 interface CaseResult {
   name: string;
@@ -33,7 +35,15 @@ interface Report {
   testRun?: CaseResult;
   busyRetry?: CaseResult;
   madeDuringStart?: CaseResult[];
+  folder?: Record<string, FolderCase>;
   savedDelivery?: { waiting: string[]; started: string[] };
+}
+
+interface FolderCase {
+  sent: number;
+  statuses: Record<string, number>;
+  errors: Array<string | null>;
+  checkScriptRuns: number;
 }
 
 type Fixture = Awaited<ReturnType<typeof openFixture>>;
@@ -98,6 +108,15 @@ async function startRoutines({ scheduler }: Fixture): Promise<void> {
   await runCauseEffect(scheduler.resumePendingRuns());
 }
 
+async function settleFolderRetries(fixture: Fixture, routine: Routine, now: Date): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (unsentQueued(fixture, routine) > 0) {
+    assert.ok(Date.now() < deadline, "The folder retries ended.");
+    await delay(10);
+    await runCauseEffect(fixture.scheduler.processDue(now));
+  }
+}
+
 async function failedSendsDoNotPileUp(fixture: Fixture) {
   const routine = createRoutine(fixture, "Failing sends", everyThreeMinutes(), "skip");
   const original = fixture.store.getOrCreate;
@@ -106,6 +125,7 @@ async function failedSendsDoNotPileUp(fixture: Fixture) {
     let at = Date.parse(routine.trigger.nextRunAt);
     for (let tick = 0; tick < 5; tick += 1) {
       await runCauseEffect(fixture.scheduler.processDue(new Date(at + 1_000)));
+      await settleFolderRetries(fixture, routine, new Date(at + 1_000));
       at += 3 * MINUTE;
     }
   } finally {
@@ -115,12 +135,136 @@ async function failedSendsDoNotPileUp(fixture: Fixture) {
   const result = { unsentQueued: unsentQueued(fixture, routine), statuses: statuses(fixture, routine), errors };
   assert.equal(result.unsentQueued, 0);
   assert.equal(result.statuses.failed, FAILURES_BEFORE_SLOWER_RUNS);
-  assert.deepEqual(errors, [sourceText("error.backend.routineRunNotStarted")]);
+  assert.deepEqual(errors, [sourceText("error.backend.scheduledRunFolderUnavailable")]);
   fixture.scheduler.update(
     { agentId: fixture.agentId, routineId: routine.id, active: false },
     { recordConversationEvent: false },
   );
   return result;
+}
+
+async function folderCase(
+  fixture: Fixture,
+  name: string,
+  whileClosed: (routine: Routine, reopen: () => Promise<void>, now: Date) => Promise<void>,
+): Promise<FolderCase> {
+  const { agentId, runs, scheduler, store } = fixture;
+  const routine = createRoutine(fixture, name, everyThreeMinutes(), "skip");
+  scheduler.update({ agentId, routineId: routine.id, checkScript: "check.sh" }, { recordConversationEvent: false });
+  const agent = store.get(agentId);
+  assert.ok(agent);
+  const agentsFolder = dirname(agent.workspacePath);
+  const away = `${agentsFolder}-away`;
+  let closed = true;
+  await rename(agentsFolder, away);
+  await writeFile(agentsFolder, "");
+  const reopen = async () => {
+    if (!closed) return;
+    closed = false;
+    await rm(agentsFolder);
+    await rename(away, agentsFolder);
+  };
+  const scriptsBefore = checkScriptRuns;
+  const now = new Date(Date.parse(routine.trigger.nextRunAt) + 1_000);
+  const jobs: Promise<void>[] = [];
+  try {
+    await runCauseEffect(
+      scheduler.processDue(
+        now,
+        () => true,
+        (job) => jobs.push(Effect.runPromise(job)),
+      ),
+    );
+    await Promise.all(jobs);
+    assert.deepEqual(statuses(fixture, routine), { queued: 1 }, `${name}: the run waits`);
+    assert.equal(sent(fixture, routine).length, 0, name);
+    const nextTry = scheduler.nextDueAt();
+    assert.ok(nextTry && Date.parse(nextTry) <= Date.now() + 40, `${name}: the timer has the next try`);
+    await whileClosed(routine, reopen, now);
+    await settleFolderRetries(fixture, routine, now);
+  } finally {
+    await reopen();
+  }
+  await delay(60);
+  await runCauseEffect(scheduler.processDue(now));
+  const result = {
+    sent: sent(fixture, routine).length,
+    statuses: statuses(fixture, routine),
+    errors: runs.listRuns(agentId, routine.id).map((run) => run.error),
+    checkScriptRuns: checkScriptRuns - scriptsBefore,
+  };
+  if (runs.getRecord(agentId, routine.id))
+    scheduler.update({ agentId, routineId: routine.id, active: false }, { recordConversationEvent: false });
+  return result;
+}
+
+async function folderRetries(fixture: Fixture): Promise<Record<string, FolderCase>> {
+  const { agentId, scheduler } = fixture;
+  const opened = await folderCase(fixture, "Folder opens again", async (_routine, reopen) => reopen());
+  assert.deepEqual(opened, { sent: 1, statuses: { queued: 1 }, errors: [null], checkScriptRuns: 1 });
+
+  const lost = await folderCase(fixture, "Folder stays away", async () => {});
+  assert.deepEqual(lost, {
+    sent: 0,
+    statuses: { failed: 1 },
+    errors: [sourceText("error.backend.scheduledRunFolderUnavailable")],
+    checkScriptRuns: 1,
+  });
+
+  const nextSlot = await folderCase(fixture, "Next time slot comes", async (routine, reopen, now) => {
+    const later = new Date(now.getTime() + 3 * MINUTE);
+    await runCauseEffect(scheduler.processDue(later));
+    const nextRunAt = fixture.runs.get(agentId, routine.id)?.trigger.nextRunAt ?? "";
+    assert.ok(Date.parse(nextRunAt) > later.getTime(), "The next time slot is done.");
+    await reopen();
+  });
+  assert.deepEqual(nextSlot, { sent: 1, statuses: { queued: 1 }, errors: [null], checkScriptRuns: 1 });
+
+  const stopped = await folderCase(fixture, "Stopped by the user", async (routine, reopen) => {
+    const [run] = fixture.runs.activeRuns(agentId, routine.id);
+    assert.ok(run);
+    await runCauseEffect(scheduler.stopRun({ agentId, routineId: routine.id, runId: run.id }));
+    await reopen();
+  });
+  assert.equal(stopped.sent, 0);
+  assert.deepEqual(stopped.statuses, { cancelled: 1 });
+
+  const deleted = await folderCase(fixture, "Deleted by the user", async (routine, reopen) => {
+    await runCauseEffect(scheduler.delete({ agentId, routineId: routine.id }, { recordConversationEvent: false }));
+    await reopen();
+  });
+  assert.equal(deleted.sent, 0);
+
+  const paused = await folderCase(fixture, "Turned off by the user", async (routine, reopen) => {
+    scheduler.update({ agentId, routineId: routine.id, active: false }, { recordConversationEvent: false });
+    await reopen();
+  });
+  assert.equal(paused.sent, 0);
+  assert.deepEqual(paused.statuses, { cancelled: 1 });
+
+  const ended = await folderCase(fixture, "Routine ends", async (routine, reopen, now) => {
+    const endsAt = new Date(now.getTime() + MINUTE);
+    scheduler.update(
+      { agentId, routineId: routine.id, endsAt: endsAt.toISOString() },
+      { recordConversationEvent: false },
+    );
+    await runCauseEffect(scheduler.processDue(new Date(endsAt.getTime() + 1_000)));
+    await reopen();
+  });
+  assert.equal(ended.sent, 0);
+  assert.deepEqual(ended.statuses, { cancelled: 1 });
+  assert.deepEqual(ended.errors, [sourceText("error.backend.routineRunNotStarted")]);
+
+  const testRun = await folderCase(fixture, "Test run", async (routine, reopen) => {
+    await assert.rejects(
+      runCauseEffect(scheduler.test({ agentId, routineId: routine.id })),
+      new Error(sourceText("error.backend.routineRunNotStarted")),
+    );
+    assert.deepEqual(statuses(fixture, routine), { queued: 1, failed: 1 }, "A test run fails at once.");
+    await reopen();
+  });
+  assert.equal(testRun.sent, 1);
+  return { opened, lost, nextSlot, stopped, deleted, paused, ended, testRun };
 }
 
 async function resumeCase(fixture: Fixture, name: string, setup: () => Routine, expectSent: number) {
@@ -245,10 +389,21 @@ async function runMadeDuringStart(fixture: Fixture, afterDispatch: boolean): Pro
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-leftover-runs-"));
-const fixture = await openFixture(root);
+let checkScriptRuns = 0;
+const fixture = await openFixture(root, {
+  folderRetryDelaysMs: FOLDER_RETRY_DELAYS_MS,
+  hooks: {
+    runCheckScript: (_run, scriptName) =>
+      Effect.sync(() => {
+        checkScriptRuns += 1;
+        return { kind: "wake", scriptName };
+      }),
+  },
+});
 const report: Report = { passed: false };
 try {
   report.failedSends = await failedSendsDoNotPileUp(fixture);
+  report.folder = await folderRetries(fixture);
 
   const disabled = await resumeCase(
     fixture,

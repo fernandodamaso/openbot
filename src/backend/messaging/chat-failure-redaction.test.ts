@@ -43,6 +43,24 @@ describe("chatFailureReason for a stalled turn", () => {
   });
 });
 
+describe("chatFailureReason for a chat that does not fit", () => {
+  const overflow = (provider: string) => sourceText("error.provider.customEndpointContextOverflow", { provider });
+  const withoutName = sourceText("error.provider.contextOverflow");
+
+  it("posts the advice, and names the provider only when the name is safe", () => {
+    expect(chatFailureReason(overflow("My Lab"))).toBe(overflow("My Lab"));
+    expect(chatFailureReason(withoutName)).toBe(withoutName);
+    for (const provider of ["/Users/ana/models/local", "C:\\models\\local", "lab sk-ant-api03-abcdefghijkl"])
+      expect(chatFailureReason(overflow(provider))).toBe(withoutName);
+  });
+
+  it("finds the post of another OpenBot in each language", () => {
+    for (const locale of TRANSLATED_LOCALES)
+      for (const text of [overflow("My Lab"), withoutName])
+        expect(isOtherOpenBotPost(localizeSourceText(text, locale)), locale).toBe(true);
+  });
+});
+
 describe("chatFailureReason for a Claude folder failure", () => {
   it("posts the sign-in reason and keeps the folder path out of the chat", () => {
     const signInExpired = sourceText("error.provider.signInExpired", { provider: "Claude" });

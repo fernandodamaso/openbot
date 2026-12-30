@@ -93,10 +93,13 @@ export const messages = {
   "composer.voice.start": "Créer une demande à la voix",
   "composer.voice.blocked":
     "L’accès au microphone est bloqué. Autorisez OpenBot à utiliser le microphone dans les réglages du système.",
-  "composer.voice.noMicrophone": "Aucun microphone n’est disponible.",
+  "composer.voice.noMicrophone":
+    "OpenBot n’a trouvé aucun microphone. Branchez-en un et choisissez-le dans les réglages du son. S’il fonctionne dans d’autres apps, autorisez OpenBot dans votre logiciel de sécurité, puis réessayez.",
   "composer.voice.startFailed": "OpenBot n’a pas pu démarrer l’enregistrement vocal.",
   "composer.voice.microphoneUnavailable":
     "OpenBot n’a pas pu ouvrir le microphone. Fermez les autres apps qui l’utilisent, vérifiez qu’il est branché et autorisé dans les réglages du système, puis réessayez.",
+  "composer.voice.microphoneDidNotStart":
+    "Le microphone n’a pas démarré. Fermez les autres apps qui utilisent le microphone ou modifient le son de cet ordinateur, puis réessayez.",
   "composer.voice.transcribeFailed": "OpenBot n’a pas pu transcrire cet enregistrement.",
   "composer.reply.toYou": "Réponse à votre message",
   "composer.reply.toAgent": "Réponse à l’agent",
@@ -143,8 +146,17 @@ export const messages = {
   "composer.voice.stopped.microphone": "Le micro s’est arrêté.",
   "composer.voice.stopped.left": "L’enregistrement s’est arrêté car vous avez quitté le message que vous dictiez.",
   "composer.voice.languageNotice":
-    "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, choisissez votre langue. La dictée utilise alors un modèle plus grand ({size}), et le texte s’affiche après l’arrêt.",
+    "La dictée installe l’anglais et votre langue choisie par défaut. Sélectionnez une autre langue pour installer son petit pack ({size}) parmi 65 langues, ou passez à un modèle plus grand pour les autres langues.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
+  "composer.voice.liveLanguageNotice":
+    "Si la voix en direct a écrit vos mots dans la mauvaise langue, choisissez la langue que vous parlez. Votre prochain appel s’y attendra.",
+  "composer.voice.gptLiveNotice":
+    "Cette conversation vocale utilise la voix de cet ordinateur. La voix en direct GPT peut vous parler en temps réel avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont alors envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.server":
+    "La voix en direct GPT est désactivée. Elle vous parle en temps réel avec la connexion ChatGPT du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+  "composer.voice.gptLiveNotice.action": "Utiliser la voix en direct GPT",
+  "composer.voice.gptLiveNotice.saved":
+    "La voix en direct GPT est activée. Elle démarre lors de votre prochaine conversation vocale.",
   "composer.send.saveQueued": "Enregistrer le message en attente",
   "composer.send.voice": "Envoyer le message vocal",
   "composer.send.message": "Envoyer le message",
@@ -179,7 +191,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
   "composer.voice.otherLanguageOffer":
-    "La dictée connaît 25 langues européennes, comme l’anglais. Si vous avez parlé une autre langue, sélectionnez-la. La dictée utilise alors un modèle plus grand ({size}).",
+    "La dictée installe l’anglais et votre langue choisie par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",

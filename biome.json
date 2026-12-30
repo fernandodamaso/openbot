@@ -261,7 +261,8 @@
         "./tools/biome/anti-slop/rules/no-snapshot-tests.grit",
         "./tools/biome/anti-slop/rules/no-testid-queries.grit",
         "./tools/biome/anti-slop/rules/no-class-selector-queries.grit",
-        "./tools/biome/anti-slop/rules/no-sleep-in-tests.grit"
+        "./tools/biome/anti-slop/rules/no-sleep-in-tests.grit",
+        "./tools/biome/anti-slop/rules/no-waitfor-timeout.grit"
       ]
     },
     {
@@ -272,7 +273,12 @@
       ]
     },
     {
-      "includes": ["src/backend/**", "src/main/**", "!src/backend/database/sqlite-transaction.ts"],
+      "includes": [
+        "src/backend/**",
+        "src/main/**",
+        "!src/backend/database/sqlite-transaction.ts",
+        "!src/backend/agent-data/agent-database-transaction.ts"
+      ],
       "plugins": ["./tools/biome/anti-slop/rules/no-raw-sqlite-transaction.grit"]
     },
     {
@@ -331,6 +337,397 @@
                   {
                     "group": ["lucide-react-native", "lucide-react-native/**"],
                     "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/shared/lib/haptics.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["lucide-react-native", "lucide-react-native/**"],
+                    "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  }
+                ],
+                "paths": {
+                  "react-native": {
+                    "importNames": ["Text"],
+                    "message": "Use HeroUI Native text components instead of importing Text directly from react-native."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/mobile/src/features/chat/components/chat-code-block.tsx",
+        "apps/mobile/src/features/chat/components/chat-composer.tsx",
+        "apps/mobile/src/features/chat/components/chat-markdown.tsx",
+        "apps/mobile/src/features/chat/components/code-document.tsx",
+        "apps/mobile/src/features/chat/components/streaming-tail-text.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["lucide-react-native", "lucide-react-native/**"],
+                    "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  },
+                  {
+                    "group": ["expo-haptics", "expo-haptics/**"],
+                    "message": "Use the wrapper in @/shared/lib/haptics instead of importing expo-haptics directly."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/mobile/src/**/*.ts",
+        "apps/mobile/src/**/*.tsx",
+        "!apps/mobile/src/shared/lib/haptics.ts",
+        "!apps/mobile/src/features/chat/components/chat-code-block.tsx",
+        "!apps/mobile/src/features/chat/components/chat-composer.tsx",
+        "!apps/mobile/src/features/chat/components/chat-markdown.tsx",
+        "!apps/mobile/src/features/chat/components/code-document.tsx",
+        "!apps/mobile/src/features/chat/components/streaming-tail-text.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["lucide-react-native", "lucide-react-native/**"],
+                    "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  },
+                  {
+                    "group": ["expo-haptics", "expo-haptics/**"],
+                    "message": "Use the wrapper in @/shared/lib/haptics instead of importing expo-haptics directly."
+                  }
+                ],
+                "paths": {
+                  "react-native": {
+                    "importNames": ["Text"],
+                    "message": "Use HeroUI Native text components instead of importing Text directly from react-native."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/src/**/*.ts", "apps/mobile/src/**/*.tsx", "!apps/mobile/src/**/*.generated.ts"],
+      "plugins": ["./tools/biome/anti-slop/rules/no-locale-string-in-mobile.grit"]
+    },
+    {
+      "includes": ["src/backend/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["**/main/**"],
+                    "message": "Backend modules cannot import src/main. Direction is main -> backend."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/backend/database/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["**/main/**"],
+                    "message": "Backend modules cannot import src/main. Direction is main -> backend."
+                  },
+                  {
+                    "group": ["../openbot-database", "../openbot-database.ts"],
+                    "message": "Database controllers cannot import the openbot-database facade."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/backend/attachment-files.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["**/main/**"],
+                    "message": "Backend modules cannot import src/main. Direction is main -> backend."
+                  },
+                  {
+                    "group": ["./mailbox-store", "./openbot-database", "node:sqlite"],
+                    "message": "attachment-files.ts owns filesystem operations only; keep database writes outside it."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/backend/agent-data/agent-database-host.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["electron", "electron/**", "**/openbot-database*", "**/main/**", "**/renderer/**"],
+                    "message": "agent-database-host.ts runs in an isolated process and may import only node:*, effect, and local protocol files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/preload/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["**/main/**", "**/backend/**"],
+                    "message": "Preload bridges IPC channels only; do not import main or backend implementation files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/main/ipc/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["../index", "../index.ts"],
+                    "message": "IPC modules receive dependencies via typed parameters; do not import src/main/index.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/team-client/src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "electron",
+                      "electron/**",
+                      "solid-js",
+                      "solid-js/**",
+                      "react",
+                      "react/**",
+                      "react-native",
+                      "react-native/**",
+                      "**/src/main/**",
+                      "**/src/backend/**",
+                      "**/src/preload/**",
+                      "**/src/renderer/**",
+                      "**/apps/**"
+                    ],
+                    "message": "packages/team-client must stay platform-neutral."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/team-client/src/index.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "electron",
+                      "electron/**",
+                      "solid-js",
+                      "solid-js/**",
+                      "react",
+                      "react/**",
+                      "react-native",
+                      "react-native/**",
+                      "**/src/main/**",
+                      "**/src/backend/**",
+                      "**/src/preload/**",
+                      "**/src/renderer/**",
+                      "**/apps/**"
+                    ],
+                    "message": "packages/team-client must stay platform-neutral."
+                  },
+                  {
+                    "group": ["@openbot/contracts/team-protocol", "@openbot/contracts/team-protocol/**"],
+                    "message": "Do not re-export @openbot/contracts/team-protocol from packages/team-client/src/index.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/auth-api/src/objects-entry.ts", "apps/auth-api/src/server/*-object.ts"],
+      "plugins": ["./tools/biome/anti-slop/rules/no-set-interval-in-do.grit"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "electron",
+                      "electron/**",
+                      "@openbot/renderer-preview",
+                      "@openbot/renderer-web",
+                      "**/src/main/**",
+                      "**/src/backend/**",
+                      "**/src/preload/**",
+                      "**/src/renderer/**"
+                    ],
+                    "message": "The account server does not import desktop implementation files. Share the type through packages/contracts."
+                  },
+                  {
+                    "group": ["@openbot/i18n", "@openbot/i18n/**"],
+                    "message": "Do not import translation catalogs into Durable Object bundles."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/auth-api/src/**/*.ts", "apps/auth-api/src/**/*.tsx", "!**/*.test.ts", "!**/*.test.tsx"],
+      "plugins": ["./tools/biome/anti-slop/rules/no-unbound-worker-fetch.grit"]
+    },
+    {
+      "includes": [
+        "apps/browser-extension/src/**/*.ts",
+        "apps/browser-extension/src/**/*.tsx",
+        "apps/obsidian-plugin/src/**/*.ts",
+        "apps/site-router/src/**/*.ts",
+        "apps/mobile-updates/src/**/*.ts",
+        "remote/api/src/**/*.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "electron",
+                      "electron/**",
+                      "**/src/main/**",
+                      "**/src/backend/**",
+                      "**/src/preload/**",
+                      "**/src/renderer/**"
+                    ],
+                    "message": "Non-desktop workspaces cannot import Electron or desktop implementation files."
                   }
                 ]
               }

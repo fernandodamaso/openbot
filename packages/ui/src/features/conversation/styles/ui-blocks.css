@@ -665,6 +665,11 @@
   line-height: var(--openbot-leading-md);
 }
 
+.ui-block-preview:has(> .message-markdown) {
+  margin-inline: calc(-1 * var(--ui-bubble-padding-inline, 0px));
+  padding-inline: var(--ui-bubble-padding-inline, 0px);
+}
+
 .ui-block-preview[data-expanded="true"] {
   max-block-size: none;
 }

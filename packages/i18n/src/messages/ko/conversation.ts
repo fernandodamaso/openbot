@@ -180,9 +180,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "누르고 말하기",
   "conversation.voice.holdToTalk": "길게 눌러 말하기",
   "conversation.voice.downloading": "준비 중 {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex 라이브 음성을 시작할 수 없어요",
+  "conversation.voice.liveCodexMissing.title": "GPT 라이브 음성을 시작할 수 없어요",
   "conversation.voice.liveCodexMissing.description":
     "이 에이전트를 실행하는 컴퓨터에 ChatGPT가 다운로드되어 있지 않아요. 이 대화는 OpenBot 음성을 사용해요.",
+  "conversation.voice.geminiFallback.title": "이 대화는 OpenBot 음성을 사용해요",
+  "conversation.voice.geminiFallback.threads":
+    "이 서버는 스레드에서 Gemini 라이브 음성을 지원하지 않아요. 서버를 실행하는 컴퓨터에서 OpenBot을 업데이트해 주세요.",
+  "conversation.voice.geminiFallback.unchecked":
+    "이 에이전트가 Gemini 라이브 음성을 사용할 수 있는지 확인하지 못했어요. 나중에 다시 시도해 주세요.",
   "conversation.voice.spaceKey": "스페이스 바",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -201,6 +206,8 @@ export const messages = {
   "conversation.voice.wordsKept": "에이전트가 마지막 말을 받지 못했어요. 그 말은 해당 채팅의 메시지 입력란에 있어요.",
   "conversation.voice.notSent": "메시지를 보내지 못했어요. 다시 말씀해 주세요.",
   "conversation.voice.openSettings": "음성 설정",
+  "conversation.voice.chooseAccountLink": "다른 계정을 선택",
+  "conversation.voice.signInAgainLink": "다시 로그인",
   "conversation.voice.replyFailed": "에이전트가 답하지 못했어요. 채팅에서 이유를 확인하세요.",
   "conversation.voice.offline": "서버에 연결되지 않았어요. 다시 연결되면 대화를 이어갈게요.",
   "conversation.speech.label": "{name}이(가) 답변을 소리 내어 읽어요",

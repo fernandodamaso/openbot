@@ -28,7 +28,7 @@ const LEAVE_TEXT = {
 } as const;
 
 export function LeaveServerDialog(props: {
-  server: (Pick<ServerSummary, "name"> & Partial<Pick<ServerSummary, "kind">>) | null;
+  server: (Pick<ServerSummary, "name"> & Partial<Pick<ServerSummary, "kind" | "sharedWithAnotherAccount">>) | null;
   onClose: () => void;
   removeOwned?: boolean;
   deleteLocal?: boolean;
@@ -56,7 +56,11 @@ export function LeaveServerDialog(props: {
       title={t(LEAVE_TEXT[mode()].title, { name: props.server?.name ?? "" })}
       description={
         props.deleteLocal && props.server?.kind === "local"
-          ? t("server.local.deleteDefaultDescription")
+          ? t(
+              props.server.sharedWithAnotherAccount
+                ? "server.local.deleteSharedDescription"
+                : "server.local.deleteDefaultDescription",
+            )
           : t(LEAVE_TEXT[mode()].description)
       }
       confirmLabel={t(LEAVE_TEXT[mode()].confirm)}

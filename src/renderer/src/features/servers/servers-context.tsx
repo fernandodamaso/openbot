@@ -74,15 +74,23 @@ const Servers = createSimpleContext({
     const [hostStatus, setHostStatus] = createSignal<HostStatus>(FALLBACK_HOST_STATUS);
     const [joinServerOpen, setJoinServerOpen] = createSignal(false);
     const [recoveryAvailable, setRecoveryAvailable] = createSignal(false);
+    const [leftDefaultServer, setLeftDefaultServer] = createSignal(false);
     let recoveryRequest = 0;
-    function refreshRecovery(): void {
+    function refreshRecovery(listed = untrack(servers)): void {
       const request = ++recoveryRequest;
       setRecoveryAvailable(false);
-      if (untrack(servers).some((server) => server.kind === "local")) return;
+      setLeftDefaultServer(false);
+      if (listed.some((server) => server.kind === "local")) return;
       void serversPort()
         .localServers.recoveryAvailable()
         .then((available) => {
           if (request === recoveryRequest) setRecoveryAvailable(available);
+        })
+        .catch(() => undefined);
+      void serversPort()
+        .localServers.leftDefault()
+        .then((left) => {
+          if (request === recoveryRequest) setLeftDefaultServer(left);
         })
         .catch(() => undefined);
     }
@@ -247,7 +255,7 @@ const Servers = createSimpleContext({
       }
       showVersionNotices(value);
       setServers(value);
-      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery();
+      if (previous.has(LOCAL_SERVER_ID) !== value.some((server) => server.kind === "local")) refreshRecovery(value);
       if (!value.some((server) => server.kind === "remote") && untrack(localServerHidden)) setLocalServerHidden(false);
       moveLocalServerHiddenToAccount(value.find((server) => server.kind === "local"));
       const retryTarget = value.find(
@@ -499,6 +507,7 @@ const Servers = createSimpleContext({
       joinServerOpen,
       setJoinServerOpen,
       recoveryAvailable,
+      leftDefaultServer,
       refreshRecovery,
       createLocalServerOpen,
       setCreateLocalServerOpen,

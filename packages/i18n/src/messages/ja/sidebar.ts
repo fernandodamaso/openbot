@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "チャットのタブ",
   "sidebar.tabs.all": "すべて",
   "sidebar.tabs.edit": "タブを編集",
+  "sidebar.tabs.show": "タブを表示",
   "sidebar.order.title": "チャットの並べ替え",
   "sidebar.order.manual": "手動",
   "sidebar.order.recent": "最近のアクティビティ",

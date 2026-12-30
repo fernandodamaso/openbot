@@ -9,6 +9,7 @@ import {
   json,
   requestHostedSiteScope,
   requestHostedSiteService,
+  requestLiveAppCredits,
   requestUser,
   requireSitePublishingEnabled,
 } from "../../../server/request-auth";
@@ -22,7 +23,17 @@ export const Route = createFileRoute("/v1/sites/")({
             const user = yield* requestUser(request);
             if (!user) return apiError(401, "unauthorized", "Sign in is required.");
             const scope = yield* requestHostedSiteScope(request, user.id);
-            return json(yield* requestHostedSiteService().list(scope));
+            const listed = yield* requestHostedSiteService().list(scope);
+            const usage = yield* requestLiveAppCredits()
+              .paidCreditsForSites(listed.sites.filter((site) => site.liveCreditCap).map((site) => site.id))
+              .pipe(Effect.orElseSucceed(() => new Map<string, number>()));
+            return json({
+              ...listed,
+              sites: listed.sites.map((site) => ({
+                ...site,
+                liveCreditsUsed: usage.get(site.id) ?? 0,
+              })),
+            });
           }),
           hostedSiteErrorResponse,
         ),

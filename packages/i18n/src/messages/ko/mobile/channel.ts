@@ -38,6 +38,8 @@ export const messages = {
   "mobile.channel.task.resume": "계속",
   "mobile.channel.task.reassign": "다시 배정",
   "mobile.channel.task.cancel": "작업 취소",
+  "mobile.channel.task.confirmRequest":
+    "이 작업뿐 아니라 요청 전체가 취소됩니다. 아직 작업 중인 에이전트가 멈추며, 요청을 계속할 수 없습니다. 다른 작업을 유지하려면 이 작업을 계속하거나 다시 배정하세요.",
   "mobile.channel.task.assignmentLoop":
     "{names} 사이에서 이 작업이 너무 많이 넘겨졌습니다. 반복을 막기 위해 중단했습니다.",
   "mobile.channel.task.assignmentLoopMembers":

@@ -174,6 +174,29 @@ describe("the reply mask between two deltas", () => {
     expect(nextDelta("heron-88")).toContain("heron-88");
   });
 
+  it("keeps the cached reply mask and enabled list during an unrelated transaction", () => {
+    store.save(shop("magpie-77"));
+    const enabled = gateway.enabled();
+    const mask = gateway.modelTextMask();
+    withTransaction(database.connection, () => {
+      expect(gateway.enabled()).toBe(enabled);
+      expect(gateway.modelTextMask()).toBe(mask);
+    });
+  });
+
+  it("keeps enabled servers cached when computerUse returns a fresh equal config", () => {
+    store.save(shop("magpie-77"));
+    const gatewayWithComputerUse = new McpGateway({
+      servers: store,
+      credentials: NO_PROVIDER_CREDENTIALS,
+      computerUseMcpServer: () => shop("cua-token-99", { id: "computer-use", name: "computer-use" }),
+      logger: createOpenBotLogger("mcp-gateway", () => undefined),
+      hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
+    });
+    const first = gatewayWithComputerUse.enabled();
+    expect(gatewayWithComputerUse.enabled()).toBe(first);
+  });
+
   it("follows a second store on the same database and a write of another connection", () => {
     let now = performance.now();
     vi.spyOn(performance, "now").mockImplementation(() => now);

@@ -376,6 +376,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Gönderenin gizli anahtarı",
   "routine.webhook.senderSecretConfirm": "Kullan",
   "routine.webhook.senderSecretFailed": "Gönderenin gizli anahtarı kaydedilemedi.",
+  "routine.webhook.verifyNotion": "Notion webhook doğrula",
+  "routine.webhook.notionTitle": "Notion webhook doğrulama",
+  "routine.webhook.notionWaiting":
+    "Bu rutinin uç noktasıyla Notion içinde webhook aboneliğini oluşturun. OpenBot burada Notion doğrulama belirtecini bekler.",
+  "routine.webhook.notionReady":
+    "Doğrulamayı tamamlamak için bu belirteci Notion’a yapıştırın. OpenBot bunu imzalama sırrı olarak kaydetti.",
+  "routine.webhook.notionToken": "Doğrulama belirteci",
+  "routine.webhook.notionCopyToken": "Doğrulama belirtecini kopyala",
+  "routine.webhook.notionFailed": "Notion webhook doğrulaması başlatılamadı.",
+  "routine.webhook.notionExpired": "Doğrulama zaman aşımına uğradı. Notion’ı beklemek için tekrar başlatın.",
+  "routine.webhook.notionRetry": "Tekrar dene",
   "routine.webhook.giveSecret": "İmzalama gizli anahtarını {name} ajanına ver",
   "routine.webhook.giveSecretTitle": "{name} ajanına yeni bir imzalama gizli anahtarı verilsin mi?",
   "routine.webhook.giveSecretDescription":

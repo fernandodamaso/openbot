@@ -88,6 +88,10 @@ export const messages = {
   "error.workflow.emailOff": "OpenBot לא יכול להתחבר לתיבת הדואר כעת. יש לבדוק את תיבת הדואר ב״דואר״, ואז לנסות שוב.",
   "error.workflow.emailRefused": "שרת הדואר דחה את האימייל. יש לבדוק את הכתובות ואת גודל האימייל.",
   "error.workflow.emailUncertain": "האימייל נעצר בדרך. ייתכן שהוא נשלח. יש לבדוק בתיקייה ״נשלחו״ לפני שמנסים שוב.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot לא שלח את האימייל כי יש בו סיסמה או מפתח שמורים. האימייל נמצא בטיוטות, ובמקום הזה כתוב [redacted]. יש לבדוק את הטיוטה ולשלוח אותה משם.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot לא שלח את האימייל כי יש בו סיסמה או מפתח שמורים. גם לא ניתן היה לשמור טיוטה. יש להסיר את הסיסמה או המפתח מתהליך העבודה ולנסות שוב.",
   "error.workflow.emailDisabled": "האימייל כבוי בשרת הזה. בעלים או מנהל יכולים להפעיל אותו בהגדרות השרת.",
   "error.workflow.outputConnectionOff": "חיבור ההודעות של הפלט הזה כבוי או הוסר. יש לבחור מקום מחדש.",
   "error.workflow.outputNotRunning": "חיבור ההודעות אינו פועל כעת. יש לנסות שוב כשיפעל.",

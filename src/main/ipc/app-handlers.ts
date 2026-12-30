@@ -19,7 +19,7 @@ import type { AppTranslate } from "@openbot/i18n";
 import { appLanguageOption } from "@openbot/i18n/languages";
 import { analyticsOnByDefault } from "@openbot/telemetry";
 import { Effect } from "effect";
-import { app, type BrowserWindow, type OpenDialogOptions, type WebContents } from "electron";
+import { app, type BrowserWindow, type OpenDialogOptions, systemPreferences, type WebContents } from "electron";
 import { version as developmentVersion } from "../../../package.json";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -342,6 +342,9 @@ export function appIpcHandlers({
       }),
       getSentMessageStats: handler(() => service.readSentMessageStats()),
       fileWindowsWork: handler(fileWindowsWork),
+      microphoneAllowed: handler(
+        () => process.platform !== "darwin" || systemPreferences.getMediaAccessStatus("microphone") === "granted",
+      ),
       openUrl: payloadHandler(stringPayload("URL", INPUT_LIMITS.browserUrl), (url) => openHttpLink(url, openLink)),
       saveLocalStorage: handler(saveLocalStorageSoon),
       getExternalLinkPreference: handler(() => externalLinkPreference.get()),

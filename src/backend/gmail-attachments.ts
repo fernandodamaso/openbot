@@ -25,6 +25,7 @@ export type GmailAttachmentsResult =
 interface GmailPart {
   mimeType?: string | undefined;
   filename?: string | undefined;
+  headers?: { name?: string | undefined; value?: string | undefined }[] | undefined;
   body?: { attachmentId?: string | undefined; size?: number | undefined; data?: string | undefined } | undefined;
   parts?: GmailPart[] | undefined;
 }
@@ -36,12 +37,14 @@ interface FoundFile {
   size: number;
   attachmentId: string | undefined;
   data: string | undefined;
+  inlinePicture: boolean;
 }
 
 const partSchema: z.ZodType<GmailPart> = z.lazy(() =>
   z.object({
     mimeType: z.string().optional(),
     filename: z.string().optional(),
+    headers: z.array(z.object({ name: z.string().optional(), value: z.string().optional() })).optional(),
     body: z
       .object({ attachmentId: z.string().optional(), size: z.number().optional(), data: z.string().optional() })
       .optional(),
@@ -66,6 +69,7 @@ export const saveGmailAttachments = Effect.fn("Gmail.saveAttachments")(function*
     for (const message of [...messages].reverse()) {
       if (message.payload) collectFiles(message.payload, message.id, files);
     }
+    files.sort((a, b) => Number(a.inlinePicture) - Number(b.inlinePicture));
     if (files.length === 0) return { kind: "none" } satisfies GmailAttachmentsResult;
     const saved: string[] = [];
     const notSaved: string[] = [];
@@ -122,7 +126,7 @@ function readMessages(api: GmailApi, token: string, id: string) {
   }).pipe(Effect.catch(() => Effect.succeed("failed" as const)));
 }
 
-function collectFiles(part: GmailPart, messageId: string, found: FoundFile[]) {
+function collectFiles(part: GmailPart, messageId: string, found: FoundFile[], inRelated = false) {
   const body = part.body;
   if (part.filename && body && (body.attachmentId !== undefined || body.data !== undefined))
     found.push({
@@ -132,8 +136,20 @@ function collectFiles(part: GmailPart, messageId: string, found: FoundFile[]) {
       size: body.size ?? 0,
       attachmentId: body.attachmentId,
       data: body.data,
+      inlinePicture: isInlinePicture(part, inRelated),
     });
-  for (const child of part.parts ?? []) collectFiles(child, messageId, found);
+  const related = inRelated || part.mimeType?.toLowerCase() === "multipart/related";
+  for (const child of part.parts ?? []) collectFiles(child, messageId, found, related);
+}
+
+function isInlinePicture(part: GmailPart, inRelated: boolean): boolean {
+  if (!part.mimeType?.toLowerCase().startsWith("image/")) return false;
+  const header = (name: string) =>
+    part.headers
+      ?.find((item) => item.name?.toLowerCase() === name)
+      ?.value?.trim()
+      .toLowerCase() ?? "";
+  return /^inline\b/u.test(header("content-disposition")) || (inRelated && header("content-id") !== "");
 }
 
 function fileBytes(api: GmailApi, token: string, file: FoundFile, limit: number) {

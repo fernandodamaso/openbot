@@ -3,6 +3,7 @@ import {
   AGENT_TASK_LIMIT_DEFAULT,
   AGENT_TASK_LIMIT_MAX,
   type AgentAutoContinueSettings,
+  type AgentAutomationLevel,
   type AgentBuiltinMemorySettings,
   type AgentCompactionSizeSettings,
   type AgentEmailSendSettings,
@@ -15,6 +16,7 @@ import {
   type AgentTaskLimitSettings,
   agentProviderDescriptor,
   agentProviderName,
+  automationLevelFields,
   type BusyMessageMode,
   canAdministerServer,
   claudeCompactWindowSizes,
@@ -61,6 +63,18 @@ const HOST_DEFAULT_LABEL = {
   queue: "mobile.agent.busyMessage.hostDefaultQueue",
   steer: "mobile.agent.busyMessage.hostDefaultSteer",
 } as const satisfies Record<BusyMessageMode, MobileTextKey>;
+
+const AUTOMATION_LEVEL_LABEL = {
+  off: "mobile.agent.host.automationOff",
+  view: "mobile.agent.host.automationView",
+  full: "mobile.agent.host.automationFull",
+} as const satisfies Record<AgentAutomationLevel, MobileTextKey>;
+
+const AUTOMATION_LEVEL_FOOTER = {
+  off: "mobile.agent.host.automationFooterOff",
+  view: "mobile.agent.host.automationFooterView",
+  full: "mobile.agent.host.automationFooter",
+} as const satisfies Record<AgentAutomationLevel, MobileTextKey>;
 
 export interface AgentHostFieldsProps {
   agent: MobileAgent;
@@ -174,16 +188,45 @@ export function AgentHostPermissionFields(props: AgentHostFieldsProps) {
           />
         </SettingsRow>
       </SettingsSection>
-      <SettingsSection footer={t("mobile.agent.host.automationFooter")}>
-        <SettingsRow>
-          <SettingsSwitch
-            value={current.allowAutomation}
-            disabled={!enabled}
-            label={t("mobile.agent.host.automation")}
-            dark={theme === "dark"}
-            onValueChange={(allowAutomation) => void save(current, { allowAutomation })}
-          />
-        </SettingsRow>
+      <SettingsSection
+        footer={t(
+          current.automationLevel !== undefined
+            ? AUTOMATION_LEVEL_FOOTER[current.automationLevel]
+            : "mobile.agent.host.automationFooter",
+        )}
+      >
+        {current.automationLevel !== undefined ? (
+          <SettingsRow
+            trailing={
+              <SettingsPicker<AgentAutomationLevel>
+                value={current.automationLevel}
+                options={[
+                  { value: "off", label: t(AUTOMATION_LEVEL_LABEL.off) },
+                  { value: "view", label: t(AUTOMATION_LEVEL_LABEL.view) },
+                  { value: "full", label: t(AUTOMATION_LEVEL_LABEL.full) },
+                ]}
+                enabled={enabled}
+                dark={theme === "dark"}
+                label={t("mobile.agent.host.automation")}
+                onChange={(next) => {
+                  if (next !== current.automationLevel) void save(current, automationLevelFields(next));
+                }}
+              />
+            }
+          >
+            <Typography.Paragraph>{t("mobile.agent.host.automation")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : (
+          <SettingsRow>
+            <SettingsSwitch
+              value={current.allowAutomation}
+              disabled={!enabled}
+              label={t("mobile.agent.host.automation")}
+              dark={theme === "dark"}
+              onValueChange={(allowAutomation) => void save(current, { allowAutomation })}
+            />
+          </SettingsRow>
+        )}
       </SettingsSection>
       <SaveError error={error} cause={errorCause} />
     </>

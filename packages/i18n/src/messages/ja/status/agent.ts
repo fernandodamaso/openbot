@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.followUpsMeetingReason": "参加者: {people}",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.choiceLimit": { other: "{count} 個まで選択できます。" },
   "status.agent.mcpConsentAllowOnce": "今回のみ許可",
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",
@@ -109,6 +110,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "結果はチャンネル {channel} に表示され、このサーバーでチャンネルを読むすべてのメンバーが見られます。",
   "status.agent.creditsHoldBalance": "{credits} クレジットを使い、残高は {balance} クレジットです。",
+  "status.agent.creditsHoldPaidOnly":
+    "{credits} クレジットを使い、残高は {balance} クレジットです。無料クレジット（{free}）は {model} には使えません。",
   "status.agent.creditsHoldAgentsOff": "このサーバーのエージェントはクレジットを使えません。",
   "status.agent.screenCapturePermissionNext": "その後、macOS が OpenBot に画面収録を許可するよう求めることがあります。",
   "status.agent.screenCaptureDisplay":
@@ -200,6 +203,8 @@ export const messages = {
   "status.agent.meetStepOpen": "会議を開いています。",
   "status.agent.meetStepName": "ゲスト名 {guest} を入力しています。",
   "status.agent.meetStepRequest": "{guest} として Google Meet への参加をリクエストしています。",
+  "status.agent.meetRefused":
+    "Google Meet がゲストの参加を拒否しました。理由は示されていません。もう一度試すには「Reconnect」を選択してください。",
   "status.agent.meetNotStarted": "Google Meet の通話を開始できませんでした。数分後にもう一度お試しください。",
   "status.agent.meetStoppedAt": "Google Meet は次の手順で停止しました: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} が参加を待っている間に Google Meet が停止しました。",
@@ -325,6 +330,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "送信しない",
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
+  "status.agent.emailSend.signature": "署名",
+  "status.agent.emailSend.noSignature": "なし。このメールボックスには既定の署名がありません。",
+  "status.agent.emailSend.signatureUnread": "なし。OpenBot は署名を読み取れませんでした。",
+  "status.agent.emailSend.original": "元のメッセージ",
+  "status.agent.emailSend.originalNewPeople": "含まれていません。元のメールにいない宛先があります。",
+  "status.agent.emailSend.originalTooLong": "含まれていません。入れる余裕がありません。",
   "status.agent.questionLateSkipped": "この質問はスキップしました。",
   "status.agent.channelAssignedTo": "{name} に割り当てました。",
   "status.agent.channelContinuedWith": "{name} が既存の作業を続けます。",

@@ -9,7 +9,7 @@ const spacedGreetings = [
   "ciao|ehi|salve|buongiorno|buonasera",
   "hoi|goede(?:morgen|middag|navond)",
   "hej|cześć|witaj|dzień dobry|dobry wieczór",
-  "olá|oi|bom dia|boa (?:tarde|noite)",
+  "olá|oi|ei|bom dia|boa (?:tarde|noite)",
   "halo|hai|selamat (?:pagi|siang|sore|malam)",
   "merhaba|selam|günaydın|[iİ]yi (?:günler|akşamlar)",
   "привет|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро",

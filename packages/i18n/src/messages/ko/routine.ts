@@ -353,6 +353,16 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "보낸 쪽 시크릿",
   "routine.webhook.senderSecretConfirm": "사용",
   "routine.webhook.senderSecretFailed": "보낸 쪽 시크릿을 저장하지 못했습니다.",
+  "routine.webhook.verifyNotion": "Notion 웹훅 확인",
+  "routine.webhook.notionTitle": "Notion 웹훅 확인",
+  "routine.webhook.notionWaiting":
+    "이 루틴의 엔드포인트로 Notion에서 웹훅 구독을 만드세요. OpenBot이 여기에서 Notion의 확인 토큰을 기다립니다.",
+  "routine.webhook.notionReady": "이 토큰을 Notion에 붙여넣어 확인을 완료하세요. OpenBot이 서명 비밀로 저장했습니다.",
+  "routine.webhook.notionToken": "확인 토큰",
+  "routine.webhook.notionCopyToken": "확인 토큰 복사",
+  "routine.webhook.notionFailed": "Notion 웹훅 확인을 시작하지 못했습니다.",
+  "routine.webhook.notionExpired": "확인 시간이 초과되었습니다. 다시 시작해 Notion을 기다리세요.",
+  "routine.webhook.notionRetry": "다시 시도",
   "routine.webhook.giveSecret": "{name}에게 서명 시크릿 전달",
   "routine.webhook.giveSecretTitle": "{name}에게 새 서명 시크릿을 전달할까요?",
   "routine.webhook.giveSecretDescription":

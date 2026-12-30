@@ -88,6 +88,7 @@ async function catalogWithNewPlugins(work: string) {
   const paths = {
     sourceRoot,
     rendererPath: join(work, "renderer.ts"),
+    rendererSlugsPath: join(work, "renderer-slugs.ts"),
     workerPath: join(work, "worker.ts"),
     panelPath: join(work, "panel.ts"),
     mobilePath: join(work, "mobile.ts"),

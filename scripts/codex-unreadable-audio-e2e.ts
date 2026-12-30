@@ -31,6 +31,8 @@ const REWORDED = [
   "We couldn’t read the audio input.",
   "Unable to process the audio input.",
   "The model cannot decode this audio input.",
+  "The audio format is invalid. Please remove or replace the affected audio attachment and try again.",
+  "The audio input is too short. Please remove or replace the affected audio attachment and try again.",
 ];
 
 process.env.HOME = home;

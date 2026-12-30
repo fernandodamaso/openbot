@@ -59,7 +59,7 @@ export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
 }
 
 const LAST_SHORTCUT = 9;
-const UI_BLOCK_EARLY_POINTER_MS = 500;
+export const UI_BLOCK_EARLY_POINTER_MS = 500;
 
 export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => boolean): void {
   const shownAt = performance.now();

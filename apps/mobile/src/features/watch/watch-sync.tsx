@@ -49,6 +49,7 @@ import {
   useWatchInstalled,
   watchGeneration,
   watchSupported,
+  watchVoiceSupported,
 } from "./watch-native";
 
 interface WatchSyncProps {
@@ -63,6 +64,7 @@ interface WatchSyncProps {
 const CONNECT_WAIT_MS = 8_000;
 const CONNECT_POLL_MS = 250;
 const SEND_DELAY_MS = 400;
+const PICTURE_DELAY_MS = 2_500;
 
 const AVATAR_REPLY_LIMIT = 48_000;
 const WATCH_KEY_RETRY_MS = 5 * 60_000;
@@ -103,49 +105,49 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   const watchAwake = useWatchAwake();
   const paused = !foreground && !watchAwake;
 
-  const build = useCallback(
-    (): WatchSnapshot =>
-      buildWatchSnapshot({
-        servers,
-        agents,
-        hidden: (serverId) => preferences[serverId]?.hidden ?? [],
-        hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
-        pins: (serverId) => {
-          const current = preferences[serverId];
-          return current ? phoneSidebarPins(current) : [];
-        },
-        folderPins: (serverId) => folderPinsByServer[serverId] ?? [],
-        layout: (serverId) => sidebarByServer[serverId]?.layout ?? null,
-        paused,
-        live: liveState.get(),
-        conversation: (agentId) => actions.conversationStore.get(agentId),
-        avatar: watchAvatar,
-        faces: watchFaces,
-        channels: (serverId) => {
-          const state = actions.channelStore.get(serverId);
-          return state.supported ? state.channels : [];
-        },
-        online: showsOnline,
-        watchKey: knownWatchKey,
-        serverPicture: watchServerPicture,
-        account: session ? accountScope(session.apiUrl, session.user.id) : undefined,
-        text,
-        accent,
-      }),
-    [
+  const build = useCallback((): WatchSnapshot => {
+    const snapshotAgents = actions.agentRecords.seeded() ? actions.agentRecords.all() : agents;
+    return buildWatchSnapshot({
       servers,
-      agents,
-      preferences,
-      sidebarByServer,
-      folderPinsByServer,
+      agents: snapshotAgents,
+      hidden: (serverId) => preferences[serverId]?.hidden ?? [],
+      hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
+      pins: (serverId) => {
+        const current = preferences[serverId];
+        return current ? phoneSidebarPins(current) : [];
+      },
+      folderPins: (serverId) => folderPinsByServer[serverId] ?? [],
+      layout: (serverId) => sidebarByServer[serverId]?.layout ?? null,
       paused,
-      liveState,
-      actions,
+      voice: watchVoiceSupported,
+      live: liveState.get(),
+      conversation: (agentId) => actions.conversationStore.get(agentId),
+      avatar: watchAvatar,
+      faces: watchFaces,
+      channels: (serverId) => {
+        const state = actions.channelStore.get(serverId);
+        return state.supported ? state.channels : [];
+      },
+      online: showsOnline,
+      watchKey: knownWatchKey,
+      serverPicture: watchServerPicture,
+      account: session ? accountScope(session.apiUrl, session.user.id) : undefined,
       text,
       accent,
-      session,
-    ],
-  );
+    });
+  }, [
+    servers,
+    agents,
+    preferences,
+    sidebarByServer,
+    folderPinsByServer,
+    paused,
+    liveState,
+    actions,
+    text,
+    accent,
+    session,
+  ]);
   const buildRef = useRef(build);
   buildRef.current = build;
 
@@ -156,8 +158,15 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
   useEffect(() => {
     if (!watchInstalled || !serversReady) return;
     if (agents.length === 0 && servers.length > 0 && !picturesSynced.current) return;
-    syncWatchPictures(agents);
-    picturesSynced.current = true;
+    if (picturesSynced.current) {
+      syncWatchPictures(agents);
+      return;
+    }
+    const timer = setTimeout(() => {
+      picturesSynced.current = true;
+      syncWatchPictures(agents);
+    }, PICTURE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [watchInstalled, serversReady, agents, servers.length]);
 
   useEffect(() => {
@@ -227,10 +236,12 @@ function WatchLinkSync({ servers, serversReady, agents, preferences, capabilitie
     };
     schedule();
     const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
+    const unsubscribeAgents = actions.agentRecords.subscribeAll(schedule);
     const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
     return () => {
       stopped = true;
       unsubscribe();
+      unsubscribeAgents();
       for (const stop of channelUnsubscribes) stop();
       if (timer) clearTimeout(timer);
     };

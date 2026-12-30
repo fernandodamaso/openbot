@@ -1,4 +1,4 @@
-import { plainSearchLetters } from "./search-text";
+import { foldApostrophes, plainSearchLetters } from "./search-text";
 
 export interface MentionableAgent {
   name: string;
@@ -7,7 +7,7 @@ export interface MentionableAgent {
 }
 
 function foldMentionText(text: string): string {
-  return plainSearchLetters(text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase());
+  return plainSearchLetters(foldApostrophes(text).normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase());
 }
 
 export function agentMentionRank(agent: MentionableAgent, query: string): number | null {

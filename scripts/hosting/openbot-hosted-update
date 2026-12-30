@@ -9,6 +9,7 @@ LOCK=/run/openbot-update.lock
 SCRATCH=/var/tmp
 RESTORE=/var/lib/ascii-lazy
 HOSTED_FILES=(openbot-hosted-server openbot-hosted-env openbot-hosted-update openbot-hosted-keyring openbot)
+ROLLOUT_ID_FILE=$INSTALL/hosted/rollout-id
 REQUESTS=/run/openbot
 STATE=/run/openbot-update.state
 UNIT_DIRECTORY=/etc/systemd/system
@@ -76,6 +77,72 @@ staged_version() {
 
 newer() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -n 1)" = "$1" ]
+}
+
+valid_rollout_id() {
+  [[ $1 =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
+}
+
+user_updater_id() {
+  local user home id
+  [ -r "$INSTALL/hosted/service-user" ] || return 1
+  user=$(<"$INSTALL/hosted/service-user")
+  valid_service_user "$user" || return 1
+  home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+  [ -n "$home" ] || return 1
+  id=$(runuser -u "$user" -- bash -c 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] && head -c 64 -- "$f"' _ "$home/.config/OpenBot/.updaterId" 2>/dev/null | tr -d '[:space:]')
+  valid_rollout_id "$id" || return 1
+  printf '%s\n' "$id"
+}
+
+rollout_id() {
+  local id dir tmp existing
+  if [ -r "$ROLLOUT_ID_FILE" ]; then
+    id=$(head -c 64 -- "$ROLLOUT_ID_FILE" | tr -d '[:space:]')
+    if valid_rollout_id "$id"; then
+      printf '%s\n' "$id"
+      return 0
+    fi
+  fi
+  id=$(user_updater_id 2>/dev/null || true)
+  if ! valid_rollout_id "$id"; then
+    if [ -r /proc/sys/kernel/random/uuid ]; then
+      id=$(tr -d '[:space:]' </proc/sys/kernel/random/uuid)
+    elif command -v uuidgen >/dev/null 2>&1; then
+      id=$(uuidgen | tr '[:upper:]' '[:lower:]')
+    else
+      fail "The server could not generate a rollout ID."
+    fi
+  fi
+  valid_rollout_id "$id" || fail "The rollout ID is not valid."
+  dir=${ROLLOUT_ID_FILE%/*}
+  mkdir -p "$dir"
+  tmp=$(mktemp "$dir/.rollout-id.XXXXXX")
+  printf '%s\n' "$id" >"$tmp"
+  chmod 0644 "$tmp"
+  if ln "$tmp" "$ROLLOUT_ID_FILE" 2>/dev/null; then
+    rm -f "$tmp"
+  else
+    if [ -r "$ROLLOUT_ID_FILE" ]; then
+      existing=$(head -c 64 -- "$ROLLOUT_ID_FILE" | tr -d '[:space:]')
+      if valid_rollout_id "$existing"; then
+        rm -f "$tmp"
+        printf '%s\n' "$existing"
+        return 0
+      fi
+    fi
+    mv -f "$tmp" "$ROLLOUT_ID_FILE"
+  fi
+  printf '%s\n' "$id"
+}
+
+within_rollout() {
+  local percentage=$1 id=$2 tail val
+  ((10#$percentage <= 0)) && return 1
+  ((10#$percentage >= 100)) && return 0
+  tail=${id##*-}
+  val=$((16#${tail:4:8}))
+  ((val * 100 < 10#$percentage * 4294967295))
 }
 
 installed_package() {
@@ -261,7 +328,7 @@ check() {
     set +e
     (
       set -e
-      stage
+      if [ "$stopped" -eq 1 ]; then stage --requested; else stage; fi
     )
     staged=$?
     set -e
@@ -464,7 +531,8 @@ remove_lazy_harnesses() {
 }
 
 stage() {
-  local architecture manifest version path sha512 size current
+  local requested=0 architecture manifest version path sha512 size staging current id
+  if [ "${1:-}" = --requested ]; then requested=1; fi
   case $(uname -m) in
     x86_64) architecture=x86_64 manifest=latest-linux.yml ;;
     aarch64) architecture=arm64 manifest=latest-linux-arm64.yml ;;
@@ -480,14 +548,32 @@ stage() {
   path=$(sed -n 's/^path: *//p' <<<"$manifest" | head -n 1)
   sha512=$(sed -n 's/^sha512: *//p' <<<"$manifest" | head -n 1)
   size=$(sed -n 's/^ *size: *//p' <<<"$manifest" | head -n 1)
+  staging=$(sed -n 's/^stagingPercentage: *//p' <<<"$manifest" | head -n 1)
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The release manifest has no valid version."
   [ "$path" = "OpenBot-$version-$architecture.AppImage" ] || fail "The release manifest names another file."
   [[ $sha512 =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "The release manifest has no valid SHA-512."
+  if [ -z "$staging" ]; then
+    staging=100
+  else
+    [[ $staging =~ ^(0|[1-9][0-9]?|100)$ ]] || fail "The release manifest has no valid stagingPercentage."
+  fi
+  if [ "$staging" -eq 0 ]; then
+    if [ "$(staged_version)" = "$version" ]; then discard_staged; fi
+    echo "OpenBot $version is paused."
+    return 0
+  fi
   if [ "$(staged_version)" != "$version" ]; then discard_staged; fi
   current=$(version_of "$INSTALL/app")
   [ -n "$current" ] || fail "The installed version is not known."
   newer "$version" "$current" || return 0
   [ -d "$INSTALL/staged" ] && return 0
+  if [ "$requested" -eq 0 ] && [ "$staging" -lt 100 ]; then
+    id=$(rollout_id)
+    if ! within_rollout "$staging" "$id"; then
+      echo "OpenBot $version is rolling out to $staging% of installs."
+      return 0
+    fi
+  fi
   echo "Staging OpenBot $version (installed: $current)."
   work=$(mktemp -d "$SCRATCH/openbot-update.XXXXXX")
   trap 'rm -rf "$work"; rm -f "$STATE"' EXIT
@@ -555,6 +641,7 @@ trigger() {
   local -x HOME=/root
   repair_release_modes || echo "The modes of the release are not repaired." >&2
   install_missing_hosted_files "$source" || echo "The server files of the release are not installed." >&2
+  rollout_id >/dev/null || echo "The rollout ID is not created." >&2
   for unit in "${REQUEST_UNITS[@]}"; do
     if [ ! -e "$UNIT_DIRECTORY/$unit" ] && [ -f "$source/$unit" ]; then
       install -m 0644 "$source/$unit" "$UNIT_DIRECTORY/$unit"
@@ -583,16 +670,21 @@ request() {
   rm -f -- "$REQUESTS/update-stage" "$REQUESTS/update-install"
   (while sleep 5; do touch "$STATE"; done) >/dev/null 2>&1 &
   keeper=$!
-  "$INSTALL/hosted/openbot-hosted-update" stage || status=$?
+  "$INSTALL/hosted/openbot-hosted-update" stage --requested || status=$?
   if [ "$install" -eq 1 ]; then
-    status=0
-    trap '[ ! -e "$INSTALL/.applying" ] || "$INSTALL/hosted/openbot-hosted-update" apply || true
-      systemctl start --no-block openbot.service' EXIT
-    trap 'exit 1' TERM
-    if systemctl stop openbot.service; then
-      "$INSTALL/hosted/openbot-hosted-update" apply || status=$?
-    else
+    if [ -z "$(staged_version)" ] && [ ! -e "$INSTALL/.applying" ]; then
+      systemctl restart --no-block openbot.service || true
       status=1
+    else
+      status=0
+      trap '[ ! -e "$INSTALL/.applying" ] || "$INSTALL/hosted/openbot-hosted-update" apply || true
+        systemctl start --no-block openbot.service' EXIT
+      trap 'exit 1' TERM
+      if systemctl stop openbot.service; then
+        "$INSTALL/hosted/openbot-hosted-update" apply || status=$?
+      else
+        status=1
+      fi
     fi
   fi
   kill "$keeper" 2>/dev/null || true
@@ -624,7 +716,10 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   fi
   wait_for_restore
   case ${1:-} in
-    stage) stage ;;
+    stage)
+      shift
+      stage "$@"
+      ;;
     check) check ;;
     apply) apply ;;
     *) fail "usage: $0 boot|stage|check|apply|request|trigger" ;;

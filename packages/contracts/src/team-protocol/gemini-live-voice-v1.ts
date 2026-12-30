@@ -12,9 +12,11 @@ import {
   oneOf,
   string,
 } from "./admin-wire";
+import { isLiveVoiceLanguages, LIVE_VOICE_LANGUAGES_LIMIT } from "./live-voice-v1";
 
 export const GEMINI_LIVE_VOICE_CAPABILITY = "gemini-live-voice-v1";
 export const GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY = "gemini-live-voice-early-answers-v1";
+export const TRADITIONAL_CHINESE = "zh-Hant";
 
 export const GEMINI_LIVE_VOICE_ROUTES = {
   status: "/v1/gemini-live-voice/status",
@@ -49,6 +51,7 @@ export interface GeminiLiveVoiceStatus {
 export interface GeminiLiveVoiceStartRequest {
   agentId: string;
   taskId?: string;
+  languages?: string[];
 }
 
 export interface GeminiLiveVoiceSessionResponse {
@@ -69,13 +72,21 @@ const line: AdminDecoder = fields({
   text: string(GEMINI_LIVE_VOICE_LIMITS.heardLine),
 });
 const status = fields({ available: boolean });
+const languageCodes = list(string(TRADITIONAL_CHINESE.length), LIVE_VOICE_LANGUAGES_LIMIT);
+
+function isGeminiLiveLanguages(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    isLiveVoiceLanguages(value.map((language) => (language === TRADITIONAL_CHINESE ? "zh" : language)))
+  );
+}
 
 export const GEMINI_LIVE_VOICE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [GEMINI_LIVE_VOICE_ROUTES.status, adminRoute(empty, status)],
   [
     GEMINI_LIVE_VOICE_ROUTES.start,
     adminRoute(
-      fields({ agentId: identifier }, { taskId: identifier }),
+      fields({ agentId: identifier }, { taskId: identifier, languages: languageCodes }),
       fields({
         sessionId: identifier,
         token: string(GEMINI_LIVE_VOICE_LIMITS.token),
@@ -108,10 +119,15 @@ export function decodeGeminiLiveVoiceStart(value: unknown): GeminiLiveVoiceStart
   if (
     !isDynamicRecord(value) ||
     !isIdentifier(value.agentId) ||
-    (value.taskId !== undefined && !isIdentifier(value.taskId))
+    (value.taskId !== undefined && !isIdentifier(value.taskId)) ||
+    (value.languages !== undefined && !isGeminiLiveLanguages(value.languages))
   )
     throw new Error("Invalid Gemini live voice start.");
-  return { agentId: value.agentId, ...(value.taskId ? { taskId: value.taskId } : {}) };
+  return {
+    agentId: value.agentId,
+    ...(value.taskId ? { taskId: value.taskId } : {}),
+    ...(value.languages ? { languages: value.languages } : {}),
+  };
 }
 
 export function decodeGeminiLiveVoiceSession(value: unknown): GeminiLiveVoiceSessionResponse {

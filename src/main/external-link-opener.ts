@@ -39,6 +39,7 @@ class ExternalLinkFailure extends Schema.TaggedError<ExternalLinkFailure>()("Ext
 export interface ExternalLinkOpenerDependencies {
   preference: ExternalLinkPreferenceStore;
   platform: NodeJS.Platform;
+  defaultBrowserName: () => string;
   openDefault: (url: string) => Promise<void>;
   onFallback: (fallback: ExternalLinkFallback) => void;
 }
@@ -48,6 +49,13 @@ export class ExternalLinkOpener {
 
   constructor(dependencies: ExternalLinkOpenerDependencies) {
     this.#dependencies = dependencies;
+  }
+
+  browserName(): string {
+    const { preference, platform, defaultBrowserName } = this.#dependencies;
+    const target = preference.get().target;
+    if (target.kind !== "app") return externalLinkAppName(defaultBrowserName()).replace(/\.desktop$/iu, "");
+    return externalLinkAppName(platform === "darwin" ? target.path : programOf(target.path));
   }
 
   readonly open = Effect.fn("ExternalLinkOpener.open")(function* (this: ExternalLinkOpener, url: string) {

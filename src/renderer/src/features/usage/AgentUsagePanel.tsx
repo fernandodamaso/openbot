@@ -1,5 +1,6 @@
 import {
   type ClientAgentSummary,
+  GLIDE_USAGE_ID,
   type HostAnalytics,
   type HostAnalyticsInput,
   WORKFLOWS_USAGE_ID,
@@ -178,6 +179,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     };
   });
   const agentLabel = (id: string): UsageAgentLabel => {
+    if (id === GLIDE_USAGE_ID) return { name: t("agent.screenAsk.live.title"), provider: "" };
     if (id === WORKFLOWS_USAGE_ID) return { name: t("usage.panel.workflows"), provider: "" };
     const agent = state.agents.find((candidate) => candidate.id === id);
     return {
@@ -228,9 +230,9 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
               ...[
                 ...new Set([
                   ...state.agents.map((agent) => agent.id),
-                  ...(state.result?.agents.some((agent) => agent.agentId === WORKFLOWS_USAGE_ID)
-                    ? [WORKFLOWS_USAGE_ID]
-                    : []),
+                  ...[WORKFLOWS_USAGE_ID, GLIDE_USAGE_ID].filter((id) =>
+                    state.result?.agents.some((agent) => agent.agentId === id),
+                  ),
                   ...(state.range.agentId ? [state.range.agentId] : []),
                 ]),
               ].map((id) => `agent:${id}`),

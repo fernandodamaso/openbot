@@ -2,3 +2,4 @@
 # through JNI, for example OfflineRecognizerConfig.decodingMethod. R8 must keep their names, or the
 # release build fails to load a model with NoSuchFieldError. The AAR from JitPack has no rules of its own.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class run.openbot.speech.TinyAsrNative { *; }

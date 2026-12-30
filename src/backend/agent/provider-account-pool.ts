@@ -1,8 +1,11 @@
 import type { AccountUsageLimit, AccountUsageWindow } from "@openbot/contracts/ipc";
 
+export const CHATGPT_FREE_PLAN = "free";
+
 export interface PoolCandidate {
   accountId: string;
   reading: Pick<AccountUsageLimit, "primary" | "secondary"> | null;
+  freePlan?: true;
 }
 
 const SHORT_WINDOW_MINUTES = 24 * 60;
@@ -24,6 +27,12 @@ function windowsOf(candidate: PoolCandidate): AccountUsageWindow[] {
 
 function usable(candidate: PoolCandidate, nowSeconds: number): boolean {
   return windowsOf(candidate).every((window) => usedNow(window, nowSeconds) < 100 - bufferPercent(window));
+}
+
+function openPaidFirst(candidates: readonly PoolCandidate[], nowSeconds: number): PoolCandidate[] {
+  const open = candidates.filter((candidate) => usable(candidate, nowSeconds));
+  const paid = open.filter((candidate) => !candidate.freePlan);
+  return paid.length > 0 ? paid : open;
 }
 
 export function hasRoom(candidate: PoolCandidate, nowSeconds: number): boolean {
@@ -58,7 +67,7 @@ export function pickPoolAccount(
   openOnly = false,
 ): string | null {
   if (candidates.length === 0) return null;
-  const open = candidates.filter((candidate) => usable(candidate, nowSeconds));
+  const open = openPaidFirst(candidates, nowSeconds);
   if (open.length === 0) return openOnly ? null : leastUsed(candidates, current, nowSeconds);
   const rank = (candidate: PoolCandidate) => longestReset(candidate, nowSeconds) ?? Number.POSITIVE_INFINITY;
   return open.reduce((best, candidate) => {
@@ -86,7 +95,7 @@ export function pickSpreadPoolAccount(
   openOnly = false,
 ): string | null {
   if (candidates.length === 0) return null;
-  const open = candidates.filter((candidate) => usable(candidate, nowSeconds));
+  const open = openPaidFirst(candidates, nowSeconds);
   if (open.length === 0) return openOnly ? null : leastUsed(candidates, current, nowSeconds);
   const read = open.flatMap((candidate) => {
     const room = roomLeft(candidate, nowSeconds);

@@ -35,9 +35,21 @@ const readReferralInviter = createServerFn({ method: "GET" })
     }
   });
 
+let clientCachedReferral: ReferralLanding | null = null;
+
+export function rememberClientReferralLanding(landing: ReferralLanding): void {
+  if (typeof window === "undefined") return;
+  clientCachedReferral = landing;
+}
+
 export async function loadReferralLanding(code: string | undefined): Promise<ReferralLanding | null> {
   if (!code) return null;
+  if (typeof window !== "undefined" && clientCachedReferral?.invite.code === code) {
+    return clientCachedReferral;
+  }
   const [inviter, offer] = await Promise.all([readReferralInviter({ data: code }), readPricingOffer()]);
   if (!inviter.found) return null;
-  return { invite: { code, inviterName: inviter.inviterName }, offer };
+  const landing: ReferralLanding = { invite: { code, inviterName: inviter.inviterName }, offer };
+  rememberClientReferralLanding(landing);
+  return landing;
 }

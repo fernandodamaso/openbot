@@ -16,6 +16,7 @@ import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOperationError } from "../src/backend/mcp-effects";
+import { MCP_RESULT_BYTES, MCP_RESULT_PAGE_TOOL } from "../src/backend/mcp-result-pages";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -306,7 +307,7 @@ try {
   });
 
   await step(
-    "an answer whose text already has the data, or one that is too large to change, stays byte for byte",
+    "an answer whose text already has the data stays byte for byte, and a large answer is paginated",
     async () => {
       for (const shape of ["json", "stream", "split"])
         for (const result of UNCHANGED) {
@@ -314,17 +315,23 @@ try {
           assert.equal(text, raw, `${shape} ${result}`);
         }
       const large = await exchange(gateway, "antigravity", rows.json, toolCall("large"));
-      assert.equal(large.text, large.sent);
-      return `${large.text.length} characters passed on whole`;
+      assert.ok(Buffer.byteLength(large.text) <= MCP_RESULT_BYTES + 256);
+      assert.ok(large.text.includes(MCP_RESULT_PAGE_TOOL.name));
+      return `${large.text.length} characters on first page of ${large.sent.length}`;
     },
   );
 
-  await step("other providers get each answer byte for byte", async () => {
+  await step("other providers get each small answer byte for byte and paginate large answers", async () => {
     for (const provider of OTHER_PROVIDERS)
       for (const shape of ["json", "stream", "split", "refused"])
         for (const result of Object.keys(RESULTS)) {
           const { text, sent: raw } = await exchange(gateway, provider, rows[shape], toolCall(result));
-          assert.equal(text, raw, `${provider} ${shape} ${result}`);
+          if (result === "large") {
+            assert.ok(Buffer.byteLength(text) <= MCP_RESULT_BYTES + 512, `${provider} ${shape} ${result}`);
+            assert.ok(text.includes(MCP_RESULT_PAGE_TOOL.name), `${provider} ${shape} ${result}`);
+          } else {
+            assert.equal(text, raw, `${provider} ${shape} ${result}`);
+          }
         }
     return OTHER_PROVIDERS.join(", ");
   });

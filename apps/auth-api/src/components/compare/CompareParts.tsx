@@ -10,6 +10,8 @@ import { createLandingReveal } from "../landing/createLandingReveal";
 import { LandingIcon } from "../landing/LandingIcon";
 import { RivalMark } from "./RivalMark";
 import type { RivalMarkName } from "./rival-mark-shapes";
+import "./Compare.css";
+import "../content/Article.css";
 
 export function appMark(app: Pick<RoundupApp, "mark">) {
   return app.mark === "openbot" ? undefined : app.mark;

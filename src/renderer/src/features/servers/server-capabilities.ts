@@ -115,6 +115,7 @@ export function serverSupportsCapability(
       capability === "hosted-sites-v1" ||
       capability === "agent-admin-v1" ||
       capability === "agent-host-settings-v1" ||
+      capability === "agent-automation-level-v1" ||
       capability === "agent-backup-models-v1" ||
       capability === "agent-backup-model-effort-v1" ||
       capability === "agent-backup-switch-percent-v1" ||
@@ -218,6 +219,7 @@ export function serverSupportsCapability(
       capability === "side-question-v1" ||
       capability === "side-question-threads-v1" ||
       capability === "live-voice-threads-v1" ||
+      capability === "live-voice-languages-v1" ||
       capability === "workflows-github-v1" ||
       capability === "agent-notification-levels-v1" ||
       capability === "notification-rules-v1" ||

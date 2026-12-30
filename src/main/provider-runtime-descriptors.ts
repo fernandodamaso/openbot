@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { ManagedRuntimeId } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
 import type { AgentRuntimeLock } from "../../scripts/agent-runtime-lock";
 import {
   CURSOR_MANIFEST,
@@ -140,6 +140,12 @@ interface NpmPackageCheck {
   mismatchError: string;
 }
 
+const removeTemporaryFolder = (path: string): Effect.Effect<void> =>
+  runtimeIO(() => rm(path, { recursive: true, force: true })).pipe(
+    Effect.retry({ times: 5, schedule: Schedule.spaced("200 millis") }),
+    Effect.ignore,
+  );
+
 const withNpmPackage = Effect.fn("ProviderRuntime.withNpmPackage")(function* (
   downloadedPath: string,
   staging: string,
@@ -166,7 +172,7 @@ const withNpmPackage = Effect.fn("ProviderRuntime.withNpmPackage")(function* (
           return yield* new ProviderRuntimeFailure({ cause: new Error(expected.mismatchError) });
         yield* fill(packageRoot);
       }),
-    () => runtimeIO(() => rm(extracted, { recursive: true, force: true })).pipe(Effect.orDie),
+    () => removeTemporaryFolder(extracted),
   );
 });
 
@@ -383,7 +389,7 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
             yield* runtimeIO(() => writeFile(umbrellaPath, umbrella, { mode: 0o600 }));
             yield* withNpmPackage(
               umbrellaPath,
-              staging,
+              umbrellaRoot,
               {
                 name: license.name,
                 version: license.version,
@@ -394,7 +400,7 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
                 runtimeIO(() => copyFile(join(packageRoot, "LICENSE"), join(staging, "LICENSE"))),
             );
           }),
-        () => runtimeIO(() => rm(umbrellaRoot, { recursive: true, force: true })).pipe(Effect.orDie),
+        () => removeTemporaryFolder(umbrellaRoot),
       );
     }),
     verify: Effect.fn("ProviderRuntime.opencode.verify")(function* (

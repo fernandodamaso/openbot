@@ -1,0 +1,100 @@
+.audience-visual-connect {
+  width: calc(100% - 32px);
+  max-width: 460px;
+  margin-block: 24px;
+  padding: 18px 18px 8px;
+  border-radius: 18px;
+  background: var(--audience-visual-surface);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 28%);
+}
+
+.audience-visual-connect-paint {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.audience-visual-connect-heading {
+  display: block;
+  color: var(--openbot-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.audience-visual-connect-rows {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience-visual-connect-rows + .audience-visual-connect-heading {
+  margin-top: 16px;
+}
+
+.audience-visual-connect-rows li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.audience-visual-connect-rows li + li {
+  border-top: 1px solid var(--audience-visual-line);
+}
+
+.audience-visual-connect-logo {
+  width: 22px;
+  height: 22px;
+  justify-self: center;
+}
+
+.audience-visual .audience-visual-connect-logo[data-provider="antigravity"] {
+  fill: url(#audience-visual-gemini);
+}
+
+.audience-visual-connect-name {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.audience-visual-connect-plan,
+.audience-visual-connect-status {
+  color: var(--openbot-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.audience-visual-connect-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.audience-visual-connect-status:not([data-connected]) {
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--audience-visual-raised);
+  color: var(--openbot-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.audience-visual-connect-status .audience-visual-icon {
+  color: var(--openbot-success-text);
+}
+
+@container audience-visual (min-width: 480px) {
+  .audience-visual-connect {
+    margin-block: 32px;
+    padding: 22px 24px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="true"] .audience-visual-connect {
+    animation: audience-visual-sheet 700ms var(--audience-visual-ease) 80ms backwards;
+  }
+}

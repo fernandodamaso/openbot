@@ -133,6 +133,13 @@ export function prepareDevelopmentWorktree(): DevelopmentStateOutcome {
     env: { ...process.env, OPENBOT_DEV_INSTANCE_ID: instanceId },
   });
   execFileSync(process.execPath, ["run", "marketplace:seed:local"], options);
+  try {
+    execFileSync(process.execPath, ["run", "studio-explore:seed:local"], options);
+  } catch {
+    process.stderr.write(
+      "Warning: The App Studio Explore apps are not in the local database. Run `bun run studio-explore:seed:local` to try again.\n",
+    );
+  }
   return stateOutcome;
 }
 

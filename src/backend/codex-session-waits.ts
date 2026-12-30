@@ -153,6 +153,33 @@ async function pendingCalls(lines: string[], turnId: string, reason: WaitReason)
   return { terminals: selected, commands };
 }
 
+interface SessionLines {
+  lines: string[];
+  cut: boolean;
+}
+
+export async function readSessionLines(home: string, path: string, threadId: string): Promise<SessionLines> {
+  const nothing: SessionLines = { lines: [], cut: false };
+  const folder = await realpath(join(home, "sessions"));
+  const file = await realpath(path);
+  if (!isPathInside(folder, file) || !basename(file).endsWith(`-${threadId}.jsonl`)) return nothing;
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) return nothing;
+    const length = Math.min(info.size, MAX_TURN_BYTES);
+    const buffer = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, info.size - length);
+    if (bytesRead !== length) return nothing;
+    const lines = buffer.toString("utf8").split("\n");
+    const cut = length < info.size;
+    if (cut) lines.shift();
+    return { lines, cut };
+  } finally {
+    await handle.close();
+  }
+}
+
 export function sessionWaitTargets(
   home: string,
   path: string,
@@ -163,38 +190,23 @@ export function sessionWaitTargets(
   reason: WaitReason,
 ) {
   return Effect.tryPromise(async () => {
-    const folder = await realpath(join(home, "sessions"));
-    const file = await realpath(path);
-    if (!isPathInside(folder, file) || !basename(file).endsWith(`-${threadId}.jsonl`)) return [];
-    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const info = await handle.stat();
-      if (!info.isFile()) return [];
-      const length = Math.min(info.size, MAX_TURN_BYTES);
-      const buffer = Buffer.alloc(length);
-      const { bytesRead } = await handle.read(buffer, 0, length, info.size - length);
-      if (bytesRead !== length) return [];
-      const lines = buffer.toString("utf8").split("\n");
-      if (length < info.size) lines.shift();
-      const pending = await pendingCalls(lines, turnId, reason);
-      if (!pending) return [];
-      const targets: string[] = [];
-      for (const terminal of terminals) {
-        const id = getString(terminal, "itemId");
-        const session = getString(terminal, "processId");
-        if (!id || !session || candidates.get(id) !== session) continue;
-        if (pending.terminals.has(session)) {
-          targets.push(session);
-          continue;
-        }
-        const command = getString(terminal, "command");
-        if (!id.startsWith("exec-") || !command) continue;
-        if (terminals.filter((other) => getString(other, "command") === command).length !== 1) continue;
-        if (pending.commands.has(command)) targets.push(session);
+    const { lines } = await readSessionLines(home, path, threadId);
+    const pending = await pendingCalls(lines, turnId, reason);
+    if (!pending) return [];
+    const targets: string[] = [];
+    for (const terminal of terminals) {
+      const id = getString(terminal, "itemId");
+      const session = getString(terminal, "processId");
+      if (!id || !session || candidates.get(id) !== session) continue;
+      if (pending.terminals.has(session)) {
+        targets.push(session);
+        continue;
       }
-      return targets;
-    } finally {
-      await handle.close();
+      const command = getString(terminal, "command");
+      if (!id.startsWith("exec-") || !command) continue;
+      if (terminals.filter((other) => getString(other, "command") === command).length !== 1) continue;
+      if (pending.commands.has(command)) targets.push(session);
     }
+    return targets;
   }).pipe(Effect.orElseSucceed(() => []));
 }

@@ -7,6 +7,7 @@ import {
   Maximize2,
   Minimize2,
   MousePointerClick,
+  PanelRight,
   Play,
   Progress,
   RotateCcw,
@@ -15,11 +16,11 @@ import {
 } from "@openbot/ui";
 import { Dynamic, Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
-import controller from "../../assets/game-studio/controller.webp";
+import appWindow from "../../assets/game-studio/app-window.webp";
 import { useText } from "../../text";
 import type { ChatVisualPick } from "../conversation/ChatVisual";
 import { GameStage } from "./GameStage";
-import { GameActionsSlot } from "./game-actions-slot";
+import { GameActionsSlot, GameStatusSlot } from "./game-actions-slot";
 import { UNFINISHED_IDEA } from "./starters";
 
 export type GamePhase =
@@ -59,8 +60,12 @@ const COVER_TEXT = {
   making: "app.gameStudio.idle",
   failed: "app.gameStudio.webFailed",
   offline: "app.gameStudio.webFailed",
-  window: "app.gameStudio.inWindow",
-  windowUpdated: "app.gameStudio.inWindow",
+} as const;
+
+const OPEN_TEXT = {
+  ready: "app.gameStudio.play",
+  window: "app.gameStudio.showPreview",
+  windowUpdated: "app.gameStudio.playNew",
 } as const;
 
 const PROBLEM_TEXT = {
@@ -94,19 +99,19 @@ export function GamePlayer(props: {
   onRetryBuild: () => void;
   screenAction?: GameScreenAction | undefined;
   onPlay: () => void;
-  onPlayHere: () => void;
+  onHide?: (() => void) | undefined;
   onOpenLink: (url: string) => void;
   isAppShortcut: (event: KeyboardEvent) => boolean;
 }) {
   const { t } = useText();
   const actionsSlot = useContext(GameActionsSlot);
+  const statusSlot = useContext(GameStatusSlot);
   const [forPeople, setForPeople] = createSignal(false);
   const [pair, setPair] = createSignal(false);
   let enterFullscreen: (() => void) | undefined;
   const screenAction = (): GameScreenAction =>
     props.screenAction ?? { kind: "fullScreen", run: () => enterFullscreen?.() };
   const inWindow = () => props.phase === "window" || props.phase === "windowUpdated";
-  const canPlayHere = () => inWindow() || (props.phase === "ready" && props.screenAction?.kind === "window");
   const running = () => (props.phase === "playing" || props.phase === "updated" ? props.preview : undefined);
   const runningRevision = createMemo(() => running()?.revision);
   createEffect(runningRevision, () => {
@@ -117,8 +122,25 @@ export function GamePlayer(props: {
     const { phase, problem } = props;
     if (downloading() !== undefined) return t("app.gameStudio.engineLoading");
     if (phase === "ready" || phase === "playing" || phase === "updated") return undefined;
+    if (phase === "window" || phase === "windowUpdated") return undefined;
     if (phase === "blocked" || (phase === "failed" && problem)) return t(PROBLEM_TEXT[problem ?? "offline"]);
     return t(COVER_TEXT[phase]);
+  };
+  const noticeText = () => {
+    const { phase, problem } = props;
+    if (!problem || !(phase === "ready" || phase === "playing" || inWindow())) return undefined;
+    return t(problem === "broken" ? "app.gameStudio.changeBroken" : PROBLEM_TEXT[problem]);
+  };
+  const statusText = () => {
+    const { phase } = props;
+    if (running()) return undefined;
+    if (downloading() !== undefined || phase === "failed" || phase === "blocked" || phase === "offline")
+      return coverText();
+    return noticeText();
+  };
+  const openText = () => {
+    const { phase } = props;
+    return phase === "ready" || phase === "window" || phase === "windowUpdated" ? t(OPEN_TEXT[phase]) : undefined;
   };
   const [slow, setSlow] = createSignal(false);
   createEffect(
@@ -145,6 +167,20 @@ export function GamePlayer(props: {
     >
       <Play aria-hidden="true" />
       {button.label}
+    </Button>
+  );
+  const Download = () => (
+    <Progress
+      class="studio-cover-progress"
+      aria-label={t("app.gameStudio.engineLoading")}
+      minValue={0}
+      maxValue={1}
+      value={downloading() ?? 0}
+    />
+  );
+  const Reopen = () => (
+    <Button type="button" disabled={props.pending} onClick={props.onPlay}>
+      {t("common.retry")}
     </Button>
   );
   const Repair = () => (
@@ -175,15 +211,58 @@ export function GamePlayer(props: {
     </Show>
   );
   const Notice = () => (
-    <Show
-      when={props.phase === "ready" || props.phase === "playing" || inWindow() ? props.problem : undefined}
-      fallback={<PageNotice />}
-    >
-      {(problem) => (
+    <Show when={noticeText()} fallback={<PageNotice />}>
+      {(text) => (
         <div class="game-player-notice">
-          <p>{t(problem() === "broken" ? "app.gameStudio.changeBroken" : PROBLEM_TEXT[problem()])}</p>
+          <p>{text()}</p>
           <Repair />
         </div>
+      )}
+    </Show>
+  );
+  const HeaderOpen = () => (
+    <Show when={actionsSlot()} keyed>
+      {(slot) => (
+        <Portal mount={slot}>
+          <Show when={openText()}>
+            {(label) => (
+              <Button
+                type="button"
+                size="sm"
+                class="studio-open-button"
+                aria-label={label()}
+                disabled={props.pending}
+                loading={slow()}
+                loadingLabel={t("common.loading")}
+                aria-busy="false"
+                onClick={props.onPlay}
+              >
+                <Play aria-hidden="true" />
+                <span>{label()}</span>
+              </Button>
+            )}
+          </Show>
+        </Portal>
+      )}
+    </Show>
+  );
+  const ChatStatus = () => (
+    <Show when={statusSlot()} keyed>
+      {(slot) => (
+        <Portal mount={slot}>
+          <Show when={statusText()}>
+            {(text) => (
+              <div class="game-player-notice">
+                <p>{text()}</p>
+                <Show when={downloading() === undefined} fallback={<Download />}>
+                  <Show when={props.phase !== "offline"} fallback={<Reopen />}>
+                    <Repair />
+                  </Show>
+                </Show>
+              </div>
+            )}
+          </Show>
+        </Portal>
       )}
     </Show>
   );
@@ -193,56 +272,44 @@ export function GamePlayer(props: {
         when={running()}
         keyed
         fallback={
-          <div class="studio-cover">
-            <img src={controller} alt="" draggable={false} />
-            <div class="studio-cover-status" role="status">
-              <Show when={coverText()}>{(text) => <p>{text()}</p>}</Show>
-              <Show when={props.phase === "making"}>
-                <Show when={downloading() !== undefined}>
-                  <Progress
-                    class="studio-cover-progress"
-                    aria-label={t("app.gameStudio.engineLoading")}
-                    minValue={0}
-                    maxValue={1}
-                    value={downloading() ?? 0}
-                  />
+          <Show when={!props.onHide}>
+            <div class="studio-cover">
+              <img src={appWindow} alt="" draggable={false} />
+              <div class="studio-cover-status" role="status">
+                <Show when={coverText()}>{(text) => <p>{text()}</p>}</Show>
+                <Show when={props.phase === "making"}>
+                  <Show when={downloading() !== undefined}>
+                    <Download />
+                  </Show>
+                  <p class="studio-cover-note">
+                    {t(downloading() === undefined ? "app.gameStudio.patience" : "app.gameStudio.engineOnce")}
+                  </p>
                 </Show>
-                <p class="studio-cover-note">
-                  {t(downloading() === undefined ? "app.gameStudio.patience" : "app.gameStudio.engineOnce")}
-                </p>
-              </Show>
-              <Show when={props.phase === "ready"}>
-                <OpenButton size="lg" label={t("app.gameStudio.play")} />
-                <Show when={props.improving}>
-                  <p class="studio-cover-note">{t("app.gameStudio.improving")}</p>
+                <Show when={props.phase === "ready"}>
+                  <OpenButton size="lg" label={t("app.gameStudio.play")} />
+                  <Show when={props.improving}>
+                    <p class="studio-cover-note">{t("app.gameStudio.improving")}</p>
+                  </Show>
                 </Show>
-              </Show>
-              <Show when={inWindow()}>
-                <Button type="button" onClick={props.onPlay}>
-                  {t(props.phase === "window" ? "app.gameStudio.showPreview" : "app.gameStudio.playNew")}
-                </Button>
-              </Show>
-              <Show when={canPlayHere()}>
-                <Button type="button" variant="ghost" disabled={props.pending} onClick={props.onPlayHere}>
-                  {t("app.gameStudio.playHere")}
-                </Button>
-              </Show>
-              <Show when={props.phase === "failed" || props.phase === "blocked"}>
-                <Repair />
-              </Show>
-              <Show when={props.phase === "empty" && props.canAsk}>
-                <Button type="button" class="studio-cover-later" onClick={() => props.onKeepGoing(t(UNFINISHED_IDEA))}>
-                  {t(UNFINISHED_IDEA)}
-                </Button>
-              </Show>
-              <Notice />
-              <Show when={props.phase === "offline"}>
-                <Button type="button" disabled={props.pending} onClick={props.onPlay}>
-                  {t("common.retry")}
-                </Button>
-              </Show>
+                <Show when={props.phase === "failed" || props.phase === "blocked"}>
+                  <Repair />
+                </Show>
+                <Show when={props.phase === "empty" && props.canAsk}>
+                  <Button
+                    type="button"
+                    class="studio-cover-later"
+                    onClick={() => props.onKeepGoing(t(UNFINISHED_IDEA))}
+                  >
+                    {t(UNFINISHED_IDEA)}
+                  </Button>
+                </Show>
+                <Notice />
+                <Show when={props.phase === "offline"}>
+                  <Reopen />
+                </Show>
+              </div>
             </div>
-          </div>
+          </Show>
         }
       >
         {(preview) => (
@@ -308,6 +375,18 @@ export function GamePlayer(props: {
                   >
                     <Dynamic component={SCREEN_ACTIONS[screenAction().kind].icon} aria-hidden="true" />
                   </IconButton>
+                  <Show when={props.onHide}>
+                    {(hide) => (
+                      <IconButton
+                        type="button"
+                        variant="ghost"
+                        label={t("app.gameStudio.hidePreview")}
+                        onClick={() => hide()()}
+                      >
+                        <PanelRight aria-hidden="true" />
+                      </IconButton>
+                    )}
+                  </Show>
                 </Portal>
               )}
             </Show>
@@ -329,6 +408,10 @@ export function GamePlayer(props: {
           </Show>
         </Show>
       </div>
+      <Show when={props.onHide}>
+        <HeaderOpen />
+        <ChatStatus />
+      </Show>
     </section>
   );
 }

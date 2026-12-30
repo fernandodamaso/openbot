@@ -14,9 +14,17 @@ const models = process.env.FAKE_MODEL
     }
   : {};
 
+const logSessions = process.env.FAKE_LOG_SESSIONS === "1";
+
 const session: AcpHandler = (request, peer) => {
-  if (request.method === "session/new") peer.reply(request, { sessionId: randomUUID(), ...models });
-  else peer.reply(request, request.method === "session/close" ? {} : models);
+  if (request.method === "session/new") {
+    const sessionId = randomUUID();
+    if (logSessions) logEntry({ event: request.method, sessionId });
+    peer.reply(request, { sessionId, ...models });
+    return;
+  }
+  if (logSessions) logEntry({ event: request.method, sessionId: request.params.sessionId ?? "" });
+  peer.reply(request, request.method === "session/close" ? {} : models);
 };
 
 serveFakeAcpAgent({

@@ -338,6 +338,10 @@ const FramesResult = Schema.Struct({
   duration: Schema.NullOr(Schema.Number),
   frames: Schema.Array(Schema.Struct({ seconds: Schema.Number, imageUrl: Schema.String })),
 });
+const decodeTrue = Schema.decodeUnknownEffect(Schema.Literal(true));
+const decodeFramesResult = Schema.decodeUnknownEffect(FramesResult);
+const decodeNumber = Schema.decodeUnknownEffect(Schema.Number);
+const decodeString = Schema.decodeUnknownEffect(Schema.String);
 
 interface VideoReaderOptions {
   runtimeDirectory: string;
@@ -407,7 +411,8 @@ export class VideoReader implements VideoReaderHost {
           }),
         catch: (error) => failure(ytDlpReason(error)),
       });
-    const { stdout } = yield* run(["--dump-single-json", "--", request.url], INFO_TIMEOUT_MS);
+    const readInfo = (args: string[]) => run([...args, "--dump-single-json", "--", request.url], INFO_TIMEOUT_MS);
+    const { stdout } = yield* readInfo(["--write-subs"]).pipe(Effect.catchTag("VideoReadFailed", () => readInfo([])));
     const decodedInfo = decodeInfo(stdout);
     if (Option.isNone(decodedInfo)) return yield* failure("OpenBot could not read the details of the video.");
     const info = decodedInfo.value;
@@ -597,7 +602,11 @@ export class VideoReader implements VideoReaderHost {
     frameCount: number,
     knownDuration: number | null,
   ) {
-    const script = <A>(code: string, schema: Schema.Decoder<A>, reason: string) =>
+    const script = <A>(
+      code: string,
+      decode: (value: unknown) => Effect.Effect<A, Schema.SchemaError>,
+      reason: string,
+    ) =>
       Effect.tryPromise({
         try: () => contents.executeJavaScript(code),
         catch: (error) => {
@@ -605,7 +614,7 @@ export class VideoReader implements VideoReaderHost {
           return failure(reason);
         },
       }).pipe(
-        Effect.flatMap((value) => Schema.decodeUnknownEffect(schema)(value)),
+        Effect.flatMap((value) => decode(value)),
         Effect.mapError((error) => (error instanceof VideoReadFailed ? error : failure(reason))),
         Effect.timeoutOrElse({ duration: DECODE_TIMEOUT, orElse: () => Effect.fail(failure(reason)) }),
       );
@@ -613,7 +622,7 @@ export class VideoReader implements VideoReaderHost {
       try: () => contents.loadURL(`${origin}/page`),
       catch: () => failure("OpenBot could not open its video decoder."),
     });
-    yield* script(DECODER_SCRIPT, Schema.Literal(true), "OpenBot could not open its video decoder.");
+    yield* script(DECODER_SCRIPT, decodeTrue, "OpenBot could not open its video decoder.");
 
     let duration = knownDuration;
     let frames: VideoReading["frames"] = [];
@@ -621,7 +630,7 @@ export class VideoReader implements VideoReaderHost {
     if (media.video && frameCount > 0) {
       const result = yield* script(
         `openbotVideo.frames(${JSON.stringify(`${origin}/video`)}, ${frameCount}, ${knownDuration ?? 0}, ${FRAME_LONG_SIDE})`,
-        FramesResult,
+        decodeFramesResult,
         "OpenBot cannot decode the picture of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
       if (result instanceof VideoReadFailed) framesNote = result.reason;
@@ -638,7 +647,7 @@ export class VideoReader implements VideoReaderHost {
     } else {
       const decoded = yield* script(
         `openbotVideo.sound(${JSON.stringify(`${origin}/audio`)}, ${SAMPLE_RATE}, ${MAX_TRANSCRIPT_SECONDS})`,
-        Schema.Number,
+        decodeNumber,
         "OpenBot cannot decode the sound of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
       if (decoded instanceof VideoReadFailed) transcriptNote = decoded.reason;
@@ -654,7 +663,7 @@ export class VideoReader implements VideoReaderHost {
       for (let start = 0; start < heard; start += partLength) {
         const encoded = yield* script(
           `openbotVideo.part(${start}, ${partLength})`,
-          Schema.String,
+          decodeString,
           "OpenBot cannot decode the sound of this video.",
         ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
         if (encoded instanceof VideoReadFailed) {

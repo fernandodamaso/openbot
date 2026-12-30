@@ -183,9 +183,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Zum Sprechen drücken",
   "conversation.voice.holdToTalk": "Zum Sprechen halten",
   "conversation.voice.downloading": "Wird vorbereitet {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex-Live-Sprache kann nicht starten",
+  "conversation.voice.liveCodexMissing.title": "GPT-Live-Sprache kann nicht starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT ist auf dem Computer, auf dem dieser Agent läuft, nicht heruntergeladen. Dieses Gespräch nutzt die OpenBot-Stimme.",
+  "conversation.voice.geminiFallback.title": "Dieses Gespräch nutzt die OpenBot-Stimme",
+  "conversation.voice.geminiFallback.threads":
+    "Dieser Server unterstützt keine Gemini-Live-Sprache in Threads. Aktualisiere OpenBot auf dem Computer, auf dem er läuft.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot konnte nicht prüfen, ob dieser Agent die Gemini-Live-Sprache nutzen kann. Versuche es später erneut.",
   "conversation.voice.spaceKey": "Leertaste",
   "conversation.voice.key.ctrl": "Strg",
   "conversation.voice.key.alt": "Alt",
@@ -205,6 +210,8 @@ export const messages = {
     "Der Agent hat deine letzten Worte nicht erhalten. Sie stehen im Nachrichtenfeld seines Chats.",
   "conversation.voice.notSent": "Die Nachricht wurde nicht gesendet. Sprich noch einmal.",
   "conversation.voice.openSettings": "Diktateinstellungen",
+  "conversation.voice.chooseAccountLink": "Wähle ein anderes",
+  "conversation.voice.signInAgainLink": "melde dich erneut an",
   "conversation.voice.replyFailed": "Der Agent konnte nicht antworten. Der Chat zeigt den Grund.",
   "conversation.voice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",

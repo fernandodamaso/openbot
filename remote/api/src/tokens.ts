@@ -1,5 +1,15 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHmac,
+  createPublicKey,
+  createSecretKey,
+  type JsonWebKey,
+  type KeyObject,
+  randomUUID,
+  timingSafeEqual,
+  verify as verifySignature,
+} from "node:crypto";
 import { GOOGLE_APPS_MONTH_PATTERN } from "@openbot/contracts/google-apps-usage";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   DISCORD_ROUTE_AUDIENCE,
   DISCORD_ROUTE_GUILDS_LIMIT,
@@ -45,17 +55,7 @@ import {
   type WebhookRoute,
 } from "@openbot/contracts/signal-protocol/webhook-route";
 import { Effect, Result, Schema } from "effect";
-import {
-  createLocalJWKSet,
-  createRemoteJWKSet,
-  decodeJwt,
-  type JSONWebKeySet,
-  type JWTVerifyGetKey,
-  errors as joseErrors,
-  jwtVerify,
-  type RemoteJWKSet,
-  SignJWT,
-} from "jose";
+import { createRemoteJWKSet, type JSONWebKeySet, type RemoteJWKSet } from "jose";
 import { z } from "zod";
 import type { RemoteApiConfig } from "./config";
 import {
@@ -73,26 +73,17 @@ const MAXIMUM_STALE_RESUME_SECONDS = 24 * 60 * 60;
 const MAXIMUM_TRUSTED_RESUME_TOKENS = 100_000;
 const TRUSTED_RESUME_PRUNE_SECONDS = 10;
 const FULL_TRUSTED_RESUME_PRUNE_SECONDS = 1;
+const JWKS_RELOAD_COOLDOWN_MS = 30_000;
+const JWKS_CACHE_MAX_AGE_MS = 10 * 60_000;
+const HS256_HEADER_B64 = Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url");
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;
+const ES256_HEADER_CACHE_LIMIT = 32;
+function asTicketRole(value: unknown): RemoteTicketClaims["role"] | null {
+  if (value === "host" || value === "owner" || value === "admin" || value === "member" || value === "peer")
+    return value;
+  return null;
+}
 const jwksSchema = z.object({ keys: z.array(z.object({ kty: z.string() }).loose()).min(1) });
-const remoteTicketClaimsSchema = z.object({
-  aud: z.literal(REMOTE_TICKET_AUDIENCE),
-  jti: z.string().min(1).max(256),
-  sessionId: z.string().min(1).max(256),
-  hostId: z.string().min(1).max(256),
-  userId: z.string().min(1).max(256),
-  membershipId: z.string().min(1).max(256),
-  role: z.enum(["host", "owner", "admin", "member", "peer"]),
-  authEpoch: z.number().int().nonnegative(),
-  protocolMinimum: z.number().int().nonnegative(),
-  protocolMaximum: z.number().int().nonnegative(),
-  sessionExpiresAt: z.number().int().nonnegative(),
-  clientPublicKey: z.string().min(1).max(8_192).optional(),
-  peerHostId: z.string().min(1).max(256).optional(),
-  signal: z.string().min(1).max(64).optional(),
-  googleMcpDailyUnits: z.number().int().positive().max(GOOGLE_MCP_MAXIMUM_DAILY_UNITS).optional(),
-  iat: z.number().int().nonnegative(),
-  exp: z.number().int().nonnegative(),
-});
 const watchTicketClaimsSchema = z.object({
   aud: z.literal(WATCH_TICKET_AUDIENCE),
   jti: z.string().min(1).max(256),
@@ -180,8 +171,9 @@ export class RemoteTokenError extends Schema.TaggedError<RemoteTokenError>()("Re
 
 class RemoteSessionExpiredError extends Error {}
 
-const isExpiry = (error: unknown) =>
-  error instanceof joseErrors.JWTExpired || error instanceof RemoteSessionExpiredError;
+class JwtExpiredError extends Error {}
+
+const isExpiry = (error: unknown) => error instanceof JwtExpiredError || error instanceof RemoteSessionExpiredError;
 
 export class RemoteTokenUnavailableError extends Schema.TaggedError<RemoteTokenUnavailableError>()(
   "RemoteTokenUnavailableError",
@@ -202,15 +194,112 @@ const tokenError = (error: unknown) =>
 const tokenCall = <A>(operation: () => Promise<A>) => Effect.tryPromise({ try: operation, catch: tokenError });
 const tokenDecode = <A>(operation: () => A) => Effect.try({ try: operation, catch: tokenError });
 
+interface ParsedCompactJwt {
+  readonly signingInput: string;
+  readonly headerB64: string;
+  readonly payloadB64: string;
+  readonly signatureB64: string;
+}
+
+function splitCompactJwt(token: string): ParsedCompactJwt | null {
+  const first = token.indexOf(".");
+  if (first <= 0) return null;
+  const second = token.indexOf(".", first + 1);
+  if (second <= first + 1 || second >= token.length - 1) return null;
+  if (token.indexOf(".", second + 1) !== -1) return null;
+  const headerB64 = token.slice(0, first);
+  const payloadB64 = token.slice(first + 1, second);
+  const signatureB64 = token.slice(second + 1);
+  if (
+    !BASE64URL_PATTERN.test(headerB64) ||
+    !BASE64URL_PATTERN.test(payloadB64) ||
+    !BASE64URL_PATTERN.test(signatureB64)
+  )
+    return null;
+  return { signingInput: token.slice(0, second), headerB64, payloadB64, signatureB64 };
+}
+
+function decodeBase64UrlJson(part: string): DynamicRecord | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+    return isDynamicRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function validateJwtPayload(
+  payload: DynamicRecord,
+  audience: string,
+  now: Date,
+  requiredClaims?: readonly string[],
+): DynamicRecord {
+  const aud = payload.aud;
+  if (aud !== audience && !(Array.isArray(aud) && aud.includes(audience))) throw new Error("Unexpected JWT audience.");
+  const nowSeconds = Math.floor(now.getTime() / 1_000);
+  if (requiredClaims) {
+    for (const claim of requiredClaims) {
+      if (payload[claim] === undefined) throw new Error(`Missing required JWT claim: ${claim}.`);
+    }
+  }
+  if (payload.nbf !== undefined) {
+    if (typeof payload.nbf !== "number" || !Number.isFinite(payload.nbf) || payload.nbf > nowSeconds)
+      throw new Error("JWT is not active yet.");
+  }
+  if (payload.exp !== undefined) {
+    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) throw new Error("Invalid JWT exp.");
+    if (payload.exp <= nowSeconds) throw new JwtExpiredError("JWT expired.");
+  }
+  return payload;
+}
+
+interface Es256KeyEntry {
+  readonly kid: string | undefined;
+  readonly key: KeyObject;
+}
+
+function buildEs256Keys(jwks: JSONWebKeySet): Es256KeyEntry[] {
+  const entries: Es256KeyEntry[] = [];
+  for (const jwk of jwks.keys) {
+    if (jwk.kty !== "EC" || jwk.crv !== "P-256") continue;
+    if (typeof jwk.x !== "string" || typeof jwk.y !== "string") continue;
+    if (jwk.alg !== undefined && jwk.alg !== "ES256") continue;
+    if (jwk.use !== undefined && jwk.use !== "sig") continue;
+    if (jwk.key_ops !== undefined && (!Array.isArray(jwk.key_ops) || !jwk.key_ops.includes("verify"))) continue;
+    try {
+      const publicJwk: JsonWebKey = { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y };
+      const key = createPublicKey({ key: publicJwk, format: "jwk" });
+      entries.push({ kid: typeof jwk.kid === "string" ? jwk.kid : undefined, key });
+    } catch {}
+  }
+  return entries;
+}
+
+export function isHs256Jwt(token: string): boolean {
+  const first = token.indexOf(".");
+  if (first <= 0) return false;
+  const headerB64 = token.slice(0, first);
+  if (headerB64 === HS256_HEADER_B64) return true;
+  if (!BASE64URL_PATTERN.test(headerB64)) return false;
+  const header = decodeBase64UrlJson(headerB64);
+  return header?.alg === "HS256";
+}
+
 export class RemoteTokenService {
-  readonly #ticketKey: JWTVerifyGetKey;
   readonly #remoteTicketKey: RemoteJWKSet | null;
-  readonly #sessionSecret: Uint8Array;
+  #es256Keys: Es256KeyEntry[] = [];
+  #es256KeysByKid = new Map<string, KeyObject[]>();
+  #es256HeaderCache = new Map<string, string | undefined>();
+  #lastJwksReloadAt = 0;
+  #es256KeysLoadedAt = 0;
+  #pendingJwksReload: Promise<void> | null = null;
+  readonly #sessionSecretKey: KeyObject;
   readonly #signalId: string | null;
-  readonly #turnSecret: string;
+  readonly #turnSecretKey: KeyObject;
   readonly #turnHost: (hostId: string) => string;
   readonly #turnPort: number;
   readonly #turnTlsPort: number;
+  readonly #iceServerTemplates = new Map<string, { stun: IceServer; turnUrls: string[] }>();
   readonly #validateResumeClaims: (claims: RemoteTicketClaims) => Effect.Effect<boolean, RemoteTokenUnavailableError>;
   readonly #validateSlackRoute: (hostId: string, teams: SlackRouteTeam[]) => Effect.Effect<string[], RemoteTokenError>;
   readonly #validateTelegramRoute: (
@@ -233,6 +322,8 @@ export class RemoteTokenService {
   >();
   readonly #trustedResumeTokensByHost = new Map<string, Set<string>>();
   readonly #trustedResumeTokensBySession = new Map<string, Set<string>>();
+  readonly #trustedByExpirySecond = new Map<number, Set<string>>();
+  #earliestTrustedExpirySecond = Number.POSITIVE_INFINITY;
   #trusted: ((entry: TrustedResumeTokenEntry) => void) | null = null;
   #trustedResumeTokensPrunedAt = Number.NEGATIVE_INFINITY;
   #trustedResumeTokenOrder: MapIterator<string> | null = null;
@@ -261,15 +352,13 @@ export class RemoteTokenService {
   ) {
     if (config.ticketJwks) {
       this.#remoteTicketKey = null;
-      this.#ticketKey = createLocalJWKSet(parseJwks(config.ticketJwks));
+      this.#loadEs256Keys(parseJwks(config.ticketJwks));
     } else {
-      const remoteTicketKey = createRemoteJWKSet(new URL(config.ticketJwksUrl ?? invalidJwksConfiguration()));
-      this.#remoteTicketKey = remoteTicketKey;
-      this.#ticketKey = remoteTicketKey;
+      this.#remoteTicketKey = createRemoteJWKSet(new URL(config.ticketJwksUrl ?? invalidJwksConfiguration()));
     }
-    this.#sessionSecret = new TextEncoder().encode(config.sessionSecret);
+    this.#sessionSecretKey = createSecretKey(Buffer.from(config.sessionSecret, "utf8"));
     this.#signalId = config.signalId;
-    this.#turnSecret = config.turnSecret;
+    this.#turnSecretKey = createSecretKey(Buffer.from(config.turnSecret, "utf8"));
     this.#turnHost = options.turnHost;
     this.#turnPort = config.turnPort;
     this.#turnTlsPort = config.turnTlsPort;
@@ -281,6 +370,149 @@ export class RemoteTokenService {
     this.#validateWebhookRoute = options.validateWebhookRoute;
   }
 
+  #loadEs256Keys(jwks: JSONWebKeySet): void {
+    const entries = buildEs256Keys(jwks);
+    const byKid = new Map<string, KeyObject[]>();
+    for (const entry of entries) {
+      if (entry.kid === undefined) continue;
+      const list = byKid.get(entry.kid);
+      if (list) list.push(entry.key);
+      else byKid.set(entry.kid, [entry.key]);
+    }
+    this.#es256Keys = entries;
+    this.#es256KeysByKid = byKid;
+  }
+
+  #matchingEs256Keys(kid: string | undefined): KeyObject[] {
+    if (kid !== undefined) {
+      const exact = this.#es256KeysByKid.get(kid);
+      if (exact && exact.length > 0) return exact;
+      return this.#es256Keys.filter((entry) => entry.kid === undefined).map((entry) => entry.key);
+    }
+    return this.#es256Keys.map((entry) => entry.key);
+  }
+
+  #verifyEs256Local(
+    parts: ParsedCompactJwt,
+    kid: string | undefined,
+    signatureBytes: Buffer,
+    audience: string,
+    now: Date,
+    requiredClaims?: readonly string[],
+  ): DynamicRecord | null {
+    const keys = this.#matchingEs256Keys(kid);
+    if (keys.length === 0) return null;
+    const data = Buffer.from(parts.signingInput, "ascii");
+    for (const key of keys) {
+      if (verifySignature("sha256", data, { key, dsaEncoding: "ieee-p1363" }, signatureBytes)) {
+        const payload = decodeBase64UrlJson(parts.payloadB64);
+        if (!payload) throw new Error("Invalid JWT payload.");
+        return validateJwtPayload(payload, audience, now, requiredClaims);
+      }
+    }
+    return null;
+  }
+
+  #parseEs256HeaderKid(headerB64: string): { ok: true; kid: string | undefined } | { ok: false; message: string } {
+    if (this.#es256HeaderCache.has(headerB64)) return { ok: true, kid: this.#es256HeaderCache.get(headerB64) };
+    const header = decodeBase64UrlJson(headerB64);
+    if (header?.alg !== "ES256" || header.crit !== undefined) return { ok: false, message: "Unsupported JWT header." };
+    const kid = header.kid;
+    if (kid !== undefined && typeof kid !== "string") return { ok: false, message: "Invalid JWT kid." };
+    if (this.#es256HeaderCache.size >= ES256_HEADER_CACHE_LIMIT) this.#es256HeaderCache.clear();
+    this.#es256HeaderCache.set(headerB64, kid);
+    return { ok: true, kid };
+  }
+
+  #es256KeysStale(nowMs = Date.now()): boolean {
+    return (
+      this.#remoteTicketKey !== null &&
+      (this.#es256Keys.length === 0 || nowMs - this.#es256KeysLoadedAt >= JWKS_CACHE_MAX_AGE_MS)
+    );
+  }
+
+  #reloadRemoteJwks(remote: RemoteJWKSet): Promise<void> {
+    const active = this.#pendingJwksReload;
+    if (active) return active;
+    const nowMs = Date.now();
+    if (!this.#es256KeysStale(nowMs) && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
+      return Promise.reject(new Error("Signature verification failed."));
+    this.#lastJwksReloadAt = nowMs;
+    const reload = (async () => {
+      await remote.reload();
+      const jwks = remote.jwks();
+      if (!jwks) throw new Error("Ticket JWKS did not load.");
+      this.#loadEs256Keys(parseJwks(JSON.stringify(jwks)));
+      this.#es256KeysLoadedAt = Date.now();
+    })().finally(() => {
+      if (this.#pendingJwksReload === reload) this.#pendingJwksReload = null;
+    });
+    this.#pendingJwksReload = reload;
+    return reload;
+  }
+
+  #verifyEs256Jwt(
+    token: string,
+    audience: string,
+    now: Date,
+    requiredClaims?: readonly string[],
+  ): Effect.Effect<DynamicRecord, RemoteTokenError> {
+    const parts = splitCompactJwt(token);
+    if (!parts) return Effect.fail(new RemoteTokenError({ message: "Invalid compact JWS." }));
+    const parsedHeader = this.#parseEs256HeaderKid(parts.headerB64);
+    if (!parsedHeader.ok) return Effect.fail(new RemoteTokenError({ message: parsedHeader.message }));
+    const kid = parsedHeader.kid;
+    const signatureBytes = Buffer.from(parts.signatureB64, "base64url");
+    if (signatureBytes.length !== 64) return Effect.fail(new RemoteTokenError({ message: "Invalid ES256 signature." }));
+    const remote = this.#remoteTicketKey;
+    if (!this.#es256KeysStale()) {
+      try {
+        const verified = this.#verifyEs256Local(parts, kid, signatureBytes, audience, now, requiredClaims);
+        if (verified) return Effect.succeed(verified);
+      } catch (error) {
+        return Effect.fail(tokenError(error));
+      }
+    }
+    if (!remote) return Effect.fail(new RemoteTokenError({ message: "Signature verification failed." }));
+    return tokenCall(async () => {
+      await this.#reloadRemoteJwks(remote);
+      const verified = this.#verifyEs256Local(parts, kid, signatureBytes, audience, now, requiredClaims);
+      if (!verified) throw new Error("Signature verification failed.");
+      return verified;
+    });
+  }
+
+  #signHs256Jwt(
+    payload: ReturnType<typeof sessionClaims> & {
+      jti: string;
+      iat: number;
+      aud: string;
+      exp: number;
+      routes?: IngressResumeRoutes;
+    },
+  ): string {
+    const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+    const signingInput = `${HS256_HEADER_B64}.${payloadB64}`;
+    const signature = createHmac("sha256", this.#sessionSecretKey).update(signingInput).digest("base64url");
+    return `${signingInput}.${signature}`;
+  }
+
+  #verifyHs256Jwt(token: string, audience: string, now: Date, requiredClaims?: readonly string[]): DynamicRecord {
+    const parts = splitCompactJwt(token);
+    if (!parts) throw new Error("Invalid compact JWS.");
+    const expected = createHmac("sha256", this.#sessionSecretKey).update(parts.signingInput).digest();
+    const actual = Buffer.from(parts.signatureB64, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
+      throw new Error("Signature verification failed.");
+    if (parts.headerB64 !== HS256_HEADER_B64) {
+      const header = decodeBase64UrlJson(parts.headerB64);
+      if (header?.alg !== "HS256" || header.crit !== undefined) throw new Error("Unsupported JWT header.");
+    }
+    const payload = decodeBase64UrlJson(parts.payloadB64);
+    if (!payload) throw new Error("Invalid JWT payload.");
+    return validateJwtPayload(payload, audience, now, requiredClaims);
+  }
+
   readonly initialize = Effect.fn("RemoteTokens.initialize")(() =>
     Effect.gen({ self: this }, function* () {
       const key = this.#remoteTicketKey;
@@ -288,33 +520,71 @@ export class RemoteTokenService {
       yield* tokenCall(() => key.reload());
       const jwks = key.jwks();
       if (!jwks) return yield* new RemoteTokenError({ message: "Ticket JWKS did not load." });
-      yield* tokenDecode(() => parseJwks(JSON.stringify(jwks)));
+      const parsed = yield* tokenDecode(() => parseJwks(JSON.stringify(jwks)));
+      this.#loadEs256Keys(parsed);
+      const loadedAt = Date.now();
+      this.#es256KeysLoadedAt = loadedAt;
+      this.#lastJwksReloadAt = loadedAt;
     }),
   );
 
+  verifyTicketSync(
+    token: string,
+    now = new Date(),
+  ): { ok: true; claims: RemoteTicketClaims } | { ok: false; error: RemoteTokenError } | "async" {
+    if (this.#es256KeysStale()) return "async";
+    const parts = splitCompactJwt(token);
+    if (!parts) return { ok: false, error: new RemoteTokenError({ message: "Invalid compact JWS." }) };
+    const parsedHeader = this.#parseEs256HeaderKid(parts.headerB64);
+    if (!parsedHeader.ok) return { ok: false, error: new RemoteTokenError({ message: parsedHeader.message }) };
+    const kid = parsedHeader.kid;
+    const signatureBytes = Buffer.from(parts.signatureB64, "base64url");
+    if (signatureBytes.length !== 64)
+      return { ok: false, error: new RemoteTokenError({ message: "Invalid ES256 signature." }) };
+    try {
+      const payload = this.#verifyEs256Local(parts, kid, signatureBytes, REMOTE_TICKET_AUDIENCE, now);
+      if (payload) return { ok: true, claims: decodeTicketClaims(payload, now, this.#signalId) };
+    } catch (error) {
+      return { ok: false, error: tokenError(error) };
+    }
+    if (this.#remoteTicketKey) return "async";
+    return { ok: false, error: new RemoteTokenError({ message: "Signature verification failed." }) };
+  }
+
+  verifyTrustedResumeSync(token: string, now = new Date()): RemoteTicketClaims | "async" {
+    this.#pruneTrustedResumeTokensOnSchedule(Math.floor(now.getTime() / 1_000));
+    try {
+      const payload = this.#verifyHs256Jwt(token, RESUME_AUDIENCE, now);
+      const claims = decodeTicketClaims(payload, now, this.#signalId, RESUME_AUDIENCE);
+      return this.#trustedResumeTokens.has(claims.jti) ? claims : "async";
+    } catch {
+      return "async";
+    }
+  }
+
+  issueResumeTokenSync(claims: RemoteTicketClaims, nowSeconds = Math.floor(Date.now() / 1_000)): string {
+    const jti = randomUUID();
+    const expiresAt = Math.min(claims.sessionExpiresAt, nowSeconds + RESUME_TTL_SECONDS);
+    const token = this.#signHs256Jwt({
+      ...sessionClaims(claims),
+      jti,
+      iat: nowSeconds,
+      aud: RESUME_AUDIENCE,
+      exp: expiresAt,
+    });
+    this.#trustResumeToken({ ...claims, jti, iat: nowSeconds, exp: expiresAt });
+    return token;
+  }
+
   readonly verifyTicket = Effect.fn("RemoteTokens.verifyTicket")((token: string, now = new Date()) =>
-    Effect.gen({ self: this }, function* () {
-      const { payload } = yield* tokenCall(() =>
-        jwtVerify(token, this.#ticketKey, {
-          audience: REMOTE_TICKET_AUDIENCE,
-          algorithms: ["ES256"],
-          currentDate: now,
-        }),
-      );
-      return yield* tokenDecode(() => decodeTicketClaims(payload, now, this.#signalId));
-    }),
+    this.#verifyEs256Jwt(token, REMOTE_TICKET_AUDIENCE, now).pipe(
+      Effect.flatMap((payload) => tokenDecode(() => decodeTicketClaims(payload, now, this.#signalId))),
+    ),
   );
 
   readonly verifyWatchTicket = Effect.fn("RemoteTokens.verifyWatchTicket")((token: string, now = new Date()) =>
     Effect.gen({ self: this }, function* () {
-      const { payload } = yield* tokenCall(() =>
-        jwtVerify(token, this.#ticketKey, {
-          audience: WATCH_TICKET_AUDIENCE,
-          algorithms: ["ES256"],
-          requiredClaims: ["exp", "iat", "jti"],
-          currentDate: now,
-        }),
-      );
+      const payload = yield* this.#verifyEs256Jwt(token, WATCH_TICKET_AUDIENCE, now, ["exp", "iat", "jti"]);
       const claims = yield* tokenDecode(() => watchTicketClaimsSchema.parse(payload));
       if (this.#signalId && claims.signal !== undefined && claims.signal !== this.#signalId)
         return yield* new RemoteTokenError({ message: "The ticket belongs to another Signal." });
@@ -331,14 +601,7 @@ export class RemoteTokenService {
   readonly verifySlackRoute = Effect.fn("RemoteTokens.verifySlackRoute")(
     (token: string, hostId: string, now = new Date()) =>
       Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#ticketKey, {
-            audience: SLACK_ROUTE_AUDIENCE,
-            algorithms: ["ES256"],
-            requiredClaims: ["exp"],
-            currentDate: now,
-          }),
-        );
+        const payload = yield* this.#verifyEs256Jwt(token, SLACK_ROUTE_AUDIENCE, now, ["exp"]);
         const claims = yield* tokenDecode(() => slackRouteClaimsSchema.parse(payload));
         if (claims.hid !== hostId)
           return yield* new RemoteTokenError({ message: "The Slack route belongs to another host." });
@@ -353,14 +616,7 @@ export class RemoteTokenService {
   readonly verifyDiscordRoute = Effect.fn("RemoteTokens.verifyDiscordRoute")(
     (token: string, hostId: string, now = new Date()) =>
       Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#ticketKey, {
-            audience: DISCORD_ROUTE_AUDIENCE,
-            algorithms: ["ES256"],
-            requiredClaims: ["exp"],
-            currentDate: now,
-          }),
-        );
+        const payload = yield* this.#verifyEs256Jwt(token, DISCORD_ROUTE_AUDIENCE, now, ["exp"]);
         const claims = yield* tokenDecode(() => discordRouteClaimsSchema.parse(payload));
         if (claims.hid !== hostId)
           return yield* new RemoteTokenError({ message: "The Discord route belongs to another host." });
@@ -375,14 +631,7 @@ export class RemoteTokenService {
   readonly verifyWebhookRoute = Effect.fn("RemoteTokens.verifyWebhookRoute")(
     (token: string, hostId: string, now = new Date()) =>
       Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#ticketKey, {
-            audience: WEBHOOK_ROUTE_AUDIENCE,
-            algorithms: ["ES256"],
-            requiredClaims: ["exp"],
-            currentDate: now,
-          }),
-        );
+        const payload = yield* this.#verifyEs256Jwt(token, WEBHOOK_ROUTE_AUDIENCE, now, ["exp"]);
         const claims = yield* tokenDecode(() => webhookRouteClaimsSchema.parse(payload));
         if (claims.hid !== hostId)
           return yield* new RemoteTokenError({ message: "The webhook route belongs to another host." });
@@ -393,14 +642,7 @@ export class RemoteTokenService {
   readonly verifyGoogleAppsReceipt = Effect.fn("RemoteTokens.verifyGoogleAppsReceipt")(
     (token: string, hostId: string, month: string, now = new Date()) =>
       Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#ticketKey, {
-            audience: GOOGLE_APPS_RECEIPT_AUDIENCE,
-            algorithms: ["ES256"],
-            requiredClaims: ["exp"],
-            currentDate: now,
-          }),
-        );
+        const payload = yield* this.#verifyEs256Jwt(token, GOOGLE_APPS_RECEIPT_AUDIENCE, now, ["exp"]);
         const claims = yield* tokenDecode(() => googleAppsReceiptClaimsSchema.parse(payload));
         if (claims.hid !== hostId || claims.month !== month)
           return yield* new RemoteTokenError({ message: "The Google apps receipt belongs to another host or month." });
@@ -415,14 +657,7 @@ export class RemoteTokenService {
   readonly verifyGitHubRoute = Effect.fn("RemoteTokens.verifyGitHubRoute")(
     (token: string, hostId: string, now = new Date()) =>
       Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#ticketKey, {
-            audience: GITHUB_ROUTE_AUDIENCE,
-            algorithms: ["ES256"],
-            requiredClaims: ["exp"],
-            currentDate: now,
-          }),
-        );
+        const payload = yield* this.#verifyEs256Jwt(token, GITHUB_ROUTE_AUDIENCE, now, ["exp"]);
         const claims = yield* tokenDecode(() => githubRouteClaimsSchema.parse(payload));
         if (claims.hid !== hostId)
           return yield* new RemoteTokenError({ message: "The GitHub route belongs to another host." });
@@ -433,14 +668,7 @@ export class RemoteTokenService {
   readonly verifyTelegramRoute = Effect.fn("RemoteTokens.verifyTelegramRoute")(
     (token: string, hostId: string, now = new Date()) =>
       Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#ticketKey, {
-            audience: TELEGRAM_ROUTE_AUDIENCE,
-            algorithms: ["ES256"],
-            requiredClaims: ["exp"],
-            currentDate: now,
-          }),
-        );
+        const payload = yield* this.#verifyEs256Jwt(token, TELEGRAM_ROUTE_AUDIENCE, now, ["exp"]);
         const claims = yield* tokenDecode(() => telegramRouteClaimsSchema.parse(payload));
         if (claims.hid !== hostId)
           return yield* new RemoteTokenError({ message: "The Telegram route belongs to another host." });
@@ -464,16 +692,8 @@ export class RemoteTokenService {
     Effect.gen({ self: this }, function* () {
       this.#pruneTrustedResumeTokensOnSchedule(Math.floor(now.getTime() / 1_000));
       const current = yield* Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#sessionSecret, {
-            audience: RESUME_AUDIENCE,
-            algorithms: ["HS256"],
-            currentDate: now,
-          }),
-        );
-        const claims = yield* tokenDecode(() =>
-          decodeTicketClaims({ ...payload, aud: REMOTE_TICKET_AUDIENCE }, now, this.#signalId),
-        );
+        const payload = yield* tokenDecode(() => this.#verifyHs256Jwt(token, RESUME_AUDIENCE, now));
+        const claims = yield* tokenDecode(() => decodeTicketClaims(payload, now, this.#signalId, RESUME_AUDIENCE));
         if (this.#trustedResumeTokens.has(claims.jti)) return claims;
         if (!(yield* this.validateClaims(claims)))
           return yield* new RemoteTokenError({ message: "The remote session is not active.", reason: "inactive" });
@@ -489,20 +709,20 @@ export class RemoteTokenService {
 
   readonly verifyContinuity = Effect.fn("RemoteTokens.verifyContinuity")(
     (token: string, ticket: RemoteTicketClaims, now = new Date()) =>
-      Effect.gen({ self: this }, function* () {
-        const expiresAt = yield* tokenDecode(() => z.number().int().safe().parse(decodeJwt(token).exp));
+      tokenDecode(() => {
+        const parts = splitCompactJwt(token);
+        if (!parts) return false;
+        const rawPayload = decodeBase64UrlJson(parts.payloadB64);
+        const expiresAt = rawPayload?.exp;
+        if (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt)) return false;
         const nowSeconds = Math.floor(now.getTime() / 1_000);
         if (nowSeconds - expiresAt > MAXIMUM_STALE_RESUME_SECONDS) return false;
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#sessionSecret, {
-            audience: RESUME_AUDIENCE,
-            algorithms: ["HS256"],
-            currentDate: expiresAt > nowSeconds ? now : new Date((expiresAt - 1) * 1_000),
-          }),
+        const payload = this.#verifyHs256Jwt(
+          token,
+          RESUME_AUDIENCE,
+          expiresAt > nowSeconds ? now : new Date((expiresAt - 1) * 1_000),
         );
-        const previous = yield* tokenDecode(() =>
-          decodeTicketClaims({ ...payload, aud: REMOTE_TICKET_AUDIENCE }, now, null),
-        );
+        const previous = decodeTicketClaims(payload, now, null, RESUME_AUDIENCE);
         return (
           previous.iat <= nowSeconds &&
           previous.sessionId === ticket.sessionId &&
@@ -517,55 +737,31 @@ export class RemoteTokenService {
 
   readonly issueResumeToken = Effect.fn("RemoteTokens.issueResumeToken")(
     (claims: RemoteTicketClaims, nowSeconds = Math.floor(Date.now() / 1_000)) =>
-      Effect.gen({ self: this }, function* () {
-        const jti = crypto.randomUUID();
-        const expiresAt = Math.min(claims.sessionExpiresAt, nowSeconds + RESUME_TTL_SECONDS);
-        const token = yield* tokenCall(() =>
-          new SignJWT(sessionClaims(claims))
-            .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-            .setJti(jti)
-            .setIssuedAt(nowSeconds)
-            .setAudience(RESUME_AUDIENCE)
-            .setExpirationTime(expiresAt)
-            .sign(this.#sessionSecret),
-        );
-        this.#trustResumeToken({ ...claims, jti, iat: nowSeconds, exp: expiresAt });
-        return token;
-      }),
+      tokenDecode(() => this.issueResumeTokenSync(claims, nowSeconds)),
   );
 
   readonly issueIngressResumeToken = Effect.fn("RemoteTokens.issueIngressResumeToken")(
     (claims: RemoteTicketClaims, routes: IngressResumeRoutes, nowSeconds = Math.floor(Date.now() / 1_000)) =>
-      Effect.gen({ self: this }, function* () {
+      tokenDecode(() => {
         const expiresAt = Math.min(claims.sessionExpiresAt, nowSeconds + INGRESS_RESUME_TTL_SECONDS);
-        const token = yield* tokenCall(() =>
-          new SignJWT({ ...sessionClaims(claims), routes })
-            .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-            .setJti(crypto.randomUUID())
-            .setIssuedAt(nowSeconds)
-            .setAudience(INGRESS_RESUME_AUDIENCE)
-            .setExpirationTime(expiresAt)
-            .sign(this.#sessionSecret),
-        );
+        const token = this.#signHs256Jwt({
+          ...sessionClaims(claims),
+          routes,
+          jti: randomUUID(),
+          iat: nowSeconds,
+          aud: INGRESS_RESUME_AUDIENCE,
+          exp: expiresAt,
+        });
         return { token, expiresAt };
       }),
   );
 
   readonly verifyIngressResumeToken = Effect.fn("RemoteTokens.verifyIngressResumeToken")(
     (token: string, now = new Date()) =>
-      Effect.gen({ self: this }, function* () {
-        const { payload } = yield* tokenCall(() =>
-          jwtVerify(token, this.#sessionSecret, {
-            audience: INGRESS_RESUME_AUDIENCE,
-            algorithms: ["HS256"],
-            requiredClaims: ["exp", "iat", "jti"],
-            currentDate: now,
-          }),
-        );
-        const claims = yield* tokenDecode(() =>
-          decodeTicketClaims({ ...payload, aud: REMOTE_TICKET_AUDIENCE }, now, this.#signalId),
-        );
-        const routes = yield* tokenDecode(() => ingressResumeRoutesSchema.parse(payload.routes));
+      tokenDecode(() => {
+        const payload = this.#verifyHs256Jwt(token, INGRESS_RESUME_AUDIENCE, now, ["exp", "iat", "jti"]);
+        const claims = decodeTicketClaims(payload, now, this.#signalId, INGRESS_RESUME_AUDIENCE);
+        const routes = ingressResumeRoutesSchema.parse(payload.routes);
         return { claims, routes };
       }),
   );
@@ -626,6 +822,13 @@ export class RemoteTokenService {
       this.#trustedResumeTokensBySession.set(token.sessionId, bySession);
     }
     bySession.add(jti);
+    let bySecond = this.#trustedByExpirySecond.get(token.expiresAt);
+    if (!bySecond) {
+      bySecond = new Set();
+      this.#trustedByExpirySecond.set(token.expiresAt, bySecond);
+    }
+    bySecond.add(jti);
+    if (token.expiresAt < this.#earliestTrustedExpirySecond) this.#earliestTrustedExpirySecond = token.expiresAt;
   }
 
   #deleteTrustedResumeToken(jti: string): void {
@@ -646,6 +849,11 @@ export class RemoteTokenService {
       bySession.delete(jti);
       if (bySession.size === 0) this.#trustedResumeTokensBySession.delete(token.sessionId);
     }
+    const bySecond = this.#trustedByExpirySecond.get(token.expiresAt);
+    if (bySecond) {
+      bySecond.delete(jti);
+      if (bySecond.size === 0) this.#trustedByExpirySecond.delete(token.expiresAt);
+    }
   }
 
   #oldestTrustedResumeToken(): string | undefined {
@@ -655,9 +863,9 @@ export class RemoteTokenService {
     return this.#trustedResumeTokenOrder.next().value;
   }
 
-  exportTrustedResumeTokens(): TrustedResumeTokenEntry[] {
+  exportTrustedResumeTokenIterable(): Iterable<TrustedResumeTokenEntry> {
     this.#pruneTrustedResumeTokens();
-    return [...this.#trustedResumeTokens];
+    return this.#trustedResumeTokens;
   }
 
   importTrustedResumeTokens(
@@ -691,31 +899,48 @@ export class RemoteTokenService {
 
   #pruneTrustedResumeTokens(nowSeconds = Math.floor(Date.now() / 1_000)): void {
     this.#trustedResumeTokensPrunedAt = nowSeconds;
-    for (const [jti, token] of this.#trustedResumeTokens) {
-      if (token.expiresAt <= nowSeconds) this.#deleteTrustedResumeToken(jti);
+    if (this.#trustedResumeTokens.size === 0) {
+      this.#earliestTrustedExpirySecond = Number.POSITIVE_INFINITY;
+      return;
     }
+    if (this.#earliestTrustedExpirySecond > nowSeconds) return;
+    const span = nowSeconds - this.#earliestTrustedExpirySecond;
+    if (span <= 3_600) {
+      for (let second = this.#earliestTrustedExpirySecond; second <= nowSeconds; second += 1) {
+        const bucket = this.#trustedByExpirySecond.get(second);
+        if (!bucket) continue;
+        for (const jti of bucket) this.#deleteTrustedResumeToken(jti);
+      }
+      this.#earliestTrustedExpirySecond =
+        this.#trustedResumeTokens.size === 0 ? Number.POSITIVE_INFINITY : nowSeconds + 1;
+      return;
+    }
+    let nextEarliest = Number.POSITIVE_INFINITY;
+    for (const [second, bucket] of this.#trustedByExpirySecond) {
+      if (second <= nowSeconds) {
+        for (const jti of bucket) this.#deleteTrustedResumeToken(jti);
+      } else if (second < nextEarliest) {
+        nextEarliest = second;
+      }
+    }
+    this.#earliestTrustedExpirySecond = nextEarliest;
   }
 
   readonly #verifyStaleResumeToken = Effect.fn("RemoteTokens.verifyStaleResumeToken")((token: string, now: Date) =>
-    Effect.gen({ self: this }, function* () {
-      const expiresAt = yield* tokenDecode(() => z.number().int().safe().parse(decodeJwt(token).exp));
+    tokenDecode(() => {
+      const parts = splitCompactJwt(token);
+      if (!parts) throw new Error("The resume token cannot be renewed.");
+      const rawPayload = decodeBase64UrlJson(parts.payloadB64);
+      const expiresAt = rawPayload?.exp;
+      if (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt))
+        throw new Error("The resume token cannot be renewed.");
       const nowSeconds = Math.floor(now.getTime() / 1_000);
-      if (expiresAt >= nowSeconds || nowSeconds - expiresAt > MAXIMUM_STALE_RESUME_SECONDS) {
-        return yield* new RemoteTokenError({ message: "The resume token cannot be renewed." });
-      }
-      const { payload } = yield* tokenCall(() =>
-        jwtVerify(token, this.#sessionSecret, {
-          audience: RESUME_AUDIENCE,
-          algorithms: ["HS256"],
-          currentDate: new Date((expiresAt - 1) * 1_000),
-        }),
-      );
-      const claims = yield* tokenDecode(() =>
-        decodeTicketClaims({ ...payload, aud: REMOTE_TICKET_AUDIENCE }, now, this.#signalId),
-      );
-      if (claims.iat > nowSeconds || claims.exp <= claims.iat) {
-        return yield* new RemoteTokenError({ message: "The resume token timestamps are invalid." });
-      }
+      if (expiresAt > nowSeconds || nowSeconds - expiresAt > MAXIMUM_STALE_RESUME_SECONDS)
+        throw new Error("The resume token cannot be renewed.");
+      const payload = this.#verifyHs256Jwt(token, RESUME_AUDIENCE, new Date((expiresAt - 1) * 1_000));
+      const claims = decodeTicketClaims(payload, now, this.#signalId, RESUME_AUDIENCE);
+      if (claims.iat > nowSeconds || claims.exp <= claims.iat)
+        throw new Error("The resume token timestamps are invalid.");
       return claims;
     }),
   );
@@ -724,16 +949,24 @@ export class RemoteTokenService {
     const expiration = Math.min(claims.sessionExpiresAt, nowSeconds + SIGNAL_TURN_CREDENTIAL_TTL_SECONDS);
     if (expiration <= nowSeconds) throw new Error("The remote session has expired.");
     const username = `${expiration}:${claims.sessionId}`;
-    const credential = createHmac("sha1", this.#turnSecret).update(username).digest("base64");
+    const credential = createHmac("sha1", this.#turnSecretKey).update(username).digest("base64");
     const host = this.#turnHost(claims.hostId);
-    return [
-      { urls: `stun:${host}:${this.#turnPort}` },
-      {
-        urls: [
+    let template = this.#iceServerTemplates.get(host);
+    if (!template) {
+      template = {
+        stun: { urls: `stun:${host}:${this.#turnPort}` },
+        turnUrls: [
           `turn:${host}:${this.#turnPort}?transport=udp`,
           `turn:${host}:${this.#turnPort}?transport=tcp`,
           `turns:${host}:${this.#turnTlsPort}?transport=tcp`,
         ],
+      };
+      this.#iceServerTemplates.set(host, template);
+    }
+    return [
+      template.stun,
+      {
+        urls: template.turnUrls,
         username,
         credential,
       },
@@ -745,7 +978,7 @@ export function verifySlackSignature(
   body: Uint8Array,
   timestamp: string,
   signature: string,
-  secret: string,
+  secret: string | KeyObject,
   now = Date.now(),
 ): boolean {
   if (!/^[0-9]{1,12}$/u.test(timestamp)) return false;
@@ -756,7 +989,7 @@ export function verifySlackSignature(
   return actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
 }
 
-export function verifyGitHubSignature(body: Uint8Array, signature: string, secret: string): boolean {
+export function verifyGitHubSignature(body: Uint8Array, signature: string, secret: string | KeyObject): boolean {
   const expected = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
   const actualBytes = Buffer.from(signature.toLowerCase());
   const expectedBytes = Buffer.from(expected);
@@ -838,7 +1071,7 @@ export class TelegramFileTokens {
     return signGrant(this.#uploadKey, {
       ...grant,
       exp: nowSeconds + TELEGRAM_FILE_TOKEN_TTL_SECONDS,
-      nonce: crypto.randomUUID(),
+      nonce: randomUUID(),
     });
   }
 
@@ -883,7 +1116,7 @@ export function verifyWebhookSignature(
   body: string,
   timestamp: string,
   signature: string,
-  secret: string,
+  secret: string | KeyObject,
   now = Date.now(),
 ): boolean {
   const timestampSeconds = Number(timestamp);
@@ -920,28 +1153,88 @@ function sessionClaims(claims: RemoteTicketClaims) {
 }
 
 export function isIngressResumeToken(token: string): boolean {
-  try {
-    return decodeJwt(token).aud === INGRESS_RESUME_AUDIENCE;
-  } catch {
-    return false;
-  }
+  const parts = splitCompactJwt(token);
+  if (!parts) return false;
+  return decodeBase64UrlJson(parts.payloadB64)?.aud === INGRESS_RESUME_AUDIENCE;
 }
 
-function decodeTicketClaims(value: unknown, now: Date, signalId: string | null): RemoteTicketClaims {
-  const claims = remoteTicketClaimsSchema.parse(value);
-  if (signalId && claims.signal !== undefined && claims.signal !== signalId)
-    throw new Error("The ticket belongs to another Signal.");
-  if (claims.protocolMinimum > claims.protocolMaximum) throw new Error("Invalid protocol range.");
-  if ((claims.role === "peer") !== (claims.peerHostId !== undefined) || claims.peerHostId === claims.hostId)
-    throw new Error("Invalid peer host.");
-  if (
-    claims.protocolMinimum > REMOTE_TICKET_PROTOCOL_VERSION ||
-    claims.protocolMaximum < REMOTE_TICKET_PROTOCOL_VERSION
-  ) {
-    throw new Error("Unsupported protocol range.");
+function readBoundedString(value: unknown, max: number): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > max) throw new Error("Invalid string claim.");
+  return value;
+}
+
+function readOptionalBoundedString(value: unknown, max: number): string | undefined {
+  if (value === undefined) return undefined;
+  return readBoundedString(value, max);
+}
+
+function readNonNegativeInt(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid integer claim.");
+  return value;
+}
+
+function decodeTicketClaims(
+  value: unknown,
+  now: Date,
+  signalId: string | null,
+  expectedAudience = REMOTE_TICKET_AUDIENCE,
+): RemoteTicketClaims {
+  if (!isDynamicRecord(value)) throw new Error("Invalid ticket claims.");
+  if (value.aud !== expectedAudience) throw new Error("Invalid ticket audience.");
+  const jti = readBoundedString(value.jti, 256);
+  const sessionId = readBoundedString(value.sessionId, 256);
+  const hostId = readBoundedString(value.hostId, 256);
+  const userId = readBoundedString(value.userId, 256);
+  const membershipId = readBoundedString(value.membershipId, 256);
+  const role = asTicketRole(value.role);
+  if (!role) throw new Error("Invalid ticket role.");
+  const authEpoch = readNonNegativeInt(value.authEpoch);
+  const protocolMinimum = readNonNegativeInt(value.protocolMinimum);
+  const protocolMaximum = readNonNegativeInt(value.protocolMaximum);
+  const sessionExpiresAt = readNonNegativeInt(value.sessionExpiresAt);
+  const clientPublicKey = readOptionalBoundedString(value.clientPublicKey, 8_192);
+  const peerHostId = readOptionalBoundedString(value.peerHostId, 256);
+  const signal = readOptionalBoundedString(value.signal, 64);
+  const googleMcpDailyUnitsRaw = value.googleMcpDailyUnits;
+  let googleMcpDailyUnits: number | undefined;
+  if (googleMcpDailyUnitsRaw !== undefined) {
+    if (
+      typeof googleMcpDailyUnitsRaw !== "number" ||
+      !Number.isSafeInteger(googleMcpDailyUnitsRaw) ||
+      googleMcpDailyUnitsRaw < 1 ||
+      googleMcpDailyUnitsRaw > GOOGLE_MCP_MAXIMUM_DAILY_UNITS
+    )
+      throw new Error("Invalid Google MCP daily units.");
+    googleMcpDailyUnits = googleMcpDailyUnitsRaw;
   }
-  if (claims.sessionExpiresAt <= Math.floor(now.getTime() / 1_000))
+  const iat = readNonNegativeInt(value.iat);
+  const exp = readNonNegativeInt(value.exp);
+  if (signalId && signal !== undefined && signal !== signalId) throw new Error("The ticket belongs to another Signal.");
+  if (protocolMinimum > protocolMaximum) throw new Error("Invalid protocol range.");
+  if ((role === "peer") !== (peerHostId !== undefined) || peerHostId === hostId) throw new Error("Invalid peer host.");
+  if (protocolMinimum > REMOTE_TICKET_PROTOCOL_VERSION || protocolMaximum < REMOTE_TICKET_PROTOCOL_VERSION)
+    throw new Error("Unsupported protocol range.");
+  if (sessionExpiresAt <= Math.floor(now.getTime() / 1_000))
     throw new RemoteSessionExpiredError("The remote session expired.");
+  const claims: RemoteTicketClaims = {
+    aud: REMOTE_TICKET_AUDIENCE,
+    jti,
+    sessionId,
+    hostId,
+    userId,
+    membershipId,
+    role,
+    authEpoch,
+    protocolMinimum,
+    protocolMaximum,
+    sessionExpiresAt,
+    iat,
+    exp,
+    ...(clientPublicKey !== undefined ? { clientPublicKey } : {}),
+    ...(peerHostId !== undefined ? { peerHostId } : {}),
+    ...(signal !== undefined ? { signal } : {}),
+    ...(googleMcpDailyUnits !== undefined ? { googleMcpDailyUnits } : {}),
+  };
   return claims;
 }
 

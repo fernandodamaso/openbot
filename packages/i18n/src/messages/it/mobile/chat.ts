@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Riprova adesso.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Impossibile avviare il microfono. Una chiamata o un’altra app potrebbe usarlo. Chiudila, poi riprova.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Il microfono non si è avviato. Chiudi le altre app che usano il microfono o modificano l’audio di questo telefono, poi riprova. Se non basta, riavvia il telefono.",
   "mobile.chat.dictation.unavailable": "Il dettato non è disponibile",
   "mobile.chat.dictation.languageUnsupported": "Il riconoscimento vocale non è disponibile nella tua lingua.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -281,8 +283,14 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Il messaggio non è stato inviato. Parla di nuovo.",
   "mobile.chat.liveVoice.offline": "Il server non è connesso. La conversazione riprende quando si riconnette.",
   "mobile.chat.liveVoice.speakFailed": "Non è stato possibile leggere la risposta ad alta voce.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "L’altoparlante non si è avviato. Chiudi le altre app che riproducono o modificano l’audio di questo telefono, poi riprova. Se non basta, riavvia il telefono.",
   "mobile.chat.liveVoice.voiceNotReady": "Scegli una voce in Impostazioni > Voce.",
   "mobile.chat.liveVoice.voiceMissingTitle": "La voce di risposta non è pronta",
+  "mobile.chat.liveVoice.languageTitle": "Lingua sbagliata?",
+  "mobile.chat.liveVoice.languageBody":
+    "Se la voce dal vivo ha scritto le tue parole nella lingua sbagliata, scegli la lingua che parli. La prossima chiamata se la aspetterà.",
+  "mobile.chat.liveVoice.languageAction": "Scegli la lingua",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Per avviare una conversazione vocale, scarica il modello vocale in Impostazioni > Voce.",
   "mobile.chat.liveVoice.languageUnsupported":
@@ -291,6 +299,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Alla chiave ElevenLabs manca un permesso. Controllalo in Impostazioni > Voce.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs richiede una connessione di rete.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs non ha risposto. Controlla la connessione, poi riprova.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Il tuo server vocale non è riuscito a leggere la risposta. Controllalo in Impostazioni > Voce.",
   "mobile.chat.liveVoice.gptUnsupported":
@@ -434,6 +443,7 @@ export const messages = {
   "mobile.chat.message.saveImagesToPhotos": { one: "Salva immagine in Foto", other: "Salva {count} immagini in Foto" },
   "mobile.chat.message.oneFile": "Un file",
   "mobile.chat.message.text": "Testo del messaggio",
+  "mobile.chat.message.showFull": "Mostra tutto il messaggio",
   "mobile.chat.message.addReaction": "Aggiungi una reazione",
   "mobile.chat.message.react": "Reagisci con {emoji}",
   "mobile.chat.message.moreEmoji": "Altre emoji",
@@ -653,6 +663,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "Sta pensando…",
   "mobile.chat.activity.starting": "Avvio di {provider}…",
   "mobile.chat.activity.waitingForProvider": "In attesa di {provider}…",
+  "mobile.chat.activity.backgroundWork": "In attesa del lavoro in background…",
   "mobile.chat.providerSilent": {
     one: "{provider} non invia nulla da {count} minuto.",
     other: "{provider} non invia nulla da {count} minuti.",

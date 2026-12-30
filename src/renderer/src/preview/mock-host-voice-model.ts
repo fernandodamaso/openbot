@@ -11,7 +11,7 @@ export function createMockHostVoiceModel(): Pick<
   "getVoiceModel" | "changeVoiceModel" | "setVoiceLanguage"
 > {
   const state: HostVoiceModel = {
-    modelId: "parakeet-tdt-0.6b-v3",
+    modelId: "tinyasr",
     language: AUTOMATIC_VOICE_LANGUAGE,
     models: LOCAL_VOICE_MODEL_IDS.map((modelId) => ({ modelId, phase: "missing", progress: null, message: null })),
   };

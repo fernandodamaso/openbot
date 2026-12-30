@@ -1,8 +1,8 @@
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useState } from "react";
-import { type LayoutChangeEvent, useWindowDimensions, View } from "react-native";
-import { useTextScale } from "@/features/settings/model/text-size-store";
+import { type LayoutChangeEvent, View } from "react-native";
+import { useFontScale } from "@/shared/lib/font-scale";
 import { hasTallScript, withoutLineHeight } from "@/shared/lib/tall-script";
 import { typeScale } from "@/shared/lib/type-scale";
 import { Pin, Sparkles } from "@/shared/ui/icons";
@@ -45,7 +45,7 @@ export function ChatRowHeading({
   folderPinned?: boolean;
   primary?: boolean;
 }) {
-  const textScale = useWindowDimensions().fontScale * useTextScale();
+  const textScale = useFontScale();
   const tallScript = hasTallScript(name, title);
   const [nameBox, onNameLayout] = useLineBox(tallScript);
   const [titleBox, onTitleLayout] = useLineBox(tallScript);

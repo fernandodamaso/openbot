@@ -627,6 +627,12 @@
   opacity: 1;
 }
 
+:root .agent-threads-tab-mark-slot:not([data-open]) *,
+:root .agent-threads-tab-mark-slot:not([data-open]) *::before,
+:root .agent-threads-tab-mark-slot:not([data-open]) *::after {
+  animation-play-state: paused;
+}
+
 .agent-threads-tab-mark {
   min-width: 0;
   overflow-x: clip;

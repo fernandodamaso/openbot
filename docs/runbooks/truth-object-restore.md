@@ -106,7 +106,7 @@ HostState gets no writes. [Repeat the drill](#repeat-the-drill) does these setti
 3. Make sure that the production Worker has `SITE_OPERATIONS_ADMIN_TOKEN`. Not confirmed: the token
    is not in `.env.production` or `.env.dev`, and the drill did not read production secrets. If it is
    not set, set a new random value with `wrangler secret put SITE_OPERATIONS_ADMIN_TOKEN` through the
-   Dotenvx command in [AGENTS.md](../../AGENTS.md#account-service-environment-settings).
+   Dotenvx command in [AGENTS.md](../../AGENTS.md#surfaces-secrets-and-local-processes).
 4. Inspect the object now and keep the result. This is your undo point.
 
    ```sh
@@ -177,7 +177,7 @@ one HostState copy on the test Worker, set `HOST_STATE_MODE` to `write` and call
 ## Restore the billing D1
 
 Run the commands from `apps/auth-api` through the Dotenvx command in
-[AGENTS.md](../../AGENTS.md#account-service-environment-settings). Production is `openbot-billing`.
+[AGENTS.md](../../AGENTS.md#surfaces-secrets-and-local-processes). Production is `openbot-billing`.
 Test is `openbot-billing-test`, which the preview environment also uses.
 
 1. Get a decision from the developer. Read `BILLING_D1_MODE` and the state in
@@ -250,7 +250,7 @@ script for the sign-in D1; count the rows that you expect.
 
 `bun run api:truth-restore-drill` (`apps/auth-api/scripts/truth-restore-drill.ts`) runs the full
 drill on the test stack. Run it from the repository root through the Dotenvx command in
-[AGENTS.md](../../AGENTS.md#account-service-environment-settings). It takes about 13 minutes.
+[AGENTS.md](../../AGENTS.md#surfaces-secrets-and-local-processes). It takes about 13 minutes.
 
 1. It refuses to run unless `openbot-auth-api-test` binds `openbot-auth-test` and
    `openbot-billing-test`, `TRUTH_OBJECT_RESTORE` is `on`, `BILLING_D1_MODE` is `off`, and no

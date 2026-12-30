@@ -24,6 +24,7 @@ import { Effect } from "effect";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { type CrmHandle, createCrm } from "../src/backend/crm/crm";
+import type { CrmAgentChange } from "../src/backend/crm/crm-agent-view";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -156,6 +157,16 @@ async function applied(token: string, change: CrmChange): Promise<string | null>
   const result = await apply(token, change);
   assert.ok(result.ok, `${change.kind} conflicted.`);
   return result.id;
+}
+
+function propose(agentId: string, changes: readonly CrmAgentChange[], reason: string, createMissingLabels = false) {
+  return current().crm.agentPropose(agentId, { changes, createMissingLabels, reason, threadId: null });
+}
+
+async function proposed(agentId: string, change: CrmAgentChange, reason: string): Promise<{ proposalId: string }> {
+  const [outcome] = await Effect.runPromise(propose(agentId, [change], reason));
+  assert.ok(outcome?.status === "pending", `The change did not wait for a person: ${JSON.stringify(outcome)}`);
+  return outcome;
 }
 
 async function customer(token: string, id: string) {
@@ -433,16 +444,10 @@ try {
   await step("proposals: the owner approves one agent proposal and rejects another", async () => {
     const [agentId] = (await ok(CRM_ROUTES.overview, ownerToken, {}, decodeRemoteCrmOverview)).agentIds;
     assert.ok(agentId, "No agent has CRM access.");
-    const propose = (domain: string) =>
-      Effect.runPromise(
-        current().crm.agentPropose(agentId, {
-          change: { kind: "customer-update", customerId, patch: { domain } },
-          reason: "The customer's site moved.",
-          threadId: null,
-        }),
-      );
-    const approve = await propose("acme.example");
-    const reject = await propose("wrong.example");
+    const move = (domain: string) =>
+      proposed(agentId, { kind: "customer-update", customerId, patch: { domain } }, "The customer's site moved.");
+    const approve = await move("acme.example");
+    const reject = await move("wrong.example");
     const pending = await ok(CRM_ROUTES.overview, ownerToken, {}, decodeRemoteCrmOverview);
     assert.deepEqual(
       pending.proposals.map((proposal) => proposal.id).sort(),
@@ -472,6 +477,91 @@ try {
     });
     assert.equal(again.status, 404, JSON.stringify(again.body));
     return { pending: pending.proposals.length, member: member.status, decidedAgain: again.status };
+  });
+
+  await step("trusted agent: customer changes apply at once, and plans, payments and hidden fields wait", async () => {
+    const overview = () => ok(CRM_ROUTES.overview, ownerToken, {}, decodeRemoteCrmOverview);
+    const [agentId] = (await overview()).agentIds;
+    assert.ok(agentId, "No agent has CRM access.");
+    assert.deepEqual((await overview()).trustedAgentIds, []);
+    const failure = async (changes: readonly CrmAgentChange[], createMissingLabels = false) =>
+      (await Effect.runPromise(propose(agentId, changes, "Import", createMissingLabels).pipe(Effect.flip))).message;
+    const lead = (name: string, status?: string): CrmAgentChange => ({
+      kind: "customer-create",
+      customer: { name, currency: "EUR", ...(status ? { status } : {}), tags: [] },
+    });
+
+    const listed = record(await Effect.runPromise(current().crm.agentFind(agentId, {})), "find");
+    assert.ok(list(listed.statuses, "statuses").includes("lead"), JSON.stringify(listed.statuses));
+    assert.ok((await failure([lead("Refused", "Demo booked")], true)).includes('"lead"'));
+    assert.ok(!(await overview()).statuses.some((status) => status.label === "Demo booked"));
+
+    const member = await wire(CRM_ROUTES.apply, memberToken, {
+      kind: "agent-level",
+      agentId,
+      level: "edit",
+    });
+    assert.equal(member.status, 403, JSON.stringify(member.body));
+    const setLevel = async (level: "none" | "suggest" | "edit") => {
+      await applied(ownerToken, { kind: "agent-level", agentId, level });
+      const { agentIds, trustedAgentIds } = await overview();
+      return [agentIds, trustedAgentIds];
+    };
+    assert.deepEqual(await setLevel("none"), [[], []]);
+    assert.deepEqual(await setLevel("edit"), [[agentId], [agentId]]);
+    assert.deepEqual(await setLevel("suggest"), [[agentId], []]);
+    assert.deepEqual(await setLevel("edit"), [[agentId], [agentId]]);
+
+    const batch = await Effect.runPromise(
+      propose(
+        agentId,
+        [
+          lead("Import one", "Demo booked"),
+          { kind: "customer-create", customer: { name: "Import two", currency: "EUR", tags: ["Spring fair"] } },
+          { kind: "customer-update", customerId, patch: { address: "1 New Street" } },
+          {
+            kind: "payment-create",
+            payment: { customerId, label: "Setup", amount: "10.00", dueOn: "2027-01-15" },
+          },
+          { kind: "customer-update", customerId, patch: { notes: "Overwrites a hidden field" } },
+          { kind: "customer-create", customer: { name: "Import three", currency: "EUR", notes: "Hidden" } },
+        ],
+        "Import",
+        true,
+      ),
+    );
+    assert.deepEqual(
+      batch.map((outcome) => outcome.status),
+      ["applied", "applied", "applied", "pending", "pending", "pending"],
+    );
+    const after = await overview();
+    assert.equal(after.proposals.length, 3);
+    const booked = after.statuses.find((status) => status.label === "Demo booked");
+    const [one, two] = batch;
+    assert.ok(booked && one?.status === "applied" && two?.status === "applied");
+    assert.equal((await customer(ownerToken, one.customerId)).statusId, booked.id);
+    assert.equal((await customer(ownerToken, two.customerId)).tagIds.length, 1);
+    const updated = await customer(ownerToken, customerId);
+    assert.equal(updated.address, "1 New Street");
+    assert.equal(updated.notes, "Pays on time.");
+    const { activity } = await ok(CRM_ROUTES.activity, ownerToken, { customerId }, decodeRemoteCrmActivityPage);
+    assert.ok(activity.some((item) => item.actor.kind === "agent" && item.actor.id === agentId));
+
+    const names = async () =>
+      (await ok(CRM_ROUTES.customers, ownerToken, {}, decodeRemoteCrmCustomerPage)).customers.map((item) => item.name);
+    const before = await names();
+    const refused = await failure([lead("Half import"), lead("Bad import", "No such status")]);
+    assert.ok(refused.startsWith("Change 2: ") && refused.includes('"Demo booked"'), refused);
+    assert.deepEqual(await names(), before);
+
+    for (const proposal of after.proposals)
+      await applied(ownerToken, { kind: "proposal-decide", proposalId: proposal.id, approve: false });
+    await applied(ownerToken, { kind: "agent-access", agentIds: [] });
+    await applied(ownerToken, { kind: "agent-access", agentIds: [agentId] });
+    assert.deepEqual((await overview()).trustedAgentIds, []);
+    for (const outcome of [one, two])
+      await applied(ownerToken, { kind: "customer-delete", customerId: outcome.customerId });
+    return { outcomes: batch.map((outcome) => outcome.status), refused };
   });
 
   await step("event: the owner's socket hears crm-changed and the member's socket does not", async () => {
@@ -513,16 +603,10 @@ try {
     const ids: string[] = [];
     for (const [number, agentId] of agentIds.entries())
       for (let index = 0; index < 50; index++) {
-        const proposal = await Effect.runPromise(
-          current().crm.agentPropose(agentId, {
-            change: {
-              kind: "customer-update",
-              customerId,
-              patch: { notes: `${number}-${index} `.padEnd(4_000, "n") },
-            },
-            reason: "r".repeat(1_000),
-            threadId: null,
-          }),
+        const proposal = await proposed(
+          agentId,
+          { kind: "customer-update", customerId, patch: { notes: `${number}-${index} `.padEnd(4_000, "n") } },
+          "r".repeat(1_000),
         );
         ids.push(proposal.proposalId);
       }

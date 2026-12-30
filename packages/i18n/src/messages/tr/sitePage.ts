@@ -150,9 +150,12 @@ export const messages = {
     "Hediye simgesine bakın. Hoş geldin kredileriniz isteğin tüm ücretini karşılamalıdır. Bu kredileri satın aldığınız kredilerle birleştiremez veya bir sunucuya aktaramazsınız.",
   "sitePage.credits.license": "Paketler ve lisanslar",
   "sitePage.credits.licenseBody":
-    "Kendiniz veya bir sunucu için paket satın almak üzere uygulamada Krediler bölümünü açın. Starter her ay {starter} kredi içerir. Team ise {people} kişi için {team} kredi ve her ek kişi için {extra} kredi içerir. Kullanılmayan lisans kredilerinin süresi her ay dolar.",
+    "Kendiniz veya bir sunucu için paket satın almak üzere uygulamada Krediler bölümünü açın. Lisansı olan her kişi her ay {amount} kredi alır. Kullanılmayan lisans kredilerinin süresi her ay dolar.",
   "sitePage.credits.googleAppsBody":
     "OpenBot üzerinden Google’da oturum açtığınızda Gmail, Google Takvim ve Google Drive her sunucuda ayda {free} ücretsiz çağrıyı paylaşır. Sonrasında 1 krediyle {perCredit} çağrı yapabilirsiniz. Gmail’de her ileti dizisi araması veya taslakları listeleme isteği {search} çağrı sayılır.",
+  "sitePage.credits.hosting": "Uygulama barındırma ve canlı veri",
+  "sitePage.credits.hostingBody":
+    "Yayınlanan web siteleri ve uygulamalar süre sınırı olmadan çevrimiçi kalır ve statik sayfalar için kredi harcamaz. Canlı özellikler (çok oyunculu, anketler, skor tabloları ve paylaşılan durum) hesap başına küçük bir aylık başlangıç kotası içerir. Ardından uygulama başına aylık sınırla kredi açabilirsiniz: 1 kredi yaklaşık 50 dakika çok oyunculu veya 2.000 kayıt ve yanıtı karşılar. Ek site yuvaları tanesi {slotCredits} kredidir.",
   "sitePage.credits.unavailable": "Model fiyatları geçici olarak kullanılamıyor.",
   "sitePage.credits.search": "Model veya sağlayıcı ara",
   "sitePage.credits.categories": "Model türleri",
@@ -576,4 +579,26 @@ export const messages = {
   "sitePage.site.footer.available": "macOS, Windows, Linux, iOS ve Android için mevcut",
   "sitePage.site.footer.made": "Polonya'da {love} yapıldı",
   "sitePage.site.footer.love": "sevgiyle",
+  "sitePage.site.footer.cookies": "Çerez ayarları",
+  "sitePage.site.cookies.region": "Çerez izni",
+  "sitePage.site.cookies.description": "Ziyaretleri ve reklamları ölçmek için isteğe bağlı çerezler kullanıyoruz.",
+  "sitePage.site.cookies.privacyPolicy": "Gizlilik politikası",
+  "sitePage.site.cookies.customize": "Ayarlar",
+  "sitePage.site.cookies.decline": "Reddet",
+  "sitePage.site.cookies.accept": "Kabul et",
+  "sitePage.site.cookies.acceptAll": "Tümünü kabul et",
+  "sitePage.site.cookies.dialogTitle": "Çerez ayarları",
+  "sitePage.site.cookies.dialogDescription":
+    "OpenBot'un openbot.run üzerinde hangi isteğe bağlı çerezleri kullanabileceğini seçin. Seçiminizi istediğiniz zaman değiştirebilir veya geri çekebilirsiniz.",
+  "sitePage.site.cookies.close": "Çerez ayarlarını kapat",
+  "sitePage.site.cookies.necessaryTitle": "Gerekli",
+  "sitePage.site.cookies.necessaryDescription": "Oturum açma bilgilerini, dil tercihinizi ve çerez kararınızı korur.",
+  "sitePage.site.cookies.alwaysOn": "Her zaman açık",
+  "sitePage.site.cookies.analyticsTitle": "Analitik (Google)",
+  "sitePage.site.cookies.analyticsDescription": "Site ziyaretlerini ve performansı ölçmek için Google Tag yükler.",
+  "sitePage.site.cookies.marketingTitle": "Pazarlama (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "Reklamları ve masaüstü uygulama indirmelerini ölçmek için Meta Pixel yükler.",
+  "sitePage.site.cookies.declineAll": "Tümünü reddet",
+  "sitePage.site.cookies.save": "Tercihleri kaydet",
 } as const satisfies PartialTranslation<typeof source>;

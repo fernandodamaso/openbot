@@ -6,6 +6,7 @@ import { normalizeMessage } from "@openbot/user-errors/reference";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { playVoiceStop } from "../../voice-limit-sound";
 import type { ConversationTarget } from "./conversation-types";
+import { MicrophoneStartTimeout } from "./microphone-start";
 
 export type VoiceStopReason = "limit" | "microphone" | "left";
 
@@ -45,6 +46,7 @@ export function announceLostRecording(): void {
 
 export function voiceCaptureError(error: unknown) {
   const { t } = currentText();
+  if (error instanceof MicrophoneStartTimeout) return t("composer.voice.microphoneDidNotStart");
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")) {
     return t("composer.voice.blocked");
   }
@@ -80,8 +82,7 @@ export function silentMicrophoneText(microphone: string): string {
   return `${silent} ${t(SILENT_MICROPHONE_HELP_TEXT[currentDevicePlatform()])}`;
 }
 
-export async function noSpeechText(recording: Blob, microphone: string): Promise<string> {
-  return (await isDigitallySilent(recording))
-    ? silentMicrophoneText(microphone)
-    : currentText().t("composer.voice.noSpeechDetected");
+export async function noSpeechText(recording: Blob | boolean, microphone: string): Promise<string> {
+  const silent = typeof recording === "boolean" ? recording : await isDigitallySilent(recording);
+  return silent ? silentMicrophoneText(microphone) : currentText().t("composer.voice.noSpeechDetected");
 }

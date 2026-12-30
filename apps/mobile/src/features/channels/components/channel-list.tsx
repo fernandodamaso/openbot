@@ -19,7 +19,11 @@ import {
   ChatRowTime,
   PINNED_AVATAR_SIZE,
 } from "@/features/agents/components/chat-row";
-import { useChatRowDormant } from "@/features/agents/components/chat-row-activation";
+import {
+  useChatRowDormant,
+  useChatRowLight,
+  useChatRowsAsleep,
+} from "@/features/agents/components/chat-row-activation";
 import { PinnedChatItem } from "@/features/agents/components/pinned-agents-grid";
 import { useChatFolderPin, useChatFolderPinMark } from "@/features/agents/components/use-chat-folder-pin";
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
@@ -148,6 +152,14 @@ function ChannelContextMenuLink({
     handleCopyId,
     handleDelete,
   } = useChannelMenuActions(channel, serverId, !dormant);
+  const light = useChatRowLight(dormant);
+  if (light)
+    return (
+      <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
+        <Link.Trigger>{children}</Link.Trigger>
+        <Link.Menu>{null}</Link.Menu>
+      </Link>
+    );
   return (
     <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
       <Link.Trigger>{children}</Link.Trigger>
@@ -303,7 +315,9 @@ export const ChannelListRow = memo(function ChannelListRow({
   const disconnected = useMobileWorkspaceSelector(
     ({ servers }) => !servers.some((server) => server.id === serverId && showsOnline(server)),
   );
-  const dormant = useChatRowDormant(pinned ? null : `channel:${channel.id}`);
+  const rowDormant = useChatRowDormant(pinned ? null : `channel:${channel.id}`);
+  const asleep = useChatRowsAsleep();
+  const dormant = pinned ? asleep : rowDormant;
   const [menuKey, setMenuKey] = useState(0);
   const drag = useChatDrag(pinned ? "pin" : "row", () => ({
     chat: { kind: "channel", id: channel.id },

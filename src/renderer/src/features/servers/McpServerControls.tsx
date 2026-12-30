@@ -36,6 +36,7 @@ import {
   mcpProviderLimitNote,
   mcpStatusLabel,
   mcpStatusVariant,
+  mcpTestNote,
   mcpUrlAtAddress,
 } from "./mcp-servers";
 
@@ -258,6 +259,13 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                     </ItemDescription>
                   )}
                 </Show>
+                <Show when={mcpTestNote(test())}>
+                  {(note) => (
+                    <ItemDescription class="server-mcp-row-text" role="status">
+                      {note()}
+                    </ItemDescription>
+                  )}
+                </Show>
                 <Show when={state.alreadySignedIn && signedIn() && (!test() || test()?.status === "passed")}>
                   <ItemDescription class="server-mcp-row-text" role="status">
                     {t("mcp.panel.alreadySignedIn", { name: server().name })}
@@ -377,15 +385,11 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                 />
               </ItemActions>
             </Item>
-            <Show when={waiting() ? props.tools.signIn()?.copyLink : undefined}>
-              {(copy) => (
+            <Show when={waiting() ? props.tools.signIn()?.link : undefined}>
+              {(link) => (
                 <Item class="settings-modal-row">
                   <ItemContent class="server-mcp-sign-in-link">
-                    <McpSignInLinkCopy
-                      onCopy={copy()}
-                      onPaste={props.tools.signIn()?.pasteAddress}
-                      waitingNote={false}
-                    />
+                    <McpSignInLinkCopy link={link()} onPaste={props.tools.signIn()?.pasteAddress} waitingNote={false} />
                   </ItemContent>
                 </Item>
               )}

@@ -14,6 +14,8 @@ import { CompareFaq, CompareHero, CompareSources, PlanCard, RevealSection } from
 import { DataArticleFrame } from "../content/DataArticleFrame";
 import { LandingIcon } from "../landing/LandingIcon";
 import { ProviderMarks } from "./ProviderMarks";
+import "../compare/Compare.css";
+import "./Provider.css";
 
 export interface ProviderArticlePageProps {
   collection: ContentCollection<"providers">;

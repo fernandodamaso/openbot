@@ -31,6 +31,7 @@ import {
   accountLiveHostsOn,
   accountLiveSignInStateOn,
   accountLiveTicketsOn,
+  hostListCopyOn,
   type SignInListRead,
 } from "./account-live";
 import {
@@ -48,17 +49,25 @@ import {
   BillingCopyStore,
   type BillingCopySync,
 } from "./billing-copy-store";
+import {
+  creditHostFence,
+  ServerWalletCopy,
+  type ServerWalletCopyReply,
+  type ServerWalletRow,
+  serverWalletsStatement,
+} from "./credit-server-wallets";
 import { D1AuthRepository } from "./d1-auth-repository";
+import { withD1ReplicaReads } from "./d1-request-session";
 import { earliest } from "./earliest";
 import { runApiEffect } from "./effect-runtime";
 import { hostCopySinkName } from "./host-copy-sink-shard";
-import { hostD1WriteTruth, noteSettledHostD1, withHostD1Truth } from "./host-d1";
+import { hostD1Mode, hostD1WriteTruth, noteSettledHostD1, withHostD1Truth } from "./host-d1";
 import { HostListCopy, type HostListCopyReply } from "./host-list-copy";
-import { HostListReads } from "./host-list-reads";
+import { type HostListClientBookmarks, HostListReads } from "./host-list-reads";
 import { outboxRetriesSpent, outboxRetryAt } from "./host-truth-outbox";
 import { countObjectCall } from "./object-call-counts";
 import { OBJECT_RESTORE_RESTART, type ObjectRestorePoint, objectRestorePoint } from "./object-restore-point";
-import { observedD1 } from "./observed-d1";
+import { observedD1, primaryD1, replicaD1, replicaShowsClientWrites } from "./observed-d1";
 import { RemoteControlPlane, RemoteControlPlaneError, signedInAccountOf } from "./remote-control-plane";
 import { sessionActivity } from "./session-truth";
 import {
@@ -213,6 +222,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   #copyFailures = 0;
   #copyRetryAt: number | null = null;
   #copiedAt: number | null = null;
+  #hostListSeparate: boolean | null = null;
   readonly #madeAt = Date.now();
   readonly #hostListReads = new HostListReads(this.ctx.storage.sql);
   readonly #hostListCopy = new HostListCopy({
@@ -223,9 +233,35 @@ export class AccountLive extends DurableObject<WorkerBindings> {
           newerAccountBookmark(this.#bookmark, client.main),
           this.env.HOST_DB,
           client,
-          () => runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+          () => {
+            this.#hostListSeparate = hostD1WriteTruth(this.env) !== null;
+            return runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user));
+          },
         ),
       ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark })),
+  });
+  readonly #serverWalletsCopy = new ServerWalletCopy({
+    read: (userId, client, expectedSeparate) =>
+      withHostD1Truth(this.env, () =>
+        this.#hostListReads.read(
+          this.env.DB,
+          newerAccountBookmark(this.#bookmark, client.main),
+          this.env.HOST_DB,
+          client,
+          async () => {
+            const hostTruth = hostD1WriteTruth(this.env);
+            const separate = hostTruth !== null;
+            if (separate !== expectedSeparate) return null;
+            const mode = hostD1Mode(this.env);
+            const database = hostTruth ?? this.env.DB;
+            const checkFence = mode === "read" || mode === "write";
+            const fence = creditHostFence(separate, checkFence);
+            const replica = await serverWalletsStatement(replicaD1(database), userId, fence).all<ServerWalletRow>();
+            if (!separate || replica.results.length > 0 || replicaShowsClientWrites(database)) return replica.results;
+            return (await serverWalletsStatement(primaryD1(database), userId, fence).all<ServerWalletRow>()).results;
+          },
+        ),
+      ).then((listed) => ({ rows: listed.value, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark })),
   });
 
   #countCall(method: string): void {
@@ -326,22 +362,42 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     if (this.#hostsInFlight >= ACCOUNT_LIVE_HOSTS_IN_FLIGHT) return hostsError(request.id, 429, "rate_limited");
     this.#hostsInFlight += 1;
     try {
-      const listed = await withHostD1Truth(this.env, () =>
-        this.#hostListReads.read(
-          this.env.DB,
-          newerAccountBookmark(this.#bookmark, request.bookmark),
-          this.env.HOST_DB,
-          null,
-          () => runApiEffect(this.#listHosts(account)),
-        ),
+      const auth = await withD1ReplicaReads(this.env.DB, newerAccountBookmark(this.#bookmark, request.bookmark), () =>
+        runApiEffect(this.#authenticateAccount(account)),
       );
-      if (!listed.value) return hostsError(request.id, 401, "unauthorized");
-      const reply = encodeAccountLiveHostsReply({
-        type: "hosts",
-        id: request.id,
-        body: listed.value,
-        bookmark: listed.bookmark,
-      } satisfies AccountLiveHostsReply);
+      if (!auth.value) return hostsError(request.id, 401, "unauthorized");
+      const user = auth.value;
+      const client: HostListClientBookmarks = { main: request.bookmark, host: null };
+      let reply: string;
+      if (hostListCopyOn(this.env)) {
+        const listed = await this.#hostListCopy.list(user, client, Date.now());
+        if (listed.kind === "refused") return hostsError(request.id, listed.status, listed.code);
+        if (listed.kind === "failed") return hostsError(request.id, 503, "service_unavailable");
+        if (new TextEncoder().encode(listed.text).byteLength > ACCOUNT_LIVE_HOSTS_MAX_BYTES)
+          return hostsError(request.id, 413, "too_large");
+        reply = encodeAccountLiveHostsReply({
+          type: "hosts",
+          id: request.id,
+          body: JSON.parse(listed.text),
+          bookmark: newerAccountBookmark(auth.bookmark, listed.bookmark ?? null),
+        } satisfies AccountLiveHostsReply);
+      } else {
+        const listed = await withHostD1Truth(this.env, () =>
+          this.#hostListReads.read(
+            this.env.DB,
+            newerAccountBookmark(this.#bookmark, request.bookmark),
+            this.env.HOST_DB,
+            client,
+            () => runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+          ),
+        );
+        reply = encodeAccountLiveHostsReply({
+          type: "hosts",
+          id: request.id,
+          body: listed.value,
+          bookmark: newerAccountBookmark(auth.bookmark, listed.bookmark),
+        } satisfies AccountLiveHostsReply);
+      }
       if (new TextEncoder().encode(reply).byteLength > ACCOUNT_LIVE_HOSTS_MAX_BYTES)
         return hostsError(request.id, 413, "too_large");
       return reply;
@@ -354,17 +410,13 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     }
   }
 
-  #listHosts(account: AccountLiveAccount) {
+  #authenticateAccount(account: AccountLiveAccount) {
     const auth = this.#authRepository();
-    const remote = this.#remoteControlPlane();
     return Effect.gen(function* () {
       const now = Date.now();
-      const user =
-        "authSessionHash" in account
-          ? yield* auth.authenticateTokenHash(account.authSessionHash, now, "replica")
-          : yield* auth.authenticateSessionId(account.authSessionId, account.userId, now, "replica");
-      if (!user) return null;
-      return yield* remote.listHostsWithTransfers(user);
+      return "authSessionHash" in account
+        ? yield* auth.authenticateTokenHash(account.authSessionHash, now, "replica")
+        : yield* auth.authenticateSessionId(account.authSessionId, account.userId, now, "replica");
     });
   }
 
@@ -417,6 +469,27 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     return this.#hostListCopy.list(user, { main: bookmark, host: hostBookmark }, Date.now());
   }
 
+  serverWallets(
+    userId: string,
+    bookmark: string | null = null,
+    hostBookmark: string | null = null,
+    expectedSeparate = false,
+    hostD1SettledAt?: number,
+  ): Promise<ServerWalletCopyReply> {
+    this.#countCall("serverWallets");
+    noteSettledHostD1(this.env, hostD1SettledAt);
+    const now = Date.now();
+    const client: HostListClientBookmarks = { main: bookmark, host: hostBookmark };
+    const emptyBookmark = this.#hostListCopy.emptyHostBookmark(userId, client, now);
+    if (
+      emptyBookmark !== undefined &&
+      this.#hostListSeparate === expectedSeparate &&
+      (hostD1WriteTruth(this.env) !== null) === expectedSeparate
+    )
+      return Promise.resolve({ kind: "rows", rows: [], hostBookmark: emptyBookmark });
+    return this.#serverWalletsCopy.list(userId, client, expectedSeparate, now);
+  }
+
   changed(topics: readonly AccountLiveTopic[], bookmark: string | null): number {
     this.#countCall("changed");
     const previous = this.#currentVersion();
@@ -424,6 +497,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     if (topics.includes("servers") || topics.includes("profile")) {
       this.#hostListReads.changed();
       this.#hostListCopy.clear();
+      this.#serverWalletsCopy.clear();
     }
     if (!this.#schema) {
       this.ctx.storage.sql.exec(SCHEMA);

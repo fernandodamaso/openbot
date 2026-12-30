@@ -1,8 +1,6 @@
 import { billingCall } from "./billing-errors";
+import { creditHostFence } from "./credit-server-wallets";
 import { primaryD1 } from "./observed-d1";
-
-const MAIN_OPEN = " AND EXISTS (SELECT 1 FROM host_d1_capture WHERE id = 1 AND closed = 0)";
-const HOST_OPEN = " AND EXISTS (SELECT 1 FROM host_d1_state WHERE id = 1 AND truth = 'host' AND closed = 0)";
 
 export function creditHosts(main: D1Database, database = main, checkFence = false) {
   const separate = database !== main;
@@ -10,7 +8,7 @@ export function creditHosts(main: D1Database, database = main, checkFence = fals
     database,
     separate,
     primary: separate || checkFence ? primaryD1(database) : database,
-    fence: separate ? HOST_OPEN : checkFence ? MAIN_OPEN : "",
+    fence: creditHostFence(separate, checkFence),
   } as const;
 }
 

@@ -83,6 +83,7 @@ const { billing, hosting } = createHostedBilling(
     removeHost: () => Effect.void,
     planChanged: () => Effect.void,
     licenseChanged: () => Effect.void,
+    seatChanged: () => Effect.void,
     schedule: (effect) => scheduled.push(Effect.runPromise(effect)),
     fetch: async (input, init) => {
       if (input === alertUrl) {

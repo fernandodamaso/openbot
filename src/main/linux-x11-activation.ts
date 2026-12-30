@@ -9,7 +9,9 @@ const requireModule = createRequire(import.meta.url);
 const X11_CLIENT_MESSAGE_EVENT = 33;
 const SUBSTRUCTURE_NOTIFY_MASK = 1 << 19;
 const SUBSTRUCTURE_REDIRECT_MASK = 1 << 20;
+const EWMH_SOURCE_APPLICATION = 1;
 const EWMH_SOURCE_PAGER_OR_TOOL = 2;
+const EWMH_STATE_ADD = 1;
 const X11_CURRENT_TIME = 0;
 const NO_REQUESTOR_ACTIVE_WINDOW = 0;
 const X_EVENT_SIZE_IN_LONGS = 24;
@@ -92,7 +94,10 @@ function loadXlibOnce(): Xlib | null {
   return xlibAfterFirstLoad;
 }
 
-export function forceActivateX11Window(window: BrowserWindow): void {
+function askX11WindowManager(
+  window: BrowserWindow,
+  request: { message: string; purpose: string; data: (atom: (name: string) => number) => number[] },
+): void {
   if (process.platform !== "linux") return;
   const x = loadXlibOnce();
   if (!x) return;
@@ -101,10 +106,11 @@ export function forceActivateX11Window(window: BrowserWindow): void {
     const xid = Number(x.koffi.decode(handle, handle.length === 8 ? "uint64_t" : "uint32_t"));
     const display = x.openDisplay(null);
     if (!display) {
-      logger.warn("Unable to open the X11 display to focus a dock window.");
+      logger.warn(`Unable to open the X11 display to ${request.purpose}.`);
       return;
     }
     try {
+      const atom = (name: string) => x.internAtom(display, name, 0);
       x.sendEvent(display, x.defaultRootWindow(display), 0, SUBSTRUCTURE_NOTIFY_MASK | SUBSTRUCTURE_REDIRECT_MASK, {
         xclient: {
           type: X11_CLIENT_MESSAGE_EVENT,
@@ -112,17 +118,33 @@ export function forceActivateX11Window(window: BrowserWindow): void {
           send_event: 1,
           display,
           window: xid,
-          message_type: x.internAtom(display, "_NET_ACTIVE_WINDOW", 0),
+          message_type: atom(request.message),
           format: 32,
-          data: [EWMH_SOURCE_PAGER_OR_TOOL, X11_CURRENT_TIME, NO_REQUESTOR_ACTIVE_WINDOW, 0, 0],
+          data: request.data(atom),
         },
       });
     } finally {
       x.closeDisplay(display);
     }
   } catch (error) {
-    logger.warn("Unable to ask the X11 window manager to focus a dock window:", toLogValue(error));
+    logger.warn(`Unable to ask the X11 window manager to ${request.purpose}:`, toLogValue(error));
   }
+}
+
+export function forceActivateX11Window(window: BrowserWindow): void {
+  askX11WindowManager(window, {
+    message: "_NET_ACTIVE_WINDOW",
+    purpose: "focus a dock window",
+    data: () => [EWMH_SOURCE_PAGER_OR_TOOL, X11_CURRENT_TIME, NO_REQUESTOR_ACTIVE_WINDOW, 0, 0],
+  });
+}
+
+export function keepX11WindowOffTaskbar(window: BrowserWindow): void {
+  askX11WindowManager(window, {
+    message: "_NET_WM_STATE",
+    purpose: "keep a window off the taskbar",
+    data: (atom) => [EWMH_STATE_ADD, atom("_NET_WM_STATE_SKIP_TASKBAR"), 0, EWMH_SOURCE_APPLICATION, 0],
+  });
 }
 
 export function openX11RootProperties(): X11RootProperties | null {

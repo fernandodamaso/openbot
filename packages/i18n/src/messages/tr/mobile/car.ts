@@ -41,12 +41,13 @@ export const messages = {
     "OpenBot ses ayarlarını henüz okuyamıyor. Telefonunun kilidini aç, sonra tekrar dene.",
   "mobile.car.voice.needsUnlockShort": "Telefonunun kilidini aç, sonra tekrar dene",
   "mobile.car.voice.needsVoiceMatch":
-    "Arabada konuşmak için telefonunda OpenBot'u açıp Ayarlar > {section} > {page} bölümünden {setting} özelliğini aç.",
-  "mobile.car.voice.needsVoiceMatchShort": "Telefonundaki OpenBot'ta {setting} özelliğini aç",
+    "Arabada konuşmak için telefonundaki OpenBot'ta {setting} özelliğini aç: kenar çubuğunun altındaki adına dokun, ardından {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort":
+    "Telefonundaki OpenBot'ta {setting} özelliğini aç: kenar çubuğunda adına dokun",
   "mobile.car.voice.needsReplyVoice": "Telefonundaki OpenBot'ta bir yanıt sesi seç: Ayarlar > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "Telefonundaki OpenBot'ta bir yanıt sesi seç",
-  "mobile.car.voice.needsVoiceModel": "Telefonundaki OpenBot'ta ses modelini indir: Ayarlar > {section} > {setting}.",
-  "mobile.car.voice.needsVoiceModelShort": "Telefonundaki OpenBot'ta ses modelini indir",
+  "mobile.car.voice.needsVoiceModel": "Telefonundaki OpenBot'ta Supertonic 3'ü indir: Ayarlar > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "Telefonundaki OpenBot'ta Supertonic 3'ü indir",
   "mobile.car.voice.ok": "Tamam",
   "mobile.car.action.mute": "Sessiz",
   "mobile.car.action.unmute": "Sesi aç",

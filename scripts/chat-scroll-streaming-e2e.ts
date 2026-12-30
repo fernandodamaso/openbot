@@ -270,6 +270,13 @@ async function measureFollowing(page: Page, story: StoryCase) {
       let maxRemaining = 0;
       let minScrollTopDelta = 0;
       let samples = 1;
+      let maxPaintedGap = 0;
+      const list = area.querySelector(".virtual-chat-list");
+      if (!list) throw new Error("The message list is missing.");
+      const paints = new ResizeObserver(() => {
+        maxPaintedGap = Math.max(read().gap, maxPaintedGap);
+      });
+      paints.observe(list);
       while (samples <= 1800) {
         await frame();
         samples++;
@@ -284,6 +291,7 @@ async function measureFollowing(page: Page, story: StoryCase) {
         before = after;
         if (after.scrollHeight - start >= minimum) break;
       }
+      paints.disconnect();
       const current = document.querySelector(selector);
       return {
         start,
@@ -297,13 +305,14 @@ async function measureFollowing(page: Page, story: StoryCase) {
         lost,
         samples,
         maxRemaining,
+        maxPaintedGap,
         minScrollTopDelta,
         largestDrop,
       };
     },
     { selector: SCROLL, minimum: GROWTH },
   );
-  const { start, end, samples, maxRemaining, minScrollTopDelta, lost } = observation;
+  const { start, end, samples, maxRemaining, maxPaintedGap, minScrollTopDelta, lost } = observation;
   assert(
     end - start >= GROWTH && samples > 1,
     `Expected ${story.id} to grow by at least ${GROWTH} px. ${JSON.stringify(observation)}`,
@@ -313,6 +322,10 @@ async function measureFollowing(page: Page, story: StoryCase) {
     minScrollTopDelta >= -TOLERANCE,
     `The chat moved up ${-minScrollTopDelta} px in ${story.id}. ${JSON.stringify(observation.largestDrop)}`,
   );
+  assert(
+    maxPaintedGap <= TOLERANCE,
+    `New content in ${story.id} pushed the end of the chat ${maxPaintedGap} px below the view before the chat followed it.`,
+  );
   await page.waitForFunction(
     ({ selector, limit }) => {
       const area = document.querySelector(selector);
@@ -320,7 +333,7 @@ async function measureFollowing(page: Page, story: StoryCase) {
     },
     { selector: SCROLL, limit: TOLERANCE },
   );
-  return { maxRemaining, minScrollTopDelta, samples };
+  return { maxRemaining, maxPaintedGap, minScrollTopDelta, samples };
 }
 
 async function focusAbove(page: Page, preventScroll = false): Promise<void> {

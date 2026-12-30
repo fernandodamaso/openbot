@@ -23,6 +23,7 @@ import { createMemo, Show } from "solid-js";
 interface VoiceLanguageRowProps {
   value: VoiceLanguage | null;
   languages: readonly WhisperLanguage[] | undefined;
+  allowAutomatic?: boolean | undefined;
   description: string;
   disabled: boolean;
   mount: HTMLElement | undefined;
@@ -49,7 +50,7 @@ export function VoiceLanguageRow(props: VoiceLanguageRowProps) {
     const sorted = [...languages].sort((left, right) =>
       collator.compare(names.get(left) ?? left, names.get(right) ?? right),
     );
-    return own ? sorted : [AUTOMATIC_VOICE_LANGUAGE, ...sorted];
+    return own && !props.allowAutomatic ? sorted : [AUTOMATIC_VOICE_LANGUAGE, ...sorted];
   });
   const LanguageLabel = (labelProps: { language: VoiceLanguage | undefined }) => (
     <Show when={labelProps.language}>

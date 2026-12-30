@@ -40,6 +40,7 @@ export interface McpServerConfig {
 export interface McpTestResult {
   toolCount: number;
   error: string | null;
+  providerNote?: string;
 }
 
 export interface McpConfigErrors {
@@ -201,7 +202,12 @@ export function isMcpServerConfig(value: unknown): value is McpServerConfig {
 }
 
 export function isMcpTestResult(value: unknown): value is McpTestResult {
-  return isDynamicRecord(value) && isToolCount(value.toolCount) && isErrorText(value.error);
+  return (
+    isDynamicRecord(value) &&
+    isToolCount(value.toolCount) &&
+    isErrorText(value.error) &&
+    (value.providerNote === undefined || (value.providerNote !== null && isErrorText(value.providerNote)))
+  );
 }
 
 export function decodeMcpServerConfigs(value: unknown): McpServerConfig[] {
@@ -333,6 +339,11 @@ export function relayPageUrl(page: URL): string | null {
 
 export function decodeMcpSignInPage(value: unknown): string | null {
   if (value !== null && !isBounded(value, INPUT_LIMITS.identifier)) throw new Error("Invalid MCP server response.");
+  return value;
+}
+
+export function decodeMcpSignInLinkReady(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid MCP server response.");
   return value;
 }
 

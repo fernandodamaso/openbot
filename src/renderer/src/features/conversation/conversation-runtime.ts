@@ -113,12 +113,14 @@ export interface ConversationRuntime {
     | "cancelStream"
     | "onStreamTranscript"
   >;
+  microphoneAllowed: OpenBotDesktopApi["microphoneAllowed"];
   openUrl: OpenBotDesktopApi["openUrl"];
   githubConnector?: Pick<OpenBotDesktopApi["githubConnector"], "hostStatus"> | undefined;
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;
   sideQuestionThreads?: boolean | undefined;
   dictation?: boolean | undefined;
   liveVoice?: CodexLivePort | undefined;
+  enableLiveVoice?: (() => void) | undefined;
   geminiLive?: GeminiLivePort | undefined;
   liveVoiceThreads?: boolean | undefined;
   skillCatalog?: SkillCatalogCalls | undefined;

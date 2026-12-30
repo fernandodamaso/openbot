@@ -16,7 +16,11 @@ export const NOTION_PLUGIN_GUIDE: PluginGuide = {
     },
     {
       title: "Answer comments on a page",
-      text: "The notion-get-comments tool lists the comments and discussions on a page. The notion-create-comment tool adds a comment to a page or a block, or a reply to a discussion. The agent can collect review notes and answer each one.",
+      text: "The notion-get-comments tool lists the comments and discussions on a page. The notion-create-comment tool adds a comment to a page or a block, or a reply to a discussion. Combine it with a Notion webhook routine (comment.created with filter /authors/0/type = person) or page.properties_updated so the agent replies to comments and updates assigned tasks automatically.",
+    },
+    {
+      title: "Call OpenBot from Notion Custom Agents",
+      text: "Create a remote connection in Server Settings -> MCP access with Use agents' connected apps enabled, then add the public URL and bearer key as a Custom MCP server in a Notion Custom Agent.",
     },
   ],
   faq: [

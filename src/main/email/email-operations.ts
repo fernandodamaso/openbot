@@ -137,7 +137,10 @@ export interface EmailServiceOptions {
   drafts: EmailDraftFiles;
   agentIds?: () => readonly string[];
   microsoft?: MicrosoftMailOptions;
+  sentRetryWaitsMs?: readonly number[];
 }
+
+export type EmailFiledSendResult = EmailSendResult & { sentCopy?: "missing" | "unconfirmed" };
 
 export interface EmailArrivalListener {
   wants(accountId: string): boolean;
@@ -157,14 +160,18 @@ export interface EmailWorkflowSend {
   subject: string;
   text: string;
   draft: boolean;
+  knownToRecipients: string;
 }
+
+export type EmailWorkflowSendResult = EmailSendResult | { ok: false; heldForSecret: "draft-saved" | "draft-failed" };
 
 export interface EmailService extends EmailOperations {
   followUpMailboxes(): FollowUpMailbox[] | null;
   checkFollowUp(ref: FollowUpMail, verifySender?: boolean): Effect.Effect<MailCheck, EmailError>;
   setArrivalListener(listener: EmailArrivalListener | null): void;
   readArrival(arrival: EmailArrival): Effect.Effect<EmailArrivalMail | null, EmailError>;
-  sendFromWorkflow(input: EmailWorkflowSend): Effect.Effect<EmailSendResult, EmailError>;
+  sendFromWorkflow(input: EmailWorkflowSend): Effect.Effect<EmailWorkflowSendResult, EmailError>;
+  sendAndFile(input: EmailSendInput): Effect.Effect<EmailFiledSendResult, EmailError>;
   sendsWithoutAsking(agentId: string): Effect.Effect<boolean, EmailError>;
   setSendsWithoutAsking(agentId: string, allowed: boolean): Effect.Effect<void, EmailError>;
   start(): void;

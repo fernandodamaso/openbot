@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Update your joined server to 0.98.0 to use the new server features and fixes.",
+      "If you share an app with rooms, a shared list, a leaderboard or a survey, open its share window in App Studio and check the usage size. On Free, these parts pause when the small free amount of the month is used.",
+      "If you own a Team license, check in Settings > Billing that the right people have a license. OpenBot gives the licenses first to you and then to the members of your servers.",
+      "If you use Control+Space for a different action, such as the keyboard language, change the Glide shortcut in Settings > Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Open Glide over any app with Control+Space on Mac or Ctrl+Space on Windows and Linux. Talk or type to get answers, drawings on your screen and help with clicks and typing.",
+          "Find apps that other people made in App Studio. Open Explore, play an app, and make your own version when its maker permits it.",
+          "Manage a shared app in one window. Copy the link, publish your new edits, choose a monthly usage size or stop sharing.",
+          "Assign Team licenses to people by email in Settings > Billing. You can move a license to a different person and let other members manage licenses.",
+          "Dictate with TinyASR, a small speech model for 65 languages that runs on your computer. New installations use it by default, and you can select it in Settings > Voice.",
+          "Dictate into any app on this computer with Wisper. Turn it on in Settings > Wisper, where you also find the talk key.",
+          "Connect Notion from Marketplace > Apps. Agents can work with Notion AI and answer Notion comments and tasks.",
+          "Let an agent that you trust change CRM customers without approval. Choose \"Edit customers\" for the agent in Suggestions on the CRM page."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Shared App Studio apps no longer expire. They stay online until you stop sharing them, delete the app or delete your account.",
+          "App Studio has tabs again, and each app has its own icon. The apps that you share are in a Live section, and the right side opens only while your app runs.",
+          "The page rail starts with fewer buttons. Select More to open all other pages, and pin a page to add it to the rail.",
+          "A workflow no longer sends an email that contains a password or key saved in OpenBot. It saves the email in Drafts and tells you why.",
+          "OpenBot starts faster, scrolls long chats more smoothly and connects to joined servers faster. It also uses less CPU and memory."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A long thread shows the agent's replies again after OpenBot closed while the agent worked. No message was lost.",
+          "A sent email is now saved in Sent when the first try fails. OpenBot tries again and never sends the email a second time.",
+          "A ChatGPT chat no longer sends the pictures of a stopped message again. Before, the next answer could take very long or not come.",
+          "When your microphone stops during a voice call, OpenBot opens it again and the call continues.",
+          "A joined server connects again by itself after a short network problem. Before, you had to select Retry.",
+          "Agents open websites in the OpenBot browser again. Since 0.97.0, an agent with Computer Use could say that no browser was available.",
+          "In a voice conversation, typing, clicks or other noise no longer keep OpenBot listening after you stop speaking. Your message goes to the agent sooner."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

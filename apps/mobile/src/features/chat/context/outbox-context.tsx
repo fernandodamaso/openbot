@@ -14,11 +14,12 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { ChannelHistoryRefreshError } from "@/features/channels/model/channel-store";
 import { donateShareTarget } from "@/features/share/model/share-extension";
 import { supportLog } from "@/features/support/model/support-log";
-import { useVoiceCall, voiceCallRunsInBackground } from "@/features/voice/model/voice-call";
+import { backgroundCallServerId, useVoiceCall } from "@/features/voice/model/voice-call";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { useOwnsConnections } from "@/features/workspace/model/connection-owner";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
@@ -98,7 +99,6 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   const [{ store, workspace: current }] = useState(() =>
     accountOutbox(session ? `${session.apiUrl}:${session.user.id}` : null),
   );
-  current.current = readWorkspace;
   const onlineKey = useMobileWorkspaceSelector((workspace) =>
     workspace.servers
       .filter((server) => server.state === "online")
@@ -107,9 +107,8 @@ export function OutboxProvider({ children }: PropsWithChildren) {
       .join("\n"),
   );
   const foreground = useAppForeground();
-  const callServerId = useVoiceCall((state) =>
-    voiceCallRunsInBackground && state.live?.open ? (state.request?.target.serverId ?? null) : null,
-  );
+  const ownsConnections = useOwnsConnections();
+  const callServerId = useVoiceCall(backgroundCallServerId);
   const online = useMemo(() => {
     if (!onlineKey) return NO_SERVERS;
     const servers = onlineKey.split("\n");
@@ -120,9 +119,16 @@ export function OutboxProvider({ children }: PropsWithChildren) {
     void store.load();
   }, [store]);
   useEffect(() => {
+    if (!ownsConnections) return;
+    current.current = readWorkspace;
     store.setOnline(online);
-  }, [store, online]);
-  useEffect(() => () => store.setOnline(NO_SERVERS), [store]);
+  }, [store, current, readWorkspace, ownsConnections, online]);
+  useEffect(
+    () => () => {
+      if (current.current === readWorkspace) store.setOnline(NO_SERVERS);
+    },
+    [store, current, readWorkspace],
+  );
   return <OutboxContext value={store}>{children}</OutboxContext>;
 }
 

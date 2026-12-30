@@ -1,8 +1,7 @@
 import type { EmailAttachment, EmailInlinePart } from "@openbot/contracts/ipc";
 import { EMAIL_INLINE_PICTURE_TYPES, EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import type { FetchMessageObject, MessageStructureObject } from "imapflow";
-import { escapeHtml } from "../../backend/html-text";
-import { htmlToText } from "../../backend/mail-text";
+import { htmlToText, plainAsHtml } from "../../backend/mail-text";
 import { decodePart } from "./email-text";
 
 export interface TextPart {
@@ -19,6 +18,10 @@ function partKey(node: MessageStructureObject): string {
 
 function fileName(node: MessageStructureObject): string {
   return node.dispositionParameters?.filename ?? node.parameters?.name ?? "";
+}
+
+function isAttached(node: MessageStructureObject): boolean {
+  return node.disposition?.toLowerCase() === "attachment";
 }
 
 function isAttachmentNode(node: MessageStructureObject): boolean {
@@ -72,7 +75,7 @@ export function textPart(structure: MessageStructureObject | undefined): TextPar
 
 const MAX_BODY_PARTS = 100;
 
-interface BodySection {
+export interface BodySection {
   plain: TextPart[];
   html: TextPart[];
 }
@@ -83,12 +86,15 @@ export interface BodyParts {
   complete: boolean;
 }
 
-function bodySections(structure: MessageStructureObject): BodySection[] {
+function bodySections(
+  structure: MessageStructureObject,
+  isLeftOut: (node: MessageStructureObject) => boolean = isAttachmentNode,
+): BodySection[] {
   const sections = new Map<MessageStructureObject, BodySection>();
   const collect = (node: MessageStructureObject, alternative: MessageStructureObject | null): void => {
     const type = node.type.toLowerCase();
     if (type === "message/rfc822") return;
-    if ((type === "text/plain" || type === "text/html") && !isAttachmentNode(node)) {
+    if ((type === "text/plain" || type === "text/html") && !isLeftOut(node)) {
       const owner = alternative ?? node;
       const section = sections.get(owner) ?? { plain: [], html: [] };
       sections.set(owner, section);
@@ -119,14 +125,36 @@ export function bodyParts(structure: MessageStructureObject | undefined): BodyPa
   };
 }
 
+export function readSections(structure: MessageStructureObject | undefined): BodySection[] {
+  return structure ? bodySections(structure) : [];
+}
+
+export function parsedSections(structure: MessageStructureObject | undefined): BodySection[] {
+  return structure ? bodySections(structure, isAttached) : [];
+}
+
+export function htmlAlternatives(structure: MessageStructureObject | undefined, { key }: TextPart): TextPart[] {
+  if (!structure) return [];
+  return bodySections(structure).find(({ plain }) => plain.some((part) => part.key === key))?.html ?? [];
+}
+
 export function contentIdOf(value: string | undefined): string {
   return (value ?? "").trim().replace(/^<|>$/gu, "").trim();
 }
 
-const SHOWN_PICTURE_TYPES = new Set<string>([...EMAIL_INLINE_PICTURE_TYPES, "image/jpg", "image/pjpeg"]);
+const SHOWN_PICTURE_TYPES = new Set<string>([
+  ...EMAIL_INLINE_PICTURE_TYPES,
+  "image/jpg",
+  "image/pjpeg",
+  "application/octet-stream",
+]);
 
-function isShownPictureType(type: string): boolean {
-  return SHOWN_PICTURE_TYPES.has(type.toLowerCase());
+function isShownPicture(node: MessageStructureObject): boolean {
+  return SHOWN_PICTURE_TYPES.has(node.type.toLowerCase()) && decodedSize(node) <= EMAIL_LIMITS.inlinePictureBytes;
+}
+
+function isUnshownPicture(node: MessageStructureObject): boolean {
+  return node.type.toLowerCase().startsWith("image/") && !isShownPicture(node);
 }
 
 export function inlinePartsOf(
@@ -136,8 +164,7 @@ export function inlinePartsOf(
   if (!structure) return [];
   const found: EmailInlinePart[] = [];
   walk(structure, (node) => {
-    if (found.length >= EMAIL_LIMITS.inlinePictures || !isShownPictureType(node.type)) return;
-    if (decodedSize(node) > EMAIL_LIMITS.inlinePictureBytes) return;
+    if (found.length >= EMAIL_LIMITS.inlinePictures || !isShownPicture(node)) return;
     const contentId = contentIdOf(node.id);
     if (!contentId || contentId.length > EMAIL_LIMITS.contentId || /[\s<>]/u.test(contentId)) return;
     if (!used.has(contentId.toLowerCase())) return;
@@ -148,21 +175,24 @@ export function inlinePartsOf(
 
 export function attachmentsOf(structure: MessageStructureObject | undefined): EmailAttachment[] {
   if (!structure) return [];
-  const found: EmailAttachment[] = [];
+  const files: MessageStructureObject[] = [];
+  const pictures: MessageStructureObject[] = [];
   walk(structure, (node) => {
-    if (found.length >= EMAIL_LIMITS.attachments || !isAttachmentNode(node)) return;
-    found.push({
-      name: fileName(node).slice(0, EMAIL_LIMITS.fileName),
-      size: decodedSize(node),
-      type: node.type.toLowerCase().slice(0, EMAIL_LIMITS.mimeType),
-      part: partKey(node),
-    });
+    if (isAttachmentNode(node)) files.push(node);
+    else if (isUnshownPicture(node)) pictures.push(node);
   });
-  return found;
+  return [...files, ...pictures].slice(0, EMAIL_LIMITS.attachments).map((node) => ({
+    name: fileName(node).slice(0, EMAIL_LIMITS.fileName),
+    size: decodedSize(node),
+    type: node.type.toLowerCase().slice(0, EMAIL_LIMITS.mimeType),
+    part: partKey(node),
+  }));
 }
 
 export function hasAttachments(structure: MessageStructureObject | undefined): boolean {
-  return attachmentsOf(structure).length > 0;
+  let found = false;
+  if (structure) walk(structure, (node) => (found ||= isAttachmentNode(node)));
+  return found;
 }
 
 function partSource(message: FetchMessageObject, part: TextPart): string | null {
@@ -181,5 +211,5 @@ export function partText(message: FetchMessageObject, part: TextPart): string | 
 export function partHtml(message: FetchMessageObject, part: TextPart): string | null {
   const text = partSource(message, part);
   if (text === null || part.html) return text;
-  return `<div>${escapeHtml(text).replace(/\r?\n/gu, "<br>")}</div>`;
+  return plainAsHtml(text);
 }

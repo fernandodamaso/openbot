@@ -16,6 +16,7 @@ import {
 } from "@/features/settings/model/chat-backdrop";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { tintedReplyColor, useMessageColor } from "@/features/settings/model/message-color";
+import { useSplitLayout } from "@/shared/components/adaptive-split";
 import { useLoopingMotion } from "@/shared/lib/motion";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { ChatBackdropSceneView } from "./chat-backdrop-scene";
@@ -77,7 +78,15 @@ function useAgentPage(enabled: boolean): string | null {
   return enabled ? (page?.html ?? null) : null;
 }
 
-export function ChatBackdropLayer({ variant, active }: { variant: "chat" | "header" | "preview"; active: boolean }) {
+export function ChatBackdropLayer({
+  variant,
+  active,
+  animate: allowAnimation = true,
+}: {
+  variant: "chat" | "header" | "preview";
+  active: boolean;
+  animate?: boolean;
+}) {
   const dark = useUniwind().theme === "dark";
   const choice = useShownBackdrop();
   const base = useChatBackdropBase();
@@ -91,7 +100,7 @@ export function ChatBackdropLayer({ variant, active }: { variant: "chat" | "head
   const page = useAgentPage(choice === "agent" && !lowPower);
   const id = useId();
   if (choice === "none" || base === null) return null;
-  const animate = active && foreground && loops;
+  const animate = allowAnimation && active && foreground && loops;
   const cover = (1 - strength) * MAX_COVER;
   const scrim = variant === "header" ? cover * 0.5 : cover;
   const scrimId = `${id}-scrim`;
@@ -132,10 +141,11 @@ export function ChatBackdropLayer({ variant, active }: { variant: "chat" | "head
 
 export function HomeBackdropBand({ height, active }: { height: number; active: boolean }) {
   const choice = useShownBackdrop();
+  const split = useSplitLayout();
   if (choice === "none" || height <= 0) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height }}>
-      <ChatBackdropLayer variant="header" active={active} />
+      <ChatBackdropLayer variant="header" active={active} animate={split === null} />
     </View>
   );
 }

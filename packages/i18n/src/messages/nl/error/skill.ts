@@ -44,6 +44,10 @@ export const messages = {
   "error.skill.recordDamaged":
     "Het installatierecord van deze vaardigheid is beschadigd. Herstel de vaardigheid of verwijder deze.",
   "error.skill.installPathSymlink": "Installatiepaden van vaardigheden kunnen geen symbolische links bevatten.",
+  "error.skill.installPathLinked":
+    "OpenBot kan deze vaardigheid niet wijzigen, omdat {path} in de map van de agent een koppeling is. Als je de koppeling niet nodig hebt, vervang je die door een kopie van de bestanden waarnaar die verwijst. Probeer het daarna opnieuw.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot kan deze vaardigheid niet wijzigen, omdat de map van de agent een koppeling is die geen map opent. Herstel de map waarnaar die verwijst en probeer het daarna opnieuw.",
   "error.skill.duplicateSlug": "Twee vaardigheden heten “{slug}”. Geef er een een andere naam voordat je publiceert.",
   "error.skill.publishNeedsRepair": "{name} heeft lokale wijzigingen of moet worden hersteld voordat je publiceert.",
   "error.skill.publishUntracked":

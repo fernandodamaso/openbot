@@ -59,6 +59,7 @@ import {
   pluginNeedsMac,
 } from "./marketplace-model";
 import { consumeAppSetup, type MarketplaceScope, serverAddress } from "./marketplace-view";
+import { NotionConnectSection } from "./NotionConnectSection";
 import { PluginIcon } from "./PluginIcon";
 
 type PluginApp = Extract<MarketplaceApp, { kind: "plugin" }>;
@@ -250,6 +251,17 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
       <Show when={access()}>
         {(held) => (
           <AppAccessSections access={held()} agents={model().agents()} rows={accessRows()} name={props.app.name} />
+        )}
+      </Show>
+      <Show when={plugin().slug === "notion" && model().canConnectApps() ? model().notionConnect : undefined}>
+        {(notionConnect) => (
+          <NotionConnectSection
+            connect={notionConnect()}
+            agents={model().agents()}
+            activeAgentId={model().activeAgentId()}
+            iconUrl={plugin().iconUrl}
+            onOpenUrl={(url) => model().openUrl(url)}
+          />
         )}
       </Show>
       <Show when={plugin().skills.length > 0}>

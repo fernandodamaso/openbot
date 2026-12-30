@@ -1,4 +1,3 @@
-import { SHARED_GAME_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
@@ -9,7 +8,7 @@ import {
 } from "@openbot/contracts/hosted-sites";
 import { LICENSE_SITES_PER_USER } from "@openbot/contracts/license";
 import { Effect } from "effect";
-import { accountLicense, entitledServerIds, getServerEntitlement } from "./billing-entitlement";
+import { accountLicensedPeople, entitledServerIds, getServerEntitlement } from "./billing-entitlement";
 import { sha256 } from "./crypto";
 import { HOSTED_SITE_LIMITS, HostedSiteInputError } from "./hosted-site-contract";
 import { siteCall, siteFailure } from "./hosted-site-effects";
@@ -62,6 +61,7 @@ function holdsSiteSlotSql(alias: string): string {
 }
 
 export const SERVER_SITE_LIMIT_SQL = "SELECT site_limit, owner_user_id FROM server_site_limits WHERE server_id = ?";
+const ACCOUNT_SITE_LIMIT_SQL = "SELECT extra_slots, custom_limit FROM account_site_limits WHERE user_id = ?";
 
 export const SERVER_PRESENT_SQL = `SELECT EXISTS (SELECT 1 FROM remote_hosts WHERE host_id = ?1 AND owner_user_id = ?2)
     OR EXISTS (SELECT 1 FROM hosted_servers WHERE server_id = ?1 AND owner_user_id = ?2) AS present`;
@@ -77,23 +77,29 @@ export type HostedSiteBucket =
   | { kind: "server"; serverId: string; limit: number; custom: boolean }
   | { kind: "shared"; serverId: string; limit: number; entitledServers: string };
 
-export const siteLifetime = Effect.fn("HostedSites.siteLifetime")(function* (
-  billing: D1Database,
-  bucket: HostedSiteBucket,
-  userId: string,
-  description: string,
-  now: number,
-) {
-  if (description !== SHARED_GAME_DESCRIPTION) return HOSTED_SITE_LIMITS.siteLifetimeMs;
-  const license =
-    bucket.kind === "server" ? null : yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
-  return bucket.kind === "server" || license?.entitled
-    ? HOSTED_SITE_LIMITS.paidAppLifetimeMs
-    : HOSTED_SITE_LIMITS.siteLifetimeMs;
-});
-
 export function bucketServerId(bucket: HostedSiteBucket): string | null {
   return bucket.kind === "unlinked" ? null : bucket.serverId;
+}
+
+export const accountSiteLimit = Effect.fn("HostedSites.accountSiteLimit")(function* (
+  database: D1Database,
+  userId: string,
+) {
+  const row = yield* siteCall(() =>
+    database.prepare(ACCOUNT_SITE_LIMIT_SQL).bind(userId).first<{ extra_slots: number; custom_limit: number | null }>(),
+  );
+  return {
+    extraSlots: Math.max(0, row?.extra_slots ?? 0),
+    customLimit: row?.custom_limit ?? null,
+  };
+});
+
+function applyAccountSiteLimit(
+  baseLimit: number,
+  override: { extraSlots: number; customLimit: number | null },
+): number {
+  const floor = override.customLimit === null ? baseLimit : Math.max(baseLimit, override.customLimit);
+  return Math.min(HOSTED_SITE_LIMITS.accountSites, floor + override.extraSlots);
 }
 
 const serverSiteLimit = Effect.fn("HostedSites.serverSiteLimit")(function* (
@@ -136,20 +142,33 @@ export const resolveHostedSiteBucket = Effect.fn("HostedSites.resolveBucket")(fu
   main: D1Database | null,
   hosts: D1Database = main ?? database,
 ): Effect.fn.Return<HostedSiteBucket, import("./hosted-site-effects").HostedSiteFailure> {
-  if (serverId === null) return { kind: "unlinked", limit: HOSTED_SITE_UNLINKED_LIMIT };
+  const accountOverride = yield* accountSiteLimit(database, userId);
+  if (serverId === null) {
+    return { kind: "unlinked", limit: applyAccountSiteLimit(HOSTED_SITE_UNLINKED_LIMIT, accountOverride) };
+  }
   const billing = main ?? database;
   const custom = yield* serverSiteLimit(database, hosts, serverId);
-  if (custom) return { kind: "server", serverId, limit: custom.site_limit, custom: true };
+  if (custom) {
+    const limit = Math.min(HOSTED_SITE_LIMITS.accountSites, custom.site_limit + accountOverride.extraSlots);
+    return { kind: "server", serverId, limit: Math.max(custom.site_limit, limit), custom: true };
+  }
   const entitlement = yield* getServerEntitlement({ database: billing, hosts }, serverId, now).pipe(
     Effect.mapError(siteFailure),
   );
-  if (entitlement) return { kind: "server", serverId, limit: siteLimitForPlan(entitlement.plan), custom: false };
-  const license = yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
-  const limit = license?.entitled ? license.users * LICENSE_SITES_PER_USER : HOSTED_SITE_SHARED_FREE_LIMIT;
+  if (entitlement) {
+    return {
+      kind: "server",
+      serverId,
+      limit: applyAccountSiteLimit(siteLimitForPlan(entitlement.plan), accountOverride),
+      custom: false,
+    };
+  }
+  const people = yield* accountLicensedPeople(billing, userId, now).pipe(Effect.mapError(siteFailure));
+  const baseLimit = people > 0 ? people * LICENSE_SITES_PER_USER : HOSTED_SITE_SHARED_FREE_LIMIT;
   return {
     kind: "shared",
     serverId,
-    limit,
+    limit: applyAccountSiteLimit(baseLimit, accountOverride),
     entitledServers: yield* entitledServers(database, billing, hosts, userId, now),
   };
 });
@@ -300,7 +319,7 @@ export const adoptUnlinkedHostedSites = Effect.fn("HostedSites.adoptUnlinked")(f
     replicaD1(database)
       .prepare(
         `SELECT 1 FROM hosted_sites
-         WHERE user_id = ? AND status = 'active' AND expires_at > ? AND server_id IS NULL LIMIT 1`,
+         WHERE user_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) AND server_id IS NULL LIMIT 1`,
       )
       .bind(userId, now)
       .first(),
@@ -340,7 +359,7 @@ const adoptLinkedHostedSites = Effect.fn("HostedSites.adoptLinked")(function* (
         `UPDATE hosted_sites SET server_id = ?
          WHERE id IN (
            SELECT s.id FROM hosted_sites s
-           WHERE s.user_id = ? AND s.server_id IS NULL AND s.status = 'active' AND s.expires_at > ?
+           WHERE s.user_id = ? AND s.server_id IS NULL AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > ?)
              AND s.created_at <= ?
            ORDER BY s.updated_at DESC
            LIMIT max(0, ? - ${count.sql})

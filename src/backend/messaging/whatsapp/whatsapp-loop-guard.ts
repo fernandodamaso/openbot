@@ -84,6 +84,7 @@ function openBotPosts() {
       "status.messaging.whatsappNoAgent",
       "status.messaging.whatsappOtherOpenBot",
       "status.messaging.whatsappPaused",
+      "status.messaging.approvalTooLong",
     ] as const)
       posts.add(whatsAppText(t(key)));
     posts.add(t("status.messaging.whatsappWelcomeOwn"));
@@ -94,6 +95,7 @@ function openBotPosts() {
       t("error.provider.signInExpired", { provider: "{name}" }),
       t("error.agent.turnStalled", { provider: "{name}" }),
       t("error.provider.serviceUnreachableTryAgain", { provider: "{name}" }),
+      t("error.provider.customEndpointContextOverflow", { provider: "{name}" }),
     ]) {
       const [start, end] = whatsAppText(template).split("{name}");
       if (start !== undefined && end !== undefined && (start || end)) named.push({ start, end });
@@ -107,6 +109,7 @@ function openBotPosts() {
       }
     menus.add(`\n\n${t("status.messaging.whatsappStopMenu")}`);
     menus.add(`\n\n${t("status.messaging.whatsappApprovalMenu")}`);
+    menus.add(`\n\n${t("status.messaging.whatsappDenyMenu")}`);
   }
   return { posts, menus: [...menus], named };
 }

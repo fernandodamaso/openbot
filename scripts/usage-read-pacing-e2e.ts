@@ -39,6 +39,7 @@ const MINUTE = 60_000;
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { readUsageReportInWorker } = await import("../src/backend/database/usage-report-reader");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -76,6 +77,12 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
+    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-pacing" } } });
+    case "turn/start": {
+      write({ id: message.id, result: { turn: { id: "turn-pacing", status: "inProgress" } } });
+      setTimeout(() => write({ method: "turn/completed", params: { threadId: "thread-pacing", turn: { id: "turn-pacing", status: "completed" } } }), 10);
+      return;
+    }
     default:
       return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
   }
@@ -509,6 +516,115 @@ try {
     details: { oldPercent, failedAfterChange, changed, newReads: newReads.length },
     passed: true,
   });
+
+  const modelAgent = await runCauseEffect(
+    agents.createAgent({
+      name: "Model Pacing",
+      description: "Checks model-scoped usage caching.",
+      avatarSeed: "model-pacing",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "codex",
+      model: "gpt-6-luna",
+    }),
+  );
+  const readsBeforeModelCached = reads().length;
+  const cachedModelReads = await Promise.all(
+    Array.from({ length: 5 }, () => runCauseEffect(agents.getUsage(modelAgent.id))),
+  );
+  const secondModelRead = await runCauseEffect(agents.getUsage(modelAgent.id));
+  assert.equal(
+    reads().length - readsBeforeModelCached,
+    0,
+    "Model-scoped reads reuse a fresh Codex reading without extra RPCs.",
+  );
+  assert.ok(
+    cachedModelReads.every((entry) => entry.limits[0]?.primary?.usedPercent === changed.percent) &&
+      secondModelRead.limits[0]?.primary?.usedPercent === changed.percent,
+    "Each cached model-scoped read returns the fresh reading.",
+  );
+  skewMs += 4 * MINUTE + 1_000;
+  const readsBeforeModelConcurrent = reads().length;
+  const concurrentModelReads = await Promise.all(
+    Array.from({ length: 5 }, () => runCauseEffect(agents.getUsage(modelAgent.id))),
+  );
+  assert.equal(
+    reads().length - readsBeforeModelConcurrent,
+    1,
+    "Five concurrent model-scoped reads after TTL expiry coalesce into one RPC.",
+  );
+  assert.ok(
+    concurrentModelReads.every(
+      (entry) =>
+        entry.limits[0]?.primary?.usedPercent === concurrentModelReads[0]?.limits[0]?.primary?.usedPercent &&
+        entry.limits[0]?.primary?.usedPercent !== undefined,
+    ),
+    "Each coalesced model-scoped read returns the same reading.",
+  );
+  report.cases.push({
+    name: "model-scoped usage reads cache within TTL and coalesce concurrent requests",
+    details: {
+      cachedRpcs: readsBeforeModelConcurrent - readsBeforeModelCached,
+      concurrentRpcs: reads().length - readsBeforeModelConcurrent,
+    },
+    passed: true,
+  });
+
+  const versionBeforeUnrelated = database.usage.changeVersion();
+  assert.ok(versionBeforeUnrelated !== null, "Usage change version is readable outside a transaction.");
+  const insertUnrelated = database.connection.prepare(
+    "INSERT INTO orchestration_events (event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json) VALUES (?, ?, 'pacing', 'pacing', 'pacing.tick', ?, '{}')",
+  );
+  for (let index = 0; index < 20; index += 1)
+    insertUnrelated.run(`pacing-ev-${index}`, `pacing-cmd-${index}`, new Date().toISOString());
+  assert.equal(
+    database.usage.changeVersion(),
+    versionBeforeUnrelated,
+    "Unrelated database writes do not invalidate the usage report cache version.",
+  );
+  database.usage.startTurn(modelAgent.id, "sess-pacing", "turn-1", "codex", "gpt-6-luna");
+  const versionAfterTurn = database.usage.changeVersion();
+  assert.notEqual(versionAfterTurn, versionBeforeUnrelated, "Writing usage activity advances the change version.");
+  database.usage.record({
+    agentId: modelAgent.id,
+    sessionId: "sess-pacing",
+    turnId: "turn-1",
+    provider: "codex",
+    model: "gpt-6-luna",
+    counterId: "pacing-counter",
+    tokens: { uncachedInput: 100, cachedInput: 25, cacheCreation: 0, output: 50 },
+    baseline: false,
+    occurredAt: "2026-11-01T12:00:00.000Z",
+  });
+  const versionAfterRecord = database.usage.changeVersion();
+  assert.notEqual(versionAfterRecord, versionAfterTurn, "Writing a usage record advances the change version.");
+  const workerSource = {
+    databasePath: database.path,
+    workerPath: resolve(import.meta.dirname, "../src/backend/database/usage-report-worker.ts"),
+  };
+  const reportInput = { startDate: "2026-11-01", endDate: "2026-11-01", timeZone: "UTC" };
+  const expectedReport = database.usage.readHost(reportInput);
+  const workerReports = await Promise.all(
+    Array.from({ length: 4 }, () => runCauseEffect(readUsageReportInWorker(workerSource, reportInput))),
+  );
+  assert.ok(
+    workerReports.every((entry) => entry.totals.processedTokens === expectedReport.totals.processedTokens),
+    "Pooled and deduplicated worker reads match the direct SQL usage report.",
+  );
+  database.connection.prepare("DELETE FROM agent_usage_records WHERE agent_id = ?").run(modelAgent.id);
+  const versionAfterDelete = database.usage.changeVersion();
+  assert.notEqual(versionAfterDelete, versionAfterRecord, "Direct deletion from usage tables advances the version.");
+  report.cases.push({
+    name: "usage changeVersion ignores unrelated writes and tracks usage mutations",
+    details: {
+      processedTokens: expectedReport.totals.processedTokens,
+      versionBeforeUnrelated,
+      versionAfterRecord,
+      versionAfterDelete,
+    },
+    passed: true,
+  });
+
   await checkKimi();
   report.passed = true;
 } catch (error) {

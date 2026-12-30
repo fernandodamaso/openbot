@@ -8,8 +8,10 @@ import { join, resolve } from "node:path";
 import { createServer, type Server, type TLSSocket } from "node:tls";
 import {
   type EmailErrorCode,
+  type EmailMessageRef,
   type EmailSendInput,
   type EmailSendResult,
+  isEmailOverview,
   isEmailSendResult,
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
@@ -19,6 +21,7 @@ import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { Effect, Result } from "effect";
 import type { StoredEmailAccount } from "../src/main/email/email-account-store";
+import type { EmailFiledSendResult } from "../src/main/email/email-operations";
 import { composeMessage, noTemplatePictures, SmtpPool } from "../src/main/email/email-send";
 import { createEmailService } from "../src/main/email/email-service";
 import { requestCapabilities, requestProtocol } from "../src/main/team-api/request-helpers";
@@ -341,10 +344,15 @@ function selfSignedCertificate(directory: string): { key: Buffer; cert: Buffer }
   return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
 }
 
-function startSmtpServer(credentials: { key: Buffer; cert: Buffer }, refusal: Refusal): Promise<Server> {
+function startSmtpServer(
+  credentials: { key: Buffer; cert: Buffer },
+  refusal: Refusal,
+  delivered: (source: string) => void = () => undefined,
+): Promise<Server> {
   const server = createServer(credentials, (socket: TLSSocket) => {
     let buffer = "";
     let inData = false;
+    let source = "";
     const answer = (step: "MAIL FROM" | "RCPT TO" | "DATA" | "MESSAGE", accepted: string) => {
       if (refusal?.at !== step) return socket.write(`${accepted}\r\n`);
       if ("drop" in refusal) return socket.destroy();
@@ -359,8 +367,13 @@ function startSmtpServer(credentials: { key: Buffer; cert: Buffer }, refusal: Re
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         if (inData) {
-          if (line !== ".") continue;
+          if (line !== ".") {
+            source += `${line}\r\n`;
+            continue;
+          }
           inData = false;
+          delivered(source);
+          source = "";
           answer("MESSAGE", "250 2.0.0 queued");
           continue;
         }
@@ -441,8 +454,8 @@ const MEMBER: TeamMemberSummary = {
   disabled: false,
 };
 
-function startTeamApi(directory: string, sendResult: () => EmailSendResult): Promise<HttpServer> {
-  const service = createEmailService({
+function createService(directory: string, sentRetryWaitsMs?: readonly number[]) {
+  return createEmailService({
     directory,
     cipher: {
       canPersist: () => true,
@@ -454,8 +467,11 @@ function startTeamApi(directory: string, sendResult: () => EmailSendResult): Pro
     onSyncChanged: () => undefined,
     generateText: () => Effect.succeed(""),
     drafts: { read: () => Effect.succeed(null), discard: () => Effect.void },
+    ...(sentRetryWaitsMs ? { sentRetryWaitsMs } : {}),
   });
-  const email = { ...service, send: (_input: EmailSendInput) => Effect.succeed(sendResult()) };
+}
+
+function startTeamApi(email: ReturnType<typeof createService>): Promise<HttpServer> {
   const server = createHttpServer((request, response) => {
     const json = (status: number, value: object | null) => {
       response.writeHead(status, { "content-type": "application/json" });
@@ -474,7 +490,7 @@ function startTeamApi(directory: string, sendResult: () => EmailSendResult): Pro
         token: "token",
         sessionId: "session",
         sessionExpiresAt: "2027-01-01T00:00:00.000Z",
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => undefined,
         agentLevel: () => "manage",
         json,
@@ -486,15 +502,34 @@ function startTeamApi(directory: string, sendResult: () => EmailSendResult): Pro
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
 }
 
-async function postSend(port: number, capabilities: readonly string[]): Promise<EmailErrorCode | "sent"> {
-  const response = await fetch(`http://127.0.0.1:${port}${EMAIL_ROUTES.send}`, {
+async function post<A>(
+  port: number,
+  path: string,
+  capabilities: readonly string[],
+  body: Partial<EmailSendInput>,
+  isAnswer: (value: unknown) => value is A,
+): Promise<A> {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
       ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
     },
-    body: JSON.stringify({
+    body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 200);
+  const answer = await response.json();
+  assert(isAnswer(answer));
+  return answer;
+}
+
+async function postSend(port: number, capabilities: readonly string[]): Promise<EmailErrorCode | "sent"> {
+  const result = await post(
+    port,
+    EMAIL_ROUTES.send,
+    capabilities,
+    {
       accountId: "e2e",
       from: FROM,
       to: [TO],
@@ -502,13 +537,576 @@ async function postSend(port: number, capabilities: readonly string[]): Promise<
       subject: "Report",
       text: "Hi",
       replyTo: null,
-    }),
-  });
-  assert.equal(response.status, 200);
-  const result = await response.json();
-  assert(isEmailSendResult(result));
+    },
+    isEmailSendResult,
+  );
   return result.ok ? "sent" : result.error;
 }
+
+type SaveFault = "refuse" | "drop" | "store-and-drop" | "store-without-bcc" | "hang";
+
+interface StoredMail {
+  uid: number;
+  source: string;
+  flags: Set<string>;
+}
+
+class Mailbox {
+  readonly folders = new Map<string, StoredMail[]>([
+    ["INBOX", []],
+    ["Sent", []],
+    ["Drafts", []],
+    ["Archive", []],
+  ]);
+  faults: SaveFault[] = [];
+  alwaysRefuse = false;
+  saveTries = 0;
+  searchFails = false;
+  looseSearch = false;
+  holdsSearch = false;
+  heldSearches = 0;
+  silent = false;
+  keepsDeleted = false;
+  refusesMoves = false;
+  refusesArchive = false;
+  lastCommandAt = 0;
+  newerMailAfterStore = 0;
+  #uid = 1;
+  readonly #sockets = new Set<TLSSocket>();
+
+  dropConnections(): void {
+    for (const socket of this.#sockets) socket.destroy();
+  }
+
+  add(folder: string, source: string, flags: readonly string[] = []): StoredMail {
+    const mail = { uid: this.#uid++, source, flags: new Set(flags) };
+    this.folders.get(folder)?.push(mail);
+    return mail;
+  }
+
+  copies(messageId: string): number {
+    return (this.folders.get("Sent") ?? []).filter(({ source }) => headerOf(source, "Message-ID") === messageId).length;
+  }
+
+  start(credentials: { key: Buffer; cert: Buffer }): Promise<Server> {
+    const server = createServer(credentials, (socket) => this.#connect(socket));
+    return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+  }
+
+  #connect(socket: TLSSocket): void {
+    this.#sockets.add(socket);
+    socket.on("close", () => this.#sockets.delete(socket));
+    let buffer = Buffer.alloc(0);
+    let selected: StoredMail[] = [];
+    let appending: { tag: string; folder: string; bytes: number } | null = null;
+    const write = (line: string) => socket.write(`${line}\r\n`);
+    const describe = (mail: StoredMail) => {
+      const quoted = (name: string) => JSON.stringify(headerOf(mail.source, name));
+      const [bccName, bccHost] = headerOf(mail.source, "Bcc").split("@");
+      const bcc = bccHost ? `((NIL NIL "${bccName}" "${bccHost}"))` : "NIL";
+      const envelope = `(NIL ${quoted("Subject")} NIL NIL NIL NIL NIL ${bcc} ${quoted("In-Reply-To")} ${quoted("Message-ID")})`;
+      const flags = [...mail.flags].join(" ");
+      return `* ${selected.indexOf(mail) + 1} FETCH (UID ${mail.uid} FLAGS (${flags}) ENVELOPE ${envelope} BODY[HEADER.FIELDS (REFERENCES)] {2}\r\n\r\n)`;
+    };
+    const append = ({ tag, folder }: { tag: string; folder: string }, source: string) => {
+      const fault = folder === "Sent" ? (this.faults.shift() ?? (this.alwaysRefuse ? "refuse" : null)) : null;
+      if (folder === "Sent") this.saveTries += 1;
+      if (/(?<!\r)\n/u.test(source)) return write(`${tag} NO Message contains bare newlines`);
+      if (fault === "refuse" || (folder === "Archive" && this.refusesArchive)) return write(`${tag} NO not now`);
+      if (fault === "store-without-bcc") {
+        this.add(folder, source.replace(/^Bcc:.*\r\n/imu, ""));
+        return write(`${tag} NO not now`);
+      }
+      if (fault === "hang") return;
+      if (fault === "drop") return socket.destroy();
+      const mail = this.add(folder, source, folder === "Drafts" ? ["\\Draft"] : ["\\Seen"]);
+      if (fault === "store-and-drop") {
+        for (let count = 0; count < this.newerMailAfterStore; count += 1)
+          this.add(folder, `Message-ID: <newer-${count}@northwind.test>\r\n\r\nHi`);
+        return socket.destroy();
+      }
+      return write(`${tag} OK [APPENDUID 1 ${mail.uid}] saved`);
+    };
+    const answer = (line: string) => {
+      const [tag = "", first = "", ...rest] = line.split(" ");
+      const byUid = first.toUpperCase() === "UID";
+      const command = (byUid ? rest.shift() : first)?.toUpperCase();
+      const folder = (rest[0] ?? "").replaceAll('"', "");
+      const end = (text = "OK done") => write(`${tag} ${text}`);
+      const picked = () => {
+        if (byUid) return selected.filter((mail) => folder.split(",").includes(String(mail.uid)));
+        return selected.slice(Number(folder.split(":")[0]) - 1);
+      };
+      if (command === "APPEND") {
+        appending = { tag, folder, bytes: Number(/\{(\d+)\+?\}$/u.exec(line)?.[1] ?? 0) };
+        if (!line.endsWith("+}")) write("+ ready");
+        return;
+      }
+      if (command === "CAPABILITY") write("* CAPABILITY IMAP4rev1 UIDPLUS SPECIAL-USE");
+      if (command === "LIST" && rest.at(-1) === '""') write('* LIST (\\Noselect) "/" ""');
+      else if (command === "LIST")
+        for (const name of this.folders.keys())
+          write(`* LIST (\\HasNoChildren${name === "INBOX" ? "" : ` \\${name}`}) "/" "${name}"`);
+      if (command === "STATUS") {
+        const mails = this.folders.get(folder)?.length ?? 0;
+        write(`* STATUS "${folder}" (MESSAGES ${mails} UNSEEN 0 UIDNEXT ${this.#uid} UIDVALIDITY 1)`);
+      }
+      if (command === "SELECT" || command === "EXAMINE") {
+        selected = this.folders.get(folder) ?? [];
+        write(`* ${selected.length} EXISTS`);
+        write("* FLAGS (\\Answered \\Seen \\Draft \\Deleted)");
+        write("* OK [PERMANENTFLAGS (\\Answered \\Seen \\Draft \\Deleted \\*)] ok");
+        write("* OK [UIDVALIDITY 1] ok");
+        write(`* OK [UIDNEXT ${this.#uid}] ok`);
+        return end("OK [READ-WRITE] open");
+      }
+      if (command === "NOOP") write(`* ${selected.length} EXISTS`);
+      if (command === "FETCH") for (const mail of picked()) write(describe(mail));
+      if (command === "SEARCH") {
+        if (this.searchFails) return end("NO not now");
+        const id = /<[^>]+>/u.exec(line)?.[0];
+        if (this.holdsSearch && id !== undefined) {
+          this.heldSearches += 1;
+          void until(() => !this.holdsSearch, 20_000).then(() => answer(line));
+          return;
+        }
+        const found = selected.filter(
+          ({ source }) => this.looseSearch || id === undefined || headerOf(source, "Message-ID") === id,
+        );
+        write(`* SEARCH${found.map((mail) => ` ${mail.uid}`).join("")}`);
+      }
+      if (command === "STORE") {
+        const flags = /\(([^)]*)\)/u.exec(line)?.[1]?.split(" ") ?? [];
+        for (const mail of picked())
+          for (const flag of flags) rest[1]?.startsWith("-") ? mail.flags.delete(flag) : mail.flags.add(flag);
+      }
+      if (command === "COPY") {
+        if (this.refusesMoves) return end("NO not now");
+        const mails = picked();
+        const target = (rest[1] ?? "").replaceAll('"', "");
+        const copies = mails.map((mail) => this.add(target, mail.source, [...mail.flags]).uid);
+        return end(`OK [COPYUID 1 ${mails.map((mail) => mail.uid).join(",")} ${copies.join(",")}] copied`);
+      }
+      if (command === "EXPUNGE" && this.keepsDeleted) return end("NO not now");
+      if (command === "EXPUNGE") {
+        const gone = selected.findIndex((mail) => mail.flags.has("\\Deleted"));
+        if (gone >= 0) {
+          selected.splice(gone, 1);
+          write(`* ${gone + 1} EXPUNGE`);
+        }
+      }
+      if (command === "LOGOUT") write("* BYE");
+      end();
+      if (command === "LOGOUT") socket.end();
+    };
+    write("* OK ready");
+    socket.on("error", () => undefined);
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      for (;;) {
+        if (appending) {
+          if (buffer.length < appending.bytes + 2) return;
+          const source = buffer.subarray(0, appending.bytes).toString("utf8");
+          buffer = buffer.subarray(appending.bytes + 2);
+          append(appending, source);
+          appending = null;
+          continue;
+        }
+        const end = buffer.indexOf("\r\n");
+        if (end < 0) return;
+        const line = buffer.subarray(0, end).toString("utf8");
+        buffer = buffer.subarray(end + 2);
+        this.lastCommandAt = Date.now();
+        if (!this.silent) answer(line);
+      }
+    });
+  }
+}
+
+function headerOf(source: string, name: string): string {
+  return new RegExp(`^${name}: *(.*)$`, "imu").exec(source)?.[1]?.trim() ?? "";
+}
+
+async function until(state: () => boolean, limitMs: number): Promise<void> {
+  const deadline = Date.now() + limitMs;
+  while (!state()) {
+    if (Date.now() > deadline) throw new Error("The expected state did not come.");
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+interface SavedMail {
+  mailbox: Mailbox;
+  service: ReturnType<typeof createService>;
+  accountId: string;
+  original: StoredMail;
+  send(changes?: Partial<EmailSendInput>): Promise<EmailFiledSendResult>;
+  draft(changes?: Partial<EmailSendInput>): Promise<EmailMessageRef>;
+  sentIds(): string[];
+}
+
+async function withMailbox<A>(
+  credentials: { key: Buffer; cert: Buffer },
+  waits: readonly number[],
+  use: (mail: SavedMail) => Promise<A>,
+): Promise<A> {
+  const directory = await mkdtemp(join(tmpdir(), "openbot-email-sent-copy-"));
+  const mailbox = new Mailbox();
+  const original = mailbox.add("INBOX", `From: ${TO}\r\nSubject: Plan\r\nMessage-ID: <plan@fieldnotes.test>\r\n\r\nHi`);
+  const deliveries: string[] = [];
+  const imap = await mailbox.start(credentials);
+  const smtp = await startSmtpServer(credentials, null, (source) => deliveries.push(source));
+  const service = createService(directory, waits);
+  try {
+    await Effect.runPromise(service.setSettings({ enabled: true }));
+    const added = await Effect.runPromise(
+      service.addAccount({
+        address: FROM,
+        name: "Anna Kowalska",
+        username: FROM,
+        password: "mail-password",
+        imap: { host: "127.0.0.1", port: portOf(imap), security: "tls" },
+        smtp: { host: "127.0.0.1", port: portOf(smtp), security: "tls" },
+      }),
+    );
+    assert(added.ok);
+    const accountId = added.account.id;
+    const letter: EmailSendInput = {
+      accountId,
+      from: FROM,
+      to: [TO],
+      cc: [],
+      subject: "Re: Plan",
+      text: "Hi Jonas",
+      replyTo: { folderPath: "INBOX", uid: original.uid },
+    };
+    return await use({
+      mailbox,
+      service,
+      accountId,
+      original,
+      send: (changes = {}) => Effect.runPromise(service.sendAndFile({ ...letter, ...changes })),
+      draft: async (changes = {}) => {
+        const saved = await Effect.runPromise(service.saveDraft({ ...letter, ...changes, replaces: null }));
+        assert(saved.ok && saved.ref);
+        return saved.ref;
+      },
+      sentIds: () => deliveries.map((source) => headerOf(source, "Message-ID")),
+    });
+  } finally {
+    await service.dispose();
+    imap.close();
+    smtp.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+const LATER_TEXT = "Hi Jonas. Correction: Monday.";
+
+const SAVED_COPY_CASES: Readonly<
+  Record<string, { waits: readonly number[]; run: (mail: SavedMail) => Promise<string> }>
+> = {
+  "a save that works gives one copy and no note": {
+    waits: [50],
+    run: async ({ mailbox, original, send, sentIds }) => {
+      assert.deepEqual(await send(), { ok: true });
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
+      return "1 copy";
+    },
+  },
+  "a draft and a sent email with more than one line are saved with CRLF line ends": {
+    waits: [50],
+    run: async ({ mailbox, send, draft, sentIds }) => {
+      const text = "Hi Jonas,\n\nThe plan is ready.\nZażółć";
+      const ref = await draft({ text });
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      assert.deepEqual(await send({ draft: ref, text }), { ok: true });
+      assert.deepEqual(await send({ text, bcc: ["archive@northwind.test"] }), { ok: true });
+      assert.deepEqual(
+        sentIds().map((id) => mailbox.copies(id)),
+        [1, 1],
+      );
+      return "1 draft, 2 copies";
+    },
+  },
+  "a reply sent from Drafts marks the original as answered, also in Archive": {
+    waits: [50],
+    run: async ({ mailbox, original, send, draft }) => {
+      const archived = mailbox.add("Archive", "Subject: Old\r\nMessage-ID: <old@fieldnotes.test>\r\n\r\nHi");
+      const other = mailbox.add("INBOX", "Subject: Other\r\nMessage-ID: <other@fieldnotes.test>\r\n\r\nHi");
+      const unlinked = await draft({ replyTo: null });
+      assert.deepEqual(await send({ draft: unlinked, replyTo: null }), { ok: true });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
+      assert.deepEqual(
+        [original, archived, other].map((mail) => mail.flags.has("\\Answered")),
+        [false, false, false],
+      );
+      mailbox.looseSearch = true;
+      const toArchive = await draft({ replyTo: { folderPath: "Archive", uid: archived.uid } });
+      assert.deepEqual(await send({ draft: toArchive, replyTo: null }), { ok: true });
+      await until(() => archived.flags.has("\\Answered"), 5_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 0);
+      assert(!original.flags.has("\\Answered"));
+      const toInbox = await draft();
+      assert.deepEqual(await send({ draft: toInbox, replyTo: null }), { ok: true });
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
+      assert(!other.flags.has("\\Answered"));
+      return "2 originals marked, 0 others";
+    },
+  },
+  "a sent draft does not come back while the host looks for the original": {
+    waits: [50],
+    run: async ({ mailbox, service, accountId, original, send, draft }) => {
+      const ref = await draft();
+      const drafts = () => Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal((await drafts()).threads.length, 1);
+      mailbox.holdsSearch = true;
+      try {
+        assert.deepEqual(await send({ draft: ref, replyTo: null }), { ok: true });
+        await until(() => mailbox.heldSearches > 0, 5_000);
+        assert.equal(mailbox.folders.get("Drafts")?.length, 0);
+        assert.equal((await drafts()).threads.length, 0);
+        assert(!original.flags.has("\\Answered"));
+      } finally {
+        mailbox.holdsSearch = false;
+      }
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      return "hidden during the search, then marked";
+    },
+  },
+  "a refused save is tried again, and the sent draft does not come back": {
+    waits: [600, 600, 600],
+    run: async ({ mailbox, service, accountId, original, send, draft, sentIds }) => {
+      mailbox.faults = ["refuse", "drop"];
+      const ref = await draft();
+      assert.deepEqual(await send({ draft: ref }), { ok: true, sentCopy: "missing" });
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 0);
+      const drafts = await Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal(drafts.threads.length, 0);
+      await until(() => mailbox.copies(sentIds()[0] ?? "") === 1, 10_000);
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
+      assert.equal((await Effect.runPromise(service.overview())).missingCopies, undefined);
+      assert.equal(sentIds().length, 1);
+      return `${mailbox.saveTries} tries, 1 copy, 1 delivery`;
+    },
+  },
+  "a copy that was stored before the connection dropped is not saved twice": {
+    waits: [200, 200],
+    run: async ({ mailbox, send, draft, sentIds }) => {
+      mailbox.faults = ["store-and-drop"];
+      mailbox.newerMailAfterStore = 20;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 10_000);
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
+      assert.equal(mailbox.saveTries, 1);
+      return "1 copy, found below 20 newer emails";
+    },
+  },
+  "a look in Sent that fails saves nothing in that try": {
+    waits: [300, 300],
+    run: async ({ mailbox, send, sentIds }) => {
+      mailbox.faults = ["store-and-drop"];
+      mailbox.newerMailAfterStore = 20;
+      mailbox.searchFails = true;
+      assert.deepEqual(await send(), { ok: true, sentCopy: "missing" });
+      await new Promise((done) => setTimeout(done, 450));
+      mailbox.searchFails = false;
+      await new Promise((done) => setTimeout(done, 600));
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
+      assert.equal(mailbox.saveTries, 1);
+      return "1 copy";
+    },
+  },
+  "a save that never works gives a warning on the Team API, also with Bcc": {
+    waits: [100, 100],
+    run: async ({ mailbox, service, accountId, original, send, draft, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      const result = await send({ draft: await draft(), bcc: ["archive@northwind.test"], text: LATER_TEXT });
+      assert.deepEqual(result, { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 10_000);
+      assert(original.flags.has("\\Answered"));
+      assert.equal(mailbox.saveTries, 3);
+      assert.equal(sentIds().length, 1);
+      const [kept, ...others] = mailbox.folders.get("Archive") ?? [];
+      assert.equal(others.length, 0);
+      assert(kept);
+      assert(kept.source.includes(LATER_TEXT));
+      assert.equal(headerOf(kept.source, "Message-ID"), sentIds()[0]);
+      assert(!kept.flags.has("\\Draft"));
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      const api = await startTeamApi(service);
+      try {
+        const overview = await post(
+          portOf(api),
+          EMAIL_ROUTES.overview,
+          teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+          {},
+          isEmailOverview,
+        );
+        assert.deepEqual(overview.missingCopies, [
+          { accountId, messageId: sentIds()[0], recipient: TO, inArchive: "copy" },
+        ]);
+      } finally {
+        api.close();
+      }
+      return "1 warning, 1 delivery, the sent email in Archive";
+    },
+  },
+  "a save that hangs does not hold the agent": {
+    waits: [100],
+    run: async ({ mailbox, send }) => {
+      mailbox.faults = ["hang"];
+      const started = Date.now();
+      assert.deepEqual(await send(), { ok: true, sentCopy: "unconfirmed" });
+      const ms = Date.now() - started;
+      assert(ms < 10_000, `${ms} ms`);
+      return `answer after ${ms} ms`;
+    },
+  },
+  "a stop between two tries saves the copy": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send, sentIds }) => {
+      mailbox.faults = ["refuse"];
+      assert.deepEqual(await send(), { ok: true, sentCopy: "missing" });
+      await service.dispose();
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
+      return "1 copy";
+    },
+  },
+  "an email with no draft is in Archive after the last try": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, send, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      assert.deepEqual(await send(), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.folders.get("Archive")?.length === 1, 10_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      const { missingCopies } = await Effect.runPromise(service.overview());
+      assert.deepEqual(missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO, inArchive: "copy" }]);
+      return "copy in Archive";
+    },
+  },
+  "a mail server that saves nothing new moves the draft, and the warning says draft": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, send, draft, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      mailbox.refusesArchive = true;
+      await send({ draft: await draft(), text: LATER_TEXT });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 10_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      const archive = mailbox.folders.get("Archive") ?? [];
+      assert.equal(archive.length, 1);
+      assert(!archive[0]?.flags.has("\\Draft"));
+      const { missingCopies } = await Effect.runPromise(service.overview());
+      assert.deepEqual(missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO, inArchive: "draft" }]);
+      return "draft in Archive";
+    },
+  },
+  "a mail server that also refuses the move to Archive keeps the draft, hidden": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, send, draft, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      mailbox.refusesArchive = true;
+      mailbox.refusesMoves = true;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.saveTries === 2, 10_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      const drafts = await Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal(drafts.threads.length, 0);
+      const { missingCopies } = await Effect.runPromise(service.overview());
+      assert.deepEqual(missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO }]);
+      return "draft kept, warning without Archive";
+    },
+  },
+  "a stop with a save that is refused again keeps the draft, the only copy": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send, draft }) => {
+      mailbox.alwaysRefuse = true;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await service.dispose();
+      assert.equal(mailbox.saveTries, 2);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      return "draft kept";
+    },
+  },
+  "a sent draft that the server does not delete stays hidden": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, original, send, draft }) => {
+      mailbox.keepsDeleted = true;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true });
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      const drafts = await Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal(drafts.threads.length, 0);
+      return "hidden";
+    },
+  },
+  "Email turned off during the tries, then a stop, changes nothing in the mailbox": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send, draft }) => {
+      mailbox.faults = ["refuse"];
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await Effect.runPromise(service.setSettings({ enabled: false }));
+      await service.dispose();
+      assert.equal(mailbox.saveTries, 1);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      return "1 try, draft kept";
+    },
+  },
+  "a stop does not wait long when the mail server does not answer": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send }) => {
+      mailbox.faults = ["drop", "drop"];
+      await send();
+      await send();
+      await until(() => Date.now() - mailbox.lastCommandAt > 1_000, 20_000);
+      mailbox.silent = true;
+      mailbox.dropConnections();
+      const started = Date.now();
+      await service.dispose();
+      const ms = Date.now() - started;
+      assert(ms < 5_000, `${ms} ms`);
+      return `${ms} ms with 2 emails`;
+    },
+  },
+  "a copy of the server without the Bcc names does not count as saved": {
+    waits: [100, 100],
+    run: async ({ mailbox, send, sentIds }) => {
+      mailbox.faults = ["store-without-bcc"];
+      assert.deepEqual(await send({ bcc: ["archive@northwind.test"] }), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.copies(sentIds()[0] ?? "") === 2, 5_000);
+      assert.equal(headerOf(mailbox.folders.get("Sent")?.at(-1)?.source ?? "", "Bcc"), "archive@northwind.test");
+      return "own copy with Bcc saved";
+    },
+  },
+  "a stored copy with Bcc is not saved twice": {
+    waits: [100, 100],
+    run: async ({ mailbox, send, draft, sentIds }) => {
+      mailbox.faults = ["store-and-drop"];
+      const letter = { bcc: ["archive@northwind.test"], draft: await draft() };
+      assert.deepEqual(await send(letter), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
+      return "1 copy";
+    },
+  },
+  "a removed mailbox gets no more tries and no warning": {
+    waits: [300, 300],
+    run: async ({ mailbox, service, accountId, send }) => {
+      mailbox.alwaysRefuse = true;
+      await send();
+      await Effect.runPromise(service.removeAccount({ accountId }));
+      await new Promise((done) => setTimeout(done, 1_000));
+      assert.equal(mailbox.saveTries, 1);
+      assert.equal((await Effect.runPromise(service.overview())).missingCopies, undefined);
+      return "1 try";
+    },
+  },
+};
 
 async function main(): Promise<void> {
   const steps: Step[] = [];
@@ -521,6 +1119,14 @@ async function main(): Promise<void> {
       const outcome = result.ok ? "sent" : result.error;
       record(`SMTP ${smtpCase.name} gives ${smtpCase.expected}`, outcome === smtpCase.expected, outcome);
     }
+    const savedCopies = Object.entries(SAVED_COPY_CASES).map(async ([name, { waits, run }]) => {
+      try {
+        record(name, true, await withMailbox(credentials, waits, run));
+      } catch (error) {
+        record(name, false, error instanceof Error ? error.message : "failed");
+      }
+    });
+    await Promise.all(savedCopies);
     const earlierClient = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
       (capability) => capability !== EMAIL_SEND_REFUSALS_CAPABILITY,
     );
@@ -533,7 +1139,10 @@ async function main(): Promise<void> {
       ["auth", "auth"],
     ];
     let hostResult: EmailSendResult = { ok: true };
-    const api = await startTeamApi(join(directory, "email"), () => hostResult);
+    const api = await startTeamApi({
+      ...createService(join(directory, "email")),
+      send: (_input: EmailSendInput) => Effect.succeed(hostResult),
+    });
     try {
       const port = portOf(api);
       for (const [code, earlier] of fallbacks) {

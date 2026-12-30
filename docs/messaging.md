@@ -62,6 +62,8 @@ browser. A joined server shows no Slack page.
   `@here`, `@everyone` or a user group.
 - An approval appears in the thread with **Approve** and **Deny**. Only the person who wrote the
   message can answer it there. The OpenBot host can always answer it.
+- When an approval is too long for one message, OpenBot posts the start of it with a note and only
+  **Deny**. The OpenBot host can read all of it and allow it in OpenBot. This applies to each chat app.
 - `stop` or `cancel` in the thread, or the **Stop** button, stops the request of the person who
   sends it.
 
@@ -194,7 +196,8 @@ What happens in the agent chat:
 
 - A message gets a read mark and a typing indicator. The answer is a new message: the API cannot edit
   or delete a message, so OpenBot posts no "Working on it…".
-- An approval ends with "Reply 1 to approve or 2 to deny."
+- An approval ends with "Reply 1 to approve or 2 to deny." When it is too long to show in full, it
+  ends with "Reply 2 to deny."
 - Text up to 4096 characters per message (longer answers are split), pictures up to 5 MB, other files
   up to 16 MB. A voice message arrives as an audio file with its [text](#voice-messages-as-text).
 - WhatsApp keeps messages for 30 days. OpenBot answers messages up to one day old.
@@ -249,8 +252,9 @@ this change deletes the agent with the last number, and the dialog says so.
   In a group, OpenBot finds the person in the member list, also when a Brazilian or Mexican number is
   written in its other form. A tag that does not match exactly one member is plain text and pings nobody. The
   result of `messaging_post` names these tags, so the agent can tell you.
-- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
-  person who wrote the request can answer it. `stop` stops the request.
+- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." When it
+  is too long to show in full, it ends with "Reply 2 to deny." Only the person who wrote the request
+  can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
 - Files up to 64 MB go both ways. A voice message arrives as an audio file with its
   [text](#voice-messages-as-text). When an agent sends a mono

@@ -276,8 +276,16 @@ Go back at any step: set `HOST_STATE_MODE` to `off` and deploy. To remove the cl
 | Rollback across a Durable Object migration is refused | Not tested; no Cloudflare API call was made |
 | `wrangler versions upload` does not apply a Durable Object migration | Cloudflare Versions documentation as remembered; not tested. Checked in the installed Wrangler that `migrations` is inherited and `durable_objects` is not |
 
-The copy of the host truth (host credential, memberships, sessions) for step 5.3 is in
-[host-truth-shadow.md](host-truth-shadow.md).
+Host truth (host credential, memberships, sessions) runs in object-source mode (`HOST_TRUTH_SOURCE=object`).
+
+## Host truth rollback and member rows
+
+To roll back `HOST_TRUTH_SOURCE` from `object` to `d1`:
+
+1. Set `HOST_TRUTH_SOURCE=drain` and deploy. The Worker still reads the object, and every write and read schedules its D1 outbox copy immediately (idle hosts copy at their alarm, within 5 min).
+2. Wait more than 5 minutes plus any retry window if copy failures occurred, then set `HOST_TRUTH_SOURCE=d1` and deploy. Do not switch straight from `object` to `d1`, or recent session ends and starts can be missing from D1 until the outbox copies.
+
+`TRUTH_ADD_BACK_CUTS` gates `member-rows-compare` -> `member-rows` via `membership.rows.*` counters (`incomplete`, `same`, `lag`, `new`, `unconfirmed`, `diff.*`, `object`, `d1` in `truth_counter_hourly` / `TruthCounterSink`). Promote to `member-rows` only after one full sweep of all hosts and 24 hours with zero `diff.*`. Roll back by removing `member-rows` from `TRUTH_ADD_BACK_CUTS` and deploying.
 
 ## Restore
 

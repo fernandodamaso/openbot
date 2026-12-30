@@ -65,7 +65,9 @@ export function withThreadActivity<Channel extends ChannelSummary>(
   const byParent = new Map<string, ChannelSideThread[]>();
   for (const thread of threads) {
     if (thread.archived) continue;
-    byParent.set(thread.parentChannelId, [...(byParent.get(thread.parentChannelId) ?? []), thread]);
+    const list = byParent.get(thread.parentChannelId);
+    if (list) list.push(thread);
+    else byParent.set(thread.parentChannelId, [thread]);
   }
   return channels.map((channel) => {
     const own = byParent.get(channel.id);

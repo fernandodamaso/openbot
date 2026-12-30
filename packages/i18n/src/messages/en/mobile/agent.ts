@@ -255,6 +255,15 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.webhook.giveConfirm": "Give secret",
   "mobile.agent.webhook.giveFailed": "Could not give the signing secret to the agent. Try again.",
   "mobile.agent.webhook.given": "{name} has the new signing secret.",
+  "mobile.agent.webhook.verifyNotion": "Verify Notion webhook",
+  "mobile.agent.webhook.notionWaiting":
+    "Waiting for Notion… Create the webhook subscription in Notion with the endpoint above.",
+  "mobile.agent.webhook.notionReady": "Paste this token in Notion to verify. OpenBot saved it as the signing secret.",
+  "mobile.agent.webhook.notionToken": "Notion verification token",
+  "mobile.agent.webhook.copyNotionToken": "Copy verification token",
+  "mobile.agent.webhook.notionFailed": "Could not start Notion verification.",
+  "mobile.agent.webhook.notionExpired": "Verification timed out. Start again to wait for Notion.",
+  "mobile.agent.webhook.notionCancel": "Cancel verification",
   "mobile.agent.webhook.activity": "Activity",
   "mobile.agent.webhook.activityFailed": "Could not load the activity. Try again.",
   "mobile.agent.webhook.activity.ignored": "Ignored",
@@ -418,6 +427,12 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.host.automation": "Local scripts",
   "mobile.agent.host.automationFooter":
     "Let scripts on the host send messages, run routines, answer questions, and accept or decline approvals",
+  "mobile.agent.host.automationOff": "Off",
+  "mobile.agent.host.automationView": "View only",
+  "mobile.agent.host.automationFull": "Full",
+  "mobile.agent.host.automationFooterOff": "Local scripts cannot see or control this agent.",
+  "mobile.agent.host.automationFooterView":
+    "Local scripts can read this agent's name, avatar, and status. They cannot send messages, run routines, or accept approvals.",
   "mobile.agent.host.failed": "Could not change this setting.",
   "mobile.agent.host.unsupported": "This host cannot change these settings from a remote device.",
   "mobile.agent.backupModels.title": "Backup models",

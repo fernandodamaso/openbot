@@ -4,6 +4,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { z } from "zod";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
+import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
 import { calledToolName, type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
@@ -33,7 +34,18 @@ const DIRECT_NAMES = new Set([
 ]);
 
 const BROWSER_SCRIPT_TOOL = requireTool(`${OPENBOT_BROWSER_NAMESPACE}.run_script`);
-const BROWSER_ACT_TOOL_NAME = `${OPENBOT_BROWSER_NAMESPACE}.act`;
+const LEGACY_BROWSER_ACT_DEFINITION = BROWSER_TOOL_DEFINITIONS.find((definition) => definition.name === "act");
+const LEGACY_FALLBACK_CATALOG: readonly (typeof BUILTIN_TOOL_CATALOG)[number][] = LEGACY_BROWSER_ACT_DEFINITION
+  ? [
+      {
+        namespace: OPENBOT_BROWSER_NAMESPACE,
+        tool: LEGACY_BROWSER_ACT_DEFINITION.name,
+        name: `${OPENBOT_BROWSER_NAMESPACE}.${LEGACY_BROWSER_ACT_DEFINITION.name}`,
+        description: LEGACY_BROWSER_ACT_DEFINITION.description,
+        inputSchema: advertisedJsonSchema(LEGACY_BROWSER_ACT_DEFINITION.schema),
+      },
+    ]
+  : [];
 
 const DIRECT_BROWSER_NAMES: ReadonlySet<string> = new Set(["list_logins"]);
 
@@ -271,15 +283,79 @@ export function toolCatalogNames(provider: AgentProviderId): string {
   return catalogNames(catalogFor(provider));
 }
 
-export function visibleToolDefinitions(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+export interface DirectToolCapabilities {
+  readonly memories?: boolean | undefined;
+  readonly reaction?: boolean | undefined;
+  readonly routineNoUpdate?: boolean | undefined;
+  readonly savedLogins?: boolean | undefined;
 }
 
-export function visibleDynamicTools(provider: AgentProviderId) {
-  if (provider === "codex") return CODEX_DYNAMIC_TOOLS;
-  if (provider === "kimi") return KIMI_DYNAMIC_TOOLS;
-  if (provider === "antigravity") return ANTIGRAVITY_DYNAMIC_TOOLS;
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
+export function dynamicToolsKey(params: unknown): string | null {
+  if (!isRecord(params) || !Array.isArray(params.dynamicTools)) return null;
+  const entries = params.dynamicTools.flatMap((namespace) => {
+    if (!isRecord(namespace) || typeof namespace.name !== "string" || !Array.isArray(namespace.tools)) return [];
+    const names = namespace.tools.flatMap((tool) =>
+      isRecord(tool) && typeof tool.name === "string" ? [tool.name] : [],
+    );
+    return [[namespace.name, names] as const];
+  });
+  return JSON.stringify(entries);
+}
+
+const MEMORY_DIRECT_TOOLS: ReadonlySet<string> = new Set(["search_memories", "remember"]);
+
+function allowDirectOpenBotTool(name: string, capabilities?: DirectToolCapabilities): boolean {
+  if (!capabilities) return true;
+  if (capabilities.memories === false && MEMORY_DIRECT_TOOLS.has(name)) return false;
+  if (capabilities.reaction === false && name === "react_to_user_message") return false;
+  if (capabilities.routineNoUpdate === false && name === "routine_no_update") return false;
+  return true;
+}
+
+function hasToolRestrictions(capabilities?: DirectToolCapabilities): boolean {
+  return (
+    capabilities !== undefined &&
+    (capabilities.memories === false ||
+      capabilities.reaction === false ||
+      capabilities.routineNoUpdate === false ||
+      capabilities.savedLogins === false)
+  );
+}
+
+export function visibleToolDefinitions(provider: AgentProviderId, capabilities?: DirectToolCapabilities) {
+  const base = OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+  return hasToolRestrictions(capabilities)
+    ? base.filter((tool) => allowDirectOpenBotTool(tool.name, capabilities))
+    : base;
+}
+
+export function visibleDynamicTools(provider: AgentProviderId, capabilities?: DirectToolCapabilities) {
+  const base =
+    provider === "codex"
+      ? CODEX_DYNAMIC_TOOLS
+      : provider === "kimi"
+        ? KIMI_DYNAMIC_TOOLS
+        : provider === "antigravity"
+          ? ANTIGRAVITY_DYNAMIC_TOOLS
+          : OWN_WEB_SEARCH_PROVIDERS.has(provider)
+            ? OWN_WEB_SEARCH_DYNAMIC_TOOLS
+            : ALL_DYNAMIC_TOOLS;
+  if (!hasToolRestrictions(capabilities)) return base;
+  return base.flatMap((namespace) => {
+    if (namespace.name === OPENBOT_DYNAMIC_TOOLS.name) {
+      return [
+        {
+          ...namespace,
+          tools: namespace.tools.filter((tool) => allowDirectOpenBotTool(tool.name, capabilities)),
+        },
+      ];
+    }
+    if (namespace.name === OPENBOT_BROWSER_NAMESPACE && capabilities?.savedLogins === false) {
+      const tools = namespace.tools.filter((tool) => tool.name !== "list_logins");
+      return tools.length > 0 ? [{ ...namespace, tools }] : [];
+    }
+    return [namespace];
+  });
 }
 
 function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, DynamicToolNamespace["tools"][number]> {
@@ -289,7 +365,8 @@ function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, Dyna
       {
         type: "function" as const,
         name: entry.tool,
-        description: entry.description,
+        description:
+          entry.tool === "list_api_keys" ? `${entry.description} ${MISSING_KEY_FOLDER_RULE}` : entry.description,
         inputSchema: { ...entry.inputSchema, type: "object" as const },
       },
     ]),
@@ -338,7 +415,7 @@ export function withChannelTools(namespaces: readonly DynamicToolNamespace[]): D
 export function claudeBridgedToolName(name: string, input: unknown): string {
   if (name !== "mcp__openbot__tool_call") return name;
   const called = calledToolName(input);
-  const entry = called ? catalogEntry(BUILTIN_TOOL_CATALOG, called) : undefined;
+  const entry = called ? catalogEntry(BUILTIN_TOOL_CATALOG, called, true) : undefined;
   return entry ? `mcp__${entry.namespace}__${entry.tool}` : name;
 }
 
@@ -443,6 +520,40 @@ function searchScore(index: SearchIndex, fields: SearchFields, terms: ReadonlySe
 const READY_SEARCH_RESULTS = 2;
 
 const WORKFLOW_WORDS = new Set(["workflow", "workflows"]);
+const WORKFLOW_READ_LIST_WORDS = new Set([
+  "list",
+  "read",
+  "show",
+  "get",
+  "view",
+  "inspect",
+  "runs",
+  "status",
+  "history",
+]);
+const WORKFLOW_BUILD_WORDS = new Set([
+  "create",
+  "edit",
+  "build",
+  "make",
+  "update",
+  "modify",
+  "add",
+  "delete",
+  "remove",
+  "rename",
+  "run",
+  "start",
+  "trigger",
+  "execute",
+  "canvas",
+  "canvases",
+]);
+const WORKFLOW_READ_LIST_TOOLS = new Set([
+  `${OPENBOT_DYNAMIC_TOOLS.name}.list_workflows`,
+  `${OPENBOT_DYNAMIC_TOOLS.name}.read_workflow`,
+  `${OPENBOT_DYNAMIC_TOOLS.name}.read_workflow_runs`,
+]);
 const CANVAS_WORDS = new Set(["canvas", "canvases"]);
 const CHANNEL_WORDS = new Set(["channel", "channels"]);
 const BROWSER_SCRIPT_QUERY = /\b(?:scripts?|batch|loops?|multi[- ]?step|evaluate)\b/u;
@@ -576,9 +687,12 @@ function parseCall(params: DynamicToolCallParams) {
   return callSchema.safeParse({ ...envelope, arguments: withoutRepeatedEnvelope(envelope, sent) });
 }
 
-function catalogEntry(catalog: typeof BUILTIN_TOOL_CATALOG, name: string) {
+function catalogEntry(catalog: typeof BUILTIN_TOOL_CATALOG, name: string, includeLegacy = false) {
   const qualified = qualifiedToolName(name);
-  return catalog.find((tool) => tool.name === qualified);
+  return (
+    catalog.find((tool) => tool.name === qualified) ??
+    (includeLegacy ? LEGACY_FALLBACK_CATALOG.find((tool) => tool.name === qualified) : undefined)
+  );
 }
 
 function calledName(call: unknown): string {
@@ -598,7 +712,7 @@ export function deferredCallArgumentsError(
   if (callsDiscoveryTool(params.arguments)) return sourceText("error.agent.toolCallDiscoveryTool");
   const error = refusedCallError(params, provider);
   const named = calledToolName(params.arguments);
-  if (error === null || (named !== null && catalogEntry(catalogFor(provider), named))) return error;
+  if (error === null || (named !== null && catalogEntry(catalogFor(provider), named, true))) return error;
   const note = unknownToolNote();
   return note ? `${error} ${note}` : error;
 }
@@ -645,7 +759,7 @@ export function resolveDeferredTool(
 ): DynamicToolCallParams | null {
   const parsed = parseCall(params);
   if (!parsed.success) return null;
-  const entry = catalogEntry(catalogFor(provider), calledName(parsed.data));
+  const entry = catalogEntry(catalogFor(provider), calledName(parsed.data), true);
   if (!entry) return null;
   const args = withSchemaTypes(
     withoutProviderCallKeys(parsed.data.arguments, entry.inputSchema, provider),
@@ -655,7 +769,9 @@ export function resolveDeferredTool(
 }
 
 export function withBuiltinToolSchemaTypes(params: DynamicToolCallParams): DynamicToolCallParams {
-  const entry = BUILTIN_TOOL_CATALOG.find((tool) => tool.namespace === params.namespace && tool.tool === params.tool);
+  const entry =
+    BUILTIN_TOOL_CATALOG.find((tool) => tool.namespace === params.namespace && tool.tool === params.tool) ??
+    LEGACY_FALLBACK_CATALOG.find((tool) => tool.namespace === params.namespace && tool.tool === params.tool);
   return entry && isRecord(params.arguments)
     ? { ...params, arguments: withSchemaTypes(params.arguments, entry.inputSchema) }
     : params;
@@ -663,7 +779,7 @@ export function withBuiltinToolSchemaTypes(params: DynamicToolCallParams): Dynam
 
 export function deferredNullValueError(resolved: DynamicToolCallParams, provider: AgentProviderId): string | null {
   const name = `${resolved.namespace}.${resolved.tool}`;
-  const entry = catalogEntry(catalogFor(provider), name);
+  const entry = catalogEntry(catalogFor(provider), name, true);
   if (!entry || !isRecord(resolved.arguments)) return null;
   const paths = nullStructuredItemPaths(resolved.arguments, entry.inputSchema);
   return paths.length === 0 ? null : sourceText("error.agent.toolCallNullValue", { name, paths: paths.join(", ") });
@@ -710,8 +826,6 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
     const wantsChannel = [...terms].some((term) => CHANNEL_WORDS.has(term));
     const matches = catalog
       .map((entry, position) => {
-        if (entry.name === BROWSER_ACT_TOOL_NAME)
-          return { entry, index: position, exact: false, strong: false, score: 0 };
         const exact = queries.some((query) => query === entry.name || query === entry.tool);
         const toolWords = words(entry.tool);
         const strong = exact || toolWords.every((word) => terms.has(word));
@@ -734,14 +848,29 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
         .map(({ entry }) => entry),
     );
     const workflowSearch = [...terms].some((term) => WORKFLOW_WORDS.has(term));
-    if (workflowSearch)
-      for (const entry of ready)
+    const canvasSearch = [...terms].some((term) => CANVAS_WORDS.has(term));
+    const exactWorkflowReadList =
+      queries.length > 0 && queries.every((query) => WORKFLOW_READ_LIST_TOOLS.has(qualifiedToolName(query)));
+    const simpleWorkflowReadList =
+      exactWorkflowReadList ||
+      (workflowSearch &&
+        !canvasSearch &&
+        ![...terms].some((term) => WORKFLOW_BUILD_WORDS.has(term)) &&
+        [...terms].some((term) => WORKFLOW_READ_LIST_WORDS.has(term)));
+    if (workflowSearch) {
+      for (const entry of ready) {
+        if (simpleWorkflowReadList && WORKFLOW_TOOLS.includes(entry)) continue;
         if (!matches.some((match) => match.entry === entry && match.exact)) ready.delete(entry);
-    if (workflowSearch || [...terms].some((term) => CANVAS_WORDS.has(term))) {
+      }
+    }
+    if (canvasSearch || (workflowSearch && !simpleWorkflowReadList)) {
       for (const entry of WORKFLOW_TOOLS) {
         if (!found.some((result) => result.entry === entry)) found.push({ entry, strong: true });
         ready.add(entry);
       }
+    } else if (simpleWorkflowReadList && ready.size === 0) {
+      const topWorkflow = found.find(({ entry }) => WORKFLOW_TOOLS.includes(entry));
+      if (topWorkflow) ready.add(topWorkflow.entry);
     }
     if (
       [...ready].some((entry) => entry.namespace === OPENBOT_BROWSER_NAMESPACE) &&

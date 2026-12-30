@@ -97,11 +97,20 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
   const cancelSignIn = () => {
     codeFallback.cancel();
     setConnectError(null);
-    void Promise.resolve(host.onCancelProviderSignIn?.(option().id)).catch((error: unknown) =>
-      setConnectError(errorMessage(error, t("provider.connecting.cancelFailed", { name: option().name }))),
+    const cancelWaiting = serverSignInCancel();
+    void Promise.resolve(cancelWaiting ? cancelWaiting() : host.onCancelProviderSignIn?.(option().id)).catch(
+      (error: unknown) =>
+        setConnectError(errorMessage(error, t("provider.connecting.cancelFailed", { name: option().name }))),
     );
   };
   const signingIn = () => connecting() && option().signInPending !== false && browserConnect() && runtimeReady();
+  const startRetrying = () => state() === "error" && Boolean(option().message);
+  const serverSignInCancel = () =>
+    connecting() && dialogConnect() && !off() && !available() && !startRetrying()
+      ? (host.connection?.cancelWaiting?.(option().id) ?? null)
+      : null;
+  const cancelSignInOffered = () =>
+    (signingIn() && Boolean(host.onCancelProviderSignIn)) || serverSignInCancel() !== null;
   const hostSignInHint = () =>
     !off() &&
     option().id === "antigravity" &&
@@ -190,6 +199,7 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
     runAction,
     cancelSignIn,
     signingIn,
+    cancelSignInOffered,
     hostSignInHint,
     statusMessage,
     updateOffered,

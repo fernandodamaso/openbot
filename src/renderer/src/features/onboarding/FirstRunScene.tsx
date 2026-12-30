@@ -4,6 +4,7 @@ import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { createMemo, createUniqueId, For, onSettled, Show } from "solid-js";
 import type { FirstRunChatStep, OnboardingFocus } from "./first-run-profile";
 import type { FirstRunSpecialist } from "./first-run-specialists";
+import "./first-run-scene.css";
 
 interface FirstRunSceneProps {
   step: FirstRunChatStep;

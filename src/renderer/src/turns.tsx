@@ -16,8 +16,16 @@ import type {
   RoutineFields,
   TurnRetryWait,
 } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AgentActiveQueues } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
+import { AGENT_WAITS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
 import { approvalIsCut, withWholeApproval } from "@openbot/team-client/runtime-attention";
+import {
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { desktopAnalytics } from "./analytics";
@@ -55,6 +63,18 @@ const Turns = createSimpleContext({
       equals: (a, b) => a.phase === b.phase && a.serverId === b.serverId,
     });
     const refreshSequence = createMemo(() => activeServer()?.connectionSequence);
+    const syncEpoch = createMemo(() => {
+      const session = connection();
+      const server = activeServer();
+      const state = server?.kind === "remote" ? server.state : "online";
+      return `${session.serverId}\0${session.phase}\0${refreshSequence() ?? ""}\0${state}`;
+    });
+    const waitsLiveSynced = createMemo(() => {
+      const server = activeServer();
+      return (
+        server?.kind !== "remote" || server.compatibility?.capabilities.includes(AGENT_WAITS_EVENTS_CAPABILITY) === true
+      );
+    });
 
     const scopeServerId = untrack(activeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
@@ -157,48 +177,72 @@ const Turns = createSimpleContext({
           : current,
       );
     }
-    const wholeApprovalReads = new Set<string>();
+    const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+    const wholeApprovalReads = createWholeApprovalReads({
+      read: async ({ agentId, requestId }) => {
+        const whole = await turnsPort().agent.readPendingApproval({ agentId, requestId });
+        if (whole) return whole;
+        if (scopeServerId === LOCAL_SERVER_ID) throw new Error("The approval no longer waits.");
+        return "unsupported";
+      },
+      apply: (whole) => {
+        let applied = false;
+        setApprovals((current) => {
+          const next = withWholeApproval(current, whole);
+          applied = next !== current;
+          return applied ? [...next] : current;
+        });
+        return applied;
+      },
+      show: (states) => {
+        if (scopeIsCurrent()) setWholeApprovalStates(states);
+      },
+    });
     createEffect(
       () => approvals().filter(approvalIsCut),
       (cut) => {
-        for (const approval of cut) {
-          const key = JSON.stringify([scopeServerId, approval.agentId, approval.turnId, approval.requestId]);
-          if (wholeApprovalReads.has(key)) continue;
-          wholeApprovalReads.add(key);
-          void turnsPort()
-            .agent.readPendingApproval({ agentId: approval.agentId, requestId: approval.requestId })
-            .then((whole) => {
-              if (!whole) {
-                wholeApprovalReads.delete(key);
-                return;
-              }
-              if (!scopeIsCurrent()) return;
-              setApprovals((current) => {
-                const next = withWholeApproval(current, whole);
-                return next === current ? current : [...next];
-              });
-            })
-            .catch(() => wholeApprovalReads.delete(key));
-        }
+        wholeApprovalReads.follow(cut);
       },
     );
+    const wholeApproval: WholeApprovalControls = {
+      state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+      retry: wholeApprovalReads.retry,
+    };
     const completedTurnByAgent = new Map<string, string>();
     const queueSnapshotRequests = new Map<string, number>();
     const waitSnapshotRequests = new Map<string, number>();
     const routineSnapshotRequests = new Map<string, number>();
+    const syncedRoutines = new Set<string>();
+    const syncedQueues = new Set<string>();
+    const syncedWaits = new Set<string>();
+    let lastSyncedEpoch = "";
+
+    function currentSyncEpoch(): string {
+      const epoch = untrack(syncEpoch);
+      if (epoch !== lastSyncedEpoch) {
+        lastSyncedEpoch = epoch;
+        syncedRoutines.clear();
+        syncedQueues.clear();
+        syncedWaits.clear();
+      }
+      return epoch;
+    }
 
     function refreshRoutineIds(agentId: string, serverId: string): void {
+      const epoch = currentSyncEpoch();
+      syncedRoutines.delete(agentId);
       const key = agentConversationKey(serverId, agentId);
       const request = (routineSnapshotRequests.get(key) ?? 0) + 1;
       routineSnapshotRequests.set(key, request);
       setRoutinesByConversation((current) => {
         const snapshot = current[key];
-        return snapshot ? { ...current, [key]: { ...snapshot, current: false } } : current;
+        return snapshot?.current ? { ...current, [key]: { ...snapshot, current: false } } : current;
       });
       void turnsPort()
         .agent.listRoutines(agentId)
         .then((routines) => {
-          if (routineSnapshotRequests.get(key) !== request) return;
+          if (!scopeIsCurrent() || routineSnapshotRequests.get(key) !== request) return;
+          if (epoch === currentSyncEpoch() && serverId === untrack(activeServerId)) syncedRoutines.add(agentId);
           setRoutinesByConversation((current) => ({ ...current, [key]: { routines, current: true } }));
         })
         .catch(() => undefined);
@@ -211,35 +255,51 @@ const Turns = createSimpleContext({
     }
 
     async function refreshQueue(agentId: string) {
+      const epoch = currentSyncEpoch();
+      syncedQueues.delete(agentId);
       const version = requestQueue(agentId);
       const queue = await turnsPort()
         .agent.listQueue(agentId)
         .catch(() => null);
       if (queue && scopeIsCurrent() && queueSnapshotRequests.get(agentId) === version) {
+        if (epoch === currentSyncEpoch()) syncedQueues.add(agentId);
         setQueues((current) => ({ ...current, [agentId]: queue }));
       }
     }
 
     function loadWaits(agentId: string): void {
+      const epoch = currentSyncEpoch();
+      syncedWaits.delete(agentId);
       const request = (waitSnapshotRequests.get(agentId) ?? 0) + 1;
       waitSnapshotRequests.set(agentId, request);
       void turnsPort()
         .agent.listWaits(agentId)
         .then((snapshot) => {
           if (!scopeIsCurrent() || waitSnapshotRequests.get(agentId) !== request) return;
+          if (epoch === currentSyncEpoch()) syncedWaits.add(agentId);
           setWaits((current) => ({ ...current, [agentId]: snapshot }));
         })
         .catch(() => undefined);
     }
 
     createEffect(
-      () => ({ agent: activeAgentId(), session: connection(), revision: refreshSequence() }),
-      ({ agent, session }) => {
-        if (agent) {
-          refreshRoutineIds(agent, session.serverId);
-          void refreshQueue(agent);
-          loadWaits(agent);
+      () => ({
+        agent: activeAgentId(),
+        serverId: connection().serverId,
+        epoch: syncEpoch(),
+        waitsLive: waitsLiveSynced(),
+      }),
+      ({ agent, serverId, epoch, waitsLive }) => {
+        if (epoch !== lastSyncedEpoch) {
+          lastSyncedEpoch = epoch;
+          syncedRoutines.clear();
+          syncedQueues.clear();
+          syncedWaits.clear();
         }
+        if (!agent) return;
+        if (!syncedRoutines.has(agent)) refreshRoutineIds(agent, serverId);
+        if (!syncedQueues.has(agent)) void refreshQueue(agent);
+        if (!waitsLive || !syncedWaits.has(agent)) loadWaits(agent);
       },
     );
 
@@ -248,6 +308,7 @@ const Turns = createSimpleContext({
       if (opened && agentIds.includes(opened)) void refreshQueue(opened);
       const rows = agentIds.filter((agentId) => agentId !== opened);
       if (rows.length === 0) return;
+      for (const id of rows) syncedQueues.delete(id);
       const requests = new Map(rows.map((id) => [id, requestQueue(id)] as const));
       void readQueues(rows).then((queues) => {
         if (!scopeIsCurrent()) return;
@@ -268,14 +329,22 @@ const Turns = createSimpleContext({
       } catch {
         listed = null;
       }
-      const each = await Promise.all(
-        (listed?.omitted ?? agentIds).map((agentId) =>
-          turnsPort()
+      const remaining = listed?.omitted ?? agentIds;
+      const each: QueueSnapshot[] = [];
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < remaining.length && scopeIsCurrent()) {
+          const agentId = remaining[cursor++];
+          if (!agentId) continue;
+          const queue = await turnsPort()
             .agent.listQueue(agentId)
-            .catch(() => null),
-        ),
-      );
-      return [...(listed?.queues ?? []), ...each.filter((queue) => queue !== null)];
+            .catch(() => null);
+          if (queue) each.push(queue);
+        }
+      };
+      const concurrency = Math.min(4, remaining.length);
+      if (concurrency > 0) await Promise.all(Array.from({ length: concurrency }, worker));
+      return [...(listed?.queues ?? []), ...each];
     }
 
     createEffect(
@@ -787,6 +856,7 @@ const Turns = createSimpleContext({
       answerPromptRequest,
       respondToApproval,
       respondToApprovalRequest,
+      wholeApproval,
       readMediaApproval,
       respondToMediaApproval,
       respondToCreditsHold,

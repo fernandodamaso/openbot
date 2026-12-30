@@ -269,6 +269,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Donner",
   "mobile.agent.webhook.giveFailed": "Impossible de donner le secret de signature à l’agent. Réessayez.",
   "mobile.agent.webhook.given": "{name} a le nouveau secret de signature.",
+  "mobile.agent.webhook.verifyNotion": "Vérifier le webhook Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "En attente de Notion… Créez l’abonnement webhook dans Notion avec le point de terminaison ci-dessus.",
+  "mobile.agent.webhook.notionReady":
+    "Collez ce jeton dans Notion pour vérifier. OpenBot l’a enregistré comme secret de signature.",
+  "mobile.agent.webhook.notionToken": "Jeton de vérification Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copier le jeton de vérification",
+  "mobile.agent.webhook.notionFailed": "Impossible de démarrer la vérification Notion.",
+  "mobile.agent.webhook.notionExpired": "La vérification a expiré. Recommencez pour attendre Notion.",
+  "mobile.agent.webhook.notionCancel": "Annuler la vérification",
   "mobile.agent.webhook.activity": "Activité",
   "mobile.agent.webhook.activityFailed": "Impossible de charger l’activité. Réessayez.",
   "mobile.agent.webhook.activity.ignored": "Ignoré",
@@ -438,6 +448,12 @@ export const messages = {
   "mobile.agent.host.automation": "Scripts locaux",
   "mobile.agent.host.automationFooter":
     "Autoriser les scripts sur l’hôte à envoyer des messages, exécuter des routines, répondre aux questions et accepter ou refuser les demandes d’approbation",
+  "mobile.agent.host.automationOff": "Désactivé",
+  "mobile.agent.host.automationView": "Lecture seule",
+  "mobile.agent.host.automationFull": "Complet",
+  "mobile.agent.host.automationFooterOff": "Les scripts locaux ne peuvent ni voir ni contrôler cet agent.",
+  "mobile.agent.host.automationFooterView":
+    "Les scripts locaux peuvent lire le nom, l’avatar et l’état de cet agent. Ils ne peuvent ni envoyer de messages, ni lancer de routines, ni accepter d’approbations.",
   "mobile.agent.host.failed": "Impossible de modifier ce réglage.",
   "mobile.agent.host.unsupported": "Cet hôte ne permet pas de modifier ces réglages depuis un appareil distant.",
   "mobile.agent.backupModels.title": "Modèles de secours",

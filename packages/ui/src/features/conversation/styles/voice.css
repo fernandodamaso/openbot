@@ -503,6 +503,13 @@
 
 .voice-pill-error-action {
   margin-inline-start: var(--openbot-space-1-5);
+}
+
+.voice-pill-error-link {
+  white-space: nowrap;
+}
+
+.voice-pill-error-button {
   color: inherit;
   font-size: inherit;
   text-decoration: underline;

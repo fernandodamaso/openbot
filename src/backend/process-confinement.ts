@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contracts/agent-providers";
@@ -478,7 +478,12 @@ export function confineSpawnTarget(
   confinement: ProcessConfinement,
   state: ProviderStatePaths,
 ): SpawnTarget {
-  const writable = [...confinement.writableRoots, ...state.writable, ...workspaceTemporaryPaths(process.platform)];
+  const writable = [
+    ...confinement.writableRoots,
+    ...state.writable,
+    ...workspaceTemporaryPaths(process.platform),
+    ...xcodeTestReports(),
+  ];
   const excluded = confinement.excludedFolders ?? [];
   const protectedPaths = [
     ...state.protected,
@@ -522,6 +527,11 @@ export function confineSpawnTarget(
     };
   }
   throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyNeedsMac"));
+}
+
+function xcodeTestReports(): string[] {
+  const folder = join(homedir(), "Library/Caches/com.apple.dt.Xcode/TestReport");
+  return lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() ? [] : [folder];
 }
 
 export function canConfineProcesses(): boolean {

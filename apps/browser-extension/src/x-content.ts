@@ -236,6 +236,21 @@ function readPost(element: Element): XPost {
 const before = (element: Element, other: Element) =>
   Boolean(element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+function onlyPost(posts: XPost[]): XPost | null {
+  if (new Set(posts.map((post) => post.url)).size !== 1) return null;
+  return posts.find((post) => post.media.length) ?? posts[0] ?? null;
+}
+
+function samePostBehind(dialog: Element, post: XPost): XPost | null {
+  const id = statusId(post.url);
+  if (!id && !(post.handle && post.time)) return null;
+  const same = queryAll(document, "post")
+    .filter((element) => !dialog.contains(element))
+    .map(readPost)
+    .filter((other) => (id ? statusId(other.url) === id : other.handle === post.handle && other.time === post.time));
+  return onlyPost(same) ?? onlyPost(same.filter((other) => post.text.startsWith(other.text)));
+}
+
 function readPayload(composer: Element): XReplyPayload | null {
   const dialog = closest(composer, "dialog");
   const found = queryAll(dialog ?? document, "post");
@@ -251,6 +266,11 @@ function readPayload(composer: Element): XReplyPayload | null {
   if (answered && !answered.url && /^\d{15,20}$/u.test(replyToId)) {
     answered.url = `${location.origin}/i/web/status/${replyToId}`;
     answered.time ||= timeOfStatus(replyToId);
+  }
+  const behind = dialog && answered && !answered.media.length ? samePostBehind(dialog, answered) : null;
+  if (answered && behind) {
+    answered.url ||= behind.url;
+    answered.media = behind.media;
   }
   const author = read[replyTo]?.handle;
   let end = replyTo + 1;

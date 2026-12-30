@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImapFlow, type ListResponse } from "imapflow";
 import { chromium, type Page } from "playwright-core";
+import { openRailPage } from "./page-rail-support";
 
 const REPORT_DIRECTORY = join(".openbot-build", "email-drafts-smoke");
 const SAVE_MS = 15_000;
@@ -214,7 +215,7 @@ async function main(): Promise<void> {
   const replyText = `Reply ${marker}.`;
 
   async function openEmail(): Promise<void> {
-    await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: "Email", exact: true }).click();
+    await openRailPage(page, "Email");
     await mailboxes.waitFor();
   }
 

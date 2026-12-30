@@ -86,6 +86,28 @@ function toolPermission(sessionId: string, toolCallId: string) {
   };
 }
 
+const FORMS = {
+  "form with two questions": {
+    message: "The server check found two problems.",
+    properties: {
+      changes: {
+        type: "array",
+        title: "Which changes do you want?",
+        items: { anyOf: ["Install updates", "Close the port"].map((title, index) => ({ const: `c${index}`, title })) },
+      },
+      changes__other: { type: "string", title: "Other" },
+      window: { type: "string", title: "When can the server restart?" },
+    },
+  },
+  "form with one question": {
+    message: "Which database do you want?",
+    properties: {
+      database: { type: "string", title: "Database", enum: ["Postgres", "SQLite"] },
+      database__other: { type: "string", title: "Other" },
+    },
+  },
+};
+
 serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {
@@ -101,6 +123,14 @@ serveFakeAcpAgent({
   "session/prompt": async (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
     const mode = promptText(request).split("\n").at(-1)?.trim() ?? "";
+    if (mode === "form with two questions" || mode === "form with one question") {
+      const { message, properties } = FORMS[mode];
+      const requestedSchema = { type: "object", properties };
+      const reply = await peer.ask("elicitation/create", { sessionId, mode: "form", message, requestedSchema });
+      logEntry({ event: "outcome", text: mode, outcome: JSON.stringify(reply) });
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
     checks += 1;
     const toolCallId = `question-check-${checks}`;
     const requestId = `question-${checks}`;

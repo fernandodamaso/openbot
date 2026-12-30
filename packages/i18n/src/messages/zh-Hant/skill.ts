@@ -57,7 +57,8 @@ export const messages = {
   "skill.local.add": "加入技能",
   "skill.local.loading": "本機技能載入中…",
   "skill.local.empty": "暫無本機技能。",
-  "skill.local.deleteDescription": "此操作會從技能庫和擁有該技能的每個助手中刪除該技能，包括其本機更改，且無法撤銷。",
+  "skill.local.deleteDescription":
+    "此操作會從技能庫和擁有該技能的每個助手中刪除該技能，包括其本機更改。如果工作流聊天擁有該技能，也會失去它。此操作無法撤銷。",
   "skill.local.deleteFailed": "技能沒能刪除。請重試。",
   "skill.preview.label": "預覽 {name}",
   "skill.preview.examplePrompt": "請教我怎麼用這個技能。",

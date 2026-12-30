@@ -8,6 +8,8 @@ const CHANGEABLE_LIVE_WORDS = 2;
 const LOST_WORDS_LIMIT = 1;
 const HEARD_WORD = new RegExp(`${NO_SPACE_SCRIPT.source}|(?:(?!${NO_SPACE_SCRIPT.source})[\\p{L}\\p{M}\\p{N}])+`, "gu");
 
+let wordSegmenter: Intl.Segmenter | undefined;
+
 export function liveSegmentEnd(samples: Float32Array, start: number): number | null {
   const limit = start + LIVE_SEGMENT_SAMPLES;
   if (samples.length <= limit) return null;
@@ -71,6 +73,19 @@ export function steadyLiveText(shown: string, previous: string, next: string): s
     ...olderWords.slice(confirmed),
     ...endWords.slice(olderWords.length),
   ].join(" ");
+}
+
+export function liveTextParts(text: string): string[] {
+  return spokenWords(text).flatMap((word, index) => {
+    const [first = "", ...rest] = wordParts(word);
+    return [index === 0 ? first : ` ${first}`, ...rest];
+  });
+}
+
+function wordParts(word: string): string[] {
+  if (!NO_SPACE_SCRIPT.test(word) || typeof Intl.Segmenter !== "function") return [word];
+  wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
+  return Array.from(wordSegmenter.segment(word), (part) => part.segment);
 }
 
 export function keepsHeardWords(heard: string, next: string): boolean {

@@ -7,6 +7,7 @@ import {
   parseMobileReleaseNotes,
 } from "@openbot/contracts/mobile-features";
 import { createTestHarness, unstable_splitSqlQuery } from "wrangler";
+import { AUDIENCE_SLUGS, audiencePath } from "../src/lib/audience-paths";
 import { parseChangelog } from "../src/lib/changelog";
 import { CONTENT_COLLECTIONS } from "../src/lib/content";
 import { articlePath } from "../src/lib/content-collection";
@@ -153,6 +154,18 @@ try {
   assert.equal(joinPage.headers.get("referrer-policy"), "no-referrer");
   await check(joinPage, "/join", 200);
   await check(await account.fetch("https://openbot.run/pricing"), "/pricing", 200);
+  for (const slug of AUDIENCE_SLUGS) {
+    const page = await account.fetch(`https://openbot.run${audiencePath(slug)}`);
+    assert.equal(page.headers.get("x-robots-tag"), "noindex, follow");
+    await check(page, audiencePath(slug), 200);
+  }
+  await check(await account.fetch("https://openbot.run/for/invalid"), "/for/invalid", 404);
+  const foreignLink = await account.fetch("https://openbot.run/v1/computer-link", {
+    method: "POST",
+    headers: { Origin: "https://example.test", "Content-Type": "application/json" },
+    body: "{}",
+  });
+  await check(foreignLink, "/v1/computer-link", 403);
   const missingArtifact = await account.fetch("https://openbot.run/artifacts/invalid_label");
   assert.match(missingArtifact.headers.get("cache-control") ?? "", /no-store/u);
   await check(missingArtifact, "/artifacts/invalid_label", 404);

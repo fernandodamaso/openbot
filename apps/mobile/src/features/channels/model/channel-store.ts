@@ -134,6 +134,7 @@ interface Entry {
   pending: Promise<void> | null;
   dirty: boolean;
   readList: boolean;
+  listReads: number;
   readChannels: Set<string>;
   valid: boolean;
   writes: number;
@@ -167,6 +168,7 @@ export class MobileChannelStore {
     private request: ChannelRequest,
     private onList?: (serverId: string, channels: ChannelSummary[]) => void,
     private sync?: MobileServerSync,
+    private onObserve?: (serverId: string, channelId: string) => void,
   ) {
     this.logs = sync ? createChannelLogs(sync, (serverId, channelId) => this.changed(serverId, channelId)) : null;
   }
@@ -183,6 +185,7 @@ export class MobileChannelStore {
         pending: null,
         dirty: false,
         readList: false,
+        listReads: 0,
         readChannels: new Set(),
         valid: true,
         writes: 0,
@@ -347,6 +350,7 @@ export class MobileChannelStore {
     entry.observed.set(channelId, (entry.observed.get(channelId) ?? 0) + 1);
     if (entry.observed.get(channelId) === 1) {
       entry.prefetched.delete(channelId);
+      if (!entry.state.pages.has(channelId)) this.onObserve?.(serverId, channelId);
       if (this.logs && !entry.logReleases.has(channelId))
         entry.logReleases.set(channelId, this.logs.retain(serverId, channelId));
       void this.refresh(serverId);
@@ -401,6 +405,12 @@ export class MobileChannelStore {
     if (!this.active || !entry.state.supported) return Promise.resolve();
     entry.readList = true;
     return this.readPages(serverId, entry, channelId);
+  }
+  async readFreshList(serverId: string): Promise<boolean> {
+    const entry = this.entry(serverId);
+    const before = entry.listReads;
+    await this.refresh(serverId);
+    return entry.valid && entry.listReads > before;
   }
   private readPage(serverId: string, channelId: string): Promise<void> {
     const entry = this.entry(serverId);
@@ -476,6 +486,7 @@ export class MobileChannelStore {
               pages: pages.size === entry.state.pages.size ? entry.state.pages : pages,
               listed: true,
             });
+            entry.listReads += 1;
           };
           const read = async (id: string) => {
             const page = await this.latestPage(serverId, id);

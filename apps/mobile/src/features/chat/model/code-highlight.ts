@@ -128,10 +128,25 @@ export function codeLanguageLabel(info: string | undefined, t: MobileTranslate):
 }
 
 const MAX_CACHED_HIGHLIGHTS = 100;
-const highlights = new Map<string, CodeToken[]>();
+const MAX_CACHED_HIGHLIGHT_BYTES = 1 * 1024 * 1024;
+interface CachedHighlight {
+  tokens: CodeToken[];
+  bytes: number;
+}
+const highlights = new Map<string, CachedHighlight>();
+let highlightBytes = 0;
+
+function highlightCacheBytes(key: string, tokens: readonly CodeToken[]): number {
+  return key.length * 4 + tokens.length * 48;
+}
 
 function highlightKey(text: string, info: string | undefined): string {
   return `${codeLanguage(info).language}\u0000${text}`;
+}
+
+export function clearCodeHighlightCache(): void {
+  highlights.clear();
+  highlightBytes = 0;
 }
 
 export function cachedHighlight(text: string, info?: string): CodeToken[] | undefined {
@@ -140,7 +155,7 @@ export function cachedHighlight(text: string, info?: string): CodeToken[] | unde
   if (!cached) return undefined;
   highlights.delete(key);
   highlights.set(key, cached);
-  return cached;
+  return cached.tokens;
 }
 
 export async function highlightCode(text: string, info?: string, keep = false): Promise<CodeToken[]> {
@@ -156,8 +171,22 @@ export async function highlightCode(text: string, info?: string, keep = false): 
   });
   const tokens = result.map((token) => token.text).join("") === text ? result : [{ text, offset: 0 }];
   if (!keep) return tokens;
-  const oldest = highlights.keys().next().value;
-  if (highlights.size >= MAX_CACHED_HIGHLIGHTS && oldest !== undefined) highlights.delete(oldest);
-  highlights.set(highlightKey(text, info), tokens);
+  const key = highlightKey(text, info);
+  const bytes = highlightCacheBytes(key, tokens);
+  const existing = highlights.get(key);
+  if (existing) {
+    highlights.delete(key);
+    highlightBytes -= existing.bytes;
+  }
+  if (bytes <= MAX_CACHED_HIGHLIGHT_BYTES) {
+    while (highlights.size >= MAX_CACHED_HIGHLIGHTS || highlightBytes + bytes > MAX_CACHED_HIGHLIGHT_BYTES) {
+      const oldest = highlights.entries().next().value;
+      if (!oldest) break;
+      highlights.delete(oldest[0]);
+      highlightBytes -= oldest[1].bytes;
+    }
+    highlights.set(key, { tokens, bytes });
+    highlightBytes += bytes;
+  }
   return tokens;
 }

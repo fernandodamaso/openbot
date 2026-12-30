@@ -334,6 +334,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Rahasia pengirim",
   "routine.webhook.senderSecretConfirm": "Gunakan rahasia",
   "routine.webhook.senderSecretFailed": "Gagal menyimpan rahasia pengirim.",
+  "routine.webhook.verifyNotion": "Verifikasi webhook Notion",
+  "routine.webhook.notionTitle": "Verifikasi webhook Notion",
+  "routine.webhook.notionWaiting":
+    "Buat langganan webhook di Notion dengan endpoint rutinitas ini. OpenBot menunggu token verifikasi dari Notion di sini.",
+  "routine.webhook.notionReady":
+    "Tempel token ini di Notion untuk menyelesaikan verifikasi. OpenBot menyimpannya sebagai rahasia penandatanganan.",
+  "routine.webhook.notionToken": "Token verifikasi",
+  "routine.webhook.notionCopyToken": "Salin token verifikasi",
+  "routine.webhook.notionFailed": "Tidak dapat memulai verifikasi webhook Notion.",
+  "routine.webhook.notionExpired": "Waktu verifikasi habis. Mulai lagi untuk menunggu Notion.",
+  "routine.webhook.notionRetry": "Coba lagi",
   "routine.webhook.giveSecret": "Berikan rahasia penandatanganan kepada {name}",
   "routine.webhook.giveSecretTitle": "Berikan rahasia penandatanganan baru kepada {name}?",
   "routine.webhook.giveSecretDescription":

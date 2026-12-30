@@ -380,23 +380,22 @@ export function installStoryChrome(stored: { [key: string]: StoredValue } = {}):
   const listeners = new Set<ChangeListener>();
   const keysOf = (keys: string | string[] | null) =>
     keys === null ? [...items.keys()] : Array.isArray(keys) ? keys : [keys];
+  const area = {
+    get: async (keys: string | string[] | null) =>
+      Object.fromEntries(keysOf(keys).flatMap((key) => (items.has(key) ? [[key, items.get(key)]] : []))),
+    set: async (values: { [key: string]: StoredValue }) => {
+      for (const [key, value] of Object.entries(values)) items.set(key, value);
+      for (const listener of listeners)
+        listener(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { newValue: value }])), "local");
+    },
+    remove: async (keys: string | string[]) => {
+      for (const key of keysOf(keys)) items.delete(key);
+    },
+  };
   const stub = {
     storage: {
-      local: {
-        get: async (keys: string | string[] | null) =>
-          Object.fromEntries(keysOf(keys).flatMap((key) => (items.has(key) ? [[key, items.get(key)]] : []))),
-        set: async (values: { [key: string]: StoredValue }) => {
-          for (const [key, value] of Object.entries(values)) items.set(key, value);
-          for (const listener of listeners)
-            listener(
-              Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { newValue: value }])),
-              "local",
-            );
-        },
-        remove: async (keys: string | string[]) => {
-          for (const key of keysOf(keys)) items.delete(key);
-        },
-      },
+      local: area,
+      session: area,
       onChanged: {
         addListener: (listener: ChangeListener) => listeners.add(listener),
         removeListener: (listener: ChangeListener) => listeners.delete(listener),

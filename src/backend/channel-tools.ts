@@ -3,6 +3,7 @@ import { z } from "zod";
 import { channelHistoryScopeShape } from "./channel-history-scope";
 import { CHANNEL_REPLY_CHARACTERS, CHANNEL_REPLY_LIMIT } from "./channel-replies";
 import {
+  advertisedRoutineScheduleZodSchema,
   routineInstructionZodSchema,
   routineLimitPolicyZodSchema,
   routineMissedPolicyUpdateZodSchema,
@@ -24,7 +25,12 @@ const handoff = {
 
 const PERSON_ONLY = "This channel only; person-started tasks only.";
 
-export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: string; shape: z.ZodRawShape }[] = [
+export const CHANNEL_TOOL_DEFINITIONS: readonly {
+  name: string;
+  description: string;
+  shape: z.ZodRawShape;
+  advertisedSchema?: z.ZodType;
+}[] = [
   {
     name: "channel_history",
     description:
@@ -114,6 +120,15 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
       limitPolicy: routineLimitPolicyZodSchema.optional(),
       missedPolicy: routineMissedPolicyZodSchema.optional(),
     },
+    advertisedSchema: z.strictObject({
+      name: z.string(),
+      instruction: z.string().describe("Self-contained task."),
+      schedule: advertisedRoutineScheduleZodSchema,
+      active: z.boolean().optional(),
+      timezone: z.string().optional().describe("IANA timezone."),
+      limitPolicy: routineLimitPolicyZodSchema.optional(),
+      missedPolicy: routineMissedPolicyZodSchema.optional(),
+    }),
   },
   {
     name: "channel_update_routine",
@@ -127,6 +142,15 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
       limitPolicy: routineLimitPolicyZodSchema.optional(),
       missedPolicy: routineMissedPolicyUpdateZodSchema.optional(),
     },
+    advertisedSchema: z.strictObject({
+      routineId: z.string(),
+      name: z.string().optional(),
+      instruction: z.string().optional(),
+      schedule: advertisedRoutineScheduleZodSchema.optional(),
+      active: z.boolean().optional(),
+      limitPolicy: routineLimitPolicyZodSchema.optional(),
+      missedPolicy: routineMissedPolicyUpdateZodSchema.optional(),
+    }),
   },
   {
     name: "channel_delete_routine",

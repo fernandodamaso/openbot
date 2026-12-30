@@ -1,4 +1,6 @@
 import { CrmView } from "@openbot/ui/features/crm/CrmView";
+import "./crm-page.css";
+import "@openbot/ui/features/crm/crm.css";
 import type { CrmAgent } from "@openbot/ui/features/crm/crm-model";
 import type { CrmConnectorsRequest } from "@openbot/ui/features/crm/crm-state";
 import { createCrmController } from "./crm-controller";
@@ -22,6 +24,7 @@ export function CrmScreen(props: {
         onLayoutChange={crm.onLayoutChange}
         apply={crm.apply}
         sources={crm.sources}
+        onOpenUrl={crm.onOpenUrl}
         onLoadPaid={crm.onLoadPaid}
         onSelect={crm.onSelect}
         connectors={props.connectors}

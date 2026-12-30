@@ -349,8 +349,10 @@ class UnreadOwnersSupervisor extends AgentDatabaseSupervisor {
   override send(...[request]: Parameters<AgentDatabaseSupervisor["send"]>) {
     if (
       this.refusesOwners &&
-      request.kind === "statement" &&
-      request.sql.startsWith("SELECT table_name, owner_agent_id")
+      ((request.kind === "statement" && request.sql.startsWith("SELECT table_name, owner_agent_id")) ||
+        (request.kind === "batch" &&
+          request.statements.some((statement) => statement.sql.startsWith("SELECT table_name, owner_agent_id"))) ||
+        request.kind === "list-tables")
     )
       return Effect.succeed<AgentDatabaseOutcome>({ ok: false, failure: { kind: "busy", message: OWNERS_UNREAD } });
     return super.send(request);

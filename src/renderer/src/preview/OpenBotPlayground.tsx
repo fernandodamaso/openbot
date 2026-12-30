@@ -1,13 +1,15 @@
 import {
+  type AudienceSlug,
   LANDING_PREVIEW_READY_MESSAGE,
   LANDING_PREVIEW_START_MESSAGE,
 } from "@openbot/contracts/landing-preview-messages";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { onCleanup, onSettled } from "solid-js";
+import { lazy, onCleanup, onSettled } from "solid-js";
 import { App } from "../App";
 import { syncColorScheme } from "../color-scheme";
 import { syncLogoColor } from "../logo-color";
+import type { LandingDemoStory } from "./landing-demo-scripts";
 import { createLandingPreviewOptions } from "./landing-fixtures";
 import { createMockOpenBot, type MockOpenBotControls, type MockOpenBotOptions } from "./mock-openbot";
 
@@ -22,17 +24,39 @@ export interface OpenBotPlaygroundProps {
   dependencies?: OpenBotPlaygroundDependencies;
   options?: MockOpenBotOptions | undefined;
   variant?: "default" | "landing";
+  scene?: AudienceSlug | undefined;
 }
 
+interface LandingDemo {
+  options: MockOpenBotOptions;
+  story?: LandingDemoStory;
+}
+
+const AudiencePlayground = lazy(() =>
+  import("./audience-demo-scenes").then(({ createAudienceDemo }) => ({
+    default: (props: { scene: AudienceSlug }) => (
+      <Playground variant="landing" demo={createAudienceDemo(props.scene, new Date())} />
+    ),
+  })),
+);
+
 export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
+  const scene = props.variant === "landing" ? props.scene : undefined;
+  if (scene) return <AudiencePlayground scene={scene} />;
+  return <Playground {...props} />;
+}
+
+function Playground(props: Omit<OpenBotPlaygroundProps, "scene"> & { demo?: LandingDemo }) {
   const landingPreview = props.variant === "landing";
   const dependencies = props.dependencies ?? {
     createMock: createMockOpenBot,
     renderApp: () => <App landingPreview={landingPreview} />,
   };
   const previousApi = window.openbot;
-  const landingOptions = landingPreview ? createLandingPreviewOptions(new Date()) : undefined;
-  const mock = dependencies.createMock(landingOptions ?? props.options);
+  const demo: LandingDemo | undefined = landingPreview
+    ? (props.demo ?? { options: createLandingPreviewOptions(new Date()) })
+    : undefined;
+  const mock = dependencies.createMock(demo?.options ?? props.options);
   window.openbot = mock.api;
   let landingController: { activate: () => void; dispose: () => void } | null = null;
   let disposed = false;
@@ -42,8 +66,9 @@ export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
     void import("./landing-demo").then((module) => {
       if (disposed) return;
       landingController = module.createLandingDemoController(mock, {
-        agents: landingOptions?.agents ?? [],
+        agents: demo?.options.agents ?? [],
         reducedMotion: prefersReducedMotion(),
+        story: demo?.story,
       });
       landingController.activate();
     });

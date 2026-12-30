@@ -50,6 +50,10 @@ const EXTENT_SETTLE_MS = 700;
 const EXTENT_SLACK = 4;
 const EXTENT_SIDES = ["inward", "above", "below"] as const;
 
+function shapeKey(rects: readonly AgentDockShapeRect[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
+}
+
 function extentChange(
   current: AgentDockExtent | null | undefined,
   next: AgentDockExtent | null,
@@ -262,7 +266,7 @@ export function AgentDockSurface() {
       parts.push(tuckedStrip(body, 0));
     }
     const shape = POINTER_ZONE_WHILE_MOVING && dockShape === null && !menuOpen() ? [] : windowShape(parts);
-    const key = JSON.stringify(shape);
+    const key = shape.length === 0 ? "[]" : shapeKey(shape);
     if (key === sentShape) return;
     sentShape = key;
     void agentDockPort()
@@ -349,9 +353,18 @@ export function AgentDockSurface() {
       });
     };
     const onBlur = () => setBlurRequest((value) => value + 1);
+    let menuFrame: number | undefined;
+    let lastMenuOpen = menuOpen();
     const menus = new MutationObserver(() => {
-      sync();
-      syncShape();
+      if (menuFrame !== undefined) return;
+      menuFrame = requestAnimationFrame(() => {
+        menuFrame = undefined;
+        const open = menuOpen();
+        if (open === lastMenuOpen) return;
+        lastMenuOpen = open;
+        sync();
+        syncShape();
+      });
     });
     menus.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
     document.addEventListener("mouseover", onPointer);
@@ -363,6 +376,8 @@ export function AgentDockSurface() {
       unsubscribe();
       stopCloseChat();
       stopScreenChat();
+      if (menuFrame !== undefined) cancelAnimationFrame(menuFrame);
+      menuFrame = undefined;
       menus.disconnect();
       document.removeEventListener("mouseover", onPointer);
       document.removeEventListener("mousemove", onPointer);
@@ -558,10 +573,10 @@ export function AgentDockSurface() {
                 ? (parts) => {
                     dockMoving = parts === null;
                     if (dockMoving && slide === "due") slide = "moving";
-                    const keepExtent = slide === "due" || (dockMoving && slide === "moving");
+                    const keepExtent = dockMoving && slide === "moving";
                     dockShape = parts;
                     if (FITTED_WINDOW && keepExtent && dockExtent !== null) return syncInputRegion();
-                    if (!dockMoving && slide === "moving") slide = "none";
+                    if (!dockMoving && slide !== "none") slide = "none";
                     dockExtent = parts && windowExtent(parts, presentation()?.edge ?? "right");
                     if (dockExtent && !isTucked && !chatOpen && !shelfShown) restInward = dockExtent.inward;
                     syncShape();
@@ -634,11 +649,11 @@ export function AgentDockSurface() {
                 };
               }
             }}
-            onOpenInMain={(seat) =>
+            onOpenInMain={(seat, threadId) =>
               void perform(
                 seat.kind === "channel"
-                  ? { type: "open-channel", serverId: server, channelId: seat.id }
-                  : { type: "open-agent", serverId: server, agentId: seat.id },
+                  ? { type: "open-channel", serverId: server, channelId: seat.id, ...(threadId ? { threadId } : {}) }
+                  : { type: "open-agent", serverId: server, agentId: seat.id, ...(threadId ? { threadId } : {}) },
               ).catch(() => undefined)
             }
             onAskScreen={askScreen()}

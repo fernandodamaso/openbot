@@ -8,7 +8,7 @@ import {
   type AgentTask,
   type ArchivedAgentTasksCursor,
   type ConversationMessage,
-  DEFAULT_VOICE_MODEL_ID,
+  DEFAULT_MEET_MODEL_ID,
   decodeMeetModelSettings,
   isAgentTasksSnapshot,
   isArchivedAgentTasksPage,
@@ -68,7 +68,7 @@ function testModels(root: string, unavailable = new Set<MeetModelId>()) {
       Effect.succeed(
         (
           [
-            DEFAULT_VOICE_MODEL_ID,
+            DEFAULT_MEET_MODEL_ID,
             "groq-whisper-large-v3-turbo",
             "whisper-turbo",
             "elevenlabs-scribe-v2-realtime",
@@ -429,8 +429,8 @@ export async function checkInterruptedCall(root: string, browser: BrowserHost) {
     const input = { agentId: id, text: "/meet reconnect", replyToMessageId: call };
     await assert.rejects(runCauseEffect(service.sendQueuedMessage(input)), /cannot start a call/u);
     await assert.rejects(runCauseEffect(service.sendMessage({ ...input, taskId })), /cannot start a call/u);
-    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, true)));
-    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, false, false)));
+    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, "chrome")));
+    await assert.rejects(runCauseEffect(service.sendMessage(input, undefined, undefined, null, false)));
     await assert.rejects(runCauseEffect(service.sendMessage({ ...input, replyToMessageId: invite })));
     const resumed = await runCauseEffect(service.sendMessage(input));
     const start = all().find((message) => message.id === resumed.messageId);
@@ -774,8 +774,8 @@ export async function testTranscript(
       verifyModels: async (id) => {
         const settings = (input: MeetModelRequest) => runCauseEffect(agents.meetModelSettings(input));
         const first = await settings({ callId: id });
-        assert.equal(first.modelId, DEFAULT_VOICE_MODEL_ID);
-        assert.equal(first.defaultModelId, DEFAULT_VOICE_MODEL_ID);
+        assert.equal(first.modelId, DEFAULT_MEET_MODEL_ID);
+        assert.equal(first.defaultModelId, DEFAULT_MEET_MODEL_ID);
         assert(!first.available.includes("bark-3.0-plus") && !first.available.includes("groq-whisper-large-v3"));
         await assert.rejects(settings({ callId: id, modelId: "groq-whisper-large-v3" }));
         await assert.rejects(settings({ callId: crypto.randomUUID(), modelId: "whisper-turbo" }));
@@ -783,7 +783,7 @@ export async function testTranscript(
         const saved = testModels(root);
         await runCauseEffect(saved.load());
         assert.equal(saved.defaultModel(), "whisper-turbo");
-        assert.equal((await settings({ callId: id })).modelId, DEFAULT_VOICE_MODEL_ID);
+        assert.equal((await settings({ callId: id })).modelId, DEFAULT_MEET_MODEL_ID);
         const changed = await settings({ callId: id, modelId: "groq-whisper-large-v3-turbo" });
         assert.equal(changed.modelId, "groq-whisper-large-v3-turbo");
         assert.equal(calls().at(-1)?.modelId, changed.modelId);
@@ -964,7 +964,7 @@ export async function testTranscript(
           const initial = await modelRequest({ callId: null });
           assert.equal(initial.status, 200);
           const initialValue = decodeMeetModelSettings(await initial.json());
-          assert.equal(initialValue.modelId, DEFAULT_VOICE_MODEL_ID);
+          assert.equal(initialValue.modelId, DEFAULT_MEET_MODEL_ID);
           assert.equal((await modelRequest({ callId: null, modelId: "whisper-turbo" }, "member")).status, 403);
           assert(!(await modelRequest({ callId: null }, "admin", false)).ok);
           assert.equal((await modelRequest({ modelId: "whisper-turbo" })).status, 400);
@@ -976,13 +976,13 @@ export async function testTranscript(
             assert.equal((await modelRequest(change, "admin", false)).status, 400);
             assert.equal(
               decodeMeetModelSettings(await (await modelRequest({ callId: id })).json()).modelId,
-              DEFAULT_VOICE_MODEL_ID,
+              DEFAULT_MEET_MODEL_ID,
             );
             const updated = decodeMeetModelSettings(await (await modelRequest(change)).json());
             assert.equal(updated.modelId, change.modelId);
             assert.equal(calls().at(-1)?.modelId, change.modelId);
-            assert.equal(updated.defaultModelId, DEFAULT_VOICE_MODEL_ID);
-            assert.equal((await modelRequest({ callId: id, modelId: DEFAULT_VOICE_MODEL_ID })).status, 200);
+            assert.equal(updated.defaultModelId, DEFAULT_MEET_MODEL_ID);
+            assert.equal((await modelRequest({ callId: id, modelId: DEFAULT_MEET_MODEL_ID })).status, 200);
             return;
           }
           assert.equal((await modelRequest({ callId: null, modelId: "whisper-turbo" })).status, 200);
@@ -990,7 +990,7 @@ export async function testTranscript(
             decodeMeetModelSettings(await (await modelRequest({ callId: null })).json()).modelId,
             "whisper-turbo",
           );
-          assert.equal((await modelRequest({ callId: null, modelId: DEFAULT_VOICE_MODEL_ID })).status, 200);
+          assert.equal((await modelRequest({ callId: null, modelId: DEFAULT_MEET_MODEL_ID })).status, 200);
           const liveTask = calls().at(-1)?.taskId;
           if (liveTask) {
             for (const enabled of [true, false]) {

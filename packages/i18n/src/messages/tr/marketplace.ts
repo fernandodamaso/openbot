@@ -1791,7 +1791,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Bu ay hangi işlemlerin fişi veya notu eksik?",
   "marketplace.plugin.metaAds.tagline": "Facebook ve Instagram reklam kampanyaları",
   "marketplace.plugin.metaAds.description":
-    "Facebook “App inactive” gösteriyorsa hesabınız bu oturum açma uygulaması üzerinden bağlanamaz. Sunucu yöneticinize kuruluşunuzun onaylı bir Meta uygulaması olup olmadığını sorun. Erişim olduğunda ajanlar kampanya, reklam seti ve reklam sonuçlarını okuyabilir ve yönettiğiniz reklam hesaplarındaki kampanyalarda değişiklik taslakları hazırlayabilir.",
+    "Ajanlar kampanya, reklam seti ve reklam sonuçlarını okuyabilir ve yönettiğiniz reklam hesaplarındaki kampanyalarda değişiklik taslakları hazırlayabilir.",
   "marketplace.plugin.metaAds.app":
     "Kampanya raporlama ve kampanya yönetimi, tarayıcıyla oturum açarak Meta'nın MCP sunucusu üzerinden.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2721,7 +2721,8 @@ export const messages = {
   "marketplace.skills.library.deleteDescription":
     "Bu beceriyi beceri kitaplığından siler. Ona sahip ajanlar da onu kaybeder.",
   "marketplace.skills.library.confirmTitle": '"{name}" silinsin mi?',
-  "marketplace.skills.library.confirmDescription": "Bu, beceriyi beceri kitaplığından siler. Geri alınamaz.",
+  "marketplace.skills.library.confirmDescription":
+    "Bu, beceriyi beceri kitaplığından siler. İş akışı sohbetinde varsa o da kaybeder. Geri alınamaz.",
   "marketplace.skills.library.confirm": "Beceriyi sil",
   "marketplace.skills.library.removedFrom": { one: "{count} ajandan kaldırılır", other: "{count} ajandan kaldırılır" },
   "marketplace.skills.library.unused": "Hiçbir ajanda değil",
@@ -2734,7 +2735,7 @@ export const messages = {
     other: "{count} beceri silinsin mi?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Hiçbir ajanda bu beceriler yok. Bu, onları beceri kitaplığından siler. Geri alınamaz.",
+    "Bu, bu becerileri beceri kitaplığından siler. İş akışı sohbetinde bunlardan biri varsa o da kaybeder. Geri alınamaz.",
   "marketplace.skills.library.confirmMany": {
     one: "{count} beceriyi kaldır",
     other: "{count} beceriyi kaldır",
@@ -2789,4 +2790,82 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Yarın öğleden sonra Outlook takvimime 30 dakikalık bir proje toplantısı planla.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Henüz yanıt vermediğim takvim davetlerini göster.",
+  "marketplace.notion.sectionTitle": "OpenBot'u Notion'da kullan",
+  "marketplace.notion.sectionDescription":
+    "OpenBot ajanlarına Notion AI, sayfa yorumları ve görev veritabanlarından ulaş.",
+  "marketplace.notion.ai.title": "Notion AI ve Custom Agents",
+  "marketplace.notion.ai.description":
+    "Notion AI'dan sohbet et, yorumlarda @ ile bahset ve Notion Custom Agent ile görev ata.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} ajan",
+    other: "{name} · {count} ajan",
+  },
+  "marketplace.notion.ai.connect": "Bağlan",
+  "marketplace.notion.ai.creating": "Oluşturuluyor…",
+  "marketplace.notion.ai.stepsLabel": "Notion AI kurulum adımları",
+  "marketplace.notion.ai.stepAgents": "Ajanları seç",
+  "marketplace.notion.ai.stepAdd": "Notion'a ekle",
+  "marketplace.notion.ai.chooseTitle": "Notion için ajanları seç",
+  "marketplace.notion.ai.chooseDescription":
+    "Notion'un ulaşabileceği ajanları seç. OpenBot bağlı uygulamalarla bir bulut MCP bağlantısı oluşturur.",
+  "marketplace.notion.ai.agentsLabel": "Notion'un ulaşabileceği ajanlar",
+  "marketplace.notion.ai.permissionsNote":
+    "Görev yanıtlarını, adlı ajan araçlarını ve bağlı uygulamaları açar. Computer Use ve eş bağlantıları kapalı kalır.",
+  "marketplace.notion.ai.publishTitle": "Önce bu sunucuyu yayınla",
+  "marketplace.notion.ai.publishDescription":
+    "Notion bulutta çalışır. Sunucu ayarları › Üyeler bölümünden Bu sunucuyu yayınla seçeneğini aç.",
+  "marketplace.notion.ai.pickAgent": "En az bir ajan seç.",
+  "marketplace.notion.ai.createFailed": "Notion bağlantısı oluşturulamadı.",
+  "marketplace.notion.ai.addTitle": "OpenBot'u Notion'a ekle",
+  "marketplace.notion.ai.addDescription": "Sunucu URL'sini ve API anahtarını bir Notion Custom Agent'a yapıştır.",
+  "marketplace.notion.ai.serverUrl": "Sunucu URL'si",
+  "marketplace.notion.ai.copyUrl": "URL'yi kopyala",
+  "marketplace.notion.ai.apiKey": "API anahtarı",
+  "marketplace.notion.ai.copyKey": "Anahtarı kopyala",
+  "marketplace.notion.ai.apiKeyNote": "Şimdi kopyala. Notion'da Bearer belirteci olarak kullan.",
+  "marketplace.notion.ai.step1": "Notion'da Agents › New Agent (veya mevcut bir Custom Agent) aç.",
+  "marketplace.notion.ai.step2": "Tools & Access › Add Custom MCP server'ı aç, URL'yi ve Bearer anahtarını yapıştır.",
+  "marketplace.notion.ai.step3": "Notion AI'da sohbet et, yorumlarda bahset veya görev ata.",
+  "marketplace.notion.ai.openNotion": "Notion'u aç",
+  "marketplace.notion.ai.disconnectTitle": "Notion AI bağlantısı kesilsin mi?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Bu MCP anahtarını hemen iptal eder. Custom Agents artık OpenBot'a ulaşamaz.",
+  "marketplace.notion.ai.disconnectFailed": "Notion AI bağlantısı kesilemedi.",
+  "marketplace.notion.webhook.title": "Yorumlar ve görevler (Webhook)",
+  "marketplace.notion.webhook.description":
+    "Custom Agents olmadan herhangi bir Notion planında yorum ve görevlere yanıt ver.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Kur",
+  "marketplace.notion.webhook.verifyAgain": "Tekrar doğrula",
+  "marketplace.notion.webhook.stepsLabel": "Notion webhook adımları",
+  "marketplace.notion.webhook.stepEvents": "Ajan ve olaylar",
+  "marketplace.notion.webhook.stepVerify": "Notion'da doğrula",
+  "marketplace.notion.webhook.chooseTitle": "Notion webhook'larını bağla",
+  "marketplace.notion.webhook.chooseDescription":
+    "Bir ajan ve Notion olaylarını seç. OpenBot döngüleri önlemek için bot yanıtlarını filtreler.",
+  "marketplace.notion.webhook.agentLabel": "Ajan",
+  "marketplace.notion.webhook.eventsLabel": "Olaylar",
+  "marketplace.notion.webhook.commentsLabel": "Yorumlar",
+  "marketplace.notion.webhook.commentsHint": "comment.created · bot yanıtlarını otomatik atlar",
+  "marketplace.notion.webhook.tasksLabel": "Görev ve sayfa güncellemeleri",
+  "marketplace.notion.webhook.tasksHint": "page.properties_updated · özellikler veya atananlar değiştiğinde tetiklenir",
+  "marketplace.notion.webhook.pickAgent": "Bir ajan seç.",
+  "marketplace.notion.webhook.createFailed": "Notion webhook rutini oluşturulamadı.",
+  "marketplace.notion.webhook.verifyTitle": "Notion'da doğrula",
+  "marketplace.notion.webhook.verifyDescription":
+    "Webhook URL'sini Notion'a yapıştır. OpenBot doğrulama belirtecini otomatik yakalar.",
+  "marketplace.notion.webhook.urlLabel": "Webhook URL'si",
+  "marketplace.notion.webhook.step1": "Notion Integrations'ı ve entegrasyonunun Webhooks sekmesini aç.",
+  "marketplace.notion.webhook.step2": "Yukarıdaki URL ile bir abonelik oluştur ve olayları seç.",
+  "marketplace.notion.webhook.step3": "Aşağıda belirteç görünmesini bekle ve Notion'a yapıştır.",
+  "marketplace.notion.webhook.waiting": "Notion doğrulama belirteci bekleniyor…",
+  "marketplace.notion.webhook.readyTitle": "Doğrulama belirteci alındı ve kaydedildi",
+  "marketplace.notion.webhook.openIntegrations": "Notion Integrations'ı aç",
+  "marketplace.notion.webhook.removeTitle": "Notion webhook kaldırılsın mı?",
+  "marketplace.notion.webhook.removeDescription": "Bu webhook rutinini siler ve Notion olaylarını durdurur.",
+  "marketplace.notion.webhook.removeFailed": "Notion webhook kaldırılamadı.",
+  "marketplace.notion.webhook.routineCommentsName": "Notion yorumları",
+  "marketplace.notion.webhook.routineTasksName": "Notion görevleri",
+  "marketplace.notion.webhook.routineInstruction":
+    "Bir Notion webhook olayı geldi. İlgili sayfayı veya yorum dizisini Notion araçlarınla getir, senden yardım istenip istenmediğini veya görev atanıp atanmadığını kontrol et ve yanıtla ya da sayfayı güncelle. İşlem gerekmiyorsa [[no-update]] yanıtla.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -512,9 +512,9 @@ function seedStatements(owner: string, now: number): string[] {
        'productivity', 'approved', NULL, '${SKILL_BUNDLE_KEY}', '${"0".repeat(64)}', '["SKILL.md"]', NULL,
        ${now}, ${now}, NULL)`,
     `INSERT INTO hosted_sites(id, user_id, hostname, title, description, framework, spa_fallback, status,
-       current_deployment_id, created_at, updated_at, server_id)
+       current_deployment_id, created_at, updated_at, server_id, live_credit_cap)
      VALUES ('${LINKED_SITE}', '${owner}', 'apps-dual-linked', 'Linked site', 'A site on the server', 'vanilla', 0,
-       'active', NULL, ${now}, ${now}, '${HOST_ID}')`,
+       'active', NULL, ${now}, ${now}, '${HOST_ID}', 40)`,
     `INSERT INTO server_site_limits(server_id, owner_user_id, site_limit, created_at, updated_at)
      VALUES ('${HOST_ID}', '${owner}', 5, ${now}, ${now})`,
     `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${BULK_AUDIT_ROWS})
@@ -758,6 +758,7 @@ async function scenario(app: string) {
           worker,
           database,
           `SELECT (SELECT user_id FROM hosted_sites WHERE id = '${LINKED_SITE}') AS site_user,
+                  (SELECT live_credit_cap FROM hosted_sites WHERE id = '${LINKED_SITE}') AS credit_cap,
                   (SELECT owner_user_id FROM server_site_limits WHERE server_id = '${HOST_ID}') AS limit_owner`,
         );
       const transferHost = async (from: Session, to: Session) => {
@@ -851,6 +852,7 @@ async function scenario(app: string) {
         offTransfer.accepted === 200 &&
           offHost.site_user === recipient.userId &&
           offHost.limit_owner === recipient.userId &&
+          offHost.credit_cap === 0 &&
           offCapture.host_changes === 0,
         { transfer: offTransfer, host: offHost, capture: offCapture },
       );
@@ -1205,6 +1207,7 @@ async function scenario(app: string) {
         renamed.status === 200 && decodeCreator(JSON.stringify(renamed.body)).creatorName === "Late Creator Renamed",
         renamed.body,
       );
+      await sql(worker, "apps", [`UPDATE hosted_sites SET live_credit_cap = 40 WHERE id = '${LINKED_SITE}'`]);
       const writeTransfer = await transferHost(owner, recipient);
       const writeQueued = await capture();
       const writeTick = await tick("cron */1 (host change)");
@@ -1217,6 +1220,7 @@ async function scenario(app: string) {
           writeTick.status === 204 &&
           writeHost.site_user === recipient.userId &&
           writeHost.limit_owner === recipient.userId &&
+          writeHost.credit_cap === 0 &&
           writeAfter.host_changes === 0,
         { transfer: writeTransfer, queued: writeQueued, host: writeHost, after: writeAfter },
       );

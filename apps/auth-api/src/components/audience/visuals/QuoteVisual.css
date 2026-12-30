@@ -1,0 +1,174 @@
+.audience-visual-quote {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 520px;
+  padding: 22px 18px;
+}
+
+.audience-visual-quote-request {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  padding-inline-start: 36px;
+}
+
+.audience-visual-quote-bubble {
+  padding: 10px 14px;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--audience-visual-raised);
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.audience-visual-quote-reply {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.audience-visual-quote-reply > .audience-face {
+  --audience-face-size: 34px;
+  position: absolute;
+  top: 13px;
+  right: 18px;
+}
+
+.audience-visual-quote-card {
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--audience-visual-line);
+  border-radius: 17px;
+  background: var(--audience-visual-surface);
+}
+
+.audience-visual-quote-paper {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px 8px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.audience-visual-quote-file {
+  color: var(--audience-visual-ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.audience-visual-quote-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience-visual-quote-lines li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.audience-visual-quote-lines li + li {
+  border-top: 1px solid var(--openbot-paper-border);
+}
+
+.audience-visual-quote-quantity {
+  flex: none;
+  color: var(--audience-visual-ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.audience-visual-quote-approval {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 6px 5px 10px;
+}
+
+.audience-visual-quote-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--openbot-text-secondary);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.audience-visual-quote-wait .audience-visual-icon {
+  flex: none;
+  color: var(--openbot-warning-text);
+}
+
+.audience-visual-quote-approve {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--openbot-action);
+  color: var(--openbot-action-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+@container audience-visual (min-width: 480px) {
+  .audience-visual-quote {
+    padding: 28px;
+  }
+
+  .audience-visual-quote-request {
+    padding-inline-start: 96px;
+  }
+
+  .audience-visual-quote-reply {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline-end: 32px;
+  }
+
+  .audience-visual-quote-reply > .audience-face {
+    --audience-face-size: 44px;
+    position: static;
+  }
+}
+
+@container audience-visual (min-width: 600px) {
+  .audience-visual-quote {
+    gap: 22px;
+    max-width: 580px;
+  }
+
+  .audience-visual-quote-bubble,
+  .audience-visual-quote-lines li {
+    font-size: 16px;
+  }
+
+  .audience-visual-quote-lines li {
+    padding: 10px 0;
+  }
+
+  .audience-visual-quote-paper {
+    padding: 18px 20px 10px;
+  }
+
+  .audience-visual-quote-quantity,
+  .audience-visual-quote-wait,
+  .audience-visual-quote-approve {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="true"] .audience-visual-quote-reply {
+    animation: audience-visual-sheet 700ms var(--audience-visual-ease) 260ms backwards;
+  }
+}

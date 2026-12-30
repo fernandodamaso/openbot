@@ -35,6 +35,7 @@ export interface AnalyticsModel extends AnalyticsTotals {
   share: number;
 }
 export const WORKFLOWS_USAGE_ID = "openbot:workflows";
+export const GLIDE_USAGE_ID = "openbot:glide";
 
 export interface AnalyticsAgent extends AnalyticsTotals {
   agentId: string;

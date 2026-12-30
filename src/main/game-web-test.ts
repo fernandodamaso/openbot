@@ -314,8 +314,15 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
   yield* Effect.tryPromise({
     try: async () => {
       await contents.session.setProxy(NO_NETWORK);
-      await contents.loadURL(url);
+      await contents.loadURL("about:blank");
       contents.debugger.attach("1.3");
+      await contents.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+        width: test.width * test.players,
+        height: test.height,
+        deviceScaleFactor: 0,
+        mobile: false,
+      });
+      await contents.loadURL(url);
     },
     catch: () => failure("The game could not start in the private test window."),
   });

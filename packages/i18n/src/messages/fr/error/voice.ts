@@ -49,13 +49,14 @@ export const messages = {
   "error.voice.live.connectionLost": "La voix en direct a perdu la connexion. Réactivez le micro pour la relancer.",
   "error.voice.live.startFailed":
     "La voix en direct n’a pas pu démarrer. Réessayez plus tard, ou désactivez la voix en direct dans Réglages pour parler à la voix. Raison : {reason}",
+  "error.voice.live.startFailedNoReason":
+    "La voix en direct n’a pas pu démarrer. Réessayez plus tard, ou désactivez la voix en direct dans Réglages pour parler à la voix.",
   "error.voice.live.hostFailed":
     "Le serveur n’a pas pu démarrer la voix en direct. S’il utilise une ancienne version d’OpenBot, demandez à son propriétaire de mettre à jour OpenBot sur cet ordinateur, puis réessayez. Ou désactivez la voix en direct dans Réglages pour parler à la voix.",
   "error.voice.live.signIn": "Connectez-vous à Codex avec votre compte ChatGPT pour utiliser la voix en direct.",
-  "error.voice.live.chooseAccount":
-    "Ce compte ChatGPT ne peut pas utiliser la voix en direct. Dans Réglages → Voix, choisissez un compte dont l'abonnement inclut la voix.",
+  "error.voice.live.chooseAccount": "OpenAI a refusé ce compte ChatGPT. Choisissez-en un autre ou reconnectez-vous.",
   "error.voice.live.unavailable":
-    "OpenAI n'a pas pu démarrer la voix en direct. Le problème vient d'OpenAI. Réessayez plus tard.",
+    "OpenAI n'a pas pu démarrer la voix en direct. La cause peut être le compte ChatGPT ou un problème chez OpenAI. Réessayez plus tard, ou désactivez la voix en direct dans Réglages pour parler à la voix.",
   "error.voice.live.refused":
     "OpenAI a refusé de démarrer la voix en direct. Réessayez plus tard, ou désactivez la voix en direct dans Réglages pour parler à la voix.",
   "error.voice.live.signInRefused":
@@ -73,6 +74,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google a envoyé une réponse qu’OpenBot ne peut pas lire. Réessayez.",
   "error.voice.geminiLive.connectionLost":
     "La voix en direct Gemini a perdu la connexion. Réactivez le micro pour la relancer.",
+  "error.voice.server.routeOff": "Le serveur vocal n’est pas configuré pour cela. Vérifiez Réglages → Voix.",
+  "error.voice.server.keyRefused": "{host} a refusé la clé API.",
+  "error.voice.server.invalidAnswer": "{host} n’a pas envoyé de réponse compatible OpenAI.",
+  "error.voice.server.invalidAudio":
+    "{host} a envoyé un son qu’OpenBot ne peut pas lire. Utilisez un serveur qui envoie du WAV.",
+  "error.voice.server.tooLarge": "La réponse de {host} est trop volumineuse.",
   "error.voice.server.modelUnsupported":
     "{host} ne peut pas transcrire avec {model}. Dans Réglages → Voix, choisissez un autre modèle de dictée pour le serveur vocal.",
   "error.voice.server.speechModelUnsupported":

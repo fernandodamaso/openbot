@@ -139,7 +139,7 @@ const server = createServer((request, response) => {
     token: "token",
     sessionId: "session",
     sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-    fromChrome: false,
+    fromChrome: null,
     sentMessage: () => {},
     agentLevel: () => "manage",
     json: reply,

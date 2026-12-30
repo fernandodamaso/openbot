@@ -63,6 +63,7 @@ export interface ProviderConnection {
   alternativeKind: (provider: AgentProviderId) => ProviderAlternativeSignIn | null;
   connect: (provider: AgentProviderId) => void | Promise<void>;
   alternative: (provider: AgentProviderId) => void;
+  cancelWaiting?: ((provider: AgentProviderId) => (() => Promise<void>) | null) | undefined;
 }
 
 export interface ProviderPickerOption {
@@ -375,6 +376,7 @@ export function ProviderPicker(props: ProviderPickerProps) {
                 runAction,
                 cancelSignIn,
                 signingIn,
+                cancelSignInOffered,
                 hostSignInHint,
                 statusMessage,
                 updateOffered,
@@ -625,7 +627,7 @@ export function ProviderPicker(props: ProviderPickerProps) {
                           <X />
                         </IconButton>
                       </Show>
-                      <Show when={signingIn() && props.onCancelProviderSignIn}>
+                      <Show when={cancelSignInOffered()}>
                         <Button
                           type="button"
                           variant="ghost"

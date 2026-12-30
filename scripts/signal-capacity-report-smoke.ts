@@ -367,13 +367,20 @@ try {
     encoding: "utf8",
   });
   assert.equal(nginx.status, 0, `The nginx render exits with 0: ${nginx.stderr}`);
+  const nginxUpstreams = [
+    ...nginx.stdout.matchAll(/upstream (openbot_signal_worker_\d+)\s*\{[^}]*server (127\.0\.0\.1:\d+);/gu),
+  ].map((match) => [match[1], match[2]]);
+  assert.deepEqual(nginxUpstreams, [
+    ["openbot_signal_worker_8101", "127.0.0.1:8101"],
+    ["openbot_signal_worker_8102", "127.0.0.1:8102"],
+  ]);
   const nginxRoutes = [...nginx.stdout.matchAll(/server_name (\S+);[\s\S]*?proxy_pass (\S+);/gu)].map((match) => [
     match[1],
     match[2],
   ]);
   assert.deepEqual(nginxRoutes, [
-    ["signal-smoke2.example.com", "http://127.0.0.1:8101"],
-    ["signal-smoke3.example.com", "http://127.0.0.1:8102"],
+    ["signal-smoke2.example.com", "http://openbot_signal_worker_8101"],
+    ["signal-smoke3.example.com", "http://openbot_signal_worker_8102"],
   ]);
   assert.ok(!nginx.stdout.includes("${"), "The nginx render replaces each value.");
   assert.ok(

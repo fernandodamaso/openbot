@@ -32,16 +32,19 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
 import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { forgetWindowsRegistryPath } from "./cli";
+import { type CodexMcpRefusal, codexToolsPageRefusal } from "./codex-mcp-refusal";
+import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./codex-mcp-tools";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
+import { forgetRememberedServers } from "./mcp-http-lists";
 import {
   type AuthorizationServerLookup,
   isLoopback,
@@ -93,7 +96,10 @@ export interface McpProbeOutcome {
   error: string | null;
   tools: string[];
   toolSignature: string;
+  codexLeftOut?: CodexLeftOutTools;
   needs: McpProbeNeed | null;
+  codexRefusal?: CodexMcpRefusal;
+  providerNote?: string;
   scopeRefused?: true;
   refusedUnsigned?: true;
 }
@@ -118,6 +124,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   clearMcpCommandCache();
   forgetWindowsRegistryPath();
   forgetLearnedServers();
+  forgetRememberedServers();
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => (config.transport === "http" ? (oauth?.signIn(config.url) ?? null) : null)),
     (signIn) =>
@@ -549,6 +556,8 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     error: null,
     tools: listed.names,
     toolSignature: listed.signature,
+    codexLeftOut: listed.codexLeftOut,
+    ...(listed.codexRefusal ? { codexRefusal: listed.codexRefusal } : {}),
     needs: null,
   });
   const afterSignIn = Effect.fnUntraced(function* (active: McpSignIn) {
@@ -755,9 +764,9 @@ const connectAndCountOlderEffect = Effect.fnUntraced(function* (
   });
 });
 
-const LISTED_TOOLS_PAGE = z.object({
+const LISTED_TOOLS_PAGE = z.looseObject({
   tools: z.array(
-    z.object({ name: z.string(), description: z.string().nullish(), inputSchema: z.unknown().optional() }),
+    z.looseObject({ name: z.string(), description: z.string().nullish(), inputSchema: z.unknown().optional() }),
   ),
   nextCursor: z.string().optional(),
 });
@@ -1143,7 +1152,9 @@ interface ListedTools {
   count: number;
   names: string[];
   signature: string;
+  codexLeftOut: CodexLeftOutTools;
   unsupported: UnsupportedMcpTool | null;
+  codexRefusal: CodexMcpRefusal | null;
 }
 
 export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(function* (
@@ -1183,11 +1194,15 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
   const seen = new Set<string>();
   const names: string[] = [];
   const toolDigests: string[] = [];
+  const tools: DynamicRecord[] = [];
+  let codexRefusal: CodexMcpRefusal | null = null;
   const listed = (count: number, unsupported: UnsupportedMcpTool | null): ListedTools => ({
     count,
     names,
     signature: sha256([...toolDigests].sort().join("\n")),
+    codexLeftOut: codexLeftOutTools(tools),
     unsupported,
+    codexRefusal,
   });
   let count = 0;
   let cursor: string | undefined;
@@ -1195,15 +1210,22 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
     const page = yield* probeIo((signal) =>
       client.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
     ).pipe(Effect.mapError(unreadableToolList));
+    codexRefusal ??= codexToolsPageRefusal(page);
     for (const tool of page.tools) {
+      tools.push({ ...tool, name: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
-      toolDigests.push(sha256(sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null])));
+      toolDigests.push(
+        sha256(
+          sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null, isMcpToolForModel(tool)]),
+        ),
+      );
       const reason = checkTool?.(tool.name, tool.inputSchema, tool);
       if (reason) return listed(count, { reason, detail: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
     }
     count += page.tools.length;
     if (count >= INPUT_LIMITS.mcpToolCount) return listed(INPUT_LIMITS.mcpToolCount, null);
     cursor = page.nextCursor;
+    if (cursor !== undefined && seen.has(cursor)) codexRefusal ??= { tool: null };
     if (cursor === undefined || seen.has(cursor)) return listed(count, null);
     seen.add(cursor);
   }
@@ -1533,6 +1555,8 @@ function describeMcpError(error: unknown, config: McpServerConfig, host = mcpSer
 }
 
 function describeMcpErrorText(error: unknown, config: McpServerConfig, host: string | null): string {
+  if (error instanceof McpTimeout && error.output && isPackageDownloadUnfinished(error.output.output))
+    return sourceText("error.backend.mcpServerDownloadUnfinished", { seconds: Math.round(error.timeoutMs / 1000) });
   if (error instanceof McpTimeout && error.output)
     return sourceText("error.backend.mcpServerNoAnswerWithOutput", {
       seconds: Math.round(error.timeoutMs / 1000),
@@ -1586,11 +1610,17 @@ function mcpRemoteBridgeUrl(config: McpServerConfig): string | null {
 
 const UNUSABLE_CA_FILE = /(?:could not (?:find|load)(?: the)?|invalid) CA file:? '([^'\n]{1,300})'/u;
 const BUN_DOWNLOAD_FAILURE = /error: \w+ downloading (?:package manifest|tarball) /u;
+const BUN_DOWNLOAD_START = /^Resolving dependencies$/mu;
+const BUN_DOWNLOAD_END = /^Resolved, downloaded and extracted /mu;
 const NPM_DOWNLOAD_FAILURE =
   /npm (?:ERR!|error) (?:code|errno) (?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b/u;
 
 function isPackageDownloadFailure(output: string): boolean {
   return BUN_DOWNLOAD_FAILURE.test(output) || NPM_DOWNLOAD_FAILURE.test(output);
+}
+
+function isPackageDownloadUnfinished(output: string): boolean {
+  return BUN_DOWNLOAD_START.test(output) && !BUN_DOWNLOAD_END.test(output);
 }
 
 function isConnectionClosed(error: unknown): boolean {

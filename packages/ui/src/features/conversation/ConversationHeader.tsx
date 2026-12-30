@@ -121,13 +121,25 @@ function AgentTitle(props: { title: string }) {
         });
     };
     const observer = new ResizeObserver(schedule);
-    const measure = () => {
-      if (!room) return;
+    const observed = new Set<Element>();
+    const syncObserved = () => {
+      for (const part of observed) {
+        if (!part.isConnected) {
+          observer.unobserve(part);
+          observed.delete(part);
+        }
+      }
       for (const part of header.querySelectorAll(
         ".conversation-title, .conversation-heading-group, .conversation-header-actions, .agent-threads-header",
       )) {
+        if (observed.has(part)) continue;
         observer.observe(part);
+        observed.add(part);
       }
+    };
+    const measure = () => {
+      if (!room) return;
+      syncObserved();
       room.removeAttribute("data-hidden");
       const style = getComputedStyle(room);
       if (style.display === "none") return;
@@ -137,10 +149,13 @@ function AgentTitle(props: { title: string }) {
     };
     observer.observe(room);
     observer.observe(header);
+    observed.add(room);
+    observed.add(header);
     measure();
     return () => {
       schedule = undefined;
       observer.disconnect();
+      observed.clear();
       cancelAnimationFrame(frame);
     };
   });
@@ -158,21 +173,58 @@ function fitHeaderPicker(header: HTMLElement) {
     header.querySelectorAll<HTMLElement>(
       ":scope > .conversation-heading-group, :scope > .conversation-header-actions, :scope > .conversation-header-actions > *",
     );
-  const overflows = () => [...parts()].some((part) => part.scrollWidth - part.clientWidth > 1);
-  const picker = modelPickerFit(header, overflows, () => measure());
-  const measure = () => {
-    for (const part of parts()) observer.observe(part);
+  const overflows = () => {
+    for (const part of parts()) {
+      if (part.scrollWidth - part.clientWidth > 1) return true;
+    }
+    return false;
+  };
+  let frame = 0;
+  const schedule = () => {
+    if (frame !== 0) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      measure();
+    });
+  };
+  const picker = modelPickerFit(header, overflows, schedule);
+  const observed = new Set<Element>();
+  const observer = new ResizeObserver(schedule);
+  const syncObserved = () => {
+    for (const part of observed) {
+      if (!part.isConnected) {
+        observer.unobserve(part);
+        observed.delete(part);
+      }
+    }
+    for (const part of parts()) {
+      if (observed.has(part)) continue;
+      observer.observe(part);
+      observed.add(part);
+    }
     const row = header.querySelector(":scope > .conversation-heading-group > .agent-threads-header");
-    if (row) observer.observe(row);
+    if (row && !observed.has(row)) {
+      observer.observe(row);
+      observed.add(row);
+    }
+  };
+  const measure = () => {
+    if (frame !== 0) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    syncObserved();
     if (header.querySelector('.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"])')) return;
     if (header.querySelector(".provider-model-trigger")) picker.fit();
     else delete header.dataset.modelFit;
   };
-  const observer = new ResizeObserver(measure);
   observer.observe(header);
+  observed.add(header);
   measure();
   return () => {
+    cancelAnimationFrame(frame);
     observer.disconnect();
+    observed.clear();
     picker.stop();
   };
 }

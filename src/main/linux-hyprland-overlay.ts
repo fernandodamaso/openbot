@@ -196,15 +196,9 @@ function listenToHyprlandEvents(directory: string, onEvent: (line: string) => vo
   return events;
 }
 
-export function keepOverlayOnAllHyprlandWorkspaces(
-  window: BrowserWindow,
-  environment: NodeJS.ProcessEnv,
-  title: string,
-): void {
+export function keepOverlayOnAllHyprlandWorkspaces(window: BrowserWindow, environment: NodeJS.ProcessEnv): void {
   const directory = hyprlandDirectory(environment);
   if (process.platform !== "linux" || !directory) return;
-  window.setTitle(title);
-  window.on("page-title-updated", (event) => event.preventDefault());
   const events = listenToHyprlandEvents(directory, (line) => {
     if (!line.startsWith(OPEN_WINDOW_EVENT)) return;
     const address = `0x${line.slice(OPEN_WINDOW_EVENT.length).split(",", 1)[0]}`;

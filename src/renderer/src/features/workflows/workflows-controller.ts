@@ -1315,9 +1315,9 @@ export function createWorkflowsController(
       return queued(() => tracked("create", () => host.workflows.create(input))).then(
         async (created) => {
           await load(created.summary.id).catch(report);
-          return true;
+          return created.summary.id;
         },
-        () => false,
+        () => undefined,
       );
     },
     onRename: (workflowId, title) => {

@@ -1,4 +1,5 @@
 import { createStore, createTrackedEffect, For, Show } from "solid-js";
+import "./ReadingProgress.css";
 
 const READING_LINE = 0.3;
 

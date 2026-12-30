@@ -16,6 +16,7 @@ export function serializeAttachmentReference(name: string, attachmentId: string)
 }
 
 export function attachmentReferences(value: string): AttachmentReference[] {
+  if (!value.includes("@[")) return [];
   return Array.from(value.matchAll(ATTACHMENT_REFERENCE_PATTERN), (match) => ({
     attachmentId: match[2] ?? "",
     name: match[1] ?? "file",
@@ -26,6 +27,7 @@ export function attachmentReferences(value: string): AttachmentReference[] {
 }
 
 export function attachmentReferenceAt(value: string): AttachmentReference | undefined {
+  if (!value.startsWith("@[")) return undefined;
   const match = ATTACHMENT_REFERENCE_AT_START.exec(value);
   if (!match) return undefined;
   return { attachmentId: match[2] ?? "", name: match[1] ?? "file", start: 0, end: match[0].length, marker: match[0] };
@@ -39,6 +41,7 @@ export function rewriteAttachmentReferences(
   value: string,
   resolve: (reference: AttachmentReference) => { attachmentId: string; name: string } | null | undefined,
 ): string {
+  if (!value.includes("@[")) return value;
   return value.replace(
     ATTACHMENT_REFERENCE_PATTERN,
     (marker: string, name: string, attachmentId: string, offset: number) => {
@@ -58,6 +61,7 @@ export function expandAttachmentReferences(
   value: string,
   resolveName?: (reference: AttachmentReference) => string | null | undefined,
 ): string {
+  if (!value.includes("@[")) return value;
   return value.replace(
     ATTACHMENT_REFERENCE_PATTERN,
     (marker: string, name: string, attachmentId: string, offset: number) =>
@@ -72,6 +76,7 @@ export function expandAttachmentReferences(
 }
 
 export function removeAttachmentReferences(value: string, attachmentId: string): string {
+  if (!value.includes("@[")) return value;
   return value.replace(ATTACHMENT_REFERENCE_PATTERN, (marker: string, _name: string, candidateId: string) =>
     candidateId === attachmentId ? "" : marker,
   );

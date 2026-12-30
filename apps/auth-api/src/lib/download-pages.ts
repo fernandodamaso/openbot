@@ -314,7 +314,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
       "Each release is tested on Ubuntu 24.04 on x64. OpenBot also runs on Ubuntu 26.04.",
       UPDATES_NOTE,
       NETWORK_NOTE,
-      "Remote desktop works with the x64 AppImage in an X11 session, such as Xorg or Xvfb. It does not work under Wayland, and the arm64 AppImage does not include it.",
+      "Remote desktop works with the x64 and arm64 AppImages in an X11 session, such as Xorg or Xvfb. It does not work under Wayland.",
     ],
     faq: [
       {
@@ -329,7 +329,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
       },
       {
         question: "Does OpenBot run on arm64 Linux?",
-        answer: "Yes. Download the arm64 AppImage. It has the features of the x64 AppImage except remote desktop.",
+        answer: "Yes. Download the arm64 AppImage. It has the same features as the x64 AppImage.",
       },
     ],
     operatingSystem: "Linux (x64 or arm64)",

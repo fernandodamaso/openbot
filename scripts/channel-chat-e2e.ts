@@ -11,6 +11,7 @@ import {
   waitFor,
   writeReport,
 } from "./channel-e2e-support";
+import { openRailPage } from "./page-rail-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-chat-e2e");
 const UI_WAIT_MS = 15_000;
@@ -74,12 +75,7 @@ async function leaveChannel(agentName: string): Promise<void> {
   await header().waitFor({ state: "detached", timeout: UI_WAIT_MS });
 }
 
-async function openSchedule(): Promise<void> {
-  const railButton = page.getByRole("button", { name: english("app.rail.schedule"), exact: true });
-  if (await railButton.isVisible()) return railButton.click();
-  await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(english("app.rail.more"))}( ·|$)`) }).click();
-  await page.getByRole("menuitem", { name: english("app.rail.schedule"), exact: true }).click();
-}
+const openSchedule = () => openRailPage(page, english("app.rail.schedule"));
 
 try {
   const agents = await client.agents();

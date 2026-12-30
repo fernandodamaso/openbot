@@ -1,9 +1,9 @@
 import { liftedVisualItemIds, mayLiftVisualItem, narrationKey } from "@openbot/contracts/conversation-narration";
-import { analyticsTokens, type ConversationTurnTrace } from "@openbot/contracts/ipc";
+import { analyticsTokens, type ConversationTurnTrace, failedConnectedApps } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage, AgentStep, AgentStepsFacts, TraceSpan } from "@openbot/ui/data";
 import { silentAgentAnswer } from "@openbot/ui/features/conversation/new-message-tally";
-import { createMemo, getOwner, runWithOwner, untrack } from "solid-js";
+import { createMemo, createRoot, getOwner, onCleanup, runWithOwner, untrack } from "solid-js";
 import type { TurnStepLines } from "./turn-step-lines";
 
 const NO_STEPS: AgentStep[] = [];
@@ -48,8 +48,18 @@ function progressBubbleIds(rows: readonly AgentMessage[]): ReadonlySet<string> {
   return new Set(rows.flatMap((row) => (row.itemType === "commentary" && row.kind !== "thinking" ? [row.id] : [])));
 }
 
-function sameIds(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
-  return left.size === right.size && [...left].every((id) => right.has(id));
+export function sameIds<T = string>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const id of left) if (!right.has(id)) return false;
+  return true;
+}
+
+export function sameMap<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const [key, value] of left) if (!right.has(key) || right.get(key) !== value) return false;
+  return true;
 }
 
 export const SUBAGENT_SPAN_PREFIX = "subagent:";
@@ -389,26 +399,43 @@ export function liftedVisualIds(thinking: AgentMessage, answer: TurnAnswer | und
 
 function createSharedByTurn<T>(read: (turnId: string) => T, equals: (left: T, right: T) => boolean = Object.is) {
   const owner = getOwner();
-  const turns = new Map<string, () => T>();
+  const turns = new Map<string, { read: () => T; dispose: () => void }>();
+  if (owner) {
+    onCleanup(() => {
+      for (const entry of turns.values()) entry.dispose();
+      turns.clear();
+    });
+  }
   return {
     get(turnId: string): T {
       let shared = turns.get(turnId);
       if (!shared) {
-        shared = runWithOwner(owner, () => createMemo(() => read(turnId), { equals, lazy: true }));
+        shared = runWithOwner(owner, () =>
+          createRoot((dispose) => ({
+            read: createMemo(() => read(turnId), { equals, lazy: true }),
+            dispose,
+          })),
+        );
         turns.set(turnId, shared);
       }
-      return shared();
+      return shared.read();
     },
     keep(held: (turnId: string) => boolean): void {
-      for (const turnId of turns.keys()) if (!held(turnId)) turns.delete(turnId);
+      for (const [turnId, shared] of turns) {
+        if (held(turnId)) continue;
+        turns.delete(turnId);
+        shared.dispose();
+      }
     },
   };
 }
 
-type TurnFacts = Pick<AgentStepsFacts, "durationMs" | "failed">;
+type TurnFacts = Omit<AgentStepsFacts, "closesTurn">;
 
 const sameFacts = (left: TurnFacts | undefined, right: TurnFacts | undefined): boolean =>
-  left?.durationMs === right?.durationMs && left?.failed === right?.failed;
+  left?.durationMs === right?.durationMs &&
+  left?.failed === right?.failed &&
+  sameList(left?.failedApps ?? [], right?.failedApps ?? []);
 
 const sameListedSteps = (left: AgentStep[] | undefined, right: AgentStep[] | undefined): boolean =>
   left === right || (left !== undefined && right !== undefined && sameSteps(left, right));
@@ -609,7 +636,11 @@ export function createTurnSteps(deps: {
     if (!turn) return undefined;
     const failedSteps = turn.stored?.steps.filter((step) => step.failed === true).length ?? 0;
     const failedSubagents = turn.ran.filter(({ subagent }) => subagent.status === "failed").length;
-    return { durationMs: turn.turnEnd - turn.turnStart, failed: failedSteps + failedSubagents };
+    return {
+      durationMs: turn.turnEnd - turn.turnStart,
+      failed: failedSteps + failedSubagents,
+      failedApps: failedConnectedApps(turn.stored?.steps ?? []),
+    };
   }
 
   function lastReply(replies: readonly AgentMessage[]): AgentMessage | undefined {

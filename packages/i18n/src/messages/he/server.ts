@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "שימוש באפליקציות המחוברות של הסוכנים",
+  "server.mcp.appsShort": "אפליקציות",
   "server.mcp.place": "היכן האפליקציה פועלת",
   "server.mcp.placeLocal": "במחשב של השרת הזה",
   "server.mcp.placeLocalHint": "משתמש בכתובת מקומית. מחשבים אחרים לא יכולים להתחבר.",
@@ -113,9 +115,9 @@ export const messages = {
   "server.add.use.work": "עבודה",
   "server.add.license.people": "אנשים בעבודה",
   "server.add.license.minimum": {
-    one: "אדם אחד משתמש בשרתים שלך כרגע, ולכן אי אפשר לבחור פחות.",
-    two: "שני אנשים משתמשים בשרתים שלך כרגע, ולכן אי אפשר לבחור פחות.",
-    other: "{count} אנשים משתמשים בשרתים שלך כרגע, ולכן אי אפשר לבחור פחות.",
+    one: "כרגע מוקצה רישיון אחד ({count}), ולכן אי אפשר לבחור פחות.",
+    two: "כרגע מוקצים {count} רישיונות, ולכן אי אפשר לבחור פחות.",
+    other: "כרגע מוקצים {count} רישיונות, ולכן אי אפשר לבחור פחות.",
   },
   "server.add.license.bundle": "חבילה −{percent}%",
   "server.add.license.included": "כולל {license}",
@@ -142,6 +144,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot עוצר את השרת ומעביר את הסוכנים, הצ'אטים והקבצים שלו לפח.",
   "server.local.deleteDefaultDescription":
     "OpenBot יופעל מחדש. מסד הנתונים, הצ׳אטים ותיקיות הסוכנים יישמרו למשך 30 יום ואז יועברו לסל המיחזור של המערכת. קבצים משותפים, הורדות ושרתים אחרים יישארו במקומם.",
+  "server.local.deleteSharedDescription":
+    "OpenBot יופעל מחדש ויסיר את השרת הזה מהחשבון שלך. חשבון אחר במחשב הזה עדיין משתמש בו, ולכן הסוכנים, הצ׳אטים והקבצים יישארו במחשב הזה.",
   "server.local.pairingHost": "Mobile Connect משתמש בשרת {name}.",
   "server.local.pairingUnavailable": "כדי לצמד טלפון, יש לבחור שרת בבעלותך או להיכנס לחשבון בטלפון.",
   "server.local.deletedDefault": "שרת מקומי שנמחק",
@@ -149,6 +153,10 @@ export const messages = {
   "server.local.restore": "שחזור השרת",
   "server.local.restoreDescription":
     "OpenBot ישחזר את הקבצים המקומיים ויופעל מחדש. ייתכן שיהיה צורך להזמין את החברים שוב.",
+  "server.local.leftDescription":
+    "חשבון אחר במחשב הזה עדיין משתמש בסוכנים, בצ׳אטים ובקבצים של השרת הזה. אפשר להוסיף את השרת לחשבון שלך שוב.",
+  "server.local.rejoinDescription":
+    "OpenBot יציג שוב את השרת הזה בחשבון שלך ויופעל מחדש. ייתכן שיהיה צורך להזמין את החברים שוב.",
   "server.local.discard": "העברה לסל המיחזור",
   "server.local.discardDescription":
     "OpenBot יעביר את הקבצים לסל המיחזור של המערכת כעת. לאחר מכן לא יהיה אפשר לשחזר שרת זה ב־OpenBot.",
@@ -720,6 +728,17 @@ export const messages = {
   "server.invite.title": "הזמנת אנשים",
   "server.invite.description": "הזמנות חד-פעמיות פגות אחרי 24 שעות. קישור קבוע לעולם אינו פג ופועל לכל מי שיש לו אותו.",
   "server.invite.method": "שיטת הזמנה",
+  "server.organization.owner": "השרת הזה שייך ל־{name}",
+  "server.organization.access": "רק אנשים עם רישיון יכולים להצטרף.",
+  "server.organization.inviteDescription": "הזמנות חד־פעמיות פגות אחרי 24 שעות. קישור קבוע לא פג אף פעם.",
+  "server.organization.emailHint": "רק הבעלים או מנהל של הארגון יכול להזמין אדם ללא רישיון. הוא מקבל רישיון פנוי.",
+  "server.organization.linkHint":
+    "רק אנשים שכבר יש להם רישיון יכולים להצטרף באמצעות קישור. כדי לתת לאדם רישיון, יש להזמין אותו באימייל.",
+  "server.organization.guest": "אורח",
+  "server.organization.guestLicense": "רישיון מארגון אחר",
+  "server.organization.noLicense": "ללא רישיון",
+  "server.organization.unlicensed": "אנשים ללא רישיון שומרים על הגישה שלהם. אפשר לתת להם רישיון באזור החיוב בהגדרות.",
+  "server.organization.unlicensedAdmin": "אנשים ללא רישיון שומרים על הגישה שלהם. מנהל של הארגון יכול לתת להם רישיון.",
   "server.invite.email": "אימייל",
   "server.invite.link": "קישור הזמנה",
   "server.invite.permaLink": "קישור קבוע",
@@ -749,13 +768,18 @@ export const messages = {
     other:
       "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
   },
+  "server.invite.fullLicense": {
+    one: "בשרת הזה יש את המספר המרבי של חבר אחד. כדי להזמין עוד אנשים, אפשר לרכוש רישיונות נוספים בהגדרות ← חיוב. לאחר מכן השרת שלך יוכל לכלול אדם אחד לכל רישיון.",
+    two: "בשרת הזה יש את המספר המרבי של שני חברים. כדי להזמין עוד אנשים, אפשר לרכוש רישיונות נוספים בהגדרות ← חיוב. לאחר מכן השרת שלך יוכל לכלול אדם אחד לכל רישיון.",
+    other:
+      "בשרת הזה יש את המספר המרבי של {count} חברים. כדי להזמין עוד אנשים, אפשר לרכוש רישיונות נוספים בהגדרות ← חיוב. לאחר מכן השרת שלך יוכל לכלול אדם אחד לכל רישיון.",
+  },
   "server.invite.planFullAskOwner": {
     one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
     two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
     other:
       "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
   },
-  "server.invite.planFullLicense": "אין ברישיון שלך משתמש פנוי, ולכן אדם חדש גם מוסיף משתמש אחד לרישיון שלך.",
   "server.invite.qrLabel": "קוד QR של ההזמנה",
   "server.invite.qrDescription": "יש לסרוק את הקוד הזה ב-OpenBot Mobile כדי להצטרף לשרת הזה.",
   "server.invite.accepted": "ההזמנה התקבלה",

@@ -230,6 +230,13 @@ export const messages = {
   "email.compose.senderReplaced": "Von {address} gesendet",
   "email.compose.senderReplacedHint":
     "Gmail hat {alias} nicht verwendet. Prüfe in Gmail unter „Einstellungen > Konten > Senden als“, ob die Adresse hinzugefügt und bestätigt ist.",
+  "email.compose.notInSent": "Nicht in „Gesendet“ gespeichert",
+  "email.compose.notInSentHint":
+    "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern.",
+  "email.compose.notInSentCopyHint":
+    "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern. Eine Kopie ist in „Archiv“.",
+  "email.compose.notInSentDraftHint":
+    "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern. Der zuletzt gespeicherte Entwurf ist in „Archiv“.",
   "email.compose.failed": "Die E-Mail konnte nicht gesendet werden.",
   "email.compose.tooManyRecipients": "Verwende höchstens {limit} Adressen in „An“, „Cc“ und „Bcc“.",
   "email.compose.invalidRecipients": "Korrigiere die rot markierten Adressen.",

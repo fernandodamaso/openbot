@@ -392,8 +392,7 @@
 :root:not([data-openbot-window-glass])
   .app-window
   > .app-frame-edge-layout
-  .dashboard-header
-  > .dashboard-tab-row
+  :is(.dashboard-header > .dashboard-tab-row, .studio-header > .studio-tab-area)
   > .tab-shape {
   --tab-shape-fill: var(--openbot-bg-canvas);
   display: block;
@@ -462,8 +461,7 @@
 :root:not([data-openbot-window-glass])
   .app-window
   > .app-frame-edge-layout
-  .side-panel-docked
-  > .side-panel-header:has(> .tab-shape:not([data-hidden]))
+  :is(.side-panel-docked > .side-panel-header, .studio-header > .studio-tab-area):has(> .tab-shape:not([data-hidden]))
   .side-panel-tab[data-selected]:not([data-dragged=""]) {
   background: transparent;
 }
@@ -1631,7 +1629,11 @@
   :root:not([data-openbot-window-glass])
     .app-window
     > .app-frame-edge
-    :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
+    :is(
+      .conversation-panel > .conversation-header,
+      .side-panel-docked > .side-panel-header,
+      .studio-header > .studio-tab-area
+    )
     > .tab-shape {
     transition: none;
   }

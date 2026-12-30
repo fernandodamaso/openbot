@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
+import { openRailPage } from "./page-rail-support";
 import { argument } from "./script-arguments";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/unsaved-edits-e2e");
@@ -59,7 +60,7 @@ async function expectUnsaved(
 }
 
 async function openEmailDialog(page: Page, item: string, title: string) {
-  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await openRailPage(page, "Email");
   await page.getByRole("button", { name: "New email" }).first().click();
   await page
     .getByRole("button", { name: /^Template:/ })
@@ -137,7 +138,7 @@ async function checkProviderVariables(page: Page): Promise<void> {
 
 async function checkTasksDictation(page: Page): Promise<void> {
   const form = "Threads page dictation";
-  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  await openRailPage(page, "Threads");
   await page.getByRole("button", { name: "Create prompt with voice" }).last().click();
   await expectUnsaved(page, form, "recording", true, "voice");
   await page.getByRole("button", { name: "Cancel voice recording" }).click();
@@ -146,7 +147,7 @@ async function checkTasksDictation(page: Page): Promise<void> {
 
 async function checkEmailDictation(page: Page): Promise<void> {
   const form = "email dictation";
-  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await openRailPage(page, "Email");
   await page.getByRole("button", { name: "New email" }).first().click();
   await page.getByRole("button", { name: "Dictate", exact: true }).click();
   await expectUnsaved(page, form, "recording", true, "voice");

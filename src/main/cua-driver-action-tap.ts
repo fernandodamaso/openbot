@@ -3,6 +3,7 @@ import { chmod } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { Transform, type TransformCallback } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
+import type { ComputerUseCursorPoint } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -12,6 +13,9 @@ import {
   executableLaunch,
   launchOfRequestedExecutable,
   launchStartedNothing,
+  launchStartedNothingResult,
+  parseToolCallEnvelope,
+  withToolCallArgs,
 } from "./cua-driver-app-launch";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
 import { CuaDriverFailure, cuaIO } from "./cua-driver-effects";
@@ -44,6 +48,7 @@ import {
 } from "./cua-driver-input-watch";
 import { takesWindowPicture, withoutLockedScreenPicture } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
+import { closeUnixFd, receiveLeadingByteAndFd, sendPayloadWithFd, socketUnixFd } from "./cua-driver-unix-lane";
 import { WindowControls } from "./cua-driver-window-controls";
 import type { LinuxDesktopShell } from "./linux-desktop-entry";
 
@@ -61,6 +66,8 @@ const MAX_PICTURED_SESSIONS = 64;
 const COMPUTER_USE_SESSION_IDLE_MS = 60_000;
 
 const SESSION_CALL_TIMEOUT_MS = 2_000;
+const LANE_HANDSHAKE_TIMEOUT_MS = 4_000;
+const SPACE_BYTE = 0x20;
 const CONNECTION_SESSION_REFRESH_MS = 20_000;
 const TYPING_WAIT_MAX_MS = 30_000;
 
@@ -85,6 +92,8 @@ export interface ObservedPointer {
   tool: string;
   windowId: number | null;
   screenshotWidth: number | null;
+  dragFrom?: ComputerUseCursorPoint["dragFrom"];
+  rapid?: true;
   x: number;
   y: number;
   at: number;
@@ -114,6 +123,9 @@ interface ObservedRequest {
   element: ElementTarget | null;
   readScope: WindowReadScope | null;
   limitMs: number | null;
+  rpcId?: unknown;
+  cancelledId?: unknown;
+  notification?: boolean;
 }
 
 interface DriverSession {
@@ -258,13 +270,18 @@ const FOREGROUND_HIDDEN_TOOLS = new Set([...HIDDEN_TOOLS, "parallel_mouse_drag"]
 const FOREGROUND = "foreground";
 
 const HOVER_TOOL = "hover";
-const POINTER_TOOLS = new Set(["click", HOVER_TOOL, "scroll"]);
+const POINTER_TOOLS = new Set(["click", HOVER_TOOL, "scroll", "drag"]);
 
 const INPUT_TOOLS = new Set(["click", "drag", "parallel_mouse_drag", "scroll", "type_text", "press_key"]);
 
 const CONTROL_TOOLS = new Set([...INPUT_TOOLS, "set_value", "invoke_menu", "browser_cdp"]);
 
-function readRequest(line: string, at: number, screenshotWidth: (windowId: number) => number | null): ObservedRequest {
+function readRequest(
+  line: string,
+  at: number,
+  screenshotWidth: (windowId: number) => number | null,
+  laneSessionId: string | null = null,
+): ObservedRequest {
   let parsed: unknown;
   try {
     parsed = JSON.parse(line);
@@ -272,40 +289,53 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     return NOTHING;
   }
   if (!isDynamicRecord(parsed)) return NOTHING;
+  if (laneSessionId !== null || parsed.jsonrpc === "2.0") {
+    const rpcId = Object.hasOwn(parsed, "id") ? parsed.id : undefined;
+    const method = typeof parsed.method === "string" ? parsed.method : "";
+    if (rpcId === undefined) {
+      const cancelledId =
+        method === "notifications/cancelled" && isDynamicRecord(parsed.params) ? parsed.params.requestId : undefined;
+      return { ...NOTHING, sessionId: laneSessionId, notification: true, cancelledId };
+    }
+    if (method === "tools/list") return { ...TOOL_LIST, sessionId: laneSessionId, rpcId };
+    const envelope = parseToolCallEnvelope(parsed);
+    if (envelope?.kind !== "v1") return { ...NOTHING, sessionId: laneSessionId, rpcId };
+    return { ...readToolRequest(envelope, laneSessionId, at, screenshotWidth), rpcId };
+  }
   const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : null;
   if (parsed.method === "list") return { ...TOOL_LIST, sessionId };
   if (parsed.method === "session_begin")
     return { ...NOTHING, sessionId, connection: isVersionedSessionBegin(parsed) ? "begins-versioned" : "begins" };
   if (parsed.method === "session_end") return { ...NOTHING, sessionId, connection: "ends" };
-  if (parsed.method !== "call") return { ...NOTHING, sessionId };
-  const tool = parsed.name;
-  if (typeof tool !== "string") return { ...NOTHING, sessionId };
-  const args: DynamicRecord = isDynamicRecord(parsed.args) ? parsed.args : {};
-  const readScope = readScopeOf(tool, args);
-  const session = driverSession(sessionId, args);
-  if (tool === RUN_STEPS_TOOL)
-    return {
-      tool,
-      list: false,
-      sessionId,
-      session,
-      connection: null,
-      readScope,
-      ...readSteps(args, at, screenshotWidth, sessionId),
-    };
-  return {
+  const envelope = parseToolCallEnvelope(parsed);
+  return envelope?.kind === "legacy"
+    ? readToolRequest(envelope, sessionId, at, screenshotWidth)
+    : { ...NOTHING, sessionId };
+}
+
+function readToolRequest(
+  { tool, args }: { tool: string; args: DynamicRecord },
+  sessionId: string | null,
+  at: number,
+  screenshotWidth: (windowId: number) => number | null,
+): ObservedRequest {
+  const request = {
     tool,
     list: false,
     sessionId,
-    session,
+    session: driverSession(sessionId, args),
     connection: null,
+    readScope: readScopeOf(tool, args),
+  };
+  if (tool === RUN_STEPS_TOOL) return { ...request, ...readSteps(args, at, screenshotWidth, sessionId) };
+  return {
+    ...request,
     action: readTarget(tool, args, at),
     pointer: readPointer(tool, args, at, screenshotWidth),
     typesText: tool === TYPE_TEXT_TOOL,
     input: INPUT_TOOLS.has(tool),
     controls: CONTROL_TOOLS.has(tool),
     element: elementOf(tool, args, sessionId, at),
-    readScope,
     limitMs: inputLimitMs(tool, args),
   };
 }
@@ -387,24 +417,30 @@ function windowOf(args: DynamicRecord): DynamicRecord | null {
 function deliveryModeTools(tools: readonly unknown[]): Set<string> {
   const names = new Set<string>();
   for (const tool of tools) {
-    if (!isDynamicRecord(tool) || typeof tool.name !== "string" || !isDynamicRecord(tool.input_schema)) continue;
-    const { properties } = tool.input_schema;
+    if (!isDynamicRecord(tool) || typeof tool.name !== "string") continue;
+    const schema = isDynamicRecord(tool.input_schema)
+      ? tool.input_schema
+      : isDynamicRecord(tool.inputSchema)
+        ? tool.inputSchema
+        : null;
+    const properties = schema?.properties;
     if (isDynamicRecord(properties) && properties.delivery_mode !== undefined) names.add(tool.name);
   }
   return names;
 }
 
 function inForeground(line: string, tools: ReadonlySet<string>): string {
-  if (!line.includes('"call"')) return line;
+  if (!line.includes('"call"') && !line.includes('"tools/call"')) return line;
   const parsed = parseAnswerLine(line);
-  if (parsed?.method !== "call" || typeof parsed.name !== "string") return line;
-  if (!tools.has(parsed.name)) return line;
-  const args: DynamicRecord = isDynamicRecord(parsed.args) ? parsed.args : {};
+  if (!parsed) return line;
+  const envelope = parseToolCallEnvelope(parsed);
+  if (!envelope || !tools.has(envelope.tool)) return line;
+  const { args } = envelope;
   const steps =
-    parsed.name === RUN_STEPS_TOOL && Array.isArray(args.steps)
+    envelope.tool === RUN_STEPS_TOOL && Array.isArray(args.steps)
       ? { steps: args.steps.map((step) => (isDynamicRecord(step) ? stepInForeground(step) : step)) }
       : {};
-  return JSON.stringify({ ...parsed, args: { ...args, ...steps, delivery_mode: FOREGROUND } });
+  return JSON.stringify(withToolCallArgs(parsed, { ...args, ...steps, delivery_mode: FOREGROUND }));
 }
 
 function stepInForeground(step: DynamicRecord): DynamicRecord {
@@ -424,10 +460,12 @@ const WINDOW_HOVER_REFUSAL =
 function hoversWindow(line: string): boolean {
   if (!line.includes(`"${HOVER_TOOL}"`)) return false;
   const parsed = parseAnswerLine(line);
-  if (parsed?.method !== "call" || !isDynamicRecord(parsed.args)) return false;
-  if (parsed.name === HOVER_TOOL) return targetsWindow(parsed.args);
-  const { args } = parsed;
-  if (parsed.name !== RUN_STEPS_TOOL || !Array.isArray(args.steps)) return false;
+  if (!parsed) return false;
+  const envelope = parseToolCallEnvelope(parsed);
+  if (!envelope) return false;
+  if (envelope.tool === HOVER_TOOL) return targetsWindow(envelope.args);
+  const { args } = envelope;
+  if (envelope.tool !== RUN_STEPS_TOOL || !Array.isArray(args.steps)) return false;
   let context = windowOf(args);
   return args.steps.some((raw) => {
     const step = readStep(raw);
@@ -450,15 +488,18 @@ const EMPTY_SCREENSHOT_FILE = /"screenshot_out_file"\s*:\s*""/u;
 function withoutEmptyScreenshotFiles(line: string): string {
   if (!EMPTY_SCREENSHOT_FILE.test(line)) return line;
   const parsed = parseAnswerLine(line);
-  if (parsed?.method !== "call" || !isDynamicRecord(parsed.args)) return line;
-  const { args } = parsed;
-  if (parsed.name === WINDOW_READ_TOOL) return JSON.stringify({ ...parsed, args: withoutEmptyScreenshotFile(args) });
-  if (parsed.name !== RUN_STEPS_TOOL) return line;
+  if (!parsed) return line;
+  const envelope = parseToolCallEnvelope(parsed);
+  if (!envelope) return line;
+  const { args } = envelope;
+  if (envelope.tool === WINDOW_READ_TOOL)
+    return JSON.stringify(withToolCallArgs(parsed, withoutEmptyScreenshotFile(args)));
+  if (envelope.tool !== RUN_STEPS_TOOL) return line;
   const observe = isDynamicRecord(args.observe) ? { observe: withoutEmptyScreenshotFile(args.observe) } : {};
   const steps = Array.isArray(args.steps)
     ? { steps: args.steps.map((step) => (isDynamicRecord(step) ? stepWithoutEmptyScreenshotFile(step) : step)) }
     : {};
-  return JSON.stringify({ ...parsed, args: { ...args, ...observe, ...steps } });
+  return JSON.stringify(withToolCallArgs(parsed, { ...args, ...observe, ...steps }));
 }
 
 function stepWithoutEmptyScreenshotFile(step: DynamicRecord): DynamicRecord {
@@ -480,10 +521,12 @@ const PICTURE_ONLY_READ = { include_accessibility_tree: false, include_screensho
 
 function withPictureOnlyRecovery(line: string, picturedWindows: ReadonlySet<number>): string {
   const parsed = parseAnswerLine(line);
-  if (!parsed || !isDynamicRecord(parsed.args)) return line;
-  const { args } = parsed;
+  if (!parsed) return line;
+  const envelope = parseToolCallEnvelope(parsed);
+  if (!envelope) return line;
+  const { args } = envelope;
   if (args.observe || !pointsAtWindowWithoutPicture(args, picturedWindows)) return line;
-  return JSON.stringify({ ...parsed, args: { ...args, observe: PICTURE_ONLY_READ } });
+  return JSON.stringify(withToolCallArgs(parsed, { ...args, observe: PICTURE_ONLY_READ }));
 }
 
 function pointsAtWindowWithoutPicture(args: DynamicRecord, picturedWindows: ReadonlySet<number>): boolean {
@@ -529,14 +572,23 @@ function readPointer(
   screenshotWidth: (windowId: number) => number | null,
 ): ObservedPointer | "unplaced" | null {
   if (!POINTER_TOOLS.has(tool)) return null;
-  const x = numberIn(args.x);
-  const y = numberIn(args.y);
+  const dragging = tool === "drag";
+  const x = numberIn(dragging ? args.to_x : args.x);
+  const y = numberIn(dragging ? args.to_y : args.y);
   if (x === null || y === null) return null;
   const windowId = pointerWindow(args);
   if (windowId === undefined) return "unplaced";
-  if (windowId === null) return { tool, windowId, screenshotWidth: null, x, y, at };
-  const width = screenshotWidth(windowId);
-  return width === null ? "unplaced" : { tool, windowId, screenshotWidth: width, x, y, at };
+  const width = windowId === null ? null : screenshotWidth(windowId);
+  if (windowId !== null && width === null) return "unplaced";
+  const point = { tool, windowId, screenshotWidth: width, x, y, at };
+  if (tool === "click" && args.post_action_wait === "none") return { ...point, rapid: true };
+  if (!dragging) return point;
+  const fromX = numberIn(args.from_x);
+  const fromY = numberIn(args.from_y);
+  const durationMs = numberIn(args.duration_ms) ?? 500;
+  if (fromX === null || fromY === null || !Number.isInteger(durationMs) || durationMs < 0 || durationMs > 10000)
+    return "unplaced";
+  return { ...point, dragFrom: { x: fromX, y: fromY, durationMs } };
 }
 
 function pointerWindow(args: DynamicRecord): number | null | undefined {
@@ -549,8 +601,6 @@ function pointerWindow(args: DynamicRecord): number | null | undefined {
   return windowId;
 }
 
-const SCREENSHOT_TOOLS = new Set(["get_window_state", RUN_STEPS_TOOL]);
-
 function windowStateOf(answer: DynamicRecord): DynamicRecord | null {
   const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
   const structured = result && isDynamicRecord(result.structuredContent) ? result.structuredContent : null;
@@ -558,7 +608,7 @@ function windowStateOf(answer: DynamicRecord): DynamicRecord | null {
   return observation && isDynamicRecord(observation.state) ? observation.state : structured;
 }
 
-function windowReadOf(answer: DynamicRecord): { windowId: number; width: number | null } | null {
+export function windowReadOf(answer: DynamicRecord): { windowId: number; width: number | null } | null {
   const state = windowStateOf(answer);
   const windowId = numberIn(state?.window_id);
   const width = numberIn(state?.screenshot_width);
@@ -569,7 +619,7 @@ function numberIn(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-export type CompactScreenshot = (png: Buffer) => Buffer | null;
+type CompactScreenshot = (png: Buffer) => Buffer | null;
 
 type AnswerCorrection = (answer: DynamicRecord) => DynamicRecord | null;
 
@@ -597,7 +647,7 @@ function compactedImageData(item: unknown, compact: CompactScreenshot): string |
 
 export type ToolCallWait = () => Effect.Effect<void> | null;
 
-export interface ActionTapAddresses {
+interface ActionTapAddresses {
   upstream: string;
   tap: string;
   agentAddress?: (agentId: string) => string | null;
@@ -648,54 +698,130 @@ interface LocalReply {
   reply: Buffer;
 }
 
-class CallAnswerLines extends Transform {
-  readonly #expected: Array<ExpectedAnswer | LocalReply | null> = [];
-  #line: "pass" | "hold" | null = null;
-  #answering: ExpectedAnswer | null = null;
+interface AnswerHandlers {
+  answered: (tool: string, ms: number) => void;
+  captured: (windowId: number, width: number) => void;
+  refused: () => void;
+  inputAnswered: (outcome: CuaInputOutcome) => void;
+  captureAnswered: (outcome: CuaCaptureOutcome) => void;
+  now: () => number;
+  compact: CompactScreenshot | null;
+  filterTools: (tools: readonly unknown[]) => unknown[] | null;
+  screenLocked: () => boolean;
+  windowControls: WindowControls | null;
+}
+
+abstract class AnswerLines extends Transform {
+  protected line: "pass" | "hold" | null = null;
   #held: Buffer[] = [];
   #heldBytes = 0;
-  readonly #answered: (tool: string, ms: number) => void;
-  readonly #captured: (windowId: number, width: number) => void;
-  readonly #refused: () => void;
-  readonly #inputAnswered: (outcome: CuaInputOutcome) => void;
-  readonly #captureAnswered: (outcome: CuaCaptureOutcome) => void;
-  readonly #now: () => number;
-  readonly #compact: CompactScreenshot | null;
-  readonly #listed: (line: Buffer) => Buffer;
-  readonly #screenLocked: () => boolean;
-  readonly #windowControls: WindowControls | null;
 
-  constructor(
-    answered: (tool: string, ms: number) => void,
-    captured: (windowId: number, width: number) => void,
-    refused: () => void,
-    inputAnswered: (outcome: CuaInputOutcome) => void,
-    captureAnswered: (outcome: CuaCaptureOutcome) => void,
-    now: () => number,
-    compact: CompactScreenshot | null,
-    listed: (line: Buffer) => Buffer,
-    screenLocked: () => boolean,
-    windowControls: WindowControls | null,
-  ) {
+  protected readonly handlers: AnswerHandlers;
+
+  constructor(handlers: AnswerHandlers) {
     super();
-    this.#answered = answered;
-    this.#captured = captured;
-    this.#refused = refused;
-    this.#inputAnswered = inputAnswered;
-    this.#captureAnswered = captureAnswered;
-    this.#now = now;
-    this.#compact = compact;
-    this.#listed = listed;
-    this.#screenLocked = screenLocked;
-    this.#windowControls = windowControls;
+    this.handlers = handlers;
   }
 
-  expect(request: ExpectedAnswer | null): void {
+  protected startLine(): boolean {
+    return true;
+  }
+
+  protected finishLine(): void {
+    this.line = null;
+  }
+
+  protected abstract handleLine(line: Buffer, whole: boolean): void;
+
+  protected discardLine(): void {
+    this.#held = [];
+    this.#heldBytes = 0;
+  }
+
+  override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
+    let start = 0;
+    while (start < chunk.length) {
+      this.line ??= this.startLine() ? "hold" : "pass";
+      const newline = chunk.indexOf(NEWLINE, start);
+      const end = newline < 0 ? chunk.length : newline + 1;
+      const piece = chunk.subarray(start, end);
+      start = end;
+      if (this.line === "pass") this.push(piece);
+      else {
+        this.#held.push(piece);
+        this.#heldBytes += piece.length;
+        if (this.#heldBytes > MAX_ANSWER_LINE_BYTES) {
+          this.#release(false);
+          this.line = "pass";
+        }
+      }
+      if (newline >= 0) {
+        if (this.line === "hold") this.#release(true);
+        this.finishLine();
+      }
+    }
+    callback();
+  }
+
+  override _flush(callback: TransformCallback): void {
+    this.#release(false);
+    callback();
+  }
+
+  #release(whole: boolean): void {
+    if (this.#heldBytes === 0) return;
+    const line = Buffer.concat(this.#held, this.#heldBytes);
+    this.discardLine();
+    this.handleLine(line, whole);
+  }
+
+  protected correction(call: PendingCall | null): AnswerCorrection | null {
+    const { windowControls, screenLocked } = this.handlers;
+    const locked = call && takesWindowPicture(call.tool) && (call.screenLocked || screenLocked());
+    if (!locked && !windowControls) return null;
+    return (answer) => {
+      const unlocked = locked && call ? withoutLockedScreenPicture(call.tool, answer) : null;
+      return windowControls?.correct(unlocked ?? answer) ?? unlocked;
+    };
+  }
+
+  protected readScreenshot(call: PendingCall | null, answer: DynamicRecord): void {
+    if (!call || !takesWindowPicture(call.tool)) return;
+    const read = windowReadOf(answer);
+    if (read?.width) this.handlers.captured(read.windowId, read.width);
+    const outcome = windowCaptureOutcome(answer);
+    if (outcome) this.handlers.captureAnswered(outcome);
+    call.onAnswer?.(answer);
+  }
+
+  protected report(call: PendingCall | null, line: Buffer, failed: boolean): void {
+    if (failed && (line.includes("kAXErrorAPIDisabled") || line.includes("AXError -25211"))) this.handlers.refused();
+    call?.onInputLine?.(line);
+    if (call?.input) this.handlers.inputAnswered(failed ? inputOutcomeFromFailed(line) : "worked");
+    if (call?.tool === DESKTOP_READ_TOOL && (!failed || line.includes(`Desktop screenshot failed: ${BLOCKED_CAPTURE}`)))
+      this.handlers.captureAnswered({ target: "desktop", blocked: failed });
+    if (failed && SESSION_REFUSAL_CODES.some((code) => line.includes(code)))
+      call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
+    if (!failed) call?.sessionEnded?.();
+  }
+
+  protected complete(call: PendingCall): void {
+    this.handlers.answered(call.tool, this.handlers.now() - call.at);
+    call.settle?.();
+  }
+}
+
+class CallAnswerLines extends AnswerLines {
+  readonly #expected: Array<ExpectedAnswer | LocalReply | null> = [];
+  #answering: ExpectedAnswer | null = null;
+
+  expect(request: ExpectedAnswer | null, _id?: unknown): void {
     this.#expected.push(request);
   }
 
-  reply(line: Buffer): void {
-    if (this.#line === null && this.#expected.length === 0) this.push(line);
+  replyToolError(_id: unknown, message: string): void {
+    const line = refusedAnswer(message);
+    if (this.line === null && this.#expected.length === 0) this.push(line);
     else this.#expected.push({ reply: line });
   }
 
@@ -728,113 +854,67 @@ class CallAnswerLines extends Transform {
   }
 
   giveUp(answer: Buffer, unsent: number): void {
-    const waiting = this.#line === "hold" ? [this.#answering, ...this.#expected] : [...this.#expected];
-    if (this.#line !== "pass") {
+    const waiting = this.line === "hold" ? [this.#answering, ...this.#expected] : [...this.#expected];
+    if (this.line !== "pass") {
       for (const next of waiting) {
         if (typeof next === "object" && next !== null && "revived" in next) continue;
         this.push(typeof next === "object" && next !== null && "reply" in next ? next.reply : answer);
       }
       for (let line = 0; line < unsent; line += 1) this.push(answer);
     }
-    this.#held = [];
-    this.#heldBytes = 0;
+    this.discardLine();
     this.#answering = null;
     this.#expected.length = 0;
     this.end();
   }
 
-  override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
-    let start = 0;
-    while (start < chunk.length) {
-      if (this.#line === null) {
-        this.#answering = this.#nextAnswer();
-        this.#line = this.#answering ? "hold" : "pass";
-      }
-      const newline = chunk.indexOf(NEWLINE, start);
-      const end = newline < 0 ? chunk.length : newline + 1;
-      const piece = chunk.subarray(start, end);
-      start = end;
-      if (this.#line === "pass") {
-        this.push(piece);
-      } else if (this.#line === "hold") {
-        this.#held.push(piece);
-        this.#heldBytes += piece.length;
-        if (this.#heldBytes > MAX_ANSWER_LINE_BYTES) {
-          this.#release(false);
-          this.#line = "pass";
-        }
-      }
-      if (newline >= 0) {
-        if (this.#line === "hold") this.#release(true);
-        const answering = this.#answering;
-        if (typeof answering === "object" && answering !== null && "tool" in answering) {
-          this.#answered(answering.tool, this.#now() - answering.at);
-          answering.settle?.();
-        }
-        this.#answering = null;
-        this.#line = null;
-        this.#sendReplies();
-      }
-    }
-    callback();
+  protected override startLine(): boolean {
+    this.#answering = this.#nextAnswer();
+    return Boolean(this.#answering);
   }
 
-  override _flush(callback: TransformCallback): void {
-    this.#release(false);
-    callback();
-  }
-
-  #release(whole: boolean): void {
-    if (this.#heldBytes === 0) return;
-    const line = Buffer.concat(this.#held, this.#heldBytes);
-    this.#held = [];
-    this.#heldBytes = 0;
+  protected override finishLine(): void {
     const answering = this.#answering;
-    if (typeof answering === "object" && answering !== null && "revived" in answering) {
-      if (whole && !isFailedAnswer(line)) answering.revived();
+    if (typeof answering === "object" && answering !== null && "tool" in answering) this.complete(answering);
+    this.#answering = null;
+    super.finishLine();
+    this.#sendReplies();
+  }
+
+  protected handleLine(line: Buffer, whole: boolean): void {
+    const call = this.#answering;
+    if (typeof call === "object" && call !== null && "revived" in call) {
+      if (whole && !isFailedAnswer(line)) call.revived();
     } else if (!whole) this.push(line);
-    else if (answering === "list") this.push(this.#listed(line));
-    else if (answering?.launchAsAsked && launchStartedNothing(line) && answering.launchAsAsked()) return;
+    else if (call === "list") this.push(withListedTools(line, this.handlers.filterTools));
+    else if (call?.launchAsAsked && launchStartedNothing(line) && call.launchAsAsked()) return;
     else {
-      const call = answering;
-      const onAnswer = call?.onAnswer;
-      const read = SCREENSHOT_TOOLS.has(call?.tool ?? "")
-        ? (answer: DynamicRecord) => {
-            this.#readScreenshot(answer);
-            onAnswer?.(answer);
-          }
-        : undefined;
-      const withoutLockedScreen =
-        call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
-          ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer)
-          : null;
-      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
-      if (isAccessibilityRefusal(line)) this.#refused();
-      call?.onInputLine?.(line);
-      if (call?.input) this.#inputAnswered(inputOutcome(line));
-      if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
-      if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
-      if (call?.sessionEnded && !isFailedAnswer(line)) call.sessionEnded();
+      const failed = isFailedAnswer(line);
+      this.push(this.#withCopy(line, call, failed));
+      this.report(call, line, failed);
     }
   }
 
-  #correction(withoutLockedScreen: AnswerCorrection | null): AnswerCorrection | null {
-    const controls = this.#windowControls;
-    if (!controls) return withoutLockedScreen;
-    return (answer) => {
-      const unlocked = withoutLockedScreen?.(answer) ?? null;
-      return controls.correct(unlocked ?? answer) ?? unlocked;
-    };
-  }
-
-  readonly #readScreenshot = (answer: DynamicRecord): void => {
-    const read = windowReadOf(answer);
-    if (read?.width) this.#captured(read.windowId, read.width);
-    this.#reportCapture(windowCaptureOutcome(answer));
-  };
-
-  #reportCapture(outcome: CuaCaptureOutcome | null): void {
-    if (outcome) this.#captureAnswered(outcome);
+  #withCopy(line: Buffer, call: PendingCall | null, failed: boolean): Buffer {
+    const { compact } = this.handlers;
+    const correct = this.correction(call);
+    const pngCompact = compact && line.includes('"image/png"') ? compact : null;
+    if (!pngCompact && !correct && !failed && !line.includes('"structuredContent"')) return line;
+    const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
+    if (!parsed) return line;
+    const corrected = correct?.(parsed) ?? null;
+    const answer = corrected ?? parsed;
+    this.readScreenshot(call, answer);
+    const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
+    const rewritten = rewriteCallAnswer(
+      compacted ?? answer,
+      call?.tool,
+      call?.atPoint,
+      call?.waylandShell,
+      call?.onWindows,
+    );
+    if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
+    return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
   }
 }
 
@@ -850,15 +930,6 @@ const SESSION_REFUSAL_CODES = [
   SESSION_HELD_BY_OTHER,
 ];
 
-function isSessionRefusal(line: Buffer): boolean {
-  return isFailedAnswer(line) && SESSION_REFUSAL_CODES.some((code) => line.includes(code));
-}
-
-function isAccessibilityRefusal(line: Buffer): boolean {
-  if (!line.includes("kAXErrorAPIDisabled") && !line.includes("AXError -25211")) return false;
-  return isFailedAnswer(line);
-}
-
 const INPUT_LOSS_MARKERS = [
   "foreground_timeout",
   "libei input backend did not become ready",
@@ -868,8 +939,7 @@ const INPUT_LOSS_MARKERS = [
 
 const DEAD_INPUT_MARKERS = ["libei worker channel closed", "libei worker reply channel closed"];
 
-function inputOutcome(line: Buffer): CuaInputOutcome {
-  if (!isFailedAnswer(line)) return "worked";
+function inputOutcomeFromFailed(line: Buffer): CuaInputOutcome {
   if (DEAD_INPUT_MARKERS.some((marker) => line.includes(marker))) return "dead";
   return INPUT_LOSS_MARKERS.some((marker) => line.includes(marker)) ? "lost" : "failed";
 }
@@ -886,58 +956,244 @@ function windowCaptureOutcome(answer: DynamicRecord): CuaCaptureOutcome | null {
   return error.reason.includes(BLOCKED_CAPTURE) ? { target: "window", blocked: true } : null;
 }
 
-function desktopCaptureOutcome(line: Buffer): CuaCaptureOutcome | null {
-  if (!isFailedAnswer(line)) return { target: "desktop", blocked: false };
-  return line.includes(`Desktop screenshot failed: ${BLOCKED_CAPTURE}`) ? { target: "desktop", blocked: true } : null;
-}
-
-function withListedTools(
-  line: Buffer,
-  hidden: ReadonlySet<string>,
-  read: ((tools: readonly unknown[]) => void) | null,
-): Buffer {
+function withListedTools(line: Buffer, filter: AnswerHandlers["filterTools"]): Buffer {
   const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
   const result = parsed?.ok === true ? parsed.result : null;
   if (!parsed || !isDynamicRecord(result) || !Array.isArray(result.tools)) return line;
-  read?.(result.tools);
-  const tools = result.tools.filter(
-    (tool) => !(isDynamicRecord(tool) && typeof tool.name === "string" && hidden.has(tool.name)),
-  );
-  if (tools.length === result.tools.length) return line;
+  const tools = filter(result.tools);
+  if (!tools) return line;
   return Buffer.from(`${JSON.stringify({ ...parsed, result: { ...result, tools } })}\n`, "utf8");
 }
 
-function withCopy(
-  line: Buffer,
-  read: ((answer: DynamicRecord) => void) | undefined,
-  compact: CompactScreenshot | null,
-  correct: AnswerCorrection | null,
-  call: PendingCall | null,
-): Buffer {
-  const pngCompact = compact && line.includes('"image/png"') ? compact : null;
-  if (
-    !pngCompact &&
-    !correct &&
-    !line.includes('"structuredContent"') &&
-    !line.includes('"ok":false') &&
-    !line.includes('"isError":true')
-  )
-    return line;
-  const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
-  if (!parsed) return line;
-  const corrected = correct?.(parsed) ?? null;
-  const answer = corrected ?? parsed;
-  read?.(answer);
-  const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-  const rewritten = rewriteCallAnswer(
-    compacted ?? answer,
-    call?.tool,
-    call?.atPoint,
-    call?.waylandShell,
-    call?.onWindows,
-  );
-  if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
-  return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
+function rpcIdKey(id: unknown): string {
+  return JSON.stringify(id);
+}
+
+interface PendingV1Revive {
+  onSuccess: () => void;
+  onDone: () => void;
+}
+
+class V1AnswerLines extends AnswerLines {
+  readonly #pending = new Map<string, PendingCall | "list">();
+  readonly #revives = new Map<string, PendingV1Revive>();
+  #outSeq = 0;
+
+  expect(entry: PendingCall | "list" | null, id: unknown): void {
+    if (entry !== null) this.#pending.set(rpcIdKey(id), entry);
+  }
+
+  expectRevive(id: string, onSuccess: () => void, onDone: () => void): void {
+    this.#revives.set(rpcIdKey(id), { onSuccess, onDone });
+  }
+
+  cancel(id: unknown): void {
+    if (id === undefined) return;
+    const key = rpcIdKey(id);
+    const entry = this.#pending.get(key);
+    this.#pending.delete(key);
+    if (entry && entry !== "list") entry.settle?.();
+  }
+
+  replyToolError(id: unknown, message: string): void {
+    this.#emit({
+      reply: {
+        jsonrpc: "2.0",
+        id,
+        result: { content: [{ type: "text", text: message }], isError: true },
+      },
+    });
+  }
+
+  unanswered(): PendingCall[] {
+    const calls: PendingCall[] = [];
+    for (const entry of this.#pending.values()) {
+      if (entry !== "list") calls.push(entry);
+    }
+    return calls;
+  }
+
+  takeUnanswered(): PendingCall[] {
+    const calls = this.unanswered();
+    this.#pending.clear();
+    this.#revives.clear();
+    return calls;
+  }
+
+  giveUp(message: string, unsentIds: readonly unknown[]): void {
+    const pendingEntries = [...this.#pending.entries()];
+    this.#pending.clear();
+    this.#revives.clear();
+    this.discardLine();
+    this.line = null;
+    for (const [key, entry] of pendingEntries) {
+      let id: unknown;
+      try {
+        id = JSON.parse(key);
+      } catch {
+        continue;
+      }
+      if (entry === "list") {
+        this.#emit({ reply: { jsonrpc: "2.0", id, error: { code: -32603, message } } });
+      } else {
+        this.replyToolError(id, message);
+      }
+    }
+    for (const id of unsentIds) {
+      this.replyToolError(id, message);
+    }
+    this.end();
+  }
+
+  #emit(record: DynamicRecord): void {
+    this.#outSeq += 1;
+    this.push(Buffer.from(`${JSON.stringify({ ...record, q: this.#outSeq })}\n`, "utf8"));
+  }
+
+  #settleRawLine(line: Buffer, whole: boolean): void {
+    const fallback = parseV1ReplyId(line, whole);
+    if (fallback) {
+      const revive = this.#revives.get(fallback.idKey);
+      if (revive) {
+        this.#revives.delete(fallback.idKey);
+        if (whole && !fallback.failed) revive.onSuccess();
+        revive.onDone();
+        if (whole) return;
+      } else {
+        const expected = this.#pending.get(fallback.idKey);
+        if (expected !== undefined) {
+          this.#pending.delete(fallback.idKey);
+          if (expected !== "list") {
+            this.report(expected, line, fallback.failed);
+            this.complete(expected);
+          }
+        }
+      }
+    }
+    this.#outSeq += 1;
+    this.push(withV1Sequence(line, this.#outSeq));
+  }
+
+  protected handleLine(line: Buffer, whole: boolean): void {
+    if (!whole) {
+      this.#settleRawLine(line, false);
+      return;
+    }
+    const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
+    if (!parsed) {
+      this.#settleRawLine(line, true);
+      return;
+    }
+    if (!isDynamicRecord(parsed.reply)) {
+      this.#emit(parsed);
+      return;
+    }
+    const reply = parsed.reply;
+    const idKey = Object.hasOwn(reply, "id") ? rpcIdKey(reply.id) : null;
+    if (idKey !== null) {
+      const revive = this.#revives.get(idKey);
+      if (revive) {
+        this.#revives.delete(idKey);
+        const failed = isDynamicRecord(reply.error) || (isDynamicRecord(reply.result) && reply.result.isError === true);
+        if (!failed) revive.onSuccess();
+        revive.onDone();
+        return;
+      }
+    }
+    const expected = idKey !== null ? this.#pending.get(idKey) : undefined;
+    if (idKey !== null && expected !== undefined) this.#pending.delete(idKey);
+    if (expected === "list") {
+      if (isDynamicRecord(reply.result) && Array.isArray(reply.result.tools)) {
+        const tools = this.handlers.filterTools(reply.result.tools);
+        if (tools) {
+          this.#emit({ ...parsed, reply: { ...reply, result: { ...reply.result, tools } } });
+          return;
+        }
+      }
+      this.#emit(parsed);
+      return;
+    }
+    if (!expected) {
+      this.#emit(parsed);
+      return;
+    }
+    const call = expected;
+    if (call.launchAsAsked && launchStartedNothingResult(reply.result) && call.launchAsAsked()) {
+      return;
+    }
+    const rpcError = isDynamicRecord(reply.error) ? reply.error : null;
+    const failed = rpcError !== null || isFailedAnswer(line);
+    let reportLine = line;
+    if (rpcError === null && isDynamicRecord(reply.result)) {
+      const synthetic: DynamicRecord = { ok: true, result: reply.result };
+      reportLine = Buffer.from(JSON.stringify(synthetic), "utf8");
+      const corrected = this.correction(call)?.(synthetic) ?? null;
+      const answer = corrected ?? synthetic;
+      this.readScreenshot(call, answer);
+      const rewrittenText = rewriteCallAnswer(answer, call.tool, call.atPoint, call.waylandShell, call.onWindows);
+      const rewritten = rewrittenText !== null ? parseAnswerLine(rewrittenText) : null;
+      const nextResult =
+        rewritten && rewritten.ok === true && isDynamicRecord(rewritten.result)
+          ? rewritten.result
+          : corrected && corrected.ok === true && isDynamicRecord(corrected.result)
+            ? corrected.result
+            : reply.result;
+      this.#emit({ ...parsed, reply: { ...reply, result: nextResult } });
+    } else {
+      if (rpcError !== null) {
+        const errorText = typeof rpcError.message === "string" ? rpcError.message : JSON.stringify(rpcError);
+        reportLine = Buffer.from(JSON.stringify({ ok: false, error: errorText }), "utf8");
+      }
+      this.#emit(parsed);
+    }
+    this.report(call, reportLine, failed);
+    this.complete(call);
+  }
+}
+
+function parseV1ReplyId(line: Buffer, whole: boolean): { idKey: string; failed: boolean } | null {
+  const sample = whole
+    ? line.toString("utf8", 0, Math.max(0, line.length - 1))
+    : line.toString("utf8", 0, Math.min(line.length, 4_096));
+  if (whole) {
+    try {
+      const raw = JSON.parse(sample);
+      if (isDynamicRecord(raw) && isDynamicRecord(raw.reply) && Object.hasOwn(raw.reply, "id")) {
+        const failed =
+          isDynamicRecord(raw.reply.error) || (isDynamicRecord(raw.reply.result) && raw.reply.result.isError === true);
+        return { idKey: rpcIdKey(raw.reply.id), failed };
+      }
+    } catch {}
+  }
+  const match = /"reply"\s*:\s*\{.*?"id"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|null)/su.exec(sample);
+  if (!match?.[1]) return null;
+  try {
+    return { idKey: rpcIdKey(JSON.parse(match[1])), failed: isFailedAnswer(line) };
+  } catch {
+    return null;
+  }
+}
+
+function withV1Sequence(line: Buffer, sequence: number): Buffer {
+  const prefix = line.toString("utf8", 0, Math.min(line.length, 64));
+  const leading = /^(\s*\{\s*"q"\s*:\s*)\d+/u.exec(prefix);
+  if (leading) {
+    const start = Buffer.byteLength(leading[1] ?? "", "utf8");
+    const end = Buffer.byteLength(leading[0], "utf8");
+    return Buffer.concat([line.subarray(0, start), Buffer.from(String(sequence), "utf8"), line.subarray(end)]);
+  }
+  const suffixStart = Math.max(0, line.length - 64);
+  const suffix = line.toString("utf8", suffixStart);
+  const trailing = /(,\s*"q"\s*:\s*)\d+(\s*\}\r?\n?)$/u.exec(suffix);
+  if (trailing) {
+    const before = suffixStart + Buffer.byteLength(suffix.slice(0, trailing.index) + (trailing[1] ?? ""), "utf8");
+    const after =
+      suffixStart +
+      Buffer.byteLength(suffix.slice(0, trailing.index) + trailing[0], "utf8") -
+      Buffer.byteLength(trailing[2] ?? "", "utf8");
+    return Buffer.concat([line.subarray(0, before), Buffer.from(String(sequence), "utf8"), line.subarray(after)]);
+  }
+  return line;
 }
 
 function sessionCallLine(tool: string, { connectionId, label }: DriverSession): string {
@@ -945,14 +1201,89 @@ function sessionCallLine(tool: string, { connectionId, label }: DriverSession): 
   return `${JSON.stringify({ method: "call", name: tool, args, session_id: connectionId, observation_origin: "mcp_proxy" })}\n`;
 }
 
+function v1SessionCallLine(id: string, tool: string, label: string | null): string {
+  const args = label === null ? {} : { session: label };
+  return `${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: args } })}\n`;
+}
+
 function refusedAnswer(error: string): Buffer {
   return Buffer.from(`${JSON.stringify({ ok: false, error })}\n`, "utf8");
 }
 
-const UNVERSIONED_SESSION_ANSWER = Buffer.from(
-  `${JSON.stringify({ ok: true, result: { session_begin: true } })}\n`,
-  "utf8",
-);
+function waitSocketConnect(socket: Socket, timeoutMs: number, isClosed: () => boolean): Promise<boolean> {
+  if (isClosed() || socket.destroyed) return Promise.resolve(false);
+  if (!socket.connecting) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.removeListener("connect", onConnect);
+      socket.removeListener("error", onFail);
+      socket.removeListener("close", onFail);
+      resolve(ok);
+    };
+    const onConnect = () => finish(!isClosed());
+    const onFail = () => finish(false);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.once("connect", onConnect);
+    socket.once("error", onFail);
+    socket.once("close", onFail);
+  });
+}
+
+function writeSocketLine(socket: Socket, data: string, isClosed: () => boolean): Promise<boolean> {
+  if (isClosed() || socket.destroyed) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    socket.write(data, (error) => resolve(!error && !isClosed()));
+  });
+}
+
+function readSocketLine(
+  socket: Socket,
+  timeoutMs: number,
+  isClosed: () => boolean,
+): Promise<{ line: Buffer; leftover: Buffer } | null> {
+  if (isClosed() || socket.destroyed) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const finish = (result: { line: Buffer; leftover: Buffer } | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.pause();
+      socket.removeListener("data", onData);
+      socket.removeListener("error", onFail);
+      socket.removeListener("close", onFail);
+      socket.removeListener("end", onFail);
+      resolve(result);
+    };
+    const onFail = () => finish(null);
+    const onData = (chunk: Buffer) => {
+      const nl = chunk.indexOf(NEWLINE);
+      if (nl >= 0) {
+        const tail = chunk.subarray(0, nl + 1);
+        const leftover = chunk.subarray(nl + 1);
+        chunks.push(tail);
+        total += tail.length;
+        finish({ line: Buffer.concat(chunks, total), leftover });
+        return;
+      }
+      chunks.push(chunk);
+      total += chunk.length;
+      if (total > MAX_REQUEST_LINE_BYTES) finish(null);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    socket.on("data", onData);
+    socket.once("error", onFail);
+    socket.once("close", onFail);
+    socket.once("end", onFail);
+    socket.resume();
+  });
+}
 
 function callDriverSession(
   upstream: string,
@@ -1020,6 +1351,7 @@ export class CuaDriverActionTap {
   #typing = false;
   readonly #typingWaiters: TypingWaiter[] = [];
   readonly #snapshots = new Map<string, ElementSnapshot>();
+  #latestFrames: { snapshot: ElementSnapshot; frames: ReadonlyMap<number, ElementFrame>; at: number } | null = null;
   readonly #elementReads = new CuaDriverDaemonClient(() => this.#upstream, ELEMENT_READ_SESSION_ID);
   #elementWanted: {
     agent: AgentTap | null;
@@ -1122,6 +1454,18 @@ export class CuaDriverActionTap {
     const stopped = this.#stoppedThreads.get(agentId) ?? new Set<string>();
     this.#stoppedThreads.set(agentId, stopped);
     return this.#agents.get(agentId)?.address ?? this.#bindAgent(agentId, stopped)?.address ?? null;
+  }
+
+  releaseAgent(agentId: string): void {
+    if (this.#runningThreadIds.has(agentId)) return;
+    this.#stoppedThreads.delete(agentId);
+    const agent = this.#agents.get(agentId);
+    if (!agent) return;
+    this.#agents.delete(agentId);
+    this.#forgetActivity(agent);
+    for (const socket of agent.sockets) socket.destroy();
+    agent.server.close();
+    this.#announceSessions();
   }
 
   lastAction(maxAgeMs: number): ObservedAction | null {
@@ -1285,6 +1629,7 @@ export class CuaDriverActionTap {
     yield* this.#elementReads.close().pipe(Effect.catch(() => Effect.void));
     yield* this.#appReads.close().pipe(Effect.catch(() => Effect.void));
     this.#snapshots.clear();
+    this.#latestFrames = null;
     this.#elementWanted = null;
     this.#server = null;
     this.#address = null;
@@ -1414,24 +1759,34 @@ export class CuaDriverActionTap {
 
   #join(client: Socket, upstream: string, agent: AgentTap | null): void {
     const daemon = connect(upstream);
+    daemon.pause();
     this.#sockets.add(client);
     this.#sockets.add(daemon);
     agent?.sockets.add(client);
     agent?.sockets.add(daemon);
-    const answers = new CallAnswerLines(
-      (tool, ms) => this.#logAnswered(tool, ms),
-      (windowId, width) => this.#keepScreenshotWidth(windowId, width),
-      () => this.#onAccessibilityRefused?.(),
-      (outcome) => this.#onInputAnswered?.(outcome),
-      (outcome) => this.#onCaptureAnswered?.(outcome),
-      this.#now,
-      this.#compact,
-      (line) => this.#listed(line),
-      this.#screenLocked,
-      this.#windowControls,
-    );
+    const handlers: AnswerHandlers = {
+      answered: (tool, ms) => this.#logAnswered(tool, ms),
+      captured: (windowId, width) => this.#keepScreenshotWidth(windowId, width),
+      refused: () => this.#onAccessibilityRefused?.(),
+      inputAnswered: (outcome) => this.#onInputAnswered?.(outcome),
+      captureAnswered: (outcome) => this.#onCaptureAnswered?.(outcome),
+      now: this.#now,
+      compact: this.#compact,
+      filterTools: (tools) => this.#filterListedTools(tools),
+      screenLocked: this.#screenLocked,
+      windowControls: this.#windowControls,
+    };
+    const answers = new CallAnswerLines(handlers);
+    let protocol: "pending" | "legacy" | "v1" = "pending";
+    let v1Answers: V1AnswerLines | null = null;
+    let closed = false;
+    let handshakeHeld = false;
+    let reviveHeld = false;
+    let reviveAttempted = false;
+    let reviveSeq = 0;
     const queue: RequestPiece[] = [];
-    const busy = () => queue.length > 0 || answers.unanswered().length > 0 || client.writableLength > 0;
+    const currentUnanswered = () => (v1Answers ?? answers).unanswered();
+    const busy = () => queue.length > 0 || currentUnanswered().length > 0 || client.writableLength > 0;
     let waitingToType: (() => void) | null = null;
     let typingWait: ReturnType<typeof setTimeout> | null = null;
     let skipTypingLock = false;
@@ -1444,12 +1799,21 @@ export class CuaDriverActionTap {
       if (typingWait) clearTimeout(typingWait);
       typingWait = null;
     };
+    const attachLegacy = () => {
+      if (protocol !== "pending") return;
+      protocol = "legacy";
+      daemon.pipe(answers).pipe(client);
+      daemon.resume();
+    };
     const end = () => {
+      if (closed) return;
+      closed = true;
       if (waitingToType) this.#stopWaitingToType(waitingToType);
       waitingToType = null;
       stopTypingWait();
       queue.length = 0;
-      for (const call of answers.takeUnanswered()) {
+      const pendingCalls = (v1Answers ?? answers).takeUnanswered();
+      for (const call of pendingCalls) {
         this.#logUnanswered(call.tool, this.#now() - call.at);
         call.settle?.();
       }
@@ -1474,13 +1838,26 @@ export class CuaDriverActionTap {
         const flushLimit = setTimeout(flushed, GIVE_UP_FLUSH_MS);
         client.once("finish", flushed);
         client.once("close", flushed);
-        daemon.unpipe(answers);
-        const unsent = queue.filter((piece) => piece.kind === "line").length;
-        queue.length = 0;
-        for (const call of answers.unanswered()) {
+        const pendingCalls = currentUnanswered();
+        for (const call of pendingCalls) {
           this.#logUnanswered(call.tool, this.#now() - call.at);
           call.settle?.();
         }
+        if (v1Answers) {
+          daemon.unpipe(v1Answers);
+          const unsentIds: unknown[] = [];
+          for (const piece of queue) {
+            if (piece.kind !== "line") continue;
+            const parsed = parseAnswerLine(piece.text);
+            if (parsed && Object.hasOwn(parsed, "id")) unsentIds.push(parsed.id);
+          }
+          queue.length = 0;
+          v1Answers.giveUp(UNFINISHED_INPUT_ANSWER, unsentIds);
+          return;
+        }
+        daemon.unpipe(answers);
+        const unsent = queue.filter((piece) => piece.kind === "line").length;
+        queue.length = 0;
         answers.giveUp(refusedAnswer(UNFINISHED_INPUT_ANSWER), unsent);
       });
       return givingUp;
@@ -1491,9 +1868,88 @@ export class CuaDriverActionTap {
     daemon.on("error", end);
     client.on("close", end);
     daemon.on("close", (hadError: boolean) => {
-      if (hadError) end();
+      if (hadError || protocol === "pending" || handshakeHeld) end();
     });
-    daemon.pipe(answers).pipe(client);
+    const startV1Handshake = async (line: string) => {
+      const connected = await waitSocketConnect(daemon, LANE_HANDSHAKE_TIMEOUT_MS, () => closed);
+      if (!connected) {
+        end();
+        return;
+      }
+      const wrote = await writeSocketLine(daemon, `${line}\n`, () => closed);
+      if (!wrote) {
+        end();
+        return;
+      }
+      let ackLine: Buffer;
+      let leftover: Buffer;
+      let receivedFd: number | null = null;
+      let leadingSpace = false;
+      if (process.platform !== "win32") {
+        const daemonFd = socketUnixFd(daemon);
+        if (daemonFd === null) {
+          end();
+          return;
+        }
+        const first = await receiveLeadingByteAndFd(daemonFd, LANE_HANDSHAKE_TIMEOUT_MS, () => closed);
+        if (!first) {
+          end();
+          return;
+        }
+        receivedFd = first.receivedFd;
+        const rest = await readSocketLine(daemon, LANE_HANDSHAKE_TIMEOUT_MS, () => closed);
+        if (!rest) {
+          if (receivedFd !== null) closeUnixFd(receivedFd);
+          end();
+          return;
+        }
+        leftover = rest.leftover;
+        if (first.byte === SPACE_BYTE) {
+          leadingSpace = true;
+          ackLine = rest.line;
+        } else {
+          ackLine = Buffer.concat([Buffer.from([first.byte]), rest.line]);
+        }
+      } else {
+        const firstLine = await readSocketLine(daemon, LANE_HANDSHAKE_TIMEOUT_MS, () => closed);
+        if (!firstLine) {
+          end();
+          return;
+        }
+        ackLine = firstLine.line;
+        leftover = firstLine.leftover;
+      }
+      const ackParsed = parseAnswerLine(ackLine.toString("utf8", 0, Math.max(0, ackLine.length - 1)));
+      const ackResult = ackParsed?.ok === true && isDynamicRecord(ackParsed.result) ? ackParsed.result : null;
+      const accepted = ackResult?.session_begin === true;
+      let sentAck = false;
+      if (receivedFd !== null && leadingSpace) {
+        try {
+          const clientFd = socketUnixFd(client);
+          if (clientFd !== null) {
+            const payload = Buffer.concat([Buffer.from([SPACE_BYTE]), ackLine]);
+            sentAck = await sendPayloadWithFd(clientFd, payload, receivedFd, LANE_HANDSHAKE_TIMEOUT_MS, () => closed);
+          }
+        } finally {
+          closeUnixFd(receivedFd);
+        }
+      } else {
+        if (receivedFd !== null) closeUnixFd(receivedFd);
+        sentAck = await writeSocketLine(client, ackLine.toString("utf8"), () => closed);
+      }
+      if (!sentAck || !accepted || closed) {
+        end();
+        return;
+      }
+      begunConnectionId = typeof ackResult.session === "string" ? ackResult.session : null;
+      protocol = "v1";
+      v1Answers = new V1AnswerLines(handlers);
+      daemon.pipe(v1Answers).pipe(client);
+      if (leftover.length > 0) v1Answers.write(leftover);
+      daemon.resume();
+      handshakeHeld = false;
+      drain();
+    };
     const send = (
       line: string,
       at: number,
@@ -1501,28 +1957,35 @@ export class CuaDriverActionTap {
       settle: (() => void) | undefined,
       launchLine: string | null,
     ) => {
-      if (request.connection === "begins-versioned") {
-        answers.reply(UNVERSIONED_SESSION_ANSWER);
-        return;
-      }
-      if (isStopped(agent) && request.tool !== null) {
-        answers.reply(refusedAnswer(sourceText("error.computerUse.stoppedByUser")));
+      const lane = v1Answers ?? answers;
+      if (v1Answers && request.notification) {
+        v1Answers.cancel(request.cancelledId);
+        daemon.write(`${line}\n`);
         settle?.();
         return;
       }
-      if (this.#foregroundInput && hoversWindow(line)) {
-        answers.reply(refusedAnswer(WINDOW_HOVER_REFUSAL));
+      const { tool, list, pointer, element, readScope, sessionId, session, connection, rpcId } = request;
+      const refusal =
+        isStopped(agent) && tool !== null
+          ? sourceText("error.computerUse.stoppedByUser")
+          : this.#foregroundInput && hoversWindow(line)
+            ? WINDOW_HOVER_REFUSAL
+            : null;
+      if (refusal !== null) {
+        lane.replyToolError(rpcId, refusal);
         settle?.();
         return;
       }
-      if (request.connection === "begins") begunConnectionId = request.sessionId;
-      else if (request.connection === "ends" && request.sessionId) this.#unnamedConnections.delete(request.sessionId);
+      if (!v1Answers) {
+        if (connection === "begins") begunConnectionId = sessionId;
+        else if (connection === "ends" && sessionId) this.#unnamedConnections.delete(sessionId);
+      }
       const stopWatch =
         request.limitMs === null
           ? undefined
           : this.#inputWatch?.add(
               request.limitMs,
-              () => answers.unanswered()[0] === call,
+              () => lane.unanswered()[0] === call,
               () => {
                 void giveUp();
                 this.#onInputAnswered?.("stuck");
@@ -1536,12 +1999,11 @@ export class CuaDriverActionTap {
           }
         : keptSession;
       if (agent) {
-        const { session, sessionId, connection } = request;
-        if (session && request.tool === END_SESSION_TOOL) forgetSession(agent, session);
+        if (session && tool === END_SESSION_TOOL) forgetSession(agent, session);
         else if (session) {
           useSession(agent, session);
-          const revival = revivalKey(session);
-          if (agent.reviveSessions.has(revival)) {
+          const revival = v1Answers ? null : revivalKey(session);
+          if (revival !== null && agent.reviveSessions.has(revival)) {
             const forgetPictures = () => this.#picturedWindows.delete(driverSessionKey(session));
             forgetPictures();
             daemon.write(sessionCallLine(START_SESSION_TOOL, session));
@@ -1552,12 +2014,10 @@ export class CuaDriverActionTap {
               },
             });
           }
-        } else if (connection === "ends" && sessionId) forgetConnection(agent, sessionId);
+        } else if (!v1Answers && connection === "ends" && sessionId) forgetConnection(agent, sessionId);
       }
-      if (request.session && request.tool === END_SESSION_TOOL)
-        this.#picturedWindows.delete(driverSessionKey(request.session));
+      if (session && tool === END_SESSION_TOOL) this.#picturedWindows.delete(driverSessionKey(session));
       daemon.write(`${this.#forwarded(launchLine ?? line, request)}\n`);
-      const { tool, list, pointer, element, readScope, sessionId, session } = request;
       const action = request.action ?? this.#elementAction(element);
       const onAnswer = (answer: DynamicRecord) => {
         if (readScope) this.#keepSnapshot(sessionId, readScope, answer);
@@ -1595,10 +2055,10 @@ export class CuaDriverActionTap {
         call.launchAsAsked = () => {
           if (isStopped(agent)) return false;
           daemon.write(`${this.#forwarded(line, request)}\n`);
-          answers.expect({ ...call, settle: undefined, launchAsAsked: undefined });
+          lane.expect({ ...call, settle: lane === answers ? undefined : call.settle, launchAsAsked: undefined }, rpcId);
           return true;
         };
-      answers.expect(list ? "list" : call);
+      lane.expect(list ? "list" : call, rpcId);
       if (action) this.#action = action;
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
       if (element) this.#placeOnElement(agent, session, element);
@@ -1632,14 +2092,27 @@ export class CuaDriverActionTap {
       drain();
     };
     const drain = () => {
-      while (waitingToType === null && !launchHeld && !callHeld) {
+      while (waitingToType === null && !launchHeld && !callHeld && !handshakeHeld && !reviveHeld) {
         const piece = queue[0];
         if (!piece) return;
-        if (piece.kind === "chunk") daemon.write(piece.text);
-        else if (piece.kind === "tail") {
+        if (piece.kind === "chunk") {
+          attachLegacy();
+          daemon.write(piece.text);
+        } else if (piece.kind === "tail") {
+          attachLegacy();
           daemon.write(`${piece.text}\n`);
           answers.expect(null);
         } else {
+          if (protocol === "pending") {
+            const first = readRequest(piece.text, this.#now(), (windowId) => this.#screenshotWidth(windowId));
+            if (first.connection === "begins-versioned") {
+              queue.shift();
+              handshakeHeld = true;
+              void startV1Handshake(piece.text);
+              return;
+            }
+            attachLegacy();
+          }
           const correctedLaunch = checkedLaunch || isStopped(agent) ? null : this.#correctedLaunch(piece.text);
           if (correctedLaunch) {
             launchHeld = true;
@@ -1653,7 +2126,46 @@ export class CuaDriverActionTap {
           }
           const launchLine = isStopped(agent) ? null : (checkedLaunch?.line ?? null);
           const at = this.#now();
-          const request = readRequest(piece.text, at, (windowId) => this.#screenshotWidth(windowId));
+          const request = readRequest(
+            piece.text,
+            at,
+            (windowId) => this.#screenshotWidth(windowId),
+            protocol === "v1" ? begunConnectionId : null,
+          );
+          if (
+            protocol === "v1" &&
+            v1Answers &&
+            agent &&
+            !isStopped(agent) &&
+            !reviveAttempted &&
+            request.session &&
+            request.tool !== null &&
+            request.tool !== END_SESSION_TOOL
+          ) {
+            const revival = revivalKey(request.session);
+            if (agent.reviveSessions.has(revival)) {
+              const session = request.session;
+              const forgetPictures = () => this.#picturedWindows.delete(driverSessionKey(session));
+              forgetPictures();
+              reviveHeld = true;
+              reviveAttempted = true;
+              reviveSeq += 1;
+              const reviveId = `openbot-revive-${reviveSeq}`;
+              v1Answers.expectRevive(
+                reviveId,
+                () => {
+                  agent.reviveSessions.delete(revival);
+                  forgetPictures();
+                },
+                () => {
+                  reviveHeld = false;
+                  drain();
+                },
+              );
+              daemon.write(v1SessionCallLine(reviveId, START_SESSION_TOOL, session.label));
+              return;
+            }
+          }
           const waits = request.tool !== null && !isStopped(agent) && !callWaited;
           const wait = waits ? (this.#waitBeforeToolCall?.() ?? null) : null;
           if (wait) {
@@ -1671,6 +2183,7 @@ export class CuaDriverActionTap {
           }
           skipTypingLock = false;
           callWaited = false;
+          reviveAttempted = false;
           launchHeld = launchLine !== null;
           const settle = launchHeld ? resumeAfterLaunch : locks ? this.#typingSettler() : undefined;
           send(piece.text, at, request, settle, launchLine);
@@ -1750,7 +2263,9 @@ export class CuaDriverActionTap {
       : null;
     const key = snapshotKey(sessionId, read.snapshotId);
     this.#snapshots.delete(key);
-    this.#snapshots.set(key, { pid: read.pid, windowId: read.windowId, scope, roles: read.roles ?? inherited });
+    const snapshot = { pid: read.pid, windowId: read.windowId, scope, roles: read.roles ?? inherited };
+    this.#snapshots.set(key, snapshot);
+    this.#latestFrames = read.frames ? { snapshot, frames: read.frames, at: this.#now() } : null;
     const oldest = this.#snapshots.keys().next();
     if (this.#snapshots.size > MAX_ELEMENT_SNAPSHOTS && !oldest.done) this.#snapshots.delete(oldest.value);
   }
@@ -1764,6 +2279,14 @@ export class CuaDriverActionTap {
   #placeOnElement(agent: AgentTap | null, session: DriverSession | null, element: ElementTarget): void {
     const snapshot = this.#snapshots.get(snapshotKey(element.sessionId, element.snapshotId));
     if (!snapshot) return;
+    const latest = this.#latestFrames;
+    if (latest?.snapshot === snapshot && element.at >= latest.at && element.at - latest.at <= 200) {
+      const frame = latest.frames.get(element.row);
+      if (frame && roleMatches(snapshot, element.row, frame)) {
+        this.#pointAtElement(agent, session, element, snapshot, frame);
+        return;
+      }
+    }
     this.#elementWanted = { agent, session, element, snapshot };
     if (!this.#elementReading) this.#readNextElement();
   }
@@ -1810,6 +2333,7 @@ export class CuaDriverActionTap {
       x: center.x,
       y: center.y,
       at: element.at,
+      ...(element.rapid ? { rapid: true } : {}),
     };
     if (agent) {
       const used = session ? agent.sessions.get(driverSessionKey(session)) : undefined;
@@ -1885,11 +2409,13 @@ export class CuaDriverActionTap {
     return withPictureOnlyRecovery(placed, this.#picturedWindows.get(driverSessionKey(session)) ?? new Set());
   }
 
-  #listed(line: Buffer): Buffer {
-    if (!this.#foregroundInput) return withListedTools(line, HIDDEN_TOOLS, null);
-    return withListedTools(line, FOREGROUND_HIDDEN_TOOLS, (tools) => {
-      this.#deliveryModeTools = deliveryModeTools(tools);
-    });
+  #filterListedTools(tools: readonly unknown[]): unknown[] | null {
+    if (this.#foregroundInput) this.#deliveryModeTools = deliveryModeTools(tools);
+    const hidden = this.#foregroundInput ? FOREGROUND_HIDDEN_TOOLS : HIDDEN_TOOLS;
+    const kept = tools.filter(
+      (tool) => !(isDynamicRecord(tool) && typeof tool.name === "string" && hidden.has(tool.name)),
+    );
+    return kept.length === tools.length ? null : kept;
   }
 
   #keepScreenshotWidth(windowId: number, width: number): void {

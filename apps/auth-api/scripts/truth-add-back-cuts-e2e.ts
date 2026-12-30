@@ -57,6 +57,12 @@ const REGISTER_TRANSFER = "h-register-transfer";
 const REGISTER_REMOVED = "h-register-removed";
 const REGISTER_RENAMED = "h-register-renamed";
 const REGISTER_NEW = "h-register-new";
+const REGISTER_FAST = "h-register-fast";
+const BY_HOST_STEP2B = "h-step2b";
+const BY_HOST_PERSONAL = "h-step2b-personal";
+const BY_HOST_TEAM_PAID_OWNER = "h-step2b-team-paid";
+const BY_HOST_HOMED = "h-step2b-homed";
+const BY_HOST_SIGNAL_FAIL = "h-step2b-sigfail";
 const REGISTER_RESERVED = "h-register-reserved";
 const REGISTER_RESERVED_OWN = "h-register-reserved-own";
 const REGISTER_RESERVED_DELETED = "h-register-reserved-deleted";
@@ -77,6 +83,10 @@ const HOSTS = [
   REGISTER_TRANSFER,
   REGISTER_REMOVED,
   REGISTER_RENAMED,
+  REGISTER_FAST,
+  BY_HOST_STEP2B,
+  BY_HOST_HOMED,
+  BY_HOST_SIGNAL_FAIL,
   ...BATCH_CANDIDATES,
 ];
 
@@ -88,7 +98,8 @@ const RESERVATIONS = [
 
 type SideName = "cuts" | "old";
 
-const ALL_CUTS = "ticket,flush,notices,start,owner,batch,activity,list,members,credits,register,ingress";
+const ALL_CUTS =
+  "ticket,flush,notices,start,owner,batch,activity,list,members,credits,register,ingress,register-fast,host-truth-reads";
 
 const SIDES: Record<SideName, string> = { cuts: ALL_CUTS, old: "off" };
 
@@ -120,6 +131,12 @@ interface ProbeResult {
   names?: string[];
   changes?: ProbeAccountChange[];
   ingress?: ProbeIngress;
+  deviceCount?: number;
+  hostIds?: string[];
+  ownerLicense?: { ownerId: string; users: number; entitled: boolean } | null;
+  creditBalance?: { wallet: string; available: number; welcome?: number };
+  expiredGrants?: number;
+  trackedAccounts?: (string | null)[];
   d1: D1Call[];
   backgroundD1: D1Call[];
   signal: SignalCall[];
@@ -177,6 +194,20 @@ function seedSql(usedAt: number): string {
   );
   rows.push(
     `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub-license', 'owner', 'cus-owner', 50, 'eur', 'active', ${FAR_FUTURE}, 0, 1);`,
+    `INSERT INTO mobile_auth_sessions(session_id, user_id, device_id, device_name, platform, created_at) VALUES ('auth-owner', 'owner', 'dev-owner', 'Phone', 'ios', 1);`,
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('solo', 'email:solo@example.test', 'solo@example.test', 'solo', 1, 1);`,
+    `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(BY_HOST_PERSONAL)}, 'solo', ${quote(BY_HOST_PERSONAL)}, ${quote(tokenHash(`token-${BY_HOST_PERSONAL}`))}, ${quote(`key-${BY_HOST_PERSONAL}`)}, 1, 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_PERSONAL}:solo`)}, ${quote(BY_HOST_PERSONAL)}, 'solo', 'owner', 'active', 1, 1);`,
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('team-paid-owner', 'email:team-paid-owner@example.test', 'team-paid-owner@example.test', 'team-paid-owner', 1, 1);`,
+    `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(BY_HOST_TEAM_PAID_OWNER)}, 'team-paid-owner', ${quote(BY_HOST_TEAM_PAID_OWNER)}, ${quote(tokenHash(`token-${BY_HOST_TEAM_PAID_OWNER}`))}, ${quote(`key-${BY_HOST_TEAM_PAID_OWNER}`)}, 1, 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_TEAM_PAID_OWNER}:team-paid-owner`)}, ${quote(BY_HOST_TEAM_PAID_OWNER)}, 'team-paid-owner', 'owner', 'active', 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_TEAM_PAID_OWNER}:a`)}, ${quote(BY_HOST_TEAM_PAID_OWNER)}, 'a', 'member', 'active', 1, 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('solo-paid', 'solo', NULL, 500, 'purchase', 'solo', 'solo-ref', 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('team-owner-paid', 'team-paid-owner', NULL, 500, 'purchase', 'team-paid-owner', 'team-owner-ref', 1);`,
+    `UPDATE remote_hosts SET signal_home = 'probe-home' WHERE host_id = ${quote(BY_HOST_HOMED)};`,
+    `UPDATE remote_hosts SET signal_home = NULL, signal_home_failed = 'probe-other', signal_home_failed_at = ${usedAt} WHERE host_id = ${quote(BY_HOST_SIGNAL_FAIL)};`,
+    `INSERT INTO credit_grants(grant_id, user_id, server_id, credits_tenths, remaining_tenths, source, scope, starts_at, expires_at, created_at) VALUES ('exp-server-grant', NULL, ${quote(BY_HOST_STEP2B)}, 100, 100, 'promo', 'all', 1, 2, 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('exp-server-ledger', NULL, ${quote(BY_HOST_STEP2B)}, 100, 'grant', NULL, 'exp-server-grant', 1);`,
   );
   return rows.join("\n");
 }
@@ -1124,6 +1155,162 @@ async function runSide(side: SideName): Promise<SideResult> {
       false,
       !wrongToken.ok,
       ingressSummary(wrongToken),
+    );
+
+    const FAST_OPTS: ProbeOptions = { ...OBJECT, absenceCache: "on", localCache: "on" };
+    await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} synced` });
+    const fastBefore = (await call(OBJECT, { op: "object", hostId: REGISTER_FAST })).object?.rowsWritten ?? 0;
+    const fastRepeat = registerCount(
+      await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} synced` }),
+    );
+    const fastAfter = (await call(OBJECT, { op: "object", hostId: REGISTER_FAST })).object?.rowsWritten ?? 0;
+    check(
+      "register-fast cut: a warm repeat register makes 0 D1 primary queries and 0 DO SQLite writes",
+      true,
+      fastRepeat.ok && fastRepeat.statements === 0 && fastAfter === fastBefore,
+      { fastRepeat, rowsWrittenDelta: fastAfter - fastBefore },
+    );
+    const fastRenamed = registerCount(
+      await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} v2` }),
+    );
+    const fastRenamedRepeat = registerCount(
+      await call(FAST_OPTS, { op: "register", hostId: REGISTER_FAST, name: `${REGISTER_FAST} v2` }),
+    );
+    check(
+      "register-fast cut: a rename updates D1 and HostState, then the repeat with the new name makes 0 D1 queries",
+      false,
+      fastRenamed.ok &&
+        fastRenamed.statements > 0 &&
+        fastRenamedRepeat.ok &&
+        (side === "cuts" ? fastRenamedRepeat.statements === 0 : fastRenamedRepeat.statements > 0),
+      { fastRenamed, fastRenamedRepeat },
+    );
+
+    const STEP2B_OPTS: ProbeOptions = { ...OBJECT, localCache: "on", signalHomes: "multi" };
+    const hostTableRead = (result: ProbeResult) =>
+      result.d1.filter((item) => /\b(remote_hosts|remote_memberships)\b/u.test(item.sql));
+    const signalFailRead = (result: ProbeResult) =>
+      result.d1.filter((item) =>
+        /\bSELECT signal_home_failed, signal_home_failed_at FROM remote_hosts\b/u.test(item.sql),
+      );
+    const confirmPersonalRead = (result: ProbeResult) =>
+      result.d1.filter(
+        (item) => PRIMARY_SESSIONS.has(item.session) && /\bSELECT 1 AS allowed FROM remote_hosts\b/u.test(item.sql),
+      );
+    const displayOwnerRead = (result: ProbeResult) =>
+      result.d1.filter((item) => /\bAS personal FROM remote_hosts\b/u.test(item.sql));
+
+    await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_STEP2B, name: `${BY_HOST_STEP2B} synced` });
+    await call(STEP2B_OPTS, {
+      op: "register",
+      hostId: BY_HOST_PERSONAL,
+      userId: "solo",
+      name: `${BY_HOST_PERSONAL} synced`,
+    });
+    await call(STEP2B_OPTS, {
+      op: "register",
+      hostId: BY_HOST_TEAM_PAID_OWNER,
+      userId: "team-paid-owner",
+      name: `${BY_HOST_TEAM_PAID_OWNER} synced`,
+    });
+    await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_HOMED, name: `${BY_HOST_HOMED} synced` });
+    await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_SIGNAL_FAIL, name: `${BY_HOST_SIGNAL_FAIL} synced` });
+
+    const mobileBefore = (await call(OBJECT, { op: "object", hostId: BY_HOST_STEP2B })).object?.rowsWritten ?? 0;
+    const mobileReachable = await call(STEP2B_OPTS, {
+      op: "mobile-devices",
+      userId: "owner",
+      hostId: BY_HOST_STEP2B,
+    });
+    const mobileAfter = (await call(OBJECT, { op: "object", hostId: BY_HOST_STEP2B })).object?.rowsWritten ?? 0;
+    check(
+      "host-truth-reads cut: listMobileAuthDevices reachable check makes 0 host D1 queries and 0 DO writes",
+      true,
+      mobileReachable.ok &&
+        mobileReachable.deviceCount === 1 &&
+        hostTableRead(mobileReachable).length === 0 &&
+        mobileAfter === mobileBefore,
+      {
+        deviceCount: mobileReachable.deviceCount,
+        hostReads: hostTableRead(mobileReachable),
+        rowsWrittenDelta: mobileAfter - mobileBefore,
+      },
+    );
+
+    const homed = await call(STEP2B_OPTS, {
+      op: "homed-elsewhere",
+      signalId: "probe-other",
+      hostIds: [BY_HOST_HOMED],
+    });
+    const homedPrimary = homed.d1.filter(
+      (item) => PRIMARY_SESSIONS.has(item.session) && /\bFROM remote_hosts\b/u.test(item.sql),
+    );
+    check(
+      "host-truth-reads cut: signalHostsHomedElsewhere confirms candidates via HostState with 0 D1 primary queries",
+      true,
+      homed.ok && JSON.stringify(homed.hostIds) === JSON.stringify([BY_HOST_HOMED]) && homedPrimary.length === 0,
+      { hostIds: homed.hostIds, d1: homed.d1 },
+    );
+
+    const signalTicket = await call(STEP2B_OPTS, {
+      op: "host-ticket-signal",
+      hostId: BY_HOST_SIGNAL_FAIL,
+      token: `token-${BY_HOST_SIGNAL_FAIL}`,
+    });
+    check(
+      "host-truth-reads cut: #placeHost uses signal_home_failed from HostState with 0 signal_home_failed D1 queries",
+      true,
+      signalTicket.ok && signalFailRead(signalTicket).length === 0,
+      { ok: signalTicket.ok, d1: signalTicket.d1 },
+    );
+
+    const license = await call(STEP2B_OPTS, { op: "owner-license", hostId: BY_HOST_STEP2B });
+    check(
+      "host-truth-reads cut: ownerLicenseForHost keeps reading remote_hosts from D1 primary",
+      false,
+      license.ok &&
+        license.ownerLicense?.ownerId === "owner" &&
+        license.ownerLicense.users === 50 &&
+        hostTableRead(license).length === 1,
+      { license: license.ownerLicense, d1: license.d1 },
+    );
+
+    const teamBalance = await call(STEP2B_OPTS, { op: "credit-media-balance", serverId: BY_HOST_STEP2B });
+    const teamPaidOwnerBalance = await call(STEP2B_OPTS, {
+      op: "credit-media-balance",
+      serverId: BY_HOST_TEAM_PAID_OWNER,
+    });
+    const personalBalance = await call(STEP2B_OPTS, { op: "credit-media-balance", serverId: BY_HOST_PERSONAL });
+    check(
+      "host-truth-reads cut: CreditMediaService balance skips DISPLAY_SERVER_OWNER_SQL and keeps CONFIRM_PERSONAL_SERVER_SQL off D1 primary for team servers",
+      true,
+      teamBalance.ok &&
+        displayOwnerRead(teamBalance).length === 0 &&
+        hostTableRead(teamBalance).length === 0 &&
+        teamPaidOwnerBalance.ok &&
+        teamPaidOwnerBalance.creditBalance?.available === 10 &&
+        displayOwnerRead(teamPaidOwnerBalance).length === 0 &&
+        confirmPersonalRead(teamPaidOwnerBalance).length === 0 &&
+        personalBalance.ok &&
+        personalBalance.creditBalance?.available === 60 &&
+        displayOwnerRead(personalBalance).length === 0 &&
+        confirmPersonalRead(personalBalance).length === 1,
+      {
+        teamBalance: { balance: teamBalance.creditBalance, d1: teamBalance.d1 },
+        teamPaidOwnerBalance: { balance: teamPaidOwnerBalance.creditBalance, d1: teamPaidOwnerBalance.d1 },
+        personalBalance: { balance: personalBalance.creditBalance, d1: personalBalance.d1 },
+      },
+    );
+
+    const expired = await call(STEP2B_OPTS, { op: "credit-grants-expire" });
+    check(
+      "host-truth-reads cut: CreditGrants expire resolves server owner via HostState with 0 remote_hosts D1 queries",
+      true,
+      expired.ok &&
+        expired.expiredGrants === 1 &&
+        JSON.stringify(expired.trackedAccounts) === JSON.stringify(["owner"]) &&
+        hostTableRead(expired).length === 0,
+      { expired: expired.expiredGrants, tracked: expired.trackedAccounts, d1: expired.d1 },
     );
   } finally {
     await worker.stop();

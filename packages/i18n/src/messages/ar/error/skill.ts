@@ -41,6 +41,10 @@ export const messages = {
   "error.skill.lockInvalid": "سجل المهارة المثبّتة غير صالح. تُرك دون تغيير.",
   "error.skill.recordDamaged": "سجل تثبيت هذه المهارة تالف. أصلح المهارة أو أزلها.",
   "error.skill.installPathSymlink": "لا يمكن أن تحتوي مسارات تثبيت المهارات على روابط رمزية.",
+  "error.skill.installPathLinked":
+    "لا يستطيع OpenBot تغيير هذه المهارة، لأن {path} في مجلد الوكيل رابط. إذا لم تكن بحاجة إلى الرابط، فاستبدله بنسخة من الملفات التي يشير إليها، ثم حاول مرة أخرى.",
+  "error.skill.agentFolderLinkBroken":
+    "لا يستطيع OpenBot تغيير هذه المهارة، لأن مجلد الوكيل رابط لا يفتح أي مجلد. استعد المجلد الذي يشير إليه، ثم حاول مرة أخرى.",
   "error.skill.duplicateSlug": "توجد مهارتان باسم «{slug}». أعد تسمية إحداهما قبل النشر.",
   "error.skill.publishNeedsRepair": "توجد تغييرات محلية في {name} أو يحتاج إلى إصلاح قبل النشر.",
   "error.skill.publishUntracked": "تم تثبيت {name} قبل تتبّع النسخ الدقيقة. حدّثه أو أصلحه قبل النشر.",

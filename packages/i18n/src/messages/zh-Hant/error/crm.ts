@@ -24,7 +24,7 @@ export const messages = {
   "error.crm.badCursor": "此頁已失效，請重新載入清單。",
   "error.crm.invalidChange": "此更改無效。",
   "error.crm.agentNotAllowed":
-    "該助手無法使用 CRM。所有者或管理員可以允許它使用：開啟 CRM 頁面，點選「建議」，點選顯示助手數量的按鈕，然後開啟此助手的開關。",
+    "該助手無法使用 CRM。所有者或管理員可以允許它使用：開啟 CRM 頁面，點選「建議」，點選顯示助手數量的按鈕，然後為此助手選擇「建議更改」。",
   "error.crm.tooManyProposals": "等待決定的建議過多，請等有人處理後再試。",
   "error.crm.amountInvalid": "請以數字形式輸入金額，例如 129.00。",
   "error.crm.amountDecimals": "金額的小數位數超出 {currency} 允許的範圍。",

@@ -11,7 +11,7 @@ import { z } from "zod";
 import {
   AttentionRegistry,
   type CreditsHoldAnswer,
-  type CreditsHoldCall,
+  type CreditsHoldOffer,
   type CreditsHoldWallet,
 } from "../src/backend/agent/attention-registry";
 import {
@@ -286,7 +286,7 @@ interface CallOutcome {
   text: string;
   error: string | undefined;
   approvals: string[];
-  holds: { reason: string; call: CreditsHoldCall; balance: number | null; own: number | null }[];
+  holds: (Omit<CreditsHoldOffer, "wallet"> & { reason: string })[];
   offers: MediaApprovalOffer[];
   shown: CreditMediaShown[];
   reads: string[][];
@@ -343,8 +343,9 @@ async function call(
         }),
       hold: (reason, hold) =>
         Effect.sync(() => {
-          holds.push({ reason, call: hold.call, balance: hold.balance, own: hold.own });
-          return options.hold?.(hold.wallet) ?? { action: "skip" as const };
+          const { wallet, ...offer } = hold;
+          holds.push({ reason, ...offer });
+          return options.hold?.(wallet) ?? { action: "skip" as const };
         }),
       requesters: options.requesters ?? ["member-1"],
       show: (media) =>
@@ -1578,6 +1579,69 @@ function claudeMediaLimit() {
   );
 }
 
+async function freeCreditsOfGroupedHolds() {
+  const hold = (id: number, paidOnlyModel: string | null, turnId: string) => {
+    const offer: CreditsHoldOffer = {
+      call: { kind: "video", cost: 4, paidOnlyModel },
+      balance: 0,
+      freeCredits: 4.7,
+      own: null,
+      wallet: {
+        agentsAllowed: () => true,
+        enableAgents: () => Effect.void,
+        funds: () => Effect.succeed({ balance: 1, freeCredits: 3 }),
+        own: () => Effect.succeed(null),
+      },
+    };
+    const request = { id, method: "item/tool/call", params: {} };
+    const approval = {
+      requestId: id,
+      agentId: "agent-1",
+      threadId: "thread-1",
+      turnId,
+      kind: "permissions" as const,
+      command: null,
+      cwd: null,
+      reason: null,
+      grantRoot: null,
+      permissions: null,
+    };
+    return Effect.runFork(cardRegistry.awaitCreditsHold(cardClient, request, approval, offer));
+  };
+  const read = (id: number) => cardRegistry.pendingCreditsHold("agent-1", id, true, true)?.free;
+  const fibers = [hold(9101, "Wan 3.0", "turn-free-1")];
+  await Effect.runPromise(Effect.yieldNow);
+  const one = read(9101);
+  fibers.push(
+    hold(9102, "MAGI-2", "turn-free-1"),
+    hold(9103, "Wan 3.0", "turn-free-2"),
+    hold(9104, null, "turn-free-2"),
+  );
+  await Effect.runPromise(Effect.yieldNow);
+  const two = read(9101);
+  const mixed = read(9103);
+  const still = await Effect.runPromise(
+    cardRegistry.respondToCreditsHold({ agentId: "agent-1", requestId: 9101, action: "continue" }),
+  );
+  const other = read(9102);
+  for (const requestId of [9101, 9103])
+    await Effect.runPromise(cardRegistry.respondToCreditsHold({ agentId: "agent-1", requestId, action: "skip" }));
+  await Promise.all(fibers.map((fiber) => Effect.runPromise(Fiber.join(fiber))));
+  check(
+    "a credits card names the paid-only model of one call, no model for different ones, nothing when a call takes free credits, and reads the free credits again with the balance",
+    JSON.stringify([one, two, mixed, still?.free, still?.balance, other]) ===
+      JSON.stringify([
+        { credits: 4.7, model: "Wan 3.0" },
+        { credits: 4.7, model: null },
+        undefined,
+        { credits: 3, model: null },
+        1,
+        { credits: 3, model: null },
+      ]),
+    { one, two, mixed, still, other },
+  );
+}
+
 async function freeFlow() {
   catalogModels = [...MODELS, ...FREE_MODELS];
   activeWorkflows = new CreditMediaWorkflows({ gateway, warn: () => undefined, creditsChanged: () => undefined });
@@ -1664,6 +1728,59 @@ async function freeFlow() {
       namedFree.error.includes("paid balance") === false,
     { text: namedFree.text },
   );
+
+  const fixedVideo = { prompt: "A slow river", model: "video-both", duration: 4, resolution: "720p", audio: false };
+  walletBalance = 4.7;
+  walletWelcome = 4.7;
+  const paidOnly = await call("generate_video", fixedVideo);
+  const paidOnlyMuted = await call(
+    "generate_video",
+    { ...fixedVideo, prompt: "A fast river" },
+    { hold: () => ({ action: "mute", responder: { owner: false, person: { id: "member-1", canAdminister: false } } }) },
+  );
+  mutedMembers.clear();
+  agentsAllowed = false;
+  const paidOnlyTurnedOn = await call(
+    "generate_video",
+    { ...fixedVideo, prompt: "A calm river" },
+    {
+      hold: () => {
+        agentsAllowed = true;
+        return { action: "skip" };
+      },
+    },
+  );
+  mutedMembers.add("member-1");
+  const paidOnlyNotAsked = await call("generate_video", { ...fixedVideo, prompt: "A wide river" });
+  mutedMembers.clear();
+  const freeReason = "The 4.7 free credits do not pay for video-both";
+  check(
+    "when no free setting fits a paid-only model, the hold and the skipped, muted and not-asked results, also after agents were turned on from the card, say that the free credits do not pay for it",
+    paidOnly.holds[0]?.balance === 0 &&
+      paidOnly.holds[0].freeCredits === 4.7 &&
+      paidOnly.holds[0].call.paidOnlyModel === "video-both" &&
+      paidOnly.holds[0].reason ===
+        sourceText("status.agent.creditsHoldPaidOnly", { credits: 12, balance: 0, free: 4.7, model: "video-both" }) &&
+      [paidOnly, paidOnlyMuted, paidOnlyTurnedOn, paidOnlyNotAsked].every(
+        ({ error, submitted }) =>
+          error?.includes(freeReason) === true && error.includes("Do not try again") && submitted === undefined,
+      ) &&
+      paidOnlyNotAsked.holds.length === 0,
+    { holds: paidOnly.holds, texts: [paidOnly.text, paidOnlyMuted.text, paidOnlyTurnedOn.text, paidOnlyNotAsked.text] },
+  );
+
+  walletBalance = 1;
+  walletWelcome = 1;
+  const freeShort = await call("generate_video", { prompt: "A slow river", model: "video-free" });
+  check(
+    "a model that takes free credits, with too few of them, holds with no word about free credits",
+    freeShort.holds[0]?.balance === 1 &&
+      freeShort.holds[0].call.paidOnlyModel === null &&
+      freeShort.holds[0].reason === sourceText("status.agent.creditsHoldBalance", { credits: 19.2, balance: 1 }) &&
+      freeShort.error?.includes("free credits") === false,
+    { holds: freeShort.holds, text: freeShort.text },
+  );
+  await freeCreditsOfGroupedHolds();
 
   walletBalance = 100;
   const paid = await call("generate_image", { prompt: "A green kite" });

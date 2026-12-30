@@ -1386,6 +1386,25 @@ async function routingFlow() {
   );
 }
 
+function hostsWithReplica(current: DatabaseSync, replica: DatabaseSync): D1Database {
+  const primary = sqliteD1(current);
+  const stale = sqliteD1(replica);
+  return {
+    prepare: (query) => primary.prepare(query),
+    batch: (statements) => primary.batch(statements),
+    exec: (query) => primary.exec(query),
+    dump: () => primary.dump(),
+    withSession: (constraint) => {
+      const source = constraint === "first-unconstrained" ? stale : primary;
+      return {
+        prepare: (query) => source.prepare(query),
+        batch: (statements) => source.batch(statements),
+        getBookmark: () => null,
+      };
+    },
+  };
+}
+
 async function personalServerFlow() {
   const database = seededDatabase();
   addModels(database);
@@ -1449,6 +1468,21 @@ async function personalServerFlow() {
   const completed = await run(service.job(server, started.jobId));
   const denied = await failure(service.submit(server, null, submission("image-one")));
   const deniedMember = await failure(service.submit(server, "member", submission("image-one")));
+  const beforeSharing = seededDatabase();
+  const oldReplicaService = new CreditMediaService({
+    database: sqliteD1(database),
+    hosts: hostsWithReplica(database, beforeSharing),
+    billing: sqliteD1(database),
+    gateway: new HttpMediaGateway(gateway.fetch),
+    now: () => 1_000_000,
+    replicaOwnerReads: true,
+  });
+  const shownFromOldReplica = await run(oldReplicaService.balance(server));
+  check(
+    "a replica from before the sharing does not show the personal balance on the shared server",
+    shownFromOldReplica.available === 0,
+    shownFromOldReplica,
+  );
   check(
     "sharing a server stops new personal payments and hides the personal balance without changing an earlier charge",
     completed.status === "completed" &&
@@ -1479,6 +1513,13 @@ async function personalServerFlow() {
     "a failed personal payment releases the hold on the owner's balance",
     released.credits === 0 && (await balance(owner)) === 282.5 && (await balance(server)) === 282.5,
     released,
+  );
+  const shownFromReplica = await run(oldReplicaService.balance(server));
+  beforeSharing.close();
+  check(
+    "the replica read shows the same personal balance on a private server as the primary",
+    shownFromReplica.available === 282.5,
+    shownFromReplica,
   );
   database.exec("UPDATE remote_memberships SET status = 'revoked' WHERE membership_id = 'm-owner'");
   const revoked = await failure(service.submit(server, null, submission("image-one")));

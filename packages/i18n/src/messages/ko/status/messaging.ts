@@ -36,6 +36,8 @@ export const messages = {
   "status.messaging.requestInactive": "이 요청은 더 이상 유효하지 않아요.",
   "status.messaging.onlyRequester": "{user} 님만 할 수 있어요. OpenBot 호스트에서도 답변할 수 있어요.",
   "status.messaging.hostOnly": "OpenBot 호스트에서만 이 요청에 답변할 수 있어요.",
+  "status.messaging.approvalTooLong":
+    "이 요청은 너무 길어서 여기에 모두 표시할 수 없어요. 허용하려면 OpenBot 호스트의 OpenBot에서 전체 내용을 읽어 주세요.",
   "status.messaging.filesSkipped": "일부 파일을 보내지 못했어요: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Slack에서 답변하고 팀에 요청해요",
@@ -68,6 +70,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "아직 여기서 답변할 수 있는 에이전트가 없어요. OpenBot에서 마켓플레이스 > 앱 > WhatsApp을 열고 WhatsApp 오케스트레이터를 추가하세요.",
   "status.messaging.whatsappApprovalMenu": "승인하려면 1, 거부하려면 2로 답장하세요.",
+  "status.messaging.whatsappDenyMenu": "거부하려면 2로 답장하세요.",
   "status.messaging.whatsappStopMenu": "중지하려면 “stop”으로 답장하세요.",
   "status.messaging.whatsappQuotedMedia": "첨부 파일",
   "status.messaging.whatsappPairingCode":

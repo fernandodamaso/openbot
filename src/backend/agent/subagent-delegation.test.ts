@@ -4,6 +4,7 @@ import { redactSecrets } from "@openbot/logging";
 import { Effect, Exit, Scope } from "effect";
 import { describe, expect, it } from "vitest";
 import type { AgentClient, AgentProvider } from "../agent-client";
+import { folderRealPaths } from "../path-containment";
 import type { ProcessConfinement } from "../process-confinement";
 import type { AppServerNotification, RequestId, RpcError } from "../protocol";
 import { ProviderClientOperationError } from "../provider-client-effects";
@@ -213,7 +214,7 @@ describe("subagent-delegation security and secret redaction", () => {
       sandbox: "read-only",
       workspaceOnly: true,
       delegatedSubagent: true,
-      excludedFolders: ["/tmp/openbot-workspace/secrets"],
+      excludedFolders: folderRealPaths("/tmp/openbot-workspace/secrets"),
       approvalPolicy: "never",
       dynamicTools: [],
       config: {

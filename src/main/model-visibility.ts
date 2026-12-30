@@ -383,6 +383,10 @@ export interface ModelVisibilityOptions {
   openRouterToolOnlyModels?(): Effect.Effect<ReadonlySet<string>>;
 }
 
+function offeredModels(models: readonly AgentModelOption[], provider: AgentProviderRef): AgentModelOption[] {
+  return models.filter((model) => model.provider === provider && model.listing !== "kept");
+}
+
 export class ModelVisibility {
   readonly #options: ModelVisibilityOptions;
   #writePath: string;
@@ -467,7 +471,7 @@ export class ModelVisibility {
   ) {
     const listed = this.#options.listModels();
     const hiddenToolOnly = yield* this.#unusedToolOnly(listed);
-    const models = listed.filter((model) => model.provider === provider && !hiddenToolOnly(model));
+    const models = offeredModels(listed, provider).filter((model) => !hiddenToolOnly(model));
     const hidden = this.#hidden.get(provider);
     const visibility: ProviderModelVisibility = {
       provider,
@@ -491,9 +495,8 @@ export class ModelVisibility {
           if (requested === null) next.delete(change.provider);
           else {
             const listed = new Set(
-              this.#options
-                .listModels()
-                .filter((model) => model.provider === change.provider && !hiddenToolOnly(model))
+              offeredModels(this.#options.listModels(), change.provider)
+                .filter((model) => !hiddenToolOnly(model))
                 .map((model) => model.id),
             );
             const on = new Set(requested);
@@ -516,6 +519,7 @@ export class ModelVisibility {
   >(this: ModelVisibility, models: readonly Model[]) {
     const providers = new Map<string, Model[]>();
     for (const model of models) {
+      if (model.listing === "kept") continue;
       const listed = providers.get(model.provider);
       if (listed) listed.push(model);
       else providers.set(model.provider, [model]);
@@ -530,9 +534,10 @@ export class ModelVisibility {
     const now = yield* Clock.currentTimeMillis;
     return models.flatMap((listed): Model[] => {
       const model = withCatalogInputs(listed, lookup);
+      const used = inUse.has(modelKey(model.provider, model.id));
+      if (model.listing === "kept") return used ? [model] : [];
       const picker = pickers.get(model.provider);
       if (!picker) return [model];
-      const used = inUse.has(modelKey(model.provider, model.id));
       if (hiddenToolOnly(model)) return [];
       if (picker.hidden.has(model.id)) return used ? [{ ...model, listing: "kept" }] : [];
       if (model.listing === "older" || !picker.byDefault.has(model.id))

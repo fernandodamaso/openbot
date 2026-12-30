@@ -288,6 +288,8 @@ export const messages = {
     "OpenCode Go 拒绝了该请求。新的 API 密钥无法解决此问题。你的 OpenCode Go 套餐可能未激活，或者 OpenCode Go 可能屏蔽了你的网络：某些服务会屏蔽 VPN、代理或某些国家/地区。请在 OpenCode Console 中确认套餐已激活，或关闭 VPN，然后重试。你也可以选择其他模型。",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go 拒绝了该请求。请在 OpenCode Console 中检查你的套餐和 API 密钥，或选择其他模型。\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode 目前无法续期你的 OpenCode 账户登录。请稍后重新发送消息。如果错误仍然出现，请检查运行该智能体的电脑的网络连接。",
   "error.provider.opencodeServiceFailure":
     "OpenCode 无法完成这一轮，因为它的本地服务失败了。请重试。如果错误仍然出现，请在“设置”中重新连接 OpenCode。",
   "error.provider.opencodeStorageFailure":
@@ -311,10 +313,16 @@ export const messages = {
     "此模型无法读取该对话中的文件或图片。OpenBot 已带着对话历史开启了新的 OpenCode 会话。请不带文件重新发送消息，或选择能读取文件的模型。如果你把此模型添加到了自定义服务商，请在其设置的“接受”中取消勾选“图片”。",
   "error.provider.opencodeOutOfMemory":
     "模型服务器的内存不足以处理此聊天。请开始新的聊天，或以更小的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
+  "error.provider.modelServerContextFull":
+    "模型服务器没有可用的上下文了，可能是因为其他聊天同时在使用它。请等它们完成后重试。如果再次出现此问题，并且模型由你自己运行，请以更大的上下文长度加载模型。",
   "error.provider.opencodeContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 Ollama 或 LM Studio 中以更大的上下文长度加载模型，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。或者选择更大的模型。",
   "error.provider.customEndpointContextTooSmall":
     "此聊天超出了模型的上下文窗口。请在 OpenBot 中该模型提供方的设置里填写模型的真实上下文窗口，或者选择窗口更大的模型。",
+  "error.provider.customEndpointContextOverflow":
+    "助手的指令、工具和该对话超出了“{provider}”的上下文窗口。请在那里以更大的上下文长度加载模型，并在 OpenBot 中填写相同的窗口。或者选择更大的模型。",
+  "error.provider.contextOverflow":
+    "助手的指令、工具和该对话超出了模型的上下文窗口。请选择更大的模型。如果模型由你自己运行，也可以用更大的上下文长度加载它，并在 OpenBot 中该模型提供方的设置里填写相同的窗口。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "模型服务商的套餐每分钟只接受 {limit} 个 token。此消息需要 {requested} 个 token，因为它还包含智能体的指令和工具。等待或缩短消息都无法解决。请改用其他模型，或在服务商账号中选择更大的套餐。",
   "error.provider.opencodeFreeLimit":
@@ -351,6 +359,8 @@ export const messages = {
     "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "此模型无法通过此服务商使用。请选择其他模型，然后重新发送消息。\n{detail}",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
   "error.provider.opencodeToolFormatRefused":
     "此模型无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请选择其他模型，或在“市场”的“应用”中一次关闭一个应用，然后重新发送消息。该工具也可能来自你自己的 OpenCode 设置中的 MCP 服务器。",
@@ -405,6 +415,8 @@ export const messages = {
   "error.provider.stepsWithoutAnswer": "{provider} 执行了一些步骤，但没有给出回答。重试之前，请先问问助手做了什么。",
   "error.provider.routineNoReport":
     "{provider} 执行了一些步骤，但没有发送报告。再次运行该自动化任务之前，请打开这次运行，查看智能体做了什么。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} 做了一些工作，但没有为此步骤写出回答。再次运行该步骤之前，请打开智能体的聊天，查看它做了什么。",
   "error.provider.acpRefusedNoReason": "{provider} 已停止，没有给出回答。请重新发送消息。",
   "error.provider.channelNoAnswer":
     "{provider} 结束本轮对话时没有给出回答。请在频道中点击“继续”再次运行任务，或点击“重新分配”将它交给其他成员。",
@@ -467,6 +479,8 @@ export const messages = {
   "error.provider.antigravityConnectionLost": "Gemini 与其代理的连接已断开，已停止。请发送一条消息以继续。",
   "error.provider.grokConnectionFailed": "Grok 无法连接到其服务。请检查网络连接，然后重新发送消息。",
   "error.provider.grokRefused": "Grok 模型拒绝了此请求。请修改请求，或为此智能体选择其他模型，然后重试。\n{detail}",
+  "error.provider.grokRequestRefused":
+    "模型提供方拒绝了这个对话。OpenBot 已带着聊天记录开启新的 Grok 会话。如果这个错误再次出现，请在新话题中发送消息，或换一个模型。\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} 在旧引擎上无法使用该助手的工具。编辑该自定义 ACP 助手，在命令参数末尾添加“--agent-engine=v3”，然后重新发送消息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -532,6 +546,10 @@ export const messages = {
     "Hermes 在处理这条消息时连接断开，因此不知道工作是否已完成。重新发送消息前，请先检查智能体做了什么。",
   "error.provider.hermesModelSwitchFailed":
     "Hermes 无法切换到该模型。请检查消息中的模型名称和提供商名称，或在模型选择器中为此智能体选择一个模型。",
+  "error.provider.hermesBackgroundTaskOff":
+    "Hermes 无法启动，因为它的后台任务在 Windows 中已关闭。请打开“任务计划程序”，右键点击 Hermes 任务并选择“启用”，然后重新启动 OpenBot。",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes 无法启动其后台服务，因此 Hermes 智能体目前无法工作。你的其他智能体仍可正常工作。请检查运行 Hermes 的电脑上的 Hermes 安装，然后重新启动 OpenBot。",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot 无法使用此模型：模型不接受其思考设置。请为此 Agent 选择其他模型，然后重新发送消息。",
   "error.provider.copilotAnswerIncomplete": "模型在完成回答前停止了。请重新发送消息，或为此 Agent 选择其他模型。",

@@ -22,7 +22,7 @@ import {
   type ConversationPageOptions,
   ConversationQueries,
 } from "./database/conversation-queries";
-import { ConversationWriter } from "./database/conversation-writer";
+import { ConversationWriter, cloneConversationSnapshot } from "./database/conversation-writer";
 import { DatabaseCore, type DatabaseCoreOptions, type OrchestrationEventInput } from "./database/database-core";
 import { type DeletedEventCursor, scrubDeletedEventBatch } from "./database/deleted-event-scrub";
 import { deletedThreadMessageIds, threadMessageIds } from "./database/deleted-thread-messages";
@@ -97,6 +97,7 @@ export interface StreamingMessageWrite {
   messageId: string;
   eventType: string;
   detail?: unknown;
+  timestampsNormalized?: boolean;
 }
 
 export type StreamingMessageResult = { revision: number } | { error: unknown };
@@ -263,6 +264,10 @@ export class OpenBotDatabase {
     return this.#conversations.readRunningTurnIds();
   }
 
+  readActiveThreadTurns(): Map<string, { agentId: string; activeTurnId: string }> {
+    return this.#conversations.readActiveThreadTurns();
+  }
+
   readConversationRevision(agentId: string, threadId: string | null): number {
     return this.#conversations.readConversationRevision(agentId, threadId);
   }
@@ -340,6 +345,10 @@ export class OpenBotDatabase {
 
   readLatestSkillSuggestions(agentId: string, limit: number): ConversationMessage[] {
     return this.#conversations.readLatestSkillSuggestions(agentId, limit);
+  }
+
+  readAllConversationRecoveryMessages(): Map<string, { agentId: string; messages: ConversationMessage[] }> {
+    return this.#conversations.readAllConversationRecoveryMessages();
   }
 
   readConversationRecoveryMessages(agentId: string, threadId: string | null): ConversationMessage[] {
@@ -441,15 +450,15 @@ export class OpenBotDatabase {
     snapshot: ConversationSnapshot,
     eventType: string,
     payload: unknown = {},
-    commandId = `conversation:${eventType}:${randomUUID()}`,
+    commandId?: string,
   ): ConversationSnapshot {
     return perfTimed("db.persistConversation", () =>
       this.#conversationWrites.persistConversation(snapshot, eventType, payload, commandId),
     );
   }
 
-  keepNewMessagesAfterStored(threadId: string, messages: readonly ConversationMessage[]): void {
-    keepNewMessagesAfterStored(this.connection, threadId, messages);
+  keepNewMessagesAfterStored(threadId: string, messages: ConversationMessage[]): boolean {
+    return keepNewMessagesAfterStored(this.connection, threadId, messages);
   }
 
   persistStreamingMessage(input: StreamingMessageWrite): number {
@@ -501,6 +510,7 @@ export class OpenBotDatabase {
     commandId?: string;
     deletedMessageIds?: readonly string[];
     scrubEvents?: boolean;
+    timestampsNormalized?: boolean;
   }): number {
     return this.#conversationWrites.persistConversationChanges(input);
   }
@@ -628,7 +638,7 @@ export class OpenBotDatabase {
         mailboxChanges,
         mailboxEventType,
       );
-      if (!snapshot.threadId) return structuredClone(snapshot);
+      if (!snapshot.threadId) return cloneConversationSnapshot(snapshot);
       const revision = this.#conversationWrites.persistConversationChanges({
         agentId: snapshot.agentId,
         threadId: snapshot.threadId,
@@ -638,7 +648,9 @@ export class OpenBotDatabase {
         detail: payload,
         commandId: `conversation:${eventType}:${randomUUID()}`,
       });
-      return { ...structuredClone(snapshot), revision };
+      const next = { ...cloneConversationSnapshot(snapshot), revision };
+      this.keepNewMessagesAfterStored(snapshot.threadId, next.messages);
+      return next;
     });
   }
 
@@ -683,6 +695,10 @@ export class OpenBotDatabase {
 
   listProviderSessions(threadId: string): ProviderSession[] {
     return this.#sessions.listProviderSessions(threadId);
+  }
+
+  threadIdsNeedingHistoryBackfill(): Set<string> {
+    return this.#sessions.threadIdsNeedingHistoryBackfill();
   }
 
   listProviderSessionIds(externalSessionId?: string): string[] {

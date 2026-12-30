@@ -100,6 +100,10 @@ export const messages = {
   "error.workflow.emailRefused": "메일 서버가 이메일을 거부했어요. 주소와 이메일 크기를 확인하세요.",
   "error.workflow.emailUncertain":
     "이메일이 전송 중에 멈췄어요. 이미 보내졌을 수 있어요. 다시 시도하기 전에 보낸편지함을 확인하세요.",
+  "error.workflow.emailSecretDraft":
+    "저장된 비밀번호나 키가 들어 있어서 OpenBot이 이메일을 보내지 않았어요. 이메일은 임시보관함에 있고, 그 자리에는 [redacted]가 있어요. 초안을 확인하고 거기에서 보내세요.",
+  "error.workflow.emailSecretNoDraft":
+    "저장된 비밀번호나 키가 들어 있어서 OpenBot이 이메일을 보내지 않았어요. 초안도 저장하지 못했어요. 워크플로에서 비밀번호나 키를 지우고 다시 시도하세요.",
   "error.workflow.emailDisabled":
     "이 서버에서 이메일이 꺼져 있습니다. 소유자 또는 관리자가 서버 설정에서 켤 수 있습니다.",
   "error.workflow.outputConnectionOff": "이 출력의 메시징 연결이 꺼져 있거나 삭제됐어요. 위치를 다시 선택하세요.",

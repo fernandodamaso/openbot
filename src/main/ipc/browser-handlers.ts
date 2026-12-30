@@ -262,6 +262,7 @@ export function browserIpcHandlers({
     };
   };
   const withTabState = async (serverId: string, tabs: BrowserTab[]): Promise<BrowserTab[]> => {
+    if (tabs.length === 0) return [];
     const updates = await Promise.all([
       userControlUpdate(serverId),
       pageStateUpdate(serverId),

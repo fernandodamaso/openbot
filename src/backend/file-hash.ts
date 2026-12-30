@@ -1,22 +1,15 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { Worker } from "node:worker_threads";
-import { Effect, Exit, Schema, Semaphore, Stream } from "effect";
+import { isString } from "@openbot/contracts/runtime-values";
+import { Effect, Schema, Stream } from "effect";
+import { pooledWorker } from "./pooled-worker";
 
 class FileHashFailure extends Schema.TaggedError<FileHashFailure>()("FileHashFailure", {
   cause: Schema.Defect(),
 }) {}
 
-class HashWorkerUnavailable extends Schema.TaggedError<HashWorkerUnavailable>()("HashWorkerUnavailable", {
-  cause: Schema.Defect(),
-}) {}
-
 const WORKER_MIN_BYTES = 4 * 1024 * 1024;
-
-const workerPermits = Semaphore.makeUnsafe(2);
-const idleWorkers = new Map<Worker, NodeJS.Timeout>();
-const WORKER_IDLE_MS = 5_000;
 
 const HASH_WORKER_SOURCE = `
 const { createHash } = require("node:crypto");
@@ -53,61 +46,8 @@ const hashInline = Effect.fn("FileHash.inline")(function* (path: string) {
   return hash.digest("hex");
 });
 
-function takeWorker(): Worker {
-  const idle = idleWorkers.keys().next().value;
-  if (idle) {
-    clearTimeout(idleWorkers.get(idle));
-    idleWorkers.delete(idle);
-    idle.ref();
-    return idle;
-  }
-  const worker = new Worker(HASH_WORKER_SOURCE, { eval: true });
-  worker.once("exit", () => {
-    clearTimeout(idleWorkers.get(worker));
-    idleWorkers.delete(worker);
-  });
-  return worker;
-}
-
-function releaseWorker(worker: Worker): void {
-  worker.unref();
-  const timer = setTimeout(() => {
-    idleWorkers.delete(worker);
-    void worker.terminate();
-  }, WORKER_IDLE_MS);
-  timer.unref();
-  idleWorkers.set(worker, timer);
-}
-
-const hashInWorker = (path: string) =>
-  workerPermits.withPermit(
-    Effect.acquireUseRelease(
-      Effect.try({ try: takeWorker, catch: (cause) => new HashWorkerUnavailable({ cause }) }),
-      (worker) =>
-        Effect.callback<string, HashWorkerUnavailable>((resume) => {
-          const fail = (cause: unknown) => resume(Effect.fail(new HashWorkerUnavailable({ cause })));
-          worker.once("error", fail);
-          worker.once("exit", fail);
-          worker.once("message", (digest: unknown) => {
-            worker.off("error", fail);
-            worker.off("exit", fail);
-            if (typeof digest === "string") resume(Effect.succeed(digest));
-            else fail(digest);
-          });
-          try {
-            worker.postMessage(path);
-          } catch (cause) {
-            fail(cause);
-          }
-        }),
-      (worker, exit) =>
-        Exit.isSuccess(exit)
-          ? Effect.sync(() => releaseWorker(worker))
-          : Effect.promise(async () => {
-              await worker.terminate();
-            }),
-    ),
-  );
+const hashWorker = pooledWorker(HASH_WORKER_SOURCE, 2);
+const hashInWorker = (path: string) => hashWorker(path, (digest) => (isString(digest) ? digest : null));
 
 export const sha256File = Effect.fn("FileHash.sha256")(function* (path: string, knownSize?: number) {
   const size =

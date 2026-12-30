@@ -130,6 +130,16 @@ export function refreshThreadUnread(queryClient: QueryClient, scope: QueryScope,
   threadUnreadRefreshes.set(id, setTimeout(refresh, THREAD_UNREAD_REFRESH_MS));
 }
 
+export function refreshAfterConnection(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(scope, serverId), "task"] });
+  void queryClient.invalidateQueries({
+    queryKey: [...queryKeys.serverTasks(scope, serverId), "agent"],
+    refetchType: "none",
+  });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadUnread(scope, serverId), exact: true });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
+}
+
 export function applyTaskEvent(
   queryClient: QueryClient,
   scope: QueryScope,
@@ -143,7 +153,7 @@ export function applyTaskEvent(
     void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
     return;
   }
-  if (event.type === "browser-takeover-resolved") {
+  if (event.type === "browser-takeover-resolved" || event.type === "agent-input-resolved") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.attentionQueue(scope, serverId), exact: true });
     return;
   }

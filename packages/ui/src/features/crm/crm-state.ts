@@ -1,5 +1,6 @@
 import type {
   CrmActivity,
+  CrmAgentLevel,
   CrmApplyResult,
   CrmChange,
   CrmCustomer,
@@ -62,6 +63,7 @@ export interface CrmViewProps {
   onLayoutChange: (layout: CrmLayout) => void;
   apply: CrmApply;
   sources: CrmSourceActions;
+  onOpenUrl: (url: string) => void;
   onLoadPaid: () => void;
   onSelect: (customerId: string | null) => void;
   connectors?: CrmConnectorsRequest | undefined;
@@ -123,6 +125,7 @@ export function createCrmView(props: CrmViewProps) {
   const payments = createMemo(() => [...props.data.open, ...props.data.paid]);
   const privateFields = () => overview()?.privateFields ?? [];
   const access = () => overview()?.agentIds ?? [];
+  const trusted = () => overview()?.trustedAgentIds;
 
   const ok = async (change: CrmChange): Promise<boolean> => (await props.apply(change))?.ok === true;
   const setPrivate = createListChanges(privateFields, (fields) => ok({ kind: "private-fields", fields }));
@@ -145,7 +148,12 @@ export function createCrmView(props: CrmViewProps) {
     proposals: () => overview()?.proposals ?? [],
     source: (kind: CrmSourceKind): CrmSource | undefined => overview()?.sources.find((source) => source.kind === kind),
     sourceActions: () => props.sources,
+    openLink: (event: MouseEvent, url: string) => {
+      event.preventDefault();
+      props.onOpenUrl(url);
+    },
     access,
+    trusted,
     customer: (id: string | null | undefined): CrmCustomer | undefined =>
       id === null || id === undefined ? undefined : customers().get(id),
     status: (id: string): CrmStatus | undefined => statuses().get(id),
@@ -220,7 +228,10 @@ export function createCrmView(props: CrmViewProps) {
       if (id !== null) await crm.updateCustomer(current, { statusId: id });
     },
     setPrivate,
-    setAccess,
+    setAgentLevel(agentId: string, level: CrmAgentLevel): Promise<boolean> {
+      if (trusted() === undefined) return setAccess(agentId, level !== "none");
+      return ok({ kind: "agent-level", agentId, level });
+    },
     markPaid(paymentIds: readonly string[]) {
       if (paymentIds.length === 0) return Promise.resolve(false);
       return crm.ok({ kind: "payment-paid", paymentIds: [...paymentIds], paidAt: new Date().toISOString() });

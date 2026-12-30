@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.98.0 sürümüne güncelleyin.",
+      "Odaları, ortak listesi, liderlik tablosu veya anketi olan bir uygulama paylaşıyorsanız App Studio’da uygulamanın paylaşım penceresini açın ve kullanım boyutunu kontrol edin. “Ücretsiz” planda bu bölümler, ayın küçük ücretsiz miktarı tükendiğinde duraklar.",
+      "Team lisansınız varsa Ayarlar › Faturalama bölümünden doğru kişilerin lisansı olduğunu kontrol edin. OpenBot lisansları önce size, sonra sunucularınızın üyelerine verir.",
+      "Control+Space tuşunu klavye dilini değiştirme gibi başka bir işlem için kullanıyorsanız Ayarlar › Glide bölümünden Glide kısayolunu değiştirin."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Mac’te Control+Space, Windows ve Linux’ta Ctrl+Space ile Glide’ı herhangi bir uygulamanın üzerinde açın. Yanıtlar, ekranınızda çizimler ve tıklama ile yazma işlemlerinde yardım almak için konuşun veya yazın.",
+          "App Studio’da başkalarının yaptığı uygulamaları bulun. “Keşfet” bölümünü açın, bir uygulamayı deneyin ve yapımcısı izin verdiğinde kendi sürümünüzü yapın.",
+          "Paylaşılan bir uygulamayı tek pencereden yönetin. Bağlantıyı kopyalayın, yeni düzenlemelerinizi yayımlayın, aylık kullanım boyutunu seçin veya paylaşımı durdurun.",
+          "Team lisanslarını e-posta ile kişilere Ayarlar › Faturalama bölümünden atayın. Bir lisansı başka bir kişiye taşıyabilir ve diğer üyelerin lisansları yönetmesine izin verebilirsiniz.",
+          "Bilgisayarınızda çalışan, 65 dil için küçük bir konuşma modeli olan TinyASR ile sesle yazın. Yeni kurulumlar bunu varsayılan olarak kullanır ve Ayarlar › Ses bölümünden seçebilirsiniz.",
+          "Wisper ile bu bilgisayardaki herhangi bir uygulamaya sesle yazın. Ayarlar › Wisper bölümünden açın. Konuşma tuşunu da orada bulabilirsiniz.",
+          "Notion’ı Pazar yeri › Uygulama listesi bölümünden bağlayın. Ajanlar Notion AI ile çalışabilir ve Notion yorumlarını ve görevlerini yanıtlayabilir.",
+          "Güvendiğiniz bir ajanın CRM müşterilerini onay olmadan değiştirmesine izin verin. CRM sayfasındaki Öneriler bölümünde ajan için “Müşterileri düzenle” seçeneğini seçin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Paylaşılan App Studio uygulamaları artık sona ermez. Paylaşımı durdurana, uygulamayı silene veya hesabınızı silene kadar çevrimiçi kalırlar.",
+          "App Studio’da yeniden sekmeler var ve her uygulamanın kendi simgesi var. Paylaştığınız uygulamalar “Yayında” bölümündedir ve sağ taraf yalnızca uygulamanız çalışırken açılır.",
+          "Sayfa çubuğu daha az düğmeyle başlar. Diğer tüm sayfaları açmak için “Daha fazla” seçeneğini seçin ve bir sayfayı çubuğa eklemek için sabitleyin.",
+          "Bir iş akışı artık OpenBot’ta kayıtlı bir parola veya anahtar içeren e-postayı göndermez. E-postayı Taslaklar’a kaydeder ve nedenini size bildirir.",
+          "OpenBot daha hızlı başlar, uzun sohbetlerde daha akıcı kaydırır ve katıldığınız sunuculara daha hızlı bağlanır. Ayrıca daha az CPU ve bellek kullanır."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ajan çalışırken kapandıktan sonra uzun bir mesaj dizisi, ajanın yanıtlarını yeniden gösterir. Hiçbir mesaj kaybolmadı.",
+          "İlk deneme başarısız olduğunda gönderilen bir e-posta artık “Gönderilen” klasörüne kaydedilir. OpenBot yeniden dener ve e-postayı asla ikinci kez göndermez.",
+          "Bir ChatGPT sohbeti, durdurulmuş bir mesajın resimlerini artık yeniden göndermez. Önceden bir sonraki yanıt çok uzun sürebilir veya hiç gelmeyebilirdi.",
+          "Sesli arama sırasında mikrofonunuz durduğunda OpenBot onu yeniden açar ve arama devam eder.",
+          "Katıldığınız sunucu, kısa bir ağ sorunundan sonra kendiliğinden yeniden bağlanır. Önceden “Tekrar dene” seçeneğini seçmeniz gerekiyordu.",
+          "Ajanlar web sitelerini yeniden OpenBot tarayıcısında açıyor. 0.97.0 sürümünden beri Bilgisayar Kullanımı açık olan bir ajan, kullanılabilir tarayıcı olmadığını söyleyebiliyordu.",
+          "Sesli konuşmada yazma, tıklama veya başka sesler, siz konuşmayı bıraktıktan sonra OpenBot'un dinlemeye devam etmesine artık yol açmıyor. Mesajınız ajana daha hızlı ulaşır."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

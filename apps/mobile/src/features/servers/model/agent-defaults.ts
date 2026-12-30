@@ -1,9 +1,12 @@
 import {
+  type AgentAutomationLevel,
   type AgentDefaultChoice,
   type AgentDefaultSetting,
   type AgentDefaultsAgentValues,
   type AgentDefaultsOverview,
   agentDefaultChoiceValues,
+  automationLevelFields,
+  defaultAgentAutomationLevel,
   type UpdateAgentDefaultsInput,
 } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
@@ -22,7 +25,22 @@ import { haptics } from "@/shared/lib/haptics";
 import type { SaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
 
-export const AGENT_DEFAULT_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "on", "off"];
+const AGENT_DEFAULT_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "on", "off"];
+const AGENT_AUTOMATION_CHOICE_ORDER: readonly AgentDefaultChoice[] = ["default", "off", "view", "on"];
+export const AGENT_AUTOMATION_LEVEL_ORDER: readonly AgentAutomationLevel[] = ["off", "view", "full"];
+
+export function hasAutomationLevelSupport(overview: AgentDefaultsOverview): boolean {
+  return overview.defaults.automationLevel !== undefined;
+}
+
+export function agentDefaultChoices(
+  overview: AgentDefaultsOverview,
+  setting: AgentDefaultSetting,
+): readonly AgentDefaultChoice[] {
+  return setting === "allowAutomation" && hasAutomationLevelSupport(overview)
+    ? AGENT_AUTOMATION_CHOICE_ORDER
+    : AGENT_DEFAULT_CHOICE_ORDER;
+}
 
 export const AGENT_DEFAULT_SETTINGS = [
   { key: "allowAutomation", title: "mobile.agent.host.automation", description: "mobile.agent.host.automationFooter" },
@@ -59,6 +77,14 @@ export function agentDefaultInput(setting: AgentDefaultSetting, on: boolean): Up
 }
 
 export function agentDefaultChoice(agent: AgentDefaultsAgentValues, setting: AgentDefaultSetting): AgentDefaultChoice {
+  if (setting === "allowAutomation") {
+    if (agent.automationLevel !== undefined) {
+      if (agent.automationLevel === null) return "default";
+      return agent.automationLevel === "full" ? "on" : agent.automationLevel;
+    }
+    if (agent.allowAutomation === null) return "default";
+    return agent.allowAutomation ? "on" : "off";
+  }
   const own = agent[setting];
   if (own === null) return "default";
   if (setting === "busyMessageMode") return own === "steer" ? "on" : "off";
@@ -71,6 +97,11 @@ export function agentDefaultApplies(
   setting: AgentDefaultSetting,
 ): boolean {
   const choice = agentDefaultChoice(agent, setting);
+  if (setting === "allowAutomation" && hasAutomationLevelSupport(overview)) {
+    const effective =
+      choice === "default" ? defaultAgentAutomationLevel(overview.defaults) : choice === "on" ? "full" : choice;
+    return effective !== "off";
+  }
   return choice === "default" ? agentDefaultOn(overview, setting) : choice === "on";
 }
 
@@ -92,9 +123,13 @@ function withChoice(
 
 function withDefaults(overview: AgentDefaultsOverview, input: UpdateAgentDefaultsInput): AgentDefaultsOverview {
   const { busyMessageMode, ...defaults } = input;
+  const normalized =
+    defaults.automationLevel !== undefined
+      ? { ...defaults, ...automationLevelFields(defaults.automationLevel) }
+      : defaults;
   return {
     ...overview,
-    defaults: { ...overview.defaults, ...defaults },
+    defaults: { ...overview.defaults, ...normalized },
     busyMessageMode: busyMessageMode ?? overview.busyMessageMode,
   };
 }

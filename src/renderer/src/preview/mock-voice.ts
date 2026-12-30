@@ -56,7 +56,7 @@ function probeMockServer(address: string, apiKey: string | null): VoiceServerPro
 const MOCK_SPEECH_SAMPLE_RATE = 44_100;
 
 export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: MockRuntime) {
-  const ready = new Set(options.voiceModelsReady ?? ["parakeet-tdt-0.6b-v3"]);
+  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-tdt-0.6b-v3"]);
   let settings: VoiceSettings = clone(options.voiceSettings ?? DEFAULT_VOICE_SETTINGS);
   let saved = options.voiceSettings !== undefined;
   const statuses = new Map<VoiceModelId, VoiceModelStatus>(
@@ -163,6 +163,9 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     getModelStatus: async () => status(settings.modelId),
     getModelStatuses: async () => VOICE_MODEL_IDS.map(status),
     prepareModel: () => download(settings.modelId),
+    ensureDefaultModel: async () => {
+      if (settings.modelId === "tinyasr") void download("tinyasr");
+    },
     downloadModel: ({ modelId }) => download(modelId),
     cancelModelDownload: async ({ modelId }) => {
       const transfer = transfers.get(modelId);
@@ -185,6 +188,8 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       saved = true;
       return clone(settings);
     },
+    predictTurnEnd: async () => 0.95,
+    detectSpeech: async () => true,
     transcribe: async () => ({ text: "Mock voice transcript" }),
     hasSpeech: async () => true,
     setApiKey: async ({ provider, key }) => {

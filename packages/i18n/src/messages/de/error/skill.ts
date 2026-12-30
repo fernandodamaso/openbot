@@ -47,6 +47,10 @@ export const messages = {
   "error.skill.recordDamaged":
     "Der Installationseintrag dieser Fähigkeit ist beschädigt. Repariere die Fähigkeit oder entferne sie.",
   "error.skill.installPathSymlink": "Installationspfade für Fähigkeiten dürfen keine symbolischen Links enthalten.",
+  "error.skill.installPathLinked":
+    "OpenBot kann diese Fähigkeit nicht ändern, weil {path} im Ordner des Agenten eine Verknüpfung ist. Wenn du die Verknüpfung nicht brauchst, ersetze sie durch eine Kopie der Dateien, auf die sie zeigt, und versuche es dann erneut.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot kann diese Fähigkeit nicht ändern, weil der Ordner des Agenten eine Verknüpfung ist, die keinen Ordner öffnet. Stelle den Ordner wieder her, auf den sie zeigt, und versuche es dann erneut.",
   "error.skill.duplicateSlug": "Zwei Fähigkeiten heißen „{slug}“. Benenne eine davon vor dem Veröffentlichen um.",
   "error.skill.publishNeedsRepair": "{name} hat lokale Änderungen oder muss vor dem Veröffentlichen repariert werden.",
   "error.skill.publishUntracked":

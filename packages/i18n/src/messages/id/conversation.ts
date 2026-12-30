@@ -179,9 +179,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Tekan untuk bicara",
   "conversation.voice.holdToTalk": "Tahan untuk bicara",
   "conversation.voice.downloading": "Menyiapkan {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Suara langsung Codex tidak dapat dimulai",
+  "conversation.voice.liveCodexMissing.title": "Suara langsung GPT tidak dapat dimulai",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT belum diunduh di komputer yang menjalankan agen ini. Percakapan ini menggunakan suara OpenBot.",
+  "conversation.voice.geminiFallback.title": "Percakapan ini menggunakan suara OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Server ini tidak mendukung suara langsung Gemini di utas. Perbarui OpenBot di komputer yang menjalankannya.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot tidak dapat memeriksa apakah agen ini dapat menggunakan suara langsung Gemini. Coba lagi nanti.",
   "conversation.voice.spaceKey": "Spasi",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -201,6 +206,8 @@ export const messages = {
     "Agen tidak menerima kata-kata terakhir Anda. Kata-kata itu ada di kotak pesan obrolannya.",
   "conversation.voice.notSent": "Pesan tidak terkirim. Silakan bicara lagi.",
   "conversation.voice.openSettings": "Pengaturan suara",
+  "conversation.voice.chooseAccountLink": "Pilih akun lain",
+  "conversation.voice.signInAgainLink": "masuk lagi",
   "conversation.voice.replyFailed": "Agen tidak dapat menjawab. Alasannya ada di obrolan.",
   "conversation.voice.offline": "Server tidak terhubung. Percakapan akan berlanjut saat server terhubung kembali.",
   "conversation.speech.label": "{name} membacakan balasan",

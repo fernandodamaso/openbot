@@ -153,6 +153,7 @@ export class GitHubMcpProxy {
     );
     const address = server.address();
     if (!address || isString(address)) {
+      server.closeAllConnections();
       server.close();
       return yield* new GitHubOperationError({ cause: new Error("The GitHub MCP proxy has no loopback port.") });
     }
@@ -185,10 +186,12 @@ export class GitHubMcpProxy {
     const server = this.#server;
     this.#server = null;
     this.#port = null;
-    if (server)
+    if (server) {
+      server.closeAllConnections();
       yield* Effect.callback<void>((resume) => {
         server.close(() => resume(Effect.void));
       });
+    }
   });
 
   #listen(port: number): Effect.Effect<HttpServer, GitHubOperationError> {
@@ -206,7 +209,10 @@ export class GitHubMcpProxy {
       });
       return Effect.sync(() => {
         server.off("error", failed);
-        if (!transferred) server.close();
+        if (!transferred) {
+          server.closeAllConnections();
+          server.close();
+        }
       });
     });
   }

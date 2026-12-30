@@ -16,8 +16,13 @@ import type { RoutineCalendarPage } from "@openbot/contracts/team-protocol/routi
 import type { CompactRoutineCalendar } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import { errorReference } from "@openbot/user-errors/reference";
 import { Effect } from "effect";
-import { type CalendarDay, calendarDayOf } from "./routine-calendar-dates";
-import { intervalMilliseconds, nextValidRoutineOccurrence, validateStoredRoutineSchedule } from "./routine-schedule";
+import { type CalendarDay, calendarDayAt } from "./routine-calendar-dates";
+import {
+  collectRoutineOccurrences,
+  intervalMilliseconds,
+  nextValidRoutineOccurrence,
+  validateStoredRoutineSchedule,
+} from "./routine-schedule";
 
 const PARALLEL_REQUESTS = 8;
 const HOST_CALENDAR_SPLITS = 3;
@@ -150,7 +155,7 @@ export function dayFinder(timeZone: string): (at: number) => CalendarDay {
     const bucket = Math.floor(at / DAY_BUCKET_MS);
     const known = days.get(bucket);
     if (known) return known;
-    const day = calendarDayOf(new Date(bucket * DAY_BUCKET_MS), timeZone);
+    const day = calendarDayAt(bucket * DAY_BUCKET_MS, timeZone);
     days.set(bucket, day);
     return day;
   };
@@ -207,7 +212,7 @@ export function calendarOccurrences(range: CalendarRange, now: Date) {
         return empty;
       }
     } else {
-      const times = upcomingOccurrences(schedule, timezone, start, range, limit)?.map((date) => date.getTime()) ?? [];
+      const times = upcomingOccurrenceTimes(schedule, timezone, start, range, limit) ?? [];
       result = sequence(times.length, (i) => times[i] ?? Number.NaN);
       retained += times.length;
     }
@@ -275,7 +280,7 @@ export function buildWorkflowCalendar(
   upcomingRunLimit?: number,
 ): RoutineCalendarWorkflow[] {
   return triggers.flatMap((trigger) => {
-    const runs = upcomingOccurrences(
+    const runs = upcomingOccurrenceTimes(
       trigger.schedule,
       trigger.timezone,
       Math.max(range.from.getTime() - 1, now.getTime(), Date.parse(trigger.nextDueAt) - 1),
@@ -290,19 +295,19 @@ export function buildWorkflowCalendar(
         name: trigger.title,
         timezone: trigger.timezone,
         schedule: trigger.schedule,
-        runs: runs.map((at) => at.toISOString()),
+        runs: runs.map((at) => new Date(at).toISOString()),
       },
     ];
   });
 }
 
-function upcomingOccurrences(
+function upcomingOccurrenceTimes(
   schedule: RoutineSchedule,
   timezone: string,
   start: number,
   range: { from: Date; to: Date },
   upcomingRunLimit: number | undefined,
-): Date[] | null {
+): number[] | null {
   try {
     validateStoredRoutineSchedule(schedule, timezone);
   } catch {
@@ -311,20 +316,23 @@ function upcomingOccurrences(
   const rangeRuns =
     Math.ceil((range.to.getTime() - range.from.getTime()) / (ROUTINE_MINIMUM_INTERVAL_MINUTES * 60_000)) + 1;
   const maxRuns = upcomingRunLimit === undefined ? rangeRuns : Math.min(upcomingRunLimit, rangeRuns);
-  const times: Date[] = [];
-  let cursor = new Date(start);
-  while (times.length < maxRuns) {
-    let next: Date;
-    try {
-      next = nextValidRoutineOccurrence(schedule, timezone, cursor);
-    } catch {
-      break;
-    }
-    if (next.getTime() >= range.to.getTime()) break;
-    times.push(next);
-    cursor = next;
+  try {
+    return collectRoutineOccurrences(schedule, timezone, start, range.to.getTime(), maxRuns);
+  } catch {
+    return [];
   }
-  return times;
+}
+
+export function calendarRunHistory(runs: readonly RoutineCalendarRun[]): Map<string, CalendarRow["history"]> {
+  const history = new Map<string, CalendarRow["history"]>();
+  for (const run of runs) {
+    if (run.status === "scheduled") continue;
+    const kept = { id: run.id, status: run.status, scheduledFor: run.at };
+    const known = history.get(run.routineId);
+    if (known) known.push(kept);
+    else history.set(run.routineId, [kept]);
+  }
+  return history;
 }
 
 export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function* <E>(
@@ -338,13 +346,7 @@ export const readCalendarRecords = Effect.fn("RoutineCalendar.records")(function
   const expand = calendarExpansion(range, new Date(page.asOf));
   let lastYield = Date.now();
   for (;;) {
-    const history = new Map<string, CalendarRow["history"]>();
-    for (const run of page.runs) {
-      if (run.status === "scheduled") continue;
-      const runs = history.get(run.routineId) ?? [];
-      runs.push({ id: run.id, status: run.status, scheduledFor: run.at });
-      history.set(run.routineId, runs);
-    }
+    const history = calendarRunHistory(page.runs);
     for (const routine of page.routines) {
       if (seen.has(routine.id)) throw new Error("Duplicate routine in calendar page.");
       seen.add(routine.id);

@@ -27,6 +27,7 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
     message:
       "Invalid Unified session store: 1 validation error for RuntimeStateV3\ncore_plugins.1.capabilities.skills.0.name\n  Value error, skill name must be an Agent Skill name or a Runtime-qualified namespace:name alias [type=value_error, input_value='vibe-security:code-review-changes', input_type=str]",
   }),
+  "full-store": () => ({ code: -31002, message: "stored JSON document is at capacity: runtime-state.json" }),
   "other-31002": () => ({ code: -31002, message: "Invalid API key. Please check your API key and try again." }),
   "invalid-id": (sessionId) => internalError(invalidSessionIdentifier(sessionId)),
   "invalid-id-other": () => internalError(invalidSessionIdentifier("another-session")),
@@ -79,7 +80,10 @@ const FIRST_LOAD_ERRORS: Readonly<Partial<Record<string, () => AcpError>>> = {
   "model-refused-then-not-found": () => internalError("Could not restore model model-a"),
 };
 
-const mode = process.env.FAKE_LOAD_ERROR ?? "";
+const RESUME_SUFFIX = "-on-resume";
+const requestedMode = process.env.FAKE_LOAD_ERROR ?? "";
+const resumes = requestedMode.endsWith(RESUME_SUFFIX);
+const mode = resumes ? requestedMode.slice(0, -RESUME_SUFFIX.length) : requestedMode;
 const promptError = PROMPT_ERRORS[process.env.FAKE_PROMPT_ERROR ?? ""];
 let sessions = 0;
 let loads = 0;
@@ -89,7 +93,7 @@ serveFakeAcpAgent(
       peer.reply(request, {
         protocolVersion: 1,
         agentInfo: { name: "fake", version: "1.0.0" },
-        agentCapabilities: { loadSession: true },
+        agentCapabilities: { loadSession: true, ...(resumes ? { sessionCapabilities: { resume: {} } } : {}) },
       }),
     "session/new": (request, peer) => {
       sessions += 1;
@@ -101,6 +105,11 @@ serveFakeAcpAgent(
       const error = LOAD_ERRORS[mode];
       if (firstError) peer.fail(request, firstError());
       else if (error) peer.fail(request, error(request.params.sessionId ?? ""));
+      else peer.reply(request, {});
+    },
+    "session/resume": (request, peer) => {
+      const error = LOAD_ERRORS[mode];
+      if (error) peer.fail(request, error(request.params.sessionId ?? ""));
       else peer.reply(request, {});
     },
     "session/prompt": (request, peer) => {

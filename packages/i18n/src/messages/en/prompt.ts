@@ -27,6 +27,11 @@ export const messages = defineMessages("prompt", {
   "prompt.approval.deny": "Deny",
   "prompt.approval.cut":
     "This card shows only the start of the request, so it offers only Deny. If Allow does not show soon, update OpenBot on the server.",
+  "prompt.approval.loadingWhole": "Loading the full request…",
+  "prompt.approval.wholeFailed":
+    "OpenBot could not load the full request. It can be too long to show. Try again, or deny it and ask the agent for a shorter request.",
+  "prompt.approval.wholeInChat":
+    "This card shows only the start of the request, so it offers only Deny. Open the agent's chat to load the full request.",
   "prompt.approval.skill.replaceTitle": "Replace the {skill} skill with v{version}?",
   "prompt.approval.skill.removeTitle": "Remove the {skill} skill?",
   "prompt.approval.skill.editsLost": "Your edits in {files} will be lost.",
@@ -110,6 +115,8 @@ export const messages = defineMessages("prompt", {
     other: "These {count} videos cost {cost}. You have {balance}.",
   },
   "prompt.creditsHold.mixedCost": "These images and videos cost {cost}. You have {balance}.",
+  "prompt.creditsHold.freeNotForModel": "{model} does not take free credits ({free}).",
+  "prompt.creditsHold.freeNotForModels": "These models do not take free credits ({free}).",
   "prompt.creditsHold.agentsOffAdmin": "Agents on this server cannot use credits. Turn it on to continue.",
   "prompt.creditsHold.agentsOffMember":
     "Agents on this server cannot use credits. Ask an owner or admin of the server to turn it on.",

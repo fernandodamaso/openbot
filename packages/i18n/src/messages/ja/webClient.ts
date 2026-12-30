@@ -60,7 +60,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot はこの録音を聞き取れませんでした。もう一度話してください。何度も起きる場合は、このサーバーのオーナーまたは管理者が、サーバーの設定 → エージェント → 音声認識 で別のモデルを選べます。",
   "webClient.voice.liveTimedOut":
-    "Codex ライブ音声が時間内に開始しませんでした。インターネット接続を確認してもう一度お試しください。",
+    "GPT ライブ音声が時間内に開始しませんでした。インターネット接続を確認してもう一度お試しください。",
+  "webClient.voice.liveUnavailable":
+    "OpenAI がライブ音声を開始できませんでした。このサーバーの ChatGPT アカウントまたは OpenAI 側の問題が原因の可能性があります。しばらくしてからもう一度お試しいただくか、このサーバーで別の ChatGPT アカウントを使ってください。",
   "webClient.settings.preferences.title": "環境設定",
   "webClient.settings.preferences.description": "このブラウザーでの OpenBot の言語とサウンドを選びます。",
   "webClient.error.checkConversation": "もう一度送信する前に会話を確認してください。",

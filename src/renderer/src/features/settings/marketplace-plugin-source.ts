@@ -13,24 +13,52 @@ import {
 } from "@openbot/contracts/plugin-links";
 import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
 import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { serverSupportsCapability } from "../servers/server-capabilities";
-import { MARKETPLACE_PLUGINS } from "./marketplace-plugin-catalog";
+import { MARKETPLACE_PLUGIN_SLUGS } from "./marketplace-plugin-slugs";
 
 const CATALOG_LIFETIME_MS = 30 * 60 * 1000;
 
-const BUNDLED_SLUGS: ReadonlySet<string> = new Set(MARKETPLACE_PLUGINS.map((plugin) => plugin.slug));
+const BUNDLED_SLUGS: ReadonlySet<string> = MARKETPLACE_PLUGIN_SLUGS;
 
-const BUNDLED_PLUGINS: readonly MarketplacePluginDetail[] = MARKETPLACE_PLUGINS.map(withAccountServiceIcons);
 const OUTLOOK_BUILT_IN_PLUGINS: readonly MarketplacePluginDetail[] = OUTLOOK_MCP_PLUGINS.map(marketplacePluginDetail);
 const OUTLOOK_SLUGS: ReadonlySet<string> = new Set(OUTLOOK_BUILT_IN_PLUGINS.map((plugin) => plugin.slug));
 
+const [bundledPlugins, setBundledPlugins] = createSignal<readonly MarketplacePluginDetail[] | null>(null);
 const [loadedPlugins, setLoadedPlugins] = createSignal<readonly MarketplacePluginDetail[] | null>(null);
 let loadedAt = Number.NEGATIVE_INFINITY;
 let pending: Promise<void> | null = null;
+let bundledPending: Promise<readonly MarketplacePluginDetail[]> | null = null;
+
+export function ensureMarketplacePlugins(): Promise<readonly MarketplacePluginDetail[]> {
+  const current = untrack(bundledPlugins);
+  if (current) return Promise.resolve(current);
+  if (!bundledPending) {
+    bundledPending = import("./marketplace-plugin-catalog")
+      .then(({ MARKETPLACE_PLUGINS }) => {
+        const plugins = MARKETPLACE_PLUGINS.map(withAccountServiceIcons);
+        setBundledPlugins(plugins);
+        setLoadedPlugins((existing) => (existing ? withBundledPlugins(existing, plugins) : existing));
+        return plugins;
+      })
+      .catch(() => [])
+      .finally(() => {
+        bundledPending = null;
+      });
+  }
+  return bundledPending;
+}
+
+export function isKnownMarketplacePluginSlug(slug: string): boolean {
+  return (
+    BUNDLED_SLUGS.has(slug) ||
+    OUTLOOK_SLUGS.has(slug) ||
+    (loadedPlugins()?.some((plugin) => plugin.slug === slug) ?? false)
+  );
+}
 
 export function marketplacePlugins(): readonly MarketplacePluginDetail[] {
-  const base = loadedPlugins() ?? BUNDLED_PLUGINS;
+  const base = loadedPlugins() ?? bundledPlugins() ?? [];
   const listed = new Set(base.map((plugin) => plugin.slug));
   return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
 }
@@ -38,7 +66,7 @@ export function marketplacePlugins(): readonly MarketplacePluginDetail[] {
 export function marketplacePluginsForServer(server: ServerSummary | undefined): MarketplacePluginDetail[] {
   const hostLoadsCatalog = server?.kind !== "remote" || serverSupportsCapability(server, "plugin-catalog-v1");
   const supportsOutlook = server?.kind !== "remote" || serverSupportsCapability(server, OUTLOOK_MCP_CAPABILITY);
-  const base = pluginsForHost(loadedPlugins() ?? BUNDLED_PLUGINS, BUNDLED_SLUGS, hostLoadsCatalog);
+  const base = pluginsForHost(loadedPlugins() ?? bundledPlugins() ?? [], BUNDLED_SLUGS, hostLoadsCatalog);
   if (!supportsOutlook) return base.filter((plugin) => !OUTLOOK_SLUGS.has(plugin.slug));
   const listed = new Set(base.map((plugin) => plugin.slug));
   return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
@@ -46,12 +74,12 @@ export function marketplacePluginsForServer(server: ServerSummary | undefined): 
 
 export function loadMarketplacePlugins(read: () => Promise<PluginCatalog | null>): Promise<void> {
   if (pending) return pending;
-  if (Date.now() - loadedAt < CATALOG_LIFETIME_MS) return Promise.resolve();
-  pending = read()
-    .then((catalog) => {
+  if (Date.now() - loadedAt < CATALOG_LIFETIME_MS && untrack(bundledPlugins) !== null) return Promise.resolve();
+  pending = Promise.all([ensureMarketplacePlugins(), read().catch(() => null)])
+    .then(([bundled, catalog]) => {
       if (!catalog || catalog.plugins.length === 0) return;
       const remote = catalog.plugins.map((plugin) => withAccountServiceIcons(marketplacePluginDetail(plugin)));
-      setLoadedPlugins(withBundledPlugins(remote, BUNDLED_PLUGINS));
+      setLoadedPlugins(withBundledPlugins(remote, bundled));
       loadedAt = Date.now();
     })
     .catch(() => undefined)

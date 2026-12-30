@@ -66,6 +66,8 @@ const Offer = Schema.Struct({
   verifyAt: Schema.NullOr(Schema.String),
   unavailable: Schema.Boolean,
   answered: Schema.Boolean,
+  readThrough: Schema.optional(Schema.String),
+  held: Schema.optional(Schema.Struct({ until: Schema.String, tries: Schema.Int })),
 });
 export type SavedOffer = typeof Offer.Type;
 const Key = Schema.Struct({ hash: Schema.String, at: Schema.String });

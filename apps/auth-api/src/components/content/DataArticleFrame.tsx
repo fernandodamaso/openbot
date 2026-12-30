@@ -8,6 +8,8 @@ import { ContentCallToAction } from "./ContentCallToAction";
 import { createArticleReadDepth } from "./createArticleReadDepth";
 import { MoreArticles } from "./MoreArticles";
 import { ReadingProgress } from "./ReadingProgress";
+import "../compare/Compare.css";
+import "./Article.css";
 
 export interface DataArticleFrameProps {
   collection: ContentCollection;

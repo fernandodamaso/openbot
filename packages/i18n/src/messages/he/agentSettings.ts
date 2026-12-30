@@ -279,6 +279,14 @@ export const messages = {
   "agentSettings.automation.title": "סקריפטים מקומיים",
   "agentSettings.automation.description":
     "לאפשר לסקריפטים במארח לשלוח הודעות, להריץ שגרות, לענות על שאלות ולאשר או לדחות בקשות אישור",
+  "agentSettings.automation.levelOff": "כבוי",
+  "agentSettings.automation.levelView": "צפייה בלבד",
+  "agentSettings.automation.levelFull": "מלא",
+  "agentSettings.automation.noteOff": "סקריפטים מקומיים אינם יכולים לראות את הסוכן הזה או לשלוט בו.",
+  "agentSettings.automation.noteView":
+    "סקריפטים מקומיים יכולים לקרוא את השם, התמונה והמצב של הסוכן הזה. הם אינם יכולים לשלוח הודעות, להריץ שגרות או לאשר בקשות.",
+  "agentSettings.automation.noteFull":
+    "סקריפטים מקומיים יכולים לקרוא מצב ותמונה, לשלוח הודעות, להריץ שגרות, לענות על שאלות ולאשר או לדחות בקשות.",
   "agentSettings.agentNewChat.title": "הסוכן מתחיל צ'אטים חדשים",
   "agentSettings.agentNewChat.description":
     "לאפשר לסוכן להתחיל צ'אט חדש כשהצ'אט שלו מתארך. קודם הוא שומר הערות. גם סוכנים אחרים יכולים להתחיל לו צ'אט חדש.",

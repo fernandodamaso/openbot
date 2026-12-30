@@ -578,7 +578,7 @@ export function decodeWidgetValues(value: unknown, path = "values"): Record<stri
   return values;
 }
 
-function decodePictureInfo(value: unknown, path: string): WidgetPictureInfo {
+export function decodeWidgetPictureInfo(value: unknown, path: string): WidgetPictureInfo {
   const input = only(value, ["key", "type", "bytes", "hash"], path);
   if (!isString(input.hash) || !/^[0-9a-f]{16,128}$/u.test(input.hash)) fail(`${path}.hash`, "must be a hex hash");
   return {
@@ -611,7 +611,9 @@ export function decodeCustomWidgetDesign(value: unknown, path = "design"): Custo
   if (input.pictures !== undefined) {
     if (!Array.isArray(input.pictures) || input.pictures.length > WIDGET_DESIGN_LIMITS.pictures)
       fail(`${path}.pictures`, `can have at most ${WIDGET_DESIGN_LIMITS.pictures} pictures`);
-    design.pictures = input.pictures.map((picture, index) => decodePictureInfo(picture, `${path}.pictures[${index}]`));
+    design.pictures = input.pictures.map((picture, index) =>
+      decodeWidgetPictureInfo(picture, `${path}.pictures[${index}]`),
+    );
   }
   return design;
 }

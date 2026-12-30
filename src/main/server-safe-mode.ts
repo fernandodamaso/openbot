@@ -13,8 +13,12 @@ import { readSignalHomeChoice, SIGNAL_HOME_PREFERENCE_FILE } from "./host-signal
 import { HOSTED_RUNTIME_DIRECTORY, HOSTED_UPDATE_TRIGGER, usesHostedRuntimeDirectory } from "./hosted-update-adapter";
 import { listenLoopback } from "./listen-loopback";
 import { toRemoteWorkflowError } from "./remote-service-effects";
-import { ensureDefaultSessionConfigured } from "./session-configuration";
-import { handleServerSafeModeRequest, refuseServerSafeModeUpgrade } from "./team-api/server-safe-mode-api";
+import { teamWebRtcSession } from "./session-configuration";
+import {
+  handleServerSafeModeRequest,
+  refuseServerSafeModeUpgrade,
+  serverSafeModeCompatibility,
+} from "./team-api/server-safe-mode-api";
 import { TEAM_STORE_FILE, TeamStore } from "./team-store";
 import { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
@@ -88,7 +92,6 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
     .issueRemoteHostTicket(identity.serverId, { preferredSignalHome })
     .pipe(Effect.mapError(unavailable));
 
-  ensureDefaultSessionConfigured();
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const bridge = yield* Effect.acquireRelease(
     Effect.sync(
@@ -97,6 +100,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
           developmentUrl: developmentUrl ?? null,
           iceTransportPolicy:
             developmentUrl && process.env.OPENBOT_DEV_ICE_TRANSPORT_POLICY === "relay" ? "relay" : "all",
+          windowSession: teamWebRtcSession,
           hostedAppVersion: process.env.OPENBOT_HOSTED_SERVER === "1" ? options.reason.appVersion : undefined,
         }),
     ),
@@ -110,6 +114,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
           store,
           appVersion: options.reason.appVersion,
           transferDirectory: join(app.getPath("temp"), "openbot-safe-mode-transfers"),
+          readCompatibility: (protocol) => serverSafeModeCompatibility(options.reason.appVersion, protocol),
           renewSignal: (hostId, failedSignalUrl) =>
             centralAuth
               .issueRemoteHostTicket(

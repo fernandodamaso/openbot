@@ -31,6 +31,9 @@ const HOLD_QUIET_MS = 1_000;
 const HOLD_RETURN_LIMIT_MS = 100;
 const HOLD_TEST_LIMIT_MS = 400;
 const SHARE_SEND_LIMIT_MS = 120_000;
+const CONNECT_MS = 100;
+const TWO_COPIES_MS = 5_000;
+const HANDOVER_LIMIT_MS = 500;
 
 const checks: E2eCheck[] = [];
 const check = makeRecord(checks);
@@ -247,6 +250,107 @@ const RECONNECT_HOLD_MODULE = join(
 const reconnectHoldModule = await import(RECONNECT_HOLD_MODULE);
 if (!isReconnectHoldModule(reconnectHoldModule)) throw new Error("reconnect-hold.ts does not export the hold.");
 const { createReconnectHold } = reconnectHoldModule;
+
+interface ConnectionOwners {
+  subscribe(listener: () => void): () => void;
+  owns(copy: symbol): boolean;
+  open(copy: symbol): () => void;
+  claim(copy: symbol): void;
+}
+
+function isConnectionOwnerModule(value: unknown): value is { createConnectionOwners: () => ConnectionOwners } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "createConnectionOwners" in value &&
+    typeof value.createConnectionOwners === "function"
+  );
+}
+
+const CONNECTION_OWNER_MODULE = join(
+  ROOT,
+  "apps",
+  "mobile",
+  "src",
+  "features",
+  "workspace",
+  "model",
+  "connection-owners.ts",
+);
+const connectionOwnerModule = await import(CONNECTION_OWNER_MODULE);
+if (!isConnectionOwnerModule(connectionOwnerModule))
+  throw new Error("connection-owners.ts does not export the owners.");
+const { createConnectionOwners } = connectionOwnerModule;
+
+async function twoAppCopies(oneOwner: boolean) {
+  const owners = createConnectionOwners();
+  let session: symbol | null = null;
+  let replaced = 0;
+  const openCopy = () => {
+    const copy = Symbol();
+    let phase: RemoteRecoveryStatus["phase"] = "connecting";
+    let reportConnected = () => {};
+    const connected = () => session === copy && phase === "online";
+    const recovery = createRemoteConnectionRecovery(
+      async () => {
+        await new Promise((done) => setTimeout(done, CONNECT_MS));
+        const previous = session;
+        session = copy;
+        if (previous && previous !== copy) {
+          replaced += 1;
+          replace.get(previous)?.();
+        }
+      },
+      () => {},
+      (status) => {
+        phase = status.phase;
+        if (connected()) reportConnected();
+      },
+    );
+    replace.set(copy, () => recovery.offline(new Error("The other copy took the session.")));
+    const apply = () => {
+      recovery.setActive(!oneOwner || owners.owns(copy));
+      if (phase === "waiting") recovery.resume();
+    };
+    const unsubscribe = owners.subscribe(apply);
+    const close = owners.open(copy);
+    apply();
+    return {
+      touch: () => owners.claim(copy),
+      connected,
+      whenConnected: () =>
+        within(
+          new Promise<true>((done) => {
+            reportConnected = () => done(true);
+            if (connected()) done(true);
+          }),
+          HANDOVER_LIMIT_MS,
+        ),
+      close: () => {
+        replace.delete(copy);
+        if (session === copy) session = null;
+        unsubscribe();
+        close();
+        recovery.dispose();
+      },
+    };
+  };
+  const replace = new Map<symbol, () => void>();
+  const first = openCopy();
+  await first.whenConnected();
+  const second = openCopy();
+  await new Promise((done) => setTimeout(done, TWO_COPIES_MS));
+  const whileBothOpen = { replaced, secondConnected: second.connected() };
+  first.touch();
+  const firstAfterTouch = await first.whenConnected();
+  first.touch();
+  second.touch();
+  const secondAfterTouch = await second.whenConnected();
+  second.close();
+  const firstAfterClose = await first.whenConnected();
+  first.close();
+  return { whileBothOpen, firstAfterTouch, secondAfterTouch, firstAfterClose, replaced };
+}
 
 function changeAppState(state: string) {
   appState.current = state;
@@ -519,6 +623,7 @@ async function run() {
     returns,
   );
 
+  const appCopies = Promise.all([twoAppCopies(false), twoAppCopies(true)]);
   const failures = REMOTE_RETRY_DELAYS_MS.length;
   const recovery = await recoveryAfterDrops(failures);
   const gaps = recovery.attempts.slice(1).map((at, index) => at - (recovery.attempts[index] ?? 0));
@@ -612,6 +717,24 @@ async function run() {
   );
   check("a cancelled hold starts no connection", holds.afterCancel === null, holds);
 
+  const [fightingCopies, ownedCopies] = await appCopies;
+  check(
+    "two app copies that both connect take the session from each other",
+    fightingCopies.whileBothOpen.replaced > 2,
+    fightingCopies,
+  );
+  check(
+    "a second app copy takes the session once and keeps it",
+    ownedCopies.whileBothOpen.replaced === 1 && ownedCopies.whileBothOpen.secondConnected,
+    ownedCopies,
+  );
+  check(
+    "the app copy that the user touches connects at once",
+    ownedCopies.firstAfterTouch === true && ownedCopies.secondAfterTouch === true && ownedCopies.replaced === 3,
+    ownedCopies,
+  );
+  check("the other app copy connects when the owner closes", ownedCopies.firstAfterClose === true, ownedCopies);
+
   const network = await networkScenarios();
   for (const scenario of network) {
     const changes = scenario.events.map((event) => event.change);
@@ -646,6 +769,7 @@ async function run() {
       onlineAfterMs: Math.round(recovery.onlineAfterMs),
     },
     reconnectHolds: holds,
+    appCopies: { fighting: fightingCopies, owned: ownedCopies },
     network,
     checks,
   };

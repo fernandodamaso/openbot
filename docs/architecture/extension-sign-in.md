@@ -69,7 +69,7 @@ on the server. The Worker setting `EXTENSION_SIGN_IN_LIST_MODE` selects it (`obj
   whose time ended before it answers. A miss reads the D1 primary, because a replica can lag behind
   the notice that cleared the list. With the `list` cut of `TRUTH_ADD_BACK_CUTS` (production from
   2026-12-07), a miss reads a replica from the D1 bookmark of the last sign-in write instead
-  ([Add-back cuts](host-truth-shadow.md#add-back-cuts)). It gives the list back to the object with the
+  (`TRUTH_ADD_BACK_CUTS`). It gives the list back to the object with the
   version that the object gave at the start of the read. Each sign-in notice (create, approve, deny,
   snooze, unsnooze) adds 1 to the version and clears the list, so the object does not keep a list that
   D1 read before a notice. In this mode approve, deny, snooze and unsnooze wait for the notice (at
@@ -108,7 +108,7 @@ The `list-store` cut of `TRUTH_ADD_BACK_CUTS` adds a stored list. It works only 
 `EXTENSION_SIGN_IN_LIST_MODE` `off`, so the cut has no effect there. The production value has
 `list-store` from 2026-12-12, so the stored list is on in production. The cut uses the existing var, because the
 production Worker has 128 text bindings, and that is the Cloudflare limit
-([Production limits](../../apps/auth-api/AGENTS.md#production-limits-and-diagnosis)).
+(enforced by `scripts/auth-api-text-bindings.ts`).
 
 - With `list-store`: when D1 gives an empty list (no request and no snooze), the object keeps it in SQLite
   (`sign_in_list`, 1 row) for 24 h. It keeps the bookmark of the last notice in the same row. The

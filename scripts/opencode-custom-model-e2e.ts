@@ -13,7 +13,7 @@ import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { CustomProviderConfig } from "../src/backend/opencode-config";
+import { type CustomProviderConfig, OPENCODE_PROFILE_CONFIG, openCodeConfigEnv } from "../src/backend/opencode-config";
 import { createPiCustomEndpointExtension } from "../src/backend/pi-custom-endpoints";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
@@ -25,6 +25,9 @@ import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
 const ENDPOINT = "spark";
 const DEFAULT_MODEL = "default-model";
+const LINUX_VARIABLE_BYTES = 131_072;
+const LARGE_ENDPOINTS = 7;
+const LARGE_ENDPOINT_MODELS = 64;
 const AGENT_MODEL = "agent-model";
 const KEYED_ENDPOINT = "vault";
 const KEYED_PATH = "/keyed/v1";
@@ -293,6 +296,16 @@ const answeredFailures = [
   },
   { id: "dns-400", status: 400, message: UPSTREAM_DNS_FAILURE },
 ] as const;
+const OVERFLOW_PATH = "/overflow/v1";
+const OVERFLOW_REFUSAL = {
+  error: {
+    code: 400,
+    message: "request (17943 tokens) exceeds the available context size (16384 tokens), try increasing it",
+    type: "exceed_context_size_error",
+    n_prompt_tokens: 17_943,
+    n_ctx: 16_384,
+  },
+};
 const CLOSED_ENDPOINT = { id: "closed", host: "127.0.0.1:9" } as const;
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
@@ -413,11 +426,14 @@ interface Report {
   efforts?: Record<string, string[]>;
   effortsBeforeList?: Record<string, ModelEfforts>;
   effortsAfterList?: Record<string, ModelEfforts>;
+  largeConfig?: { bytes: number; largestVariable: number; listedModels: number };
   requests: Request[];
   ollamaRequests: string[];
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  contextOverflows?: Record<string, string | null>;
+  longestContextOverflow?: Record<string, number>;
   effortRefusals?: { message: string; error: string | null }[];
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
@@ -587,6 +603,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
+      return;
+    }
+    if (path.startsWith(OVERFLOW_PATH)) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify(OVERFLOW_REFUSAL));
       return;
     }
     const failure = answeredFailures.find(({ id }) => path.startsWith(`${ANSWERED_PATH}${id}/`));
@@ -857,6 +878,52 @@ try {
     report.turns.push(turn);
     assert.equal(turn.error, null, `The turn failed: ${turn.error}`);
   }
+
+  const largeEndpoints: CustomProviderConfig[] = Array.from({ length: LARGE_ENDPOINTS }, (_, index) => ({
+    ...endpoint,
+    id: `large-${index}`,
+    name: `Large ${index}`,
+    models: Array.from({ length: LARGE_ENDPOINT_MODELS }, (_, model) => ({
+      id: model === 0 ? AGENT_MODEL : `vendor/large-model-${model}`,
+      name: `Modèle “${model}” 😀`,
+      contextWindow: 200_000,
+      maxOutput: 32_000,
+      reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh"],
+    })),
+  }));
+  const largeVariables = Object.entries(openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, () => largeEndpoints, null)).map(
+    ([name, value]) => Buffer.byteLength(`${name}=${value}\0`),
+  );
+  const large = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => largeEndpoints,
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(large);
+  large.start();
+  const largeModels = getArray(await runCauseEffect(large.request("model/list", {}, (value) => value)), "data").filter(
+    (model) => getString(model, "model")?.startsWith("large-"),
+  );
+  report.largeConfig = {
+    bytes: largeVariables.reduce((total, bytes) => total + bytes, 0),
+    largestVariable: Math.max(...largeVariables),
+    listedModels: largeModels.length,
+  };
+  assert.ok(report.largeConfig.bytes > LINUX_VARIABLE_BYTES, "The large config must not fit in one Linux variable.");
+  assert.ok(report.largeConfig.largestVariable <= LINUX_VARIABLE_BYTES, "Linux must accept each variable.");
+  assert.equal(largeModels.length, LARGE_ENDPOINTS * LARGE_ENDPOINT_MODELS, "OpenCode must list each model.");
+  assert.ok(
+    largeModels.some((model) => getString(model, "displayName")?.includes(`Modèle “${LARGE_ENDPOINT_MODELS - 1}” 😀`)),
+    "A model must keep its name.",
+  );
+  const largeThread = await startThread(large, {
+    cwd: workspace,
+    model: `large-${LARGE_ENDPOINTS - 1}/${AGENT_MODEL}`,
+  });
+  const largeTurn = await runTurn(large, largeThread, { text: "Say one word.", timeoutMs: 120_000 });
+  report.turns.push(largeTurn);
+  assert.equal(largeTurn.error, null, `The turn with a large config failed: ${largeTurn.error}`);
 
   for (const vendorId of VENDOR_MODELS) {
     const vendorModel = composedCustomModelId(ENDPOINT, vendorId);
@@ -1190,6 +1257,51 @@ try {
     `A refusal of another setting must keep its own text: ${otherSetting.error}`,
   );
   await stopClients([wordedClient]);
+
+  const overflowEndpoints = [
+    { id: "llama", name: "My llama server", baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "long-name", name: LONGEST_PROVIDER_NAME, baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "path-name", name: "/home/ana/models", baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "hosted", name: "Hosted", baseUrl: `http://localhost.:${address.port}${OVERFLOW_PATH}` },
+  ];
+  const overflowing = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => overflowEndpoints.map((item) => ({ ...endpoint, ...item })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "overflow-state"),
+  });
+  clients.push(overflowing);
+  overflowing.start();
+  report.contextOverflows = Object.fromEntries(
+    await Promise.all(
+      overflowEndpoints.map(async ({ id }) => {
+        const session = await startThread(overflowing, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+        const { error } = await runTurn(overflowing, session, { text: "Hi", timeoutMs: 60_000 });
+        return [id, error] as const;
+      }),
+    ),
+  );
+  assert.deepEqual(
+    report.contextOverflows,
+    {
+      llama: sourceText("error.provider.customEndpointContextOverflow", { provider: "My llama server" }),
+      "long-name": sourceText("error.provider.customEndpointContextOverflow", { provider: LONGEST_PROVIDER_NAME }),
+      "path-name": sourceText("error.provider.contextOverflow"),
+      hosted: sourceText("error.provider.customEndpointContextTooSmall"),
+    },
+    "A chat that does not fit must name the user's own provider and no other app (#44258).",
+  );
+  report.longestContextOverflow = Object.fromEntries(
+    TRANSLATED_LOCALES.map((locale) => [
+      locale,
+      Math.max(
+        ...Object.values(report.contextOverflows ?? {}).map((error) => userErrorMessage(error, "", locale).length),
+      ),
+    ]),
+  );
+  for (const [locale, length] of Object.entries(report.longestContextOverflow))
+    assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts the context advice in ${locale}: ${length}.`);
+  await stopClients([overflowing]);
 
   const failing = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,

@@ -33,6 +33,7 @@ export type ProbeRequest =
   | { op: "set-license-quietly"; userId: string; currency: string }
   | { op: "purge-locked-currency"; userId: string }
   | { op: "revoke-member"; actorUserId: string; hostId: string; membershipId: string }
+  | { op: "join-member"; hostId: string; userId: string }
   | { op: "add-member-quietly"; hostId: string; userId: string }
   | { op: "session-open"; session: ProbeSession }
   | { op: "revoke-token"; tokenHash: string; at: number }
@@ -194,6 +195,12 @@ async function run(request: ProbeRequest, env: ProbeEnv, database: D1Database, o
           hostId: request.hostId,
           membershipId: request.membershipId,
           revoke: true,
+        }),
+      );
+    case "join-member":
+      return outcome(
+        controlPlane(env, database, options, null).joinByCompanySignIn(request.hostId, request.userId, {
+          restore: true,
         }),
       );
     case "add-member-quietly":

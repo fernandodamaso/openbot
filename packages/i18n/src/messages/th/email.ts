@@ -225,6 +225,11 @@ export const messages = {
   "email.compose.senderReplaced": "ส่งจาก {address}",
   "email.compose.senderReplacedHint":
     "Gmail ไม่ได้ใช้ {alias} ตรวจสอบใน Gmail ว่าเพิ่มและยืนยันที่อยู่นี้แล้วที่ การตั้งค่า > บัญชี > ส่งอีเมลในชื่อ",
+  "email.compose.notInSent": "ไม่ได้บันทึกในส่งแล้ว",
+  "email.compose.notInSentHint": "ส่งอีเมลถึง {recipient} แล้ว อย่าส่งซ้ำ OpenBot บันทึกสำเนาในส่งแล้วไม่ได้",
+  "email.compose.notInSentCopyHint": "ส่งอีเมลถึง {recipient} แล้ว อย่าส่งซ้ำ OpenBot บันทึกสำเนาในส่งแล้วไม่ได้ มีสำเนาอยู่ในเก็บถาวร",
+  "email.compose.notInSentDraftHint":
+    "ส่งอีเมลถึง {recipient} แล้ว อย่าส่งซ้ำ OpenBot บันทึกสำเนาในส่งแล้วไม่ได้ ฉบับร่างล่าสุดที่บันทึกไว้อยู่ในเก็บถาวร",
   "email.compose.failed": "ส่งอีเมลไม่สำเร็จ",
   "email.compose.tooManyRecipients": "ใช้ที่อยู่ไม่เกิน {limit} รายการในช่องถึง สำเนา และสำเนาลับ",
   "email.compose.invalidRecipients": "แก้ไขที่อยู่ที่เป็นสีแดง",

@@ -20,11 +20,11 @@ const INITIALIZE = {
 const servers = new Map<string, NonNullable<AcpParams["mcpServers"]>>();
 let sessions = 0;
 
-function toolCount(text: string): number {
-  const answer: { result?: { tools?: readonly object[] } } = JSON.parse(
+function toolPage(text: string): { count: number; nextCursor: string | undefined } {
+  const answer: { result?: { tools?: readonly object[]; nextCursor?: string } } = JSON.parse(
     text.startsWith("{") ? text : (/^data: (.*)$/mu.exec(text)?.[1] ?? "{}"),
   );
-  return answer.result?.tools?.length ?? 0;
+  return { count: answer.result?.tools?.length ?? 0, nextCursor: answer.result?.nextCursor };
 }
 
 interface ToolCallOutcome {
@@ -50,19 +50,33 @@ async function callOpenBotTool(sessionId: string): Promise<ToolCallOutcome> {
   return { called: answer.result?.isError === false, callContentType: contentType };
 }
 
-async function listOpenBotTools(sessionId: string): Promise<number> {
+const LIST_LIMIT_MS = 5_100;
+
+async function listOpenBotTools(
+  sessionId: string,
+  losesList: (name: string) => boolean = () => false,
+): Promise<number> {
   let count = 0;
   for (const server of servers.get(sessionId) ?? []) {
     if (server.type !== "http" || !server.name.startsWith("openbot")) continue;
     await mcpRequest(server, "initialize", INITIALIZE);
-    count += toolCount((await mcpRequest(server, "tools/list", {}, 2)).text);
+    const page = toolPage((await mcpRequest(server, "tools/list", {}, 2)).text);
+    const loses = losesList(server.name);
+    if (loses) await new Promise((resume) => setTimeout(resume, LIST_LIMIT_MS));
+    else count += page.count;
+    if (page.nextCursor && process.env.FAKE_ONE_PAGE !== "1" && (!loses || process.env.FAKE_LATE_RECEIPT === "1"))
+      await mcpRequest(server, "tools/list", { cursor: page.nextCursor }, 3);
   }
   return count;
 }
 
-function openedBefore(): boolean {
+function logHas(entry: string): boolean {
   const log = process.env.FAKE_LOG ?? "";
-  return existsSync(log) && readFileSync(log, "utf8").includes('"opens":true');
+  return existsSync(log) && readFileSync(log, "utf8").includes(entry);
+}
+
+function openedBefore(): boolean {
+  return logHas('"opens":true');
 }
 
 const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]) => {
@@ -74,7 +88,17 @@ const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandle
     peer.reply(request, request.method === "session/new" ? { sessionId, models: MODELS } : { models: MODELS });
   };
   if (mode === "never" || (mode === "second" && !openedBefore())) return answer(null);
-  void listOpenBotTools(sessionId).then(answer);
+  const lost = process.env.FAKE_LOSES_LIST;
+  const losesResume =
+    process.env.FAKE_LOSES_RESUME === "1" &&
+    request.method === "session/resume" &&
+    !logHas('"method":"session/resume"');
+  const loses =
+    losesResume || (opens && lost !== undefined && (process.env.FAKE_LOSES_EACH === "1" || !openedBefore()));
+  const waitMs = opens && process.env.FAKE_SLOW_OPEN === "1" ? LIST_LIMIT_MS : 0;
+  void listOpenBotTools(sessionId, (name) => loses && (losesResume || lost === "all" || lost === name)).then((count) =>
+    setTimeout(() => answer(count), waitMs),
+  );
 };
 
 serveFakeAcpAgent({

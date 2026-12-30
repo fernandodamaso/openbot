@@ -402,6 +402,48 @@ try {
   };
   assert.deepEqual(await manyThreads(8), { found: 1, more: false, searchedNewestChats: undefined });
   assert.deepEqual(await manyThreads(9), { found: 1, more: true, searchedNewestChats: 8 });
+  const boundedTurn = "bounded-trace-turn";
+  traces.begin(boundedTurn, agent.updatedAt, "codex");
+  const secretToken = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  for (let index = 0; index < 350; index += 1) {
+    traces.observe(boundedTurn, `heavy-${index}`, "tool", {
+      completed: true,
+      failed: index === 349,
+      tool: "mcp.heavy_tool",
+      input: `{"key":"${secretToken}","blob":"${"a".repeat(12_000)}"}`,
+      result: `head-marker ${"b".repeat(12_000)} tail-marker`,
+      error: index === 349 ? `err-head ${"e".repeat(2_000)} err-tail` : null,
+      folder: root,
+    });
+  }
+  const boundedOutcomes = traces.toolOutcomes(boundedTurn);
+  let totalPayloadChars = 0;
+  for (const outcome of boundedOutcomes.values()) {
+    totalPayloadChars += (outcome.input?.length ?? 0) + (outcome.result?.length ?? 0);
+    assert.ok(!outcome.input?.includes(secretToken), "TurnTraces redacts secrets in tool inputs.");
+  }
+  assert.ok(totalPayloadChars <= 128 * 1024, "TurnTraces enforces per-turn outcome payload budget.");
+  const newestOutcome = boundedOutcomes.get("heavy-349");
+  assert.ok(newestOutcome?.result?.includes("head-marker") && newestOutcome.result.includes("tail-marker"));
+  const newestStep = traces.newestToolSteps(boundedTurn, 1)[0];
+  assert.ok(newestStep?.error && newestStep.error.length <= 500 && newestStep.error.includes("err-tail"));
+  const pemChunk = "MIIJQwIBADANBgkqhkiG9w0BAQEFAASCCS0wggkpAgEAAoICAQC";
+  const largePemKey = `-----BEGIN PRIVATE KEY-----\n${pemChunk.repeat(125)}\n-----END PRIVATE KEY-----`;
+  assert.ok(largePemKey.length > 6_000);
+  traces.observe(boundedTurn, "pem-tail-tool", "tool", {
+    completed: true,
+    tool: "mcp.pem_tool",
+    result: `${"p".repeat(6_000)}\n${largePemKey}`,
+    input: `${"q".repeat(6_000)}\n${largePemKey}`,
+    error: `${"r".repeat(6_000)}\n${largePemKey}`,
+  });
+  const pemOutcome = traces.toolOutcomes(boundedTurn).get("pem-tail-tool");
+  assert.ok(pemOutcome?.result && pemOutcome.result.length <= 500);
+  assert.ok(!pemOutcome.result.includes("BEGIN PRIVATE KEY") && !pemOutcome.result.includes(pemChunk));
+  assert.ok(pemOutcome.input && pemOutcome.input.length <= 500 && !pemOutcome.input.includes(pemChunk));
+  const pemStep = traces.newestToolSteps(boundedTurn, 1)[0];
+  assert.ok(pemStep?.error && pemStep.error.length <= 500 && !pemStep.error.includes(pemChunk));
+  traces.drop(boundedTurn);
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),

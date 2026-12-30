@@ -1,5 +1,6 @@
 import { For } from "solid-js";
 import { type PluginTag, pluginTagFilters, SITE_PLUGINS } from "../../lib/plugins";
+import "./Plugin.css";
 
 export interface PluginTagFiltersProps {
   selected: () => readonly string[];

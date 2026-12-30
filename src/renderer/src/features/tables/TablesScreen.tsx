@@ -1,5 +1,8 @@
 import { TablesView } from "@openbot/ui/features/tables/TablesView";
 import type { TablesCalls } from "@openbot/ui/features/tables/table-records";
+import "../crm/crm-page.css";
+import "@openbot/ui/features/crm/crm.css";
+import "@openbot/ui/features/tables/tables.css";
 
 export function TablesScreen(props: {
   calls: TablesCalls;

@@ -83,9 +83,17 @@ export function isAgentCompactionSize(value: unknown): value is number {
   return value !== null && isClaudeCompactWindowTokens(value);
 }
 
+export const AGENT_AUTOMATION_LEVELS = ["off", "view", "full"] as const;
+export type AgentAutomationLevel = (typeof AGENT_AUTOMATION_LEVELS)[number];
+
+export function isAgentAutomationLevel(value: unknown): value is AgentAutomationLevel {
+  return isOneOf(AGENT_AUTOMATION_LEVELS, value);
+}
+
 export const AGENT_DEFAULT_KEYS = ["allowAutomation", "allowNewChat", "quickAcknowledgement"] as const;
 export type AgentDefaultKey = (typeof AGENT_DEFAULT_KEYS)[number];
 export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
+  automationLevel?: AgentAutomationLevel;
   planStartAfterMs: number | null;
   automationRunsPerHour: number;
   commitCoAuthor: boolean;
@@ -134,18 +142,55 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
   return (
     isDynamicRecord(value) &&
     AGENT_DEFAULT_KEYS.every((key) => isBoolean(value[key])) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     isPlanStartAfterMs(value.planStartAfterMs) &&
     isAutomationRunsPerHour(value.automationRunsPerHour) &&
     isBoolean(value.commitCoAuthor)
   );
 }
 
+export function defaultAgentAutomationLevel(
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): AgentAutomationLevel {
+  return defaults.automationLevel ?? (defaults.allowAutomation ? "full" : "off");
+}
+
+export function ownAgentAutomationLevel(agent: {
+  allowAutomation?: boolean | undefined;
+  automationLevel?: AgentAutomationLevel | undefined;
+}): AgentAutomationLevel | undefined {
+  if (agent.automationLevel !== undefined) return agent.automationLevel;
+  if (agent.allowAutomation !== undefined) return agent.allowAutomation ? "full" : "off";
+  return undefined;
+}
+
+export function agentAutomationLevel(
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): AgentAutomationLevel {
+  if (isWorkflowBuilderAgentId(agent.id)) return "off";
+  return ownAgentAutomationLevel(agent) ?? defaultAgentAutomationLevel(defaults);
+}
+
 export function agentAutomationAllowed(
-  agent: { id: string; allowAutomation?: boolean | undefined },
-  defaults: AgentDefaults,
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
 ): boolean {
-  if (isWorkflowBuilderAgentId(agent.id)) return false;
-  return agent.allowAutomation ?? defaults.allowAutomation;
+  return agentAutomationLevel(agent, defaults) === "full";
+}
+
+export function agentAutomationViewAllowed(
+  agent: { id: string; allowAutomation?: boolean | undefined; automationLevel?: AgentAutomationLevel | undefined },
+  defaults: Pick<AgentDefaults, "allowAutomation" | "automationLevel">,
+): boolean {
+  return agentAutomationLevel(agent, defaults) !== "off";
+}
+
+export function automationLevelFields(level: AgentAutomationLevel): {
+  allowAutomation: boolean;
+  automationLevel: AgentAutomationLevel;
+} {
+  return { allowAutomation: level === "full", automationLevel: level };
 }
 
 export function agentNewChatAllowed(agent: { allowNewChat?: boolean | undefined }, defaults: AgentDefaults): boolean {
@@ -323,6 +368,7 @@ export interface AgentSummary {
   memory?: boolean;
   memorySource?: AgentMemorySource;
   allowAutomation?: boolean;
+  automationLevel?: AgentAutomationLevel;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
   autoContinue?: boolean;
@@ -390,6 +436,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.computerUse === undefined || isBoolean(value.computerUse)) &&
     (value.memory === undefined || isBoolean(value.memory)) &&
     (value.allowAutomation === undefined || isBoolean(value.allowAutomation)) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     (value.allowNewChat === undefined || isBoolean(value.allowNewChat)) &&
     (value.quickAcknowledgement === undefined || isBoolean(value.quickAcknowledgement)) &&
     (value.autoContinue === undefined || isBoolean(value.autoContinue)) &&
@@ -469,6 +516,7 @@ export interface UpdateAgentInput {
   memory?: boolean;
   memorySource?: AgentMemorySource | null;
   allowAutomation?: boolean | null;
+  automationLevel?: AgentAutomationLevel | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;
   autoContinue?: boolean;

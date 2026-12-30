@@ -48,13 +48,14 @@ export const messages = {
     "Głos na żywo utracił połączenie. Wyłącz wyciszenie mikrofonu, aby uruchomić go ponownie.",
   "error.voice.live.startFailed":
     "Nie udało się uruchomić głosu na żywo. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem. Powód: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Nie udało się uruchomić głosu na żywo. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.hostFailed":
     "Serwer nie mógł uruchomić głosu na żywo. Jeśli działa na starszej wersji OpenBot, poproś właściciela, aby zaktualizował OpenBot na tym komputerze, a potem spróbuj ponownie. Albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.signIn": "Zaloguj się do Codex kontem ChatGPT, aby używać głosu na żywo.",
-  "error.voice.live.chooseAccount":
-    "To konto ChatGPT nie może używać głosu na żywo. W Ustawienia → Głos wybierz konto, którego plan obejmuje głos.",
+  "error.voice.live.chooseAccount": "OpenAI odrzuciło to konto ChatGPT. Wybierz inne albo zaloguj się ponownie.",
   "error.voice.live.unavailable":
-    "OpenAI nie mogło uruchomić głosu na żywo. Problem leży po stronie OpenAI. Spróbuj ponownie później.",
+    "OpenAI nie mogło uruchomić głosu na żywo. Przyczyną może być konto ChatGPT albo problem po stronie OpenAI. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.refused":
     "OpenAI odmówiło uruchomienia głosu na żywo. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.signInRefused":
@@ -72,6 +73,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google wysłał odpowiedź, której OpenBot nie może odczytać. Spróbuj ponownie.",
   "error.voice.geminiLive.connectionLost":
     "Głos na żywo Gemini utracił połączenie. Wyłącz wyciszenie mikrofonu, aby uruchomić go ponownie.",
+  "error.voice.server.routeOff": "Serwer głosowy nie jest do tego skonfigurowany. Sprawdź Ustawienia → Głos.",
+  "error.voice.server.keyRefused": "{host} odrzucił klucz API.",
+  "error.voice.server.invalidAnswer": "{host} nie wysłał odpowiedzi zgodnej z OpenAI.",
+  "error.voice.server.invalidAudio":
+    "{host} wysłał dźwięk, którego OpenBot nie może odtworzyć. Użyj serwera, który wysyła WAV.",
+  "error.voice.server.tooLarge": "Odpowiedź z {host} jest za duża.",
   "error.voice.server.modelUnsupported":
     "{host} nie może transkrybować za pomocą {model}. W Ustawienia → Głos wybierz inny model dyktowania dla serwera głosowego.",
   "error.voice.server.speechModelUnsupported":

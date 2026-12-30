@@ -38,6 +38,7 @@ public final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
   public var supported: Bool { WCSession.isSupported() }
 
   public func activate() {
+    WatchVoiceLink.shared.activate()
     lock.lock()
     let first = !started
     started = true
@@ -200,6 +201,15 @@ public final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         self?.finish(id: id, reply: ["result": #"{"ok":false,"error":"timeout","message":""}"#])
       }
     }
+  }
+
+  public func session(
+    _ session: WCSession,
+    didReceiveMessageData messageData: Data,
+    replyHandler: @escaping (Data) -> Void
+  ) {
+    WatchVoiceLink.shared.receive(messageData)
+    replyHandler(Data())
   }
 
   private func finish(id: String, reply: [String: Any]) {

@@ -82,6 +82,10 @@ export const messages = {
   "error.workflow.emailOff": "OpenBot 現在無法連線電子郵件。請在「郵件」中檢查該電子郵件，然後重試。",
   "error.workflow.emailRefused": "郵件伺服器拒絕了這封郵件。請檢查地址和郵件大小。",
   "error.workflow.emailUncertain": "郵件在傳送途中中斷，可能已經發出。重試前請先檢視「已傳送」資料夾。",
+  "error.workflow.emailSecretDraft":
+    "OpenBot 沒有傳送這封郵件，因為其中包含已儲存的密碼或金鑰。郵件在「草稿」中，該位置顯示為 [redacted]。請檢查草稿，然後從那裡傳送。",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot 沒有傳送這封郵件，因為其中包含已儲存的密碼或金鑰，而且也無法儲存草稿。請從工作流中刪除該密碼或金鑰，然後重試。",
   "error.workflow.emailDisabled": "此伺服器上的郵件已關閉。所有者或管理員可以在伺服器設定中開啟它。",
   "error.workflow.outputConnectionOff": "該輸出的訊息連線已關閉或已移除，請重新選擇位置。",
   "error.workflow.outputNotRunning": "該訊息連線目前未執行，請在它執行時重試。",

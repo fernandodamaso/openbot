@@ -107,7 +107,7 @@ export function VoiceCallActivitySync() {
     });
   }, [native]);
 
-  const shown = Boolean(request && live?.open && !live.exit && display);
+  const shown = Boolean(request && request.audio !== "watch" && live?.open && !live.exit && display);
   useEffect(() => {
     if (!shown) return;
     const timer = setInterval(() => {

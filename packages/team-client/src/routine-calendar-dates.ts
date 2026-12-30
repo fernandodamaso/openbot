@@ -1,4 +1,4 @@
-import { formattedZonedParts } from "./routine-schedule";
+import { zonedCalendarDay, zonedCalendarHour, zonedOffsetMinutes } from "./routine-schedule";
 
 export type CalendarDay = string;
 
@@ -6,13 +6,20 @@ function dayFromUtc(date: Date): CalendarDay {
   return date.toISOString().slice(0, 10);
 }
 
+export function calendarDayAt(instantMs: number, timeZone: string): CalendarDay {
+  return zonedCalendarDay(instantMs, timeZone);
+}
+
 export function calendarDayOf(instant: Date, timeZone: string): CalendarDay {
-  const clock = formattedZonedParts(instant, timeZone);
-  return dayFromUtc(new Date(Date.UTC(clock.year, clock.month - 1, clock.day)));
+  return zonedCalendarDay(instant.getTime(), timeZone);
+}
+
+export function calendarHourAt(instantMs: number, timeZone: string): number {
+  return zonedCalendarHour(instantMs, timeZone);
 }
 
 export function calendarHourOf(instant: Date, timeZone: string): number {
-  return formattedZonedParts(instant, timeZone).hour;
+  return zonedCalendarHour(instant.getTime(), timeZone);
 }
 
 export function calendarDayDate(day: CalendarDay): Date {
@@ -45,9 +52,7 @@ export function calendarDays(first: CalendarDay, count: number): CalendarDay[] {
 }
 
 function zoneOffsetMinutes(instant: Date, timeZone: string): number {
-  const clock = formattedZonedParts(instant, timeZone);
-  const asUtc = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute);
-  return Math.round((asUtc - instant.getTime()) / 60_000);
+  return zonedOffsetMinutes(instant.getTime(), timeZone);
 }
 
 export function clockChangeDay(days: readonly CalendarDay[], timeZone: string): CalendarDay | null {

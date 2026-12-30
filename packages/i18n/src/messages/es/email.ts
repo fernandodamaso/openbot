@@ -230,6 +230,13 @@ export const messages = {
   "email.compose.senderReplaced": "Enviado desde {address}",
   "email.compose.senderReplacedHint":
     "Gmail no usó {alias}. En Gmail, comprueba que esté añadida y verificada en Configuración > Cuentas > Enviar como.",
+  "email.compose.notInSent": "No se guardó en Enviados",
+  "email.compose.notInSentHint":
+    "Tu correo a {recipient} se envió. No lo envíes otra vez. OpenBot no pudo guardar una copia en Enviados.",
+  "email.compose.notInSentCopyHint":
+    "Tu correo a {recipient} se envió. No lo envíes otra vez. OpenBot no pudo guardar una copia en Enviados. Hay una copia en Archivo.",
+  "email.compose.notInSentDraftHint":
+    "Tu correo a {recipient} se envió. No lo envíes otra vez. OpenBot no pudo guardar una copia en Enviados. El último borrador guardado está en Archivo.",
   "email.compose.failed": "No se pudo enviar el correo.",
   "email.compose.tooManyRecipients": "Usa {limit} direcciones como máximo en Para, Cc y Cco.",
   "email.compose.invalidRecipients": "Corrige las direcciones en rojo.",

@@ -58,10 +58,6 @@ const phoneSecureStore = {
 plugin({
   name: `${NAME}-module-paths`,
   setup(build) {
-    build.module("@openbot/ui/components/SkillPreview", () => ({
-      loader: "object",
-      exports: { skillExamplePrompt: () => "" },
-    }));
     build.module("expo-file-system/legacy", () => ({ loader: "object", exports: phoneFileSystem }));
     build.module("expo-secure-store", () => ({ loader: "object", exports: phoneSecureStore }));
     build.module("expo-crypto", () => ({ loader: "object", exports: { randomUUID: () => crypto.randomUUID() } }));

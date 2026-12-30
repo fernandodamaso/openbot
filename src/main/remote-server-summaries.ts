@@ -9,7 +9,7 @@ export function remoteServerSummaries(
   servers: readonly StoredRemoteServerView[],
   activeServerId: string,
   statusFor: (serverId: string) => RemoteServerConnectionStatus,
-  localMemberLimit: Pick<ServerSummary, "memberLimit" | "licenseRaisesMemberLimit"> = {},
+  localMemberLimit: Pick<ServerSummary, "memberLimit" | "organization" | "licenseRaisesMemberLimit"> = {},
   isThisComputer: (serverId: string) => boolean = () => false,
   keyChangedAt: (serverId: string) => number | undefined = () => undefined,
 ): ServerSummary[] {
@@ -53,6 +53,7 @@ export function remoteServerSummaries(
         ...(server.username === undefined ? {} : { username: server.username }),
         active: activeServerId === server.id,
         ...(server.memberLimit === undefined ? {} : { memberLimit: server.memberLimit }),
+        ...(server.organization === undefined ? {} : { organization: server.organization }),
         ...(server.licenseRaisesMemberLimit === undefined
           ? {}
           : { licenseRaisesMemberLimit: server.licenseRaisesMemberLimit }),

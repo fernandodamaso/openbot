@@ -8,6 +8,7 @@ import {
   json,
   requestHostedSiteScope,
   requestHostedSiteService,
+  requestStudioExplore,
   requestUser,
 } from "../../../server/request-auth";
 
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/v1/sites/$siteId")({
             if (!user) return apiError(401, "unauthorized", "Sign in is required.");
             const scope = yield* requestHostedSiteScope(request, user.id);
             yield* requestHostedSiteService().delete(scope, params.siteId, requireIdempotencyKey(request));
+            yield* requestStudioExplore().removeCoverOfDeletedSite(params.siteId).pipe(Effect.ignore);
             return json({ deleted: true });
           }),
           hostedSiteErrorResponse,

@@ -1,81 +1,62 @@
 import { useNavigation } from "expo-router";
-import { type PropsWithChildren, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type PropsWithChildren, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
-  Easing,
   ReduceMotion,
   type SharedValue,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { EASE_OUT_FN } from "@/shared/lib/motion-values";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 
-const ROW_DURATION = 240;
-const ROW_STAGGER = 30;
-const ROW_RISE = 10;
-const MAX_DELAY = 300;
-const REDUCED_DURATION = 150;
+const FADE = { duration: 150, easing: EASE_OUT, reduceMotion: ReduceMotion.Never } as const;
 const SETTLE_GRACE = 1000;
 
 export interface AgentListRevealState {
-  elapsed: SharedValue<number>;
-  elapsedScope: SharedValue<string>;
-  scope: string;
+  opacity: SharedValue<number>;
   finished: boolean;
   reducedMotion: boolean;
   onLayout: () => void;
 }
 
 export function useAgentListReveal(ready: boolean, scope: string): AgentListRevealState {
-  const elapsed = useSharedValue(0);
-  const elapsedScope = useSharedValue("");
+  const opacity = useSharedValue(0);
   const reducedMotion = useReducedMotion();
   const [finishedScope, setFinishedScope] = useState<string | null>(null);
-  const finished = finishedScope === scope;
+  const switched = ready && finishedScope !== null && finishedScope !== scope;
+  if (switched) setFinishedScope(scope);
+  const finished = switched || finishedScope === scope;
   const [laidOutScope, setLaidOutScope] = useState<string | null>(null);
-  const onLayout = useCallback(() => setLaidOutScope(scope), [scope]);
+  const onLayout = useCallback(() => {
+    if (!finished) setLaidOutScope(scope);
+  }, [finished, scope]);
   const navigation = useNavigation();
-  const settledScope = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    elapsed.set(0);
-    elapsedScope.set(scope);
-    setFinishedScope(null);
     if (!ready) {
-      settledScope.current = null;
+      opacity.set(0);
+      setFinishedScope(null);
       setLaidOutScope(null);
       return;
     }
-    const duration = reducedMotion ? REDUCED_DURATION : ROW_DURATION + MAX_DELAY;
-    const showAll = () => {
-      settledScope.current = scope;
-      elapsed.set(duration);
+    if (finished) return;
+    opacity.set(0);
+    if (!navigation.isFocused()) {
       setFinishedScope(scope);
-    };
-    if (!navigation.isFocused() || settledScope.current === scope) {
-      showAll();
       return;
     }
     let active = true;
     const finish = () => {
-      if (!active) return;
-      settledScope.current = scope;
-      setFinishedScope(scope);
+      if (active) setFinishedScope(scope);
     };
-    const settle = () => {
-      if (!active) return;
-      cancelAnimation(elapsed);
-      showAll();
-    };
-    const settleTimer = setTimeout(settle, duration + SETTLE_GRACE);
+    const settleTimer = setTimeout(finish, FADE.duration + SETTLE_GRACE);
     if (laidOutScope === scope) {
-      elapsed.set(
-        withTiming(duration, { duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => {
+      opacity.set(
+        withTiming(1, FADE, (done) => {
           if (done) scheduleOnRN(finish);
         }),
       );
@@ -83,35 +64,20 @@ export function useAgentListReveal(ready: boolean, scope: string): AgentListReve
     return () => {
       active = false;
       clearTimeout(settleTimer);
-      cancelAnimation(elapsed);
+      cancelAnimation(opacity);
     };
-  }, [elapsed, elapsedScope, laidOutScope, navigation, ready, reducedMotion, scope]);
+  }, [finished, laidOutScope, navigation, opacity, ready, scope]);
 
-  return useMemo(
-    () => ({ elapsed, elapsedScope, scope, finished, reducedMotion, onLayout }),
-    [elapsed, elapsedScope, scope, finished, reducedMotion, onLayout],
-  );
+  return useMemo(() => ({ opacity, finished, reducedMotion, onLayout }), [opacity, finished, reducedMotion, onLayout]);
 }
 
 export function AgentListRowReveal({
   children,
-  index,
   reveal,
   skip = false,
   style,
-}: PropsWithChildren<{ index: number; reveal: AgentListRevealState; skip?: boolean; style?: StyleProp<ViewStyle> }>) {
-  const initialIndex = useRef(index).current;
-  const { elapsed, elapsedScope, scope, finished, reducedMotion } = reveal;
-  const progress = useDerivedValue(() => {
-    if (finished || skip) return 1;
-    if (elapsedScope.get() !== scope) return 0;
-    const delay = reducedMotion ? 0 : Math.min(initialIndex * ROW_STAGGER, MAX_DELAY);
-    const duration = reducedMotion ? REDUCED_DURATION : ROW_DURATION;
-    return EASE_OUT_FN(Math.min(1, Math.max(0, (elapsed.get() - delay) / duration)));
-  });
-  const contentStyle = useAnimatedStyle(() => ({
-    opacity: progress.get(),
-    transform: [{ translateY: reducedMotion ? 0 : ROW_RISE * (1 - progress.get()) }],
-  }));
-  return <Animated.View style={finished || skip ? style : [style, contentStyle]}>{children}</Animated.View>;
+}: PropsWithChildren<{ reveal: AgentListRevealState; skip?: boolean; style?: StyleProp<ViewStyle> }>) {
+  const { opacity, finished } = reveal;
+  const contentStyle = useAnimatedStyle(() => ({ opacity: finished || skip ? 1 : opacity.get() }));
+  return <Animated.View style={[style, contentStyle]}>{children}</Animated.View>;
 }

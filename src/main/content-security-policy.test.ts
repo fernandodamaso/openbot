@@ -11,10 +11,11 @@ describe("buildContentSecurityPolicy", () => {
     expect(policy.split("; ").find((directive) => directive.startsWith("connect-src "))).not.toContain("localhost");
   });
 
-  it.each([true, false])("allows loopback viewer frames when packaged=%s", (packaged) => {
+  it.each([true, false])("allows loopback and shared app frames when packaged=%s", (packaged) => {
     const directives = buildContentSecurityPolicy(packaged).split("; ");
-    expect(directives.find((directive) => directive.startsWith("frame-src "))).toBe(
-      "frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: https://*.openbot.run http://127.0.0.1:* http://localhost:*",
+    const frameSrc = directives.find((directive) => directive.startsWith("frame-src "));
+    expect(frameSrc).toBe(
+      `frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: https://*.openbot.run https://*.openbot.site http://127.0.0.1:* http://localhost:*${packaged ? "" : " http://*.openbot.localhost:*"}`,
     );
     expect(directives.find((directive) => directive.startsWith("script-src "))).toBe("script-src 'self'");
   });

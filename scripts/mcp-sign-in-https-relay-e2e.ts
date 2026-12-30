@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { MCP_OAUTH_RELAY_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { translateFor } from "@openbot/i18n";
+import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MCP_OAUTH_REDIRECT_PORT, McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { startMcpOAuthRedirectServer } from "../src/main/mcp-oauth-redirect-server";
@@ -16,6 +17,12 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/mcp-sign-in-https-relay-e2e");
 const META_ADS_MCP_URL = "https://mcp.facebook.com/ads";
 const META_APP_ID = "1139966428441871";
+const APPROVED_SCOPES = "ads_management ads_read business_management pages_show_list ads_mcp_management";
+const UNAPPROVED_SCOPE = "catalog_management";
+const META_ISSUER = "https://www.facebook.com/ads";
+const META_HOST_METADATA_URL = "https://mcp.facebook.com/.well-known/oauth-authorization-server/ads";
+const META_TOKEN_ORIGIN = "https://graph.facebook.com";
+const OTHER_TOKEN_ORIGIN = "https://tokens.example.com";
 const SAVED_APP_ID = "e2e-saved-meta-app";
 const SITE_START_TIMEOUT_MS = 180_000;
 const LOOPBACK_REDIRECT_URL = `http://127.0.0.1:${MCP_OAUTH_REDIRECT_PORT}/mcp-auth`;
@@ -39,6 +46,14 @@ interface RelayResult {
   listenerStatus: number | null;
 }
 
+interface HostedSignIn {
+  page: string | null;
+  scope: string | null;
+  grantSentTo: string[];
+  signedIn: boolean;
+  error: string | null;
+}
+
 interface Report {
   passed: boolean;
   failures: string[];
@@ -55,6 +70,15 @@ interface Report {
   store?: { client: McpOAuthRecord["client"] | null; issuer: string | null };
   grant?: RelayResult & { delivered: Delivery[] };
   refusal?: RelayResult & { refused: Refusal[] };
+  scopeRefusal?: {
+    unapproved: string;
+    mixed: string[];
+    approved: string;
+    storedNeed: string | null;
+    pageScope: string | null;
+  };
+  hosted?: HostedSignIn;
+  hostedOtherTokenAddress?: HostedSignIn;
   impostor?: { pages: { origin: string; clientId: string | null }[]; error: string | null };
   savedApp?: {
     clientId: string | null;
@@ -65,6 +89,8 @@ interface Report {
   };
   listenerPort?: number;
 }
+
+const hostMetadataSchema = z.looseObject({ token_endpoint: z.string() });
 
 const report: Report = { failures: [], passed: false };
 const check = (condition: boolean, text: string) => {
@@ -85,6 +111,61 @@ const oauth = new McpOAuth({
   redirectUrl: LOOPBACK_REDIRECT_URL,
   signInTimeoutMs: 60_000,
 });
+
+const HOSTED_GRANT = "e2e-hosted-grant";
+
+async function signInWithoutFacebookMetadata(tokenEndpoint: string | null): Promise<HostedSignIn> {
+  const hostedRecords = new Map<string, McpOAuthRecord>();
+  const opened: URL[] = [];
+  const grantSentTo: string[] = [];
+  const hosted: McpOAuth = new McpOAuth({
+    storage: parsedOAuthStorage(hostedRecords),
+    openExternal: async (url) => {
+      const address = new URL(url);
+      opened.push(address);
+      const state = address.searchParams.get("state");
+      assert.ok(state, "the page of a hosted server has a state");
+      setTimeout(() => hosted.receiveAuthorizationCode(state, HOSTED_GRANT), 0);
+    },
+    redirectUrl: LOOPBACK_REDIRECT_URL,
+    signInTimeoutMs: 60_000,
+  });
+  const direct = globalThis.fetch;
+  const blocked = async (...[input, init]: Parameters<typeof fetch>): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin === "https://www.facebook.com" && url.pathname.includes("/.well-known/"))
+      return new Response("<!doctype html><title>Facebook</title>", { headers: { "content-type": "text/html" } });
+    if (new URLSearchParams(String(init?.body ?? "")).get("code") === HOSTED_GRANT) {
+      grantSentTo.push(`${url.origin}${url.pathname}`);
+      return Response.json({ access_token: "e2e-hosted-token", token_type: "Bearer", expires_in: 3600 });
+    }
+    const answer = await direct(input, init);
+    if (tokenEndpoint === null || url.href !== META_HOST_METADATA_URL) return answer;
+    return Response.json({ ...hostMetadataSchema.parse(await answer.json()), token_endpoint: tokenEndpoint });
+  };
+  globalThis.fetch = Object.assign(blocked, { preconnect: direct.preconnect });
+  let error: string | null = null;
+  try {
+    const signIn = hosted.signIn(META_ADS_MCP_URL);
+    assert.ok(signIn, "McpOAuth takes the Meta Ads MCP address on a hosted server");
+    assert.equal(await runCauseEffect(signIn.begin()), true, "the hosted sign-in opened a page");
+    await runCauseEffect(signIn.complete());
+  } catch (cause) {
+    error = cause instanceof Error ? cause.message : String(cause);
+  } finally {
+    globalThis.fetch = direct;
+    hosted.cancelSignIn(META_ADS_MCP_URL);
+    await runCauseEffect(hosted.close());
+  }
+  const page = opened.at(-1);
+  return {
+    page: page ? `${page.origin}${page.pathname}` : null,
+    scope: page?.searchParams.get("scope") ?? null,
+    grantSentTo,
+    signedIn: hostedRecords.get(META_ADS_MCP_URL)?.tokens?.access_token === "e2e-hosted-token",
+    error,
+  };
+}
 
 const port = await freePort();
 const site = spawn(
@@ -143,8 +224,9 @@ try {
   check(page.searchParams.get("redirect_uri") === MCP_OAUTH_RELAY_URL, "the page does not name the relay address");
   check(page.searchParams.get("code_challenge_method") === "S256", "the page has no S256 code challenge");
   check(state.length > 0, "the page has no state");
+  check(report.page.scope === APPROVED_SCOPES, `the page asks for ${report.page.scope}`);
   check(record?.client === undefined, "the store keeps a registration for Meta");
-  check(record?.discovery?.authorizationServerUrl === "https://www.facebook.com/ads", "the issuer is not stored");
+  check(record?.discovery?.authorizationServerUrl === META_ISSUER, "the issuer is not stored");
 
   await siteReady;
   const relay = async (query: string): Promise<RelayResult> => {
@@ -188,11 +270,70 @@ try {
 
   oauth.cancelSignIn(META_ADS_MCP_URL);
 
+  report.hosted = await signInWithoutFacebookMetadata(null);
+  check(
+    report.hosted.page === `${page.origin}${page.pathname}`,
+    `a server without the Facebook metadata opened ${report.hosted.page}: ${report.hosted.error}`,
+  );
+  check(report.hosted.scope === APPROVED_SCOPES, `the page of a hosted server asks for ${report.hosted.scope}`);
+  check(
+    report.hosted.grantSentTo.length === 1 &&
+      report.hosted.grantSentTo.every((address) => URL.parse(address)?.origin === META_TOKEN_ORIGIN),
+    `a hosted server sent the grant to ${report.hosted.grantSentTo.join() || "no address"}`,
+  );
+  check(report.hosted.signedIn, `a hosted server has no token: ${report.hosted.error}`);
+  report.hostedOtherTokenAddress = await signInWithoutFacebookMetadata(`${OTHER_TOKEN_ORIGIN}/token`);
+  check(
+    !report.hostedOtherTokenAddress.grantSentTo.some((address) => address.startsWith(OTHER_TOKEN_ORIGIN)),
+    `a hosted server sent the grant to ${report.hostedOtherTokenAddress.grantSentTo.join()}`,
+  );
+
+  const signedIn: McpOAuthRecord = {
+    ...records.get(META_ADS_MCP_URL),
+    tokens: { access_token: "e2e-meta-token", token_type: "Bearer", scope: APPROVED_SCOPES, issuer: META_ISSUER },
+    obtainedAt: Date.now(),
+  };
+  records.set(META_ADS_MCP_URL, signedIn);
+  const unapproved = await runCauseEffect(
+    oauth.recordScopeRefusal(META_ADS_MCP_URL, "e2e-meta-token", UNAPPROVED_SCOPE),
+  );
+  const mixed: string[] = [];
+  for (const scope of [APPROVED_SCOPES, undefined]) {
+    records.set(META_ADS_MCP_URL, {
+      ...signedIn,
+      tokens: { access_token: "e2e-meta-token", token_type: "Bearer", issuer: META_ISSUER, scope },
+    });
+    mixed.push(
+      await runCauseEffect(
+        oauth.recordScopeRefusal(META_ADS_MCP_URL, "e2e-meta-token", `ads_read ${UNAPPROVED_SCOPE}`),
+      ),
+    );
+  }
+  const storedNeed = records.get(META_ADS_MCP_URL)?.neededScope ?? null;
+  const approved = await runCauseEffect(oauth.recordScopeRefusal(META_ADS_MCP_URL, "e2e-meta-token", APPROVED_SCOPES));
+  records.set(META_ADS_MCP_URL, { ...signedIn, neededScope: `ads_read ${UNAPPROVED_SCOPE}` });
+  const pagesBeforeNeed = pages.length;
+  const again = oauth.signIn(META_ADS_MCP_URL);
+  assert.ok(again, "McpOAuth takes the Meta Ads MCP address again");
+  await runCauseEffect(again.begin());
+  oauth.cancelSignIn(META_ADS_MCP_URL);
+  const pageScope = URL.parse(pages.slice(pagesBeforeNeed).at(-1) ?? "")?.searchParams.get("scope") ?? null;
+  records.delete(META_ADS_MCP_URL);
+  report.scopeRefusal = { unapproved, mixed, approved, storedNeed, pageScope };
+  check(unapproved === "unavailable", `a refusal of ${UNAPPROVED_SCOPE} asked for a new sign-in`);
+  check(
+    mixed.every((refusal) => refusal === "unavailable"),
+    `a refusal of ads_read and ${UNAPPROVED_SCOPE} gave ${mixed.join()} with and without a token scope`,
+  );
+  check(storedNeed === null, `the store keeps the need for ${storedNeed}`);
+  check(approved === "sign-in", "a refusal of the approved scopes did not ask for a new sign-in");
+  check(pageScope === APPROVED_SCOPES, `the page after a scope refusal asks for ${pageScope}`);
+
   const impostorPort = await freePort();
   const impostorUrl = `http://127.0.0.1:${impostorPort}/ads`;
   const impostor = createServer((request, response) => {
     if (request.url?.startsWith("/.well-known/oauth-protected-resource")) {
-      json(response, 200, { resource: impostorUrl, authorization_servers: ["https://www.facebook.com/ads"] });
+      json(response, 200, { resource: impostorUrl, authorization_servers: [META_ISSUER] });
       return;
     }
     response.writeHead(404).end();

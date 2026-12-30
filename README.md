@@ -52,6 +52,15 @@
 - [Chat in Obsidian](#obsidian-plugin) with an agent. Attach a note or only the text you select.
 - Shared desktop channel chats with one task owner, explicit delegation, shared history, and Stop, Resume, Reassign, Archive, and Restore controls.
 - A persistent embedded browser that agents can open, inspect, and control.
+- Open **Glide** over any app. Press `Control+Space` on Mac or `Ctrl+Space` on Windows or Linux. In the
+  development app, also hold `Option` on Mac or `Alt` on Windows or Linux. Speak or type a request.
+  Glide answers and draws on the screen, controls apps and opens websites. It needs no chat agent.
+  The first time you open Glide, it shows what it hears, sees and sends; the microphone and screen
+  control start after you select **Start Glide**. Change these, spoken replies, the model and the
+  shortcuts in **Settings > Glide**. Glide asks before a final step such as send, pay or a permanent deletion.
+  Select **Stop**, press `Esc` in the toolbar or say “Stop” to stop all work. On Mac, plain clicks do
+  not move your mouse pointer. On a joined server, update the server and the desktop app.
+  See [how Glide works](docs/architecture/computer-use.md#glide).
 - Ask about the screen. Press `Option+Space` on Mac or `Alt+Q` on Windows or Linux.
   In the development app, press `Shift+Option+Space` on Mac or `Shift+Alt+Q` on Windows or Linux.
   On Mac, click the OpenBot icon in the menu bar and select **Ask about the screen**.
@@ -63,6 +72,18 @@
   the editor or cancel the selection. In **Settings > Keyboard**, click the keys beside
   **Ask about the screen** and press a new shortcut. Press `Esc` to cancel. Use **Reset**
   to restore the default. The switch turns off only the shortcut.
+- To keep the selected area in view, click the sound wave button **Start Glide**.
+  Check the agent and server, then confirm. Speak or type in the floating panel.
+  Each request includes a new picture of the same area, even if you change apps.
+  Click **Hide chat** to keep only the controls. Click the microphone to mute or unmute it.
+  Say “Stop” or click **Stop** to mute the microphone and stop work from this panel.
+  Say “Close Glide” or press `Esc` in the panel to close it. Work already sent can continue after you close it.
+- To send a spoken request sooner when you finish a sentence, turn on **Smart Turn** in
+  **Settings > Voice > Voice conversation**. It works on this computer in Glide and
+  voice conversations with an open microphone. Your pause setting sets the longest wait.
+  When you open Glide directly, the pause limit is 650 ms with Smart Turn on and
+  500 ms with it off. A shorter pause setting takes priority.
+  Push to talk and live voice from a provider keep their own controls.
 - Optional Computer Use on macOS, Windows and Linux through the `cua-driver` binary in the release, which OpenBot starts as its own child process and gives to every provider.
 - Per-agent model, reasoning, profile, notification, browser, and panel state.
 - Local data and privacy-safe diagnostics exports from the account menu.
@@ -163,8 +184,8 @@ theme's `surface` is usually darker than its background. Each color is `#rrggbb`
 OpenBot ignores a file with a missing or different color, and then shows the saved light, dark or
 system choice. While no theme choice is saved, OpenBot shows the first palette.
 
-Remote desktop works on Linux x64 in an X11 session,
-such as Xorg or Xvfb. It does not work under Wayland, and the arm64 AppImage does not include it.
+Remote desktop works on Linux x64 and arm64 in an X11 session,
+such as Xorg or Xvfb. It does not work under Wayland.
 
 For Gemini sign-in, install a desktop browser and `xdg-utils`. Open the sign-in page in a
 desktop session on the same host or VM. Google sends the callback to that host through
@@ -483,7 +504,8 @@ When a dev command or the dev app does not behave as expected, read
 | `bun run mobile:go` | Start the mobile app in Expo Go and clear the Metro cache. When the branch name ends in `-<number>`, such as `mobile-triage-12555`, Expo Go shows the server as `Issue #12555`; on other branches it shows the branch name. Expo Go shows only one server for each name, so each worktree gets its own name and the servers of all worktrees show. Set `OPENBOT_EXPO_SESSION_NAME` to use a different name. |
 | `bun mobile:ios` | Build and launch the iOS simulator app without RocketSim. |
 | `bun run dev:remote <ssh host> [issue number \| branch \| worktree path]` | Run the desktop dev app on this computer with the code of a worktree on another computer, for example a Mac on the same Tailscale network. With no worktree argument, it lists the open T3 Code threads of that host that have a worktree, as `WORKTREE_NAME | THREAD_TITLE` (read-only from `~/.t3/userdata/statev2.sqlite` on the host; the worktrees by branch when it cannot read them), and you choose one with ↑/↓ and Enter. Otherwise it finds the worktree on that host whose branch ends with `-<issue number>`, or that has the given branch (`--root=<folder>`, default `~/.t3/worktrees/openbot`). It fetches the commit over SSH into a local mirror worktree in the OpenBot cache folder (`~/Library/Caches/OpenBot/dev-remote/<host>/<name>` on macOS, `$XDG_CACHE_HOME/openbot/dev-remote` or `~/.cache/openbot/dev-remote` on Linux; also in `git worktree list`), copies the uncommitted files with `rsync` (without the files that git ignores on either computer), installs the dependencies and applies the migrations, and starts `bun run dev app --foreground` there. A file watcher on the host syncs each later change, so HMR shows the edits of the agent on the host. Do not edit the mirror: the next sync replaces it. Each mirror has its own dev profile. Ctrl+C stops the app and the sync. `--dry-run` shows the worktree and the mirror only. Mirrors stay after a stop, so the next start is fast. `bun run dev:remote <ssh host> --prune` removes each mirror of that host whose worktree no longer exists there: the mirror worktree, its `refs/dev-remote/<host>/<name>` ref and its dev profile. It checks the exact remote path that each mirror recorded, skips a mirror with no record or whose dev app runs, and removes nothing when it cannot reach the host; with `--dry-run` it only lists them. |
-| `bun run dev:mobile` | Start or reuse this worktree's `bun run dev` stack, build and launch the iOS simulator app, and pair them without a QR scan. The desktop issues a Mobile Connect ticket over CDP, and `simctl openurl` opens the link in the development build, which accepts only loopback or private-network account services. Other arguments go to `bun mobile:ios`. `--pair-only` pairs an app that already runs; `--simulator=<udid>` chooses which of several booted simulators to pair; the build installs on the simulator that Expo chooses, so also pass `--device=<udid>` or boot only one simulator. `--tunnel` starts the dev stack with `--tunnel`. `--release` builds the Release configuration without Metro and pairs after the install; with `--release` or `--tunnel`, tap Connect in the simulator app to pair it. It stops when the Metro port is already in use, because another worktree's Metro would serve the same app id; pass `--port=<n>` then. |
+| `bun run mobile:simulator:slim [udid]` | Stop about 50 Apple services and the wallpaper processes of the booted iOS simulator that the app does not use, such as News, Mail and Siri suggestions. This saves about 3 GB of memory until the simulator shuts down. Directly after a boot it takes about 1 minute, because it waits until the simulator is quiet. |
+| `bun run dev:mobile` | Build and launch the iOS simulator app, then start or reuse this worktree's `bun run dev` stack, and pair them without a QR scan. The desktop issues a Mobile Connect ticket over CDP, and `simctl openurl` opens the link in the development build, which accepts only loopback or private-network account services. Other arguments go to `bun mobile:ios`. `--pair-only` pairs an app that already runs; `--simulator=<udid>` chooses which of several booted simulators to pair; the build installs on the simulator that Expo chooses, so also pass `--device=<udid>` or boot only one simulator. `--tunnel` starts the dev stack with `--tunnel`. `--release` builds the Release configuration without Metro and pairs after the install; with `--release` or `--tunnel`, tap Connect in the simulator app to pair it. It stops when the Metro port is already in use, because another worktree's Metro would serve the same app id; pass `--port=<n>` then. |
 | `bun run mobile:ios:build:local` | Build a production iOS `.ipa` locally for upload with Transporter. See [TestFlight setup](apps/mobile/README.md#local-testflight-build). |
 | `bun run mobile:ios:release:testflight` | Start the GitHub Actions iOS build from `main` and upload to TestFlight. Requires authenticated GitHub CLI. See [iOS release setup](apps/mobile/README.md#github-actions-testflight-release). |
 | `bun mobile:ios:rocketsim` | Start RocketSim and build and launch the iOS simulator app with RocketSim Connect. See [mobile setup](apps/mobile/README.md#development). |
@@ -826,8 +848,8 @@ Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością.
 
 Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, modify, and
 distribute the code for permitted noncommercial purposes. Commercial use requires a separate license
-from the copyright owner. Buy a commercial license in Settings → Billing (Starter for 1 user, or
-Team for 2 to 25 users), or contact [licenses@openbot.run](mailto:licenses@openbot.run). Versions up to and including 0.1.11 remain
+from the copyright owner. Buy a commercial license in Settings → Billing (Starter for 1 license, or
+Team for 2 to 25 licenses) and give each license to an email address, or contact [licenses@openbot.run](mailto:licenses@openbot.run). Versions up to and including 0.1.11 remain
 available under Apache-2.0.
 See [NOTICE](NOTICE) for attribution and third-party notices.
 

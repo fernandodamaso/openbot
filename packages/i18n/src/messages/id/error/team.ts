@@ -52,6 +52,7 @@ export const messages = {
   "error.team.signInRequired": "Anda harus masuk ke OpenBot.",
   "error.team.authenticationRequired": "Autentikasi diperlukan.",
   "error.team.agentNotFound": "Agen tidak ditemukan.",
+  "error.team.avatarStateLocalOnly": "Gambar avatar untuk tiap status hanya didukung di komputer ini.",
   "error.team.routeNotFound": "Rute tidak ditemukan.",
   "error.team.requestFailed": "Permintaan gagal.",
   "error.team.browserPageNotOpened":

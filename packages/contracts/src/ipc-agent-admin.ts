@@ -5,12 +5,14 @@ import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentAccess,
+  type AgentAutomationLevel,
   type AgentBackupModels,
   type AgentDefaults,
   type AgentModelChoice,
   type AgentUsageLimitReturn,
   agentBackupModelFields,
   isAgentAccess,
+  isAgentAutomationLevel,
   isAgentBackupModels,
   isAgentDefaults,
   isAgentUsageLimitReturn,
@@ -99,6 +101,7 @@ export function parseUpdateAgentAdminSettingsInput(value: unknown): UpdateAgentA
 export interface AgentHostSettings {
   computerUse: boolean;
   allowAutomation: boolean;
+  automationLevel?: AgentAutomationLevel;
   busyMessageMode: BusyMessageMode | null;
   defaultBusyMessageMode: BusyMessageMode;
 }
@@ -107,6 +110,7 @@ export interface UpdateAgentHostSettingsInput {
   agentId: string;
   computerUse?: boolean;
   allowAutomation?: boolean;
+  automationLevel?: AgentAutomationLevel;
   busyMessageMode?: BusyMessageMode | null;
 }
 
@@ -115,6 +119,7 @@ export function isAgentHostSettings(value: unknown): value is AgentHostSettings 
     isDynamicRecord(value) &&
     isBoolean(value.computerUse) &&
     isBoolean(value.allowAutomation) &&
+    (value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)) &&
     (value.busyMessageMode === null || isBusyMessageMode(value.busyMessageMode)) &&
     isBusyMessageMode(value.defaultBusyMessageMode)
   );
@@ -131,16 +136,21 @@ export function parseUpdateAgentHostSettingsInput(value: unknown): UpdateAgentHo
     !isIdentifier(value.agentId) ||
     (value.computerUse !== undefined && !isBoolean(value.computerUse)) ||
     (value.allowAutomation !== undefined && !isBoolean(value.allowAutomation)) ||
+    (value.automationLevel !== undefined && !isAgentAutomationLevel(value.automationLevel)) ||
     (value.busyMessageMode !== undefined &&
       value.busyMessageMode !== null &&
       !isBusyMessageMode(value.busyMessageMode)) ||
-    (value.computerUse === undefined && value.allowAutomation === undefined && value.busyMessageMode === undefined)
+    (value.computerUse === undefined &&
+      value.allowAutomation === undefined &&
+      value.automationLevel === undefined &&
+      value.busyMessageMode === undefined)
   ) {
     throw new Error("Invalid agent settings update.");
   }
   const input: UpdateAgentHostSettingsInput = { agentId: value.agentId };
   if (value.computerUse !== undefined) input.computerUse = value.computerUse;
   if (value.allowAutomation !== undefined) input.allowAutomation = value.allowAutomation;
+  if (value.automationLevel !== undefined) input.automationLevel = value.automationLevel;
   if (value.busyMessageMode !== undefined) input.busyMessageMode = value.busyMessageMode;
   return input;
 }
@@ -473,12 +483,13 @@ export const AGENT_DEFAULT_SETTING_KEYS = [
 ] as const;
 export type AgentDefaultSetting = (typeof AGENT_DEFAULT_SETTING_KEYS)[number];
 
-export const AGENT_DEFAULT_CHOICES = ["default", "on", "off"] as const;
+export const AGENT_DEFAULT_CHOICES = ["default", "on", "view", "off"] as const;
 export type AgentDefaultChoice = (typeof AGENT_DEFAULT_CHOICES)[number];
 
 export interface AgentDefaultsAgentValues {
   agentId: string;
   allowAutomation: boolean | null;
+  automationLevel?: AgentAutomationLevel | null;
   allowNewChat: boolean | null;
   quickAcknowledgement: boolean | null;
   busyMessageMode: BusyMessageMode | null;
@@ -496,6 +507,13 @@ export function agentDefaultChoiceValues(
 ): Partial<Omit<AgentDefaultsAgentValues, "agentId">> {
   if (setting === "busyMessageMode")
     return { busyMessageMode: choice === "default" ? null : choice === "on" ? "steer" : "queue" };
+  if (setting === "allowAutomation") {
+    if (choice === "default") return { allowAutomation: null, automationLevel: null };
+    if (choice === "view") return { allowAutomation: false, automationLevel: "view" };
+    return choice === "on"
+      ? { allowAutomation: true, automationLevel: "full" }
+      : { allowAutomation: false, automationLevel: "off" };
+  }
   return { [setting]: choice === "default" ? null : choice === "on" };
 }
 
@@ -512,6 +530,11 @@ function decodeOwnFlag(value: unknown): boolean | null {
   throw new Error("Invalid agent defaults.");
 }
 
+function decodeOwnAutomationLevel(value: unknown): AgentAutomationLevel | null | undefined {
+  if (value === undefined || value === null || isAgentAutomationLevel(value)) return value;
+  throw new Error("Invalid agent defaults.");
+}
+
 export function decodeAgentDefaultsOverview(value: unknown): AgentDefaultsOverview {
   if (
     !isDynamicRecord(value) ||
@@ -524,6 +547,7 @@ export function decodeAgentDefaultsOverview(value: unknown): AgentDefaultsOvervi
   return {
     defaults: {
       allowAutomation: defaults.allowAutomation,
+      ...(defaults.automationLevel === undefined ? {} : { automationLevel: defaults.automationLevel }),
       allowNewChat: defaults.allowNewChat,
       quickAcknowledgement: defaults.quickAcknowledgement,
       planStartAfterMs: defaults.planStartAfterMs,
@@ -538,9 +562,11 @@ export function decodeAgentDefaultsOverview(value: unknown): AgentDefaultsOvervi
         (agent.busyMessageMode !== null && !isBusyMessageMode(agent.busyMessageMode))
       )
         throw new Error("Invalid agent defaults.");
+      const automationLevel = decodeOwnAutomationLevel(agent.automationLevel);
       return {
         agentId: agent.agentId,
         allowAutomation: decodeOwnFlag(agent.allowAutomation),
+        ...(automationLevel === undefined ? {} : { automationLevel }),
         allowNewChat: decodeOwnFlag(agent.allowNewChat),
         quickAcknowledgement: decodeOwnFlag(agent.quickAcknowledgement),
         busyMessageMode: agent.busyMessageMode,
@@ -557,6 +583,10 @@ export function parseUpdateAgentDefaultsInput(value: unknown): UpdateAgentDefaul
     if (flag === undefined) continue;
     if (!isBoolean(flag)) throw new Error("Invalid agent defaults.");
     input[key] = flag;
+  }
+  if (value.automationLevel !== undefined) {
+    if (!isAgentAutomationLevel(value.automationLevel)) throw new Error("Invalid agent defaults.");
+    input.automationLevel = value.automationLevel;
   }
   if (value.planStartAfterMs !== undefined) {
     if (!isPlanStartAfterMs(value.planStartAfterMs)) throw new Error("Invalid agent defaults.");
@@ -584,7 +614,8 @@ export function parseSetAgentDefaultChoiceInput(value: unknown): SetAgentDefault
     value.agentIds.length > AGENT_DEFAULTS_MAX_AGENTS ||
     !value.agentIds.every(isIdentifier) ||
     !isOneOf(AGENT_DEFAULT_SETTING_KEYS, value.setting) ||
-    !isOneOf(AGENT_DEFAULT_CHOICES, value.choice)
+    !isOneOf(AGENT_DEFAULT_CHOICES, value.choice) ||
+    (value.choice === "view" && value.setting !== "allowAutomation")
   )
     throw new Error("Invalid agent default choice.");
   return { agentIds: [...value.agentIds], setting: value.setting, choice: value.choice };

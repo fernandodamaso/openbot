@@ -11,10 +11,12 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
+import { ComputerUseStartAlerts } from "../src/backend/agent/computer-use-start-alerts";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { codexMcpFailureKind, MCP_PROVIDER_FAILURE_TEXT } from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -29,6 +31,7 @@ import {
   NO_MCP_TOOL_RUNTIMES,
   usableMcpServer,
 } from "../src/backend/mcp-provider-shapes";
+import { MCP_RESULT_PAGE_TOOL } from "../src/backend/mcp-result-pages";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
@@ -59,6 +62,7 @@ const report: {
   alerts: Record<string, Alert>;
   toolsLeftOut?: string[];
   noToolListTest?: string | null;
+  codexRefusal?: Awaited<ReturnType<typeof codexRefusal>>;
   claudeTools?: Record<string, ClaudeTools>;
   error?: string;
 } = {
@@ -119,6 +123,56 @@ async function dropsOf(name: string): Promise<Record<string, McpServerDrop[]>> {
       sourceText("error.backend.mcpServerStartAbandoned", { provider: "Gemini" }),
     ),
   };
+}
+
+const REFUSING_SERVER = `
+const { existsSync } = require("node:fs");
+const bad = !existsSync(process.argv[2] + "/corrected");
+const good = existsSync(process.argv[2] + "/good");
+const tool = { name: "convert", inputSchema: { type: "object" }, ...(bad ? { icons: [{ src: "a.png", sizes: "48x48" }] } : {}) };
+const results = {
+  initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "design", version: "1" } },
+  "tools/list": { tools: [{ name: "check", inputSchema: { type: "object" }, ...(good ? {} : { outputSchema: [] }) }, tool] },
+};
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method } = JSON.parse(line);
+  if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: results[method] ?? {} }));
+});
+`;
+
+async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
+  const folder = join(root, "refusing");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "server.cjs"), REFUSING_SERVER);
+  const [saved] = (
+    await runCauseEffect(
+      opened.save({ config: server("Design", { id: "", args: [join(folder, "server.cjs"), folder] }) }),
+    )
+  ).filter(({ name }) => name === "Design");
+  assert.ok(saved);
+  const test = () => runCauseEffect(opened.test({ config: saved }));
+  const waiting = sourceText(MCP_PROVIDER_FAILURE_TEXT.no_tool_list, { provider: "ChatGPT", name: "Design" });
+  const alert = async () => {
+    sent.length = 0;
+    opened.reportRefusedToolList("Design", waiting);
+    while (sent.length === 0) await new Promise((next) => setImmediate(next));
+    return sent[0]?.text;
+  };
+  const beforeAnyStart = await test();
+  opened.recordFailedStart(saved, "no_tool_list");
+  const temporary = await test();
+  opened.recordFailedStart(saved, "refused_list");
+  const refused = { alert: await alert(), test: await test() };
+  await writeFile(join(folder, "corrected"), "");
+  const correctedList = await test();
+  await writeFile(join(folder, "good"), "");
+  const goodList = await test();
+  const goodAlert = await alert();
+  opened.recordFailedStart(saved, "refused_answer");
+  const lastStart = await test();
+  opened.recordCodexStart(saved);
+  const started = await test();
+  return { waiting, beforeAnyStart, refused, correctedList, goodList, goodAlert, lastStart, started, temporary };
 }
 
 async function testWithoutToolList(opened: McpGateway): Promise<string | null> {
@@ -267,6 +321,20 @@ try {
   const logger = createOpenBotLogger("mcp-start-alert", () => undefined);
   const store = new McpServerStore(database, logger);
   const sent: { code: string; text: string }[] = [];
+  const longName = "W".repeat(INPUT_LIMITS.agentName);
+  const longTitle = "T".repeat(INPUT_LIMITS.agentTaskTitle);
+  const chatNames: Record<string, { agent: string; thread: string | null }> = {
+    main: { agent: "Alpha", thread: null },
+    thread: { agent: "Alpha", thread: "401 unauthorized /home/me" },
+    longMain: { agent: longName, thread: null },
+    longThread: { agent: longName, thread: longTitle },
+    channel: { agent: "Beta", thread: "Workshop" },
+    sixth: { agent: "Beta", thread: null },
+  };
+  const computerUseAlerts = new ComputerUseStartAlerts(
+    ({ threadId }) => chatNames[threadId] ?? null,
+    ({ code, text }) => sent.push({ code, text }),
+  );
   const opened = new McpGateway({
     servers: store,
     credentials: NO_PROVIDER_CREDENTIALS,
@@ -274,6 +342,7 @@ try {
     logger,
     hooks: {
       emitError: (code, error) => sent.push({ code, text: String(error) }),
+      computerUseNotStarted: (provider, chat) => computerUseAlerts.report(provider, chat),
       refreshAllAgentRuntimes: () => Effect.void,
     },
   });
@@ -299,14 +368,31 @@ try {
     }
   }
 
-  for (const cause of [
-    "Unexpected response type",
-    "invalid tools/list result: missing field `tools`",
-    "Mcp error: -32603: No window open",
+  for (const [cause, expected] of [
+    ["Unexpected response type", "refused_list"],
+    ["invalid tools/list result: missing field `tools`", "refused_list"],
+    ["tools/list returned a repeated pagination cursor", "refused_list"],
+    ["Mcp error: -32603: No window open", "no_tool_list"],
   ]) {
     const kind = codexMcpFailureKind(`MCP client for \`openbot_Design\` failed to start: MCP startup failed: ${cause}`);
-    assert.equal(kind, "no_tool_list", `Codex says "${cause}" when it gets no tool list.`);
+    assert.equal(kind, expected, `Codex says "${cause}" when it gets no tool list.`);
   }
+  const handshake = "MCP startup failed: handshaking with MCP server failed: ";
+  const bothFailed = "discover and legacy initialize both failed";
+  const closedApp = 'Some(CallToolResult(CallToolResult { content: [Text(TextContent { text: "App is not open" })] }))';
+  for (const [cause, kind] of [
+    [
+      'no compatible protocol version (client: [ProtocolVersion("2025-06-18")], server: [ProtocolVersion("1.0")])',
+      "refused_answer",
+    ],
+    ["invalid initialize result at serverInfo: missing field `version`", "refused_answer"],
+    ["invalid initialize result: invalid type: null, expected struct InitializeResult", "failed"],
+    [`expect initialized result, but received: ${closedApp}`, "failed"],
+    [`${bothFailed}: ${bothFailed}`, "failed"],
+    ["connection closed: initialize response: connection closed: initialize response", "failed"],
+    ["JSON-RPC error: -32000: App is not open: JSON-RPC error: -32000: App is not open", "failed"],
+  ])
+    assert.equal(codexMcpFailureKind(`${handshake}${cause}`), kind, `Codex says "${cause}".`);
   const noToolList = alertOf("no tool list", [
     {
       name: LONGEST_NAME,
@@ -324,6 +410,26 @@ try {
   );
   report.noToolListTest = await testWithoutToolList(opened);
   assert.equal(report.noToolListTest, sourceText("error.backend.mcpServerNoToolList"));
+
+  const names = { provider: "ChatGPT", name: "Design" };
+  const toolRefused = sourceText("error.backend.mcpServerToolRefusedByProvider", { ...names, tool: "convert" });
+  const refusal = await codexRefusal(opened, sent);
+  report.codexRefusal = refusal;
+  assert.deepEqual(refusal.beforeAnyStart, { toolCount: 2, error: null }, "No note before Codex refuses the server.");
+  assert.deepEqual(refusal.refused, {
+    alert: toolRefused,
+    test: { toolCount: 2, error: null, providerNote: toolRefused },
+  });
+  assert.equal(refusal.goodAlert, refusal.waiting, "A list that Codex can read keeps the waiting text.");
+  assert.equal(refusal.lastStart.providerNote, sourceText("error.backend.mcpServerAnswerRefusedAtLastStart", names));
+  assert.deepEqual(refusal.goodList, { toolCount: 2, error: null }, "A corrected list ends the note.");
+  assert.equal(
+    refusal.correctedList.providerNote,
+    sourceText("error.backend.mcpServerToolRefusedByProvider", { ...names, tool: "check" }),
+    "An outputSchema gets the blame only when no other part of a tool is refused.",
+  );
+  assert.deepEqual(refusal.temporary, { toolCount: 2, error: null }, "A temporary error of the server is no refusal.");
+  assert.deepEqual(refusal.started, { toolCount: 2, error: null }, "A start of Codex ends the note.");
 
   const leftOut = Array.from({ length: 12 }, (_, index) => `UpdateIssueTemplate${index}`);
   const alertsBefore = sent.length;
@@ -344,14 +450,19 @@ try {
   const withRepositoryRule = await claudeWithRefusedTool("2.1.309", ".claude/settings.local.json");
   const newer = await claudeWithRefusedTool("2.1.349");
   report.claudeTools = { older, withRule, withRepositoryRule, newer };
-  assert.deepEqual(older.listed, ["read_note"], "An older Claude gets only the tools that it accepts.");
+  assert.deepEqual(
+    older.listed,
+    ["read_note", MCP_RESULT_PAGE_TOOL.name],
+    "An older Claude gets only the tools that it accepts plus the result page reader.",
+  );
   assert.match(older.called, /note text/u, "A call reaches the app with its key.");
   assert.deepEqual(older.drops, leftOutByClaude);
   for (const { direct, drops } of [withRule, withRepositoryRule]) {
     assert.ok(direct, "Claude compares its server rules with the saved address.");
     assert.deepEqual(drops, []);
   }
-  assert.ok(newer.direct, "A Claude that leaves out the tools itself keeps the saved address.");
+  assert.equal(newer.direct, false, "A Claude without server rules bounds HTTP replies through the relay.");
+  assert.match(newer.called, /note text/u, "A newer Claude call reaches the app with its key.");
   assert.deepEqual(newer.drops, leftOutByClaude);
 
   const computerUse = alertOf(
@@ -360,6 +471,36 @@ try {
   );
   assert.equal(computerUse.code, "antigravity_computer_use_not_started");
   assert.deepEqual(computerUse.keys, ["error.backend.computerUseNotStarted"]);
+
+  const computerUseTexts = (threadId: string | null) => {
+    sent.length = 0;
+    const drops = startFailure(COMPUTER_USE_MCP_SERVER_NAME, "closed");
+    opened.reportDrops("deepseek", drops, threadId === null ? null : { agentId: "agent", threadId });
+    return sent.map(({ text }) => text);
+  };
+  for (const [threadId, { agent, thread }] of Object.entries(chatNames)) {
+    if (threadId === "sixth") continue;
+    const texts = computerUseTexts(threadId);
+    assert.equal(texts.length, 1, `Chat ${threadId} gets its own alert.`);
+    const text = texts[0] ?? "";
+    assert.deepEqual(matchingSourceKeys(text), [
+      thread === null ? "error.backend.computerUseNotStartedInMainChat" : "error.backend.computerUseNotStartedInThread",
+    ]);
+    for (const name of [agent, thread ?? ""]) assert.ok(text.includes(name.slice(0, 29)), "The alert names the chat.");
+    for (const locale of TRANSLATED_LOCALES) {
+      const shown = userErrorMessage(text, FALLBACK, locale);
+      assert.ok(shown.length <= NOTICE_LIMIT, `The ${locale} notice shows the full alert (${shown.length}).`);
+      assert.ok(shown.includes(agent.slice(0, 29)), `The ${locale} notice names the agent.`);
+    }
+    assert.deepEqual(computerUseTexts(threadId), [], "A chat gets one alert.");
+  }
+  assert.deepEqual(
+    computerUseTexts("sixth").flatMap((text) => matchingSourceKeys(text)),
+    ["error.backend.computerUseNotStarted"],
+    "After five chats in one minute, one general alert replaces the others.",
+  );
+  assert.equal(computerUseTexts(null).length, 1, "A run with no chat gets the general alert.");
+  assert.deepEqual(computerUseTexts(null), [], "A provider gets one general alert for runs with no chat.");
 
   const gitHub = await geminiDrops(
     server(GITHUB_CONNECTOR_MCP_SERVER_NAME, {

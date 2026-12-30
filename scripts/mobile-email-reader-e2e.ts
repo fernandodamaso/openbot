@@ -25,6 +25,11 @@ const newsletter = `</script><script>parent.document.title="unsafe"</script><for
     <img width="42" src="cid:test"><img width="42" src="cid:test">
     <div style="position:absolute;left:9999px;width:1px;height:1px"></div>
   </td></tr></table>`;
+const lessCommonPictures = {
+  "srcset only": `<p>Hello</p><img alt="Logo" srcset="${site}/first.png 1x, ${site}/second.png 2x">`,
+  "picture source only": `<p>Hello</p><picture><source srcset="${site}/first.png"><img alt="Logo"></picture>`,
+  "inside a form": `<form action="${site}"><p>Hello</p><img src="${site}/first.png"><input><button>Go</button></form>`,
+};
 
 declare global {
   interface Window {
@@ -108,6 +113,18 @@ try {
   await page.evaluate(showEmailPictures(newsletter));
   await frame.locator('img[alt="Logo"]').waitFor();
   assert.equal(await page.title(), "");
+  for (const [name, source] of Object.entries(lessCommonPictures)) {
+    requests.length = 0;
+    await page.goto("about:blank");
+    await page.setContent(emailReaderDocument(source, "Message").replace("<head>", `<head>${bridge}`));
+    await page.waitForFunction(() => window.readerEvents.some((value) => /^size:[1-9]\d*:1$/u.test(value)));
+    assert.equal(await frame.locator("form,input,button").count(), 0, name);
+    assert.equal(await frame.getByText("Hello").count(), 1, name);
+    assert.deepEqual(requests, [], name);
+    await page.evaluate(showEmailPictures(source));
+    await frame.locator('img[src^="https:"]').waitFor();
+    assert.deepEqual(requests, [`${site}/first.png`], name);
+  }
   assert.deepEqual(errors, []);
   const report = {
     sizes: finalEvents.filter((value) => value.startsWith("size:")),

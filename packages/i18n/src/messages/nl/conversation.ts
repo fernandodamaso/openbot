@@ -184,9 +184,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Druk om te praten",
   "conversation.voice.holdToTalk": "Houd ingedrukt om te praten",
   "conversation.voice.downloading": "Voorbereiden {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex live spraak kan niet starten",
+  "conversation.voice.liveCodexMissing.title": "GPT live spraak kan niet starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is niet gedownload op de computer waarop deze agent draait. Dit gesprek gebruikt de stem van OpenBot.",
+  "conversation.voice.geminiFallback.title": "Dit gesprek gebruikt de stem van OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Deze server ondersteunt geen Gemini live spraak in threads. Werk OpenBot bij op de computer waarop de server draait.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot kon niet controleren of deze agent Gemini live spraak kan gebruiken. Probeer het later opnieuw.",
   "conversation.voice.spaceKey": "Spatiebalk",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -206,6 +211,8 @@ export const messages = {
     "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "conversation.voice.notSent": "Het bericht is niet verstuurd. Spreek opnieuw.",
   "conversation.voice.openSettings": "Spraakinstellingen",
+  "conversation.voice.chooseAccountLink": "Kies een ander",
+  "conversation.voice.signInAgainLink": "log opnieuw in",
   "conversation.voice.replyFailed": "De agent kon niet antwoorden. De chat toont de reden.",
   "conversation.voice.offline": "De server is niet verbonden. Het gesprek gaat verder zodra hij weer verbonden is.",
   "conversation.speech.label": "{name} leest het antwoord voor",

@@ -1,4 +1,4 @@
-import { CRM_TEXT_FIELDS, type CrmChange, type CrmCustomer } from "@openbot/contracts/ipc";
+import { CRM_TEXT_FIELDS, type CrmChange, type CrmCustomer, type CrmOverview } from "@openbot/contracts/ipc";
 
 const CUSTOMER_EDIT_KEYS = [
   ...CRM_TEXT_FIELDS,
@@ -65,4 +65,41 @@ export function applyCustomerEdit(customer: CrmCustomer, edit: CrmCustomerEdit):
 export function rollBackCustomerEdit(customer: CrmCustomer, edit: CrmCustomerEdit): void {
   for (const key of edit.keys) restoreKey(customer, key, edit);
   if (customer.revision === edit.after.revision) customer.revision = edit.before.revision;
+}
+
+export interface CrmAgentAccess {
+  agentIds: string[];
+  trustedAgentIds: string[] | null;
+}
+
+export type CrmAccessChange = Extract<CrmChange, { kind: "agent-access" | "agent-level" }>;
+
+export function isAccessChange(change: CrmChange): change is CrmAccessChange {
+  return change.kind === "agent-access" || change.kind === "agent-level";
+}
+
+export function agentAccess(overview: CrmOverview): CrmAgentAccess {
+  return {
+    agentIds: [...overview.agentIds],
+    trustedAgentIds: overview.trustedAgentIds === undefined ? null : [...overview.trustedAgentIds],
+  };
+}
+
+export function showAgentAccess(overview: CrmOverview, access: CrmAgentAccess): void {
+  overview.agentIds = access.agentIds;
+  if (access.trustedAgentIds !== null) overview.trustedAgentIds = access.trustedAgentIds;
+}
+
+export function withAgentAccess(access: CrmAgentAccess, change: CrmAccessChange): CrmAgentAccess {
+  if (change.kind === "agent-access") {
+    const agentIds = [...change.agentIds];
+    return { agentIds, trustedAgentIds: access.trustedAgentIds?.filter((id) => agentIds.includes(id)) ?? null };
+  }
+  const { agentId, level } = change;
+  const listed = (ids: readonly string[], on: boolean) =>
+    ids.includes(agentId) === on ? [...ids] : on ? [...ids, agentId] : ids.filter((id) => id !== agentId);
+  return {
+    agentIds: listed(access.agentIds, level !== "none"),
+    trustedAgentIds: listed(access.trustedAgentIds ?? [], level === "edit"),
+  };
 }

@@ -146,8 +146,11 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: Workspac
   }, []);
 
   const agentOf = useCallback(
-    (serverId: string, agentId: string) => agents.find((agent) => agent.serverId === serverId && agent.id === agentId),
-    [agents],
+    (serverId: string, agentId: string) =>
+      actions.agentRecords.seeded()
+        ? actions.agentRecords.get(serverId, agentId)
+        : agents.find((agent) => agent.serverId === serverId && agent.id === agentId),
+    [actions, agents],
   );
   const agentOfRef = useRef(agentOf);
   agentOfRef.current = agentOf;
@@ -163,9 +166,10 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: Workspac
   const speakingId = speaking?.id;
 
   const build = useCallback(() => {
+    const snapshotAgents = actions.agentRecords.seeded() ? actions.agentRecords.all() : agents;
     const watch = buildWatchSnapshot({
       servers,
-      agents,
+      agents: snapshotAgents,
       hidden: (serverId) => preferences[serverId]?.hidden ?? [],
       hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
       pins: (serverId) => {
@@ -304,10 +308,12 @@ function CarPlaySession({ servers, serversReady, agents, preferences }: Workspac
     scheduleSendRef.current = schedule;
     schedule();
     const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
+    const unsubscribeAgents = actions.agentRecords.subscribeAll(schedule);
     const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
     return () => {
       stopped = true;
       unsubscribe();
+      unsubscribeAgents();
       for (const stop of channelUnsubscribes) stop();
       if (timer) clearTimeout(timer);
     };

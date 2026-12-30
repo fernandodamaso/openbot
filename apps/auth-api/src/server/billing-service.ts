@@ -102,8 +102,14 @@ import {
 } from "./billing-tax";
 import { type CheckoutIntervalMode, defaultCheckoutInterval } from "./checkout-interval";
 import { CreditGrants } from "./credit-grants";
-import { CreditService, isCreditCheckoutEvent, isCreditInvoiceEvent } from "./credit-service";
+import {
+  CreditService,
+  type CreditServiceOptions,
+  isCreditCheckoutEvent,
+  isCreditInvoiceEvent,
+} from "./credit-service";
 import type { HostedFailure } from "./hosted-server-service";
+import type { SeatGrant } from "./license-seats";
 import {
   type FailedLicenseInvoice,
   isBeforeFirstPayment,
@@ -342,6 +348,7 @@ export interface BillingServiceOptions {
   billingReads?: D1Database | null;
   walletCopy?: BillingWalletCopy | null;
   serverWallets?: ServerWalletCache | null;
+  serverWalletsCopy?: CreditServiceOptions["serverWalletsCopy"];
   secretKey: string;
   webhookSecret: string | null;
   licenseTrialEnd?: number | null;
@@ -356,6 +363,9 @@ export interface BillingServiceOptions {
   analytics?: AccountAnalytics;
   sales?: BillingSales;
   onFirstPlanStarted?: (start: FirstPlanStart) => void;
+  onSeatChanged?: LicenseServiceOptions["onSeatChanged"];
+  onPersonRemoved?: LicenseServiceOptions["onPersonRemoved"];
+  admitSeatEmail?: LicenseServiceOptions["admitSeatEmail"];
   onLicenseEmail?: LicenseServiceOptions["onLicenseEmail"];
   onPurchase?: (purchase: BillingPurchase) => void;
   onCreditPurchase?: (purchase: CreditPurchase) => void;
@@ -515,6 +525,7 @@ export class BillingService {
       billingReads: options.billingReads ?? null,
       walletCopy: options.walletCopy ?? null,
       serverWallets: options.serverWallets ?? null,
+      ...(options.serverWalletsCopy ? { serverWalletsCopy: options.serverWalletsCopy } : {}),
       stripe,
       secretKey: options.secretKey,
       checkoutTax: (customerId) => this.#checkoutTax(customerId).pipe(Effect.provide(this.#layer)),
@@ -539,8 +550,41 @@ export class BillingService {
       analytics: this.#analytics,
       sales: this.#sales,
       ...(options.onLicenseChanged ? { onLicenseChanged: options.onLicenseChanged } : {}),
+      issueCredits: (subscriptionId) => this.#issueLicenseCredits(subscriptionId).pipe(Effect.provide(this.#layer)),
+      seatGrants: (subscriptionId) => this.#seatGrants(subscriptionId).pipe(Effect.provide(this.#layer)),
+      ...(options.onSeatChanged ? { onSeatChanged: options.onSeatChanged } : {}),
+      ...(options.onPersonRemoved ? { onPersonRemoved: options.onPersonRemoved } : {}),
+      ...(options.admitSeatEmail ? { admitSeatEmail: options.admitSeatEmail } : {}),
       ...(options.onLicenseEmail ? { onLicenseEmail: options.onLicenseEmail } : {}),
       ...(options.onPurchase ? { onPurchase: options.onPurchase } : {}),
+    });
+  }
+
+  readonly #issueLicenseCredits = Effect.fn("BillingService.issueLicenseCredits")(function* (
+    this: BillingService,
+    subscriptionId: string,
+  ): Effect.fn.Return<void, never, BillingDependencies> {
+    const dependencies = yield* BillingDependencies;
+    const granted = yield* Effect.exit(this.#creditGrants(dependencies).issue(subscriptionId));
+    if (Exit.isFailure(granted)) console.warn("billing: license credits wait for the next sweep", { subscriptionId });
+  });
+
+  readonly #seatGrants = Effect.fn("BillingService.seatGrants")(function* (
+    this: BillingService,
+    subscriptionId: string,
+  ): Effect.fn.Return<SeatGrant[], never, BillingDependencies> {
+    const grants = yield* Effect.exit(this.#creditGrants(yield* BillingDependencies).liveSeats(subscriptionId));
+    if (Exit.isSuccess(grants)) return grants.value;
+    console.warn("billing: a license uses the lowest free seat: the credit grants did not load", { subscriptionId });
+    return [];
+  });
+
+  #creditGrants(dependencies: { database: D1Database; now: () => number; analytics: AccountAnalytics }): CreditGrants {
+    return new CreditGrants({
+      database: dependencies.database,
+      billing: this.#billing,
+      now: dependencies.now,
+      analytics: dependencies.analytics,
     });
   }
 
@@ -722,7 +766,7 @@ export class BillingService {
       const licensePrice = licensePlan ? yield* this.license.price(licensePlan) : null;
       if (licensePlan && (!licensePrice || !priceHasCurrency(licensePrice, request.currency)))
         return yield* new BillingError(503, "license_unavailable", sourceText("error.billing.licenseUnavailable"));
-      if (order) yield* this.license.assertCanOrder(request.user.id, order.users);
+      if (order) yield* this.license.assertCanOrder(request.user.id);
       yield* this.license.assertCurrency(request.user.id, request.currency);
       const customerId = yield* this.ensureCustomer(request.user);
       const tax = yield* this.#checkoutTax(customerId);
@@ -1729,15 +1773,7 @@ export class BillingService {
       const ownerId = yield* this.#subscriptionOwner(subscription, customerId);
       if (!ownerId) return null;
       const synced = yield* this.license.sync(subscription, ownerId, readAt);
-      const granted = yield* Effect.exit(
-        new CreditGrants({
-          database: dependencies.database,
-          billing: this.#billing,
-          now: dependencies.now,
-          analytics: dependencies.analytics,
-        }).issue(subscription.id),
-      );
-      if (Exit.isFailure(granted)) console.warn("billing: license credits wait for the next sweep", { subscriptionId });
+      yield* this.#issueLicenseCredits(subscription.id);
       return synced;
     }
     const configuration = subscription.metadata.openbot_configuration;

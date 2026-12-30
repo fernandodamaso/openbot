@@ -33,19 +33,37 @@ export function QuickActionsSync({
 }: QuickActionsSyncProps): null {
   const { t } = useText();
   const key = recentAgentsKey(apiUrl, userId);
-  const [recents, setRecents] = useState(() => readRecentAgents(key));
-  const saved = useRef(recents === null ? null : JSON.stringify(recents));
+  const [recents, setRecents] = useState<RecentAgent[] | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const saved = useRef<string | null>(null);
   const openedAgentId = useOpenedChat((state) => state.agentId);
   const kinds = useQuickActionChoice((state) => state.kinds);
   const hiddenIds = useCallback((serverId: string) => preferences[serverId]?.hidden ?? NO_IDS, [preferences]);
 
   useEffect(() => {
+    let cancelled = false;
+    setHydrated(false);
+    setRecents(null);
+    saved.current = null;
+    void readRecentAgents(key).then((loaded) => {
+      if (cancelled) return;
+      saved.current = loaded === null ? null : JSON.stringify(loaded);
+      setRecents(loaded);
+      setHydrated(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  useEffect(() => {
+    if (!hydrated) return;
     const opened = openedAgentId === null ? undefined : agents.find((agent) => agent.id === openedAgentId);
     if (!opened) return;
     useOpenedChat.setState({ agentId: null });
     if (hiddenIds(opened.serverId).includes(opened.id)) return;
     setRecents((current) => current && withOpenedAgent(current, opened));
-  }, [openedAgentId, agents, hiddenIds]);
+  }, [hydrated, openedAgentId, agents, hiddenIds]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -75,9 +93,9 @@ export function QuickActionsSync({
   return null;
 }
 
-function readRecentAgents(key: string): RecentAgent[] | null {
+async function readRecentAgents(key: string): Promise<RecentAgent[] | null> {
   try {
-    return decodeRecentAgents(LockedKeychain.getItem(key));
+    return decodeRecentAgents(await LockedKeychain.getItemAsync(key));
   } catch {
     return null;
   }

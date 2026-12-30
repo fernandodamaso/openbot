@@ -1,6 +1,7 @@
 import type {
   AgentAdminSettings,
   AgentAutoContinueSettings,
+  AgentAutomationLevel,
   AgentBackupModelSettings,
   AgentBackupModels,
   AgentBuiltinMemorySettings,
@@ -354,6 +355,7 @@ export function createRemoteAgentAdmin(
 
   return {
     automation: (): boolean | undefined => currentHostSettings()?.allowAutomation,
+    automationLevel: (): AgentAutomationLevel | undefined => currentHostSettings()?.automationLevel,
     computerUse: (): boolean | undefined => currentHostSettings()?.computerUse,
     busyMessageMode: (): BusyMessageMode | null | undefined => currentHostSettings()?.busyMessageMode,
     defaultBusyMessageMode: (): BusyMessageMode | undefined => currentHostSettings()?.defaultBusyMessageMode,
@@ -489,6 +491,7 @@ export async function updateRemoteAgent(
     access,
     computerUse,
     allowAutomation,
+    automationLevel,
     busyMessageMode,
     backupModels,
     allowNewChat,
@@ -501,15 +504,22 @@ export async function updateRemoteAgent(
     agentId,
     ...fields
   } = input;
-  if (allowAutomation === null) throw new Error("A joined server has no default for Local scripts.");
+  if (allowAutomation === null || automationLevel === null)
+    throw new Error("A joined server has no default for Local scripts.");
   if (quickAcknowledgement === null) throw new Error("A joined server has no default for the plan card.");
   if (allowNewChat === null) throw new Error("A joined server has no default for new chats.");
   if (access !== undefined) await admin.update({ agentId, access });
-  if (computerUse !== undefined || allowAutomation !== undefined || busyMessageMode !== undefined)
+  if (
+    computerUse !== undefined ||
+    allowAutomation !== undefined ||
+    automationLevel !== undefined ||
+    busyMessageMode !== undefined
+  )
     await admin.updateHostSettings({
       agentId,
       ...(computerUse === undefined ? {} : { computerUse }),
       ...(allowAutomation === undefined ? {} : { allowAutomation }),
+      ...(automationLevel === undefined ? {} : { automationLevel }),
       ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
     });
   if (backupModels !== undefined) await admin.updateBackupModels(agentId, backupModels);
@@ -527,6 +537,7 @@ export type RemoteAgentAdmin = ReturnType<typeof createRemoteAgentAdmin>;
 export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAdmin): AgentProfile {
   const settings = admin.settings();
   const allowAutomation = admin.automation();
+  const automationLevel = admin.automationLevel();
   const busyMessageMode = admin.busyMessageMode();
   const backupModels = admin.backupModels();
   const usageLimitReturn = admin.usageLimitReturn();
@@ -542,6 +553,7 @@ export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAd
     ...agent,
     ...(settings ? { access: settings.access } : {}),
     ...(allowAutomation === undefined ? {} : { allowAutomation }),
+    ...(automationLevel === undefined ? {} : { automationLevel }),
     ...(busyMessageMode ? { busyMessageMode } : {}),
     ...(backupModels ? { backupModels } : {}),
     ...(usageLimitReturn ? { usageLimitReturn } : {}),

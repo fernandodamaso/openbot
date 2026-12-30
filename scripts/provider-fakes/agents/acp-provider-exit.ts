@@ -57,6 +57,8 @@ serveFakeAcpAgent({
         spawn("sleep", ["4"], { stdio: ["ignore", "ignore", "inherit"] });
         process.exit(1);
       }
+      if (scenario === "setup" && first)
+        return peer.fail(request, { code: -32603, message: "Internal error: Internal service failure" });
       if (scenario?.startsWith("held-") && first) {
         const stdout = scenario === "held-output" ? "inherit" : "ignore";
         spawn("sleep", ["4"], { stdio: ["ignore", stdout, "inherit"], detached: true }).unref();

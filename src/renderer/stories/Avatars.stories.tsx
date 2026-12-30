@@ -1,8 +1,6 @@
-import { BloubBot, POSES } from "@norbert_bodziony/bloub";
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { AvatarStateSlot } from "@openbot/contracts/avatar-images";
 import { Button } from "@openbot/ui";
-import { bloubAvatarProfile } from "@openbot/ui/bloub-avatar";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { TeamPersonAvatar } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { createStore, For, Show } from "solid-js";
@@ -140,38 +138,23 @@ export const PlushAndFlat: AgentStory = {
       class="grid gap-6 p-8"
       style={{ background: "var(--openbot-bg-canvas)", color: "var(--openbot-text-primary)" }}
     >
-      {PLUSH_AND_FLAT_SEEDS.map((seed) => {
-        const profile = bloubAvatarProfile(seed, null);
-        return (
-          <section class="grid gap-3" aria-label={`${seed} plush and flat`}>
-            <div class="flex items-end gap-5">
+      {PLUSH_AND_FLAT_SEEDS.map((seed) => (
+        <section class="grid gap-3" aria-label={`${seed} plush and flat`}>
+          {(["plush", "flat"] as const).map((style) => (
+            <section class="flex items-end gap-5" aria-label={style}>
               {AVATAR_SIZES.map((size) => (
                 <AgentAvatar
                   seed={seed}
+                  avatarStyle={style}
                   hue={null}
                   motion="hover"
                   style={{ width: `${size}px`, height: `${size}px` }}
                 />
               ))}
-            </div>
-            <div class="flex items-end gap-5">
-              {AVATAR_SIZES.map((size) => (
-                <span class="agent-avatar agent-avatar-bloub" style={{ width: `${size}px`, height: `${size}px` }}>
-                  <BloubBot
-                    size={100}
-                    shape={profile.shape}
-                    color={profile.color}
-                    expression={profile.expression}
-                    frozenAt={POSES.idle}
-                    ariaLabel={`Flat ${seed} at ${size} pixels`}
-                    class="bloub-avatar-svg"
-                  />
-                </span>
-              ))}
-            </div>
-          </section>
-        );
-      })}
+            </section>
+          ))}
+        </section>
+      ))}
     </div>
   ),
 };

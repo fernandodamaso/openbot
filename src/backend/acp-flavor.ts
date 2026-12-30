@@ -5,6 +5,7 @@ import {
   type PromptResponse,
   RequestError,
   type RequestPermissionRequest,
+  type SessionNotification,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk";
 import { agentProviderName, customAgentCommandName } from "@openbot/contracts/agent-providers";
@@ -86,6 +87,7 @@ export interface AcpCustomEndpoint {
   readonly hasCredentials: boolean;
   readonly stallMs?: number;
   readonly contextWindow?: number;
+  readonly hosted?: boolean;
   readonly answers?: Effect.Effect<boolean>;
 }
 
@@ -118,6 +120,11 @@ export interface AcpMcpServerFailure {
 interface AcpTaskTurns {
   readonly startsTask: (toolCallId: string, input: unknown) => boolean;
   readonly toolCallKey: (toolCallId: string) => string;
+}
+
+export interface AcpChatProcess {
+  readonly pid: number | null;
+  readonly shared: boolean;
 }
 
 export interface AcpFlavor {
@@ -244,9 +251,24 @@ export interface AcpFlavor {
     accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
-    refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
-    loggedFailure?(text: string, argv: readonly string[], sessionId: string): string | null;
-    silentFailure?(argv: readonly string[], sessionId: string, since: number): string | null;
+    refusedMcpTools?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string[];
+    loggedFailure?(
+      text: string,
+      argv: readonly string[],
+      sessionId: string,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
+    silentFailure?(
+      argv: readonly string[],
+      sessionId: string,
+      since: number,
+      chatProcess: AcpChatProcess | null,
+    ): string | null;
     sessionLost?: RegExp;
   };
   cancelLocallyThenResume?: true;
@@ -257,6 +279,7 @@ export interface AcpFlavor {
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
   backgroundCallsStayOpen?: true;
+  subagentToolCallId?: RegExp;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
@@ -266,6 +289,8 @@ export interface AcpFlavor {
   silentTurnLimitMs?: number;
   unsentBackgroundTurns?: true;
   steeringTellsRunningTurn?: true;
+  modelResponseId?(notification: SessionNotification): string | null;
+  modelResponseEnd?(method: string, params: DynamicRecord): string | null;
   backgroundJobTurns?: true;
   backgroundTurnsSentSince?: { tasks: string; jobs: string };
   unsentTaskTurns?: AcpTaskTurns;
@@ -310,7 +335,7 @@ export interface AcpFlavor {
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   refusedStart?: { refused(error: unknown, answer: string): boolean; loadedServers(notice: string): string[] | null };
-  mcpListLimit?: { ms: number; since: string };
+  mcpListLimit?: { ms: number; since: string; confirmsSince: string };
   openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;
@@ -329,6 +354,7 @@ export interface AcpFlavor {
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
   mcpResultsAsText?: true;
+  cancelsMcpForms?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;
@@ -503,6 +529,17 @@ function grokMcpStartedSession(method: string, params: DynamicRecord): string | 
   return method === "x.ai/mcp_initialized" && typeof params.sessionId === "string" ? params.sessionId : null;
 }
 
+function grokModelResponseId({ _meta }: SessionNotification): string | null {
+  return isRecord(_meta) && typeof _meta.streamStartMs === "number" ? String(_meta.streamStartMs) : null;
+}
+
+function grokModelResponseEnd(method: string, params: DynamicRecord): string | null {
+  if (method.replace(/^_/u, "") !== "x.ai/session_notification") return null;
+  const { sessionId, update } = params;
+  if (!isRecord(update) || update.sessionUpdate !== "response_completed") return null;
+  return typeof sessionId === "string" ? sessionId : null;
+}
+
 const GROK_ASKS_OPENBOT = {
   method: "_x.ai/yolo_mode_changed",
   params: { yolo_mode: false, auto_mode: false },
@@ -511,6 +548,9 @@ const GROK_ASKS_OPENBOT = {
 export const GROK_ACP_FLAVOR: AcpFlavor = {
   openedSessionNotice: GROK_ASKS_OPENBOT,
   reopenKeepsPrompts: true,
+  streamAnswerBeforePromptReturns: true,
+  modelResponseId: grokModelResponseId,
+  modelResponseEnd: grokModelResponseEnd,
   mediaTools: { kind: grokMediaKind, item: grokMediaItem, permitted: grokMediaToolKind },
   promptUsage: (response) => (isRecord(response._meta) && isRecord(response._meta.usage) ? response._meta.usage : null),
   emptyAnswerError: /\bempty response from model\b/u,
@@ -553,7 +593,23 @@ export const GROK_ACP_FLAVOR: AcpFlavor = {
   turnFailure: grokTurnFailure,
   failureCause: (error) => (grokModelRefusal(error) ? "content_blocked" : null),
   planLimit: isGrokUsageLimit,
+  refusedRequest: isGrokRefusedRequest,
 };
+
+const GROK_KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
+
+function isGrokRefusedRequest(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    error.data.http_status === 400 &&
+    message === detail &&
+    classifyFailure(detail) === "invalid_request" &&
+    !GROK_KEY_REFUSAL.test(detail) &&
+    !isGrokUsageLimit(error) &&
+    !isSpentBalanceDiagnostic(detail)
+  );
+}
 
 function isGrokUsageLimit(error: unknown): boolean {
   const text = errorText(error);
@@ -721,6 +777,14 @@ function hermesNotReadyAtStart(error: unknown): boolean {
   return hermesGatewayNotReady(error) || hermesOutcomeUnknown(error);
 }
 
+function hermesStartFailure(error: RequestError): string | null {
+  const reason = /^Gateway inaccessible: (\w+)/iu.exec(hermesInternalDetail(error) ?? "")?.[1];
+  if (!reason) return null;
+  return reason === "service_disabled" && process.platform === "win32"
+    ? sourceText("error.provider.hermesBackgroundTaskOff")
+    : sourceText("error.provider.hermesBackgroundServiceUnavailable");
+}
+
 function hermesRefusal(error: unknown): boolean {
   return hermesInternalDetail(error) === "invalid_params";
 }
@@ -853,6 +917,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
+  startUnreachable: hermesStartFailure,
   notReadyAtStart: hermesNotReadyAtStart,
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,

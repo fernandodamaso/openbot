@@ -473,6 +473,7 @@ export function createMockTeam(
   let deletedDefault: ServerSummary | undefined;
   const localServersApi: OpenBotDesktopApi["localServers"] = {
     recoveryAvailable: async () => !!deletedDefault,
+    leftDefault: async () => false,
     restoreDefault: async () => {
       if (!deletedDefault) throw new Error("Server not found");
       servers = [{ ...deletedDefault, active: true }, ...servers.map((server) => ({ ...server, active: false }))];

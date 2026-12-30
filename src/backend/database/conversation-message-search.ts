@@ -17,6 +17,7 @@ import {
   USAGE_READING_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
+import { APOSTROPHE_STYLES, foldApostrophes } from "@openbot/contracts/search-text";
 import { sourceText } from "@openbot/i18n/source-english";
 import {
   databaseRows,
@@ -25,7 +26,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
-import { COLLAPSE_WHITESPACE_FUNCTION, LOWERCASE_FUNCTION } from "./text-functions";
+import { COLLAPSE_WHITESPACE_FUNCTION, FOLD_APOSTROPHES_FUNCTION, LOWERCASE_FUNCTION } from "./text-functions";
 
 export interface MessageSearchPlan {
   readonly normalized: string;
@@ -45,36 +46,42 @@ export const SEARCH_LIVE_FUNCTION = "openbot_search_live";
 
 const SEARCH_LIVE_CHECK_EVERY_ROWS = 256;
 
-const INDEXED_OR_PENDING_CANDIDATES = `
-  SELECT indexed_message.rowid FROM thread_message_search
-  JOIN thread_message_search_map fts_map ON fts_map.search_rowid = thread_message_search.rowid
-  JOIN projection_thread_messages indexed_message
-    ON indexed_message.thread_id = fts_map.thread_id AND indexed_message.message_id = fts_map.message_id
-  WHERE thread_message_search.text MATCH ?
-  UNION
-  SELECT queued_message.rowid FROM thread_message_search_pending pending
-  CROSS JOIN projection_thread_messages queued_message
-    ON queued_message.thread_id = pending.thread_id AND queued_message.message_id = pending.message_id
-  WHERE queued_message.status IS NOT 'streaming'`;
-
 const NEXT_STEP_NOTICE = sourceText("status.agent.nextStepContinues", { current: "*", limit: "*" });
 
-const CHANNEL_THREAD_EXCLUSION = "AND message.thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)";
-export const SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
-             AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads)`;
-const ARCHIVED_SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
-             AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`;
-
-export function normalizeSearchQuery(query: string): string {
-  return query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+function threadSideExclusion(threadIdExpr: string, includeSideThreads: boolean): string {
+  return includeSideThreads
+    ? `AND ${threadIdExpr} NOT IN (SELECT thread_id FROM projection_channel_contexts)
+             AND ${threadIdExpr} NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`
+    : `AND ${threadIdExpr} NOT IN (SELECT thread_id FROM projection_channel_contexts)
+             AND ${threadIdExpr} NOT IN (SELECT thread_id FROM projection_agent_threads)`;
 }
 
-function longestSearchTerm(normalized: string): string {
-  return normalized.split(" ").reduce((longest, term) => (term.length > longest.length ? term : longest));
+export function normalizeSearchQuery(query: string): string {
+  return foldApostrophes(query.trim().replace(/\s+/g, " ").toLocaleLowerCase());
+}
+
+function termSpellings(term: string): string[][] {
+  const pieces = term.split("'");
+  if (pieces.length === 1) return [[term]];
+  return pieces
+    .slice(1)
+    .map((after, index) => APOSTROPHE_STYLES.map((apostrophe) => `${pieces[index] ?? ""}${apostrophe}${after}`));
+}
+
+function indexedSearchTerms(normalized: string): string[][] {
+  return [...new Set(normalized.split(" "))]
+    .flatMap(termSpellings)
+    .filter((spellings) => spellings.every((spelling) => [...spelling].length >= 3));
+}
+
+function indexedSearchQuery(terms: readonly (readonly string[])[]): string {
+  return terms
+    .map((spellings) => `(${spellings.map((spelling) => `"${spelling.replaceAll('"', '""')}"`).join(" OR ")})`)
+    .join(" AND ");
 }
 
 export function searchTermCanUseIndex(normalized: string): boolean {
-  return [...longestSearchTerm(normalized)].length >= 3;
+  return indexedSearchTerms(normalized).length > 0;
 }
 
 export function runMessageSearch(
@@ -85,38 +92,19 @@ export function runMessageSearch(
   const { normalized, limit, offset } = plan;
   const pattern = `%${escapeLike(normalized)}%`;
   const storedText = "json_extract(message.message_json, '$.text')";
-  const textMatch = `${LOWERCASE_FUNCTION}(${storedText}) LIKE ? ESCAPE '\\'`;
+  const comparedText = normalized.includes("'") ? `${FOLD_APOSTROPHES_FUNCTION}(${storedText})` : storedText;
   const terms = normalized.split(" ");
-  const longestTerm = longestSearchTerm(normalized);
-  const ftsPhrase = plan.useIndex ? `"${longestTerm.replaceAll('"', '""')}"` : null;
-  const ftsFilter = plan.useIndex ? `message.rowid IN (${INDEXED_OR_PENDING_CANDIDATES}) AND ` : "";
   const textFilter =
     terms.length > 1
-      ? `${ftsFilter}${textMatch} AND ${LOWERCASE_FUNCTION}(${COLLAPSE_WHITESPACE_FUNCTION}(${storedText})) LIKE ? ESCAPE '\\'`
-      : `${ftsFilter}${textMatch}`;
-  const textParameters = [
-    ...(ftsPhrase === null ? [] : [ftsPhrase]),
-    ...(terms.length > 1 ? [`%${escapeLike(longestTerm)}%`, pattern] : [pattern]),
-  ];
+      ? `${LOWERCASE_FUNCTION}(${COLLAPSE_WHITESPACE_FUNCTION}(${comparedText})) LIKE ? ESCAPE '\\'`
+      : `${LOWERCASE_FUNCTION}(${comparedText}) LIKE ? ESCAPE '\\'`;
   const exclusion = agentExclusion(plan.excludedAgentIds);
-  const filter = `${plan.agentId ? "AND thread.agent_id = ?" : ""} ${exclusion.sql}`;
+  const agentFilter = `${plan.agentId ? "AND thread.agent_id = ?" : ""} ${exclusion.sql}`;
+  const agentParameters = [...(plan.agentId ? [plan.agentId] : []), ...exclusion.parameters];
   const liveCheck = options.checkLive
     ? `(message.rowid % ${SEARCH_LIVE_CHECK_EVERY_ROWS} != 0 OR ${SEARCH_LIVE_FUNCTION}(message.rowid)) AND `
     : "";
-  const parameters = [
-    ...textParameters,
-    NEXT_STEP_NOTICE,
-    ...(plan.agentId ? [plan.agentId] : []),
-    ...exclusion.parameters,
-  ];
-  const rows = databaseRows(
-    db
-      .prepare(
-        `WITH matches AS MATERIALIZED (
-             SELECT message.rowid AS message_rowid, thread.agent_id, message.created_at, message.ordinal, message.message_id
-             FROM projection_thread_messages message
-             JOIN projection_threads thread ON thread.thread_id = message.thread_id
-             WHERE ${liveCheck}${textFilter}
+  const messageFilters = `
                AND COALESCE(json_extract(message.message_json, '$.delivery.status'), '') NOT IN ('queued', 'cancelled')
                AND NOT (message.item_type IS '${PLAN_CONTINUATION_ITEM_TYPE}'
                  AND message.author = 'system' AND message.status = 'completed'
@@ -131,10 +119,54 @@ export function runMessageSearch(
                AND COALESCE(message.item_type, '') NOT LIKE '${GOOGLE_APPS_STOP_ITEM_TYPE_PREFIX}%'
                AND COALESCE(message.item_type, '') NOT LIKE '${DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX}%'
                AND COALESCE(message.item_type, '') NOT LIKE '${CUSTOM_WIDGET_EVENT_ITEM_TYPE_PREFIX}%'
-               AND json_extract(message.message_json, '$.routine') IS NULL
-               ${plan.includeSideThreads ? ARCHIVED_SIDE_THREAD_EXCLUSION : SIDE_THREAD_EXCLUSION}
-               ${filter}
-           )
+               AND json_extract(message.message_json, '$.routine') IS NULL`;
+  const ftsTerms = plan.useIndex ? indexedSearchTerms(normalized) : [];
+  const ftsQuery = ftsTerms.length > 0 ? indexedSearchQuery(ftsTerms) : null;
+  const matchesCte =
+    ftsQuery !== null
+      ? `WITH candidates AS MATERIALIZED (
+             SELECT fts_map.thread_id, fts_map.message_id, thread.agent_id
+             FROM thread_message_search
+             CROSS JOIN thread_message_search_map fts_map ON fts_map.search_rowid = thread_message_search.rowid
+             CROSS JOIN projection_threads thread ON thread.thread_id = fts_map.thread_id
+             WHERE thread_message_search.text MATCH ?
+               ${threadSideExclusion("fts_map.thread_id", plan.includeSideThreads)}
+               ${agentFilter}
+             UNION
+             SELECT pending.thread_id, pending.message_id, thread.agent_id
+             FROM thread_message_search_pending pending
+             CROSS JOIN projection_threads thread ON thread.thread_id = pending.thread_id
+             CROSS JOIN projection_thread_messages queued_message
+               ON queued_message.thread_id = pending.thread_id AND queued_message.message_id = pending.message_id
+             WHERE queued_message.status IS NOT 'streaming'
+               ${threadSideExclusion("pending.thread_id", plan.includeSideThreads)}
+               ${agentFilter}
+           ),
+           matches AS MATERIALIZED (
+             SELECT message.rowid AS message_rowid, candidates.agent_id, message.created_at, message.ordinal, message.message_id
+             FROM candidates
+             CROSS JOIN projection_thread_messages message
+               ON message.thread_id = candidates.thread_id AND message.message_id = candidates.message_id
+             WHERE ${liveCheck}${textFilter}
+               ${messageFilters}
+           )`
+      : `WITH matches AS MATERIALIZED (
+             SELECT message.rowid AS message_rowid, thread.agent_id, message.created_at, message.ordinal, message.message_id
+             FROM projection_thread_messages message
+             JOIN projection_threads thread ON thread.thread_id = message.thread_id
+             WHERE ${liveCheck}${textFilter}
+               ${messageFilters}
+               ${threadSideExclusion("message.thread_id", plan.includeSideThreads)}
+               ${agentFilter}
+           )`;
+  const parameters =
+    ftsQuery !== null
+      ? [ftsQuery, ...agentParameters, ...agentParameters, pattern, NEXT_STEP_NOTICE]
+      : [pattern, NEXT_STEP_NOTICE, ...agentParameters];
+  const rows = databaseRows(
+    db
+      .prepare(
+        `${matchesCte}
            SELECT counted.count, page.agent_id, message.message_json,
              COALESCE(side.legacy_task_id, side.thread_id) AS task_id
            FROM (SELECT COUNT(*) AS count FROM matches) counted

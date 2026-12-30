@@ -16,6 +16,7 @@ import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { useWindowPage } from "../window/window-page-context";
+import "./schedule.css";
 import {
   firstScheduleRange,
   firstVisibleRange,
@@ -49,6 +50,9 @@ interface ScheduleViewProps extends SchedulePanelProps {
   routinePorts?: ((agentId: string) => RoutinesPort) | undefined;
 }
 
+const STALE_REFRESH_DEBOUNCE_MS = 400;
+const STALE_REFRESH_COOLDOWN_MS = 2_000;
+
 function coalesced(run: () => Promise<void>): () => void {
   let running = false;
   let again = false;
@@ -69,6 +73,63 @@ function coalesced(run: () => Promise<void>): () => void {
       }
     })();
   };
+}
+
+function debouncedCoalesced(
+  run: () => Promise<void>,
+  debounceMs = STALE_REFRESH_DEBOUNCE_MS,
+  cooldownMs = STALE_REFRESH_COOLDOWN_MS,
+): { schedule: () => void; cancel: () => void } {
+  let timer: number | null = null;
+  let running = false;
+  let pending = false;
+  let cancelled = false;
+  let lastFinishedAt = 0;
+
+  const kick = () => {
+    if (cancelled || running) {
+      if (!cancelled) pending = true;
+      return;
+    }
+    running = true;
+    void (async () => {
+      try {
+        await run();
+      } finally {
+        running = false;
+        lastFinishedAt = Date.now();
+        if (pending && !cancelled) {
+          pending = false;
+          schedule();
+        }
+      }
+    })();
+  };
+
+  const schedule = () => {
+    if (cancelled) return;
+    if (running) {
+      pending = true;
+      return;
+    }
+    if (timer !== null) return;
+    const wait = Math.max(debounceMs, cooldownMs - (Date.now() - lastFinishedAt));
+    timer = window.setTimeout(() => {
+      timer = null;
+      kick();
+    }, wait);
+  };
+
+  const cancel = () => {
+    cancelled = true;
+    pending = false;
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  return { schedule, cancel };
 }
 
 function sameWorkflows(current: readonly RoutineCalendarWorkflow[], next: readonly RoutineCalendarWorkflow[]): boolean {
@@ -139,7 +200,6 @@ export function ScheduleView(props: ScheduleViewProps) {
   let generation = 0;
   let workflowGeneration = 0;
   const refresh = coalesced(() => load(true));
-  const refreshWorkflows = coalesced(() => loadWorkflows());
 
   async function load(background = false, serverId = props.serverId): Promise<void> {
     const request = ++generation;
@@ -276,11 +336,15 @@ export function ScheduleView(props: ScheduleViewProps) {
         setShownWorkflows([]);
         void load(false, serverId);
       }
+      const staleCalendar = debouncedCoalesced(() => load(true, serverId));
+      const staleWorkflows = debouncedCoalesced(() => loadWorkflows());
       const unsubscribe = props.source.onStale(serverId, (change) =>
-        change === "workflows" ? refreshWorkflows() : refresh(),
+        change === "workflows" ? staleWorkflows.schedule() : staleCalendar.schedule(),
       );
       return () => {
         generation++;
+        staleCalendar.cancel();
+        staleWorkflows.cancel();
         unsubscribe();
       };
     },

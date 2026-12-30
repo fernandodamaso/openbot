@@ -66,6 +66,9 @@ fun ChannelPage(channel: WatchChannel, nav: NavHostController) {
         )
       }
       roundItem(spec) { ChannelStateCapsule(channel) }
+      if (state.voice) {
+        item(key = "talk") { TalkButton(spec, text, state.canAct) { nav.go(RouteKind.ChannelTalk, channel.key) } }
+      }
       val message = channel.message
       if (message != null) {
         item(key = "message") {

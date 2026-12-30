@@ -1,6 +1,29 @@
 import { prefersReducedMotion } from "./utils";
 
 export const LIQUID_PAD = 40;
+const ROOT = 8;
+
+export function placeLiquid(
+  element: HTMLElement,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  radius: string,
+) {
+  element.style.left = `${left}px`;
+  element.style.top = `${top}px`;
+  element.style.width = `${width}px`;
+  element.style.height = `${height}px`;
+  element.style.borderRadius = radius;
+}
+
+export function placeNeck(neck: HTMLElement, center: number, width: number, depth: number, top: number, away: number) {
+  const stem = Math.min(width, depth) * 0.6 * (1 - away);
+  const reach = Math.max(0, (top + depth / 2) * (1 - away));
+  const corner = `${stem / 2}px`;
+  placeLiquid(neck, center - stem / 2, LIQUID_PAD - ROOT, stem, ROOT + reach, `0 0 ${corner} ${corner}`);
+}
 
 export function GooFilter(props: { id: string; class?: string }) {
   return (

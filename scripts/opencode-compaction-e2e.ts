@@ -501,7 +501,7 @@ try {
     errors: errors.filter((error) => error.agentId === tooSmall.id).map(({ code, message }) => ({ code, message })),
   };
   if (tooFull.status !== "failed") report.failures.push(`The full chat's compaction shows ${tooFull.status}.`);
-  const tooSmallText = sourceText("error.provider.opencodeContextTooSmall");
+  const tooSmallText = sourceText("error.provider.contextOverflow");
   const tooSmallErrors = report.tooSmall.errors.filter((error) => error.code === "context_compaction_failed");
   if (tooSmallErrors.length !== 1 || tooSmallErrors[0]?.message !== tooSmallText)
     report.failures.push("The full chat did not report one context_compaction_failed with the context-too-small text.");

@@ -58,7 +58,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot bu kaydı anlayamadı. Yeniden konuşun. Bu tekrar olursa, bu sunucunun sahibi veya bir yönetici Sunucu ayarları → Ajanlar → Konuşma tanıma bölümünden başka bir model seçebilir.",
   "webClient.voice.liveTimedOut":
-    "Codex canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin.",
+    "GPT canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI canlı sesi başlatamadı. Nedeni bu sunucunun ChatGPT hesabı veya OpenAI tarafındaki bir sorun olabilir. Daha sonra yeniden deneyin veya bu sunucuda başka bir ChatGPT hesabı kullanın.",
   "webClient.settings.preferences.title": "Tercihler",
   "webClient.settings.preferences.description": "OpenBot'un bu tarayıcıdaki dilini ve seslerini seçin.",
   "webClient.error.checkConversation": "Yeniden göndermeden önce konuşmayı denetleyin.",

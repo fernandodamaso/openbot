@@ -14,7 +14,7 @@ const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const MOBILE_BUNDLE_ID = "run.openbot.mobile";
 const DEFAULT_METRO_PORT = 8081;
 const DESKTOP_TIMEOUT_MS = 5 * 60_000;
-const METRO_TIMEOUT_MS = 20 * 60_000;
+const BUILD_TIMEOUT_MS = 80 * 60_000;
 const TICKET_TIMEOUT_MS = 3 * 60_000;
 const PAIRING_ATTEMPTS = 4;
 const PAIRING_CONFIRM_MS = 20_000;
@@ -251,18 +251,8 @@ async function main(): Promise<void> {
       `Port ${options.metroPort} is in use, possibly by another worktree's Metro. Pass --port=<free port>.`,
     );
   }
-  let desktop = findWorktreeDesktop();
-  if (!desktop && options.pairOnly) throw new Error("No dev app runs in this worktree. Run without --pair-only.");
-  if (desktop) {
-    logger.info("Reusing this worktree's dev app.");
-    if (options.tunnel) logger.warn("--tunnel applies only to a dev app that this command starts.");
-  } else {
-    startChild(
-      "bun run dev",
-      "bun",
-      ["scripts/dev-services.ts", "app", ...(options.tunnel ? ["--tunnel"] : [])],
-      "ignore",
-    );
+  if (options.pairOnly && !findWorktreeDesktop()) {
+    throw new Error("No dev app runs in this worktree. Run without --pair-only.");
   }
   if (!options.pairOnly) {
     startChild(MOBILE_BUILD, "bun", ["scripts/mobile-ios.ts", ...options.mobileArgs], "inherit", options.release);
@@ -275,18 +265,30 @@ async function main(): Promise<void> {
   });
 
   try {
-    desktop ??= await waitFor("this worktree's dev app", DESKTOP_TIMEOUT_MS, async () => findWorktreeDesktop());
     if (options.release && !options.pairOnly) {
-      await waitFor("the Release build to install", METRO_TIMEOUT_MS, async () =>
+      await waitFor("the Release build to install", BUILD_TIMEOUT_MS, async () =>
         finishedChildren.has(MOBILE_BUILD) ? true : null,
       );
     } else if (!options.pairOnly) {
-      await waitFor(`the app runtime on Metro :${options.metroPort}`, METRO_TIMEOUT_MS, async () => {
+      await waitFor(`the app runtime on Metro :${options.metroPort}`, BUILD_TIMEOUT_MS, async () => {
         const response = await fetch(`http://127.0.0.1:${options.metroPort}/json/list`, {
           signal: AbortSignal.timeout(2_000),
         });
         return response.ok && hasMobileRuntime(await response.json()) ? true : null;
       });
+    }
+    let desktop = findWorktreeDesktop();
+    if (desktop) {
+      logger.info("Reusing this worktree's dev app.");
+      if (options.tunnel) logger.warn("--tunnel applies only to a dev app that this command starts.");
+    } else {
+      startChild(
+        "bun run dev",
+        "bun",
+        ["scripts/dev-services.ts", "app", ...(options.tunnel ? ["--tunnel"] : [])],
+        "ignore",
+      );
+      desktop = await waitFor("this worktree's dev app", DESKTOP_TIMEOUT_MS, async () => findWorktreeDesktop());
     }
     const manual = options.release || options.tunnel;
     if (manual) logger.info("Tap Connect in the simulator app to pair it. Sign out there first if it has a session.");

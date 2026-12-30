@@ -4,6 +4,7 @@ import { Typography } from "heroui-native";
 import { useState } from "react";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { refreshPhoneNetwork } from "@/features/support/model/phone-network-capture";
 import { clearSupportLog, supportLogFileText } from "@/features/support/model/support-log-capture";
 import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
@@ -21,6 +22,7 @@ export function SupportLogActions({ empty, onClear }: { empty: boolean; onClear:
     setSaving(true);
     const file = new File(Paths.cache, `openbot-support-log-${new Date().toISOString().replace(/[:.]/gu, "-")}.txt`);
     try {
+      await refreshPhoneNetwork().catch(() => undefined);
       file.writeSync(supportLogFileText());
       await inShareSheetTurn(() =>
         Sharing.shareAsync(file.uri, {

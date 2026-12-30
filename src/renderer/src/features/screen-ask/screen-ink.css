@@ -1,0 +1,12 @@
+@import "@fontsource-variable/inter";
+@import "@openbot/brand/tokens.css";
+@import "@openbot/brand/tokens-light.css";
+@import "../../styles/base.css";
+@import "../computer-use/computer-use.css";
+@import "./screen-assistant.css";
+
+:root {
+  font-family: var(--openbot-font-sans);
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+}

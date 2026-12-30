@@ -134,7 +134,7 @@ async function snapshotOf(env: ProbeEnv, hostId: string, dates: boolean): Promis
     .first<HostTruthHost>();
   const { results } = await session
     .prepare(
-      `SELECT membership_id, user_id, role, status${dates ? ", created_at" : ""} FROM remote_memberships WHERE host_id = ?`,
+      `SELECT membership_id, user_id, role, status${dates ? ", created_at, guest" : ""} FROM remote_memberships WHERE host_id = ?`,
     )
     .bind(hostId)
     .all<HostTruthMembership>();
@@ -148,6 +148,7 @@ const manyMembers = (hostId: string, count: number): HostTruthMembership[] =>
     role: index === 0 ? "owner" : "member",
     status: "active",
     created_at: index + 1,
+    guest: 0,
   }));
 
 async function run(
@@ -228,7 +229,7 @@ async function run(
         { schedule, repair: () => Effect.void },
       );
       const { results } = await env.DB.prepare(
-        "SELECT membership_id, user_id, role, status, created_at, updated_at FROM remote_memberships WHERE host_id = ?",
+        "SELECT membership_id, user_id, role, status, guest, created_at, updated_at FROM remote_memberships WHERE host_id = ?",
       )
         .bind(request.hostId)
         .all<ListedMemberRow>();

@@ -44,6 +44,10 @@ export const messages = {
   "error.skill.recordDamaged":
     "O registro de instalação desta habilidade está danificado. Repare a habilidade ou remova-a.",
   "error.skill.installPathSymlink": "Caminhos de instalação de habilidades não podem conter links simbólicos.",
+  "error.skill.installPathLinked":
+    "O OpenBot não pode alterar esta habilidade, porque {path} na pasta do agente é um link. Se você não precisa do link, substitua-o por uma cópia dos arquivos para os quais ele aponta e tente novamente.",
+  "error.skill.agentFolderLinkBroken":
+    "O OpenBot não pode alterar esta habilidade, porque a pasta do agente é um link que não abre nenhuma pasta. Restaure a pasta para a qual ele aponta e tente novamente.",
   "error.skill.duplicateSlug": "Duas habilidades se chamam “{slug}”. Renomeie uma delas antes de publicar.",
   "error.skill.publishNeedsRepair": "{name} tem alterações locais ou precisa de reparo antes de ser publicada.",
   "error.skill.publishUntracked":

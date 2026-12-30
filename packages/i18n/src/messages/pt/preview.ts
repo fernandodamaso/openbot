@@ -19,10 +19,13 @@ export const messages = {
   "preview.folder.empty": "Esta pasta está vazia.",
   "preview.folder.truncated": "Somente os primeiros {limit} itens são mostrados.",
   "preview.truncated": "Pré-visualização cortada após {limit} caracteres.",
+  "preview.withoutColors": "Exibido sem cores porque o arquivo é muito longo ou tem uma linha muito longa.",
   "preview.unavailable": "Pré-visualização indisponível.",
   "preview.unsupported.title": "Pré-visualização indisponível",
   "preview.unsupported.description": "Este tipo de arquivo pode ser aberto no aplicativo padrão dele.",
   "preview.unsupported.openExternally": "Abrir em outro app",
+  "preview.blankPage.description":
+    "Esta página precisa de arquivos ou recursos do navegador que a pré-visualização não tem. Peça ao agente uma versão que funcione aqui.",
   "preview.tooLarge.title": "Arquivo grande demais para a prévia",
   "preview.tooLarge.description": "A prévia vai até 100 MB. Você pode abrir este arquivo no aplicativo padrão.",
   "preview.tooLarge.pageDescription":

@@ -16,6 +16,7 @@ import type { Tokens } from "marked";
 import type { Locator, Page } from "playwright-core";
 import { argument, connectChannelE2e } from "./channel-e2e-support";
 import { withNarrowDevWindow } from "./dev-automation/cdp-client";
+import { openRailPage } from "./page-rail-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-chart-e2e");
 const SEED_FILE = join(OUT, "seed.json");
@@ -460,11 +461,10 @@ async function run(): Promise<void> {
     await chats.getByRole("button", { name: new RegExp(`^${seedData.agentName}[,.]`) }).click();
     await article.waitFor();
     const pie = article.getByRole("img", { name: new RegExp(`^${titleOf("pie")}`) }).first();
-    const openDashboard = page.getByRole("button", { name: "Dashboard", exact: true }).first();
     const agents = page.getByRole("button", { name: "Agents", exact: true }).first();
     const dashboard = page.getByRole("region", { name: "Dashboard", exact: true });
     await pie.waitFor();
-    await openDashboard.click();
+    await openRailPage(page, "Dashboard");
     await dashboard.waitFor();
     await agents.click();
     await pie.waitFor();
@@ -533,7 +533,7 @@ async function run(): Promise<void> {
     const preview = card.getByRole("tabpanel", { name: "Preview" });
     await preview.getByRole("img").first().waitFor();
     check("the arrow key restores Preview and hides Code", (await card.getByRole("tabpanel").count()) === 1, null);
-    await openDashboard.click();
+    await openRailPage(page, "Dashboard");
     await dashboard.waitFor();
     await withNarrowDevWindow(page, async () => {
       await dashboard.waitFor();

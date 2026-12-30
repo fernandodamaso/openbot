@@ -63,12 +63,26 @@ export interface ModelCatalogOptions {
 export class ModelCatalog {
   readonly #options: ModelCatalogOptions;
   #models = withPublicIds(structuredClone(FALLBACK_MODELS));
+  readonly #modelsByProvider = new Map<AgentProvider, Map<string, AgentModelOption>>();
   readonly #sources = new Map<AgentProvider, ProviderModelSource>();
   readonly #startSettings = new WeakMap<AgentClient, string>();
   readonly #listedProviders = new Set<AgentProvider>();
 
   constructor(options: ModelCatalogOptions) {
     this.#options = options;
+    this.#rebuildIndex();
+  }
+
+  #rebuildIndex(): void {
+    this.#modelsByProvider.clear();
+    for (const model of this.#models) {
+      let byId = this.#modelsByProvider.get(model.provider);
+      if (!byId) {
+        byId = new Map();
+        this.#modelsByProvider.set(model.provider, byId);
+      }
+      if (!byId.has(model.id)) byId.set(model.id, model);
+    }
   }
 
   list(): AgentModelOption[] {
@@ -76,11 +90,15 @@ export class ModelCatalog {
   }
 
   lists(provider: AgentProvider, id: string): boolean {
-    return this.find(provider, id) !== undefined;
+    return this.#modelsByProvider.get(provider)?.has(id) ?? false;
   }
 
   find(provider: AgentProvider, id: string): Readonly<AgentModelOption> | undefined {
-    return this.#models.find((model) => model.provider === provider && model.id === id);
+    return this.#modelsByProvider.get(provider)?.get(id);
+  }
+
+  providerModels(provider: AgentProvider): ReadonlyMap<string, Readonly<AgentModelOption>> | undefined {
+    return this.#modelsByProvider.get(provider);
   }
 
   source(provider: AgentProvider): ProviderModelSource | undefined {
@@ -185,6 +203,7 @@ export class ModelCatalog {
           : {}),
         ...(server.reasoningEffortsPending ? { reasoningEffortsPending: true } : {}),
         ...(isOlderListing(server, serverModels) ? { listing: "older" as const } : {}),
+        ...(server.retired ? { listing: "kept" as const } : {}),
         ...(server.hearsAudio ? { hearsAudio: true } : {}),
         ...catalog.modelFields?.(server),
       });
@@ -350,5 +369,6 @@ export class ModelCatalog {
         id === provider ? models : current.filter((model) => model.provider === id),
       ),
     );
+    this.#rebuildIndex();
   }
 }

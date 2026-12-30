@@ -1032,12 +1032,34 @@ function main(): void {
       assert.deepEqual(result.posted().data.findings, [lateBlocker]);
     }
     const anotherLocation = { ...lateBlocker, file: "src/feature/big-a.txt" };
-    const ambiguous = run(large, {
-      base: sensitive,
-      responses: [{ stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) }, rejection],
+    const second = { ...lateBlocker, id: `${lateBlocker.id}-2` };
+    const third = { ...lateBlocker, id: `${lateBlocker.id}-3` };
+    for (const [later, reported] of [
+      [[lateBlocker], [second]],
+      [
+        [lateBlocker, second],
+        [third, second],
+      ],
+    ] as const) {
+      const renamed = run(large, {
+        base: sensitive,
+        responses: [
+          { stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) },
+          { stdout: makeClaudeStream({ ...pass, findings: [...later] }, 1) },
+        ],
+        exitCode: 1,
+      });
+      assert.equal(renamed.posted().data.status, "fail");
+      assert.deepEqual(renamed.posted().data.findings, [anotherLocation, ...reported]);
+    }
+    const secondFix = { ...crossFileFix, id: second.id, file: "src/feature/big-a.txt", line: 1 };
+    const besideFix = run(large, {
+      comments: [previous(sensitive, [blocker, { ...blocker, id: second.id }])],
+      responses: [{ stdout: makeClaudeStream({ ...pass, findings: [blocker], fixed: [secondFix] }, 0) }, rejection],
       exitCode: 1,
     });
-    assert.equal(ambiguous.posted().data.status, "error");
+    assert.equal(besideFix.posted().data.status, "fail");
+    assert.deepEqual(besideFix.posted().data.findings, [blocker, third]);
     const combined = run(large, {
       comments: [previous(sensitive, [blocker])],
       responses: [resolution({ ...crossFileFix, file: "src/feature/big-a.txt", line: 1 }), rejection],
@@ -1045,7 +1067,10 @@ function main(): void {
     });
     assert.equal(combined.posted().data.status, "error");
     assert.deepEqual(combined.deletedCommentIds, []);
-    check("section-findings", "Kept blockers from every section and rejected conflicting results.");
+    check(
+      "section-findings",
+      "Kept blockers from every section, renamed a reused ID and rejected conflicting results.",
+    );
 
     const withIds = (item: JsonObject, count: number) =>
       Array.from({ length: count }, (_, index) => ({ ...item, id: `${item.id}-${index + 1}` }));
@@ -1082,6 +1107,12 @@ function main(): void {
     });
     const wide = run(giant, { base: large });
     assert(wide.claudeCalls.length >= 3);
+    const foundTwice = run(giant, {
+      base: large,
+      responses: wide.claudeCalls.map((_, index) => respond([index ? lateBlocker : anotherLocation])),
+      exitCode: 1,
+    });
+    assert.deepEqual(foundTwice.posted().data.findings, [anotherLocation, second]);
     const chunks = wide.claudeCalls.map(({ prompt }) => {
       const diff = /^(`{3,})diff\n([\s\S]*?)\n\1$/m.exec(prompt);
       assert(diff?.[2] && diff[1]);

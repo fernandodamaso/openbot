@@ -67,9 +67,15 @@ import { createDraftSlots } from "./email-draft-slots";
 import type { EmailChangeCause, EmailFeatures, EmailHost, EmailLinkTarget } from "./email-port";
 
 const CHANGE_DELAY_MS = 200;
+const NOT_IN_SENT_HINT = {
+  copy: "email.compose.notInSentCopyHint",
+  draft: "email.compose.notInSentDraftHint",
+  none: "email.compose.notInSentHint",
+} as const;
 const SEARCH_DELAY_MS = 300;
 const UNDO_SEND_MS = 5_000;
 const SENDER_REPLACED_MS = 15_000;
+const warnedMissingCopies = new Set<string>();
 const INBOX: EmailPlace = { kind: "inbox" };
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
@@ -718,6 +724,7 @@ export function createEmailController(
         }
       });
       showSync();
+      warnMissingCopies(overview);
       return placeChanged;
     } catch (error) {
       if (disposed || run !== overviewRun) return false;
@@ -972,6 +979,17 @@ export function createEmailController(
         });
       })
       .catch(() => undefined);
+  }
+
+  function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
+    for (const { messageId, recipient, inArchive } of missingCopies) {
+      if (warnedMissingCopies.has(messageId)) continue;
+      warnedMissingCopies.add(messageId);
+      toast.warning(t("email.compose.notInSent"), {
+        description: t(NOT_IN_SENT_HINT[inArchive ?? "none"], { recipient }),
+        duration: Number.POSITIVE_INFINITY,
+      });
+    }
   }
 
   function deliver(entry: QueuedSend, leaving = false): void {

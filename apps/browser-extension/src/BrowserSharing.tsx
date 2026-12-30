@@ -14,11 +14,16 @@ import {
   SITES_KEY,
 } from "./client-browser-messages";
 
-function storedValue<T>(key: string, decode: (value: unknown) => T, initial: T): () => T {
+function storedValue<T>(
+  key: string,
+  decode: (value: unknown) => T,
+  initial: T,
+  area: "local" | "session" = "local",
+): () => T {
   const [value, setValue] = createSignal<{ current: T }>({ current: initial });
   onSettled(() => {
     const read = () =>
-      void chrome.storage.local.get(key).then(
+      void chrome.storage[area].get(key).then(
         (items) => setValue({ current: decode(items[key]) }),
         () => undefined,
       );
@@ -153,7 +158,7 @@ function AskCard(props: { ask: BrowserAsk; onAnswer: (choice: AskChoice) => void
 
 export function BrowserAsks() {
   const { t } = useText();
-  const asks = storedValue(ASKS_KEY, decodeAsks, []);
+  const asks = storedValue(ASKS_KEY, decodeAsks, [], "session");
   const [answered, setAnswered] = createSignal<ReadonlySet<string>>(new Set());
   const shown = () => asks().filter((ask) => !answered().has(ask.id));
   function answer(ask: BrowserAsk, choice: AskChoice) {

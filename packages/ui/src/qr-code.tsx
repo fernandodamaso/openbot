@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import QRCode from "qrcode";
+import type QRCode from "qrcode";
 import { children, createEffect, createSignal, onSettled, Show } from "solid-js";
 import { Spinner } from "./surface";
 import { useText } from "./text";
@@ -25,8 +25,30 @@ function holeModules(pixels: number, modulePixels: number): number {
   return modules % 2 === 1 ? modules : modules + 1;
 }
 
-function qrSvg(value: string, size: number, mark: MarkBox | null): string {
-  const code = QRCode.create(value, { errorCorrectionLevel: mark ? "H" : "M" });
+type QrCodeModule = typeof QRCode;
+
+let qrCodeModule: QrCodeModule | undefined;
+let qrCodePromise: Promise<QrCodeModule> | undefined;
+
+function loadQrCode(): Promise<QrCodeModule> {
+  if (qrCodeModule) return Promise.resolve(qrCodeModule);
+  if (!qrCodePromise) {
+    qrCodePromise = import("qrcode")
+      .then((module) => {
+        const resolved = module.default ?? module;
+        qrCodeModule = resolved;
+        return resolved;
+      })
+      .catch((error: unknown) => {
+        qrCodePromise = undefined;
+        throw error;
+      });
+  }
+  return qrCodePromise;
+}
+
+function qrSvg(qr: QrCodeModule, value: string, size: number, mark: MarkBox | null): string {
+  const code = qr.create(value, { errorCorrectionLevel: mark ? "H" : "M" });
   const count = code.modules.size;
   const total = count + QR_MARGIN * 2;
   const modulePixels = size / total;
@@ -70,16 +92,43 @@ export function QrCode(props: QrCodeProps): JSX.Element {
   });
 
   createEffect(
-    () => ({ value: props.value, size: size(), marked: hasMark(), box: markBox() }),
+    () => ({
+      value: props.value,
+      size: size(),
+      marked: hasMark(),
+      box: markBox(),
+    }),
     ({ value, size: requestedSize, marked, box }) => {
       if (marked && !box) return;
-      try {
-        setSource(`data:image/svg+xml,${encodeURIComponent(qrSvg(value, requestedSize, marked ? box : null))}`);
-        setError(false);
-      } catch {
-        setSource(null);
-        setError(true);
+      const renderSvg = (qr: QrCodeModule) => {
+        try {
+          setSource(`data:image/svg+xml,${encodeURIComponent(qrSvg(qr, value, requestedSize, marked ? box : null))}`);
+          setError(false);
+        } catch {
+          setSource(null);
+          setError(true);
+        }
+      };
+      if (qrCodeModule) {
+        renderSvg(qrCodeModule);
+        return;
       }
+      setSource(null);
+      setError(false);
+      let active = true;
+      void loadQrCode().then(
+        (qr) => {
+          if (active) renderSvg(qr);
+        },
+        () => {
+          if (!active) return;
+          setSource(null);
+          setError(true);
+        },
+      );
+      return () => {
+        active = false;
+      };
     },
   );
 

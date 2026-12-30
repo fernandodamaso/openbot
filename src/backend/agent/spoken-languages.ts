@@ -1,4 +1,26 @@
+import { TRADITIONAL_CHINESE } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+
 const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
+
+const GOOGLE_LANGUAGE_TAGS = new Map(
+  (
+    "af-ZA am-ET ar-EG hy-AM as-IN az-AZ be-BY bn-BD bs-BA bg-BG my-MM yue-Hant-HK ca-ES ceb km-KH hr-HR " +
+    "cs-CZ da-DK nl-NL en-US et-EE fa-IR fil-PH fi-FI fr-FR gl-ES ka-GE de-DE el-GR gu-IN ha-NG he-IL hi-IN " +
+    "hu-HU is-IS id-ID it-IT ja-JP jv-ID kea-CV kn-IN kk-KZ ko-KR ky-KG lv-LV ln-CD lt-LT mk-MK ms-MY ml-IN " +
+    "mt-MT cmn-Hans-CN mr-IN mn-MN ne-NP nb-NO or-IN pl-PL pt-BR pa-IN ro-RO ru-RU sr-RS sd-Arab-IN sk-SK " +
+    "sl-SI es-419 sw-KE sv-SE tg-TJ te-IN th-TH tr-TR uk-UA uz-UZ vi-VN"
+  )
+    .split(" ")
+    .map((tag) => [tag.split("-")[0], tag]),
+).set(TRADITIONAL_CHINESE, TRADITIONAL_CHINESE);
+const GOOGLE_LANGUAGE_NAMES: Readonly<Record<string, string>> = {
+  iw: "he",
+  jw: "jv",
+  nn: "nb",
+  no: "nb",
+  tl: "fil",
+  zh: "cmn",
+};
 
 const languageNames = (languages: readonly string[] | undefined) =>
   (languages ?? []).flatMap((language) => LANGUAGE_NAMES.of(language) ?? []);
@@ -11,4 +33,11 @@ export function spokenLanguagesInstruction(languages: readonly string[] | undefi
     "Take short or unclear speech as one of these languages. " +
     "If the user clearly speaks a different language, follow it."
   );
+}
+
+export function googleLanguageTags(languages: readonly string[] | undefined): string[] {
+  const tags = (languages ?? []).map((language) =>
+    GOOGLE_LANGUAGE_TAGS.get(GOOGLE_LANGUAGE_NAMES[language] ?? language),
+  );
+  return tags.includes(undefined) ? [] : [...new Set(tags.flatMap((tag) => tag ?? []))];
 }

@@ -193,9 +193,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Нажми и говори",
   "conversation.voice.holdToTalk": "Удерживайте и говорите",
   "conversation.voice.downloading": "Подготовка {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос Codex",
+  "conversation.voice.liveCodexMissing.title": "Не удаётся запустить живой голос GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT не скачан на компьютер, на котором работает этот агент. В этом разговоре используется голос OpenBot.",
+  "conversation.voice.geminiFallback.title": "В этом разговоре используется голос OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Этот сервер не поддерживает живой голос Gemini в ветках. Обновите OpenBot на компьютере, где он работает.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot не удалось проверить, может ли этот агент использовать живой голос Gemini. Повторите попытку позже.",
   "conversation.voice.spaceKey": "Пробел",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -214,6 +219,8 @@ export const messages = {
   "conversation.voice.wordsKept": "Агент не получил ваши последние слова. Они в поле сообщения его чата.",
   "conversation.voice.notSent": "Сообщение не отправлено. Скажите ещё раз.",
   "conversation.voice.openSettings": "Настройки голоса",
+  "conversation.voice.chooseAccountLink": "Выберите другой",
+  "conversation.voice.signInAgainLink": "войдите снова",
   "conversation.voice.replyFailed": "Агент не смог ответить. Причина указана в чате.",
   "conversation.voice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "conversation.speech.label": "{name} читает ответ вслух",

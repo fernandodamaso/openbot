@@ -16,10 +16,15 @@ export const messages = {
   "error.billing.planPaymentFailed":
     "Il pagamento per il nuovo piano non è riuscito. Aggiorna il metodo di pagamento e riprova.",
   "error.billing.planQuoteExpired": "Il prezzo è cambiato. Controlla il nuovo prezzo e riprova.",
-  "error.billing.licenseExists": "Questo account ha già una licenza. Modifica invece i suoi utenti.",
+  "error.billing.licenseExists": "Questo account ha già una licenza. Modifica invece il numero di licenze.",
   "error.billing.licenseCurrency": "La licenza deve usare la valuta degli altri piani.",
   "error.billing.planCurrency": "Un nuovo piano deve usare la valuta degli altri piani.",
-  "error.billing.licenseUsersInUse": "La licenza non può avere meno utenti delle persone che la usano ora.",
+  "error.billing.licenseUsersInUse":
+    "Non puoi avere meno licenze delle persone che ne hanno una. Rimuovi prima una persona.",
+  "error.billing.licenseSeatsFull": "Tutte le licenze sono in uso. Aggiungi una licenza o rimuovi una persona.",
+  "error.billing.licenseRemovalIncomplete": "Non è stato possibile rimuovere la persona da tutti i server. Riprova.",
+  "error.billing.organizationManagersOnly": "Solo un admin di questa organizzazione può farlo.",
+  "error.billing.organizationOwnerOnly": "Solo il proprietario di questa organizzazione può farlo.",
   "error.billing.licensePaymentFailed":
     "Il pagamento per gli utenti aggiunti non è riuscito. Aggiorna il metodo di pagamento e riprova.",
   "error.billing.licenseUnavailable": "Le licenze non sono disponibili ora.",
@@ -33,7 +38,7 @@ export const messages = {
     "Il controllo di sicurezza del modello ha rifiutato il prompt o le immagini. Spesso rifiuta persone reali, personaggi famosi, marchi, violenza e contenuti per adulti. Modificali e riprova. Non sono stati usati crediti.",
   "error.billing.mediaResultInvalid":
     "Il modello ha restituito un file che non è né un'immagine né un video. Prova un altro modello.",
-  "error.billing.licenseOneUser": "Questa licenza è per 1 utente. Passa a Team per aggiungere utenti.",
+  "error.billing.licenseOneUser": "Hai 1 licenza. Passa a Team per aggiungere licenze.",
   "error.billing.licensePlanChange":
     "Questa licenza non può passare a quel piano. Annullala e acquista il nuovo piano.",
   "error.billing.noLicense": "Questo account non ha una licenza.",

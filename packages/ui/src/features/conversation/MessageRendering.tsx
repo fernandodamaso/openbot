@@ -3,6 +3,7 @@ import { attachmentMimeTypeForName, playableMediaKind } from "@openbot/contracts
 import { removeAttachmentReferences } from "@openbot/contracts/attachment-references";
 import type { AttachmentSummary, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
 import { canPreviewAttachment, MESSAGE_REACTIONS, MORE_MESSAGE_REACTIONS } from "@openbot/contracts/ipc";
+import { LONG_MESSAGE_CHARACTERS, longMessagePreview, streamedMessageStart } from "@openbot/contracts/long-message";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import { ATTACHMENT_PREVIEW_SOURCE_TYPES } from "@openbot/contracts/team-protocol/attachment-preview-v1";
@@ -91,14 +92,26 @@ import { nextStreamingReveal, type StreamingRevealChunk, StreamingRevealContext 
 import { VideoGeneration } from "./VideoGeneration";
 import { createViewportVisibility } from "./viewport-visibility";
 
-const LONG_MESSAGE_CHARACTERS = 20_000;
 const LARGE_UNCOPIED_IMAGE_BYTES = 8 * 1024 * 1024;
 const MEDIA_ARRIVAL_MS = 4000;
-const MESSAGE_PREVIEW_CHARACTERS = 3_000;
-const STREAMED_LINE_END_CHARACTERS = 2_000;
 const IMAGE_SCAN_CHARACTERS = 100_000;
+const MESSAGE_STATE_SET_LIMIT = 500;
 const expandedLongMessages = new Set<string>();
 const streamedMessages = new Set<string>();
+
+function rememberMessageState(set: Set<string>, id: string): void {
+  if (set.has(id)) {
+    set.delete(id);
+    set.add(id);
+    return;
+  }
+  set.add(id);
+  while (set.size > MESSAGE_STATE_SET_LIMIT) {
+    const oldest = set.keys().next().value;
+    if (oldest === undefined) break;
+    set.delete(oldest);
+  }
+}
 const EMPTY_ATTACHMENT_IDS: ReadonlySet<string> = new Set();
 const NO_ARRIVING_IMAGES: readonly { attachment: AttachmentSummary; limit: "thumbnail" | "generated" }[] = [];
 const NO_REVEAL_TRAIL: StreamingRevealChunk[] = [];
@@ -114,24 +127,6 @@ function sameStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>)
   if (previous.size !== next.size) return false;
   for (const item of previous) if (!next.has(item)) return false;
   return true;
-}
-
-function textStart(text: string, end: number): string {
-  const last = text.charCodeAt(end - 1);
-  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end).trimEnd();
-}
-
-function messagePreview(text: string): string {
-  const lineEnd = text.lastIndexOf("\n", MESSAGE_PREVIEW_CHARACTERS);
-  return textStart(text, lineEnd > MESSAGE_PREVIEW_CHARACTERS / 2 ? lineEnd : MESSAGE_PREVIEW_CHARACTERS);
-}
-
-function streamedMessageStart(text: string): string {
-  const latestEnd = LONG_MESSAGE_CHARACTERS + STREAMED_LINE_END_CHARACTERS;
-  const lineEnd = text.slice(0, latestEnd).indexOf("\n", LONG_MESSAGE_CHARACTERS);
-  if (lineEnd < 0 && text.length <= latestEnd) return text;
-  const start = textStart(text, lineEnd < 0 ? latestEnd : lineEnd);
-  return start.length < text.trimEnd().length ? start : text;
 }
 
 export function conversationBubbleVariant(message: AgentMessage): BubbleVariant {
@@ -160,6 +155,7 @@ function streamingTimings() {
 
 function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
   const initialMessage = untrack(message);
+  const isDocumentHidden = () => typeof document !== "undefined" && document.hidden;
   const animateInitialText =
     untrack(() => initialMessage.author === "agent" && (animate ?? initialMessage.animate) === true) &&
     !prefersReducedMotion();
@@ -171,6 +167,7 @@ function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
   const [trail, setTrail] = createSignal<StreamingRevealChunk[]>([]);
   const [animateTail, setAnimateTail] = createSignal(false);
   const [smoothHeight, setSmoothHeight] = createSignal(targetStreaming || animateInitialText);
+  const [hidden, setHidden] = createSignal(isDocumentHidden());
   let smoothingActive = targetStreaming || animateInitialText;
   let smoothingSettled = !smoothingActive;
   let timings: ReturnType<typeof streamingTimings> | undefined;
@@ -191,15 +188,19 @@ function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
     window.clearTimeout(revealTimer);
     revealTimer = undefined;
   };
-  const keepHeightSmoothingActive = () => {
-    if (smoothHeightTimer !== undefined) window.clearTimeout(smoothHeightTimer);
+  const clearSmoothHeightTimer = () => {
+    if (smoothHeightTimer === undefined) return;
+    window.clearTimeout(smoothHeightTimer);
     smoothHeightTimer = undefined;
+  };
+  const keepHeightSmoothingActive = () => {
+    clearSmoothHeightTimer();
     smoothingSettled = false;
     setSmoothHeight(true);
   };
   const settleHeightSmoothing = () => {
     if (smoothingSettled) return;
-    if (smoothHeightTimer !== undefined) window.clearTimeout(smoothHeightTimer);
+    clearSmoothHeightTimer();
     smoothHeightTimer = window.setTimeout(
       () => {
         smoothHeightTimer = undefined;
@@ -234,9 +235,10 @@ function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
     return true;
   };
   const scheduleReveal = () => {
-    if (revealTimer !== undefined) return;
+    if (revealTimer !== undefined || isDocumentHidden()) return;
     revealTimer = window.setTimeout(() => {
       revealTimer = undefined;
+      if (isDocumentHidden()) return;
       const advanced = revealStep();
       if (shownBody !== targetBody) {
         if (advanced || revealBudget < 0) scheduleReveal();
@@ -246,6 +248,38 @@ function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
       }
     }, timing().stepMs);
   };
+
+  createEffect(
+    () => message().streaming === true || smoothHeight() || hidden() || buffer().text !== message().body,
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const syncVisibility = () => {
+        const nowHidden = document.hidden;
+        setHidden(nowHidden);
+        if (nowHidden) {
+          clearRevealTimer();
+          clearSmoothHeightTimer();
+          return;
+        }
+        revealBudget = 0;
+        setAnimateTail(false);
+        setTrail([]);
+        if (shownBody !== targetBody) showBody(targetBody);
+        if (targetStreaming) {
+          smoothingActive = true;
+          keepHeightSmoothingActive();
+        } else {
+          smoothingActive = false;
+          settleHeightSmoothing();
+        }
+      };
+      if (untrack(hidden) !== document.hidden) syncVisibility();
+      document.addEventListener("visibilitychange", syncVisibility);
+      return () => {
+        document.removeEventListener("visibilitychange", syncVisibility);
+      };
+    },
+  );
 
   createEffect(
     () => ({
@@ -258,6 +292,14 @@ function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
       shownId = id;
       targetBody = nextBody;
       targetStreaming = streaming;
+      if (isDocumentHidden()) {
+        clearRevealTimer();
+        clearSmoothHeightTimer();
+        setHidden(true);
+        if (streaming) smoothingActive = true;
+        else if (replaced) smoothingActive = false;
+        return;
+      }
       if (streaming) {
         smoothingActive = true;
         keepHeightSmoothingActive();
@@ -282,15 +324,16 @@ function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
   );
   onCleanup(() => {
     clearRevealTimer();
-    if (smoothHeightTimer !== undefined) window.clearTimeout(smoothHeightTimer);
+    clearSmoothHeightTimer();
   });
   const body = createMemo(() => {
     const current = message();
     const shown = buffer();
+    if (hidden() && shown.id === current.id) return shown.text;
     return shown.id === current.id && current.body.startsWith(shown.text) ? shown.text : current.body;
   });
   const revealing = createMemo(() => message().streaming === true || body() !== message().body);
-  return { animateTail, body, smoothHeight, revealing, trail };
+  return { animateTail, body, hidden, smoothHeight, revealing, trail };
 }
 
 const imageFileKeys = (files: readonly MessageImageFile[]) =>
@@ -370,17 +413,17 @@ export function MessageBody(props: {
     props.message.author === "agent" ? streamedBody() : (selectionInstruction()?.instruction ?? props.message.body);
   const wholeBody = () => props.message.body;
   const streamed = createMemo(() => {
-    if (streamingBody.revealing()) streamedMessages.add(props.message.id);
+    if (streamingBody.revealing()) rememberMessageState(streamedMessages, props.message.id);
     return streamedMessages.has(props.message.id);
   });
   const foldText = (text: string) => {
     if (props.pages?.ids.size || text.length <= LONG_MESSAGE_CHARACTERS) return text;
-    return streamed() ? streamedMessageStart(text) : messagePreview(text);
+    return streamed() ? streamedMessageStart(text) : longMessagePreview(text);
   };
   const foldedText = createMemo(() => foldText(fullText()));
   const longMessage = createMemo(() => foldedText().length < fullText().length);
   const [expanded, setExpanded] = createSignal(() => {
-    if (props.open === true) expandedLongMessages.add(props.message.id);
+    if (props.open === true) rememberMessageState(expandedLongMessages, props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
   const folds = () => !expanded() && props.showFull !== true;
@@ -391,7 +434,7 @@ export function MessageBody(props: {
   const toggleExpanded = () => {
     const next = !expanded();
     if (!next) setArriving(false);
-    if (next) expandedLongMessages.add(props.message.id);
+    if (next) rememberMessageState(expandedLongMessages, props.message.id);
     else expandedLongMessages.delete(props.message.id);
     setExpanded(next);
   };
@@ -691,7 +734,7 @@ export function MessageBody(props: {
   createSmoothHeightResize({
     container: () => messageContentResize,
     content: () => messageContent,
-    enabled: () => props.message.author === "agent" && streamingBody.smoothHeight(),
+    enabled: () => props.message.author === "agent" && streamingBody.smoothHeight() && !streamingBody.hidden(),
     holdMeasuredHeight: true,
     observeMutations: false,
   });
@@ -1308,11 +1351,20 @@ export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
 }
 
 export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined }) {
-  const { t } = useText();
-  const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failed : 0);
-  const label = () => t("chat.steps.failed", { count: failed() });
+  const { t, format } = useText();
+  const failedApps = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failedApps : []);
+  const label = () =>
+    t("chat.steps.appsFailed", {
+      names: format.list(
+        failedApps().map((app) =>
+          app === "codex_apps"
+            ? t("chat.steps.chatGptApp")
+            : app.replace(/^(?:openbot_|claude_ai_)/u, "").replaceAll("_", " "),
+        ),
+      ),
+    });
   return (
-    <Show when={failed() > 0}>
+    <Show when={failedApps().length > 0}>
       <LabelTooltip content={label()}>
         <LabelTooltipTrigger
           as={Button}

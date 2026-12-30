@@ -16,11 +16,16 @@ export const messages = {
   "error.billing.planPaymentFailed":
     "Die Zahlung für den neuen Tarif ist fehlgeschlagen. Aktualisiere die Zahlungsmethode und versuche es erneut.",
   "error.billing.planQuoteExpired": "Der Preis hat sich geändert. Prüfe den neuen Preis und versuche es erneut.",
-  "error.billing.licenseExists": "Dieses Konto hat bereits eine Lizenz. Ändern Sie stattdessen ihre Nutzerzahl.",
+  "error.billing.licenseExists": "Dieses Konto hat bereits eine Lizenz. Ändere stattdessen die Anzahl der Lizenzen.",
   "error.billing.licenseCurrency": "Die Lizenz muss die Währung Ihrer anderen Pläne verwenden.",
   "error.billing.planCurrency": "Ein neuer Plan muss die Währung Ihrer anderen Pläne verwenden.",
   "error.billing.licenseUsersInUse":
-    "Die Lizenz kann nicht weniger Nutzer haben als die Personen, die sie jetzt nutzen.",
+    "Du kannst nicht weniger Lizenzen haben als Personen, denen eine zugewiesen ist. Entferne zuerst eine Person.",
+  "error.billing.licenseSeatsFull": "Alle Lizenzen sind vergeben. Füge eine Lizenz hinzu oder entferne eine Person.",
+  "error.billing.licenseRemovalIncomplete":
+    "Die Person konnte nicht von allen Servern entfernt werden. Versuche es erneut.",
+  "error.billing.organizationManagersOnly": "Das kann nur ein Administrator dieser Organisation tun.",
+  "error.billing.organizationOwnerOnly": "Das kann nur der Inhaber dieser Organisation tun.",
   "error.billing.licensePaymentFailed":
     "Die Zahlung für die zusätzlichen Nutzer ist fehlgeschlagen. Aktualisieren Sie die Zahlungsmethode und versuchen Sie es erneut.",
   "error.billing.licenseUnavailable": "Lizenzen sind derzeit nicht verfügbar.",
@@ -33,7 +38,7 @@ export const messages = {
     "Die Sicherheitsprüfung des Modells hat den Prompt oder die Bilder abgelehnt. Sie lehnt oft echte Personen, bekannte Figuren, Marken, Gewalt und Inhalte für Erwachsene ab. Ändere sie und versuche es erneut. Es wurden keine Credits verbraucht.",
   "error.billing.mediaResultInvalid":
     "Das Modell hat eine Datei zurückgegeben, die kein Bild und kein Video ist. Versuche ein anderes Modell.",
-  "error.billing.licenseOneUser": "Diese Lizenz gilt für 1 Nutzer. Wechsle zu Team, um Nutzer hinzuzufügen.",
+  "error.billing.licenseOneUser": "Du hast 1 Lizenz. Wechsle zu Team, um Lizenzen hinzuzufügen.",
   "error.billing.licensePlanChange":
     "Diese Lizenz kann nicht zu diesem Tarif wechseln. Kündige sie und kaufe den neuen Tarif.",
   "error.billing.noLicense": "Dieses Konto hat keine Lizenz.",

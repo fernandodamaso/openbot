@@ -836,10 +836,6 @@
   background: transparent;
 }
 
-:root[data-surface="agent-dock"] .agent-dock {
-  right: -5px;
-}
-
 .agent-dock-seat-button .channel-avatar-cluster .agent-avatar,
 .agent-dock-chat-channel .channel-avatar-cluster .agent-avatar,
 .agent-dock-menu-channel .channel-avatar-cluster .agent-avatar {

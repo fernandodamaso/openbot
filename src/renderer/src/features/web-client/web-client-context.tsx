@@ -61,6 +61,7 @@ import {
 import { FOCUS_USE_CAPABILITY } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { HOST_APPEARANCE_CAPABILITY, type ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import { HOST_RESTART_CAPABILITY } from "@openbot/contracts/team-protocol/host-restart-v1";
+import { withMemberLicensed } from "@openbot/contracts/team-protocol/member-licensed-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import {
   SIDEBAR_FOLDER_PINS_CAPABILITY,
@@ -86,6 +87,13 @@ import {
 } from "@openbot/team-client/runtime-attention";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
+import {
+  type CutApproval,
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import type { AgentProfile } from "@openbot/ui/data";
 import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
@@ -133,6 +141,7 @@ import {
 import { followsServerUpdate } from "../servers/server-update-flow";
 import { noteLicenseReminderSend } from "../settings/license-reminder";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
+import { noteSidebarPromoMessageSent } from "../sidebar/sidebar-promo-schedule";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { forgetUsageReports, keepUsageReports } from "../usage/usage-report-cache";
@@ -294,6 +303,7 @@ interface WebWorkspaceState {
   agentColors: AgentColorEntry[];
   agentVoices: AgentVoiceEntry[];
   chatColors: ChatColors;
+  licensedMemberIds: string[] | null;
   reads: Record<string, ConversationReadState>;
 }
 
@@ -327,6 +337,7 @@ function clearShownWorkspace(draft: WebWorkspaceState): void {
   draft.agentVoices = [];
   draft.reads = {};
   draft.chatColors = { agents: [], members: [] };
+  draft.licensedMemberIds = null;
   draft.duplicatingAgentIds = [];
   draft.capabilities = [];
   draft.presence = null;
@@ -426,6 +437,7 @@ export function createWebWorkspace(
     agentColors: [],
     agentVoices: [],
     chatColors: { agents: [], members: [] },
+    licensedMemberIds: null,
     reads: {},
   });
   const [stepLines, setStepLines] = createSignal<TurnStepLines>({});
@@ -603,7 +615,6 @@ export function createWebWorkspace(
     },
   });
   const hostNoticeListeners = new Set<(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]) => void>();
-  const wholeApprovalReads = new Set<string>();
   let promptListRead: "idle" | "reading" | "again" = "idle";
   const resolvedDuringPromptListRead = new Set<string>();
   let listedPrompts: { generation: number; prompts: Array<Extract<AgentEvent, { type: "prompt" }>> } = {
@@ -666,52 +677,131 @@ export function createWebWorkspace(
         if (again && !disposed) readListedPrompts();
       });
   }
-  function readWholeApprovals(cut: readonly Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[]): void {
-    const read = runtime.readPendingApproval;
-    if (!read) return;
-    const current = generation;
-    for (const approval of cut) {
-      const key = JSON.stringify([current, approval.agentId, approval.turnId, approval.requestId]);
-      if (wholeApprovalReads.has(key)) continue;
-      wholeApprovalReads.add(key);
-      void read({ agentId: approval.agentId, requestId: approval.requestId }).then(
-        (whole) => {
-          wholeApprovalReads.delete(key);
-          if (disposed || !whole || current !== generation) return;
-          setState((draft) => {
-            draft.approvals = [...withWholeApproval(draft.approvals, whole)];
-          });
-        },
-        () => wholeApprovalReads.delete(key),
-      );
+  const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+  const wholeApprovalReads = createWholeApprovalReads({
+    read: async ({ agentId, requestId }) =>
+      (await runtime.readPendingApproval?.({ agentId, requestId })) ?? "unsupported",
+    apply: (whole) => {
+      let applied = false;
+      setState((draft) => {
+        const current = draft.approvals;
+        const next = withWholeApproval(current, whole);
+        applied = next !== current;
+        if (applied) draft.approvals = [...next];
+      });
+      return applied;
+    },
+    show: (states) => {
+      if (!disposed) setWholeApprovalStates(states);
+    },
+  });
+  let approvalReadsGeneration = generation;
+  function followCutApprovals(cut: readonly CutApproval[]): void {
+    if (approvalReadsGeneration !== generation) {
+      approvalReadsGeneration = generation;
+      wholeApprovalReads.reset();
     }
+    wholeApprovalReads.follow(cut);
   }
+  const wholeApproval: WholeApprovalControls = {
+    state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+    retry: wholeApprovalReads.retry,
+  };
+  const MODEL_SOURCE_READ_INTERVAL_MS = 1_000;
   let hostStatus: AgentStatus | null = null;
   let hostStatusChanges = 0;
-  let hostSources: { hostId: string | null; sources: ProviderModelSourceEntry[] } = { hostId: null, sources: [] };
+  let hostSources: {
+    hostId: string | null;
+    sources: ProviderModelSourceEntry[];
+    inFlight: boolean;
+    dirty: boolean;
+    lastStartedAt: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  } = { hostId: null, sources: [], inFlight: false, dirty: false, lastStartedAt: 0, timer: null };
   let sourceRead = 0;
+  function sameModelSources(
+    left: readonly ProviderModelSourceEntry[],
+    right: readonly ProviderModelSourceEntry[],
+  ): boolean {
+    if (left === right) return true;
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+      const a = left[i];
+      const b = right[i];
+      if (!a || !b || a.provider !== b.provider || a.source.kind !== b.source.kind) return false;
+      if (a.source.kind === "provider" && b.source.kind === "provider" && a.source.name !== b.source.name) return false;
+    }
+    return true;
+  }
+  function resetHostSources(nextHostId: string | null, keepSources = false): void {
+    if (hostSources.timer) clearTimeout(hostSources.timer);
+    sourceRead += 1;
+    hostSources = {
+      hostId: nextHostId,
+      sources: keepSources && hostSources.hostId === nextHostId ? hostSources.sources : [],
+      inFlight: false,
+      dirty: false,
+      lastStartedAt: 0,
+      timer: null,
+    };
+  }
   function showHostStatus(status: AgentStatus): void {
     setState((draft) => {
       draft.agentStatus = status;
     });
     hooks.onStatus?.(status);
   }
+  function runModelSourcesRead(current: string | null, readSources: () => Promise<ProviderModelSourceEntry[]>): void {
+    const read = sourceRead;
+    if (disposed || current !== hostId || !hostStatus || hostSources.hostId !== current) return;
+    hostSources.inFlight = true;
+    hostSources.dirty = false;
+    hostSources.lastStartedAt = Date.now();
+    readSources()
+      .then((sources) => {
+        if (disposed || read !== sourceRead || current !== hostId || !hostStatus) return;
+        const previous = hostSources.sources;
+        hostSources.sources = sources;
+        if (!sameModelSources(previous, sources)) showHostStatus(withModelSources(hostStatus, sources));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (hostSources.hostId !== current || read !== sourceRead) return;
+        hostSources.inFlight = false;
+        if (hostSources.dirty && !disposed && current === hostId && hostStatus) {
+          scheduleModelSourcesRead(current, readSources);
+        }
+      });
+  }
+  function scheduleModelSourcesRead(
+    current: string | null,
+    readSources: () => Promise<ProviderModelSourceEntry[]>,
+  ): void {
+    if (hostSources.inFlight || hostSources.timer !== null) return;
+    const wait = hostSources.lastStartedAt + MODEL_SOURCE_READ_INTERVAL_MS - Date.now();
+    if (wait > 0) {
+      const read = sourceRead;
+      hostSources.timer = setTimeout(() => {
+        if (hostSources.hostId !== current || read !== sourceRead) return;
+        hostSources.timer = null;
+        if (!disposed && current === hostId && hostStatus && hostSources.dirty) {
+          runModelSourcesRead(current, readSources);
+        }
+      }, wait);
+      return;
+    }
+    runModelSourcesRead(current, readSources);
+  }
   function applyHostStatus(status: AgentStatus): void {
     hostStatus = status;
     hostStatusChanges += 1;
     const current = hostId;
-    showHostStatus(withModelSources(status, hostSources.hostId === current ? hostSources.sources : []));
-    if (!runtime.modelSources) return;
-    const read = ++sourceRead;
-    runtime
-      .modelSources()
-      .then((sources) => {
-        if (disposed || read !== sourceRead || current !== hostId || !hostStatus) return;
-        const previous = hostSources.hostId === current ? hostSources.sources : [];
-        hostSources = { hostId: current, sources };
-        if (JSON.stringify(previous) !== JSON.stringify(sources)) showHostStatus(withModelSources(hostStatus, sources));
-      })
-      .catch(() => undefined);
+    if (hostSources.hostId !== current) resetHostSources(current, false);
+    showHostStatus(withModelSources(status, hostSources.sources));
+    const readSources = runtime.modelSources;
+    if (!readSources || !status.providers || status.providers.length === 0) return;
+    hostSources.dirty = true;
+    scheduleModelSourcesRead(current, readSources);
   }
   const runtime = (props.createRuntime ?? createWebWorkspaceRuntime)(
     props.accountId,
@@ -839,7 +929,7 @@ export function createWebWorkspace(
         }
         if (event.type === "team-presence")
           setState((draft) => {
-            draft.presence = presenceWithChatColors(event.snapshot, draft.chatColors.members);
+            draft.presence = presenceWithMemberExtras(event.snapshot, draft);
           });
         if (event.type === "host-restart")
           setState((draft) => {
@@ -849,7 +939,7 @@ export function createWebWorkspace(
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
-          let cutApprovals: Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[] = [];
+          let cutApprovals: CutApproval[] = [];
           setState((draft) => {
             draft.approvalsComplete = attentionComplete;
             draft.approvals = reconcilePendingRequests(
@@ -913,7 +1003,7 @@ export function createWebWorkspace(
               patchEqualRecord(draft.silentTurns, nextSilentTurns);
             }
           });
-          readWholeApprovals(cutApprovals);
+          followCutApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
         } else if (event.type === "prompt") {
           setState((draft) => {
@@ -1059,7 +1149,16 @@ export function createWebWorkspace(
           });
         if (event.type === "agents-changed") {
           reconcileAgents(event.agents);
-          loadQueues(event.agents.flatMap((agent) => (state.queues[agent.id] ? [] : [agent.id])));
+          loadQueues(
+            event.agents.flatMap((agent) =>
+              state.queues[agent.id] ||
+              queueLoads.get(agent.id)?.generation === generation ||
+              queueListPending.has(agent.id)
+                ? []
+                : [agent.id],
+            ),
+            false,
+          );
         }
         if (event.type === "queue-changed") {
           const { snapshot } = event;
@@ -1089,6 +1188,11 @@ export function createWebWorkspace(
         if (event.type === "agent-voices-changed")
           setState((draft) => {
             draft.agentVoices = event.agents;
+          });
+        if (event.type === "member-licensed-changed")
+          setState((draft) => {
+            draft.licensedMemberIds = event.memberIds;
+            if (draft.presence) draft.presence = presenceWithMemberExtras(draft.presence, draft);
           });
         if (event.type === "chat-colors-changed") receiveChatColors({ agents: event.agents, members: event.members });
         if (event.type === "sidebar-pins-changed")
@@ -1367,7 +1471,7 @@ export function createWebWorkspace(
   function receiveChatColors(colors: ChatColors): void {
     setState((draft) => {
       draft.chatColors = colors;
-      if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
+      if (draft.presence) draft.presence = presenceWithMemberExtras(draft.presence, draft);
     });
   }
   let unsyncedAgents: { generation: number; until: number; agents: ClientAgentSummary[] } | null = null;
@@ -1517,6 +1621,7 @@ export function createWebWorkspace(
         if (refreshHostId && !hosts.some((host) => host.hostId === refreshHostId)) {
           generation += 1;
           hostId = null;
+          resetHostSources(null, false);
           recovery.dispose();
           recovery = makeRecovery();
           hostLifecycle.endSleep();
@@ -1770,6 +1875,7 @@ export function createWebWorkspace(
     const previousSelected = (sameHost ? selectedId : null) ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
     hostId = host.hostId;
+    resetHostSources(host.hostId, sameHost);
     openedHostHeld = false;
     writeWebServerSelection(props.accountId, host.hostId);
     if (!keepWorkspace) selectedId = null;
@@ -1935,7 +2041,7 @@ export function createWebWorkspace(
         (presence) => {
           if (!disposed && current === generation && !state.presence)
             setState((draft) => {
-              draft.presence = presenceWithChatColors(presence, draft.chatColors.members);
+              draft.presence = presenceWithMemberExtras(presence, draft);
             });
         },
         () => undefined,
@@ -2222,40 +2328,71 @@ export function createWebWorkspace(
     queuedDeltas.push(event);
     scheduleDeltaFlush();
   }
-  function loadQueue(id: string): void {
+  const QUEUE_LOAD_CONCURRENCY = 4;
+  const queueSinglePending: string[] = [];
+  const queueSingleQueued = new Set<string>();
+  const queueListForce = new Set<string>();
+  let queueSingleActive = 0;
+  function pumpQueueLoads(): void {
+    while (queueSingleActive < QUEUE_LOAD_CONCURRENCY && queueSinglePending.length > 0 && !disposed) {
+      const id = queueSinglePending.shift();
+      if (!id) continue;
+      queueSingleQueued.delete(id);
+      const load = queueLoads.get(id);
+      if (!load || load.generation !== generation) continue;
+      queueSingleActive += 1;
+      void (async () => {
+        try {
+          while (load.again && !disposed && load.generation === generation) {
+            load.again = false;
+            const revision = queueRevisions.get(id) ?? 0;
+            const queue = await runtime.queue(id);
+            if (disposed || load.generation !== generation || (queueRevisions.get(id) ?? 0) !== revision) continue;
+            partialQueues.delete(id);
+            setState((draft) => {
+              draft.queues[id] = queue;
+            });
+          }
+        } catch (error) {
+          if (load.generation === generation) report(error);
+        } finally {
+          queueSingleActive -= 1;
+          if (queueLoads.get(id) === load) queueLoads.delete(id);
+          pumpQueueLoads();
+        }
+      })();
+    }
+  }
+  function loadQueue(id: string, force = true): void {
     const running = queueLoads.get(id);
     if (running?.generation === generation) {
-      running.again = true;
+      if (force) running.again = true;
       return;
     }
     const load = { generation, again: true };
     queueLoads.set(id, load);
-    void (async () => {
-      try {
-        while (load.again && !disposed && load.generation === generation) {
-          load.again = false;
-          const revision = queueRevisions.get(id) ?? 0;
-          const queue = await runtime.queue(id);
-          if (disposed || load.generation !== generation || (queueRevisions.get(id) ?? 0) !== revision) continue;
-          partialQueues.delete(id);
-          setState((draft) => {
-            draft.queues[id] = queue;
-          });
-        }
-      } catch (error) {
-        if (load.generation === generation) report(error);
-      } finally {
-        if (queueLoads.get(id) === load) queueLoads.delete(id);
-      }
-    })();
+    if (!queueSingleQueued.has(id)) {
+      queueSingleQueued.add(id);
+      if (id === selectedId) queueSinglePending.unshift(id);
+      else queueSinglePending.push(id);
+    }
+    pumpQueueLoads();
   }
-  function loadQueues(ids: readonly string[]): void {
+  function loadQueues(ids: readonly string[], force = true): void {
     if (ids.length === 0) return;
     if (!state.capabilities.includes(AGENT_ACTIVE_QUEUES_CAPABILITY)) {
-      for (const id of ids) loadQueue(id);
+      const seen = new Set<string>();
+      for (const id of ids) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        loadQueue(id, force);
+      }
       return;
     }
-    for (const id of ids) queueListPending.add(id);
+    for (const id of ids) {
+      queueListPending.add(id);
+      if (force) queueListForce.add(id);
+    }
     if (queueListRunning === generation) return;
     const current = generation;
     queueListRunning = current;
@@ -2264,16 +2401,25 @@ export function createWebWorkspace(
         while (queueListPending.size > 0 && !disposed && current === generation) {
           const pending = [...queueListPending];
           queueListPending.clear();
-          const listed = pending.filter((id) => id !== selectedId).slice(0, AGENT_ACTIVE_QUEUES_LIMIT);
-          const inList = new Set(listed);
-          for (const id of pending) if (!inList.has(id)) loadQueue(id);
+          const nonSelected: string[] = [];
+          for (const id of pending) {
+            if (id === selectedId) loadQueue(id, queueListForce.delete(id));
+            else nonSelected.push(id);
+          }
+          const listed = nonSelected.slice(0, AGENT_ACTIVE_QUEUES_LIMIT);
+          for (let i = AGENT_ACTIVE_QUEUES_LIMIT; i < nonSelected.length; i += 1) {
+            const overflow = nonSelected[i];
+            if (overflow) queueListPending.add(overflow);
+          }
           if (listed.length === 0) continue;
+          const forced = new Set<string>();
+          for (const id of listed) if (queueListForce.delete(id)) forced.add(id);
           const revisions = new Map(listed.map((id) => [id, queueRevisions.get(id) ?? 0]));
           let answer: AgentActiveQueues;
           try {
             answer = await runtime.activeQueues(listed);
           } catch {
-            if (!disposed && current === generation) for (const id of listed) loadQueue(id);
+            if (!disposed && current === generation) for (const id of listed) loadQueue(id, forced.has(id));
             continue;
           }
           if (disposed || current !== generation) return;
@@ -2288,8 +2434,8 @@ export function createWebWorkspace(
             setState((draft) => {
               for (const queue of fresh) draft.queues[queue.agentId] = queue;
             });
-          for (const id of answer.omitted) if (revisions.has(id)) loadQueue(id);
-          if (selectedId && revisions.has(selectedId)) loadQueue(selectedId);
+          for (const id of answer.omitted) if (revisions.has(id)) loadQueue(id, forced.has(id));
+          if (selectedId && revisions.has(selectedId)) loadQueue(selectedId, forced.has(selectedId));
         }
       } finally {
         if (queueListRunning === current) queueListRunning = null;
@@ -2556,6 +2702,7 @@ export function createWebWorkspace(
         if (current === generation) report(error);
       });
     if (hostId) noteLicenseReminderSend(sender, hostId);
+    noteSidebarPromoMessageSent();
     return { messageId };
   }
   function markRead() {
@@ -2782,6 +2929,7 @@ export function createWebWorkspace(
       cancelDeltaFrame();
       queuedDeltas.length = 0;
       cancelSelectionSave();
+      resetHostSources(null, false);
       if (readsTimer) clearTimeout(readsTimer);
       readsTimer = null;
       recovery.dispose();
@@ -3201,6 +3349,7 @@ export function createWebWorkspace(
       });
       await refresh();
     },
+    wholeApproval,
     readMediaApproval(input: ReadMediaApprovalInput) {
       return runtime.readMediaApproval?.(input) ?? Promise.resolve({ media: null, hold: null });
     },
@@ -3289,16 +3438,18 @@ function changedConversation(event: AgentEvent | TeamRealtimeEvent): string | un
   }
 }
 
-function presenceWithChatColors(
+function presenceWithMemberExtras(
   presence: TeamPresenceSnapshot,
-  colors: readonly MemberChatColorEntry[],
+  extras: { chatColors: { members: readonly MemberChatColorEntry[] }; licensedMemberIds: readonly string[] | null },
 ): TeamPresenceSnapshot {
-  const byMember = new Map(colors.map((entry) => [entry.memberId, entry.color]));
+  const byMember = new Map(extras.chatColors.members.map((entry) => [entry.memberId, entry.color]));
+  const members = presence.members.map(({ chatColor: _chatColor, ...member }) => {
+    const color = byMember.get(member.id);
+    return color ? { ...member, chatColor: color } : member;
+  });
   return {
     ...presence,
-    members: presence.members.map(({ chatColor: _chatColor, ...member }) => {
-      const color = byMember.get(member.id);
-      return color ? { ...member, chatColor: color } : member;
-    }),
+    members:
+      extras.licensedMemberIds === null ? members : withMemberLicensed(members, new Set(extras.licensedMemberIds)),
   };
 }

@@ -128,6 +128,8 @@ export const messages = {
   "error.remote.tooManyStreams": "열려 있는 호스트 스트림이 너무 많아요.",
   "error.remote.streamSocketFailed": "호스트 스트림 소켓에 실패했어요.",
   "error.remote.signalRecoveryFailed": "원격 Signal 복구에 실패했어요.",
+  "error.remote.hostConnectionServiceTimeout":
+    "이 컴퓨터가 제시간에 OpenBot 연결 서비스에 연결하지 못했어요. 인터넷 연결, VPN 또는 프록시를 확인한 다음 다시 시도하세요.",
   "error.remote.signalTimeout": "원격 Signal 연결 시간이 초과되었어요.",
   "error.remote.serverConnectionReplaced": "서버 연결이 교체되었어요.",
   "error.remote.selectedServerOffline": "선택한 서버가 오프라인이에요.",
@@ -217,10 +219,14 @@ export const messages = {
   "error.remote.directoryTimeout": "OpenBot 서비스가 제때 응답하지 않았어요. 다시 시도해 주세요.",
   "error.remote.inviteAlreadyUsed": "이미 사용된 초대예요. 새 초대를 요청해 주세요.",
   "error.remote.inviteNotFound": "초대가 없거나 만료되었어요. 새 초대를 요청해 주세요.",
-  "error.remote.licenseUsersFull":
-    "서버 소유자의 라이선스에 남은 사용자 자리가 없어요. 소유자에게 라이선스에 사용자를 추가해 달라고 요청해 주세요.",
   "error.remote.memberLimitReached":
     "이 호스트의 멤버 한도에 도달했어요. 소유자에게 자리를 만들어 달라고 요청해 주세요.",
+  "error.remote.organizationLicenseNeeded":
+    "이 서버는 조직에 속해 있습니다. 조직 관리자에게 이 사람을 초대해 달라고 요청하세요.",
+  "error.remote.organizationLicensesFull":
+    "조직의 모든 라이선스가 사용 중입니다. 소유자에게 라이선스를 추가해 달라고 요청하세요.",
+  "error.remote.organizationMembersOnly":
+    "이 서버는 조직에 속해 있습니다. 참여하려면 소유자나 관리자에게 라이선스를 요청하세요.",
   "error.remote.hostNotRegistered": "이 호스트는 더 이상 OpenBot 서비스에 등록되어 있지 않아요.",
   "error.remote.membershipEnded": "더 이상 이 호스트의 멤버가 아니에요. 소유자에게 새 초대를 요청해 주세요.",
   "error.remote.membershipChanged":

@@ -74,6 +74,11 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   // Fork: a working agent shows its live step text in the preview line (the label keeps the static detail)
   const liveDetail = () => (state()?.kind === "working" ? forkAgentActivity(rowProps.agent.id) : undefined);
   const [menuOpen, setMenuOpen] = createSignal(false);
+  const [menuMounted, setMenuMounted] = createSignal(false);
+  const handleMenuOpenChange = (open: boolean) => {
+    if (open && !menuMounted()) setMenuMounted(true);
+    setMenuOpen(open);
+  };
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const [threadCardOpen, setThreadCardOpen] = createSignal(false);
   const coverOpen = () => menuOpen() || threadCardOpen();
@@ -90,7 +95,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   const spokenState = () => (stateLabel() && stateLabel() !== detail() ? `. ${stateLabel()}` : "");
   const routineLabel = () => (state()?.kind === "routine" || limit() ? stateLabel() : "");
   const row = (): JSX.Element => (
-    <ContextMenu.Root modal={false} onOpenChange={setMenuOpen}>
+    <ContextMenu.Root modal={false} onOpenChange={handleMenuOpenChange}>
       <ContextMenu.Trigger
         ref={setRowElement}
         as="button"
@@ -189,7 +194,9 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
           </span>
         </span>
       </ContextMenu.Trigger>
-      <SidebarAgentContextMenu agent={rowProps.agent} pinned={false} userHidden={hiddenByUser()} />
+      <Show when={menuMounted()}>
+        <SidebarAgentContextMenu agent={rowProps.agent} pinned={false} userHidden={hiddenByUser()} />
+      </Show>
     </ContextMenu.Root>
   );
   return (

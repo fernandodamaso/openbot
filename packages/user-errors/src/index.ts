@@ -78,11 +78,25 @@ const PATH_MESSAGE_KEYS: readonly string[] = [
 ];
 
 function isTechnicalOutput(message: string): boolean {
-  return TECHNICAL_OUTPUT.test(message) && !matchingSourceKeys(message).some((key) => PATH_MESSAGE_KEYS.includes(key));
+  return (
+    TECHNICAL_OUTPUT.test(message) &&
+    !namesChat(message) &&
+    !matchingSourceKeys(message).some((key) => PATH_MESSAGE_KEYS.includes(key))
+  );
+}
+
+const CHAT_NAME_KEYS = [
+  "error.backend.computerUseNotStartedInMainChat",
+  "error.backend.computerUseNotStartedInThread",
+] as const;
+
+function namesChat(message: string): boolean {
+  return CHAT_NAME_KEYS.some((key) => sourceTextValues(message, key) !== null);
 }
 
 export function classifyUserError(error: unknown): UserErrorKind {
   const message = normalizeMessage(error);
+  if (namesChat(message)) return "unknown";
   const code = errnoCode(message);
 
   if (NETWORK_MESSAGE.test(message) || NETWORK_CODES.includes(code ?? "")) return "network";

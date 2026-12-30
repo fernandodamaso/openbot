@@ -266,6 +266,14 @@ export const messages = {
   "agentSettings.automation.title": "ローカルスクリプト",
   "agentSettings.automation.description":
     "ホスト上のスクリプトが、メッセージの送信、ルーティンの実行、質問への回答、承認の許可や拒否を行えるようにします",
+  "agentSettings.automation.levelOff": "オフ",
+  "agentSettings.automation.levelView": "表示のみ",
+  "agentSettings.automation.levelFull": "フル",
+  "agentSettings.automation.noteOff": "ローカルスクリプトはこのエージェントを表示も操作もできません。",
+  "agentSettings.automation.noteView":
+    "ローカルスクリプトはこのエージェントの名前、アバター、状態だけを読み取れます。メッセージ送信、ルーティン実行、承認はできません。",
+  "agentSettings.automation.noteFull":
+    "ローカルスクリプトは状態とアバターの読み取り、メッセージ送信、ルーティン実行、質問への回答、承認の許可・拒否ができます。",
   "agentSettings.agentNewChat.title": "エージェントが新しいチャットを開始",
   "agentSettings.agentNewChat.description":
     "チャットが長くなったときに、エージェントが新しいチャットを開始できます。開始前にメモを保存します。 他のエージェントも、このエージェントの新しいチャットを開始できます。",

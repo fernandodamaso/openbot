@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -180,12 +180,64 @@ await scenario("K A linked set-aside folder refuses before any file moves", asyn
   await mkdir(outside, { recursive: true });
   await symlink(outside, join(context.workspace, ".openbot", "skills-removing"));
   const disable = await setEnabled(context, false);
-  assert.equal(disable, sourceText("error.skill.installPathSymlink"));
+  assert.equal(disable, sourceText("error.skill.installPathLinked", { path: join(".openbot", "skills-removing") }));
   const state = await skillState(context);
   assert.equal(state, "on:modified");
   assert.equal(await readCopy(context, CLAUDE_COPY), edited);
   assert.equal(await readCopy(context, AGENTS_COPY), ORIGINAL);
   return { disable, state };
+});
+
+for (const [index, linked] of [
+  ".agents",
+  ".agents/skills",
+  ".agents/skills/demo-skill",
+  ".claude",
+  ".claude/skills",
+  ".claude/skills/demo-skill",
+  ".openbot",
+  ".openbot/skills-lock.json",
+].entries()) {
+  await scenario(
+    `L${index + 1} An install names the link at ${linked} and works after a copy replaces it`,
+    async (context) => {
+      const path = join(context.workspace, linked);
+      const outside = join(dirname(context.workspace), "outside");
+      await rename(path, outside);
+      await symlink(outside, path);
+      const refusal = sourceText("error.skill.installPathLinked", { path: join(linked) });
+      const updated = skillMarkdown("Revision 2.");
+      await writeFile(join(context.workspace, "source/SKILL.md"), updated);
+      const target = { agentId: AGENT_ID, skillId: context.skillId };
+      const revise = await failure(context.tools.revise({ ...target, expectedRevision: 1, sourcePath: "source" }));
+      assert.ok(revise?.includes(refusal), `The revision error names the link: ${revise}`);
+      const install = () => failure(context.tools.install({ ...target, revision: 2 }));
+      const refused = await install();
+      assert.equal(refused, refusal);
+      assert.equal(await failure(context.tools.uninstall(target)), refusal);
+      for (const copy of [AGENTS_COPY, CLAUDE_COPY]) assert.equal(await readCopy(context, copy), ORIGINAL);
+      await rm(path);
+      await cp(outside, path, { recursive: true });
+      const retry = await install();
+      assert.equal(retry, null);
+      for (const copy of [AGENTS_COPY, CLAUDE_COPY]) assert.equal(await readCopy(context, copy), updated);
+      return { refused, retry };
+    },
+  );
+}
+
+await scenario("M A link that opens no folder in place of the agent folder has its own text", async (context) => {
+  const target = { agentId: AGENT_ID, skillId: context.skillId, revision: 1 };
+  const outside = join(dirname(context.workspace), "outside");
+  await rename(context.workspace, outside);
+  await symlink(join(dirname(context.workspace), "missing"), context.workspace);
+  const refused = await failure(context.tools.install(target));
+  await rm(context.workspace);
+  await symlink(outside, context.workspace);
+  const retry = await failure(context.tools.install(target));
+  assert.equal(refused, sourceText("error.skill.agentFolderLinkBroken"));
+  assert.equal(retry, null);
+  return { refused, retry };
 });
 
 await mkdir(".openbot-build", { recursive: true });

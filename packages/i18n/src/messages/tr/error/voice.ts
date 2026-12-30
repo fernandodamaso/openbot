@@ -46,12 +46,15 @@ export const messages = {
   "error.voice.live.connectionLost": "Canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
   "error.voice.live.startFailed":
     "Canlı ses başlatılamadı. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın. Neden: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Canlı ses başlatılamadı. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.hostFailed":
     "Sunucu canlı sesi başlatamadı. Sunucu eski bir OpenBot sürümü kullanıyorsa, sahibinden o bilgisayardaki OpenBot'u güncellemesini isteyin, sonra yeniden deneyin. Ya da sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.signIn": "Canlı sesi kullanmak için ChatGPT hesabınızla Codex'e giriş yapın.",
   "error.voice.live.chooseAccount":
-    "Bu ChatGPT hesabı canlı sesi kullanamaz. Ayarlar → Ses bölümünde planı sesi içeren bir hesap seçin.",
-  "error.voice.live.unavailable": "OpenAI canlı sesi başlatamadı. Sorun OpenAI tarafında. Daha sonra yeniden deneyin.",
+    "OpenAI bu ChatGPT hesabını reddetti. Başka bir hesap seçin veya tekrar oturum açın.",
+  "error.voice.live.unavailable":
+    "OpenAI canlı sesi başlatamadı. Nedeni ChatGPT hesabı veya OpenAI tarafındaki bir sorun olabilir. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.refused":
     "OpenAI canlı sesi başlatmayı reddetti. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.signInRefused":
@@ -69,6 +72,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google, OpenBot'un okuyamadığı bir yanıt gönderdi. Tekrar deneyin.",
   "error.voice.geminiLive.connectionLost":
     "Gemini canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
+  "error.voice.server.routeOff": "Ses sunucusu bunun için ayarlanmamış. Ayarlar → Ses bölümünü kontrol edin.",
+  "error.voice.server.keyRefused": "{host} API anahtarını reddetti.",
+  "error.voice.server.invalidAnswer": "{host} OpenAI uyumlu bir yanıt göndermedi.",
+  "error.voice.server.invalidAudio":
+    "{host}, OpenBot'un çalamadığı bir ses gönderdi. WAV gönderen bir sunucu kullanın.",
+  "error.voice.server.tooLarge": "{host} adresinden gelen yanıt çok büyük.",
   "error.voice.server.modelUnsupported":
     "{host}, {model} ile yazıya dökemiyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir dikte modeli seçin.",
   "error.voice.server.speechModelUnsupported":

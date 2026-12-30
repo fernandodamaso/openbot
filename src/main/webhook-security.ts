@@ -104,3 +104,11 @@ export function verifyWebhookUrlToken(secret: string, input: WebhookSignatureInp
   if (!WEBHOOK_URL_TOKEN_PATTERN.test(token)) fail("invalid_signature");
   if (!timingSafeEqual(Buffer.from(webhookUrlToken(secret)), Buffer.from(token))) fail("invalid_signature");
 }
+
+export function verifyNotionWebhookSignature(secret: string, input: WebhookSignatureInput, signature: string): void {
+  verifySenderInput(input);
+  if (!WEBHOOK_SIGNATURE_PATTERN.test(signature)) fail("invalid_signature");
+  const expected = createHmac("sha256", secret).update(input.body).digest();
+  const supplied = Buffer.from(signature.slice(WEBHOOK_SIGNATURE_PREFIX.length), "hex");
+  if (!timingSafeEqual(expected, supplied)) fail("invalid_signature");
+}

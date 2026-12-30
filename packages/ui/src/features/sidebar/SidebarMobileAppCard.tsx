@@ -1,11 +1,11 @@
 import { type MobilePlatformLogoVariant, PlatformLogo } from "@openbot/brand";
 import type { AvatarHue } from "@openbot/contracts/ipc";
-import { Button, IconButton, X } from "@openbot/ui";
+import { Button } from "@openbot/ui";
 import { For } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { createPointerInSidebar } from "./pointer-in-sidebar";
+import { SidebarPromoCardFrame } from "./SidebarPromoCardFrame";
 
 type CrewAgent = Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
 
@@ -45,47 +45,35 @@ export function SidebarMobileAppCard(props: {
   onDismiss: () => void;
 }) {
   const { t } = useText();
-  let section: HTMLElement | undefined;
-  const pointerInSidebar = createPointerInSidebar(() => section);
+  const members = () => crewMembers(props.agents);
+
   return (
-    <section
-      ref={section}
-      class="sidebar-mobile-app sidebar-mobile-app-crew"
-      data-pointer-in-sidebar={pointerInSidebar() ? "" : undefined}
-      aria-labelledby="sidebar-mobile-app-title"
-    >
-      <IconButton
-        class="sidebar-mobile-app-dismiss"
-        size="icon-xs"
-        variant="ghost"
-        label={t("sidebar.mobileApp.dismiss")}
-        data-cuelume-tap="close"
-        onClick={() => props.onDismiss()}
-      >
-        <X aria-hidden="true" />
-      </IconButton>
-      <div class="sidebar-mobile-app-crew-stage" aria-hidden="true">
-        <For each={crewMembers(props.agents)}>
-          {(member, index) => (
-            <span
-              class="sidebar-mobile-app-crew-member"
-              data-lead={index() === LEAD_INDEX ? "" : undefined}
-              style={{ "--sidebar-crew-index": String(index()) }}
-            >
-              <AgentAvatar
-                agent={member}
-                motion="idle"
-                followPointer={pointerInSidebar()}
-                class="sidebar-mobile-app-crew-avatar"
-              />
-            </span>
-          )}
-        </For>
-      </div>
-      <strong id="sidebar-mobile-app-title" class="sidebar-mobile-app-crew-title">
-        {t("sidebar.mobileApp.pocketTitle")}
-      </strong>
-      <div class="sidebar-mobile-app-platforms">
+    <SidebarPromoCardFrame
+      title={t("sidebar.mobileApp.pocketTitle")}
+      dismissLabel={t("sidebar.mobileApp.dismiss")}
+      actionsLayout="pair"
+      onDismiss={props.onDismiss}
+      stage={(pointerInSidebar) => (
+        <div class="sidebar-mobile-app-crew-stage" aria-hidden="true">
+          <For each={members()}>
+            {(member, index) => (
+              <span
+                class="sidebar-mobile-app-crew-member"
+                data-lead={index() === LEAD_INDEX ? "" : undefined}
+                style={{ "--sidebar-crew-index": String(index()) }}
+              >
+                <AgentAvatar
+                  agent={member}
+                  motion="idle"
+                  followPointer={pointerInSidebar()}
+                  class="sidebar-mobile-app-crew-avatar"
+                />
+              </span>
+            )}
+          </For>
+        </div>
+      )}
+      actions={
         <For each={PLATFORMS}>
           {(entry) => (
             <Button type="button" size="sm" onClick={() => props.onInstall(entry.platform)}>
@@ -94,7 +82,7 @@ export function SidebarMobileAppCard(props: {
             </Button>
           )}
         </For>
-      </div>
-    </section>
+      }
+    />
   );
 }

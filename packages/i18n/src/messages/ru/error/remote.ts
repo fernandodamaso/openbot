@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Открыто чрезмерно много потоков хоста.",
   "error.remote.streamSocketFailed": "Сокет потока хоста завершился с ошибкой.",
   "error.remote.signalRecoveryFailed": "Не удалось восстановить удалённый Signal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Этот компьютер не смог вовремя подключиться к сервису соединений OpenBot. Проверьте его подключение к интернету, VPN или прокси и повторите попытку.",
   "error.remote.signalTimeout": "Время ожидания подключения к удалённому Signal истекло.",
   "error.remote.serverConnectionReplaced": "Соединение с сервером было заменено.",
   "error.remote.selectedServerOffline": "Выбранный сервер офлайн.",
@@ -225,9 +227,12 @@ export const messages = {
   "error.remote.directoryTimeout": "Служба OpenBot не ответила вовремя. Повторите попытку.",
   "error.remote.inviteAlreadyUsed": "Это приглашение уже использовано. Попросите новое приглашение.",
   "error.remote.inviteNotFound": "Это приглашение не существует или истекло. Попросите новое приглашение.",
-  "error.remote.licenseUsersFull":
-    "В лицензии владельца сервера нет свободных пользователей. Попросите владельца добавить пользователя в лицензию.",
   "error.remote.memberLimitReached": "На этом хосте достигнут лимит участников. Попросите владельца освободить место.",
+  "error.remote.organizationLicenseNeeded":
+    "Этот сервер принадлежит организации. Попросите админа организации пригласить этого человека.",
+  "error.remote.organizationLicensesFull": "Все лицензии организации заняты. Попросите владельца добавить лицензию.",
+  "error.remote.organizationMembersOnly":
+    "Этот сервер принадлежит организации. Чтобы присоединиться, попросите лицензию у владельца или админа.",
   "error.remote.hostNotRegistered": "Этот хост больше не зарегистрирован в службе OpenBot.",
   "error.remote.membershipEnded": "Вы больше не участник этого хоста. Попросите у владельца новое приглашение.",
   "error.remote.membershipChanged":

@@ -7,6 +7,8 @@ import { providerCall } from "./provider-client-effects";
 const folders = piExtensionFolders("openbot-pi-dialogs-");
 const STARTUP_DIALOG_LIMIT = 100;
 
+export const PI_REFRESH_MODELS_COMMAND = "openbot-refresh-models";
+
 const GUARD = `const CANCELLED = { select: undefined, confirm: false, input: undefined, editor: undefined };
 
 export default function (pi) {
@@ -17,6 +19,15 @@ export default function (pi) {
       const ask = ui[method];
       ui[method] = (...args) => (cannotBeAnswered() ? Promise.resolve(cancelled) : ask(...args));
     }
+  });
+  pi.registerCommand(${JSON.stringify(PI_REFRESH_MODELS_COMMAND)}, {
+    description: "OpenBot reads the models of Pi extensions",
+    handler: async (limit, { modelRegistry }) => {
+      const limitMs = Number(limit);
+      try {
+        await modelRegistry.refresh(limitMs > 0 ? { signal: AbortSignal.timeout(limitMs) } : { allowNetwork: false });
+      } catch {}
+    },
   });
 }
 `;

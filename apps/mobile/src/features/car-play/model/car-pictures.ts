@@ -5,6 +5,7 @@ import {
   type AvatarFileAgent,
   agentAvatarFile,
   avatarFolderWritten,
+  clearAvatarFolder,
   syncAvatarFolder,
 } from "@/features/workspace/model/agent-avatar-file";
 
@@ -54,8 +55,7 @@ export function syncCarPictures(listed: readonly AvatarFileAgent[], voiced: read
 
 export function resetCarPictures(): void {
   try {
-    const folder = carFolder();
-    if (folder.exists) folder.delete();
+    clearAvatarFolder(carFolder());
   } catch (error) {
     supportLog.add("warn", "app", `CarPlay avatars not removed: ${supportLogValue(error)}`);
   }

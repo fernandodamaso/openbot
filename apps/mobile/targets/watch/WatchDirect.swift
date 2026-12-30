@@ -5,6 +5,16 @@ enum WatchDirectFailure: Error {
   case status(Int)
   case sessionEnded
   case invalid
+
+  var isNetwork: Bool {
+    if case .network = self { return true }
+    return false
+  }
+
+  var isUnavailable: Bool {
+    if case .status(let code) = self { return code == 503 || code == 504 }
+    return false
+  }
 }
 
 actor WatchDirect {

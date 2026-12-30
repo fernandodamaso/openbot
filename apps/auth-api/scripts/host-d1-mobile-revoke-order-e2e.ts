@@ -404,6 +404,8 @@ function deletion(state: World): AccountDeletion {
     }),
     closeAccount: (userId, at) => repo.closeAccount(userId, at),
     removeTemplates: () => Effect.succeed({ finished: true }),
+    removeSites: () => Effect.succeed({ finished: true }),
+    removeExploreApps: () => Effect.succeed({ finished: true }),
     removeAvatar: () => Effect.void,
     profileChanged: () => Effect.void,
   });

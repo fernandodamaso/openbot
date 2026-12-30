@@ -4,6 +4,7 @@ import { type LandingScreenPath, landingAnalytics } from "../../lib/analytics";
 import { formatArticleDate } from "../../lib/content-collection";
 import { LandingFooter } from "../landing/LandingFooter";
 import { SiteHeader } from "../landing/SiteHeader";
+import "../content/Article.css";
 
 export interface LegalPageProps {
   route: LandingScreenPath;

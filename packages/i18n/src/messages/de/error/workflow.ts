@@ -118,6 +118,10 @@ export const messages = {
     "Der Mailserver hat die E-Mail abgelehnt. Prüfe die Adressen und die Größe der E-Mail.",
   "error.workflow.emailUncertain":
     "Die E-Mail wurde unterwegs unterbrochen. Sie wurde eventuell gesendet. Sieh im Ordner „Gesendet“ nach, bevor du es erneut versuchst.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot hat die E-Mail nicht gesendet, weil sie ein gespeichertes Passwort oder einen Schlüssel enthält. Die E-Mail liegt in den Entwürfen, mit [redacted] an dieser Stelle. Prüfe den Entwurf und sende ihn von dort.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot hat die E-Mail nicht gesendet, weil sie ein gespeichertes Passwort oder einen Schlüssel enthält. Auch ein Entwurf konnte nicht gespeichert werden. Entferne das Passwort oder den Schlüssel aus dem Workflow und versuche es erneut.",
   "error.workflow.emailDisabled":
     "E-Mail ist auf diesem Server aus. Ein Eigentümer oder Admin kann sie in den Servereinstellungen einschalten.",
   "error.workflow.outputConnectionOff":

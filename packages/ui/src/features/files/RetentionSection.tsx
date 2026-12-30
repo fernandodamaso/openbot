@@ -30,17 +30,7 @@ import {
   TriangleAlert,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createStore,
-  createUniqueId,
-  For,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, createUniqueId, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 
 const PRESETS = [7, 14, 30, 60, 90, 180, 365];
@@ -88,6 +78,8 @@ const GROUPS = [
 
 export interface RetentionSectionProps {
   policy: RetentionPolicy;
+  draft: RetentionPolicy | null;
+  onDraftChange: (draft: RetentionPolicy | null) => void;
   onPreview: (policy: RetentionPolicy) => Promise<RetentionPreview | null>;
   onSave: (policy: RetentionPolicy) => Promise<void>;
 }
@@ -122,31 +114,29 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
   const heading = createUniqueId();
   const switchId = createUniqueId();
   const [state, setState] = createStore<{
-    draft: RetentionPolicy;
+    stopping: boolean;
     counted: { policy: RetentionPolicy; preview: RetentionPreview | null } | null;
     review: boolean;
     error: string | null;
-  }>({ draft: untrack(() => copy(props.policy)), counted: null, review: false, error: null });
-  const draft = () => state.draft;
+  }>({ stopping: false, counted: null, review: false, error: null });
+  const draft = createMemo<RetentionPolicy>(() =>
+    state.stopping ? { ...copy(props.policy), enabled: false, files: false } : (props.draft ?? props.policy),
+  );
   const included = (kind: RetentionKind) => draft().kinds.includes(kind);
   const changed = createMemo(() => draft().enabled && !samePolicy(draft(), props.policy));
-  const edit = (change: (policy: RetentionPolicy) => void) =>
+  const show = (policy: RetentionPolicy | null) => {
+    props.onDraftChange(policy);
     setState((next) => {
-      change(next.draft);
-      normalize(next.draft);
       next.error = null;
     });
-  const show = (policy: RetentionPolicy) =>
-    setState((next) => {
-      next.draft = copy(policy);
-      next.error = null;
-    });
+  };
+  const edit = (change: (policy: RetentionPolicy) => void) => {
+    const next = copy(draft());
+    change(next);
+    normalize(next);
+    show(next.enabled && !samePolicy(next, props.policy) ? next : null);
+  };
   const focusSwitch = () => onSettled(() => document.getElementById(switchId)?.focus());
-
-  createEffect(
-    () => copy(props.policy),
-    (policy) => show(policy),
-  );
 
   createEffect(
     () => {
@@ -188,12 +178,18 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
       return;
     }
     const stopped = { ...copy(props.policy), enabled: false, files: false };
-    show(stopped);
+    show(null);
+    setState((next) => {
+      next.stopping = true;
+    });
     try {
       await props.onSave(stopped);
-    } catch (error) {
-      show(copy(props.policy));
       setState((next) => {
+        next.stopping = false;
+      });
+    } catch (error) {
+      setState((next) => {
+        next.stopping = false;
         next.error = errorMessage(error, t("files.retention.saveFailed"));
       });
     }
@@ -201,7 +197,7 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
 
   async function save(): Promise<void> {
     try {
-      await props.onSave(copy(state.draft));
+      await props.onSave(copy(draft()));
       setState((next) => {
         next.review = false;
         next.error = null;
@@ -240,6 +236,9 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
     });
   };
 
+  const withUnsaved = (text: string) =>
+    [changed() ? t("server.settings.changesNotSaved") : "", text].filter(Boolean).join(" · ");
+
   return (
     <section class="storage-section" aria-labelledby={heading}>
       <h3 id={heading} class="storage-section-heading">
@@ -248,7 +247,7 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
       <ul class="storage-rows">
         <RetentionRow
           title={t("files.retention.cleanup")}
-          note={t(draft().enabled ? "files.retention.on" : "files.retention.off")}
+          note={withUnsaved(t(props.policy.enabled ? "files.retention.on" : "files.retention.off"))}
         >
           <Switch
             id={switchId}
@@ -313,7 +312,7 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
       </Show>
       <Show when={draft().enabled || state.error}>
         <div class="storage-retention-footer">
-          <Show when={!state.review && state.error} fallback={<span role="status">{summary()}</span>}>
+          <Show when={!state.review && state.error} fallback={<span role="status">{withUnsaved(summary())}</span>}>
             {(error) => <span role="alert">{error()}</span>}
           </Show>
           <Show when={changed()}>
@@ -323,7 +322,7 @@ export function RetentionSection(props: RetentionSectionProps): JSX.Element {
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  show(copy(props.policy));
+                  show(null);
                   focusSwitch();
                 }}
               >

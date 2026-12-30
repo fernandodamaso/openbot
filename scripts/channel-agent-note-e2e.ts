@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type ChannelCommand } from "@openbot/contracts/ipc";
+import { dirname, join, resolve } from "node:path";
+import { AGENT_PROVIDERS, type ChannelCommand, isQueuedMessageReceipt } from "@openbot/contracts/ipc";
 import { hiddenAuthor } from "../src/main/team-api/route-channels";
 import { readJsonLines } from "./complete-lines";
 import { makePass } from "./e2e-report";
@@ -74,6 +74,13 @@ interface NoteArgs {
   __twice?: boolean;
 }
 
+interface MessageArgs {
+  recipientAgentIds: string[];
+  text: string;
+  paths: string[];
+  expectsReply: false;
+}
+
 interface ToolLog {
   turnId: string;
   result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
@@ -109,7 +116,7 @@ const channels = () => agents.channels;
 const messagesOf = (channelId: string) => channels().store.messages(channelId);
 const tasksOf = (channelId: string) => channels().store.tasks(channelId);
 const command = (input: ChannelCommand) => runCauseEffect(channels().command(input, PERSON));
-const callText = (tool: string, args: NoteArgs) =>
+const callText = (tool: string, args: NoteArgs | MessageArgs) =>
   `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
 
 const chatIdle = (agentId: string) =>
@@ -119,8 +126,7 @@ const chatIdle = (agentId: string) =>
 const channelIdle = (channelId: string) =>
   tasksOf(channelId).every((task) => !["queued", "running", "waiting"].includes(task.state));
 
-async function saveChannel(name: string, memberIds: string[]) {
-  const channelId = randomUUID();
+async function saveChannel(name: string, memberIds: string[], channelId: string = randomUUID()) {
   await command({
     type: "save",
     operationId: randomUUID(),
@@ -155,12 +161,11 @@ function noteResult(name: string, entry: ToolLog) {
   return { success: entry.result?.success === true, text };
 }
 
-async function callFromChat(name: string, agentId: string, args: NoteArgs) {
+async function callFromChat(name: string, agentId: string, args: NoteArgs | MessageArgs) {
   const before = toolLogs().length;
-  const results = args.__twice ? 2 : 1;
-  await runCauseEffect(
-    agents.sendMessage({ agentId, text: callText("send_to_channel", args), attachmentDraftIds: [] }),
-  );
+  const results = "__twice" in args && args.__twice ? 2 : 1;
+  const tool = "channelId" in args ? "send_to_channel" : "send_message";
+  await runCauseEffect(agents.sendMessage({ agentId, text: callText(tool, args), attachmentDraftIds: [] }));
   await waitFor(`${name} tool result`, () => toolLogs().length >= before + results);
   await waitFor(`the ${name} chat turn to end`, () => chatIdle(agentId));
   const logged = toolLogs().slice(before);
@@ -267,6 +272,50 @@ try {
   }
   pass("A refused note posts nothing", messagesOf(solo).length === 1 && tasksOf(solo).length === 0);
 
+  const swapDigit = (id: string, at: number) => `${id.slice(0, at)}${id[at] === "4" ? "7" : "4"}${id.slice(at + 1)}`;
+  const phone = await saveChannel("phone", [lead.id], `channel-${randomUUID()}`);
+  const nearIds: [string, string, string, string][] = [
+    ["one changed character", swapDigit(solo, 20), solo, "solo"],
+    ["one lost character", solo.slice(0, 20) + solo.slice(21), solo, "solo"],
+    ["a space after the ID", `${solo} `, solo, "solo"],
+    ["the prefix left out", phone.slice("channel-".length), phone, "phone"],
+  ];
+  for (const [name, channelId, nearId, channelName] of nearIds) {
+    for (const note of [true, false]) {
+      const kind = note ? "note" : "request";
+      const refused = await callFromChat(`${kind}: ${name}`, lead.id, { channelId, text: "Hello.", note });
+      pass(
+        `A ${kind} to a near channel ID names the channel: ${name}`,
+        !refused.success &&
+          refused.text.includes("Nothing was posted.") &&
+          refused.text.includes(`\\"${channelName}\\" has the ID ${nearId}`),
+        refused.text,
+      );
+    }
+  }
+  pass(
+    "A near channel ID posts nothing",
+    messagesOf(solo).length === 1 && tasksOf(solo).length === 0 && messagesOf(phone).length === 0,
+  );
+  const corrected = await callFromChat("corrected ID", lead.id, { channelId: phone, text: "Hello.", note: true });
+  pass("The named ID works", corrected.success && messagesOf(phone).length === 1, corrected.text);
+
+  const twin = randomUUID();
+  const twins = [
+    await saveChannel("twin-a", [lead.id], twin),
+    await saveChannel("twin-b", [lead.id], swapDigit(twin, 0)),
+  ];
+  const unclear = await callFromChat("two near channels", lead.id, {
+    channelId: swapDigit(twin, 20),
+    text: "Hello.",
+    note: true,
+  });
+  pass(
+    "An ID near to two channels names none of them",
+    !unclear.success && unclear.text.includes("does not exist") && !twins.some((id) => unclear.text.includes(id)),
+    unclear.text,
+  );
+
   const archived = await saveChannel("old", [lead.id]);
   await command({ type: "archive", operationId: randomUUID(), channelId: archived });
   const closed = await callFromChat("archived channel", lead.id, { channelId: archived, text: "Hello.", note: true });
@@ -274,6 +323,17 @@ try {
     "A note into an archived channel is refused with the reason",
     !closed.success && closed.text.includes("is archived") && messagesOf(archived).length === 0,
     closed.text,
+  );
+
+  const nearClosed = await callFromChat("near an archived channel", lead.id, {
+    channelId: swapDigit(archived, 20),
+    text: "Hello.",
+    note: true,
+  });
+  pass(
+    "An ID near to an archived channel does not name it",
+    !nearClosed.success && nearClosed.text.includes("does not exist") && !nearClosed.text.includes(archived),
+    nearClosed.text,
   );
 
   const before = toolLogs().length;
@@ -297,6 +357,91 @@ try {
     request.success && ownTask?.ownerAgentId === lead.id && ownTask.state === "completed",
     JSON.stringify(ownTask),
   );
+
+  const appFolder = join(root, "app-folder");
+  const { workspacePath } = lead;
+  const put = (path: string, content: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  };
+  put(join(appFolder, "R4/report.md"), "wrong file");
+  put(join(appFolder, "app-only.md"), "wrong file");
+  put(join(workspacePath, "R4/report.md"), "workspace file");
+  put(join(workspacePath, "100%25.md"), "file with a percent sign");
+  put(join(store.sharedRoot, "R4/shared.md"), "shared file");
+  process.chdir(appFolder);
+
+  const contentOf = async (attachments: readonly { id: string }[] | undefined) => {
+    const [attachment] = attachments ?? [];
+    if (!attachment) return null;
+    const file = await runCauseEffect(mailbox.resolveAttachment(attachment.id));
+    return file ? await readFile(file.path, "utf8") : null;
+  };
+  const files = await saveChannel("files", [writer.id]);
+  const deliveredFile = (_text: string, result: string) => {
+    const receipt = JSON.parse(result);
+    const [delivery] = isQueuedMessageReceipt(receipt) ? receipt.deliveries : [];
+    return contentOf(delivery && mailbox.getDelivery(delivery.id)?.managedAttachments);
+  };
+  const routes = [
+    {
+      route: "send_message",
+      send: (text: string, path: string) =>
+        callFromChat(text, lead.id, {
+          recipientAgentIds: [writer.id],
+          text,
+          paths: [path],
+          expectsReply: false,
+        }),
+      sentFile: deliveredFile,
+    },
+    {
+      route: "send_to_channel",
+      send: async (text: string, path: string) => {
+        const result = await callFromChat(text, lead.id, { channelId: files, text, paths: [path] });
+        await waitFor("the channel tasks to end", () => channelIdle(files) && chatIdle(lead.id));
+        return result;
+      },
+      sentFile: (text: string) =>
+        contentOf(messagesOf(files).find(({ message }) => message.text === text)?.message.attachments),
+    },
+    {
+      route: "a note to the own chat",
+      send: async (text: string, path: string) => {
+        const before = toolLogs().length;
+        await ask(
+          team,
+          lead.id,
+          callText("send_message", { recipientAgentIds: [lead.id], text, paths: [path], expectsReply: false }),
+        );
+        const entry = toolLogs()[before];
+        assert.ok(entry);
+        return noteResult(text, entry);
+      },
+      sentFile: deliveredFile,
+    },
+  ];
+  for (const { route, send, sentFile } of routes) {
+    const sources: [string, string, string][] = [
+      ["a path in the workspace", "R4/report.md", "workspace file"],
+      ["a path in Shared", "Shared/R4/shared.md", "shared file"],
+      ["a full path", join(workspacePath, "R4/report.md"), "workspace file"],
+      ["a full path with a percent sign", join(workspacePath, "100%25.md"), "file with a percent sign"],
+    ];
+    for (const [name, path, expected] of sources) {
+      const text = `${route} with ${name}`;
+      const result = await send(text, path);
+      const content = await sentFile(text, result.text);
+      pass(`${text} sends that file`, result.success && content === expected, `${content} ${result.text}`);
+    }
+    const text = `${route} with a file that is only in the folder of the app`;
+    const refused = await send(text, "app-only.md");
+    pass(
+      `${text} is refused with the reason`,
+      !refused.success && refused.text.includes("Nothing was sent") && (await sentFile(text, refused.text)) === null,
+      refused.text,
+    );
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

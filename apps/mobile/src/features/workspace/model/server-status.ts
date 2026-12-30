@@ -30,6 +30,10 @@ export function serverUnreachable(
   );
 }
 
+export function organizationExcludesGuests(server: Pick<MobileServer, "organization" | "hosted"> | undefined): boolean {
+  return server?.organization !== undefined && server.hosted !== true;
+}
+
 export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | undefined): boolean {
   return server?.state === "online" || server?.resuming === true;
 }
@@ -122,6 +126,7 @@ export function serverFromHost(
     role: host.role,
     ...(host.memberLimit === undefined ? {} : { memberLimit: host.memberLimit }),
     ...(host.planRaisesMemberLimit === undefined ? {} : { planRaisesMemberLimit: host.planRaisesMemberLimit }),
+    ...(host.organization === undefined ? {} : { organization: host.organization }),
     ...(host.hosted === undefined ? {} : { hosted: host.hosted }),
     ...(host.hidden ? { hidden: host.hidden } : {}),
     ...(host.storageGb === undefined ? {} : { storageGb: host.storageGb }),

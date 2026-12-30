@@ -58,7 +58,7 @@ export function IsOpenBotOpenSource() {
           </tr>
           <tr>
             <td>Do AI agents count as users?</td>
-            <td>No. Only people count as seats.</td>
+            <td>No. Only people need a license.</td>
           </tr>
         </tbody>
       </table>
@@ -88,9 +88,9 @@ export function IsOpenBotOpenSource() {
       </p>
 
       <p>
-        For this use, you buy seats. One seat is for one person, and AI agents do not count as seats. The full terms are
-        in the <Link to="/commercial-license">OpenBot Commercial License Agreement</Link>, and the current prices are on
-        the <Link to="/pricing">Pricing</Link> page.
+        For this use, you buy licenses. One license is for one person, and AI agents do not need a license. The full
+        terms are in the <Link to="/commercial-license">OpenBot Commercial License Agreement</Link>, and the current
+        prices are on the <Link to="/pricing">Pricing</Link> page.
       </p>
 
       <h2>Why the code is public</h2>

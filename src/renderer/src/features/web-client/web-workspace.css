@@ -1,0 +1,200 @@
+@import "../../styles/workspace.css";
+
+.web-app-frame {
+  min-width: 0;
+  height: 100%;
+}
+
+.web-app-frame > .server-rail,
+.web-other-tab-window > .server-rail {
+  padding-top: var(--openbot-space-3);
+}
+
+.web-app-frame > .server-rail::before,
+.web-other-tab-window > .server-rail::before {
+  display: none;
+}
+
+.web-app-frame > .server-rail::after,
+.web-other-tab-window > .server-rail::after {
+  top: 0;
+}
+
+.web-app-window[data-loading-waited-long] > .app-loading {
+  z-index: var(--openbot-layer-dropdown);
+}
+
+.web-app-window[data-loading-waited-long] > .window-rail {
+  z-index: calc(var(--openbot-layer-dropdown) + 1);
+  background: var(--window-frame);
+}
+
+@media (max-width: 720px) {
+  .web-app .join-server-backdrop {
+    padding: var(--openbot-space-3);
+  }
+
+  .web-app .join-server-content {
+    padding: var(--openbot-space-6) var(--openbot-space-4);
+  }
+
+  .web-app .ui-dialog-content {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+.web-connect.conversation-panel {
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: var(--openbot-space-8) var(--openbot-space-4);
+}
+
+.web-connect-card {
+  display: flex;
+  width: min(420px, 100%);
+  flex-direction: column;
+  gap: var(--openbot-space-6);
+}
+
+.web-connect-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  text-align: center;
+}
+
+.web-connect-header .ui-heading {
+  font-size: var(--openbot-text-3xl);
+  font-weight: var(--openbot-weight-bold);
+  line-height: var(--openbot-leading-3xl);
+}
+
+.web-connect-header .ui-text {
+  max-width: 340px;
+  line-height: var(--openbot-leading-sm);
+}
+
+.web-connect-logo {
+  --app-logo-background: var(--openbot-surface-light);
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  margin-bottom: var(--openbot-space-4);
+  border-radius: var(--openbot-radius-xl);
+  box-shadow:
+    0 12px 28px var(--openbot-shadow-dialog),
+    inset 0 1px 0 var(--openbot-border-strong);
+}
+
+.web-connect-steps {
+  display: grid;
+  margin: 0;
+  padding: var(--openbot-space-1);
+  list-style: none;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+}
+
+.web-connect-steps li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}
+
+.web-connect-steps li + li {
+  border-top: 1px solid var(--openbot-border);
+}
+
+.web-connect-steps .ui-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.web-connect-step-number {
+  display: grid;
+  width: var(--openbot-control-xs);
+  height: var(--openbot-control-xs);
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.web-connect-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.web-connect-primary-actions {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+}
+
+.web-connect-primary-actions .ui-button {
+  min-width: 160px;
+  flex: 1 1 0;
+}
+
+.web-connect-download.ui-button-variant-default,
+.web-connect-download.ui-button-variant-default:hover {
+  color: var(--openbot-text-on-light);
+}
+
+.web-connect-download.ui-button-variant-outline {
+  color: var(--openbot-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  .web-connect-download.ui-button-variant-outline:hover {
+    color: var(--openbot-text-primary);
+  }
+}
+
+.web-connect-hosted.ui-button {
+  width: 100%;
+}
+
+.web-connect-refresh.ui-button {
+  color: var(--openbot-text-muted);
+}
+
+.web-connect-hosted.ui-button svg,
+.web-connect-actions .ui-button svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  flex: 0 0 auto;
+}
+
+.web-connect-refresh.ui-button svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+.web-other-tab-window {
+  display: flex;
+  height: 100%;
+}
+
+.web-other-tab.web-connect.conversation-panel,
+.web-identity-change.web-connect.conversation-panel {
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.web-other-tab-use.ui-button {
+  min-width: 200px;
+}

@@ -43,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "Wpis zainstalowanej umiejętności jest nieprawidłowy. Pozostawiono go bez zmian.",
   "error.skill.recordDamaged": "Wpis instalacji tej umiejętności jest uszkodzony. Napraw umiejętność lub ją usuń.",
   "error.skill.installPathSymlink": "Ścieżki instalacji umiejętności nie mogą zawierać dowiązań symbolicznych.",
+  "error.skill.installPathLinked":
+    "OpenBot nie może zmienić tej umiejętności, bo {path} w folderze agenta to link. Jeśli nie potrzebujesz tego linku, zastąp go kopią plików, na które wskazuje, i spróbuj ponownie.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot nie może zmienić tej umiejętności, bo folder agenta to link, który nie otwiera żadnego folderu. Przywróć folder, na który wskazuje, i spróbuj ponownie.",
   "error.skill.duplicateSlug": "Dwie umiejętności mają nazwę „{slug}”. Zmień nazwę jednej z nich przed publikacją.",
   "error.skill.publishNeedsRepair": "{name} ma lokalne zmiany lub wymaga naprawy przed publikacją.",
   "error.skill.publishUntracked":

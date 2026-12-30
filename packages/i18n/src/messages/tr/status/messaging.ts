@@ -37,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Bu isteğin süresi geçti.",
   "status.messaging.onlyRequester": "Bunu yalnızca {user} yapabilir. OpenBot ana makinesi de yanıtlayabilir.",
   "status.messaging.hostOnly": "Bu isteğe yalnızca OpenBot ana makinesinden cevap verilebilir.",
+  "status.messaging.approvalTooLong":
+    "Bu istek burada gösterilemeyecek kadar uzun. İzin vermek için tamamını OpenBot ana makinesinde, OpenBot içinde okuyun.",
   "status.messaging.filesSkipped": "Şu dosyalar iletilmedi: {names}.",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Slack'te yanıtlar ve ekibe sorar",
@@ -69,6 +71,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "Henüz burada yanıt verebilecek bir ajan yok. OpenBot'ta Pazar yeri > Uygulamalar > WhatsApp'ı açın ve WhatsApp Düzenleyicisini ekleyin.",
   "status.messaging.whatsappApprovalMenu": "Onaylamak için 1, reddetmek için 2 yazın.",
+  "status.messaging.whatsappDenyMenu": "Reddetmek için 2 yazın.",
   "status.messaging.whatsappStopMenu": "Durdurmak için “stop” yazın.",
   "status.messaging.whatsappQuotedMedia": "Ek",
   "status.messaging.whatsappPairingCode":

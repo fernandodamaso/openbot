@@ -27,6 +27,7 @@ export interface CustomWidgetProps {
   status: CustomWidgetStatus;
   preview: boolean;
   dir: string;
+  fontScale?: number;
   notice?: CustomWidgetNotice;
   homeUrl: string;
   settingsUrl: string;
@@ -53,6 +54,7 @@ export interface CustomWidgetPropsInput {
   now: number;
   text: MobileText;
   dir: string;
+  fontScale?: number;
   design?: (serverId: string, widget: CustomWidget) => CustomWidgetDesignProps | null;
 }
 
@@ -117,6 +119,7 @@ export function buildCustomWidgetProps(input: CustomWidgetPropsInput): CustomWid
     status: input.status,
     preview: false,
     dir: input.dir,
+    ...(input.fontScale === undefined ? {} : { fontScale: input.fontScale }),
     ...notice(input, t),
     homeUrl: widgetHomeUrl(),
     settingsUrl: widgetCustomWidgetsUrl(),

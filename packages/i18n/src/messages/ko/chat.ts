@@ -48,6 +48,8 @@ export const messages = {
   "chat.steps.list": "에이전트 단계",
   "chat.steps.count": { other: "{count}단계" },
   "chat.steps.failed": { other: "{count}개 실패" },
+  "chat.steps.appsFailed": "{names} 실패",
+  "chat.steps.chatGptApp": "ChatGPT 앱",
   "chat.steps.memory": "메모리: {changes}",
   "chat.steps.memorySaved": { other: "{count}개 저장" },
   "chat.steps.memoryUpdated": { other: "{count}개 업데이트" },

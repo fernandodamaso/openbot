@@ -13,11 +13,15 @@ export const messages = {
   "error.billing.planChangeUnavailable": "Perubahan paket ini tidak tersedia untuk server ini.",
   "error.billing.planPaymentFailed": "Pembayaran paket baru gagal. Perbarui metode pembayaran dan coba lagi.",
   "error.billing.planQuoteExpired": "Harga berubah. Periksa harga baru dan coba lagi.",
-  "error.billing.licenseExists": "Akun ini sudah memiliki lisensi. Ubah daftar pengguna lisensi tersebut.",
+  "error.billing.licenseExists": "Akun ini sudah memiliki lisensi. Ubah saja jumlah lisensinya.",
   "error.billing.licenseCurrency": "Lisensi harus menggunakan mata uang yang sama dengan paket Anda lainnya.",
   "error.billing.planCurrency": "Paket baru harus menggunakan mata uang yang sama dengan paket Anda lainnya.",
   "error.billing.licenseUsersInUse":
-    "Jumlah pengguna lisensi tidak boleh kurang dari jumlah orang yang menggunakannya saat ini.",
+    "Jumlah lisensi tidak boleh kurang dari jumlah orang yang memiliki lisensi. Hapus satu orang terlebih dahulu.",
+  "error.billing.licenseSeatsFull": "Semua lisensi sudah terpakai. Tambahkan lisensi atau hapus satu orang.",
+  "error.billing.licenseRemovalIncomplete": "Orang ini tidak dapat dihapus dari semua server. Coba lagi.",
+  "error.billing.organizationManagersOnly": "Hanya admin organisasi ini yang dapat melakukannya.",
+  "error.billing.organizationOwnerOnly": "Hanya pemilik organisasi ini yang dapat melakukannya.",
   "error.billing.licensePaymentFailed":
     "Pembayaran untuk pengguna tambahan gagal. Perbarui metode pembayaran dan coba lagi.",
   "error.billing.licenseUnavailable": "Lisensi sedang tidak tersedia.",
@@ -52,7 +56,7 @@ export const messages = {
   "error.billing.mediaResultUnavailable": "Hasil pembuatan ini sedang tidak tersedia. Coba lagi nanti.",
   "error.billing.mediaResultInvalid": "Model mengirim file yang bukan gambar atau video. Coba model lain.",
   "error.billing.mediaSignInRequired": "Masuk atau gunakan server untuk membuat konten dengan kredit.",
-  "error.billing.licenseOneUser": "Lisensi ini untuk 1 pengguna. Beralihlah ke Team untuk menambah pengguna.",
+  "error.billing.licenseOneUser": "Anda memiliki 1 lisensi. Beralihlah ke Team untuk menambah lisensi.",
   "error.billing.licensePlanChange":
     "Lisensi ini tidak dapat dialihkan ke paket itu. Batalkan lisensi dan beli paket baru.",
   "error.billing.noLicense": "Akun ini tidak memiliki lisensi.",

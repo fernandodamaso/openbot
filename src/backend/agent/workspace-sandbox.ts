@@ -7,6 +7,7 @@ import { Effect, Schema } from "effect";
 import { addedFolderAccess, addedFolderRealPath, onStalledFolder } from "../added-folder-state";
 import { isMissingFileError } from "../file-errors";
 import { folderRealPaths, insideFoldersOnDisk, isPathInside, resolveExisting } from "../path-containment";
+import { movedSharedNames, sharedPathNames } from "../shared-folder-guard";
 
 type SandboxedAgent = Pick<AgentSummary, "id" | "access" | "additionalFolders" | "provider" | "workspacePath">;
 
@@ -79,11 +80,11 @@ export function workspaceWritableRoots(
   agent: Pick<AgentSummary, "id" | "additionalFolders" | "workspacePath">,
   sharedRoot: string,
 ) {
-  return [agent.workspacePath, sharedRoot, ...existingAgentFolders(agent)];
+  return [agent.workspacePath, sharedRoot, ...existingAgentFolders(agent), ...movedSharedNames(sharedRoot)];
 }
 
 export function workspaceExcludedFolders(agent: Pick<AgentSummary, "access" | "excludedFolders">): string[] {
-  return workspaceAccessEnforced(agent) ? (agent.excludedFolders ?? []) : [];
+  return workspaceAccessEnforced(agent) ? [...new Set((agent.excludedFolders ?? []).flatMap(folderRealPaths))] : [];
 }
 
 export function confinedWritesAllowed(
@@ -94,12 +95,14 @@ export function confinedWritesAllowed(
   if (!workspaceAccessEnforced(agent) || paths.length === 0) return false;
   const roots = workspaceWritableRoots(agent, sharedRoot);
   const excluded = workspaceExcludedFolders(agent);
-  return paths.every(
-    (path) =>
+  return paths.every((path) => {
+    const names = sharedPathNames(sharedRoot, path);
+    return (
       isAbsolute(path) &&
-      roots.some((root) => isPathInside(root, path)) &&
-      !excluded.some((folder) => isPathInside(folder, path)),
-  );
+      roots.some((root) => names.some((name) => isPathInside(root, name))) &&
+      !excluded.some((folder) => names.some((name) => isPathInside(folder, name)))
+    );
+  });
 }
 
 export function confinedReadsAllowed(
@@ -109,7 +112,7 @@ export function confinedReadsAllowed(
 ): boolean {
   if (!confinedWritesAllowed(agent, sharedRoot, paths)) return false;
   const roots = workspaceWritableRoots(agent, sharedRoot).map(resolveExisting);
-  const excluded = workspaceExcludedFolders(agent).flatMap(folderRealPaths);
+  const excluded = workspaceExcludedFolders(agent);
   return paths.every(
     (path) => roots.some((root) => isPathInside(root, resolveExisting(path))) && !insideFoldersOnDisk(path, excluded),
   );
@@ -223,7 +226,13 @@ export const providerWorkspace = Effect.fn("providerWorkspace")(function* (
   const given =
     provider === "codex" ? codexWritableRoots(agent, sharedRoot) : workspaceWritableRoots(agent, sharedRoot);
   const roots = codexNeedsLinkFreeRoots(agent, provider) ? yield* linkFreePaths(given, writeAreas) : given;
-  return { cwd: roots[0] ?? agent.workspacePath, sharedRoot: roots[1] ?? sharedRoot, runtimeWorkspaceRoots: roots };
+  const movedShared = movedSharedNames(sharedRoot);
+  return {
+    cwd: roots[0] ?? agent.workspacePath,
+    sharedRoot: roots[1] ?? sharedRoot,
+    addedFolders: roots.slice(2).filter((folder) => !movedShared.includes(folder)),
+    runtimeWorkspaceRoots: roots,
+  };
 });
 
 const MAX_LINKS = 40;

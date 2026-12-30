@@ -114,6 +114,10 @@ export const messages = {
   "error.workflow.emailRefused": "メールサーバーがメールを拒否しました。アドレスとメールのサイズを確認してください。",
   "error.workflow.emailUncertain":
     "メールが送信の途中で止まりました。送信済みの可能性があります。もう一度試す前に「送信済み」フォルダーを確認してください。",
+  "error.workflow.emailSecretDraft":
+    "保存済みのパスワードまたはキーが含まれているため、OpenBot はメールを送信しませんでした。メールは「下書き」にあり、その部分は [redacted] になっています。下書きを確認して、そこから送信してください。",
+  "error.workflow.emailSecretNoDraft":
+    "保存済みのパスワードまたはキーが含まれているため、OpenBot はメールを送信しませんでした。下書きも保存できませんでした。ワークフローからパスワードまたはキーを削除して、もう一度試してください。",
   "error.workflow.emailDisabled":
     "このサーバーではメールがオフです。オーナーまたは管理者がサーバー設定でオンにできます。",
   "error.workflow.outputConnectionOff":

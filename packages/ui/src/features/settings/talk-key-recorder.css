@@ -20,6 +20,10 @@
   text-align: end;
 }
 
+.talk-key-recorder-note[data-tone="danger"] {
+  color: var(--openbot-danger-text);
+}
+
 .talk-key-recorder-button {
   min-width: 112px;
 }

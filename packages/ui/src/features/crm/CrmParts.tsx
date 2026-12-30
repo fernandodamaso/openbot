@@ -1,4 +1,11 @@
-import type { CrmCustomer, CrmPayment, CrmPlan, CrmSourceKind, CrmTextField } from "@openbot/contracts/ipc";
+import type {
+  CrmAgentLevel,
+  CrmCustomer,
+  CrmPayment,
+  CrmPlan,
+  CrmSourceKind,
+  CrmTextField,
+} from "@openbot/contracts/ipc";
 import {
   Badge,
   Button,
@@ -9,6 +16,7 @@ import {
   ConfirmDialog,
   DropdownMenu,
   Ellipsis,
+  ExternalLink,
   IconButton,
   Input,
   Lock,
@@ -22,7 +30,6 @@ import {
   SelectTrigger,
   SelectValue,
   Split,
-  SwitchField,
   Textarea,
   Trash2,
   toast,
@@ -37,7 +44,16 @@ import type { JSX } from "@solidjs/web";
 import { createContext, createMemo, createSignal, createUniqueId, For, onCleanup, Show, useContext } from "solid-js";
 import { MenuMark } from "../../components/MenuMark";
 import { createAutoScroll } from "./CrmSheet";
-import { FIELD_KEY, matches, PAY_STATE_KEY, payState, payVariant, SOURCE_KEY } from "./crm-model";
+import {
+  type CrmAgent,
+  FIELD_KEY,
+  matches,
+  PAY_STATE_KEY,
+  payState,
+  payVariant,
+  SOURCE_KEY,
+  websiteUrl,
+} from "./crm-model";
 import type { CrmViewModel } from "./crm-state";
 import { useCrmText } from "./crm-text";
 
@@ -369,6 +385,30 @@ export function PrivateMark(props: { crm: CrmViewModel; field: CrmTextField }) {
   );
 }
 
+export function WebsiteLink(props: { crm: CrmViewModel; domain: string }) {
+  const { t } = useText();
+  return (
+    <Show when={websiteUrl(props.domain)}>
+      {(url) => (
+        <Button
+          as="a"
+          href={url()}
+          target="_blank"
+          rel="noreferrer"
+          variant="ghost"
+          size="icon-xs"
+          class="crm-open-website"
+          onClick={(event: MouseEvent) => props.crm.openLink(event, url())}
+          aria-label={t("crm.field.openWebsite")}
+          title={t("crm.field.openWebsite")}
+        >
+          <ExternalLink aria-hidden="true" />
+        </Button>
+      )}
+    </Show>
+  );
+}
+
 export function TagPicker(props: { crm: CrmViewModel; customer: CrmCustomer }) {
   const { t } = useText();
   const crm = props.crm;
@@ -696,51 +736,147 @@ export function PlanMenu(props: { crm: CrmViewModel; customer: CrmCustomer; plan
 
 function PlanActions(props: { crm: CrmViewModel; customer: CrmCustomer; plan: CrmPlan }) {
   const { t } = useText();
+  const [deleting, setDeleting] = createSignal(false);
   const ended = () => props.plan.endsOn !== null;
   return (
-    <DropdownMenu.Root placement="bottom-end" gutter={4}>
-      <DropdownMenu.Trigger
-        class={buttonVariants({ variant: "ghost", size: "icon-xs" })}
-        aria-label={t("crm.plan.actions", { plan: props.plan.name })}
-      >
-        <Ellipsis aria-hidden="true" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content>
-          <DropdownMenu.Item
-            onSelect={() => props.crm.openForm({ kind: "plan", customerId: props.customer.id, planId: props.plan.id })}
-          >
-            <Pencil aria-hidden="true" />
-            {t("crm.plan.edit")}
-          </DropdownMenu.Item>
-          <Show when={!ended()}>
+    <>
+      <DropdownMenu.Root placement="bottom-end" gutter={4}>
+        <DropdownMenu.Trigger
+          class={buttonVariants({ variant: "ghost", size: "icon-xs" })}
+          aria-label={t("crm.plan.actions", { plan: props.plan.name })}
+        >
+          <Ellipsis aria-hidden="true" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
             <DropdownMenu.Item
-              onSelect={() => void props.crm.ok({ kind: "plan-end", planId: props.plan.id, endsOn: props.crm.today() })}
+              onSelect={() =>
+                props.crm.openForm({ kind: "plan", customerId: props.customer.id, planId: props.plan.id })
+              }
             >
-              <X aria-hidden="true" />
-              {t("crm.plan.end")}
+              <Pencil aria-hidden="true" />
+              {t("crm.plan.edit")}
             </DropdownMenu.Item>
-          </Show>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+            <Show
+              when={ended()}
+              fallback={
+                <DropdownMenu.Item
+                  onSelect={() =>
+                    void props.crm.ok({ kind: "plan-end", planId: props.plan.id, endsOn: props.crm.today() })
+                  }
+                >
+                  <X aria-hidden="true" />
+                  {t("crm.plan.end")}
+                </DropdownMenu.Item>
+              }
+            >
+              <DropdownMenu.Item onSelect={() => setDeleting(true)}>
+                <Trash2 aria-hidden="true" />
+                {t("crm.plan.delete")}
+              </DropdownMenu.Item>
+            </Show>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <ConfirmDialog
+        open={deleting()}
+        tone="destructive"
+        title={t("crm.plan.deleteTitle", { plan: props.plan.name })}
+        description={t("crm.plan.deleteBody")}
+        confirmLabel={t("crm.plan.delete")}
+        onCancel={() => setDeleting(false)}
+        onConfirm={async () => {
+          await props.crm.ok({ kind: "plan-delete", planId: props.plan.id });
+          setDeleting(false);
+        }}
+      />
+    </>
+  );
+}
+
+const ACCESS_TEXT_KEY = {
+  none: "crm.access.noAccess",
+  suggest: "crm.access.suggest",
+  edit: "crm.access.edit",
+} as const;
+
+const ACCESS_DETAIL_KEY = {
+  none: null,
+  suggest: "crm.access.suggestDetail",
+  edit: "crm.access.editDetail",
+} as const;
+
+const SUGGEST_LEVELS: CrmAgentLevel[] = ["none", "suggest"];
+const EDIT_LEVELS: CrmAgentLevel[] = ["none", "suggest", "edit"];
+const ACCESS_SEARCH_MINIMUM = 8;
+
+function AccessOption(props: { level: CrmAgentLevel }) {
+  const { t } = useText();
+  const detail = () => ACCESS_DETAIL_KEY[props.level];
+  return (
+    <span class="crm-access-option">
+      <span>{t(ACCESS_TEXT_KEY[props.level])}</span>
+      <Show when={detail()}>{(key) => <span class="crm-access-detail">{t(key())}</span>}</Show>
+    </span>
+  );
+}
+
+function AgentAccessRow(props: { crm: CrmViewModel; agent: CrmAgent }) {
+  const { t } = useText();
+  const nameId = createUniqueId();
+  const level = (): CrmAgentLevel => {
+    if (!props.crm.access().includes(props.agent.id)) return "none";
+    return props.crm.trusted()?.includes(props.agent.id) ? "edit" : "suggest";
+  };
+  const levels = createMemo(() => (props.crm.trusted() === undefined ? SUGGEST_LEVELS : EDIT_LEVELS));
+  return (
+    <li class="crm-access-row">
+      <AgentAvatar agent={props.agent} class="crm-avatar-sm" />
+      <span id={nameId} class="crm-access-name" title={props.agent.name}>
+        {props.agent.name}
+      </span>
+      <Select<CrmAgentLevel>
+        class="crm-access-level"
+        placement="bottom-end"
+        sameWidth={false}
+        options={levels()}
+        value={level()}
+        onChange={(next) => {
+          if (next && next !== level()) void props.crm.setAgentLevel(props.agent.id, next);
+        }}
+        itemComponent={(item) => (
+          <SelectItem item={item.item}>
+            <AccessOption level={item.item.rawValue} />
+          </SelectItem>
+        )}
+      >
+        <SelectTrigger size="sm" class="crm-access-trigger" data-level={level()} aria-labelledby={nameId}>
+          <SelectValue<CrmAgentLevel>>{() => t(ACCESS_TEXT_KEY[level()])}</SelectValue>
+        </SelectTrigger>
+        <SelectContent class="crm-access-levels" />
+      </Select>
+    </li>
   );
 }
 
 export function AgentAccess(props: { crm: CrmViewModel }) {
   const { t } = useText();
   const [query, setQuery] = createSignal("");
-  const agents = createMemo(() =>
-    [...props.crm.agents()]
+  const [first, setFirst] = createSignal<readonly string[]>([]);
+  const agents = createMemo(() => {
+    const rank = (agent: CrmAgent) => (first().includes(agent.id) ? 0 : 1);
+    return props.crm
+      .agents()
       .filter((agent) => matches(query(), agent.name))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  );
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  });
   return (
     <Popover.Root
       placement="bottom-end"
       gutter={6}
       onOpenChange={(open: boolean) => {
-        if (!open) setQuery("");
+        if (open) setFirst([...props.crm.access()]);
+        else setQuery("");
       }}
     >
       <Popover.Trigger class={buttonVariants({ variant: "ghost", size: "xs" })}>
@@ -749,30 +885,21 @@ export function AgentAccess(props: { crm: CrmViewModel }) {
       <Popover.Portal>
         <Popover.Content class="ui-popover-menu-surface crm-access-menu">
           <Popover.Title class="crm-access-title">{t("crm.access.title")}</Popover.Title>
-          <Input
-            size="sm"
-            type="search"
-            aria-label={t("crm.access.find")}
-            placeholder={t("crm.access.find")}
-            value={query()}
-            onValueChange={setQuery}
-          />
-          <div class="crm-access-list">
-            <For each={agents()} fallback={<p class="crm-access-none">{t("crm.access.none")}</p>}>
-              {(agent) => (
-                <SwitchField
-                  label={
-                    <span class="crm-access-agent">
-                      <AgentAvatar agent={agent} class="crm-avatar-sm" />
-                      {agent.name}
-                    </span>
-                  }
-                  checked={props.crm.access().includes(agent.id)}
-                  onChange={(on: boolean) => void props.crm.setAccess(agent.id, on)}
-                />
-              )}
+          <Show when={props.crm.agents().length >= ACCESS_SEARCH_MINIMUM}>
+            <Input
+              size="sm"
+              type="search"
+              aria-label={t("crm.access.find")}
+              placeholder={t("crm.access.find")}
+              value={query()}
+              onValueChange={setQuery}
+            />
+          </Show>
+          <ul class="crm-access-list">
+            <For each={agents()} fallback={<li class="crm-access-none">{t("crm.access.none")}</li>}>
+              {(agent) => <AgentAccessRow crm={props.crm} agent={agent} />}
             </For>
-          </div>
+          </ul>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

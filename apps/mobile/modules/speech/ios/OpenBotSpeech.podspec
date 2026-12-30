@@ -47,6 +47,10 @@ unless File.exist?(vad_model) && Digest::SHA256.file(vad_model).hexdigest == SIL
   FileUtils.mv(download, vad_model)
 end
 
+tinyasr = File.join(vendor, 'tinyasr')
+prepare_tinyasr = File.expand_path('../../../../../scripts/prepare-mobile-tinyasr.ts', __dir__)
+system('bun', prepare_tinyasr, 'ios', tinyasr) || raise('OpenBotSpeech: could not build TinyASR')
+
 Pod::Spec.new do |s|
   s.name           = 'OpenBotSpeech'
   s.version        = '1.0.0'
@@ -63,7 +67,8 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.source_files = "*.swift"
-  s.vendored_frameworks = 'vendor/SherpaOnnxC.xcframework'
+  s.vendored_frameworks = 'vendor/SherpaOnnxC.xcframework', 'vendor/tinyasr/TinyAsrC.xcframework'
+  s.libraries = 'z'
   s.resource_bundles = { 'OpenBotSpeechVad' => ['vendor/vad/silero_vad.onnx'] }
   s.frameworks = 'AVFoundation', 'Speech'
   s.pod_target_xcconfig = {

@@ -31,13 +31,14 @@ export function ServerVoiceLanguageSection({
   const named = (model.languages ?? WHISPER_LANGUAGES)
     .map((value) => ({ value, label: localeName(value, t) ?? value }))
     .sort((left, right) => left.label.localeCompare(right.label));
-  const options: SettingsPickerProps<VoiceLanguage>["options"] = model.languages
+  const fixedListOnly = Boolean(model.languages && !model.supportsAutomaticLanguage);
+  const options: SettingsPickerProps<VoiceLanguage>["options"] = fixedListOnly
     ? named
     : [{ value: AUTOMATIC_VOICE_LANGUAGE, label: t("mobile.settings.dictation.automatic") }, ...named];
   return (
     <SettingsSection
       footer={t(
-        model.languages
+        fixedListOnly
           ? "mobile.server.settings.voiceLanguageModelOnly"
           : "mobile.server.settings.voiceLanguageAutomatic",
       )}

@@ -132,6 +132,13 @@ const WIDGET_ATTENTION_NAMES = 3;
 const WIDGET_NEEDS_YOU_ROWS = 3;
 const WIDGET_TEXT_LIMIT = 240;
 
+export function selectFavoriteWidgetAgents<Agent extends { pinned?: boolean }>(agents: readonly Agent[]): Agent[] {
+  return [...agents.filter((agent) => agent.pinned), ...agents.filter((agent) => !agent.pinned)].slice(
+    0,
+    WIDGET_AGENT_LIMIT,
+  );
+}
+
 interface WidgetAvatarSource {
   serverId: string;
   agentId: string;
@@ -367,7 +374,7 @@ export function buildWidgetProps(input: WidgetPropsInput): WidgetPropsSet {
   const noReply = t("mobile.widget.chats.noReply");
   const toWidget = (agent: WatchAgent) => widgetAgent(input, agent, servers, noReply);
   const waiting = agents.filter((agent) => agent.wait !== null);
-  const favorites = [...agents.filter((agent) => agent.pinned), ...agents.filter((agent) => !agent.pinned)];
+  const favorites = selectFavoriteWidgetAgents(agents);
   const recent = agents
     .filter((agent) => agent.updatedAt !== undefined || agent.state === "working")
     .sort((left, right) => (right.updatedAt ?? input.now) - (left.updatedAt ?? input.now));
@@ -408,7 +415,7 @@ export function buildWidgetProps(input: WidgetPropsInput): WidgetPropsSet {
           })
         : t("mobile.widget.needsYou.clear"),
       attentionUrl: waiting[0] ? widgetChatUrl(waiting[0].serverId, waiting[0].id) : common.homeUrl,
-      agents: favorites.slice(0, WIDGET_AGENT_LIMIT).map(toWidget),
+      agents: favorites.map(toWidget),
     },
     recentChats: {
       ...common,

@@ -43,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "La voce della skill installata non è valida. È stata lasciata invariata.",
   "error.skill.recordDamaged": "Il record di installazione di questa skill è danneggiato. Ripara la skill o rimuovila.",
   "error.skill.installPathSymlink": "Nei percorsi di installazione delle skill non sono ammessi link simbolici.",
+  "error.skill.installPathLinked":
+    "OpenBot non può modificare questa skill, perché {path} nella cartella dell’agente è un collegamento. Se il collegamento non ti serve, sostituiscilo con una copia dei file a cui punta, poi riprova.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot non può modificare questa skill, perché la cartella dell’agente è un collegamento che non apre nessuna cartella. Ripristina la cartella a cui punta, poi riprova.",
   "error.skill.duplicateSlug": "Due skill si chiamano «{slug}». Rinomina una delle due prima di pubblicare.",
   "error.skill.publishNeedsRepair": "Prima di pubblicare, {name} richiede una riparazione oppure ha modifiche locali.",
   "error.skill.publishUntracked":

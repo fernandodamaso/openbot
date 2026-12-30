@@ -12,7 +12,11 @@ tools and targets on each call. API keys and peer credentials stay valid until r
 OAuth access, invitations and authorization codes have separate time limits.
 A permitted write runs on its first submission.
 The grant digest identifies the sender in the existing mailbox. Queued work checks the grant
-again before the turn starts. Incoming task sessions omit the host's configured MCP servers.
+again before the turn starts. Incoming task sessions omit the host's configured MCP servers unless the grant explicitly includes
+the opt-in `apps` action (and even then, Computer Use and peer-server links stay excluded).
+`start_task`, `send_task_message` and published `ask_<agent>` tools also accept an optional
+`waitSeconds` (0..25) parameter to return the final answer in one call without holding the write
+permit while waiting.
 The tool router can send a request to one selected specialist through the outgoing gateway.
 A channel remains on one host. Its peers use scoped tools to participate.
 

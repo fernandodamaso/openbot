@@ -6,6 +6,25 @@ export const messages = {
   "error.computerUse.helpWindowChanged":
     "La finestra della guida ai permessi è cambiata prima dell’inizio del trascinamento.",
   "error.computerUse.noAppToShow": "Questa build di OpenBot non ha alcuna applicazione da mostrare.",
+  "error.computerUse.screenModel":
+    "Glide richiede un modello Codex, Claude o Gemini disponibile in grado di leggere immagini.",
+  "error.computerUse.assistantFailed": "L’assistente non ha potuto completare questo passaggio. Riprova.",
+  "error.computerUse.noAnswer": "Il modello non ha risposto. Ripeti, per favore.",
+  "error.computerUse.signedOut": "L'account IA è disconnesso. Accedi di nuovo in OpenBot.",
+  "error.computerUse.busy": "OpenBot sta gestendo altre richieste. Riprova tra poco.",
+  "error.computerUse.overloaded": "Il modello è occupato in questo momento. Riprova tra poco.",
+  "error.computerUse.offline": "Non riesco a raggiungere il modello. Controlla la connessione a internet.",
+  "error.computerUse.permissionRequest":
+    "Controlla la richiesta di autorizzazione del sistema. OpenBot si è fermato e ha svuotato la coda.",
+  "error.computerUse.queueFull": "La coda è piena. Attendi il completamento di una richiesta.",
+  "error.computerUse.enable":
+    "Attiva il controllo del computer in OpenBot e consenti l’accesso allo schermo per controllare le app.",
+  "error.computerUse.changed": "La finestra di destinazione è cambiata. Dimmi cosa fare ora.",
+  "error.computerUse.promptInTheWay":
+    "Un messaggio di macOS copre quel punto. Rispondi al messaggio, poi chiedimelo di nuovo.",
+  "error.computerUse.backgroundDrag":
+    "Non posso trascinare in questa finestra senza spostare il puntatore. Ho interrotto l’azione.",
+  "error.computerUse.limit": "Ho sospeso l’attività. Chiedimi di continuare.",
   "error.computerUse.noDriver": "Questo computer non ha un driver per il Controllo del computer.",
   "error.computerUse.socketPathTooLong":
     "Il percorso del socket del Controllo del computer è di {length} caratteri e questo sistema ne consente {limit}.",

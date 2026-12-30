@@ -27,7 +27,7 @@ import { ReadSelectionSettings } from "@openbot/ui/features/settings/KeyboardSho
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
-import { screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
+import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
 import { shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortcut-preference";
 import {
   saveSelectionModelKeptLoaded,
@@ -216,6 +216,7 @@ export function SettingsReadAloudTab(props: SettingsReadAloudTabProps): JSX.Elem
           environment={environment}
           overrides={overrides()}
           screenAsk={screenShortcut.settings()}
+          screenMode={modeShortcut.settings()}
           readSelection={settings()}
           onChange={selectionShortcut.change}
         >

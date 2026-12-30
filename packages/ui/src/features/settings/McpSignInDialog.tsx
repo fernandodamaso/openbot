@@ -5,10 +5,17 @@ import { useText } from "../../text";
 import { createConnectRun, type McpConnectBaseProps, McpConnectShell } from "./McpConnectShell";
 import { McpSignInAddressForm, McpSignInPageNote } from "./McpSignInPage";
 
+export type McpSignInLinkStage = "preparing" | "ready" | "finishing";
+
+export interface McpSignInLinkSource {
+  stage: McpSignInLinkStage;
+  copy: () => Promise<void>;
+}
+
 export interface McpSignInDialogProps extends McpConnectBaseProps {
   hostName?: string | undefined;
   onCancelSignIn?: (() => void) | undefined;
-  onCopySignInLink?: (() => Promise<void>) | undefined;
+  link?: McpSignInLinkSource | undefined;
   onPasteSignInAddress?: ((address: string) => Promise<void>) | undefined;
   onConnectAgain?: (() => Promise<void>) | undefined;
 }
@@ -16,7 +23,13 @@ export interface McpSignInDialogProps extends McpConnectBaseProps {
 export function McpSignInDialog(props: McpSignInDialogProps) {
   const { t } = useText();
   const { state, busy, attempt } = createConnectRun(props);
-  const copyLink = () => (busy() && !props.hostName ? props.onCopySignInLink : undefined);
+  const link = () => (busy() && !props.hostName ? props.link : undefined);
+  const waitingLabel = () => {
+    const stage = link()?.stage;
+    if (stage === "preparing") return t("mcp.signIn.preparing");
+    if (stage === "finishing") return t("common.connecting");
+    return t("mcp.signIn.waiting");
+  };
   const connectAgain = () => (state.phase === "failed" ? props.onConnectAgain : undefined);
   const failedLabel = () => (connectAgain() ? t("mcp.signIn.connectAgain") : t("common.tryAgain"));
   const connect = () => {
@@ -39,7 +52,7 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
       description={t("mcp.signIn.description", { name: props.subject.name })}
       onSubmit={connect}
       action={
-        <Button type="submit" size="sm" loading={busy()} loadingLabel={t("mcp.signIn.waiting")}>
+        <Button type="submit" size="sm" loading={busy()} loadingLabel={waitingLabel()}>
           <Show when={state.phase !== "failed" && !props.hostName}>
             <ExternalLink size={14} aria-hidden="true" />
           </Show>
@@ -47,8 +60,8 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
         </Button>
       }
     >
-      <Show when={copyLink()}>
-        {(copy) => <McpSignInLinkCopy onCopy={copy()} onPaste={props.onPasteSignInAddress} />}
+      <Show when={link()}>
+        {(source) => <McpSignInLinkCopy link={source()} onPaste={props.onPasteSignInAddress} />}
       </Show>
       <Show when={props.hostName}>{(host) => <McpSignInPageNote hostName={host()} />}</Show>
     </McpConnectShell>
@@ -56,7 +69,7 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
 }
 
 export function McpSignInLinkCopy(props: {
-  onCopy: () => Promise<void>;
+  link: McpSignInLinkSource;
   onPaste?: ((address: string) => Promise<void>) | undefined;
   waitingNote?: boolean | undefined;
 }) {
@@ -65,10 +78,12 @@ export function McpSignInLinkCopy(props: {
   const [error, setError] = createSignal<string | null>(null);
   const [pasteError, setPasteError] = createSignal<string | null>(null);
   const [pasteOpen, setPasteOpen] = createSignal(false);
+  const ready = () => props.link.stage === "ready";
   const copy = async () => {
+    if (!ready()) return;
     setError(null);
     try {
-      await props.onCopy();
+      await props.link.copy();
       setCopied(true);
     } catch (cause) {
       setCopied(false);
@@ -85,7 +100,15 @@ export function McpSignInLinkCopy(props: {
           {t("mcp.signIn.copyHint")}
         </Text>
       </p>
-      <Button type="button" variant="outline" class="mcp-sign-in-copy" onClick={() => void copy()}>
+      <Button
+        type="button"
+        variant="outline"
+        class="mcp-sign-in-copy"
+        aria-disabled={ready() ? undefined : "true"}
+        data-disabled={ready() ? undefined : ""}
+        data-cuelume-tap={ready() ? "" : undefined}
+        onClick={() => void copy()}
+      >
         <Copy size={14} aria-hidden="true" />
         {copied() ? t("common.copied") : t("mcp.signIn.copyLink")}
       </Button>

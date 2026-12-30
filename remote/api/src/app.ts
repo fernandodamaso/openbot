@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createSecretKey, randomUUID } from "node:crypto";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   AUTH_EVENT_STORE_HEADER,
@@ -61,6 +61,11 @@ import {
   type WatchRelayHttpReply,
 } from "@openbot/contracts/signal-protocol/watch-relay";
 import {
+  NOTION_SIGNATURE_HEADER,
+  NOTION_VERIFY_BODY_BYTES_LIMIT,
+  NOTION_VERIFY_SIGNATURE,
+  NOTION_VERIFY_TOKEN_PATTERN,
+  NOTION_WEBHOOK_FORMAT,
   STANDARD_WEBHOOK_HEADER_SETS,
   STANDARD_WEBHOOK_SIGNATURE_PATTERN,
   STANDARD_WEBHOOKS_FORMAT,
@@ -77,8 +82,8 @@ import {
   WEBHOOK_URL_TOKEN_PATTERN,
   type WebhookSignatureFormat,
 } from "@openbot/contracts/signal-protocol/webhook-route";
+import type { Server, ServerWebSocket, TLSOptions } from "bun";
 import { Effect, type ManagedRuntime, Result } from "effect";
-import { Elysia } from "elysia";
 import { z } from "zod";
 import { readBoundedStream } from "./bounded-stream";
 import type { RemoteApiConfig } from "./config";
@@ -119,6 +124,8 @@ import { telegramFailure } from "./telegram";
 import { verifyGitHubSignature, verifySlackSignature, verifyWebhookSignature } from "./tokens";
 import type { TurnRelays } from "./turn-relays";
 
+const UTF8_DECODER = new TextDecoder();
+const UTF8_FATAL_DECODER = new TextDecoder("utf-8", { fatal: true });
 const SLACK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const SLACK_BOT_ID_PATTERN = /^B[A-Z0-9]{1,127}$/u;
 const SLACK_BLOCK_DEPTH_LIMIT = 4;
@@ -137,27 +144,6 @@ const DIRECT_REQUEST: ForwardCheck = { kind: "direct" };
 const githubRequestSchema = z.object({
   installation: z.object({ id: z.int().positive() }),
   repository: z.object({ id: z.int().positive() }),
-});
-
-const slackRequestSchema = z.object({
-  type: z.string().optional(),
-  api_app_id: z.string().optional(),
-  challenge: z.string().max(1_024).optional(),
-  team_id: z.string().optional(),
-  team: z.object({ id: z.string() }).nullish(),
-  authorizations: z.array(z.object({ team_id: z.string() })).optional(),
-  event_time: z.int().positive().optional().catch(undefined),
-  event: z
-    .object({
-      type: z.string().optional(),
-      channel_type: z.string().optional(),
-      thread_ts: z.string().optional(),
-      bot_id: z.string().optional(),
-      subtype: z.string().optional(),
-      blocks: z.unknown().optional(),
-    })
-    .optional()
-    .catch(undefined),
 });
 
 const telegramChatSchema = z.object({ id: z.int(), type: z.string().optional().catch(undefined) });
@@ -187,49 +173,6 @@ const TELEGRAM_START_PATTERN = new RegExp(
   `^/start(?:@[A-Za-z0-9_]{1,64})?\\s+(${TELEGRAM_LINK_CODE_PATTERN.source.slice(1, -1)})$`,
   "u",
 );
-
-const authEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("account-profile-changed"), userId: z.string().min(1) }),
-  z.object({ type: z.literal("account-servers-changed"), userId: z.string().min(1) }),
-  z.object({
-    type: z.literal("remote-auth-changed"),
-    hostId: z.string().min(1),
-    authEpoch: z.number().int().positive(),
-  }),
-  z.object({
-    type: z.literal("remote-session-ended"),
-    hostId: z.string().min(1),
-    sessionId: z.string().min(1),
-  }),
-  z.object({
-    type: z.literal("remote-membership-revoked"),
-    hostId: z.string().min(1),
-    membershipId: z.string().min(1),
-    revokedAt: z.number().int().nonnegative(),
-  }),
-  z.object({
-    type: z.literal("slack-route-revoked"),
-    appId: z.string().min(1),
-    teamId: z.string().min(1),
-    through: z.number().int().nonnegative(),
-  }),
-  z.object({
-    type: z.literal("discord-route-revoked"),
-    guildId: z.string().min(1),
-    through: z.number().int().nonnegative(),
-  }),
-  z.object({
-    type: z.literal("webhook-route-revoked"),
-    routeId: z.string().min(1),
-    through: z.number().int().nonnegative(),
-  }),
-  z.object({
-    type: z.literal("telegram-route-revoked"),
-    botId: z.string().regex(TELEGRAM_BOT_ID_PATTERN),
-    chatId: z.string().regex(TELEGRAM_CHAT_ID_PATTERN),
-    through: z.number().int().nonnegative(),
-  }),
-]) satisfies z.ZodType<RemoteAuthEvent>;
 
 export const HANDOFF_NOT_HELD_HEADER = "OpenBot-Handoff";
 export const HANDOFF_NOT_HELD = "not-held";
@@ -288,6 +231,128 @@ function notHeldResponse(): Response {
   });
 }
 
+const JSON_CONTENT_HEADERS = { headers: { "Content-Type": "application/json; charset=utf-8" } } as const;
+const READY_BODY = '{"service":"openbot-remote-api","status":"ready"}';
+const notFoundResponse = () => new Response("Not found", { status: 404 });
+
+type SignalWsData = {
+  kind: "signal";
+  id: string;
+  ip: string;
+  socket: SignalSocket | null;
+};
+
+type TeamRelayWsData = {
+  kind: "team-relay";
+  id: string;
+  ip: string;
+};
+
+type RemoteWsData = SignalWsData | TeamRelayWsData;
+
+class BunSignalSocket implements SignalSocket {
+  readonly id: string;
+  readonly ip: string;
+  readonly #ws: ServerWebSocket<RemoteWsData>;
+
+  constructor(id: string, ip: string, ws: ServerWebSocket<RemoteWsData>) {
+    this.id = id;
+    this.ip = ip;
+    this.#ws = ws;
+  }
+
+  send(message: string): void {
+    this.#ws.sendText(message);
+  }
+
+  ping(): void {
+    this.#ws.ping();
+  }
+
+  bufferedBytes(): number {
+    return this.#ws.getBufferedAmount();
+  }
+
+  close(code: number, reason: string): void {
+    this.#ws.close(code, reason.slice(0, 123));
+  }
+}
+
+class BunTeamRelaySocket {
+  readonly id: string;
+  readonly #ws: ServerWebSocket<RemoteWsData>;
+
+  constructor(id: string, ws: ServerWebSocket<RemoteWsData>) {
+    this.id = id;
+    this.#ws = ws;
+  }
+
+  sendText(data: string): number {
+    return this.#ws.sendText(data);
+  }
+
+  sendBinary(data: Uint8Array): number {
+    return this.#ws.sendBinary(data);
+  }
+
+  close(code: number): void {
+    this.#ws.close(code);
+  }
+}
+
+interface RemoteApiListenOptions {
+  hostname: string;
+  port: number;
+  reusePort?: boolean;
+  tls?: TLSOptions;
+}
+
+interface RemoteApiApp {
+  readonly server: Server<RemoteWsData> | null;
+  listen(options: RemoteApiListenOptions): void;
+  stop(closeActiveConnections?: boolean): Promise<void>;
+  handle(request: Request): Promise<Response>;
+}
+
+function requestPathname(url: string): string {
+  const schemeEnd = url.indexOf("://");
+  const pathStart = schemeEnd >= 0 ? url.indexOf("/", schemeEnd + 3) : 0;
+  if (pathStart < 0) return "/";
+  const queryStart = url.indexOf("?", pathStart);
+  return queryStart < 0 ? url.slice(pathStart) : url.slice(pathStart, queryStart);
+}
+
+function decodePathParam(segment: string): string | null {
+  if (!segment.includes("%")) return segment;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+function matchSingleSegment(pathname: string, prefix: string): string | null {
+  if (!pathname.startsWith(prefix)) return null;
+  const rest = pathname.slice(prefix.length);
+  if (rest.length === 0 || rest.includes("/")) return null;
+  return decodePathParam(rest);
+}
+
+function matchOneOrTwoSegments(pathname: string, prefix: string): [string, string | null] | null {
+  if (!pathname.startsWith(prefix)) return null;
+  const rest = pathname.slice(prefix.length);
+  if (rest.length === 0) return null;
+  const slash = rest.indexOf("/");
+  if (slash < 0) {
+    const first = decodePathParam(rest);
+    return first !== null ? [first, null] : null;
+  }
+  if (slash === 0 || slash === rest.length - 1 || rest.indexOf("/", slash + 1) >= 0) return null;
+  const first = decodePathParam(rest.slice(0, slash));
+  const second = decodePathParam(rest.slice(slash + 1));
+  return first !== null && second !== null ? [first, second] : null;
+}
+
 export function createRemoteApiApp(
   config: RemoteApiConfig,
   signal: SignalService,
@@ -296,8 +361,27 @@ export function createRemoteApiApp(
   entry: SignalEntry,
   discordApi: () => DiscordApi | null,
   options: RemoteApiAppOptions,
-) {
+): RemoteApiApp {
   const { handoff, ingressForward } = options;
+  const authWebhookKey = createSecretKey(Buffer.from(config.authWebhookSecret, "utf8"));
+  const slackSigningKeys = config.slackSigningSecrets.map(({ appId, secret }) => ({
+    appId,
+    key: createSecretKey(Buffer.from(secret, "utf8")),
+  }));
+  const githubWebhookKey = config.githubWebhookSecret
+    ? createSecretKey(Buffer.from(config.githubWebhookSecret, "utf8"))
+    : null;
+  const liveBody = JSON.stringify({
+    service: "openbot-remote-api",
+    status: "live",
+    commit: config.sourceCommit,
+  });
+  const webhooksPrefix = `${WEBHOOK_EVENTS_PATH}/`;
+  const mcpPrefix = `${MCP_RELAY_PATH}/`;
+  const telegramUpdatesPrefix = `${TELEGRAM_UPDATES_PATH}/`;
+  const telegramFilesPrefix = `${TELEGRAM_FILES_PATH}/`;
+  const telegramUploadsPrefix = `${TELEGRAM_UPLOADS_PATH}/`;
+  let socketSequence = 0;
   const handOff = async (
     request: Request,
     body: Uint8Array<ArrayBuffer>,
@@ -361,14 +445,20 @@ export function createRemoteApiApp(
     const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
     const form = mediaType === FORM_MEDIA_TYPE;
     if (!isJsonMediaType(mediaType) && !form) return answer(415);
-    const signed = webhookSignedHeaders(request.headers, pathToken);
+    let signed = webhookSignedHeaders(request.headers, pathToken);
     if (form && signed?.format !== URL_TOKEN_WEBHOOK_FORMAT) return answer(415);
-    if (!signed) return answer(401);
-    let address = clientAddress(request, remoteAddress);
     let body: Uint8Array<ArrayBuffer> | null = null;
+    if (!signed) {
+      if (pathToken !== null || !isJsonMediaType(mediaType) || declaredLength > NOTION_VERIFY_BODY_BYTES_LIMIT)
+        return answer(401);
+      body = await readBoundedStream(request.body, NOTION_VERIFY_BODY_BYTES_LIMIT);
+      if (!body || !isNotionVerificationBody(body)) return answer(401);
+      signed = notionVerifyDelivery();
+    }
+    let address = clientAddress(request, remoteAddress);
     let forward = DIRECT_REQUEST;
     if (ingressForward.marked(request)) {
-      body = await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
+      body ??= await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
       if (!body) return answer(413);
       forward = ingressForward.check(request, body);
       if (forward.kind === "refused") return forwardRefusedResponse();
@@ -442,44 +532,34 @@ export function createRemoteApiApp(
     if (forward.kind === "forwarded") return isThisHome(forward.home) ? "keep" : "refuse";
     return entry.isEntry ? "keep" : "unavailable";
   };
-  const signalSockets = new Map<string, SignalSocket>();
-  const app = new Elysia({
-    websocket: {
-      idleTimeout: 120,
-      maxPayloadLength: SIGNAL_MESSAGE_BYTES_LIMIT,
-      backpressureLimit: 1024 * 1024,
-      closeOnBackpressureLimit: true,
-      perMessageDeflate: false,
-      sendPings: true,
-    },
-  })
-    .get("/health/live", () => ({ service: "openbot-remote-api", status: "live", commit: config.sourceCommit }))
-    .get("/health/ready", () => ({ service: "openbot-remote-api", status: "ready" }))
-    .get("/health/turn", async ({ set }) => {
-      const result = await runtime.runPromise(turnRelays.localProbe.pipe(Effect.result));
-      if (Result.isSuccess(result)) return { service: "openbot-turn", status: "ready" };
-      set.status = 503;
-      return result.failure.reason === "full"
-        ? { error: { code: "turn_full", message: "The TURN relay has no free allocation." } }
-        : { error: { code: "turn_unavailable", message: "The TURN relay did not allocate a relay address." } };
-    })
-    .post("/internal/auth-events", async ({ request, set }) => {
+  const handlePost = async (
+    request: Request,
+    pathname: string,
+    server: Server<RemoteWsData> | undefined,
+  ): Promise<Response> => {
+    if (pathname === "/internal/auth-events") {
       const timestamp = request.headers.get("OpenBot-Timestamp") ?? "";
       const signature = request.headers.get("OpenBot-Signature") ?? "";
       const bytes = await readBody(request, AUTH_EVENT_BODY_BYTES_LIMIT);
       if (!bytes) {
-        set.status = 413;
-        return { error: { code: "event_too_large", message: "The auth event is too large." } };
+        return Response.json(
+          { error: { code: "event_too_large", message: "The auth event is too large." } },
+          { status: 413 },
+        );
       }
-      const body = new TextDecoder().decode(bytes);
-      if (!verifyWebhookSignature(body, timestamp, signature, config.authWebhookSecret)) {
-        set.status = 401;
-        return { error: { code: "invalid_signature", message: "The auth event signature is invalid." } };
+      const body = UTF8_DECODER.decode(bytes);
+      if (!verifyWebhookSignature(body, timestamp, signature, authWebhookKey)) {
+        return Response.json(
+          { error: { code: "invalid_signature", message: "The auth event signature is invalid." } },
+          { status: 401 },
+        );
       }
       const event = decodeAuthEvent(body);
       if (!event) {
-        set.status = 400;
-        return { error: { code: "invalid_event", message: "The auth event is invalid." } };
+        return Response.json(
+          { error: { code: "invalid_event", message: "The auth event is invalid." } },
+          { status: 400 },
+        );
       }
       const stored =
         options.authEventStore && request.headers.get(AUTH_EVENT_STORE_HEADER) === AUTH_EVENT_STORE_VERSION
@@ -488,15 +568,17 @@ export function createRemoteApiApp(
       applyAuthEvent(signal, event);
       options.authEventApplied();
       if (handoff.linked() && !(await handoff.authEvent(body))) {
-        set.status = 503;
-        return { error: { code: "handoff_unavailable", message: "The other Signal process did not take the event." } };
+        return Response.json(
+          { error: { code: "handoff_unavailable", message: "The other Signal process did not take the event." } },
+          { status: 503 },
+        );
       }
       return new Response(null, {
         status: 204,
         ...(stored ? { headers: { [AUTH_EVENT_STORED_HEADER]: AUTH_EVENT_STORE_VERSION } } : {}),
       });
-    })
-    .post(CONNECTED_HOSTS_PATH, async ({ request }) => {
+    }
+    if (pathname === CONNECTED_HOSTS_PATH) {
       const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
       if (!config.fleetToken || !sameSecret(token, config.fleetToken)) return emptyResponse(404);
       const body = await readBody(request, CONNECTED_HOSTS_BODY_BYTES_LIMIT);
@@ -511,308 +593,297 @@ export function createRemoteApiApp(
         },
         { headers: { "Cache-Control": "no-store" } },
       );
-    })
-    .post(
-      SLACK_EVENTS_PATH,
-      async ({ request, server }) => {
-        if (config.slackSigningSecrets.length === 0) return slackResponse({ status: 503 });
-        const declaredLength = Number(request.headers.get("content-length") ?? "0");
-        if (!Number.isFinite(declaredLength) || declaredLength > SLACK_DELIVERY_BODY_BYTES_LIMIT) {
-          return slackResponse({ status: 413 });
-        }
-        const kind = slackDeliveryKind(request.headers.get("content-type"));
-        if (!kind) return slackResponse({ status: 415 });
-        const body = await readBoundedStream(request.body, SLACK_DELIVERY_BODY_BYTES_LIMIT);
-        if (!body) return slackResponse({ status: 413 });
-        const forward = ingressForward.check(request, body);
-        if (forward.kind === "refused") return forwardRefusedResponse();
-        const remoteAddress = server?.requestIP(request)?.address;
-        const address = forward.kind === "forwarded" ? forward.address : clientAddress(request, remoteAddress);
-        const timestamp = request.headers.get("x-slack-request-timestamp") ?? "";
-        const signature = request.headers.get("x-slack-signature") ?? "";
-        const signer = config.slackSigningSecrets.find(({ secret }) =>
-          verifySlackSignature(body, timestamp, signature, secret),
-        );
-        if (!signer) {
-          return slackResponse({ status: signal.acceptSlackRequest(`address:${address}`) ? 401 : 429 });
-        }
-        const slack = slackRequest(kind, body);
-        if (!slack) return slackResponse({ status: 400 });
-        if ("challenge" in slack) {
-          return slackResponse({ status: 200, contentType: "text/plain", body: slack.challenge });
-        }
-        if (slack.appId !== signer.appId) return slackResponse({ status: 401 });
-        const deliver = async (): Promise<Response> => {
-          if (!signal.holdsSlackRoute(slack.appId, slack.teamId)) {
-            const moved = await handOff(request, body, remoteAddress);
-            if (moved) return moved;
-            const route: IngressRoute = { platform: "slack", appId: slack.appId, teamId: slack.teamId };
-            const forwarded = await forwardToHome(route, request, body, address, forward);
-            if (forwarded) return forwarded;
-            const kept = keepLocally(forward);
-            if (kept === "refuse") return forwardRefusedResponse();
-            if (kept === "unavailable") return slackResponse({ status: 503 });
-          }
-          if (!signal.acceptSlackRequest(`team:${slack.teamId}`)) return slackResponse({ status: 429 });
-          const retryNum = Number(request.headers.get("x-slack-retry-num") ?? "");
-          const retryReason = request.headers.get("x-slack-retry-reason");
-          return slackResponse(
-            await runtime.runPromise(
-              signal.deliverSlack(slack.appId, slack.teamId, {
-                kind,
-                retryNum: Number.isInteger(retryNum) && retryNum >= 0 && retryNum < 100 ? retryNum : null,
-                retryReason: retryReason && SLACK_RETRY_REASON_PATTERN.test(retryReason) ? retryReason : null,
-                body,
-                wakes: slack.wakes,
-                chatter: slack.chatter,
-              }),
-              { signal: request.signal },
-            ),
-          );
-        };
-        const delivered = await deliver();
-        if (slack.removedAt === null) return delivered;
-        return (await releaseSlackWorkspace(slack, slack.removedAt)) ? delivered : slackResponse({ status: 503 });
-      },
-      { parse: "none" },
-    )
-    .post(
-      `${WEBHOOK_EVENTS_PATH}/:routeId`,
-      ({ request, params, server }) =>
-        receiveWebhook(request, params.routeId, null, server?.requestIP(request)?.address),
-      { parse: "none" },
-    )
-    .post(
-      `${WEBHOOK_EVENTS_PATH}/:routeId/:token`,
-      ({ request, params, server }) =>
-        receiveWebhook(request, params.routeId, params.token, server?.requestIP(request)?.address),
-      { parse: "none" },
-    )
-    .post(
-      `${MCP_RELAY_PATH}/:routeId`,
-      ({ request, params, server }) => receiveMcp(request, params.routeId, server?.requestIP(request)?.address),
-      { parse: "none" },
-    )
-    .get(`${MCP_RELAY_PATH}/:routeId`, () => mcpResponse(405))
-    .delete(`${MCP_RELAY_PATH}/:routeId`, () => mcpResponse(405))
-    .post(
-      GITHUB_EVENTS_PATH,
-      async ({ request, server }) => {
-        const secret = config.githubWebhookSecret;
-        if (!secret || !entry.isEntry) return emptyResponse(503);
-        const declaredLength = Number(request.headers.get("content-length") ?? "0");
-        if (!Number.isFinite(declaredLength) || declaredLength > GITHUB_DELIVERY_BODY_BYTES_LIMIT) {
-          await request.body?.cancel();
-          return emptyResponse(413);
-        }
-        const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-        if (mediaType !== "application/json") return emptyResponse(415);
-        const event = request.headers.get(GITHUB_EVENT_HEADER) ?? "";
-        const deliveryId = request.headers.get(GITHUB_DELIVERY_HEADER) ?? "";
-        const signature = request.headers.get(GITHUB_SIGNATURE_HEADER) ?? "";
-        const address = () => clientAddress(request, server?.requestIP(request)?.address);
-        if (
-          !GITHUB_EVENT_PATTERN.test(event) ||
-          !GITHUB_DELIVERY_ID_PATTERN.test(deliveryId) ||
-          !GITHUB_SIGNATURE_PATTERN.test(signature)
-        ) {
-          await request.body?.cancel();
-          return emptyResponse(signal.acceptGitHubRequest(`address:${address()}`) ? 401 : 429);
-        }
-        const body = await readBoundedStream(request.body, GITHUB_DELIVERY_BODY_BYTES_LIMIT);
-        if (!body) return emptyResponse(413);
-        if (!verifyGitHubSignature(body, signature, secret))
-          return emptyResponse(signal.acceptGitHubRequest(`address:${address()}`) ? 401 : 429);
-        const github = githubRequest(body);
-        if (!github) return emptyResponse(204);
-        if (!signal.holdsGitHubRepository(github.installationId, github.repositoryId)) {
-          const moved = await handOff(request, body, server?.requestIP(request)?.address);
+    }
+    if (pathname === SLACK_EVENTS_PATH) {
+      if (slackSigningKeys.length === 0) return slackResponse({ status: 503 });
+      const declaredLength = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isFinite(declaredLength) || declaredLength > SLACK_DELIVERY_BODY_BYTES_LIMIT) {
+        return slackResponse({ status: 413 });
+      }
+      const kind = slackDeliveryKind(request.headers.get("content-type"));
+      if (!kind) return slackResponse({ status: 415 });
+      const body = await readBoundedStream(request.body, SLACK_DELIVERY_BODY_BYTES_LIMIT);
+      if (!body) return slackResponse({ status: 413 });
+      const forward = ingressForward.check(request, body);
+      if (forward.kind === "refused") return forwardRefusedResponse();
+      const remoteAddress = server?.requestIP(request)?.address;
+      const address = forward.kind === "forwarded" ? forward.address : clientAddress(request, remoteAddress);
+      const timestamp = request.headers.get("x-slack-request-timestamp") ?? "";
+      const signature = request.headers.get("x-slack-signature") ?? "";
+      const signer = slackSigningKeys.find(({ key }) => verifySlackSignature(body, timestamp, signature, key));
+      if (!signer) {
+        return slackResponse({ status: signal.acceptSlackRequest(`address:${address}`) ? 401 : 429 });
+      }
+      const slack = slackRequest(kind, body);
+      if (!slack) return slackResponse({ status: 400 });
+      if ("challenge" in slack) {
+        return slackResponse({ status: 200, contentType: "text/plain", body: slack.challenge });
+      }
+      if (slack.appId !== signer.appId) return slackResponse({ status: 401 });
+      const deliver = async (): Promise<Response> => {
+        if (!signal.holdsSlackRoute(slack.appId, slack.teamId)) {
+          const moved = await handOff(request, body, remoteAddress);
           if (moved) return moved;
+          const route: IngressRoute = { platform: "slack", appId: slack.appId, teamId: slack.teamId };
+          const forwarded = await forwardToHome(route, request, body, address, forward);
+          if (forwarded) return forwarded;
+          const kept = keepLocally(forward);
+          if (kept === "refuse") return forwardRefusedResponse();
+          if (kept === "unavailable") return slackResponse({ status: 503 });
         }
-        if (!signal.acceptGitHubRequest(`installation:${github.installationId}`)) return emptyResponse(429);
-        const result = await runtime.runPromise(signal.deliverGitHub({ ...github, event, deliveryId, body }), {
-          signal: request.signal,
-        });
-        return emptyResponse(result.status);
-      },
-      { parse: "none" },
-    )
-    .post(
-      WATCH_RELAY_PATH,
-      async ({ request, server }) => {
-        const declaredLength = Number(request.headers.get("content-length") ?? "0");
-        if (!Number.isFinite(declaredLength) || declaredLength > WATCH_RELAY_BODY_BYTES_LIMIT) {
-          await request.body?.cancel();
-          return watchError(413, "too_large");
-        }
-        const address = clientAddress(request, server?.requestIP(request)?.address);
-        if (!signal.acceptWatchRequest(address)) {
-          await request.body?.cancel();
-          return watchError(429, "rate_limited");
-        }
-        const ticket = WATCH_TICKET_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
-        if (!ticket) {
-          await request.body?.cancel();
-          return watchError(401, "unauthorized");
-        }
-        const body = await readBoundedStream(request.body, WATCH_RELAY_BODY_BYTES_LIMIT);
-        if (!body) return watchError(413, "too_large");
-        const relay = watchRelayRequest(body);
-        if (!relay) return watchError(400, "invalid_request");
-        return watchResponse(await runtime.runPromise(signal.relayWatch(ticket, relay), { signal: request.signal }));
-      },
-      { parse: "none" },
-    )
-    .post(
-      DISCORD_API_PATH,
-      async ({ request, server }) => {
-        const discord = discordApi();
-        if (!discord && !handoff.linked()) return discordError(503, "unavailable");
-        const token = DISCORD_SESSION_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
-        const session = token ? signal.discordCaller(token, null) : null;
-        if (!token || !session?.ok) {
-          if (!handoff.linked()) return discordError(401, "unauthorized");
-          const raw = await readDiscordBytes(request);
-          if ("status" in raw) return discordError(raw.status, "invalid_request");
-          return (
-            (await handOff(request, raw.body, server?.requestIP(request)?.address)) ?? discordError(401, "unauthorized")
-          );
-        }
-        const retryAfterMs = signal.acceptDiscordCall(session.hostId);
-        if (retryAfterMs !== null) return discordError(429, "rate_limited", retryAfterMs);
+        if (!signal.acceptSlackRequest(`team:${slack.teamId}`)) return slackResponse({ status: 429 });
+        const retryNum = Number(request.headers.get("x-slack-retry-num") ?? "");
+        const retryReason = request.headers.get("x-slack-retry-reason");
+        return slackResponse(
+          await runtime.runPromise(
+            signal.deliverSlack(slack.appId, slack.teamId, {
+              kind,
+              retryNum: Number.isInteger(retryNum) && retryNum >= 0 && retryNum < 100 ? retryNum : null,
+              retryReason: retryReason && SLACK_RETRY_REASON_PATTERN.test(retryReason) ? retryReason : null,
+              body,
+              wakes: slack.wakes,
+              chatter: slack.chatter,
+            }),
+            { signal: request.signal },
+          ),
+        );
+      };
+      const delivered = await deliver();
+      if (slack.removedAt === null) return delivered;
+      return (await releaseSlackWorkspace(slack, slack.removedAt)) ? delivered : slackResponse({ status: 503 });
+    }
+    const webhookParams = matchOneOrTwoSegments(pathname, webhooksPrefix);
+    if (webhookParams) {
+      return receiveWebhook(request, webhookParams[0], webhookParams[1], server?.requestIP(request)?.address);
+    }
+    const mcpRouteId = matchSingleSegment(pathname, mcpPrefix);
+    if (mcpRouteId !== null) {
+      return receiveMcp(request, mcpRouteId, server?.requestIP(request)?.address);
+    }
+    if (pathname === GITHUB_EVENTS_PATH) {
+      if (!githubWebhookKey || !entry.isEntry) return emptyResponse(503);
+      const declaredLength = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isFinite(declaredLength) || declaredLength > GITHUB_DELIVERY_BODY_BYTES_LIMIT) {
+        await request.body?.cancel();
+        return emptyResponse(413);
+      }
+      const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") return emptyResponse(415);
+      const event = request.headers.get(GITHUB_EVENT_HEADER) ?? "";
+      const deliveryId = request.headers.get(GITHUB_DELIVERY_HEADER) ?? "";
+      const signature = request.headers.get(GITHUB_SIGNATURE_HEADER) ?? "";
+      const address = () => clientAddress(request, server?.requestIP(request)?.address);
+      if (
+        !GITHUB_EVENT_PATTERN.test(event) ||
+        !GITHUB_DELIVERY_ID_PATTERN.test(deliveryId) ||
+        !GITHUB_SIGNATURE_PATTERN.test(signature)
+      ) {
+        await request.body?.cancel();
+        return emptyResponse(signal.acceptGitHubRequest(`address:${address()}`) ? 401 : 429);
+      }
+      const body = await readBoundedStream(request.body, GITHUB_DELIVERY_BODY_BYTES_LIMIT);
+      if (!body) return emptyResponse(413);
+      if (!verifyGitHubSignature(body, signature, githubWebhookKey))
+        return emptyResponse(signal.acceptGitHubRequest(`address:${address()}`) ? 401 : 429);
+      const github = githubRequest(body);
+      if (!github) return emptyResponse(204);
+      if (!signal.holdsGitHubRepository(github.installationId, github.repositoryId)) {
+        const moved = await handOff(request, body, server?.requestIP(request)?.address);
+        if (moved) return moved;
+      }
+      if (!signal.acceptGitHubRequest(`installation:${github.installationId}`)) return emptyResponse(429);
+      const result = await runtime.runPromise(signal.deliverGitHub({ ...github, event, deliveryId, body }), {
+        signal: request.signal,
+      });
+      return emptyResponse(result.status);
+    }
+    if (pathname === WATCH_RELAY_PATH) {
+      const declaredLength = Number(request.headers.get("content-length") ?? "0");
+      if (!Number.isFinite(declaredLength) || declaredLength > WATCH_RELAY_BODY_BYTES_LIMIT) {
+        await request.body?.cancel();
+        return watchError(413, "too_large");
+      }
+      const address = clientAddress(request, server?.requestIP(request)?.address);
+      if (!signal.acceptWatchRequest(address)) {
+        await request.body?.cancel();
+        return watchError(429, "rate_limited");
+      }
+      const ticket = WATCH_TICKET_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
+      if (!ticket) {
+        await request.body?.cancel();
+        return watchError(401, "unauthorized");
+      }
+      const body = await readBoundedStream(request.body, WATCH_RELAY_BODY_BYTES_LIMIT);
+      if (!body) return watchError(413, "too_large");
+      const relay = watchRelayRequest(body);
+      if (!relay) return watchError(400, "invalid_request");
+      return watchResponse(await runtime.runPromise(signal.relayWatch(ticket, relay), { signal: request.signal }));
+    }
+    if (pathname === DISCORD_API_PATH) {
+      const discord = discordApi();
+      if (!discord && !handoff.linked()) return discordError(503, "unavailable");
+      const token = DISCORD_SESSION_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
+      const session = token ? signal.discordCaller(token, null) : null;
+      if (!token || !session?.ok) {
+        if (!handoff.linked()) return discordError(401, "unauthorized");
         const raw = await readDiscordBytes(request);
         if ("status" in raw) return discordError(raw.status, "invalid_request");
-        const input = await parseDiscordCall(raw.contentType, raw.body);
-        if ("status" in input) return discordError(input.status, "invalid_request");
-        const caller = signal.discordCaller(token, input.request.guildId);
-        if (!caller.ok) return discordError(caller.code === "unauthorized" ? 401 : 403, caller.code);
-        if (!discord) return (await handoff.discordCall(raw.contentType, raw.body)) ?? discordError(503, "unavailable");
-        return discordCallResponse(signal, runtime, discord, input, request.signal);
-      },
-      { parse: "none" },
-    )
-    .post(
-      GOOGLE_OAUTH_TOKEN_PATH,
-      async ({ request }) => {
-        const ticket = TICKET_BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
-        const verified = ticket
+        return (
+          (await handOff(request, raw.body, server?.requestIP(request)?.address)) ?? discordError(401, "unauthorized")
+        );
+      }
+      const retryAfterMs = signal.acceptDiscordCall(session.hostId);
+      if (retryAfterMs !== null) return discordError(429, "rate_limited", retryAfterMs);
+      const raw = await readDiscordBytes(request);
+      if ("status" in raw) return discordError(raw.status, "invalid_request");
+      const input = await parseDiscordCall(raw.contentType, raw.body);
+      if ("status" in input) return discordError(input.status, "invalid_request");
+      const caller = signal.discordCaller(token, input.request.guildId);
+      if (!caller.ok) return discordError(caller.code === "unauthorized" ? 401 : 403, caller.code);
+      if (!discord) return (await handoff.discordCall(raw.contentType, raw.body)) ?? discordError(503, "unavailable");
+      return discordCallResponse(signal, runtime, discord, input, request.signal);
+    }
+    if (pathname === GOOGLE_OAUTH_TOKEN_PATH) {
+      const ticket = TICKET_BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
+      const verified = ticket
+        ? await runtime.runPromise(
+            Effect.gen(function* () {
+              const tokens = yield* SignalTokens;
+              return yield* tokens.verifyTicket(ticket);
+            }).pipe(Effect.result),
+          )
+        : null;
+      const claims = verified && Result.isSuccess(verified) ? verified.success : null;
+      const caller = claims ? signal.acceptGoogleTokenRequest(claims) : "unauthorized";
+      if (!claims || caller !== "ok") {
+        await request.body?.cancel();
+        return caller === "rate_limited" ? googleOAuthError(429, caller) : googleOAuthError(401, "unauthorized");
+      }
+      const google = config.google;
+      if (!google) {
+        await request.body?.cancel();
+        return googleOAuthError(503, "unavailable");
+      }
+      if ((request.headers.get("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
+        await request.body?.cancel();
+        return googleOAuthError(400, "invalid_request");
+      }
+      const body = await readBody(request, GOOGLE_OAUTH_REQUEST_BYTES_LIMIT);
+      const input = body ? decodeGoogleOAuthTokenRequest(body) : null;
+      if (!input) return googleOAuthError(400, "invalid_request");
+      const quota = signal.googleMcpQuota(claims, input.usage);
+      const apps = input.apps;
+      const receipt = apps?.receipt;
+      const paidCredits =
+        apps && receipt
           ? await runtime.runPromise(
               Effect.gen(function* () {
                 const tokens = yield* SignalTokens;
-                return yield* tokens.verifyTicket(ticket);
-              }).pipe(Effect.result),
+                if (!tokens.verifyGoogleAppsReceipt) return 0;
+                return yield* tokens.verifyGoogleAppsReceipt(receipt, claims.hostId, apps.month);
+              }).pipe(Effect.orElseSucceed(() => 0)),
             )
-          : null;
-        const claims = verified && Result.isSuccess(verified) ? verified.success : null;
-        const caller = claims ? signal.acceptGoogleTokenRequest(claims) : "unauthorized";
-        if (!claims || caller !== "ok") {
-          await request.body?.cancel();
-          return caller === "rate_limited" ? googleOAuthError(429, caller) : googleOAuthError(401, "unauthorized");
-        }
-        const google = config.google;
-        if (!google) {
-          await request.body?.cancel();
-          return googleOAuthError(503, "unavailable");
-        }
-        if ((request.headers.get("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
-          await request.body?.cancel();
-          return googleOAuthError(400, "invalid_request");
-        }
-        const body = await readBody(request, GOOGLE_OAUTH_REQUEST_BYTES_LIMIT);
-        const input = body ? decodeGoogleOAuthTokenRequest(body) : null;
-        if (!input) return googleOAuthError(400, "invalid_request");
-        const quota = signal.googleMcpQuota(claims, input.usage);
-        const apps = input.apps;
-        const receipt = apps?.receipt;
-        const paidCredits =
-          apps && receipt
-            ? await runtime.runPromise(
-                Effect.gen(function* () {
-                  const tokens = yield* SignalTokens;
-                  if (!tokens.verifyGoogleAppsReceipt) return 0;
-                  return yield* tokens.verifyGoogleAppsReceipt(receipt, claims.hostId, apps.month);
-                }).pipe(Effect.orElseSucceed(() => 0)),
-              )
-            : 0;
-        const answer = quota.overLimit
-          ? googleOAuthError(429, "daily_limit")
-          : apps && googleAppsOverLimit(apps.calls, paidCredits)
-            ? googleOAuthError(429, "monthly_limit")
-            : await exchangeGoogleToken(google, input, request.signal);
-        answer.headers.set(GOOGLE_MCP_DAILY_UNITS_HEADER, String(quota.dailyUnits));
-        if (quota.unitsToday !== null) answer.headers.set(GOOGLE_MCP_UNITS_TODAY_HEADER, String(quota.unitsToday));
-        return answer;
-      },
-      { parse: "none" },
-    )
-    .post(
-      `${TELEGRAM_UPDATES_PATH}/:botId`,
-      async ({ params, request, server }) => {
-        const telegram = signal.telegram;
-        const botId = params.botId;
-        if (!telegram?.bot.hasBot(botId)) return emptyResponse(404);
-        if (!telegram.bot.verifyWebhook(botId, request.headers.get("x-telegram-bot-api-secret-token") ?? "")) {
-          await request.body?.cancel();
-          const address = clientAddress(request, server?.requestIP(request)?.address);
-          return emptyResponse(signal.acceptTelegramRequest(`address:${address}`) ? 401 : 429);
-        }
-        const body = await readBody(request, TELEGRAM_UPDATE_BYTES_LIMIT);
-        const forward = body ? ingressForward.check(request, body) : DIRECT_REQUEST;
-        if (forward.kind === "refused") return forwardRefusedResponse();
-        const update = body ? telegramUpdate(body) : null;
-        if (!body || !update || !signal.acceptTelegramRequest(`chat:${botId}:${update.chatId}`))
-          return emptyResponse(200);
-        const remoteAddress = server?.requestIP(request)?.address;
-        const route: IngressRoute = { platform: "telegram", botId, chatId: update.chatId };
-        const senderAddress = () =>
-          forward.kind === "forwarded" ? forward.address : clientAddress(request, remoteAddress);
-        const holdsChat = () => signal.holdsTelegramChat(botId, update.chatId);
-        const linkChat = async () =>
-          update.linkCode
-            ? await runtime.runPromise(signal.linkTelegramChat(botId, update.chatId, update.linkCode))
-            : false;
-        const refuseLink = (failure: TelegramLinkFailure) => {
-          signal.refuseTelegramLink(botId, update.chatId, failure);
-          return emptyResponse(200);
-        };
-        let linked: boolean | TelegramLinkFailure | null = null;
-        if (!holdsChat()) {
-          const moved = await handOff(request, body, remoteAddress);
-          if (moved) return moved;
-          if (forward.kind === "direct") linked = await linkChat();
-          if (typeof linked === "string") return refuseLink(linked);
-          if (!holdsChat()) {
-            const forwarded = await forwardToHome(route, request, body, senderAddress(), forward);
-            if (forwarded) return forwarded;
-            const kept = keepLocally(forward);
-            if (kept === "refuse") return forwardRefusedResponse();
-            if (kept === "unavailable") return emptyResponse(503);
-          }
-        }
-        if (linked === null) {
-          linked = await linkChat();
-          if (typeof linked === "string") return refuseLink(linked);
-          if (linked && !holdsChat()) {
-            const forwarded = await forwardToHome(route, request, body, senderAddress(), forward);
-            if (forwarded) return forwarded;
-          }
-        }
-        signal.deliverTelegram(
-          botId,
-          update.chatId,
-          body,
-          update.callbackQueryId,
-          linked,
-          update.wakes,
-          update.addresses,
-        );
-        return emptyResponse(200);
-      },
-      { parse: "none" },
-    )
-    .get(`${TELEGRAM_FILES_PATH}/:token`, async ({ params }) => {
+          : 0;
+      const answer = quota.overLimit
+        ? googleOAuthError(429, "daily_limit")
+        : apps && googleAppsOverLimit(apps.calls, paidCredits)
+          ? googleOAuthError(429, "monthly_limit")
+          : await exchangeGoogleToken(google, input, request.signal);
+      answer.headers.set(GOOGLE_MCP_DAILY_UNITS_HEADER, String(quota.dailyUnits));
+      if (quota.unitsToday !== null) answer.headers.set(GOOGLE_MCP_UNITS_TODAY_HEADER, String(quota.unitsToday));
+      return answer;
+    }
+    const botId = matchSingleSegment(pathname, telegramUpdatesPrefix);
+    if (botId !== null) {
       const telegram = signal.telegram;
-      const grant = telegram?.files.verifyFile(params.token);
+      if (!telegram?.bot.hasBot(botId)) return emptyResponse(404);
+      if (!telegram.bot.verifyWebhook(botId, request.headers.get("x-telegram-bot-api-secret-token") ?? "")) {
+        await request.body?.cancel();
+        const address = clientAddress(request, server?.requestIP(request)?.address);
+        return emptyResponse(signal.acceptTelegramRequest(`address:${address}`) ? 401 : 429);
+      }
+      const body = await readBody(request, TELEGRAM_UPDATE_BYTES_LIMIT);
+      const forward = body ? ingressForward.check(request, body) : DIRECT_REQUEST;
+      if (forward.kind === "refused") return forwardRefusedResponse();
+      const update = body ? telegramUpdate(body) : null;
+      if (!body || !update || !signal.acceptTelegramRequest(`chat:${botId}:${update.chatId}`))
+        return emptyResponse(200);
+      const remoteAddress = server?.requestIP(request)?.address;
+      const route: IngressRoute = { platform: "telegram", botId, chatId: update.chatId };
+      const senderAddress = () =>
+        forward.kind === "forwarded" ? forward.address : clientAddress(request, remoteAddress);
+      const holdsChat = () => signal.holdsTelegramChat(botId, update.chatId);
+      const linkChat = async () =>
+        update.linkCode
+          ? await runtime.runPromise(signal.linkTelegramChat(botId, update.chatId, update.linkCode))
+          : false;
+      const refuseLink = (failure: TelegramLinkFailure) => {
+        signal.refuseTelegramLink(botId, update.chatId, failure);
+        return emptyResponse(200);
+      };
+      let linked: boolean | TelegramLinkFailure | null = null;
+      if (!holdsChat()) {
+        const moved = await handOff(request, body, remoteAddress);
+        if (moved) return moved;
+        if (forward.kind === "direct") linked = await linkChat();
+        if (typeof linked === "string") return refuseLink(linked);
+        if (!holdsChat()) {
+          const forwarded = await forwardToHome(route, request, body, senderAddress(), forward);
+          if (forwarded) return forwarded;
+          const kept = keepLocally(forward);
+          if (kept === "refuse") return forwardRefusedResponse();
+          if (kept === "unavailable") return emptyResponse(503);
+        }
+      }
+      if (linked === null) {
+        linked = await linkChat();
+        if (typeof linked === "string") return refuseLink(linked);
+        if (linked && !holdsChat()) {
+          const forwarded = await forwardToHome(route, request, body, senderAddress(), forward);
+          if (forwarded) return forwarded;
+        }
+      }
+      signal.deliverTelegram(
+        botId,
+        update.chatId,
+        body,
+        update.callbackQueryId,
+        linked,
+        update.wakes,
+        update.addresses,
+      );
+      return emptyResponse(200);
+    }
+    const uploadToken = matchSingleSegment(pathname, telegramUploadsPrefix);
+    if (uploadToken !== null) {
+      const telegram = signal.telegram;
+      const grant = telegram?.files.consumeUpload(uploadToken);
+      if (!telegram || !grant) {
+        await request.body?.cancel();
+        return emptyResponse(404);
+      }
+      const body = await readBody(request, TELEGRAM_FILE_BYTES_LIMIT);
+      if (!body) return uploadResponse(telegramFailure(413, "Request Entity Too Large"), 413);
+      return uploadResponse(await runtime.runPromise(telegram.bot.sendDocument(grant, body)));
+    }
+    return notFoundResponse();
+  };
+  const handleAsyncGet = async (pathname: string): Promise<Response> => {
+    if (pathname === "/health/turn") {
+      const result = await runtime.runPromise(turnRelays.localProbe.pipe(Effect.result));
+      if (Result.isSuccess(result)) return Response.json({ service: "openbot-turn", status: "ready" });
+      return Response.json(
+        result.failure.reason === "full"
+          ? { error: { code: "turn_full", message: "The TURN relay has no free allocation." } }
+          : { error: { code: "turn_unavailable", message: "The TURN relay did not allocate a relay address." } },
+        { status: 503 },
+      );
+    }
+    if (matchSingleSegment(pathname, mcpPrefix) !== null) return mcpResponse(405);
+    const fileToken = matchSingleSegment(pathname, telegramFilesPrefix);
+    if (fileToken !== null) {
+      const telegram = signal.telegram;
+      const grant = telegram?.files.verifyFile(fileToken);
       if (!telegram || !grant) return emptyResponse(404);
       const response = await runtime.runPromise(telegram.bot.download(grant.botId, grant.filePath)).catch(() => null);
       const declaredLength = Number(response?.headers.get("content-length") ?? "0");
@@ -832,97 +903,149 @@ export function createRemoteApiApp(
           ...(declaredLength > 0 ? { "Content-Length": String(declaredLength) } : {}),
         },
       });
-    })
-    .post(
-      `${TELEGRAM_UPLOADS_PATH}/:token`,
-      async ({ params, request }) => {
-        const telegram = signal.telegram;
-        const grant = telegram?.files.consumeUpload(params.token);
-        if (!telegram || !grant) {
-          await request.body?.cancel();
-          return emptyResponse(404);
-        }
-        const body = await readBody(request, TELEGRAM_FILE_BYTES_LIMIT);
-        if (!body) return uploadResponse(telegramFailure(413, "Request Entity Too Large"), 413);
-        return uploadResponse(await runtime.runPromise(telegram.bot.sendDocument(grant, body)));
-      },
-      { parse: "none" },
-    )
-    .ws(SIGNAL_TEAM_RELAY_PATH, {
-      open(ws) {
-        signal.openTeamRelay(
-          ws,
-          signalClientIp(ws.remoteAddress, ws.data.request.headers.get("x-forwarded-for"), config.trustProxy),
-        );
-      },
-      message(ws, message) {
-        signal.teamRelays.receive(ws.id, message);
-      },
-      close(ws) {
-        signal.teamRelays.disconnect(ws.id);
-      },
-    })
-    .ws("/v1/signal", {
-      open(ws) {
-        const socket = socketAdapter(ws, config.trustProxy);
-        signalSockets.set(ws.id, socket);
-        signal.connect(socket);
-      },
-      async message(ws, message) {
-        const socket = signalSockets.get(ws.id) ?? socketAdapter(ws, config.trustProxy);
-        const input =
-          typeof message === "string" ? message : message instanceof Uint8Array ? message : JSON.stringify(message);
-        await runtime.runPromise(signal.receive(socket, input));
-      },
-      pong(ws) {
-        signal.heard(pongSocketId(ws.data));
-      },
-      async close(ws) {
-        const socket = signalSockets.get(ws.id) ?? socketAdapter(ws, config.trustProxy);
-        signalSockets.delete(ws.id);
-        await runtime.runPromise(signal.disconnect(socket));
-      },
-      error({ error }) {
-        console.error("Remote signal WebSocket failed.", error instanceof Error ? error.message : "Unknown error");
-      },
-    });
-  return app;
-}
-
-interface ElysiaSocketLike {
-  id: string;
-  data?: { request?: Request };
-  remoteAddress?: string;
-  send(data: string): unknown;
-  ping(): unknown;
-  readonly raw: object;
-  close(code?: number, reason?: string): void;
-}
-
-function socketAdapter(ws: ElysiaSocketLike, trustProxy: boolean): SignalSocket {
-  return {
-    id: ws.id,
-    ip: signalClientIp(ws.remoteAddress, ws.data?.request?.headers.get("x-forwarded-for"), trustProxy),
-    send: (message) => {
-      ws.send(message);
-    },
-    ping: () => {
-      ws.ping();
-    },
-    bufferedBytes: () => bufferedBytes(ws.raw),
-    close: (code, reason) => ws.close(code, reason.slice(0, 123)),
+    }
+    return notFoundResponse();
   };
-}
-
-function pongSocketId(data: { request: Request; id?: string }): string {
-  if (!data.id) throw new Error("The WebSocket has no id.");
-  return data.id;
-}
-
-function bufferedBytes(socket: object): number {
-  if (!("getBufferedAmount" in socket) || typeof socket.getBufferedAmount !== "function")
-    throw new Error("The WebSocket does not report its buffered bytes.");
-  return Number(socket.getBufferedAmount());
+  const routeRequest = (
+    request: Request,
+    server: Server<RemoteWsData> | undefined,
+  ): Response | undefined | Promise<Response | undefined> => {
+    const pathname = requestPathname(request.url);
+    const method = request.method;
+    if (method === "GET") {
+      if (pathname === "/v1/signal" && server) {
+        const ip = signalClientIp(
+          server.requestIP(request)?.address,
+          request.headers.get("x-forwarded-for"),
+          config.trustProxy,
+        );
+        socketSequence += 1;
+        const id = `s${socketSequence}`;
+        if (server.upgrade(request, { data: { kind: "signal", id, ip, socket: null } })) return undefined;
+        return new Response("Upgrade required", { status: 426 });
+      }
+      if (pathname === SIGNAL_TEAM_RELAY_PATH && server) {
+        const ip = signalClientIp(
+          server.requestIP(request)?.address,
+          request.headers.get("x-forwarded-for"),
+          config.trustProxy,
+        );
+        socketSequence += 1;
+        const id = `r${socketSequence}`;
+        if (server.upgrade(request, { data: { kind: "team-relay", id, ip } })) return undefined;
+        return new Response("Upgrade required", { status: 426 });
+      }
+      if (pathname === "/health/ready") return new Response(READY_BODY, JSON_CONTENT_HEADERS);
+      if (pathname === "/health/live") return new Response(liveBody, JSON_CONTENT_HEADERS);
+      return handleAsyncGet(pathname);
+    }
+    if (method === "POST") return handlePost(request, pathname, server);
+    if (method === "DELETE" && matchSingleSegment(pathname, mcpPrefix) !== null) return mcpResponse(405);
+    return notFoundResponse();
+  };
+  let currentServer: Server<RemoteWsData> | null = null;
+  return {
+    get server() {
+      return currentServer;
+    },
+    listen(listenOptions: RemoteApiListenOptions) {
+      currentServer = Bun.serve<RemoteWsData>({
+        hostname: listenOptions.hostname,
+        port: listenOptions.port,
+        reusePort: listenOptions.reusePort,
+        idleTimeout: 120,
+        ...(listenOptions.tls ? { tls: listenOptions.tls } : {}),
+        routes: {
+          "/health/ready": {
+            GET: new Response(READY_BODY, JSON_CONTENT_HEADERS),
+            HEAD: new Response(null, JSON_CONTENT_HEADERS),
+          },
+          "/health/live": {
+            GET: new Response(liveBody, JSON_CONTENT_HEADERS),
+            HEAD: new Response(null, JSON_CONTENT_HEADERS),
+          },
+        },
+        fetch: (request, server) => routeRequest(request, server),
+        websocket: {
+          idleTimeout: 120,
+          maxPayloadLength: SIGNAL_MESSAGE_BYTES_LIMIT,
+          backpressureLimit: 1024 * 1024,
+          closeOnBackpressureLimit: true,
+          perMessageDeflate: false,
+          sendPings: true,
+          open(ws: ServerWebSocket<RemoteWsData>) {
+            const data = ws.data;
+            if (data.kind === "team-relay") {
+              signal.openTeamRelay(new BunTeamRelaySocket(data.id, ws), data.ip);
+              return;
+            }
+            const socket = new BunSignalSocket(data.id, data.ip, ws);
+            if (signal.connect(socket)) data.socket = socket;
+          },
+          message(ws: ServerWebSocket<RemoteWsData>, message: string | Buffer) {
+            const data = ws.data;
+            if (data.kind === "team-relay") {
+              signal.teamRelays.receive(data.id, message);
+              return;
+            }
+            const socket = data.socket;
+            if (!socket) return;
+            try {
+              const effect = signal.dispatchRaw(socket, message);
+              if (effect) {
+                void runtime.runPromise(effect).catch((error) => {
+                  console.error(
+                    "Remote signal WebSocket failed.",
+                    error instanceof Error ? error.message : "Unknown error",
+                  );
+                });
+              }
+            } catch (error) {
+              console.error(
+                "Remote signal WebSocket failed.",
+                error instanceof Error ? error.message : "Unknown error",
+              );
+            }
+          },
+          pong(ws: ServerWebSocket<RemoteWsData>) {
+            if (ws.data.kind === "signal") signal.heard(ws.data.id);
+          },
+          close(ws: ServerWebSocket<RemoteWsData>) {
+            const data = ws.data;
+            if (data.kind === "team-relay") {
+              signal.teamRelays.disconnect(data.id);
+              return;
+            }
+            const socket = data.socket;
+            if (!socket) return;
+            data.socket = null;
+            try {
+              const effect = signal.disconnectSyncOrEffect(socket);
+              if (effect) {
+                void runtime.runPromise(effect).catch((error) => {
+                  console.error(
+                    "Remote signal WebSocket failed.",
+                    error instanceof Error ? error.message : "Unknown error",
+                  );
+                });
+              }
+            } catch (error) {
+              console.error(
+                "Remote signal WebSocket failed.",
+                error instanceof Error ? error.message : "Unknown error",
+              );
+            }
+          },
+        },
+      });
+    },
+    async stop(closeActiveConnections = false) {
+      if (currentServer) await currentServer.stop(closeActiveConnections);
+    },
+    async handle(request: Request) {
+      return (await routeRequest(request, undefined)) ?? notFoundResponse();
+    },
+  };
 }
 
 function signalClientIp(
@@ -951,35 +1074,72 @@ function slackRequest(
   | null {
   let value: unknown;
   try {
-    const text = new TextDecoder().decode(body);
+    const text = UTF8_DECODER.decode(body);
     value = kind === "events" ? JSON.parse(text) : JSON.parse(new URLSearchParams(text).get("payload") ?? "null");
   } catch {
     return null;
   }
-  const parsed = slackRequestSchema.safeParse(value);
-  if (!parsed.success) return null;
-  if (kind === "events" && parsed.data.type === "url_verification" && parsed.data.challenge) {
-    return { challenge: parsed.data.challenge };
+  if (!isDynamicRecord(value)) return null;
+  const type = value.type;
+  if (type !== undefined && typeof type !== "string") return null;
+  const challenge = value.challenge;
+  if (challenge !== undefined && (typeof challenge !== "string" || challenge.length > 1_024)) return null;
+  const apiAppId = value.api_app_id;
+  if (apiAppId !== undefined && typeof apiAppId !== "string") return null;
+  const topTeamId = value.team_id;
+  if (topTeamId !== undefined && typeof topTeamId !== "string") return null;
+  let nestedTeamId: string | undefined;
+  if (value.team !== undefined && value.team !== null) {
+    if (!isDynamicRecord(value.team) || typeof value.team.id !== "string") return null;
+    nestedTeamId = value.team.id;
   }
-  const teamId = parsed.data.team_id ?? parsed.data.team?.id ?? parsed.data.authorizations?.[0]?.team_id;
-  const appId = parsed.data.api_app_id;
-  const event = parsed.data.event;
+  let authTeamId: string | undefined;
+  if (value.authorizations !== undefined) {
+    if (!Array.isArray(value.authorizations)) return null;
+    for (const auth of value.authorizations) {
+      if (!isDynamicRecord(auth) || typeof auth.team_id !== "string") return null;
+    }
+    const first = value.authorizations[0];
+    if (isDynamicRecord(first) && typeof first.team_id === "string") authTeamId = first.team_id;
+  }
+  if (kind === "events" && type === "url_verification" && challenge) {
+    return { challenge };
+  }
+  const eventTime =
+    typeof value.event_time === "number" && Number.isSafeInteger(value.event_time) && value.event_time > 0
+      ? value.event_time
+      : undefined;
+  const rawEvent = isDynamicRecord(value.event) ? value.event : undefined;
+  const eventType = rawEvent && typeof rawEvent.type === "string" ? rawEvent.type : undefined;
+  const eventChannelType = rawEvent && typeof rawEvent.channel_type === "string" ? rawEvent.channel_type : undefined;
+  const eventThreadTs = rawEvent && typeof rawEvent.thread_ts === "string" ? rawEvent.thread_ts : undefined;
+  const eventBotId = rawEvent && typeof rawEvent.bot_id === "string" ? rawEvent.bot_id : undefined;
+  const eventSubtype = rawEvent && typeof rawEvent.subtype === "string" ? rawEvent.subtype : undefined;
+  const eventValid =
+    rawEvent !== undefined &&
+    (rawEvent.type === undefined || typeof rawEvent.type === "string") &&
+    (rawEvent.channel_type === undefined || typeof rawEvent.channel_type === "string") &&
+    (rawEvent.thread_ts === undefined || typeof rawEvent.thread_ts === "string") &&
+    (rawEvent.bot_id === undefined || typeof rawEvent.bot_id === "string") &&
+    (rawEvent.subtype === undefined || typeof rawEvent.subtype === "string");
+  const teamId = topTeamId ?? nestedTeamId ?? authTeamId;
+  const appId = apiAppId;
   const wakes =
     kind === "interactivity" ||
-    event?.type === "app_mention" ||
-    (event?.type === "message" &&
-      !event.bot_id &&
-      event.subtype !== "message_changed" &&
-      event.subtype !== "message_deleted" &&
-      (event.channel_type === "im" || event.thread_ts !== undefined || mentionsAppBotId(event.blocks)));
-  const removed = kind === "events" && event?.type === "app_uninstalled";
-  const eventTime = parsed.data.event_time;
+    (eventValid &&
+      (eventType === "app_mention" ||
+        (eventType === "message" &&
+          !eventBotId &&
+          eventSubtype !== "message_changed" &&
+          eventSubtype !== "message_deleted" &&
+          (eventChannelType === "im" || eventThreadTs !== undefined || mentionsAppBotId(rawEvent.blocks)))));
+  const removed = kind === "events" && eventValid && eventType === "app_uninstalled";
   return teamId && appId && SLACK_ID_PATTERN.test(teamId) && SLACK_ID_PATTERN.test(appId)
     ? {
         appId,
         teamId,
         wakes,
-        chatter: kind === "events" && event?.type === "message" && !wakes,
+        chatter: kind === "events" && eventValid && eventType === "message" && !wakes,
         removedAt: removed && eventTime !== undefined ? eventTime * 1_000 : null,
       }
     : null;
@@ -998,7 +1158,7 @@ function mentionsAppBotId(elements: unknown, depth = 0): boolean {
 function githubRequest(body: Uint8Array): { installationId: number; repositoryId: number } | null {
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder().decode(body));
+    value = JSON.parse(UTF8_DECODER.decode(body));
   } catch {
     return null;
   }
@@ -1019,7 +1179,7 @@ function slackResponse(response: SlackDeliveryResponse | { status: 413 | 415 | 4
 
 function connectedHostsRequest(body: Uint8Array): string[] | null {
   try {
-    return connectedHostsRequestSchema.safeParse(JSON.parse(new TextDecoder().decode(body))).data?.hostIds ?? null;
+    return connectedHostsRequestSchema.safeParse(JSON.parse(UTF8_DECODER.decode(body))).data?.hostIds ?? null;
   } catch {
     return null;
   }
@@ -1087,9 +1247,46 @@ function webhookSignedHeaders(headers: Headers, pathToken: string | null): Omit<
       return null;
     return { timestamp, deliveryId, signature, ...(names.format ? { format: names.format } : {}) };
   }
+  if (pathToken === null) {
+    const notionSignature = headers.get(NOTION_SIGNATURE_HEADER);
+    if (notionSignature !== null) {
+      if (!WEBHOOK_SIGNATURE_PATTERN.test(notionSignature)) return null;
+      return {
+        timestamp: String(Math.floor(Date.now() / 1000)),
+        deliveryId: randomUUID(),
+        signature: notionSignature,
+        format: NOTION_WEBHOOK_FORMAT,
+      };
+    }
+  }
   const token = pathToken ?? bearerToken(headers.get("authorization"));
   if (token !== null) return senderDelivery(token);
   return null;
+}
+
+function isNotionVerificationBody(body: Uint8Array): boolean {
+  try {
+    const parsed = JSON.parse(UTF8_FATAL_DECODER.decode(body));
+    if (!isDynamicRecord(parsed)) return false;
+    const keys = Object.keys(parsed);
+    return (
+      keys.length === 1 &&
+      keys[0] === "verification_token" &&
+      isString(parsed.verification_token) &&
+      NOTION_VERIFY_TOKEN_PATTERN.test(parsed.verification_token)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function notionVerifyDelivery(): Omit<WebhookDelivery, "body"> {
+  return {
+    timestamp: String(Math.floor(Date.now() / 1000)),
+    deliveryId: randomUUID(),
+    signature: NOTION_VERIFY_SIGNATURE,
+    format: NOTION_WEBHOOK_FORMAT,
+  };
 }
 
 function isJsonMediaType(mediaType: string | undefined): boolean {
@@ -1183,7 +1380,7 @@ export async function parseDiscordCall(
   const multipart = media === "multipart";
   try {
     if (!multipart) {
-      const call = decodeDiscordApiRequest(JSON.parse(new TextDecoder().decode(body)));
+      const call = decodeDiscordApiRequest(JSON.parse(UTF8_DECODER.decode(body)));
       return call && call.op !== "upload" ? { request: call, file: null } : { status: 400 };
     }
     const form = await new Response(body, { headers: { "Content-Type": contentType } }).formData();
@@ -1204,7 +1401,7 @@ export async function parseDiscordCall(
 
 function watchRelayRequest(body: Uint8Array) {
   try {
-    return decodeWatchRelayHttpRequest(JSON.parse(new TextDecoder().decode(body)));
+    return decodeWatchRelayHttpRequest(JSON.parse(UTF8_DECODER.decode(body)));
   } catch {
     return null;
   }
@@ -1247,7 +1444,7 @@ function telegramUpdate(body: Uint8Array): {
 } | null {
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder().decode(body));
+    value = JSON.parse(UTF8_DECODER.decode(body));
   } catch {
     return null;
   }
@@ -1296,13 +1493,70 @@ function telegramMessageAddresses(message: TelegramMessage): boolean {
   );
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
 export function decodeAuthEvent(body: string): RemoteAuthEvent | null {
+  let value: unknown;
   try {
-    const result = authEventSchema.safeParse(JSON.parse(body));
-    return result.success ? result.data : null;
+    value = JSON.parse(body);
   } catch {
     return null;
   }
+  if (!isDynamicRecord(value)) return null;
+  const type = value.type;
+  if (type === "account-profile-changed" || type === "account-servers-changed") {
+    return isNonEmptyString(value.userId) ? { type, userId: value.userId } : null;
+  }
+  if (type === "remote-auth-changed") {
+    return isNonEmptyString(value.hostId) && isPositiveInt(value.authEpoch)
+      ? { type, hostId: value.hostId, authEpoch: value.authEpoch }
+      : null;
+  }
+  if (type === "remote-session-ended") {
+    return isNonEmptyString(value.hostId) && isNonEmptyString(value.sessionId)
+      ? { type, hostId: value.hostId, sessionId: value.sessionId }
+      : null;
+  }
+  if (type === "remote-membership-revoked") {
+    return isNonEmptyString(value.hostId) && isNonEmptyString(value.membershipId) && isNonNegativeInt(value.revokedAt)
+      ? { type, hostId: value.hostId, membershipId: value.membershipId, revokedAt: value.revokedAt }
+      : null;
+  }
+  if (type === "slack-route-revoked") {
+    return isNonEmptyString(value.appId) && isNonEmptyString(value.teamId) && isNonNegativeInt(value.through)
+      ? { type, appId: value.appId, teamId: value.teamId, through: value.through }
+      : null;
+  }
+  if (type === "discord-route-revoked") {
+    return isNonEmptyString(value.guildId) && isNonNegativeInt(value.through)
+      ? { type, guildId: value.guildId, through: value.through }
+      : null;
+  }
+  if (type === "webhook-route-revoked") {
+    return isNonEmptyString(value.routeId) && isNonNegativeInt(value.through)
+      ? { type, routeId: value.routeId, through: value.through }
+      : null;
+  }
+  if (type === "telegram-route-revoked") {
+    return typeof value.botId === "string" &&
+      TELEGRAM_BOT_ID_PATTERN.test(value.botId) &&
+      typeof value.chatId === "string" &&
+      TELEGRAM_CHAT_ID_PATTERN.test(value.chatId) &&
+      isNonNegativeInt(value.through)
+      ? { type, botId: value.botId, chatId: value.chatId, through: value.through }
+      : null;
+  }
+  return null;
 }
 
 export function prometheusMetrics(

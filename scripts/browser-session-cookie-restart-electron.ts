@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import type { AgentBrowserProfile } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { app, BrowserWindow, type Cookie, session } from "electron";
@@ -48,6 +49,17 @@ const server = createServer((request, response) => {
       ["Content-Type", "text/html; charset=utf-8"],
     ]);
     response.end('<!doctype html><meta charset="utf-8"><title>Fixture</title><p>Fixture</p>');
+    return;
+  }
+  if (path === "/number-header-names") {
+    response.writeHead(200, [
+      ["0", "content-type"],
+      ["1", "text/html"],
+      ["Content-Type", "text/html; charset=utf-8"],
+      ["Content-Encoding", "gzip"],
+      ["Set-Cookie", "numbered=1; Path=/"],
+    ]);
+    response.end(gzipSync('<!doctype html><meta charset="utf-8"><title>Numbered</title><p>Fixture</p>'));
     return;
   }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -138,10 +150,15 @@ async function main(): Promise<void> {
       recordCase("every-set-cookie-header-case-gets-kept-lifetime");
       assert.equal((await sharedCookie("cleared")).session, true);
       recordCase("empty-value-clear-stays-session-only");
+
+      await runCauseEffect(host.loadUrl(shared.tab.id, page("number-header-names")));
+      assert.equal(shared.contents.getTitle(), "Numbered", "The page did not open.");
+      assert.equal((await sharedCookie("numbered")).session, false);
+      recordCase("page-with-number-header-names-opens-and-keeps-cookie");
       await writeReport("signed-in");
     } else {
       const names = (await cookies(SHARED_PARTITION)).map((cookie) => cookie.name).sort();
-      assert.deepEqual(names, ["imported", "lower", "note", "short", "sid", "upper"]);
+      assert.deepEqual(names, ["imported", "lower", "note", "numbered", "short", "sid", "upper"]);
       recordCase("shared-session-cookies-survive-restart");
       assert.equal((await cookieNamed(AGENT_PARTITION, "sid")).value, "signed-in");
       recordCase("agent-session-cookie-survives-restart");

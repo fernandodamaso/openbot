@@ -177,7 +177,7 @@ export const MESSAGING_TOOL_DEFINITIONS: readonly { name: string; description: s
   },
   {
     name: "messaging_post",
-    description: `Post markdown as OpenBot in a connected Slack, Discord, Telegram or WhatsApp chat, like a routine's report. Get connection and place from messaging_list_places. text: max ${POST_CHARACTERS} characters. files: from your workspace or OpenBot shared directory, sent after text. WhatsApp plays a mono Opus .ogg as voice. replyTo posts in a thread: a Slack thread ts, Discord or Telegram message id, or t<topic id> (Telegram forum). embeds: Discord only, max ${DISCORD_EMBEDS_LIMIT}; text optional. Everyone there sees posts. A Slack or Discord <@user id>, Telegram @username, Telegram or WhatsApp @<user id> pings that person. No post can ping a channel, role, group, @here or @everyone. Your final answer goes only to the conversation you answer. Works in any turn.`,
+    description: `Post Markdown to a Slack, Discord, Telegram, or WhatsApp place (ids from messaging_list_places). text <=${POST_CHARACTERS}ch; files from workspace/shared (WhatsApp mono Opus .ogg plays as voice); replyTo: thread ts/message id/t<topic>; embeds: Discord <=${DISCORD_EMBEDS_LIMIT}. Pings: user id/@username only (no channel/role/@here/@everyone).`,
     shape: postShape,
   },
   {

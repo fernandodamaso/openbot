@@ -5,6 +5,7 @@ import { splitsSurrogatePair } from "../model-text-limit";
 import type { OpenBotDatabase } from "../openbot-database";
 import { isBareCompactCommand } from "../slash-command";
 import { HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-content";
+import { STOPPED_STEERS_START } from "./developer-instructions";
 
 const HANDOFF_CHARACTERS = 32_000;
 const OLDER_CHARACTERS = 4_000;
@@ -250,6 +251,17 @@ export function appendRoutineDigest(
   return handoffPacket(history, digests);
 }
 
+export function restoredHandoff(
+  sent: string | undefined,
+  pending: string | undefined,
+  note: string | null,
+): string | undefined {
+  if (sent === undefined && note === null) return pending;
+  const before = handoffParts(sent ?? pending);
+  const history = note === null ? before.history : [before.history, redactSecrets(note)].join("\n\n");
+  return handoffPacket(history, [...new Set([...before.digests, ...handoffParts(pending).digests])]);
+}
+
 export function unsentHandoff(current: string, sent: string | undefined): string | undefined {
   if (current === sent) return undefined;
   const now = handoffParts(current);
@@ -262,6 +274,11 @@ export function unsentHandoff(current: string, sent: string | undefined): string
 export function handoffHasHistory(handoff: string): boolean {
   const { packet, history } = handoffParts(handoff);
   return packet && history !== HANDOFF_START && history !== NEW_CHAT_ONLY_HISTORY;
+}
+
+export function handoffOnlyHasStoppedSteers(handoff: string): boolean {
+  const { packet, history, digests } = handoffParts(handoff);
+  return packet && digests.length === 0 && history.startsWith(`${HANDOFF_START}\n\n${STOPPED_STEERS_START}`);
 }
 
 const HANDOFF_PACKET_END = `\n${HANDOFF_END}`;

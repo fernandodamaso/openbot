@@ -156,6 +156,15 @@ const AgentRowBody = memo(function AgentRowBody({
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.open", { name: agent.name });
 
+  const handleOpen = useCallback(() => {
+    agentChatPreview.onPress?.();
+    prefetchChat();
+  }, [agentChatPreview.onPress, prefetchChat]);
+  const handlePressOut = useCallback(() => {
+    agentChatPreview.onPressOut?.();
+    onPressOut();
+  }, [agentChatPreview.onPressOut, onPressOut]);
+
   const row = (
     <ChatLinkPressable
       chatId={waitingChannel?.id ?? openThreadTaskId ?? agent.id}
@@ -171,10 +180,10 @@ const AgentRowBody = memo(function AgentRowBody({
       }}
       className="w-full"
       onPressIn={opensMainChat ? agentChatPreview.onPressIn : undefined}
-      onOpen={prefetchChat}
+      onOpen={handleOpen}
       delayLongPress={longPressDelay}
       onLongPress={onLongPress}
-      onPressOut={onPressOut}
+      onPressOut={handlePressOut}
     >
       {({ pressed }) => (
         <View

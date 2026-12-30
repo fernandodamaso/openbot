@@ -53,8 +53,9 @@ function createChatWebhookRoutines(source: () => ChatWebhookRoutineSource | unde
   const [state, setState] = createStore<{
     routines: ChatWebhookRoutine[];
     connected: boolean | null;
+    notionVerify: boolean;
     secrets: Record<string, WebhookSecret>;
-  }>({ routines: [], connected: null, secrets: {} });
+  }>({ routines: [], connected: null, notionVerify: false, secrets: {} });
   let request = 0;
   const loadSource = () => ({ current: source(), answers: hostAnswers() });
   createEffect(loadSource, ({ current, answers }, previous) => {
@@ -63,6 +64,7 @@ function createChatWebhookRoutines(source: () => ChatWebhookRoutineSource | unde
       setState((draft) => {
         draft.routines = [];
         draft.connected = null;
+        draft.notionVerify = false;
         draft.secrets = {};
       });
     if (!current || !answers) return;
@@ -75,6 +77,7 @@ function createChatWebhookRoutines(source: () => ChatWebhookRoutineSource | unde
           setState((draft) => {
             draft.routines = routines.filter(isWebhookRoutine);
             draft.connected = status.connected;
+            draft.notionVerify = status.notionVerify === true;
           });
         })
         .catch(() => undefined);
@@ -92,6 +95,7 @@ function createChatWebhookRoutines(source: () => ChatWebhookRoutineSource | unde
     (status) =>
       setState((draft) => {
         draft.connected = status.connected;
+        draft.notionVerify = status.notionVerify === true;
       }),
   );
   return {
@@ -180,6 +184,7 @@ export function ConversationWebhookRoutineCard(props: {
       action={props.card.action}
       routine={props.card.routine}
       connected={props.cards.state.connected}
+      notionVerify={props.cards.state.notionVerify}
       agentName={view.agent?.name}
       secret={props.cards.state.secrets[props.card.routine.id] ?? null}
       onSecret={(secret) => props.cards.setSecret(props.card.routine.id, secret)}
@@ -217,6 +222,7 @@ interface RoutineWebhookChatCardProps {
   action: "created" | "updated";
   routine: ChatWebhookRoutine;
   connected: boolean | null;
+  notionVerify: boolean;
   agentName: string | undefined;
   secret: WebhookSecret | null;
   onSecret: (secret: WebhookSecret | null) => void;
@@ -317,6 +323,16 @@ function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
     };
   }
 
+  function notionWebhookVerify(): RoutineWebhookCardProps["onVerifyNotionWebhook"] {
+    const verify = props.api.verifyNotionWebhook;
+    if (!verify || !props.notionVerify) return undefined;
+    return async (action) => {
+      const result = await verify({ owner: plainOwner(routine()), id: routine().id, action });
+      if (result.state === "ready") props.onSecret(null);
+      return result;
+    };
+  }
+
   function agentSecret(): RoutineWebhookCardProps["agentSecret"] {
     const give = props.api.giveSecretToAgent;
     const agentName = props.agentName;
@@ -345,6 +361,7 @@ function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
         props.onSecret(result);
       }}
       onUseSenderSecret={senderSecret()}
+      onVerifyNotionWebhook={notionWebhookVerify()}
       agentSecret={agentSecret()}
       secretUnreadable={routine().trigger.secretUnreadable === true}
       eventType={card.eventType}

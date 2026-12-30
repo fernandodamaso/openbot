@@ -100,7 +100,7 @@ function seedSql(): string {
   }
   rows.push(
     "INSERT INTO discord_guild_routes(guild_id, host_id, account_id, connected_at) VALUES ('g-compare', 'h-compare', 'owner', 1);",
-    `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub-license', 'owner', 'cus-owner', 50, 'eur', 'active', ${FAR_FUTURE}, 0, 1);`,
+    "INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at) VALUES ('h-shadow', 'owner', 50, 1, 1);",
   );
   return rows.join("\n");
 }

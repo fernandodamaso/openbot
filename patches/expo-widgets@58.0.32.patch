@@ -22,7 +22,7 @@ index 2fa6c0817229167a9a39e8b1753534d811227a3d..6b21ce332a579017762f0ea24b6fa7d7
        android:name="expo.modules.widgets.notifications.ExpoWidgetsNotificationReceiver"
        android:exported="false" />
 diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt b/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
-index 3df9e4a4d92155a00d3f5652d17d20be10bef1c1..9869f006c1a8d0bd3aaccd4264349c2a5de23768 100644
+index 3df9e4a4d92155a00d3f5652d17d20be10bef1c1..3370b8e6080ec832354df64ef5023c0fcaeb4301 100644
 --- a/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
 +++ b/android/src/main/java/expo/modules/widgets/ExpoWidgetEmittableTree.kt
 @@ -4,6 +4,8 @@ package expo.modules.widgets
@@ -42,7 +42,25 @@ index 3df9e4a4d92155a00d3f5652d17d20be10bef1c1..9869f006c1a8d0bd3aaccd4264349c2a
  import androidx.glance.appwidget.cornerRadius
  import androidx.glance.appwidget.EmittableCheckBox
  import androidx.glance.appwidget.EmittableCircularProgressIndicator
-@@ -419,6 +422,10 @@ private fun ModifierType.toPeekModifier(converterContext: ConverterContext): Gla
+@@ -95,6 +98,7 @@ import androidx.glance.layout.wrapContentWidth
+ import androidx.glance.semantics.contentDescription
+ import androidx.glance.semantics.semantics
+ import androidx.glance.text.EmittableText
++import androidx.glance.text.FontFamily
+ import androidx.glance.text.FontStyle
+ import androidx.glance.text.FontWeight
+ import androidx.glance.text.TextAlign
+@@ -225,7 +229,8 @@ private fun ReadableMap.toPeekText(converterContext: ConverterContext): Emittabl
+       fontWeight = props.fontWeight?.toGlanceFontWeight() ?: typography?.fontWeight,
+       fontStyle = props.fontStyle?.toGlanceFontStyle(),
+       textAlign = props.textAlign?.toGlanceTextAlign(),
+-      textDecoration = props.textDecoration?.toGlanceTextDecoration()
++      textDecoration = props.textDecoration?.toGlanceTextDecoration(),
++      fontFamily = props.fontFamily?.toGlanceFontFamily()
+     )
+     it.maxLines = props.maxLines ?: Int.MAX_VALUE
+   }
+@@ -419,6 +424,10 @@ private fun ModifierType.toPeekModifier(converterContext: ConverterContext): Gla
      "background" -> asRecord<BackgroundParams>(converterContext)?.color?.toGlanceColorProvider()
        ?.let { GlanceModifier.background(it) }
      "cornerRadius" -> asRecord<CornerRadiusParams>(converterContext)?.let { GlanceModifier.cornerRadius(it.radius.dp) }
@@ -53,6 +71,23 @@ index 3df9e4a4d92155a00d3f5652d17d20be10bef1c1..9869f006c1a8d0bd3aaccd4264349c2a
      // Unsupported Expo UI modifiers are ignored until they have exact Glance semantics.
      else -> null
    } ?: GlanceModifier
+@@ -554,6 +563,16 @@ private fun TextFontStyle.toGlanceFontStyle(): FontStyle {
+   }
+ }
+ 
++private fun String.toGlanceFontFamily(): FontFamily? {
++  return when (this) {
++    "monospace" -> FontFamily.Monospace
++    "serif" -> FontFamily.Serif
++    "sansSerif" -> FontFamily.SansSerif
++    "cursive" -> FontFamily.Cursive
++    else -> null
++  }
++}
++
+ private fun TextAlignType.toGlanceTextAlign(): TextAlign {
+   return when (this) {
+     TextAlignType.LEFT -> TextAlign.Left
 diff --git a/android/src/main/java/expo/modules/widgets/ExpoWidgetsAppWidgetProvider.kt b/android/src/main/java/expo/modules/widgets/ExpoWidgetsAppWidgetProvider.kt
 index 84c025ff457c29bbdcf6c3f4752cfd5e2238d28c..ee7890b39849e8b0f92574d23b3578c55a6a8e9d 100644
 --- a/android/src/main/java/expo/modules/widgets/ExpoWidgetsAppWidgetProvider.kt

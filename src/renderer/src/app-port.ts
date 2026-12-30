@@ -77,6 +77,7 @@ export interface AppPort {
     OpenBotDesktopApi["servers"],
     "onInvite" | "takePendingInvite" | "getOwnerTransfer" | "startOwnerTransfer" | "cancelOwnerTransfer"
   >;
+  voice: Pick<OpenBotDesktopApi["voice"], "ensureDefaultModel">;
 }
 
 export function appPort(): AppPort {

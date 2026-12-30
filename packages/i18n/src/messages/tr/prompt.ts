@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Geri çevir",
   "prompt.approval.cut":
     "Bu kart isteğin yalnızca başını gösterdiği için yalnızca Reddet sunuyor. İzin ver yakında görünmezse sunucudaki OpenBot'u güncelleyin.",
+  "prompt.approval.loadingWhole": "Tam istek yükleniyor…",
+  "prompt.approval.wholeFailed":
+    "OpenBot tam isteği yükleyemedi. İstek gösterilemeyecek kadar uzun olabilir. Tekrar deneyin veya reddedip ajandan daha kısa bir istek isteyin.",
+  "prompt.approval.wholeInChat":
+    "Bu kart isteğin yalnızca başını gösteriyor, bu yüzden yalnızca reddedebilirsiniz. Tam isteği yüklemek için ajanın sohbetini açın.",
   "prompt.approval.skill.replaceTitle": "{skill} becerisi v{version} ile değiştirilsin mi?",
   "prompt.approval.skill.removeTitle": "{skill} becerisi kaldırılsın mı?",
   "prompt.approval.skill.editsLost": "{files} içindeki düzenlemelerin kaybolacak.",
@@ -111,6 +116,8 @@ export const messages = {
     other: "Bu {count} videonun maliyeti {cost}. Bakiyeniz {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Bu görsellerin ve videoların maliyeti {cost}. Bakiyeniz {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Ücretsiz krediler ({free}) {model} için geçerli değil.",
+  "prompt.creditsHold.freeNotForModels": "Ücretsiz krediler ({free}) bu modeller için geçerli değil.",
   "prompt.creditsHold.agentsOffAdmin": "Bu sunucudaki ajanlar kredi kullanamaz. Devam etmek için bunu açın.",
   "prompt.creditsHold.agentsOffMember":
     "Bu sunucudaki ajanlar kredi kullanamaz. Sunucunun bir sahibinden veya yöneticisinden bunu açmasını isteyin.",

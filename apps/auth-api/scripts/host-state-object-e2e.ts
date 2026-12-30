@@ -23,6 +23,7 @@ interface ProbeResult {
   generation?: number;
   cached?: boolean;
   pending?: number;
+  hostStateCalls?: { invalidates: number };
   d1: D1Call[];
 }
 
@@ -38,6 +39,12 @@ interface ProbeReport {
     writeQueries: number;
     readQueries: number;
     brokenReadQueries: number;
+  };
+  objectTruthSource?: {
+    d1RotateInvalidates: number;
+    objectRotateInvalidates: number;
+    d1CronQueries: number;
+    objectCronQueries: number;
   };
 }
 
@@ -73,12 +80,14 @@ function startProbe(vars: Record<string, string>, hostIds: readonly string[]) {
     config: {
       durable_objects: {
         bindings: [
-          { name: "HOST_STATE", class_name: "HostState" },
+          { name: "HOST_STATE", class_name: "MeasuredHostState" },
           { name: "BROKEN_HOST_STATE", class_name: "BrokenHostState" },
           { name: "SLOW_HOST_STATE", class_name: "SlowHostState" },
         ],
       },
-      migrations: [{ tag: "host-state-v1", new_sqlite_classes: ["HostState", "BrokenHostState", "SlowHostState"] }],
+      migrations: [
+        { tag: "host-state-v1", new_sqlite_classes: ["MeasuredHostState", "BrokenHostState", "SlowHostState"] },
+      ],
       vars,
     },
   });
@@ -86,8 +95,17 @@ function startProbe(vars: Record<string, string>, hostIds: readonly string[]) {
 
 function caller(worker: Unstable_DevWorker, clock: { now: number }) {
   const probe = probeCaller<object, ProbeResult>(worker);
-  return (mode: Mode, request: ProbeRequest, object: ObjectKind = "healthy", failInvalidate = false) =>
-    probe({ options: { mode, object, clock: clock.now, failInvalidate }, request });
+  return (
+    mode: Mode,
+    request: ProbeRequest,
+    object: ObjectKind = "healthy",
+    failInvalidate = false,
+    truthSource?: "d1" | "object",
+  ) =>
+    probe({
+      options: { mode, object, clock: clock.now, failInvalidate, ...(truthSource ? { truthSource } : {}) },
+      request,
+    });
 }
 
 const hostReads = (result: ProbeResult) => result.d1.filter((call) => call.sql.includes("FROM remote_hosts"));
@@ -133,7 +151,18 @@ const totalQueries = (results: ProbeResult[]) => results.reduce((total, result) 
 await rm(OUT, { recursive: true, force: true });
 const vars = await ticketKeys();
 const clock = { now: Date.now() };
-const hostIds = ["h-off", "h-write", "h-read", "h-epoch", "h-broken", "h-slow", "h-burst", "h-retry"] as const;
+const hostIds = [
+  "h-off",
+  "h-write",
+  "h-read",
+  "h-epoch",
+  "h-broken",
+  "h-slow",
+  "h-burst",
+  "h-retry",
+  "h-object",
+  "h-d1-rotate",
+] as const;
 const report: ProbeReport = {};
 const current = await startProbe(vars, hostIds);
 
@@ -348,6 +377,50 @@ try {
   check("flag read: the cron makes 1 D1 query when no invalidation waits", expiredRetry.d1.length === 1, {
     d1: expiredRetry.d1,
   });
+
+  const d1Rotate = await callCurrent(
+    "read",
+    {
+      op: "rotate",
+      hostId: "h-d1-rotate",
+      token: hostToken("h-d1-rotate"),
+      user: AUTH_USER,
+      ownerMembershipId: "h-d1-rotate:owner",
+    },
+    "healthy",
+    false,
+    "d1",
+  );
+  const objectRotate = await callCurrent(
+    "read",
+    {
+      op: "rotate",
+      hostId: "h-object",
+      token: hostToken("h-object"),
+      user: AUTH_USER,
+      ownerMembershipId: "h-object:owner",
+    },
+    "healthy",
+    false,
+    "object",
+  );
+  const objectCronRetry = await callCurrent("read", { op: "host-state-retry" }, "healthy", false, "object");
+  report.objectTruthSource = {
+    d1RotateInvalidates: d1Rotate.hostStateCalls?.invalidates ?? -1,
+    objectRotateInvalidates: objectRotate.hostStateCalls?.invalidates ?? -1,
+    d1CronQueries: expiredRetry.d1.length,
+    objectCronQueries: objectCronRetry.d1.length,
+  };
+  check(
+    "HOST_TRUTH_SOURCE=object skips hostState.invalidate and 1-min cron retry polling while HOST_TRUTH_SOURCE=d1 keeps both",
+    d1Rotate.ok &&
+      d1Rotate.hostStateCalls?.invalidates === 1 &&
+      objectRotate.ok &&
+      objectRotate.hostStateCalls?.invalidates === 0 &&
+      objectCronRetry.ok &&
+      objectCronRetry.d1.length === 0,
+    report.objectTruthSource,
+  );
 
   report.d1 = {
     sequence: SEQUENCE,

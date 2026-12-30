@@ -28,6 +28,8 @@ interface XShape {
 }
 
 let xShapeAfterFirstLoad: XShape | null | undefined;
+const appliedShapes = new WeakMap<BrowserWindow, string>();
+const trackedWindows = new WeakSet<BrowserWindow>();
 
 function loadXShapeOnce(): XShape | null {
   if (xShapeAfterFirstLoad !== undefined) return xShapeAfterFirstLoad;
@@ -67,21 +69,44 @@ function loadXShapeOnce(): XShape | null {
   return xShapeAfterFirstLoad;
 }
 
+export function invalidateX11InputShape(window: BrowserWindow): void {
+  appliedShapes.delete(window);
+}
+
 export function setX11InputShape(window: BrowserWindow, rects: readonly Rectangle[], scaleFactor: number): void {
   if (process.platform !== "linux" || window.isDestroyed()) return;
   const x = loadXShapeOnce();
   if (!x) return;
+  const pixels = rects
+    .map((rect) => rectInPixels(rect, scaleFactor))
+    .filter((rect) => rect.width > 0 && rect.height > 0);
+  const key = pixelRectsKey(pixels);
+  if (appliedShapes.get(window) === key) return;
+  if (!trackedWindows.has(window)) {
+    trackedWindows.add(window);
+    const clear = () => {
+      appliedShapes.delete(window);
+    };
+    window.on("hide", clear);
+    window.once("closed", () => {
+      window.off("hide", clear);
+      appliedShapes.delete(window);
+    });
+  }
   try {
     const handle = window.getNativeWindowHandle();
     const xid = Number(x.koffi.decode(handle, handle.length === 8 ? "uint64_t" : "uint32_t"));
-    const pixels = rects
-      .map((rect) => rectInPixels(rect, scaleFactor))
-      .filter((rect) => rect.width > 0 && rect.height > 0);
     x.combineRectangles(x.display, xid, SHAPE_INPUT, 0, 0, pixels, pixels.length, SHAPE_SET, UNSORTED_RECTANGLES);
     x.flush(x.display);
+    appliedShapes.set(window, key);
   } catch (error) {
+    appliedShapes.delete(window);
     logger.warn("Unable to set the click area of an overlay window:", toLogValue(error));
   }
+}
+
+function pixelRectsKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
 
 function rectInPixels(rect: Rectangle, scaleFactor: number): Rectangle {

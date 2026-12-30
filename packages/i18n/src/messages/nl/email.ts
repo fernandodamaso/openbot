@@ -230,6 +230,13 @@ export const messages = {
   "email.compose.senderReplaced": "Verstuurd vanaf {address}",
   "email.compose.senderReplacedHint":
     "Gmail heeft {alias} niet gebruikt. Controleer in Gmail of het adres is toegevoegd en geverifieerd via Instellingen > Accounts > E-mail verzenden als.",
+  "email.compose.notInSent": "Niet bewaard in Verzonden",
+  "email.compose.notInSentHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden.",
+  "email.compose.notInSentCopyHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. Er staat een kopie in Archief.",
+  "email.compose.notInSentDraftHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. Het laatst bewaarde concept staat in Archief.",
   "email.compose.failed": "Kan de e-mail niet versturen.",
   "email.compose.tooManyRecipients": "Gebruik maximaal {limit} adressen in Aan, Cc en Bcc.",
   "email.compose.invalidRecipients": "Corrigeer de rode adressen.",

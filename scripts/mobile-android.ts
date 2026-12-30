@@ -105,4 +105,9 @@ if (!/^org\.gradle\.caching=/m.test(readFileSync(gradleProperties, "utf8"))) {
   appendFileSync(gradleProperties, "\norg.gradle.caching=true\n");
 }
 
-run("node", [expo, "run:android", ...args]);
+if (process.platform !== "win32" && args.includes("--no-bundler")) {
+  const output = join(mobileRoot, "android/app/build");
+  run(join(repositoryRoot, "scripts/native-build-slot"), [output, "node", expo, "run:android", ...args]);
+} else {
+  run("node", [expo, "run:android", ...args]);
+}

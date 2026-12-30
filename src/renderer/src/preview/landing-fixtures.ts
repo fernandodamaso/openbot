@@ -30,7 +30,7 @@ import { STORY_AGENT_STATUS, STORY_PRESENCE } from "./fixtures";
 import type { MockChannelSeed } from "./mock-channels";
 import type { MockOpenBotOptions } from "./mock-openbot";
 
-const LANDING_PREVIEW_EMAIL = "norbertbodziony@gmail.com";
+const LANDING_PREVIEW_EMAIL = "you@example.com";
 const MINUTE_MS = 60_000;
 
 export const LANDING_LEAD_AGENT_ID = "atlas";
@@ -136,7 +136,7 @@ function landingAgents(at: (minutesAgo: number) => string): ClientAgentSummary[]
         name: "Atlas",
         title: "Team lead",
         description: "Plans the work, splits it across the team, and keeps every decision in one place.",
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         reasoningEffort: "high",
         preview: "Three things need you today: the pricing PR, the competitor brief, and the launch day.",
       },
@@ -257,22 +257,24 @@ function landingHistory(at: (minutesAgo: number) => string): Record<string, Conv
   };
 }
 
+export function landingLocalServer(fields: Pick<ServerSummary, "name" | "active" | "logoUrl">): ServerSummary {
+  return {
+    id: "local",
+    notificationsMuted: false,
+    notificationsMutedUntil: null,
+    notificationLevel: "all",
+    kind: "local",
+    state: "online",
+    apiUrl: null,
+    remoteDesktopAvailable: false,
+    role: null,
+    ...fields,
+  };
+}
+
 function landingServers(): ServerSummary[] {
   return [
-    {
-      id: "local",
-      name: "Local",
-      logoUrl: developmentLogoUrl,
-      notificationsMuted: false,
-      notificationsMutedUntil: null,
-      notificationLevel: "all",
-      kind: "local",
-      state: "online",
-      apiUrl: null,
-      remoteDesktopAvailable: false,
-      role: null,
-      active: false,
-    },
+    landingLocalServer({ name: "Local", active: false, logoUrl: developmentLogoUrl }),
     {
       id: "team",
       name: "OpenBot team",
@@ -596,7 +598,7 @@ function landingSidebarLayout(): SidebarLayoutSnapshot {
   };
 }
 
-function landingConversationReads(
+export function landingConversationReads(
   snapshots: Record<string, ConversationSnapshot>,
 ): Record<string, ConversationReadState> {
   return Object.fromEntries(

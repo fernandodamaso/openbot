@@ -152,9 +152,12 @@ export const messages = {
     "Ищите значок подарка. Приветственных кредитов должно хватить на весь запрос. Их нельзя объединить с купленными кредитами или перевести на сервер.",
   "sitePage.credits.license": "Пакеты и лицензии",
   "sitePage.credits.licenseBody":
-    "Откройте раздел «Кредиты» в приложении, чтобы купить пакет для себя или для сервера. Каждый месяц лицензия Starter даёт {starter} кредитов. Team даёт {team} кредитов на {people} человек и ещё {extra} за каждого следующего. Неиспользованные кредиты по лицензии сгорают каждый месяц.",
+    "Откройте раздел «Кредиты» в приложении, чтобы купить пакет для себя или для сервера. Каждый месяц каждый человек с лицензией получает {amount} кредитов. Неиспользованные кредиты по лицензии сгорают каждый месяц.",
   "sitePage.credits.googleAppsBody":
     "Если вы входите в Google через OpenBot, у Gmail, Google Календаря и Google Диска общий лимит в {free} бесплатных вызовов в месяц на сервер. Затем 1 кредит оплачивает {perCredit} вызовов. В Gmail каждый поиск цепочек писем или запрос списка черновиков считается за {search} вызовов.",
+  "sitePage.credits.hosting": "Хостинг приложений и живые данные",
+  "sitePage.credits.hostingBody":
+    "Опубликованные сайты и приложения работают без срока действия и не тратят кредиты на статические страницы. Живые функции (мультиплеер, опросы, таблицы лидеров и общее состояние) включают небольшой ежемесячный стартовый лимит на аккаунт. После этого можно включить кредиты для приложения с месячным лимитом: 1 кредит покрывает около 50 минут мультиплеера или 2 000 сохранений и ответов. Дополнительные слоты сайтов стоят по {slotCredits} кредитов.",
   "sitePage.credits.unavailable": "Цены на модели временно недоступны.",
   "sitePage.credits.search": "Поиск моделей и поставщиков",
   "sitePage.credits.categories": "Типы моделей",
@@ -578,4 +581,26 @@ export const messages = {
   "sitePage.site.footer.available": "Доступно для macOS, Windows, Linux, iOS и Android",
   "sitePage.site.footer.made": "Сделано с {love} в Польше",
   "sitePage.site.footer.love": "любовью",
+  "sitePage.site.footer.cookies": "Настройки cookies",
+  "sitePage.site.cookies.region": "Согласие на cookies",
+  "sitePage.site.cookies.description": "Мы используем необязательные cookies для анализа посещений и рекламы.",
+  "sitePage.site.cookies.privacyPolicy": "Политика конфиденциальности",
+  "sitePage.site.cookies.customize": "Настройки",
+  "sitePage.site.cookies.decline": "Отклонить",
+  "sitePage.site.cookies.accept": "Принять",
+  "sitePage.site.cookies.acceptAll": "Принять все",
+  "sitePage.site.cookies.dialogTitle": "Настройки cookies",
+  "sitePage.site.cookies.dialogDescription":
+    "Выберите, какие необязательные cookies OpenBot может использовать на openbot.run. Вы можете изменить или отозвать выбор в любое время.",
+  "sitePage.site.cookies.close": "Закрыть настройки cookies",
+  "sitePage.site.cookies.necessaryTitle": "Необходимые",
+  "sitePage.site.cookies.necessaryDescription": "Сохраняют сессии входа, выбранный язык и решение по cookies.",
+  "sitePage.site.cookies.alwaysOn": "Всегда включены",
+  "sitePage.site.cookies.analyticsTitle": "Аналитика (Google)",
+  "sitePage.site.cookies.analyticsDescription": "Загружает Google Tag для анализа посещений и работы сайта.",
+  "sitePage.site.cookies.marketingTitle": "Маркетинг (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "Загружает Meta Pixel для оценки рекламы и загрузок приложения на компьютер.",
+  "sitePage.site.cookies.declineAll": "Отклонить все",
+  "sitePage.site.cookies.save": "Сохранить выбор",
 } as const satisfies PartialTranslation<typeof source>;

@@ -495,6 +495,9 @@ matched by resource and issuer, get only the loopback addresses, which Canva acc
 takes that return with its own listener or the paste field, and the web client shows the paste field.
 Swiggy (#43589; Instamart, Food and Dineout) is in the same list: it registers the hosted address with
 201, and its sign-in page then says `Oops, this client isn't whitelisted yet`.
+Base44 (#44975) is in the list too: it registers the hosted address with 201, and its sign-in page
+then answers `Redirect URI not allowed for this client`. It also refuses an `https` address that a
+client document lists, so the document does not help there.
 
 GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
 answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the
@@ -540,11 +543,22 @@ replaces the built-in client, but it keeps the built-in client's redirect: Meta 
 address for every app (#13663). The "Sign-in app" section shows that redirect as its callback URL.
 The Meta app must list the relay address in "Valid OAuth Redirect URIs", and a user who has no role on the app can sign in only after Meta's
 App Review puts the app in Live mode. `bun run test:mcp-sign-in-https-relay` checks the Meta page,
-the relay, and that another server that names Meta's issuer does not get the app.
+the permissions, the relay, a server that gets no metadata from Facebook, and that another server that
+names Meta's issuer does not get the app.
+
+A built-in client has a fixed `scope`: only the permissions that the provider approved for the app.
+The Meta Ads server lists ten permissions, and Meta approved five of them for other people's accounts:
+`ads_management`, `ads_read`, `business_management`, `pages_show_list` and `ads_mcp_management`. A
+page that asks for a permission without approval can fail for a user who has no role on the app. When
+a tool needs a permission outside the list, OpenBot says that the sign-in cannot give it, and does
+not ask for a new sign-in. After Meta approves one more permission, add it to `scope`. A sign-in app
+that the admin saves does not use this list.
 
 TradingView registers clients, but it accepts neither a loopback address on its sign-in page nor
 `openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a
-client that OpenBot registers. The dialog of a joined server shows that OpenBot waits for the browser
+client that OpenBot registers. NoCFO is in the same list, because its firewall answers 403 to each
+registration, sign-in page and token request that names a loopback address. Found is in the list too, because
+its registration accepts only `https` return addresses. The dialog of a joined server shows that OpenBot waits for the browser
 only when the listener of that computer has port 28417, and always takes a pasted address.
 When the page returns to a loopback address, or through this redirect, and OpenBot cannot receive it, the
 dialog shows the paste steps and says that the last page does not load (`signInPageReturnsToLoopback`).
@@ -690,10 +704,12 @@ sign-in, on the host, so they also work on a joined server: `send_gmail_draft`
 ([`gmail-attachments.ts`](../../src/backend/gmail-attachments.ts)). Before it reads a token for an
 attachment, the host checks that the agent has access to that Gmail account. The tool reads a
 thread or, if no thread has the ID, a message. It saves up to 10 files and 50 MB in `email-files/`
-in the agent's workspace. Each call also limits separate attachment downloads to 10 requests and
-50 MB. Repeated files count toward the download limits. Files with the same name and content are
-saved once per call. The MCP meter excludes these REST calls. Both tools refuse requests
-from external chats. `bun run test:gmail-attachments` checks the download.
+in the agent's workspace. Files come first and pictures in the text of the emails, such as signature
+images, come last, so a picture never takes the place of a document in these limits. Each call also
+limits separate attachment downloads to 10 requests and 50 MB. Repeated files count toward the
+download limits. Files with the same name and content are saved once per call. The MCP meter
+excludes these REST calls. Both tools refuse requests from external chats.
+`bun run test:gmail-attachments` checks the download.
 
 A server that does not register OpenBot by itself needs a **sign-in app**: an OAuth app that the
 admin registers with the provider. The user enters its client ID in the "Sign-in app" section of the
@@ -819,7 +835,7 @@ state on each of them.
 To add a connector:
 
 1. Add the IPC contract in `packages/contracts/src/ipc-<name>-connector.ts`, the handlers in
-   `src/main/ipc/<name>-connector-handlers.ts` (read [src/main/ipc/AGENTS.md](../../src/main/ipc/AGENTS.md)),
+   `src/main/ipc/<name>-connector-handlers.ts` (read [src/main/AGENTS.md](../../src/main/AGENTS.md)),
    the preload decoders and the preview mock.
 2. Add the service in `src/main/<name>-connector-service.ts`. Keep its secret in encrypted storage,
    and call `registerSecretValue` on every token before the first log line.
@@ -1250,6 +1266,10 @@ There are three parts:
   shows no `<time datetime>`, so the time comes from the status ID in the post link (an X ID holds its
   creation time). In the reply dialog the post has no link; the script then takes the ID from
   `in_reply_to` in the page address when the address has one.
+  The reply dialog of the earlier app shows a `pic.x.com` text in place of the picture. When the post in
+  the dialog has no picture, the script looks for the same post on the page behind the dialog: by the ID,
+  or by the author and the exact time. It takes the picture links, and the link when it is missing, only
+  when one post matches.
 - **Worker** (`src/background.ts`). It answers the selectors, and keeps each post in a queue
   (`src/x-outbox.ts`, `chrome.storage.local`) until the server has it. Each post keeps one
   `clientMessageId`, and the host answers a repeated id with the first receipt for a day, so a retry
@@ -1309,12 +1329,14 @@ The extension is a remote client, so no new data channel is necessary:
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
   listed the tab (else `not-found`). Only a turn with a message from a session that shares Chrome tabs
-  reaches the tabs that the person opened: the Team API request context sets `fromChrome` from the hub, the routes pass it to
-  `sendMessage` and `startTask`, and the agent service keeps those delivery ids in memory (the newest
-  200; a message that waits through a host restart counts as an app message). Such a turn gets a note
+  reaches the tabs that the person opened: the Team API request context sets `fromChrome` from the hub (the Chrome key
+  of the session that sent the message), the routes pass it to `sendMessage` and `startTask`, and the agent service keeps
+  it with those delivery ids in memory (the newest 200; a message that waits through a host restart counts as an app message). Such a turn gets a note
   in its prompt to work in that Chrome, and `list_tabs` adds the shared tabs of each Chrome of the one
-  person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
-  person's newest shared Chrome.
+  person who requested it (`#turnRequesters`), the Chrome that sent the message first. `open` with
+  `browser: "chrome"` opens a tab, and shows its approval card, in that same Chrome (#44802). The newest message decides
+  when a turn has messages from two Chromes. When that Chrome is gone, or the message came from the app, the Chrome
+  that connected last gets the tab.
 - **Turns from the app.** A message that the person sends in a direct chat or thread from the desktop
   app, the web app or the phone can open pages in that person's Chrome while the extension shares tabs
   with this host (#17281). `#chromeTurnOf` in `openbot-tool-router.ts` decides it: the turn has a
@@ -1341,6 +1363,14 @@ The extension is a remote client, so no new data channel is necessary:
   tools use the same check (`#chromeTurnOf`). The approvals in the extension are the same
   for each kind of turn. There is no protocol change, so a released extension works with it. A person
   with no connected extension gets the text of #16239, which does not name an extension.
+- **Local addresses.** `localhost`, `127.0.0.1` and `::1` mean the computer that the person's Chrome runs on, which can
+  be a different computer than the host. When `open`, `navigate` or a script ends on a local address and the snapshot
+  shows Chrome's error page (`URL: chrome-error://…`) with a code that says that no server answered, such as
+  `ERR_CONNECTION_REFUSED`, the host gives a failed result with both possible causes, and the agent asks if it can use
+  the OpenBot browser, which runs on the host (#45024). A redirect loop, a wrong `https` address or an `HTTP ERROR` code
+  shows that the server answered, and gets no such text. The
+  finish check then waits for the person's answer (`localPageRefusedLast`), and it asks for the question when the
+  agent left it out. The host reads the error page from the snapshot text, so it works with a released extension.
 - **Channels and commands.** In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
   person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
   that another person corrected, or a task that has a message from another person, counts as a turn of
@@ -1485,7 +1515,9 @@ keep their place and stay pinned.
   While a card waits, the OpenBot toolbar icon shows the badge "!". The card waits 100 s, then the
   command fails with `timeout`. The host replaces the released text of that timeout
   (`APPROVAL_UNANSWERED` in `client-browser-tools.ts`) with the steps to open the side panel, so the
-  extension must keep that text. A side panel that opens closes the offscreen page. When a command of
+  extension must keep that text. The waiting cards are in `chrome.storage.session`, because Chrome can refuse a write to
+  `chrome.storage.local`, for example when it is full, and then no card showed (#44802). When Chrome refuses that write too, the command
+  fails at once with `failed` and a text that says that the person was not asked. A side panel that opens closes the offscreen page. When a command of
   that page still runs, the worker keeps its answer for 120 s, and the side panel, which uses the same
   remote session, sends it. Only a page with the same server and account gets the answer. A command also has a deadline 10 s before the host gives up on it
   (120 s from its arrival): after the deadline it does not act, so the agent is never told "timeout"

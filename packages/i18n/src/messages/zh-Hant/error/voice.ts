@@ -42,11 +42,13 @@ export const messages = {
   "error.voice.live.disconnected": "即時語音已斷開。",
   "error.voice.live.connectionLost": "即時語音連線已中斷。取消麥克風靜音以重新開始。",
   "error.voice.live.startFailed": "無法啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。原因：{reason}",
+  "error.voice.live.startFailedNoReason": "無法啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.hostFailed":
     "伺服器無法啟動即時語音。如果伺服器使用的是舊版 OpenBot，請讓所有者更新那台電腦上的 OpenBot，然後重試。或者在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.signIn": "請用 ChatGPT 帳號登入 Codex 以使用即時語音。",
-  "error.voice.live.chooseAccount": "此 ChatGPT 帳號無法使用即時語音。請在「設定 → 語音」中選擇方案包含語音的帳號。",
-  "error.voice.live.unavailable": "OpenAI 無法啟動即時語音。問題出在 OpenAI 一方。請稍後重試。",
+  "error.voice.live.chooseAccount": "OpenAI 拒絕了此 ChatGPT 帳號。請選擇其他帳號或再次登入。",
+  "error.voice.live.unavailable":
+    "OpenAI 無法啟動即時語音。原因可能是 ChatGPT 帳號，也可能是 OpenAI 一方的問題。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.refused": "OpenAI 拒絕啟動即時語音。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.signInRefused":
     "即時語音未接受 Codex 登入。請重新登入 Codex，並確認 ChatGPT 方案包含語音，或在 設定 中關閉即時語音以用語音對話。",
@@ -61,6 +63,11 @@ export const messages = {
   "error.voice.geminiLive.failed": "無法啟動 Gemini 即時語音：{reason}",
   "error.voice.geminiLive.badAnswer": "Google 傳送了 OpenBot 無法讀取的回覆。請重試。",
   "error.voice.geminiLive.connectionLost": "Gemini 即時語音連線已中斷。取消麥克風靜音以重新開始。",
+  "error.voice.server.routeOff": "語音伺服器尚未為此設定。請檢查 設定 → 語音。",
+  "error.voice.server.keyRefused": "{host} 拒絕了 API 金鑰。",
+  "error.voice.server.invalidAnswer": "{host} 沒有返回相容 OpenAI 的響應。",
+  "error.voice.server.invalidAudio": "{host} 傳送的音訊 OpenBot 無法播放。請使用傳送 WAV 的伺服器。",
+  "error.voice.server.tooLarge": "{host} 的響應太大。",
   "error.voice.server.modelUnsupported":
     "{host} 無法使用 {model} 轉寫。請在 設定 → 語音 中為語音伺服器選擇其他聽寫模型。",
   "error.voice.server.speechModelUnsupported":

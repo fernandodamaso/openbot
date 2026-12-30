@@ -68,7 +68,7 @@ import {
 import { supportLog } from "@/features/support/model/support-log";
 import { installSupportLog } from "@/features/support/model/support-log-capture";
 import { loadVoice } from "@/features/voice/model/load-voice";
-import { installWatch, resetWatch } from "@/features/watch/watch-native";
+import { installWatch, onWatchVoiceLaunch, resetWatch } from "@/features/watch/watch-native";
 import { resetWidgets } from "@/features/widgets/widget-sync";
 import { AppLoadingOverlayProvider, useAppLoadingOverlay } from "@/shared/components/app-loading-overlay";
 import { useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
@@ -291,7 +291,7 @@ export default function RootLayout() {
         if (readable) void loadSettings();
       });
     });
-    const stopCarLaunch = onCarPlayConnected(() => {
+    const loadWithoutScreen = () => {
       if (started) return;
       if (isAndroid) {
         void loadSettings();
@@ -301,10 +301,13 @@ export default function RootLayout() {
         if (readable) void loadSettings();
         else loadVoice();
       });
-    });
+    };
+    const stopCarLaunch = onCarPlayConnected(loadWithoutScreen);
+    const stopWatchLaunch = onWatchVoiceLaunch(loadWithoutScreen);
     return () => {
       stopShortcutLaunch();
       stopCarLaunch();
+      stopWatchLaunch();
     };
   }, []);
 

@@ -155,6 +155,7 @@ function OpenRequestRow(props: {
                   approval={current().approval}
                   agentName={props.request.agent.name}
                   media={props.model.media}
+                  wholeApproval={props.model.wholeApproval}
                   onApprove={() => props.model.onRespond(current(), "accept")}
                   onReject={() => props.model.onRespond(current(), "decline")}
                 />

@@ -15,9 +15,14 @@ android {
   defaultConfig {
     versionCode 1
     versionName '1.0.0'
+    consumerProguardFiles 'consumer-rules.pro'
   }
 }
 
 dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation project(':speech')
+  implementation project(':car-play')
+  implementation project(':react-native-webrtc')
   implementation 'com.google.android.gms:play-services-wearable:20.0.1'
 }

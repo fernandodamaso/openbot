@@ -27,6 +27,7 @@ import {
   isGithubSkillId,
   isOtherGithubCommit,
   isSkillEnabled,
+  isWorkflowBuilderAgentId,
   marketplaceQueryParams,
   parseGithubSkillId,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -47,7 +48,7 @@ import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archiv
 import type { CentralAuthManager } from "./central-auth-manager";
 import type { GithubSkillSourceReader } from "./github-skill-source";
 import { isLocalSkillId, type LocalSkillFailure, type LocalSkillLibrary } from "./local-skill-library";
-import { listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
+import { awaitPendingManagedSkillSyncs, listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import type { NewAgentSkillsStore } from "./new-agent-skills-store";
 import {
   listFolderSkills,
@@ -279,6 +280,7 @@ export class SkillMarketplaceService {
       }
       for (const [key, damaged] of Object.entries(lock.damaged))
         installed.push(damagedInstalledSkill(key, damaged, yield* damagedState(agent.workspacePath, damaged)));
+      yield* awaitPendingManagedSkillSyncs;
       const providerHomeSkills = yield* providerHomeSkillNames(this.providerSkillHome(agent));
       installed.push(
         ...(yield* listFolderSkills(agent, lockedSlugs(lock), this.#skillFolders(agent), providerHomeSkills)),
@@ -853,7 +855,7 @@ export class SkillMarketplaceService {
           id: skill.id,
           name: skill.name,
           description: skill.description,
-          agentIds: holders.get(skill.id) ?? [],
+          agentIds: (holders.get(skill.id) ?? []).filter((agentId) => !isWorkflowBuilderAgentId(agentId)),
           ...(iconUrl ? { iconUrl } : {}),
         };
       });
@@ -1994,8 +1996,8 @@ function storedLock(lock: SkillsLock) {
   return { version: 1, skills: { ...damaged, ...lock.skills } };
 }
 
-const symlinkPathFailure = () =>
-  new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.installPathSymlink")) });
+const linkedPathFailure = (path: string) =>
+  new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.installPathLinked", { path })) });
 
 const assertWorkspaceRoot = Effect.fn("SkillMarketplace.checkWorkspaceRoot")(function* (workspace: string) {
   const root = yield* Effect.result(skillIO(() => lstat(workspace)));
@@ -2006,7 +2008,8 @@ const assertWorkspaceRoot = Effect.fn("SkillMarketplace.checkWorkspaceRoot")(fun
   }
   if (!root.success.isSymbolicLink()) return;
   const target = yield* Effect.result(skillIO(() => stat(workspace)));
-  if (Result.isFailure(target) || !target.success.isDirectory()) return yield* symlinkPathFailure();
+  if (Result.isFailure(target) || !target.success.isDirectory())
+    return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.agentFolderLinkBroken")) });
 });
 
 const assertSkillPaths = Effect.fn("SkillMarketplace.checkPaths")(function* (workspace: string, slug: string) {
@@ -2027,7 +2030,7 @@ const assertSkillPaths = Effect.fn("SkillMarketplace.checkPaths")(function* (wor
         if (isDynamicRecord(error) && error.code === "ENOENT") break;
         return yield* entry.failure;
       }
-      if (entry.success.isSymbolicLink()) return yield* symlinkPathFailure();
+      if (entry.success.isSymbolicLink()) return yield* linkedPathFailure(relative(resolve(workspace), current));
     }
   }
 });

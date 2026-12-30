@@ -1,4 +1,5 @@
 import { fileReferenceName, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
+import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { parseFinishedChatMarkdown, walkChatMarkdown } from "./chat-markdown-parser";
@@ -28,6 +29,21 @@ function isSharedPath(path: string): boolean {
     normalized.includes("/OpenBot/Shared/")
   );
 }
+
+export interface OpenMessageFile {
+  code: (text: string) => (() => void) | null;
+  link: (href: string) => (() => void) | null;
+  image: (href: string) => (() => void) | null;
+}
+
+type OpenFileTarget = (
+  target: MessageFileTarget,
+  written: MessageFileTarget | null,
+  attachment?: AttachmentSummary,
+  missingFileAttachment?: AttachmentSummary,
+) => Promise<void>;
+
+export type MessageFileActionsOf = (openFile: OpenFileTarget) => OpenMessageFile;
 
 export function messageFileDirectory(body: string): MessageFileDirectory | null {
   const folders = new Map<string, MessageFileDirectory>();

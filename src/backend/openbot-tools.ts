@@ -60,6 +60,10 @@ import { MCP_SERVER_TOOL_DEFINITIONS } from "./agent/mcp-tools";
 import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
 import { PROACTIVITY_TOOL, PROACTIVITY_TOOL_DESCRIPTION, proactivityToolSchema } from "./agent/proactivity-tools";
 import {
+  advertisedCreateAgentToolSchema,
+  advertisedListModelsToolSchema,
+  advertisedUpdateAgentsToolSchema,
+  advertisedUpdateProfileToolSchema,
   createAgentToolSchema,
   listModelsToolSchema,
   readAgentToolSchema,
@@ -107,6 +111,7 @@ import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
 import { MESSAGING_TOOL_DEFINITIONS } from "./messaging/messaging-tools";
 import { ROUTINE_FLOW_TOOL_DEFINITIONS } from "./routine-flows/routine-flow-tools";
 import {
+  advertisedRoutineScheduleZodSchema,
   ROUTINE_INSTRUCTION_RULE,
   routineCheckScriptUpdateZodSchema,
   routineCheckScriptZodSchema,
@@ -125,6 +130,7 @@ interface OpenBotToolDefinition {
   name: string;
   description: string;
   shape: z.ZodRawShape;
+  advertisedSchema?: z.ZodType;
 }
 
 const VISUAL_PAGE_RULES = [
@@ -275,6 +281,12 @@ export const requestApiKeyToolSchema = z.strictObject({
   title: uiTextSchema(UI_BLOCK_LIMITS.title).describe("Purpose in user's language."),
   placeholder: uiLabelSchema.optional().describe("Hint, e.g. sk-… (never real key)."),
   submit: uiLabelSchema.optional(),
+  replace: z
+    .boolean()
+    .optional()
+    .describe(
+      "For a saved key: true only if the user wants to change it or who can use it, or the service refused it. Never because its path cannot be read.",
+    ),
 });
 
 export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
@@ -435,7 +447,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "dashboard",
     description:
-      'Dashboard cards (add/remove on request). list(cardId) returns chart lines. add needs title, request, refresh {command,everySeconds:10-86400} (no model; prints chart lines, number[+caption], JSON or Markdown; exit 1 on failure), and one of chart/number/numbers(2-4)/text. buttons (if asked, max 3; a click offers message) replace the set, [] clears. Text cards also take [Approve](action:id "primary"). By cardId: update, move(before), resize(cols/rows 1-4), remove; refresh:null stops. tab (add/update): listed name, or new if asked.',
+      'Dashboard cards (add/remove on request). list returns summaries; list(cardId) returns full details/chart. add needs title, request, refresh {command,everySeconds:10-86400} (no model; exit 1 on failure), and chart|number|numbers(2-4)|text. buttons (<=3) replace set, [] clears; text takes [Approve](action:id "primary"). By cardId: update, move(before), resize(1-4), remove; refresh:null stops. tab: listed or new.',
     shape: dashboardToolSchema.shape,
   },
   {
@@ -577,6 +589,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "List provider models (id, name, efforts, defaults) and accounts (default first); to change or switch an agent's or your own model/provider, call update_profile next. Pass query to search all models. Read-only.",
     shape: listModelsToolSchema.shape,
+    advertisedSchema: advertisedListModelsToolSchema,
   },
   {
     name: DELEGATE_TASK_TOOL,
@@ -592,7 +605,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "interrupt_agent",
     description:
-      "Stop another agent's turn working on your message and cancel your queued requests for it (not user/routine/channel/other-agent work).",
+      "Stop another agent's turn on your message, this chat's threads in it and queued requests (not user/routine/channel/other-agent work).",
     shape: interruptAgentToolSchema.shape,
   },
   {
@@ -611,18 +624,21 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "Create a persistent local agent with its profile and first task (inherits your provider/model/effort/account/access/Computer Use unless specified; call list_models first). Add skills/routines after; pass extra host folders if needed.",
     shape: createAgentToolSchema.shape,
+    advertisedSchema: advertisedCreateAgentToolSchema,
   },
   {
     name: "update_profile",
     description:
       "Update a local agent's or your own profile, avatar (avatarHue/avatarPath), provider/model/effort/account, backupModels (replaces list), access (workspace only), computerUse (false only), or notifications. Call list_models before model/account/backup changes; runtime changes apply next turn. Batch: update_agents.",
     shape: updateProfileToolSchema.shape,
+    advertisedSchema: advertisedUpdateProfileToolSchema,
   },
   {
     name: "update_agents",
     description:
       "Apply provider/model/effort/backupModels/access(workspace)/computerUse(false)/notifications to multiple agents in one call (per-agent results; report failures). Call list_models first.",
     shape: updateAgentsToolSchema.shape,
+    advertisedSchema: advertisedUpdateAgentsToolSchema,
   },
   {
     name: "set_browser_profile",
@@ -682,6 +698,19 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .describe("ISO 8601 with offset for temporary routines (not once); call complete_routine if met early.")
         .optional(),
     },
+    advertisedSchema: z.strictObject({
+      agentId: z.string().optional(),
+      name: z.string(),
+      instruction: routineInstructionZodSchema,
+      schedule: advertisedRoutineScheduleZodSchema,
+      active: z.boolean().optional(),
+      timezone: z.string().optional().describe("IANA timezone."),
+      limitPolicy: routineLimitPolicyZodSchema.optional(),
+      missedPolicy: routineMissedPolicyZodSchema.optional(),
+      runIn: routineRunPlaceZodSchema.optional(),
+      checkScript: routineCheckScriptZodSchema.optional(),
+      endsAt: z.string().optional().describe("ISO 8601 with offset (not once)."),
+    }),
   },
   {
     name: CREATE_WEBHOOK_ROUTINE_TOOL,
@@ -740,6 +769,19 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .describe("ISO 8601 with offset; null removes (person turns only to extend/remove/resume).")
         .optional(),
     },
+    advertisedSchema: z.strictObject({
+      agentId: z.string().optional(),
+      routineId: z.string(),
+      name: z.string().optional(),
+      instruction: z.string().optional(),
+      schedule: advertisedRoutineScheduleZodSchema.optional(),
+      active: z.boolean().optional(),
+      limitPolicy: routineLimitPolicyZodSchema.optional(),
+      missedPolicy: routineMissedPolicyUpdateZodSchema.optional(),
+      runIn: routineRunPlaceZodSchema.optional(),
+      checkScript: z.string().nullable().optional().describe("scripts/ executable name; null removes."),
+      endsAt: z.string().nullable().optional().describe("ISO 8601 with offset; null removes."),
+    }),
   },
   {
     name: "delete_routine",
@@ -869,13 +911,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "ask_ui",
     description:
-      'Show a confirm card with optional Markdown preview and 1-4 buttons and wait (facts in reply, questions in ask_user). For an editable draft, add an action with id edit_preview; the result returns the edited preview. Result: {"status":"answered","actionId","values"} (or "_text"+"text"), skipped, or expired. skipped/expired: do not act. Skip is built in (never add Hold/Later/Cancel; name refusals after the action, never danger). Owner/admin only for danger/confirm. Ids: 1-64 [A-Za-z0-9_.:-], no leading _.',
+      "Show a confirm card with optional Markdown preview and 1-4 buttons and wait (use id edit_preview for editable draft). Result: answered(actionId,values|text), skipped, or expired (do not act on skip/expire). Skip is built in; owner/admin only for danger/confirm. Ids: 1-64 [A-Za-z0-9_.:-], no leading _.",
     shape: askUiToolSchema.shape,
   },
   {
     name: "request_api_key",
     description:
-      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
+      'Request an API key/token/password via secure form and wait (list_api_keys first; owner/admin only; not external chats). Result: {"status":"saved","name","path"}, {"status":"skipped","next"}, {"status":"already_saved","path","next"} (no form), or expired. Use quoted path: KEY="$(cat \'<path>\')" cmd (never print/log/copy/store in workspace).',
     shape: requestApiKeyToolSchema.shape,
   },
   {
@@ -1016,6 +1058,6 @@ export const OPENBOT_DYNAMIC_TOOLS = {
     type: "function" as const,
     name: definition.name,
     description: definition.description,
-    inputSchema: advertisedJsonSchema(z.strictObject(definition.shape)),
+    inputSchema: advertisedJsonSchema(definition.advertisedSchema ?? z.strictObject(definition.shape)),
   })),
 } as const;

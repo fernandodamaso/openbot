@@ -222,7 +222,9 @@ export function ServerMenu(props: ServerMenuProps) {
   );
   function changeMenuOpen(open: boolean): void {
     setMenuOpen(open);
-    if (open) props.credits?.onRefresh();
+    if (!open) return;
+    props.credits?.onRefresh();
+    props.accounts?.onOpen?.();
   }
   const planCount = () => {
     const first = props.view === "menu" ? planEnds()[0] : undefined;

@@ -1,18 +1,22 @@
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
+import { createOpenBotLogger } from "@openbot/logging";
+import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { DeltaBuffer } from "../src/backend/agent/delta-buffer";
 import { ReplyMask } from "../src/backend/agent/reply-mask";
 import { AgentStore } from "../src/backend/agent-store";
-import { drainCommitDurations } from "../src/backend/database/sqlite-transaction";
+import { drainCommitDurations, withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { modelTextMask } from "../src/backend/mcp-redaction";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { flushMainLog, startMainLog, startProviderLog } from "../src/main/provider-log";
+import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const NAME = "streaming-disk-writes-e2e";
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${NAME}`);
@@ -396,6 +400,280 @@ async function crashDuringStream() {
   }
 }
 
+async function publishAndSearchDeferral() {
+  const root = await mkdtemp(join(tmpdir(), "openbot-streaming-deferral-"));
+  const stack = await openStack(root);
+  try {
+    const message = startReply(stack, "deferral-turn");
+    const snapshot = stack.conversation.ensureSnapshot(stack.agentId, stack.threadId);
+    await waitFor(400);
+    const mapWhileStreaming = Number(
+      stack.database.connection
+        .prepare("SELECT COUNT(*) AS n FROM thread_message_search_map WHERE thread_id = ? AND message_id = ?")
+        .get(stack.threadId, message.id)?.n ?? 0,
+    );
+    assert.equal(mapWhileStreaming, 0, "The search indexer wrote a map row while the reply was still streaming.");
+
+    drainCommitDurations();
+    for (let index = 0; index < 20; index += 1) {
+      streamChunk(stack, message, `chunk-${index} `);
+      stack.conversation.publishConversation(snapshot);
+    }
+    const publishCommits = drainCommitDurations().length;
+    assert.ok(publishCommits <= 2, `Publishing while streaming caused ${publishCommits} database commits.`);
+
+    let latestStreamRevision = snapshot.revision;
+    for (let index = 0; index < 10; index += 1) {
+      message.text += `flush-${index} `;
+      latestStreamRevision = stack.database.persistStreamingMessage({
+        snapshot,
+        messageId: message.id,
+        eventType: "response.delta-flushed",
+        detail: { turnId: "deferral-turn" },
+        timestampsNormalized: true,
+      });
+    }
+    const streamedEvents = Number(
+      stack.database.connection
+        .prepare(
+          `SELECT COUNT(*) AS n FROM orchestration_events
+           WHERE aggregate_type = 'thread' AND aggregate_id = ? AND event_type = 'response.delta-flushed'`,
+        )
+        .get(stack.threadId)?.n ?? 0,
+    );
+    assert.equal(streamedEvents, 1, "Streaming flushes kept more than one event row.");
+
+    const rebuiltMidStream = stack.database.rebuildThreadProjection(stack.threadId);
+    assert.equal(
+      rebuiltMidStream.revision,
+      latestStreamRevision,
+      "Rebuilding the thread projection regressed last_event_sequence after in-place streaming updates.",
+    );
+    assert.equal(
+      rebuiltMidStream.messages.find((item) => item.id === message.id)?.text,
+      message.text,
+      "Rebuilding the thread projection lost mid-stream text.",
+    );
+
+    const sibling: ConversationMessage = {
+      id: "reply-deferral-sibling",
+      turnId: "deferral-turn",
+      author: "assistant",
+      source: "assistant",
+      text: "sibling streaming text",
+      createdAt: new Date(Date.now() + 1_000).toISOString(),
+      status: "streaming",
+    };
+    snapshot.messages.push(sibling);
+    const siblingRevision = stack.database.persistStreamingMessage({
+      snapshot,
+      messageId: sibling.id,
+      eventType: "response.delta-flushed",
+      detail: { turnId: "deferral-turn" },
+      timestampsNormalized: true,
+    });
+    const rebuiltWithSibling = stack.database.rebuildThreadProjection(stack.threadId);
+    assert.equal(
+      rebuiltWithSibling.revision,
+      siblingRevision,
+      "Rebuilding the thread projection after persisting the sibling regressed last_event_sequence.",
+    );
+    const primaryLastSeqAfterRebuild = Number(
+      stack.database.connection
+        .prepare("SELECT last_event_sequence FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?")
+        .get(stack.threadId, message.id)?.last_event_sequence ?? 0,
+    );
+    assert.equal(
+      primaryLastSeqAfterRebuild,
+      siblingRevision,
+      "Rebuild should align every message row's last_event_sequence to the sibling revision so lookback supersedes the older primary event.",
+    );
+
+    const reopenStack = await openStack(root);
+    try {
+      const reopenedSnapshot = reopenStack.conversation.ensureSnapshot(reopenStack.agentId, reopenStack.threadId);
+      const reopenedPrimary = reopenedSnapshot.messages.find((item) => item.id === message.id);
+      assert.ok(reopenedPrimary, "Primary streaming message missing after reopen.");
+      reopenedPrimary.text += "post-restart-chunk ";
+      const postRestartRevision = reopenStack.database.persistStreamingMessage({
+        snapshot: reopenedSnapshot,
+        messageId: reopenedPrimary.id,
+        eventType: "response.delta-flushed",
+        detail: { turnId: "deferral-turn" },
+        timestampsNormalized: true,
+      });
+      assert.ok(postRestartRevision > siblingRevision, "Post-restart streaming revision did not move forward.");
+      const eventsAfterRestart = Number(
+        reopenStack.database.connection
+          .prepare(
+            `SELECT COUNT(*) AS n FROM orchestration_events
+             WHERE aggregate_type = 'thread' AND aggregate_id = ? AND event_type = 'response.delta-flushed'`,
+          )
+          .get(reopenStack.threadId)?.n ?? 0,
+      );
+      assert.equal(
+        eventsAfterRestart,
+        2,
+        "Post-restart supersede did not clean up the interleaved primary streaming event.",
+      );
+      const rebuiltAfterRestart = reopenStack.database.rebuildThreadProjection(reopenStack.threadId);
+      assert.equal(
+        rebuiltAfterRestart.revision,
+        postRestartRevision,
+        "Rebuild after restart did not preserve the monotonic post-restart revision.",
+      );
+      assert.equal(
+        rebuiltAfterRestart.messages.find((item) => item.id === message.id)?.text,
+        reopenedPrimary.text,
+        "Rebuild after restart lost interleaved primary text.",
+      );
+
+      reopenedPrimary.text += "rolled-back-batch ";
+      assert.throws(() => {
+        withTransaction(reopenStack.database.connection, () => {
+          const batchResults = reopenStack.database.persistStreamingMessages([
+            {
+              snapshot: reopenedSnapshot,
+              messageId: reopenedPrimary.id,
+              eventType: "response.delta-flushed",
+              detail: { turnId: "deferral-turn" },
+              timestampsNormalized: true,
+            },
+          ]);
+          assert.ok(batchResults[0] && "revision" in batchResults[0]);
+          throw new Error("forced batch rollback");
+        });
+      }, /forced batch rollback/u);
+
+      const unknownAgentResults = reopenStack.database.persistStreamingMessages([
+        {
+          snapshot: { ...reopenedSnapshot, agentId: "missing-agent-id" },
+          messageId: reopenedPrimary.id,
+          eventType: "response.delta-flushed",
+          detail: { turnId: "deferral-turn" },
+          timestampsNormalized: true,
+        },
+        {
+          snapshot: reopenedSnapshot,
+          messageId: reopenedPrimary.id,
+          eventType: "response.delta-flushed",
+          detail: { turnId: "deferral-turn" },
+          timestampsNormalized: true,
+        },
+      ]);
+      assert.ok(unknownAgentResults[0] && "error" in unknownAgentResults[0]);
+      assert.ok(unknownAgentResults[1] && "revision" in unknownAgentResults[1]);
+      const revisionAfterBatch = unknownAgentResults[1].revision;
+      assert.ok(revisionAfterBatch > postRestartRevision, "Revision after savepoint rollback did not move forward.");
+
+      const insertedNote: ConversationMessage = {
+        id: "after-rollback-note",
+        turnId: "deferral-turn",
+        author: "assistant",
+        source: "assistant",
+        text: "inserted after rolled-back batch",
+        createdAt: new Date(Date.now() + 2_000).toISOString(),
+        status: "completed",
+      };
+      const insertRevision = reopenStack.database.persistConversationChanges({
+        agentId: reopenStack.agentId,
+        threadId: reopenStack.threadId,
+        activeTurnId: "deferral-turn",
+        changedMessages: [insertedNote],
+        eventType: "item.completed",
+      });
+      assert.ok(insertRevision > revisionAfterBatch, "Insert revision after rollback did not move forward.");
+
+      reopenedPrimary.text += "after-rollback-in-place-1 ";
+      const inPlaceAfterRollback1 = reopenStack.database.persistStreamingMessage({
+        snapshot: reopenedSnapshot,
+        messageId: reopenedPrimary.id,
+        eventType: "response.delta-flushed",
+        detail: { turnId: "deferral-turn" },
+        timestampsNormalized: true,
+      });
+      reopenedPrimary.text += "after-rollback-in-place-2 ";
+      const inPlaceAfterRollback2 = reopenStack.database.persistStreamingMessage({
+        snapshot: reopenedSnapshot,
+        messageId: reopenedPrimary.id,
+        eventType: "response.delta-flushed",
+        detail: { turnId: "deferral-turn" },
+        timestampsNormalized: true,
+      });
+      assert.ok(
+        inPlaceAfterRollback1 > insertRevision && inPlaceAfterRollback2 > inPlaceAfterRollback1,
+        "In-place streaming updates after rollback did not stay strictly monotonic.",
+      );
+      message.text = reopenedPrimary.text;
+    } finally {
+      reopenStack.deltas.dispose();
+      closeStack(reopenStack);
+    }
+
+    message.text += "quasar-completed-marker";
+    message.status = "completed";
+    stack.deltas.flush(replyKey(stack, message));
+    stack.database.persistConversationChanges({
+      agentId: stack.agentId,
+      threadId: stack.threadId,
+      activeTurnId: null,
+      changedMessages: [message],
+      eventType: "item.completed",
+    });
+    await stack.database.messageSearchIndexed();
+    const hits = stack.database.connection
+      .prepare("SELECT rowid FROM thread_message_search WHERE text MATCH ?")
+      .all('"quasar"').length;
+    const pending = Number(
+      stack.database.connection.prepare("SELECT COUNT(*) AS n FROM thread_message_search_pending").get()?.n ?? 0,
+    );
+    assert.equal(hits, 1, "The completed reply was not indexed for search.");
+    assert.equal(pending, 1, "Only the still-streaming sibling should remain deferred in the search queue.");
+    return { mapWhileStreaming, publishCommits, streamedEvents, hitsAfterComplete: hits };
+  } finally {
+    stack.deltas.dispose();
+    closeStack(stack);
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function diagnosticLogBatchingAndRotation() {
+  const root = await mkdtemp(join(tmpdir(), "openbot-log-batch-"));
+  const stopProvider = startProviderLog(root);
+  startMainLog(root);
+  try {
+    const providerLogger = createOpenBotLogger("provider-turn");
+    const mainLogger = createOpenBotLogger("main");
+    for (let index = 0; index < 25; index += 1) {
+      providerLogger.info(`provider line ${index} api_key=sk-live-0123456789abcdef`);
+      mainLogger.info(`main line ${index} token=secret_token_987654`);
+    }
+    await Effect.runPromise(appendRemoteDiagnosticLog(join(root, "providers"), "providers", ""));
+    await Effect.runPromise(flushMainLog());
+    const providerText = await readFile(join(root, "providers", "providers.log"), "utf8");
+    const mainText = await readFile(join(root, "main", "main.log"), "utf8");
+    assert.equal(providerText.trim().split("\n").length, 25);
+    assert.equal(mainText.trim().split("\n").length, 25);
+    assert.ok(!providerText.includes("0123456789abcdef"), "Provider log leaked a secret.");
+    assert.ok(!mainText.includes("secret_token_987654"), "Main log leaked a secret.");
+
+    const rotateDir = join(root, "rotate");
+    const bigChunk = `${"r".repeat(600_000)}\n`;
+    await Effect.runPromise(appendRemoteDiagnosticLog(rotateDir, "rot", bigChunk));
+    await Effect.runPromise(appendRemoteDiagnosticLog(rotateDir, "rot", bigChunk));
+    await Effect.runPromise(appendRemoteDiagnosticLog(rotateDir, "rot", "after-rotation\n"));
+    const rotated = await stat(join(rotateDir, "rot.log.1"));
+    const current = await readFile(join(rotateDir, "rot.log"), "utf8");
+    assert.ok(rotated.size >= 1_024 * 1_024, "The rotated log file did not reach the rotation threshold.");
+    assert.equal(current, "after-rotation\n");
+    return { providerLines: 25, mainLines: 25, rotatedBytes: rotated.size };
+  } finally {
+    stopProvider();
+    await Effect.runPromise(flushMainLog());
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const replyHeap = await measureReplyHeap();
@@ -409,6 +687,8 @@ async function main(): Promise<void> {
   const pageReads = await pageReadsDuringStream();
   const quit = await quitDuringStream();
   const crash = await crashDuringStream();
+  const deferral = await publishAndSearchDeferral();
+  const logBatching = await diagnosticLogBatchingAndRotation();
   const report = {
     name: NAME,
     createdAt: new Date().toISOString(),
@@ -420,6 +700,8 @@ async function main(): Promise<void> {
     pageReads,
     quit,
     crash,
+    deferral,
+    logBatching,
   };
   const reportPath = join(OUT, "report.json");
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);

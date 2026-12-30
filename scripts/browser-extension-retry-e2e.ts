@@ -230,7 +230,7 @@ function askSend(worker: Worker): Promise<boolean> {
 
 function storedAsks(worker: Worker): Promise<{ id: string; detail: string }[]> {
   return worker.evaluate<{ id: string; detail: string }[]>(
-    `chrome.storage.local.get(${JSON.stringify(ASKS_KEY)}).then((items) => items[${JSON.stringify(ASKS_KEY)}] ?? [])`,
+    `chrome.storage.session.get(${JSON.stringify(ASKS_KEY)}).then((items) => items[${JSON.stringify(ASKS_KEY)}] ?? [])`,
   );
 }
 

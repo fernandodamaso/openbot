@@ -43,6 +43,8 @@ export const messages = {
   "mobile.channel.task.resume": "Dalej",
   "mobile.channel.task.reassign": "Przekaż",
   "mobile.channel.task.cancel": "Anuluj zadanie",
+  "mobile.channel.task.confirmRequest":
+    "To anuluje całą prośbę, a nie tylko to zadanie. Agenci, którzy jeszcze nad nią pracują, przerwą pracę i nie będzie można jej kontynuować. Aby zachować pozostałą pracę, kontynuuj to zadanie lub przekaż je innemu agentowi.",
   "mobile.channel.task.assignmentLoop":
     "{names} przekazywali sobie to zadanie zbyt wiele razy. Zatrzymano je, aby uniknąć pętli.",
   "mobile.channel.task.assignmentLoopMembers":

@@ -1,7 +1,16 @@
+import { withoutFragment } from "./browser-policy";
+
 const PAGE_WORK: ReadonlySet<string> = new Set(["mainFrame", "subFrame", "xhr"]);
 const SENDING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH"]);
+const FILE_PART_BYTES = 256 * 1024;
 const REQUEST_KEEP_MS = 60_000;
 const FINISHED_PRUNE_SIZE = 256;
+
+interface RequestBodyPart {
+  readonly bytes?: Uint8Array;
+  readonly blobUUID?: string;
+  readonly file?: string;
+}
 
 export interface PageRequestDetails {
   readonly id: number;
@@ -9,6 +18,7 @@ export interface PageRequestDetails {
   readonly method: string;
   readonly resourceType: string;
   readonly webContentsId?: number;
+  readonly uploadData?: readonly RequestBodyPart[];
 }
 
 export interface PageRequestState {
@@ -19,6 +29,7 @@ export interface PageRequestState {
 interface OpenRequest {
   readonly url: string;
   readonly startedAt: number;
+  readonly background?: boolean;
 }
 
 interface ContentsRequests {
@@ -26,8 +37,10 @@ interface ContentsRequests {
   readonly finished: Map<string, number>;
   readonly scripts: Map<number, OpenRequest>;
   readonly sending: Set<number>;
+  readonly sendingFiles: Set<number>;
   changedAt: number;
   sentAt: number;
+  fileSentAt: number;
 }
 
 export class BrowserPageRequests {
@@ -45,17 +58,23 @@ export class BrowserPageRequests {
       return;
     }
     if (requests.open.size > FINISHED_PRUNE_SIZE) pruneOpen(requests.open, now);
-    requests.open.set(details.id, { url: details.url, startedAt: now });
+    requests.open.set(details.id, { url: details.url, startedAt: now, background: details.resourceType === "xhr" });
     requests.changedAt = now;
     if (!SENDING_METHODS.has(details.method)) return;
     requests.sending.add(details.id);
     requests.sentAt = now;
+    if (!details.uploadData?.some(holdsFile)) return;
+    requests.sendingFiles.add(details.id);
+    requests.fileSentAt = now;
   }
 
   ended(details: PageRequestDetails): void {
-    if (details.webContentsId === undefined) return;
-    const requests = this.#contents.get(details.webContentsId);
+    const requests =
+      details.webContentsId === undefined
+        ? [...this.#contents.values()].find((contents) => contents.sending.has(details.id))
+        : this.#contents.get(details.webContentsId);
     if (requests?.sending.delete(details.id)) requests.sentAt = Date.now();
+    if (requests?.sendingFiles.delete(details.id)) requests.fileSentAt = Date.now();
     if (requests?.scripts.delete(details.id)) return;
     const request = requests?.open.get(details.id);
     if (!requests || !request) return;
@@ -83,6 +102,12 @@ export class BrowserPageRequests {
     return { pending, changedAt: requests.changedAt };
   }
 
+  backgroundRequest(webContentsId: number, url: string, known: ReadonlySet<number> | undefined): number | null {
+    for (const [id, request] of this.#contents.get(webContentsId)?.open ?? [])
+      if (request.background && !known?.has(id) && withoutFragment(request.url) === url) return id;
+    return null;
+  }
+
   loadsContent(webContentsId: number, since: number): boolean {
     const requests = this.#contents.get(webContentsId);
     if (!requests) return false;
@@ -94,6 +119,11 @@ export class BrowserPageRequests {
     return requests !== undefined && (requests.sending.size > 0 || requests.sentAt >= since);
   }
 
+  sendsFile(webContentsId: number, since: number): boolean {
+    const requests = this.#contents.get(webContentsId);
+    return requests !== undefined && (requests.sendingFiles.size > 0 || requests.fileSentAt >= since);
+  }
+
   #requestsOf(webContentsId: number): ContentsRequests {
     const existing = this.#contents.get(webContentsId);
     if (existing) return existing;
@@ -102,12 +132,18 @@ export class BrowserPageRequests {
       finished: new Map(),
       scripts: new Map(),
       sending: new Set(),
+      sendingFiles: new Set(),
       changedAt: 0,
       sentAt: 0,
+      fileSentAt: 0,
     };
     this.#contents.set(webContentsId, created);
     return created;
   }
+}
+
+function holdsFile(part: RequestBodyPart): boolean {
+  return Boolean(part.blobUUID || part.file) || (part.bytes?.length ?? 0) >= FILE_PART_BYTES;
 }
 
 function pruneOpen(open: Map<number, OpenRequest>, now: number): void {

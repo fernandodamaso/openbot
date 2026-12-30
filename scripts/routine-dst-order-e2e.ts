@@ -1,8 +1,16 @@
+import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { RoutineSchedule } from "@openbot/contracts/ipc";
+import type { RoutineCalendarRoutine, RoutineSchedule } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
+import { calendarOccurrences } from "@openbot/team-client/routine-calendar";
+import { calendarDayOf, calendarHourOf } from "@openbot/team-client/routine-calendar-dates";
+import {
+  collectRoutineOccurrences,
+  formattedZonedParts,
+  nextValidRoutineOccurrence,
+} from "@openbot/team-client/routine-schedule";
 import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -103,12 +111,125 @@ async function inspectSchedule() {
   );
 }
 
+function referenceOccurrences(
+  schedule: RoutineSchedule,
+  timezone: string,
+  afterMs: number,
+  endMs: number,
+  maxRuns: number,
+): number[] {
+  const times: number[] = [];
+  let cursor = new Date(afterMs);
+  while (times.length < maxRuns) {
+    let next: Date;
+    try {
+      next = nextValidRoutineOccurrence(schedule, timezone, cursor);
+    } catch {
+      break;
+    }
+    const at = next.getTime();
+    if (at >= endMs) break;
+    times.push(at);
+    cursor = next;
+  }
+  return times;
+}
+
+function verifyDstParityAndBench() {
+  const everyFive: RoutineSchedule = { kind: "custom", expression: "*/5 * * * *" };
+  const everyFifteen: RoutineSchedule = { kind: "custom", expression: "*/15 * * * *" };
+  const everyTwenty: RoutineSchedule = { kind: "custom", expression: "*/20 * * * *" };
+  const cases = [
+    {
+      name: "ny-spring-35d-5m",
+      timezone: ny,
+      schedule: everyFive,
+      from: "2026-02-23T00:00:00.000Z",
+      to: "2026-03-30T00:00:00.000Z",
+    },
+    {
+      name: "ny-fall-35d-5m",
+      timezone: ny,
+      schedule: everyFive,
+      from: "2026-10-19T00:00:00.000Z",
+      to: "2026-11-23T00:00:00.000Z",
+    },
+    {
+      name: "lord-howe-35d-5m",
+      timezone: lordHowe,
+      schedule: everyFive,
+      from: "2026-03-20T00:00:00.000Z",
+      to: "2026-04-24T00:00:00.000Z",
+    },
+    {
+      name: "casey-shift-14d-20m",
+      timezone: casey,
+      schedule: everyTwenty,
+      from: "2023-03-01T00:00:00.000Z",
+      to: "2023-03-15T00:00:00.000Z",
+    },
+    {
+      name: "havana-fall-7d-15m",
+      timezone: "America/Havana",
+      schedule: everyFifteen,
+      from: "2026-10-29T00:00:00.000Z",
+      to: "2026-11-05T00:00:00.000Z",
+    },
+  ];
+
+  const benchmarks: Array<{ name: string; count: number; ms: number }> = [];
+  for (const item of cases) {
+    const fromDate = new Date(item.from);
+    const toDate = new Date(item.to);
+    const afterMs = fromDate.getTime() - 1;
+    const endMs = toDate.getTime();
+    const expected = referenceOccurrences(item.schedule, item.timezone, afterMs, endMs, 20_000);
+    const started = performance.now();
+    const actual = collectRoutineOccurrences(item.schedule, item.timezone, afterMs, endMs, 20_000);
+    const elapsedMs = performance.now() - started;
+    assert.deepEqual(actual, expected, `Range parity mismatch for ${item.name}`);
+
+    const routine: RoutineCalendarRoutine = {
+      id: item.name,
+      name: item.name,
+      owner: { kind: "agent", agentId: "a1" },
+      active: true,
+      timezone: item.timezone,
+      schedule: item.schedule,
+    };
+    const occ = calendarOccurrences({ from: fromDate, to: toDate }, fromDate)(routine);
+    assert.equal(occ.count, expected.length - (expected[0] === fromDate.getTime() ? 1 : 0));
+    benchmarks.push({ name: item.name, count: actual.length, ms: Number(elapsedMs.toFixed(2)) });
+  }
+
+  const probeWindows = [
+    { timezone: ny, start: Date.parse("2026-03-07T18:00:00.000Z"), minutes: 48 * 60 },
+    { timezone: ny, start: Date.parse("2026-10-31T18:00:00.000Z"), minutes: 48 * 60 },
+    { timezone: lordHowe, start: Date.parse("2026-04-04T06:00:00.000Z"), minutes: 24 * 60 },
+    { timezone: "America/Havana", start: Date.parse("2026-10-31T18:00:00.000Z"), minutes: 24 * 60 },
+  ];
+  for (const window of probeWindows) {
+    for (let step = 0; step < window.minutes; step += 1) {
+      const instant = new Date(window.start + step * 60_000);
+      const formatted = formattedZonedParts(instant, window.timezone);
+      const expectedDay = new Date(Date.UTC(formatted.year, formatted.month - 1, formatted.day))
+        .toISOString()
+        .slice(0, 10);
+      assert.equal(calendarDayOf(instant, window.timezone), expectedDay);
+      assert.equal(calendarHourOf(instant, window.timezone), formatted.hour);
+    }
+  }
+  return benchmarks;
+}
+
 let results: Awaited<ReturnType<typeof inspectSchedule>> = [];
+let benchmarks: ReturnType<typeof verifyDstParityAndBench> = [];
 let failure: string | null = null;
 try {
   results = await inspectSchedule();
   const wrong = results.flatMap(({ passed, name }) => (passed ? [] : [name]));
   if (wrong.length) failure = `Unexpected scheduled times: ${wrong.join(", ")}`;
+  else benchmarks = verifyDstParityAndBench();
 } catch (error) {
   failure = redactText(error instanceof Error ? error.message : String(error)).replaceAll(sandbox, "[private-root]");
 } finally {
@@ -118,7 +239,7 @@ try {
 const out = resolve(import.meta.dirname, "../.openbot-build");
 await mkdir(out, { recursive: true });
 const path = join(out, "routine-dst-order-e2e.json");
-await writeFile(path, `${JSON.stringify({ passed: failure === null, failure, results }, null, 2)}\n`);
+await writeFile(path, `${JSON.stringify({ passed: failure === null, failure, results, benchmarks }, null, 2)}\n`);
 process.stdout.write(`${path}\n`);
 if (failure !== null) {
   process.stderr.write(`${failure}\n`);

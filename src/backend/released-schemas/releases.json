@@ -1140,6 +1140,11 @@
       "tag": "v0.96.6",
       "newInstall": { "migrations": [[0, 83], 91], "objects": [[0, 238], "74381558e9afd405"] },
       "upgraded": { "migrations": [[0, 86], 91], "objects": [[0, 238], "74381558e9afd405"] }
+    },
+    {
+      "tag": "v0.97.0",
+      "newInstall": { "migrations": [[0, 84], 92], "objects": [[0, 239]] },
+      "upgraded": { "migrations": [[0, 87], 92], "objects": [[0, 239]] }
     }
   ],
   "statements": {

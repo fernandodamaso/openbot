@@ -3,7 +3,7 @@ import { redactPostText, redactText } from "@openbot/logging";
 
 type ProfileText = Pick<AgentSummary, "title" | "description">;
 
-const MASK = "[redacted]";
+const READ_MASK = /\[redacted(?:-unscanned)?\]/u;
 
 export function readAgentText(payload: ProfileText & Pick<AgentSummary, "id">): string {
   const { title, description, ...setup } = payload;
@@ -20,10 +20,16 @@ export function maskSavedOverProfile(
   return savesReadMask(saved.title, next.title) ? "title" : null;
 }
 
-function savesReadMask(saved: string, next: string | undefined): boolean {
-  if (!next?.includes(MASK)) return false;
+export function savesReadMask(
+  saved: string,
+  next: string | undefined,
+  redact: (value: string) => string = redactPostText,
+): boolean {
+  if (!next || !READ_MASK.test(next) || !saved) return false;
+  const shown = redact(saved);
+  if (shown === saved) return false;
   const savedWords = words(saved);
-  const shownWords = words(redactPostText(saved));
+  const shownWords = words(shown);
   const nextWords = words(next);
   return savedWords.some((word) => {
     const count = occurrences(savedWords, word);

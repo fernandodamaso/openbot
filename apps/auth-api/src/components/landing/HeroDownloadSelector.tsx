@@ -11,6 +11,7 @@ import {
 import { EXTERNAL_LINK_REL, OPENBOT_ALTERNATE_DOWNLOAD_LINKS, OPENBOT_ANDROID_APK_LINK } from "../../lib/landing-links";
 import type { LandingPageText } from "../../lib/landing-page-text";
 import { detectMobilePlatform, MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "../../lib/mobile-apps";
+import { createDownloadMenu } from "./createDownloadMenu";
 import { LandingIcon } from "./LandingIcon";
 import { useLandingText } from "./LandingText";
 
@@ -109,58 +110,14 @@ export function HeroDownloadSelector() {
   const menuId = createUniqueId();
   const text = useLandingText();
   const [platform, setPlatform] = createSignal<HeroPlatform>("macos");
-  const [open, setOpen] = createSignal(false);
-  let root: HTMLDivElement | undefined;
-  let trigger: HTMLButtonElement | undefined;
+  const menu = createDownloadMenu();
 
   const current = () => heroOffer(platform(), text());
-  const menuItems = () => Array.from(root?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-
-  function closeMenu(restoreFocus = false): void {
-    setOpen(false);
-    if (restoreFocus) trigger?.focus();
-  }
-
-  function openMenu(focus: "first" | "last" | false = false): void {
-    setOpen(true);
-    if (!focus) return;
-    queueMicrotask(() => {
-      const items = menuItems();
-      (focus === "first" ? items[0] : items.at(-1))?.focus();
-    });
-  }
 
   function selectPlatform(nextPlatform: HeroPlatform): void {
     setPlatform(nextPlatform);
     landingAnalytics.trackDownloadSelected(heroSystem(nextPlatform), false);
-    closeMenu(true);
-  }
-
-  function handleKeyDown(event: KeyboardEvent): void {
-    if (event.key === "Escape" && open()) {
-      event.preventDefault();
-      closeMenu(true);
-      return;
-    }
-
-    if (event.target === trigger && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      event.preventDefault();
-      openMenu(event.key === "ArrowDown" ? "first" : "last");
-      return;
-    }
-
-    if (!open() || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const items = menuItems();
-    const activeElement = document.activeElement;
-    const activeIndex = activeElement instanceof HTMLElement ? items.indexOf(activeElement) : -1;
-    const nextIndex =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? items.length - 1
-          : (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-    event.preventDefault();
-    items[nextIndex]?.focus();
+    menu.closeMenu(true);
   }
 
   onSettled(() => {
@@ -169,20 +126,14 @@ export function HeroDownloadSelector() {
       setPlatform(detected);
       landingAnalytics.trackDownloadSelected(detected, true);
     }
-
-    const handleOutsidePointer = (event: PointerEvent) => {
-      if (open() && event.target instanceof Node && !root?.contains(event.target)) closeMenu();
-    };
-    document.addEventListener("pointerdown", handleOutsidePointer);
-    return () => document.removeEventListener("pointerdown", handleOutsidePointer);
   });
 
   return (
     <div
-      ref={root}
+      ref={menu.setRoot}
       class="landing-download-selector"
       data-detected-platform={platform()}
-      data-open={open() ? "true" : "false"}
+      data-open={menu.open() ? "true" : "false"}
     >
       <div class="landing-download-split">
         <a
@@ -196,27 +147,27 @@ export function HeroDownloadSelector() {
           {current().action}
         </a>
         <button
-          ref={trigger}
+          ref={menu.setTrigger}
           class="landing-download-trigger"
           type="button"
           aria-label={text().hero.choosePlatform}
           aria-haspopup="menu"
-          aria-expanded={open() ? "true" : "false"}
+          aria-expanded={menu.open() ? "true" : "false"}
           aria-controls={menuId}
-          onClick={() => (open() ? closeMenu() : openMenu())}
-          onKeyDown={handleKeyDown}
+          onClick={() => (menu.open() ? menu.closeMenu() : menu.openMenu())}
+          onKeyDown={menu.handleKeyDown}
         >
           <LandingIcon name="chevron-down" />
         </button>
       </div>
 
-      <Show when={open()}>
+      <Show when={menu.open()}>
         <div
           id={menuId}
           class="landing-download-menu"
           role="menu"
           aria-label={text().hero.platforms}
-          onKeyDown={handleKeyDown}
+          onKeyDown={menu.handleKeyDown}
         >
           <For each={HERO_DESKTOP_APPS}>
             {(menuPlatform) => (

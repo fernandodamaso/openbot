@@ -3,10 +3,9 @@ import type { ServerView } from "@openbot/ui/features/servers/ServerMenu";
 import {
   PAGE_RAIL_HIDDEN_BY_DEFAULT,
   PAGE_RAIL_HIDEABLE_ITEMS,
-  PAGE_RAIL_PINNABLE_PAGES,
   type PageRailHideableItem,
-  type PageRailPinnablePage,
 } from "@openbot/ui/features/window/PageRail";
+import { PAGE_RAIL_PINNABLE_PAGES, type PageRailPinnablePage } from "@openbot/ui/features/window/rail-pages";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { z } from "zod";
 import { readPanelWidth } from "./components/panel-width-storage";
@@ -22,6 +21,7 @@ import {
   MAC_SERVER_RAIL_WIDTH,
   NARROW_SERVER_RAIL_WIDTH,
   RAIL_HIDDEN_STORAGE_KEY,
+  RAIL_PINS_CORRECTED_STORAGE_KEY,
   RAIL_PINS_STORAGE_KEY,
   SERVER_RAIL_WIDTH,
   SERVER_VIEW_STORAGE_KEY,
@@ -48,15 +48,13 @@ function shouldAutoCompactSidebar(
 }
 
 const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([
-  "dashboard",
-  "tasks",
   "workflows",
   "usage",
   "library",
   "game-studio",
-  "crm",
-  "email",
 ]);
+
+const PAGES_UNPINNED_BY_RELEASED_SETUP: readonly PageRailPinnablePage[] = ["tasks", "library", "email"];
 
 const railPinChoicesSchema = z.record(z.string(), z.boolean().optional().catch(undefined));
 
@@ -73,6 +71,18 @@ function readRailChoices(key: string): RailPinChoices {
 
 function readRailPinChoices(): RailPinChoices {
   return readRailChoices(RAIL_PINS_STORAGE_KEY);
+}
+
+function removeUnpinsOfReleasedSetup(): void {
+  try {
+    if (window.localStorage.getItem(RAIL_PINS_CORRECTED_STORAGE_KEY) !== null) return;
+    const choices = readRailPinChoices();
+    if (PAGES_UNPINNED_BY_RELEASED_SETUP.every((page) => choices[page] !== undefined)) {
+      for (const page of PAGES_UNPINNED_BY_RELEASED_SETUP) if (choices[page] === false) delete choices[page];
+      window.localStorage.setItem(RAIL_PINS_STORAGE_KEY, JSON.stringify(choices));
+    }
+    window.localStorage.setItem(RAIL_PINS_CORRECTED_STORAGE_KEY, "true");
+  } catch {}
 }
 
 function readRailHiddenChoices(): RailPinChoices {
@@ -106,10 +116,15 @@ const Layout = createSimpleContext({
       window.localStorage.getItem(SERVER_VIEW_STORAGE_KEY) === "rail" ? "rail" : "menu",
     );
     const [sidebarChatOrder, setSidebarChatOrderSignal] = createSignal<SidebarChatOrder>(readSidebarChatOrder());
+    removeUnpinsOfReleasedSetup();
     const [railPinChoices, setRailPinChoices] = createSignal<RailPinChoices>(readRailPinChoices());
     const railPinned = createMemo(() => {
       const choices = railPinChoices();
       return PAGE_RAIL_PINNABLE_PAGES.filter((page) => choices[page] ?? RAIL_PINNED_BY_DEFAULT.has(page));
+    });
+    const railUnpinned = createMemo(() => {
+      const choices = railPinChoices();
+      return PAGE_RAIL_PINNABLE_PAGES.filter((page) => choices[page] === false);
     });
     const [railHiddenChoices, setRailHiddenChoices] = createSignal<RailPinChoices>(readRailHiddenChoices());
     const railHidden = createMemo(() => {
@@ -195,21 +210,6 @@ const Layout = createSimpleContext({
       saveRailPins({ ...railPinChoices(), ...readRailPinChoices(), [page]: pinned });
     }
 
-    function setFirstRunPins(picked: Partial<Record<PageRailPinnablePage, boolean>>): void {
-      const choices: RailPinChoices = {
-        tasks: false,
-        library: false,
-        email: false,
-        ...railPinChoices(),
-        ...readRailPinChoices(),
-      };
-      for (const page of PAGE_RAIL_PINNABLE_PAGES) {
-        const pinned = picked[page];
-        if (pinned !== undefined) choices[page] = pinned;
-      }
-      saveRailPins(choices);
-    }
-
     function setRailHidden(item: PageRailHideableItem, hidden: boolean): void {
       const choices = { ...railHiddenChoices(), ...readRailHiddenChoices(), [item]: hidden };
       setRailHiddenChoices(choices);
@@ -252,8 +252,8 @@ const Layout = createSimpleContext({
       sidebarChatOrder,
       setSidebarChatOrder,
       railPinned,
+      railUnpinned,
       setRailPinned,
-      setFirstRunPins,
       railHidden,
       setRailHidden,
       usagePaceHidden,

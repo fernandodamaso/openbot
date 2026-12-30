@@ -11,7 +11,6 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "membership-truth");
 const ENTRY = join(APP, "scripts", "membership-truth-worker.ts");
-const FAR_FUTURE = 4_102_444_800_000;
 const ANSWER_MAX_AGE_MS = 60_000;
 const ROLE_CHECK_SQL = /FROM remote_memberships WHERE host_id = \? AND user_id = \? AND status = 'active' LIMIT 1/;
 
@@ -47,7 +46,7 @@ const LIST_HOSTS = [
 const LIST_ROLES = { owner: "owner", a: "member", b: "admin", c: "admin", d: "member" } as const;
 const LIST_DATES = { owner: 60, a: 50, b: 40, c: 30, d: 20 } as const;
 const LIST_ORDER = ["owner", "c", "b", "d", "a"] as const;
-const DATE_COLUMN_ROWS = 1;
+const DATE_COLUMN_ROWS = 2;
 const MEMBER_LIST_SQL = /FROM remote_memberships m\s+WHERE m\.host_id = \?/;
 const PRIMARY_LIST_SQL = /created_at, updated_at FROM remote_memberships WHERE host_id = \?/;
 const membershipId = (hostId: string, userId: string) => `${hostId}:${userId}`;
@@ -71,7 +70,10 @@ function seedSql(): string {
     }
   }
   rows.push(
-    `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub-license', 'owner', 'cus-owner', 50, 'eur', 'active', ${FAR_FUTURE}, 0, 1);`,
+    ...[...HOSTS, ...LIST_HOSTS].map(
+      (hostId) =>
+        `INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at) VALUES (${quote(hostId)}, 'owner', 50, 1, 1);`,
+    ),
   );
   return rows.join("\n");
 }
@@ -459,7 +461,7 @@ try {
       denied(servedStranger) &&
       listReads(served) === 0 &&
       roleChecks(served) === 0 &&
-      served.d1.length === 1 &&
+      served.d1.length === 2 &&
       served.background.length === 0 &&
       servedAfter.membershipReads - servedBefore.membershipReads === 2 &&
       servedAfter.rowsWritten === servedBefore.rowsWritten,

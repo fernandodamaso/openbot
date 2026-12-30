@@ -59,7 +59,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "O OpenBot não entendeu esta gravação. Fale de novo. Se isso continuar, o proprietário ou um administrador deste servidor pode escolher outro modelo em Configurações do servidor → Agentes → Reconhecimento de fala.",
   "webClient.voice.liveTimedOut":
-    "A voz ao vivo do Codex não começou a tempo. Verifique a conexão com a internet e tente novamente.",
+    "A voz ao vivo do GPT não começou a tempo. Verifique a conexão com a internet e tente novamente.",
+  "webClient.voice.liveUnavailable":
+    "A OpenAI não conseguiu iniciar a voz ao vivo. A causa pode ser a conta ChatGPT deste servidor ou um problema da OpenAI. Tente novamente mais tarde ou use outra conta ChatGPT neste servidor.",
   "webClient.settings.preferences.title": "Preferências",
   "webClient.settings.preferences.description": "Defina o idioma e os sons do OpenBot neste navegador.",
   "webClient.error.checkConversation": "Verifique a conversa antes de enviar de novo.",

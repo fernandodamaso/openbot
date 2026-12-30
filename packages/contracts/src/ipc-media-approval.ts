@@ -126,6 +126,12 @@ export type CreditsHoldAction = (typeof CREDITS_HOLD_ANSWERS)[number];
 
 export const CREDITS_HOLD_CALL_LIMIT = 1_000;
 export const CREDITS_HOLD_AMOUNT_LIMIT = 1_000_000_000;
+export const CREDITS_HOLD_MODEL_LIMIT = 200;
+
+export interface CreditsHoldFree {
+  credits: number;
+  model: string | null;
+}
 
 export interface CreditsHold {
   reason: CreditsHoldReason;
@@ -135,6 +141,7 @@ export interface CreditsHold {
   balance: number | null;
   canEnable: boolean;
   own?: number;
+  free?: CreditsHoldFree;
 }
 
 export interface MediaApprovalRead {
@@ -156,6 +163,12 @@ export function isCreditsHoldCalls(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= CREDITS_HOLD_CALL_LIMIT;
 }
 
+function parseCreditsHoldFree(value: unknown): CreditsHoldFree | null {
+  if (!isDynamicRecord(value) || !isCreditsHoldAmount(value.credits)) return null;
+  if (value.model !== null && (!isString(value.model) || value.model.length > CREDITS_HOLD_MODEL_LIMIT)) return null;
+  return { credits: value.credits, model: value.model };
+}
+
 export function parseCreditsHold(value: unknown): CreditsHold | null {
   if (!isDynamicRecord(value) || !isOneOf(CREDITS_HOLD_REASONS, value.reason)) return null;
   if (!isCreditsHoldCalls(value.images) || !isCreditsHoldCalls(value.videos) || value.images + value.videos === 0)
@@ -163,6 +176,8 @@ export function parseCreditsHold(value: unknown): CreditsHold | null {
   if (!isCreditsHoldAmount(value.cost) || !isBoolean(value.canEnable)) return null;
   if (value.balance !== null && !isCreditsHoldAmount(value.balance)) return null;
   if (value.own !== undefined && !isCreditsHoldAmount(value.own)) return null;
+  const free = value.free === undefined ? undefined : parseCreditsHoldFree(value.free);
+  if (free === null) return null;
   return {
     reason: value.reason,
     images: value.images,
@@ -171,6 +186,7 @@ export function parseCreditsHold(value: unknown): CreditsHold | null {
     balance: value.balance,
     canEnable: value.canEnable,
     ...(value.own === undefined ? {} : { own: value.own }),
+    ...(free === undefined ? {} : { free }),
   };
 }
 

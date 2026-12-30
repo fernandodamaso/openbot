@@ -15,13 +15,17 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeOpenCode = join(root, "opencode");
 const logPath = join(root, "opencode.jsonl");
+const skillFolder = join(root, "own-skills", "release-notes");
 
 process.env.HOME = home;
 process.env.XDG_DATA_HOME = join(home, ".local/share");
 delete process.env.OPENCODE_DB;
 process.env.OPENBOT_OPENCODE_PATH = fakeOpenCode;
 process.env.FAKE_OPENCODE_LOG = logPath;
+process.env.FAKE_SKILL_FOLDER = skillFolder;
 mkdirSync(home, { recursive: true });
+mkdirSync(skillFolder, { recursive: true });
+writeFileSync(join(skillFolder, "SKILL.md"), "x".repeat(400));
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -99,6 +103,16 @@ function handle(message) {
       return write({ id: message.id, error: { code: -32603, message: "Internal error: The model server failed.", data: { errorName: "provider.unknown" } } });
     }
     const match = /tokens=(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)/.exec(text);
+    if (text.includes("loadSkills")) {
+      const update = (value) => write({ method: "session/update", params: { sessionId: params.sessionId, update: value } });
+      const load = (toolCallId, rawInput, end) => {
+        update({ sessionUpdate: "tool_call", toolCallId, title: "skill", kind: "other", status: "pending", rawInput, ...(rawInput.id ? { name: "skill" } : {}) });
+        update({ sessionUpdate: "tool_call_update", toolCallId, ...end });
+      };
+      load("skill-2", { id: "release-notes" }, { status: "completed", rawOutput: { metadata: { name: "release-notes", directory: process.env.FAKE_SKILL_FOLDER } } });
+      load("skill-2-failed", { id: "unknown-skill" }, { status: "failed", rawOutput: { error: "Unable to load skill unknown-skill" } });
+      load("skill-1", { name: "old-notes" }, { status: "completed", title: "Loaded skill: old-notes" });
+    }
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
     if (!match) return write({ id: message.id, result: { stopReason: "end_turn" } });
     const [input, cached, written, output, thought] = match.slice(1).map(Number);
@@ -357,8 +371,22 @@ try {
   await waitFor("the first turn to end", () => isIdle(agents, agent.id));
 
   const second: Turn = { input: 1_000, cached: 9_000, written: 0, output: 200, thought: 0 };
-  await send(agent.id, second, "smaller second turn");
+  await sendText(agent.id, `${message(second)} loadSkills`, "smaller second turn", "completed");
   await check("smaller second turn", threadId, 1, second, null);
+  const skillLoads = () =>
+    sqlite()
+      .prepare("SELECT skill, tokens FROM agent_usage_skill_loads WHERE agent_id = ? ORDER BY skill")
+      .all(agent.id);
+  const loadedSkills = [
+    { skill: "old-notes", tokens: null },
+    { skill: "release-notes", tokens: 100 },
+  ];
+  await waitFor("the skill loads", () => skillLoads().length >= loadedSkills.length);
+  assert.deepEqual(
+    skillLoads().map((row) => ({ ...row })),
+    loadedSkills,
+    "The skill tool of OpenCode 1 and 2 counts, a failed call does not.",
+  );
 
   const third: Turn = { input: 15_000, cached: 6_000, written: 2_000, output: 900, thought: 400, sessionCost: 0.2 };
   await send(agent.id, third, "larger third turn");
@@ -372,8 +400,9 @@ try {
   await waitFor("OpenCode to start again", () => protocol().find((entry) => entry.start && entry.pid !== killedPid));
   await waitFor("the provider to be ready again", () => agents.getStatus().phase === "ready");
   const fourth: Turn = { input: 500, cached: 6_500, written: 0, output: 100, thought: 50, sessionCost: 0.26 };
-  await send(agent.id, fourth, "turn after a restart");
+  await sendText(agent.id, `${message(fourth)} loadSkills`, "turn after a restart", "completed");
   await check("turn after a restart", threadId, 3, fourth, 0.06);
+  assert.equal(skillLoads().length, loadedSkills.length, "A call that comes again after a restart counts once.");
   assert.equal(
     store.activeProviderSession(agent.id)?.externalSessionId,
     session,

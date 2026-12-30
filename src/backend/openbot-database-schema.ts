@@ -7,11 +7,13 @@ import type { OpenBotMigration } from "./migrations/migration";
 import { MIGRATIONS } from "./migrations/registry";
 
 const BASELINE_SCHEMA_VERSION = 8;
+const LARGE_SCAN_MIGRATION_VERSIONS = new Set<number>([40, 41, 43, 67, 70, 73, 74, 81, 83, 89, 92]);
 
 export interface OpenBotSchemaInspection {
   readonly hasSchema: boolean;
   readonly appliedVersions: readonly number[];
   readonly needsMigration: boolean;
+  readonly needsReadAhead: boolean;
 }
 
 interface OpenBotMigrationOptions {
@@ -25,20 +27,32 @@ const logger = createOpenBotLogger("openbot-database-schema");
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? BASELINE_SCHEMA_VERSION;
 
+function migrationNeedsReadAhead(migration: OpenBotMigration): boolean {
+  return (
+    Boolean(migration.disableForeignKeys) ||
+    Boolean(migration.vacuumAfterCommit) ||
+    LARGE_SCAN_MIGRATION_VERSIONS.has(migration.version)
+  );
+}
+
 export function inspectOpenBotSchema(db: DatabaseSync): OpenBotSchemaInspection {
   const appliedVersions = readAppliedVersionsOrNull(db);
   if (appliedVersions !== null) {
     const currentVersion = latestAppliedVersion(appliedVersions);
+    const pending = MIGRATIONS.filter((migration) => migration.version > currentVersion);
     return {
       hasSchema: true,
       appliedVersions,
-      needsMigration: MIGRATIONS.some((migration) => migration.version > currentVersion),
+      needsMigration: pending.length > 0,
+      needsReadAhead: pending.some(migrationNeedsReadAhead),
     };
   }
+  const hasSchema = hasExistingSchema(db);
   return {
-    hasSchema: hasExistingSchema(db),
+    hasSchema,
     appliedVersions: [],
     needsMigration: true,
+    needsReadAhead: hasSchema,
   };
 }
 

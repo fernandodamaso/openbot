@@ -6,6 +6,7 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Son işlemede bir GitHub kontrolü başarısız oldu.",
   "status.agent.followUpsMeetingReason": "Katılımcılar: {people}",
   "status.agent.mcpToolApproval": "{app} uygulamasını kullan: {tool}",
+  "status.agent.choiceLimit": { one: "Yalnızca {count} tane seç.", other: "En fazla {count} tane seç." },
   "status.agent.mcpConsentAllowOnce": "Bir kez izin ver",
   "status.agent.mcpConsentAllowOnceDetail": "{name} için bu isteğe izin ver.",
   "status.agent.mcpConsentAllowAlways": "Her zaman izin ver",
@@ -109,6 +110,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "Sonuç {channel} kanalında görünür ve bu sunucuda kanalı okuyan her üye onu görebilir.",
   "status.agent.creditsHoldBalance": "Bu işlem {credits} kredi kullanır, bakiye {balance} kredidir.",
+  "status.agent.creditsHoldPaidOnly":
+    "Bu işlem {credits} kredi kullanır, bakiye {balance} kredidir. Ücretsiz krediler ({free}) {model} için geçerli değil.",
   "status.agent.creditsHoldAgentsOff": "Bu sunucudaki ajanlar kredi kullanamaz.",
   "status.agent.screenCapturePermissionNext": "Ardından macOS, OpenBot için Ekran Kaydı'na izin vermenizi isteyebilir.",
   "status.agent.screenCaptureDisplay": "{name} ekranını yakala ve görüntüyü ajanın modeline gönder.",
@@ -198,6 +201,8 @@ export const messages = {
   "status.agent.meetStepOpen": "Toplantı açılıyor.",
   "status.agent.meetStepName": "Konuk adı {guest} giriliyor.",
   "status.agent.meetStepRequest": "{guest} olarak Google Meet erişimi isteniyor.",
+  "status.agent.meetRefused":
+    "Google Meet konuğu reddetti ve nedenini belirtmedi. Yeniden denemek için “Reconnect” seçeneğini belirleyin.",
   "status.agent.meetNotStarted": "Google Meet görüşmesi başlamadı. Birkaç dakika sonra tekrar deneyin.",
   "status.agent.meetStoppedAt": "Google Meet şu adımda durdu: {detail}",
   "status.agent.meetStoppedWaiting": "{guest} katılmayı beklerken Google Meet durdu.",
@@ -327,6 +332,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Gönderme",
   "status.agent.gmailSend.sendAlways": "Gönder, bir daha sorma",
   "status.agent.gmailSend.automaticTitle": "Bu e-posta gönderiliyor",
+  "status.agent.emailSend.signature": "İmza",
+  "status.agent.emailSend.noSignature": "Yok. Bu posta kutusunun varsayılan imzası yok.",
+  "status.agent.emailSend.signatureUnread": "Yok. OpenBot imzaları okuyamadı.",
+  "status.agent.emailSend.original": "Özgün ileti",
+  "status.agent.emailSend.originalNewPeople": "Eklenmedi. Alıcılardan biri özgün e-postada yok.",
+  "status.agent.emailSend.originalTooLong": "Eklenmedi. Yeterli yer yok.",
   "status.agent.questionLateSkipped": "Bu soruyu geçtim.",
   "status.agent.channelAssignedTo": "{name} adlı ajana atandı.",
   "status.agent.channelContinuedWith": "{name} mevcut işe devam ediyor.",

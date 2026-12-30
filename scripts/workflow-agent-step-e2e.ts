@@ -121,6 +121,67 @@ const assetsGraph = (agentId: string, fileIds: readonly string[]): WorkflowGraph
   strokes: [],
 });
 
+const APPROVED = "A person clicked Approve in this workflow for";
+const approvalGraph = (agentId: string): WorkflowGraph => ({
+  nodes: [
+    { id: "plan", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Publish the plan." } },
+    { id: "gate", kind: "approval", at: { x: 300, y: 0 }, fields: { question: "Publish it?" } },
+    { id: "check", kind: "condition", at: { x: 600, y: 0 }, fields: { rule: "Is it a plan?" } },
+    { id: "notes", kind: "prompt", at: { x: 600, y: 300 }, fields: { text: "Use short words." } },
+    { id: "photo", kind: "asset", at: { x: 600, y: 900 }, fields: { fileId: "asset-file" } },
+    { id: "agent", kind: "agent", at: { x: 900, y: 0 }, fields: { agentId, task: "Do the approved work." } },
+    { id: "mixed", kind: "agent", at: { x: 900, y: 300 }, fields: { agentId, task: "Do the mixed work." } },
+    { id: "open", kind: "agent", at: { x: 900, y: 600 }, fields: { agentId, task: "Do the other work." } },
+    { id: "joined", kind: "condition", at: { x: 600, y: 1200 }, fields: { rule: "Is it a plan?" } },
+    { id: "partly", kind: "agent", at: { x: 900, y: 1200 }, fields: { agentId, task: "Do the partly approved work." } },
+    { id: "unused", kind: "approval", at: { x: 900, y: 1350 }, fields: { question: "Publish the other?" } },
+    { id: "rejoin", kind: "condition", at: { x: 1200, y: 1350 }, fields: { rule: "Is it a plan?" } },
+    { id: "after", kind: "agent", at: { x: 1500, y: 1350 }, fields: { agentId, task: "Do the rejoined work." } },
+    { id: "blank", kind: "prompt", at: { x: 0, y: 1500 }, fields: { text: "" } },
+    { id: "go", kind: "approval", at: { x: 300, y: 1500 }, fields: { question: "Continue?" } },
+    { id: "next", kind: "agent", at: { x: 900, y: 1500 }, fields: { agentId, task: "Do the next work." } },
+  ],
+  edges: [
+    { id: "plan>gate", from: "plan", to: "gate", type: "text" },
+    { id: "gate>check", from: "gate", to: "check", type: "text" },
+    { id: "check>agent", from: "check", to: "agent", type: "text", branch: "yes" },
+    { id: "photo>agent", from: "photo", to: "agent", type: "file" },
+    { id: "notes>mixed", from: "notes", to: "mixed", type: "text" },
+    { id: "gate>mixed", from: "gate", to: "mixed", type: "text" },
+    { id: "notes>open", from: "notes", to: "open", type: "text" },
+    { id: "gate>joined", from: "gate", to: "joined", type: "text" },
+    { id: "notes>joined", from: "notes", to: "joined", type: "text" },
+    { id: "joined>partly", from: "joined", to: "partly", type: "text", branch: "yes" },
+    { id: "check>unused", from: "check", to: "unused", type: "text", branch: "no" },
+    { id: "gate>rejoin", from: "gate", to: "rejoin", type: "text" },
+    { id: "unused>rejoin", from: "unused", to: "rejoin", type: "text" },
+    { id: "rejoin>after", from: "rejoin", to: "after", type: "text", branch: "yes" },
+    { id: "blank>go", from: "blank", to: "go", type: "text" },
+    { id: "go>next", from: "go", to: "next", type: "text" },
+  ],
+  strokes: [],
+});
+
+const READY_RULE = "Is the draft ready?";
+const readyReplies = ["no", null, "yes"];
+const approvalLoopGraph = (agentId: string): WorkflowGraph => ({
+  nodes: [
+    { id: "plan", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Publish the plan." } },
+    { id: "gate", kind: "approval", at: { x: 300, y: 0 }, fields: { question: "Publish it?" } },
+    { id: "ready", kind: "condition", at: { x: 600, y: 0 }, fields: { rule: READY_RULE } },
+    { id: "rewrite", kind: "llm", at: { x: 900, y: 300 }, fields: { prompt: "Rewrite the draft." } },
+    { id: "agent", kind: "agent", at: { x: 900, y: 0 }, fields: { agentId, task: "Do the rewritten work." } },
+  ],
+  edges: [
+    { id: "plan>gate", from: "plan", to: "gate", type: "text" },
+    { id: "gate>ready", from: "gate", to: "ready", type: "text" },
+    { id: "ready>rewrite", from: "ready", to: "rewrite", type: "text", branch: "no" },
+    { id: "rewrite>ready", from: "rewrite", to: "ready", type: "text" },
+    { id: "ready>agent", from: "ready", to: "agent", type: "text", branch: "yes" },
+  ],
+  strokes: [],
+});
+
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-agent-step-"));
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
@@ -160,9 +221,13 @@ async function open() {
           report.stopped.push({ agentId, deliveryId });
         }),
       generateText: (request) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           report.modelRequests.push({ prompt: request.prompt, images: request.images });
-          return "Seen";
+          if (request.prompt.includes(READY_RULE)) {
+            const reply = readyReplies.shift();
+            return reply ? Effect.succeed(reply) : Effect.fail({ message: "The model did not answer." });
+          }
+          return Effect.succeed(request.prompt.startsWith("You judge one condition") ? "yes" : "Seen");
         }),
       generateMedia: () => Effect.succeed(GENERATED_FILE),
       filePath: (attachmentId) => Effect.succeed(attachmentId === DELETED_FILE ? null : storedPath(attachmentId)),
@@ -318,6 +383,79 @@ try {
       .filter((handoff) => handoff.agentId !== "agent-viewer")
       .every((handoff) => handoff.sourcePaths.length === 0),
     report.handoffs,
+  );
+
+  const approval = await startRun(workflows, "Publish", "agent-approved", approvalGraph("agent-approved"));
+  const asked = await runUntil(workflows, approval.runId, (detail) =>
+    ["gate", "go"].every((id) => detail.steps.some((step) => step.nodeId === id && step.status === "approval")),
+  );
+  const sentFor = (task: string) => report.handoffs.find((handoff) => handoff.text.includes(task))?.text;
+  check("no step after an approval starts before the person decides", !sentFor("Do the approved work."), asked);
+  for (const step of asked.steps.filter((each) => each.status === "approval"))
+    await runCauseEffect(workflows.decide({ stepId: step.id, approved: true }));
+  await runUntil(workflows, approval.runId, (detail) =>
+    ["agent", "mixed", "open", "partly", "after", "next"].every((id) =>
+      detail.steps.some((step) => step.nodeId === id),
+    ),
+  );
+  const approvedText = sentFor("Do the approved work.") ?? "";
+  check(
+    "an agent step after an approval learns that a person approved its input, before the input",
+    approvedText.includes(`${APPROVED} the text input of this step.`) &&
+      approvedText.indexOf(APPROVED) < approvedText.indexOf("--- input ---"),
+    approvedText,
+  );
+  check(
+    "the approval note does not cover a file that the person did not see",
+    approvedText.includes("The attached file comes from a step before this one.") &&
+      approvedText.includes("It does not cover attached files, other values in the task, or other actions."),
+    approvedText,
+  );
+  check(
+    "an agent step with one approved input learns which input a person approved",
+    sentFor("Do the mixed work.")?.includes(`${APPROVED} Input 2.`) === true,
+    sentFor("Do the mixed work."),
+  );
+  check(
+    "an agent step gets no approval note when a condition joined approved text with other text",
+    sentFor("Do the partly approved work.")?.includes(APPROVED.slice(0, -4)) === false,
+    sentFor("Do the partly approved work."),
+  );
+  check(
+    "an agent step keeps the approval note when a branch that was not taken also joins at the condition",
+    sentFor("Do the rejoined work.")?.includes(`${APPROVED} the text input of this step.`) === true,
+    sentFor("Do the rejoined work."),
+  );
+  check(
+    "an agent step after an approval with no text learns of the approval and of no input",
+    sentFor("Do the next work.")?.includes("in this workflow right before this step.") === true,
+    sentFor("Do the next work."),
+  );
+  check(
+    "an agent step with no approval before it gets no approval note",
+    sentFor("Do the other work.")?.includes(APPROVED) === false,
+    sentFor("Do the other work."),
+  );
+
+  const loop = await startRun(workflows, "Rewrite", "agent-loop", approvalLoopGraph("agent-loop"));
+  const loopAsked = await runUntil(workflows, loop.runId, (detail) =>
+    detail.steps.some((step) => step.nodeId === "gate" && step.status === "approval"),
+  );
+  const loopGate = loopAsked.steps.find((step) => step.nodeId === "gate");
+  assert.ok(loopGate);
+  await runCauseEffect(workflows.decide({ stepId: loopGate.id, approved: true }));
+  const loopFailed = await runUntil(workflows, loop.runId, (detail) => detail.run.status === "failed");
+  const failedCondition = loopFailed.steps.find((step) => step.nodeId === "ready" && step.status === "failed");
+  assert.ok(failedCondition);
+  await runCauseEffect(workflows.retryStep({ stepId: failedCondition.id, requestId: crypto.randomUUID() }));
+  await runUntil(workflows, loop.runId, (detail) =>
+    detail.steps.some((step) => step.nodeId === "agent" && step.status === "running"),
+  );
+  const rewritten = sentFor("Do the rewritten work.");
+  check(
+    "a retried condition that also read an unapproved answer gives the next agent no approval note",
+    rewritten?.includes("Seen") === true && !rewritten.includes("A person clicked Approve"),
+    rewritten,
   );
 
   const threaded = await startRun(

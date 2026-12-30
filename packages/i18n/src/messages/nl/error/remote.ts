@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Er zijn te veel streams van de host open.",
   "error.remote.streamSocketFailed": "De streamsocket van de host is mislukt.",
   "error.remote.signalRecoveryFailed": "Herstel van Remote Signal is mislukt.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Deze computer kon niet op tijd verbinding maken met de verbindingsdienst van OpenBot. Controleer de internetverbinding, vpn of proxy en probeer het opnieuw.",
   "error.remote.signalTimeout": "De verbinding met Remote Signal duurde te lang.",
   "error.remote.serverConnectionReplaced": "De serververbinding is vervangen.",
   "error.remote.selectedServerOffline": "De gekozen server is offline.",
@@ -225,10 +227,14 @@ export const messages = {
   "error.remote.directoryTimeout": "De OpenBot-service reageerde niet op tijd. Probeer het opnieuw.",
   "error.remote.inviteAlreadyUsed": "Deze uitnodiging is al gebruikt. Vraag om een nieuwe uitnodiging.",
   "error.remote.inviteNotFound": "Deze uitnodiging bestaat niet of is verlopen. Vraag om een nieuwe uitnodiging.",
-  "error.remote.licenseUsersFull":
-    "De licentie van de eigenaar van de server heeft geen vrije gebruiker. Vraag de eigenaar om een gebruiker aan de licentie toe te voegen.",
   "error.remote.memberLimitReached":
     "Deze host heeft het maximumaantal leden bereikt. Vraag de eigenaar om ruimte te maken.",
+  "error.remote.organizationLicenseNeeded":
+    "Deze server hoort bij een organisatie. Vraag een beheerder van de organisatie om deze persoon uit te nodigen.",
+  "error.remote.organizationLicensesFull":
+    "Alle licenties van de organisatie zijn in gebruik. Vraag de eigenaar om een licentie toe te voegen.",
+  "error.remote.organizationMembersOnly":
+    "Deze server hoort bij een organisatie. Vraag de eigenaar of een beheerder om een licentie om deel te nemen.",
   "error.remote.hostNotRegistered": "Deze host is niet meer geregistreerd bij de OpenBot-service.",
   "error.remote.membershipEnded": "Je bent geen lid meer van deze host. Vraag de eigenaar om een nieuwe uitnodiging.",
   "error.remote.membershipChanged":

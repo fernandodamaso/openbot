@@ -23,11 +23,15 @@ export const DrawerEdgeBlur = memo(function DrawerEdgeBlur({
   left,
   target,
   barHeight,
+  surface = "sidebar",
+  solid = false,
 }: {
   edge: "top" | "bottom";
   left: number;
   target: RefObject<ViewInstance | null>;
   barHeight: number;
+  surface?: "sidebar" | "sheet";
+  solid?: boolean;
 }) {
   const id = useId().replaceAll(":", "");
   const colorScheme = useColorScheme();
@@ -83,7 +87,7 @@ export const DrawerEdgeBlur = memo(function DrawerEdgeBlur({
             </MaskedView>
           ))
         : null}
-      {!isIOS || colorScheme === "dark" ? (
+      {!isIOS || solid || colorScheme === "dark" ? (
         <MaskedView style={StyleSheet.absoluteFill} maskElement={fadeMask(`drawer-tint-${id}`, 1)}>
           {ANDROID_BLUR ? (
             <BlurView
@@ -94,7 +98,10 @@ export const DrawerEdgeBlur = memo(function DrawerEdgeBlur({
               style={StyleSheet.absoluteFill}
             />
           ) : null}
-          <View className="flex-1 bg-sidebar" style={{ opacity: TINT_OPACITY }} />
+          <View
+            className={surface === "sheet" ? "flex-1 bg-sheet" : "flex-1 bg-sidebar"}
+            style={{ opacity: solid ? 1 : TINT_OPACITY }}
+          />
         </MaskedView>
       ) : null}
     </View>

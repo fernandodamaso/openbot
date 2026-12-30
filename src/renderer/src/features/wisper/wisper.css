@@ -1,0 +1,295 @@
+:root[data-surface="wisper"],
+:root[data-surface="wisper"] body,
+:root[data-surface="wisper"] #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+}
+
+.wisper-surface {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 28px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.wisper-drip-goo {
+  position: absolute;
+}
+
+.wisper-drip-liquid {
+  position: fixed;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.wisper-drip-liquid > div {
+  position: absolute;
+  background: var(--openbot-bg-frame);
+}
+
+.wisper-drip-edge {
+  bottom: 0;
+  left: 50%;
+  width: calc(3 * var(--openbot-control-sm));
+  transform: translateX(-50%);
+}
+
+.wisper-drip-shape {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--openbot-bg-frame);
+  box-shadow: 0 0 0 1px var(--openbot-dialog-ring);
+}
+
+.wisper-pill {
+  --wisper-morph: 300ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  width: 256px;
+  height: 48px;
+  place-items: center;
+  padding-inline: 16px;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-frame);
+  box-shadow: 0 0 0 1px var(--openbot-dialog-ring);
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-sans);
+  user-select: none;
+  opacity: 1;
+  transition:
+    width var(--wisper-morph),
+    height var(--wisper-morph),
+    padding-inline var(--wisper-morph);
+}
+
+.wisper-pill[data-phase="idle"] {
+  width: 108px;
+  height: 26px;
+  padding-inline: 12px;
+}
+
+.wisper-pill[data-preview] {
+  opacity: 1;
+}
+
+.wisper-pill[data-minimal]:not([data-phase="idle"]) {
+  width: 172px;
+  padding-inline: 18px;
+}
+
+.wisper-pill[data-phase="error"] {
+  width: 296px;
+  padding-inline: 18px;
+}
+
+@keyframes wisper-barrel-roll {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 360deg;
+  }
+}
+
+.wisper-pill[data-barrel-roll] {
+  animation: wisper-barrel-roll 680ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.wisper-pill-body {
+  grid-area: 1 / 1;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  transition:
+    opacity var(--openbot-duration-normal) var(--openbot-ease-out),
+    transform var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.wisper-pill[data-phase="idle"] .wisper-pill-body {
+  opacity: 0.78;
+}
+
+.wisper-pill[data-phase="error"] .wisper-pill-body {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.wisper-pill-wave {
+  display: block;
+  width: 156px;
+  height: 30px;
+  flex: 1 1 80px;
+  min-width: 78px;
+  max-width: 156px;
+  color: var(--openbot-text-primary);
+  mask-image: linear-gradient(to right, transparent 0%, currentColor 18%, currentColor 82%, transparent 100%);
+  transition:
+    height var(--wisper-morph),
+    color var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.wisper-pill[data-phase="idle"] .wisper-pill-wave {
+  height: 14px;
+}
+
+.wisper-pill[data-phase="transcribing"] .wisper-pill-wave,
+.wisper-pill[data-phase="done"] .wisper-pill-wave {
+  color: var(--openbot-accent-text);
+}
+
+.wisper-pill-stat-slot {
+  display: flex;
+  width: 68px;
+  padding-inline-start: 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  opacity: 1;
+  transition:
+    width var(--wisper-morph),
+    padding-inline-start var(--wisper-morph),
+    opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.wisper-pill[data-phase="idle"] .wisper-pill-stat-slot,
+.wisper-pill[data-minimal] .wisper-pill-stat-slot,
+.wisper-pill[data-phase="error"] .wisper-pill-stat-slot {
+  width: 0;
+  padding-inline-start: 0;
+  opacity: 0;
+}
+
+.wisper-pill-stat-stack {
+  position: relative;
+  display: grid;
+  width: 60px;
+  min-width: 60px;
+  place-items: center end;
+}
+
+.wisper-pill-stat {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  min-width: 60px;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-end;
+  white-space: nowrap;
+  font-family: var(--openbot-font-mono);
+  line-height: 1;
+  gap: 2px;
+  transition:
+    opacity var(--openbot-duration-normal) var(--openbot-ease-out),
+    transform var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.wisper-pill-stat-wpm {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.wisper-pill[data-phase="done"] .wisper-pill-stat-timer {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.wisper-pill[data-phase="done"] .wisper-pill-stat-wpm {
+  opacity: 1;
+  transform: none;
+}
+
+.wisper-pill-stat-value {
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--openbot-text-primary);
+}
+
+.wisper-pill-stat-wpm .wisper-pill-stat-value {
+  color: var(--openbot-accent-text);
+}
+
+.wisper-pill-stat-label {
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-regular);
+  text-transform: lowercase;
+  line-height: 1;
+  color: var(--openbot-text-muted);
+  opacity: 0.68;
+}
+
+.wisper-pill-stat-wpm .wisper-pill-stat-label {
+  color: var(--openbot-accent-text);
+  opacity: 0.74;
+}
+
+.wisper-pill-error {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-medium);
+  color: var(--openbot-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: scale(0.95);
+  transition:
+    opacity var(--openbot-duration-normal) var(--openbot-ease-out),
+    transform var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.wisper-pill[data-phase="error"] .wisper-pill-error {
+  opacity: 1;
+  transform: none;
+}
+
+.settings-wisper-preview {
+  display: flex;
+  min-height: 84px;
+  align-items: center;
+  justify-content: center;
+  padding: var(--openbot-space-4);
+  border-bottom: 1px solid var(--openbot-border-subtle);
+  background: var(--openbot-bg-surface-subtle);
+}
+
+.settings-wisper-preview-trigger {
+  height: auto;
+  padding: 0;
+  border-radius: var(--openbot-radius-pill);
+  background: transparent;
+}
+
+.settings-wisper-preview-trigger:hover {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wisper-pill,
+  .wisper-pill-body,
+  .wisper-pill-wave,
+  .wisper-pill-stat-slot,
+  .wisper-pill-stat,
+  .wisper-pill-error {
+    transition: none;
+    transform: none;
+    animation: none;
+  }
+}

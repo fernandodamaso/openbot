@@ -573,6 +573,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "ไม่มีโมเดลในที่นี้ที่รู้จักทุกภาษาของคุณดี",
   "mobile.settings.voice.models.gradeHelp":
     "เกรดตัวอักษรคือการประเมินของ OpenBot ว่าโมเดลรู้จักแต่ละภาษาของคุณดีเพียงใด จาก A (ดีที่สุด) ถึง C เมื่อมี 3 ภาษาขึ้นไป แถวจะแสดงเกรดที่ต่ำที่สุด ขีดหมายความว่าโมเดลไม่รองรับภาษานั้น",
+  "mobile.settings.voice.models.gptLiveOn":
+    "เสียงสด GPT เปิดอยู่ เมื่อเซิร์ฟเวอร์รองรับ การสนทนาด้วยเสียงกับเอเจนต์จะใช้เสียงสด GPT ไม่ใช่เสียงตอบกลับนี้ หากต้องการใช้เสียงตอบกลับ ให้ปิดเสียงสด GPT ใน การตั้งค่า > เสียง",
   "mobile.settings.voice.models.gradeUnknown": "ขึ้นอยู่กับเซิร์ฟเวอร์",
   "mobile.settings.voice.models.notSupported": "ไม่รองรับ",
   "mobile.settings.voice.models.allLanguages": "ทั้งหมด",
@@ -614,10 +616,12 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "ผิดพลาดน้อยกว่า Parakeet v3 ใน 25 ภาษายุโรปเดียวกัน",
   "mobile.settings.voice.models.description.zipformerThai": "ภาษาไทยเท่านั้น ขนาดเล็กและรวดเร็ว",
   "mobile.settings.voice.models.description.lomasubOpen": "ภาษาไทยเท่านั้น ผิดพลาดน้อยกว่า Zipformer Thai",
+  "mobile.settings.voice.models.description.tinyAsr": "65 ภาษา ดาวน์โหลดขนาดเล็กต่อภาษา ตรวจจับภาษาที่พูดได้ หรือเลือกภาษาเองได้",
   "mobile.settings.voice.models.description.senseVoice": "จีน กวางตุ้ง ญี่ปุ่น เกาหลี และอังกฤษ รวดเร็ว",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "มากกว่า 90 ภาษา ส่งเสียงพูดของคุณไปยัง ElevenLabs",
   "mobile.settings.voice.models.description.serverListen": "ทำงานบนเซิร์ฟเวอร์เสียงของคุณเอง เช่น Whisper",
@@ -647,6 +651,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "ออฟไลน์",
   "mobile.settings.voice.gptLive.status.update": "ต้องใช้ OpenBot เวอร์ชันใหม่กว่าบนคอมพิวเตอร์",
   "mobile.settings.voice.gptLive.status.signIn": "ลงชื่อเข้าใช้ Codex ด้วย ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "เสียงสด Gemini",
+  "mobile.settings.voice.geminiLive.footer":
+    "ในบทสนทนาด้วยเสียงกับเอเจนต์ เสียงสด Gemini จะฟังและพูดแทนโทรศัพท์เครื่องนี้ โดยใช้คีย์ Gemini API ของเซิร์ฟเวอร์ และ Google จะเรียกเก็บเงินจากเจ้าของคีย์ เสียงของคุณส่งระหว่างโทรศัพท์เครื่องนี้กับ Google และ Google จะพูดคำตอบของเอเจนต์ เซิร์ฟเวอร์อื่นใช้เสียงของโทรศัพท์เครื่องนี้",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "เจ้าของหรือผู้ดูแลบันทึกคีย์ Gemini API ในการตั้งค่าเซิร์ฟเวอร์ของ OpenBot บนคอมพิวเตอร์",
+  "mobile.settings.voice.geminiLive.status.key": "ต้องใช้คีย์ Gemini API",
   "mobile.settings.voice.server.title": "เซิร์ฟเวอร์เสียง",
   "mobile.settings.voice.server.footer":
     "เซิร์ฟเวอร์ของคุณเองที่มีเส้นทาง OpenAI /v1/audio เช่น Speaches หรือ Kokoro-FastAPI เช่นเดียวกับบนเดสก์ท็อป OpenBot ส่งเสียงที่บันทึกและข้อความคำตอบไปยังที่อยู่นั้นเท่านั้น และโทรศัพท์ต้องเข้าถึงได้ เช่น อยู่ในเครือข่ายเดียวกัน",
@@ -676,6 +686,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "ค่าเริ่มต้น",
   "mobile.settings.agents.on": "เปิด",
   "mobile.settings.agents.off": "ปิด",
+  "mobile.settings.agents.viewOnly": "ดูอย่างเดียว",
+  "mobile.settings.agents.full": "เต็มสิทธิ์",
   "mobile.settings.agents.count": "เปิด {on} จาก {total}",
   "mobile.settings.agents.followDefault": "ค่าเริ่มต้น ({value})",
   "mobile.settings.agents.default": "ค่าเริ่มต้น",
@@ -853,6 +865,7 @@ export const messages = {
     "บทสนทนาด้วยเสียงใน {car} ต้องใช้ตัวเลือกนี้ OpenBot จะฟังเฉพาะเสียงของคุณจากไมโครโฟนรถ เสียงเอเจนต์จากลำโพงและคนอื่นในรถจึงไม่เข้าไปในข้อความของคุณ",
   "mobile.settings.voice.carPlay.needsProfile":
     "บทสนทนาด้วยเสียงใน {car} จะปิดอยู่จนกว่าคุณจะบันทึกเสียงด้วยไมโครโฟนรถ ไมโครโฟนรถได้ยินเสียงของคุณต่างจากโทรศัพท์ OpenBot จึงเก็บการบันทึกแยกไว้สำหรับรถ",
-  "mobile.settings.voice.carPlay.connect": "เชื่อมต่อโทรศัพท์เครื่องนี้กับ {car} เพื่อบันทึกด้วยไมโครโฟนรถ ทำขณะที่รถจอดอยู่",
+  "mobile.settings.voice.carPlay.connect":
+    "เชื่อมต่อโทรศัพท์เครื่องนี้กับ {car} แล้วเปิด OpenBot บนหน้าจอรถ จากนั้นบันทึกเสียงที่นี่ด้วยไมโครโฟนรถขณะที่รถจอดอยู่",
   "mobile.settings.voice.carPlay.deleteBody": "บทสนทนาด้วยเสียงใน {car} จะปิดอยู่จนกว่าคุณจะบันทึกเสียงในรถอีกครั้ง",
 } as const satisfies PartialTranslation<typeof source>;

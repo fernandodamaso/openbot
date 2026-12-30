@@ -3,6 +3,7 @@ import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { ImageFormat, Skia } from "@shopify/react-native-skia";
 import { Directory, File, Paths } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { drawFlat, flatGeometryKey, flatRestFrame } from "./flat-draw";
 import { loadPlushArt } from "./plush-assets";
 import { drawPlush } from "./plush-draw";
@@ -44,17 +45,25 @@ export function plushPictureName(spec: PlushPictureSpec): string {
 
 export async function renderPlushPicture(spec: PlushPictureSpec): Promise<string> {
   const color = avatarHeadColor(spec.seed, spec.hue, spec.color);
+  const isFlat = avatarStyleForSeed(spec.seed) === "flat";
+  const geometry = isFlat ? null : pictureGeometry(spec);
+  const art = geometry ? await loadPlushArt(geometry.shape, color, spec.pixels) : null;
   const surface = Skia.Surface.Make(spec.pixels, spec.pixels);
   if (!surface) throw new Error("The plush surface is unavailable.");
-  if (avatarStyleForSeed(spec.seed) === "flat") {
-    drawFlat(surface.getCanvas(), flatRestFrame(spec.seed, spec.mood), color, spec.pixels, spec.saturation);
-  } else {
-    const geometry = pictureGeometry(spec);
-    const art = await loadPlushArt(geometry.shape, color, spec.pixels);
-    drawPlush(surface.getCanvas(), plushRestFrame(geometry), art, spec.pixels, spec.saturation);
+  let snapshot: ReturnType<typeof surface.makeImageSnapshot> | null = null;
+  try {
+    if (isFlat) {
+      drawFlat(surface.getCanvas(), flatRestFrame(spec.seed, spec.mood), color, spec.pixels, spec.saturation);
+    } else if (geometry && art) {
+      drawPlush(surface.getCanvas(), plushRestFrame(geometry), art, spec.pixels, spec.saturation);
+    }
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    return snapshot.encodeToBase64(ImageFormat.PNG);
+  } finally {
+    snapshot?.dispose();
+    surface.dispose();
   }
-  surface.flush();
-  return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG);
 }
 
 const folder = () => new Directory(Paths.cache, FOLDER);
@@ -64,17 +73,23 @@ const pending = new Map<string, Promise<string | null>>();
 let queue: Promise<unknown> = Promise.resolve();
 let writtenSinceEvict: number | null = null;
 
-function evict(directory: Directory) {
+async function evict(directory: Directory): Promise<void> {
   writtenSinceEvict = 0;
-  const files = directory.list().flatMap((entry) => (entry instanceof File ? [entry] : []));
+  const names = await FileSystem.readDirectoryAsync(directory.uri);
+  if (names.length <= MAX_FILES) return;
+  const entries = await Promise.all(
+    names.map(async (name) => {
+      const file = new File(directory, name);
+      const info = await FileSystem.getInfoAsync(file.uri);
+      return info.exists && !info.isDirectory ? { name, uri: file.uri, modified: info.modificationTime } : null;
+    }),
+  );
+  const files = entries.flatMap((entry) => (entry ? [entry] : []));
   if (files.length <= MAX_FILES) return;
-  const byAge = files
-    .map((file) => ({ file, modified: file.modificationTime ?? 0 }))
-    .sort((a, b) => a.modified - b.modified)
-    .map(({ file }) => file);
-  for (const file of byAge.slice(0, files.length - MAX_FILES)) {
+  files.sort((a, b) => a.modified - b.modified);
+  for (const file of files.slice(0, files.length - MAX_FILES)) {
     saved.delete(file.name);
-    file.delete();
+    await FileSystem.deleteAsync(file.uri, { idempotent: true }).catch(() => undefined);
   }
 }
 
@@ -90,14 +105,14 @@ export function discardFailedPlushPicture(spec: PlushPictureSpec) {
   } catch {}
 }
 
-function writePicture(directory: Directory, name: string, data: string): File {
+async function writePicture(directory: Directory, name: string, data: string): Promise<File> {
   const file = new File(directory, name);
   const staging = new File(directory, `${name}.tmp`);
   try {
-    staging.writeSync(data, { encoding: "base64" });
-    staging.moveSync(file, { overwrite: true });
+    await staging.write(data, { encoding: "base64" });
+    await staging.move(file, { overwrite: true });
   } catch (error) {
-    if (staging.exists) staging.delete();
+    await FileSystem.deleteAsync(staging.uri, { idempotent: true }).catch(() => undefined);
     throw error;
   }
   drawnThisRun.add(name);
@@ -131,10 +146,10 @@ export function loadPlushPicture(spec: PlushPictureSpec): Promise<string | null>
     .then(async () => {
       const data = await renderPlushPicture(spec);
       const directory = folder();
-      directory.create({ intermediates: true, idempotent: true });
-      if (writtenSinceEvict === null || writtenSinceEvict >= EVICT_EVERY) evict(directory);
+      await FileSystem.makeDirectoryAsync(directory.uri, { intermediates: true });
+      if (writtenSinceEvict === null || writtenSinceEvict >= EVICT_EVERY) await evict(directory);
       writtenSinceEvict = (writtenSinceEvict ?? 0) + 1;
-      const file = writePicture(directory, name, data);
+      const file = await writePicture(directory, name, data);
       saved.set(name, file.uri);
       return file.uri;
     })

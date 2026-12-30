@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "ใช้แอปที่เชื่อมต่อของเอเจนต์",
+  "server.mcp.appsShort": "แอป",
   "server.mcp.place": "ตำแหน่งที่แอปทำงาน",
   "server.mcp.placeLocal": "บนคอมพิวเตอร์ของเซิร์ฟเวอร์นี้",
   "server.mcp.placeLocalHint": "ใช้ที่อยู่ภายในเครื่อง คอมพิวเตอร์เครื่องอื่นเชื่อมต่อไม่ได้",
@@ -106,7 +108,7 @@ export const messages = {
   "server.add.use.personal": "ส่วนตัว",
   "server.add.use.work": "งาน",
   "server.add.license.people": "จำนวนคนที่ทำงาน",
-  "server.add.license.minimum": { other: "ตอนนี้มี {count} คนใช้เซิร์ฟเวอร์ของคุณ จึงเลือกน้อยกว่านี้ไม่ได้" },
+  "server.add.license.minimum": { other: "ตอนนี้กำหนดไปแล้ว {count} ไลเซนส์ จึงเลือกน้อยกว่านี้ไม่ได้" },
   "server.add.license.bundle": "แพ็กคู่ −{percent}%",
   "server.add.license.included": "รวม {license}",
   "server.add.license.includedTrial": "รวม {license} ฟรีจนถึง {date}",
@@ -132,12 +134,17 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot จะหยุดเซิร์ฟเวอร์และย้ายเอเจนต์ แชท และไฟล์ไปที่ถังขยะ",
   "server.local.deleteDefaultDescription":
     "OpenBot จะเริ่มใหม่และเก็บฐานข้อมูล แชต และโฟลเดอร์ของเอเจนต์ไว้ 30 วัน จากนั้นจะย้ายไปที่ถังขยะของระบบ ไฟล์ที่แชร์ รายการดาวน์โหลด และเซิร์ฟเวอร์อื่นจะยังอยู่ที่เดิม",
+  "server.local.deleteSharedDescription":
+    "OpenBot จะเริ่มใหม่และนำเซิร์ฟเวอร์นี้ออกจากบัญชีของคุณ บัญชีอื่นบนคอมพิวเตอร์เครื่องนี้ยังใช้เซิร์ฟเวอร์นี้อยู่ เอเจนต์ แชต และไฟล์จึงยังอยู่บนคอมพิวเตอร์เครื่องนี้",
   "server.local.pairingHost": "Mobile Connect ใช้ {name}",
   "server.local.pairingUnavailable": "เลือกเซิร์ฟเวอร์ที่คุณเป็นเจ้าของเพื่อจับคู่โทรศัพท์ หรือลงชื่อเข้าใช้บนโทรศัพท์",
   "server.local.deletedDefault": "เซิร์ฟเวอร์ในเครื่องที่ลบแล้ว",
   "server.local.retention": "คุณกู้คืนเซิร์ฟเวอร์นี้ได้ภายใน 30 วันหลังจากลบ",
   "server.local.restore": "กู้คืนเซิร์ฟเวอร์",
   "server.local.restoreDescription": "OpenBot จะกู้คืนไฟล์ในเครื่องแล้วเริ่มใหม่ คุณอาจต้องเชิญสมาชิกอีกครั้ง",
+  "server.local.leftDescription":
+    "บัญชีอื่นบนคอมพิวเตอร์เครื่องนี้ยังใช้เอเจนต์ แชต และไฟล์ของเซิร์ฟเวอร์นี้อยู่ คุณเพิ่มเซิร์ฟเวอร์นี้กลับเข้าบัญชีของคุณได้",
+  "server.local.rejoinDescription": "OpenBot จะแสดงเซิร์ฟเวอร์นี้ในบัญชีของคุณอีกครั้งแล้วเริ่มใหม่ คุณอาจต้องเชิญสมาชิกอีกครั้ง",
   "server.local.discard": "ย้ายไปถังขยะ",
   "server.local.discardDescription": "OpenBot จะย้ายไฟล์ไปยังถังขยะของระบบทันที หลังจากนั้นคุณจะกู้คืนเซิร์ฟเวอร์นี้ใน OpenBot ไม่ได้อีก",
   "server.local.deleting": "กำลังลบเซิร์ฟเวอร์…",
@@ -676,6 +683,16 @@ export const messages = {
   "server.invite.title": "เชิญผู้คน",
   "server.invite.description": "คำเชิญแบบใช้ครั้งเดียวจะหมดอายุหลัง 24 ชั่วโมง ลิงก์ถาวรไม่มีวันหมดอายุและใช้ได้กับทุกคนที่มีลิงก์",
   "server.invite.method": "วิธีเชิญ",
+  "server.organization.owner": "เซิร์ฟเวอร์นี้เป็นของ {name}",
+  "server.organization.access": "เฉพาะคนที่มีไลเซนส์เท่านั้นที่เข้าร่วมได้",
+  "server.organization.inviteDescription": "คำเชิญแบบใช้ครั้งเดียวหมดอายุหลัง 24 ชั่วโมง ลิงก์ถาวรไม่มีวันหมดอายุ",
+  "server.organization.emailHint": "มีเพียงเจ้าของหรือผู้ดูแลขององค์กรเท่านั้นที่เชิญคนที่ไม่มีไลเซนส์ได้ โดยจะได้รับไลเซนส์ที่ยังว่าง",
+  "server.organization.linkHint": "เฉพาะคนที่มีไลเซนส์อยู่แล้วเท่านั้นที่เข้าร่วมด้วยลิงก์ได้ หากต้องการให้ไลเซนส์แก่ใคร ให้เชิญทางอีเมล",
+  "server.organization.guest": "ผู้เยี่ยมชม",
+  "server.organization.guestLicense": "ไลเซนส์จากองค์กรอื่น",
+  "server.organization.noLicense": "ไม่มีไลเซนส์",
+  "server.organization.unlicensed": "คนที่ไม่มีไลเซนส์ยังเข้าถึงได้ต่อไป กำหนดไลเซนส์ให้พวกเขาได้ในส่วนการเรียกเก็บเงินของการตั้งค่า",
+  "server.organization.unlicensedAdmin": "คนที่ไม่มีไลเซนส์ยังเข้าถึงได้ต่อไป ผู้ดูแลขององค์กรกำหนดไลเซนส์ให้พวกเขาได้",
   "server.invite.email": "อีเมล",
   "server.invite.link": "ลิงก์คำเชิญ",
   "server.invite.permaLink": "ลิงก์ถาวร",
@@ -697,10 +714,13 @@ export const messages = {
   "server.invite.planFull": {
     other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้เปลี่ยนแพ็กเกจในการเรียกเก็บเงิน",
   },
+  "server.invite.fullLicense": {
+    other:
+      "เซิร์ฟเวอร์นี้มีสมาชิกครบสูงสุด {count} คนแล้ว หากต้องการเชิญคนเพิ่ม ให้ซื้อไลเซนส์เพิ่มใน การตั้งค่า > การเรียกเก็บเงิน จากนั้นเซิร์ฟเวอร์ของคุณจะมีได้หนึ่งคนต่อหนึ่งไลเซนส์",
+  },
   "server.invite.planFullAskOwner": {
     other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้ขอให้เจ้าของเปลี่ยนแพ็กเกจ",
   },
-  "server.invite.planFullLicense": "ไลเซนส์ของคุณไม่มีผู้ใช้ว่าง คนใหม่จึงเพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณด้วย",
   "server.invite.qrLabel": "คิวอาร์โค้ดคำเชิญ",
   "server.invite.qrDescription": "สแกนโค้ดนี้ใน OpenBot Mobile เพื่อเข้าร่วมเซิร์ฟเวอร์นี้",
   "server.invite.accepted": "ยอมรับคำเชิญแล้ว",

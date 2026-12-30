@@ -90,6 +90,7 @@ const PROVIDER_STEP_WAIT_MS = 15_000;
 
 export class AgentRemoval {
   readonly #deleting = new Set<string>();
+  readonly #askingAgentIds = new Map<string, ReadonlySet<string>>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
@@ -281,7 +282,8 @@ export class AgentRemoval {
       }));
     const archive = Effect.forEach(
       chats,
-      ({ agentId, sessions }) => this.#threads.archiveDeletedChat(sessions, this.#hooks.chatClient(agentId, "codex")),
+      ({ agentId, sessions }) =>
+        this.#threads.archiveLastCodexSession(sessions, this.#hooks.chatClient(agentId, "codex")),
       { discard: true },
     );
     yield* this.#providerStep(
@@ -411,6 +413,13 @@ export class AgentRemoval {
         stage = "tasks";
         yield* this.#hooks.deleteTasks(agent.id);
         stage = "mailbox";
+        this.#askingAgentIds.set(
+          agent.id,
+          new Set([
+            ...(this.#askingAgentIds.get(agent.id) ?? []),
+            ...this.#mailbox.senderAgentIdsForRecipient(agent.id),
+          ]),
+        );
         const removedWork = yield* this.#mailbox
           .deleteAgentData(agent.id, this.#channels.store.allContextThreads())
           .pipe(toAgentRemovalFailed);
@@ -467,6 +476,11 @@ export class AgentRemoval {
       ),
     );
     yield* Effect.sync(() => {
+      if (Exit.isSuccess(removal)) {
+        const askingAgentIds = [...(this.#askingAgentIds.get(agent.id) ?? [])];
+        this.#askingAgentIds.delete(agent.id);
+        this.#refreshQueues(askingAgentIds.filter((id) => this.#store.has(id)));
+      }
       for (const { agentId, taskId } of threadsWithoutAnswer) this.#hooks.taskAnswerLost(agentId, taskId);
     });
     const removedHistory = Exit.isSuccess(removal)

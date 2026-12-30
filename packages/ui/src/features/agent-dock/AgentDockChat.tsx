@@ -11,6 +11,7 @@ import type {
   LocalBrowserSecretResponse,
 } from "@openbot/contracts/ipc";
 import { AGENT_DOCK_LIMITS, SCREEN_ASK_FILE } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import {
   AppWindow,
   ArrowUp,
@@ -86,6 +87,7 @@ export interface AgentDockChatAnswers {
   usageLimitSend: (limit: AgentDockUsageLimit, option: AgentDockBackupModel, remember: boolean) => Promise<void>;
   usageLimitWait: (limit: AgentDockUsageLimit) => void | Promise<void>;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
 }
 
 export interface AgentDockPendingMessage {
@@ -211,7 +213,7 @@ export function AgentDockChat(props: {
   onPinChange?: ((pinned: boolean) => void) | undefined;
   onRemove: () => void;
   onAdd: () => void;
-  onOpenInMain: () => void;
+  onOpenInMain: (threadId?: string) => void;
   onOpenTakeover: (takeover: AgentDockTakeover) => void;
   onAskScreen?: (() => void) | undefined;
   onOpenWindow?: (() => void) | undefined;
@@ -278,7 +280,9 @@ export function AgentDockChat(props: {
     const current = shownApproval();
     return current ? `${current.approval.agentId}:${current.approval.requestId}:${current.attempt}` : undefined;
   };
-  const prompt = () => (props.answers ? (props.chat.prompt ?? undefined) : undefined);
+  const privatePrompt = () =>
+    props.chat.prompt?.questions.some((question) => question.isSecret) ? props.chat.prompt : undefined;
+  const prompt = () => (props.answers && !privatePrompt() ? (props.chat.prompt ?? undefined) : undefined);
   const promptKey = () => {
     const current = prompt();
     return current ? `${current.agentId}:${current.requestId}:${current.attempt}` : undefined;
@@ -298,7 +302,7 @@ export function AgentDockChat(props: {
     const seated = agentSeat()?.agent;
     return id === seated?.id ? seated : props.agents.find((agent) => agent.id === id);
   };
-  const waitReason = () => (answering() ? null : props.chat.wait);
+  const waitReason = () => (privatePrompt() ? "question" : answering() ? null : props.chat.wait);
   const respond = (current: AgentApproval, decision: "accept" | "decline") =>
     props.answers ? props.answers.approval(current, decision) : Promise.resolve(false);
   const answerPrompt = (current: AgentDockPrompt, answers: Record<string, string[]>) =>
@@ -679,6 +683,7 @@ export function AgentDockChat(props: {
                           onApprove={() => respond(current().approval, "accept")}
                           onReject={() => respond(current().approval, "decline")}
                           media={props.answers?.media}
+                          wholeApproval={props.answers?.wholeApproval}
                           onHold={answeredApproval.hold(current())}
                         />
                       </div>
@@ -711,7 +716,11 @@ export function AgentDockChat(props: {
               <SidebarWaitIcon reason={reason()} />
             </span>
             <span class="agent-dock-wait-title">{t(SIDEBAR_WAIT_TITLE[reason()])}</span>
-            <Button variant="secondary" size="sm" onClick={() => props.onOpenInMain()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => props.onOpenInMain(privatePrompt()?.threadId ?? undefined)}
+            >
               {t(SIDEBAR_WAIT_ACTION[reason()])}
             </Button>
           </div>

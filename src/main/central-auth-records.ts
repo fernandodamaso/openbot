@@ -9,6 +9,7 @@ import {
   type MobileConnectedDevice,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
+import { readOrganizationName } from "@openbot/contracts/license";
 import { type DynamicRecord, isBoolean, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
   optionalServerAppearanceField,
@@ -35,6 +36,7 @@ export interface RemoteHostSummary {
   membershipId: string;
   role: "owner" | "admin" | "member";
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -63,6 +65,8 @@ export interface RemoteMemberRecord {
   name: string | null;
   avatarUrl: string | null;
   chatColor?: AvatarColor | null;
+  licensed?: true;
+  guest?: true;
   role: "owner" | "admin" | "member";
   status: "active" | "revoked";
   createdAt: number;
@@ -192,6 +196,7 @@ export function decodeRemoteHosts(value: unknown): RemoteHostSummary[] {
       throw new Error("Invalid remote host role.");
     const memberLimit = host.memberLimit;
     const validLimit = isNumber(memberLimit) && Number.isSafeInteger(memberLimit) && memberLimit >= 1;
+    const organization = readOrganizationName(host.organization);
     const storageGb = host.storageGb;
     const validStorage = isNumber(storageGb) && Number.isSafeInteger(storageGb) && storageGb >= 1;
     return {
@@ -205,6 +210,7 @@ export function decodeRemoteHosts(value: unknown): RemoteHostSummary[] {
       membershipId: requiredString(host, "membershipId"),
       role: host.role,
       ...(validLimit ? { memberLimit } : {}),
+      ...(organization === null ? {} : { organization }),
       ...(isBoolean(host.licenseRaisesMemberLimit) ? { licenseRaisesMemberLimit: host.licenseRaisesMemberLimit } : {}),
       ...(isBoolean(host.planRaisesMemberLimit) ? { planRaisesMemberLimit: host.planRaisesMemberLimit } : {}),
       ...(isBoolean(host.hosted) ? { hosted: host.hosted } : {}),
@@ -311,6 +317,8 @@ function decodeRemoteMember(value: unknown): RemoteMemberRecord {
     role: record.role,
     status: record.status,
     createdAt: record.createdAt,
+    ...(record.licensed === true ? { licensed: true } : {}),
+    ...(record.guest === true ? { guest: true } : {}),
   };
 }
 

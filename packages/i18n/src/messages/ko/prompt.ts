@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "거부",
   "prompt.approval.cut":
     "이 카드에는 요청의 앞부분만 표시되어 거부만 할 수 있어요. 허용 버튼이 곧 나타나지 않으면 서버의 OpenBot을 업데이트해 주세요.",
+  "prompt.approval.loadingWhole": "전체 요청을 불러오는 중…",
+  "prompt.approval.wholeFailed":
+    "전체 요청을 불러오지 못했어요. 너무 길어서 표시할 수 없을 수도 있어요. 다시 시도하거나, 거부한 뒤 에이전트에게 더 짧은 요청을 부탁하세요.",
+  "prompt.approval.wholeInChat":
+    "이 카드에는 요청의 앞부분만 표시되어 거부만 할 수 있어요. 에이전트 채팅을 열면 전체 요청을 불러올 수 있어요.",
   "prompt.approval.skill.replaceTitle": "{skill} 스킬을 v{version}(으)로 바꿀까요?",
   "prompt.approval.skill.removeTitle": "{skill} 스킬을 제거할까요?",
   "prompt.approval.skill.editsLost": "{files}에서 편집한 내용이 사라집니다.",
@@ -109,6 +114,8 @@ export const messages = {
     other: "동영상 {count}개의 비용은 {cost}입니다. 보유한 크레딧은 {balance}입니다.",
   },
   "prompt.creditsHold.mixedCost": "이미지와 동영상의 비용은 {cost}입니다. 보유한 크레딧은 {balance}입니다.",
+  "prompt.creditsHold.freeNotForModel": "무료 크레딧({free})은 {model}에 사용할 수 없습니다.",
+  "prompt.creditsHold.freeNotForModels": "무료 크레딧({free})은 이 모델들에 사용할 수 없습니다.",
   "prompt.creditsHold.agentsOffAdmin": "이 서버의 에이전트는 크레딧을 사용할 수 없습니다. 계속하려면 켜세요.",
   "prompt.creditsHold.agentsOffMember":
     "이 서버의 에이전트는 크레딧을 사용할 수 없습니다. 서버의 소유자나 관리자에게 켜 달라고 요청하세요.",

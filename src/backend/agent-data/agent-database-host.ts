@@ -8,6 +8,7 @@ import {
   openSync,
   readSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { freemem } from "node:os";
 import { basename, dirname } from "node:path";
@@ -15,20 +16,29 @@ import { createInterface } from "node:readline";
 import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { Context, Effect, Layer, ManagedRuntime, Result, Schema } from "effect";
 import type {
+  AgentDatabaseBatch,
   AgentDatabaseFailure,
   AgentDatabaseHostMessage,
   AgentDatabaseHostReady,
   AgentDatabaseLimits,
+  AgentDatabaseListTables,
   AgentDatabaseMode,
+  AgentDatabasePageResult,
   AgentDatabaseParameter,
+  AgentDatabaseReadPage,
   AgentDatabaseRequest,
   AgentDatabaseResponse,
   AgentDatabaseRows,
   AgentDatabaseStatement,
+  AgentDatabaseTableCounts,
+  AgentDatabaseTableEntry,
   AgentDatabaseValue,
 } from "./agent-database-protocol";
+import { withHostTransaction } from "./agent-database-transaction.ts";
 
 const METADATA_TABLE = "openbot_metadata";
+const HIDDEN_TABLES = `name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name <> '${METADATA_TABLE}'`;
+const MAX_JSON_BYTES_PER_CHAR = 6;
 
 const SCHEMA_VERSION = 1;
 
@@ -281,6 +291,41 @@ function cellValue(value: unknown, maxCellChars: number): AgentDatabaseValue {
   return text.length > maxCellChars ? `${text.slice(0, maxCellChars)}…` : text;
 }
 
+function jsonValueByteLength(value: AgentDatabaseValue): number {
+  if (value === null) return 4;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return 4;
+    if (Number.isInteger(value) && value >= -999_999_999_999_999 && value <= 999_999_999_999_999) {
+      let n = value < 0 ? -value : value;
+      let length = value < 0 ? 2 : 1;
+      while (n >= 10) {
+        n = Math.floor(n / 10);
+        length += 1;
+      }
+      return length;
+    }
+    return String(value).length;
+  }
+  if (typeof value === "string") {
+    const length = value.length;
+    let bytes = 2;
+    for (let index = 0; index < length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code >= 0x20 && code <= 0x7e) {
+        bytes += code === 0x22 || code === 0x5c ? 2 : 1;
+      } else if (code === 0x0a || code === 0x0d || code === 0x09 || code === 0x08 || code === 0x0c) {
+        bytes += 2;
+      } else if (code < 0x20) {
+        bytes += 6;
+      } else {
+        return Buffer.byteLength(JSON.stringify(value));
+      }
+    }
+    return bytes;
+  }
+  return 14 + jsonValueByteLength(value.blobBytes);
+}
+
 function readRows(
   statement: StatementSync,
   parameters: readonly AgentDatabaseParameter[],
@@ -312,7 +357,7 @@ function readRows(
       let added = 2 + (rows.length === 0 ? 0 : 1);
       for (const cell of cells) {
         const value = cellValue(cell, limits.maxCellChars);
-        added += Buffer.byteLength(JSON.stringify(value)) + (row.length === 0 ? 0 : 1);
+        added += jsonValueByteLength(value) + (row.length === 0 ? 0 : 1);
         if (bytes + added > limits.maxResultBytes) break;
         row.push(value);
       }
@@ -496,16 +541,54 @@ function checkDatabase(
   databasePath: string,
   columns: string[],
   check: (database: DatabaseSync) => AgentDatabaseValue[][],
+  options?: { skipReadAhead?: boolean },
 ): Effect.Effect<AgentDatabaseRows, HostFailure> {
   return Effect.try({
     try: () => {
-      loadFileIntoSystemCache(databasePath);
+      if (!options?.skipReadAhead) loadFileIntoSystemCache(databasePath);
       const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5_000 });
       try {
+        database.exec("PRAGMA temp_store = MEMORY");
         return { columns, rows: check(database), truncated: false, changes: 0, lastInsertRowid: null };
       } finally {
         database.close();
       }
+    },
+    catch: (error) => {
+      const code =
+        typeof error === "object" && error !== null && "errcode" in error ? Number(error.errcode) : undefined;
+      const failure = redactFailure(
+        { kind: "sqlite", message: error instanceof Error ? error.message : String(error) },
+        databasePath,
+      );
+      return new HostFailure(failure.kind, failure.message, code);
+    },
+  });
+}
+
+function recoverDatabaseWal(databasePath: string): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return Effect.try({
+    try: () => {
+      const walPath = `${databasePath}-wal`;
+      if (!existsSync(databasePath) || !existsSync(walPath)) {
+        return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
+      }
+      const database = new DatabaseSync(databasePath, { timeout: 5_000 });
+      try {
+        database.exec("PRAGMA busy_timeout = 5000");
+        database.exec("PRAGMA synchronous = NORMAL");
+        database.exec("PRAGMA temp_store = MEMORY");
+        database.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+        database.exec("PRAGMA wal_checkpoint(PASSIVE)");
+      } finally {
+        database.close();
+      }
+      if (!existsSync(walPath)) {
+        try {
+          writeFileSync(walPath, "", { mode: 0o600 });
+        } catch {}
+      }
+      return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
     },
     catch: (error) => {
       const code =
@@ -582,6 +665,411 @@ function reopenAfterLostFileAccess<A>(
   );
 }
 
+function likePatterns(text: string): string[] {
+  const wanted = text.trim();
+  const lower = wanted.toLowerCase();
+  const spellings = new Set([wanted, lower, wanted.toUpperCase(), lower.charAt(0).toUpperCase() + lower.slice(1)]);
+  return [...spellings].map((spelling) => `%${spelling.replace(/[\\%_]/gu, "\\$&")}%`);
+}
+
+function matchingPageRows(
+  request: AgentDatabaseReadPage,
+  columns: readonly string[],
+): { sql: string; parameters: AgentDatabaseParameter[] } {
+  const conditions: string[] = [];
+  const parameters: AgentDatabaseParameter[] = [];
+  const contains = (value: string, text: string) => {
+    const patterns = likePatterns(text);
+    conditions.push(`(${patterns.map(() => `${value} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
+    parameters.push(...patterns);
+  };
+  if (request.search.trim() !== "" && columns.length > 0)
+    contains(
+      columns.map((column) => `IFNULL(CAST(${quoteName(column)} AS TEXT), '')`).join(" || char(10) || "),
+      request.search,
+    );
+  for (const filter of request.filters) {
+    if (!columns.includes(filter.column)) continue;
+    const column = quoteName(filter.column);
+    if (filter.text !== null && filter.text.trim() !== "") contains(`CAST(${column} AS TEXT)`, filter.text);
+    if (filter.min === null && filter.max === null) continue;
+    conditions.push(`typeof(${column}) IN ('integer', 'real')`);
+    if (filter.min !== null) {
+      conditions.push(`${column} >= ?`);
+      parameters.push(filter.min);
+    }
+    if (filter.max !== null) {
+      conditions.push(`${column} <= ?`);
+      parameters.push(filter.max);
+    }
+  }
+  const where = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
+  return { sql: `FROM ${quoteName(request.name)}${where}`, parameters };
+}
+
+function executeStatement(request: AgentDatabaseStatement): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      provisioning = request.provision;
+      protectedTables = new Set(request.protectedTables.map((table) => table.toLowerCase()));
+    }),
+    () => {
+      const run = Effect.gen(function* () {
+        const entry = yield* databaseCall(request, () => openDatabase(request));
+        const { key, statement } = yield* databaseCall(request, () => prepareStatement(entry, request));
+        return yield* databaseCall(request, () => {
+          try {
+            return request.mode === "read"
+              ? readRows(statement, request.parameters, request.limits)
+              : runStatement(statement, request.parameters);
+          } catch (error) {
+            entry.statements.delete(key);
+            throw error;
+          }
+        });
+      });
+      return run.pipe(
+        Effect.catchIf(lostFileAccess, (failure) => reopenAfterLostFileAccess(request, failure, run)),
+        Effect.catchIf(
+          (failure) => request.mode === "read" && failure.sqliteCode === SQLITE_READONLY_ROLLBACK,
+          () => rollBackHotJournal(request).pipe(Effect.andThen(run)),
+        ),
+        Effect.catchIf(
+          (failure) =>
+            request.mode === "write" &&
+            failure.sqliteCode !== undefined &&
+            (failure.sqliteCode & 0xff) === SQLITE_READONLY,
+          () => reopenWritable(request).pipe(Effect.andThen(run)),
+        ),
+      );
+    },
+    () =>
+      Effect.sync(() => {
+        provisioning = false;
+        protectedTables = new Set();
+        alteredTable = null;
+      }),
+  );
+}
+
+function executeTransactionalBatch(request: AgentDatabaseBatch): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  const first = request.statements[0];
+  if (!first) {
+    return Effect.succeed({
+      columns: [],
+      rows: [],
+      truncated: false,
+      changes: 0,
+      lastInsertRowid: null,
+      batchResults: [],
+    });
+  }
+  const opener: AgentDatabaseStatement = {
+    kind: "statement",
+    id: request.id,
+    databasePath: request.databasePath,
+    mode: request.mode,
+    provision: first.provision,
+    protectedTables: [],
+    sql: "",
+    parameters: [],
+    limits: first.limits,
+  };
+  const run = Effect.gen(function* () {
+    const entry = yield* databaseCall(opener, () => openDatabase(opener));
+    return yield* databaseCall(opener, () =>
+      withHostTransaction(entry.database, () => {
+        const batchResults: AgentDatabaseRows[] = [];
+        for (const part of request.statements) {
+          const statementRequest: AgentDatabaseStatement = {
+            kind: "statement",
+            id: request.id,
+            databasePath: request.databasePath,
+            mode: part.mode,
+            provision: part.provision,
+            protectedTables: part.protectedTables,
+            sql: part.sql,
+            parameters: part.parameters,
+            limits: part.limits,
+          };
+          provisioning = part.provision;
+          protectedTables = new Set(part.protectedTables.map((table) => table.toLowerCase()));
+          try {
+            const { key, statement } = prepareStatement(entry, statementRequest);
+            try {
+              batchResults.push(
+                part.mode === "read"
+                  ? readRows(statement, part.parameters, part.limits)
+                  : runStatement(statement, part.parameters),
+              );
+            } catch (error) {
+              entry.statements.delete(key);
+              throw error;
+            }
+          } catch (error) {
+            const failure = toFailure(error, statementRequest);
+            throw new HostFailure(failure.kind, failure.message, failure.sqliteCode);
+          } finally {
+            provisioning = false;
+            protectedTables = new Set();
+            alteredTable = null;
+          }
+        }
+        return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, batchResults };
+      }),
+    );
+  });
+  return run.pipe(
+    Effect.catchIf(lostFileAccess, (failure) => reopenAfterLostFileAccess(opener, failure, run)),
+    Effect.catchIf(
+      (failure) =>
+        request.mode === "write" && failure.sqliteCode !== undefined && (failure.sqliteCode & 0xff) === SQLITE_READONLY,
+      () => reopenWritable(opener).pipe(Effect.andThen(run)),
+    ),
+  );
+}
+
+function executeBatch(request: AgentDatabaseBatch): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  if (request.transactional) return executeTransactionalBatch(request);
+  return Effect.gen(function* () {
+    const batchResults: AgentDatabaseRows[] = [];
+    for (const part of request.statements) {
+      const statementRequest: AgentDatabaseStatement = {
+        kind: "statement",
+        id: request.id,
+        databasePath: request.databasePath,
+        mode: part.mode,
+        provision: part.provision,
+        protectedTables: part.protectedTables,
+        sql: part.sql,
+        parameters: part.parameters,
+        limits: part.limits,
+      };
+      batchResults.push(yield* executeStatement(statementRequest));
+    }
+    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, batchResults };
+  });
+}
+
+function executeReadCompound<A>(
+  databasePath: string,
+  limits: AgentDatabaseLimits,
+  operation: (entry: OpenDatabase) => A,
+): Effect.Effect<A, HostFailure> {
+  const probe: AgentDatabaseStatement = {
+    kind: "statement",
+    id: 0,
+    databasePath,
+    mode: "read",
+    provision: false,
+    protectedTables: [],
+    sql: "",
+    parameters: [],
+    limits,
+  };
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      provisioning = false;
+      protectedTables = new Set();
+    }),
+    () => {
+      const run = Effect.gen(function* () {
+        const entry = yield* databaseCall(probe, () => openDatabase(probe));
+        return yield* databaseCall(probe, () => operation(entry));
+      });
+      return run.pipe(
+        Effect.catchIf(lostFileAccess, (failure) => reopenAfterLostFileAccess(probe, failure, run)),
+        Effect.catchIf(
+          (failure) => failure.sqliteCode === SQLITE_READONLY_ROLLBACK,
+          () => rollBackHotJournal(probe).pipe(Effect.andThen(run)),
+        ),
+      );
+    },
+    () =>
+      Effect.sync(() => {
+        provisioning = false;
+        protectedTables = new Set();
+        alteredTable = null;
+      }),
+  );
+}
+
+function withCachedStatement<A>(
+  entry: OpenDatabase,
+  sql: string,
+  limits: AgentDatabaseLimits,
+  run: (statement: StatementSync) => A,
+): A {
+  const probe: AgentDatabaseStatement = {
+    kind: "statement",
+    id: 0,
+    databasePath: "",
+    mode: "read",
+    provision: false,
+    protectedTables: [],
+    sql,
+    parameters: [],
+    limits,
+  };
+  const { key, statement } = prepareStatement(entry, probe);
+  try {
+    return run(statement);
+  } catch (error) {
+    entry.statements.delete(key);
+    throw error;
+  }
+}
+
+function executeListTables(request: AgentDatabaseListTables): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return executeReadCompound(request.databasePath, request.limits, (entry) => {
+    const schemaRows = withCachedStatement(
+      entry,
+      `SELECT name, sql FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} ORDER BY 1`,
+      request.limits,
+      (statement) => {
+        statement.setReturnArrays(false);
+        statement.setReadBigInts(false);
+        return statement.all();
+      },
+    );
+
+    const owners = new Map<string, string>();
+    const ownerRows = withCachedStatement(
+      entry,
+      `SELECT table_name, owner_agent_id FROM ${METADATA_TABLE}`,
+      request.limits,
+      (statement) => {
+        statement.setReturnArrays(false);
+        statement.setReadBigInts(false);
+        return statement.all();
+      },
+    );
+    for (const row of ownerRows) {
+      if (typeof row.table_name === "string" && typeof row.owner_agent_id === "string" && row.owner_agent_id.length > 0)
+        owners.set(row.table_name, row.owner_agent_id);
+    }
+
+    const tables: AgentDatabaseTableEntry[] = schemaRows.map((row) => {
+      const name = String(row.name);
+      const sql = row.sql === null || row.sql === undefined ? "" : String(row.sql);
+      return {
+        name,
+        ownerAgentId: owners.get(name) ?? null,
+        sql,
+      };
+    });
+    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, tables };
+  });
+}
+
+function executeTableCounts(request: AgentDatabaseTableCounts): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return executeReadCompound(request.databasePath, request.limits, (entry) => {
+    const tableCounts: (number | null)[] = request.names.map((name) => {
+      try {
+        const countRow = withCachedStatement(
+          entry,
+          `SELECT COUNT(*) AS row_count FROM ${quoteName(name)}`,
+          request.limits,
+          (statement) => {
+            statement.setReturnArrays(false);
+            statement.setReadBigInts(false);
+            return statement.get();
+          },
+        );
+        return countRow && typeof countRow.row_count === "number" ? countRow.row_count : null;
+      } catch {
+        return null;
+      }
+    });
+    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, tableCounts };
+  });
+}
+
+function executeReadPage(request: AgentDatabaseReadPage): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return executeReadCompound(request.databasePath, request.limits, (entry) => {
+    const schemaRow = withCachedStatement(
+      entry,
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ? AND ${HIDDEN_TABLES}`,
+      request.limits,
+      (statement) => {
+        statement.setReturnArrays(false);
+        statement.setReadBigInts(false);
+        return statement.get(request.name);
+      },
+    );
+    if (!schemaRow) {
+      const page: AgentDatabasePageResult = { found: false, columns: [], rows: [], total: 0 };
+      return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, page };
+    }
+
+    const columns = withCachedStatement(
+      entry,
+      `SELECT * FROM ${quoteName(request.name)} LIMIT 0`,
+      request.limits,
+      (statement) => readRows(statement, [], request.limits).columns,
+    );
+    const matching = matchingPageRows(request, columns);
+    const sorted = request.sort && columns.includes(request.sort.column) ? request.sort : null;
+    const order = [
+      ...(sorted
+        ? [`${quoteName(sorted.column)} COLLATE NOCASE ${sorted.descending ? "DESC" : "ASC"} NULLS LAST`]
+        : []),
+      ...(/\bWITHOUT\s+ROWID\b/iu.test(String(schemaRow.sql ?? "")) ? [] : ["rowid"]),
+    ];
+
+    const countRow = withCachedStatement(
+      entry,
+      `SELECT COUNT(*) AS total ${matching.sql}`,
+      request.limits,
+      (statement) => {
+        statement.setReturnArrays(false);
+        statement.setReadBigInts(false);
+        return statement.get(...matching.parameters);
+      },
+    );
+    const total = Number(countRow?.total ?? 0);
+
+    const pageSql = `SELECT * ${matching.sql}${order.length > 0 ? ` ORDER BY ${order.join(", ")}` : ""} LIMIT ? OFFSET ?`;
+    const pageLimits: AgentDatabaseLimits = {
+      ...request.limits,
+      maxResultBytes: request.maxResultBytes,
+      maxCellChars: request.maxCellChars,
+    };
+    const page = withCachedStatement(entry, pageSql, request.limits, (statement): AgentDatabasePageResult => {
+      try {
+        const pageRows = readRows(statement, [...matching.parameters, request.maxRows, request.offset], pageLimits);
+        return {
+          found: true,
+          columns: pageRows.columns,
+          rows: pageRows.rows,
+          total,
+        };
+      } catch (error) {
+        if (!(error instanceof HostFailure) || error.kind !== "size-limit" || columns.length === 0) throw error;
+        const nameBytes = Buffer.byteLength(JSON.stringify(columns));
+        const cellBytes = (request.wideRowBytes - nameBytes) / columns.length;
+        const readChars = Math.max(
+          0,
+          Math.min(request.maxCellChars, Math.floor(cellBytes / MAX_JSON_BYTES_PER_CHAR) - 2),
+        );
+        const wideRows = readRows(statement, [...matching.parameters, 1, request.offset], {
+          ...request.limits,
+          maxResultBytes: request.wideRowBytes,
+          maxCellChars: readChars,
+        });
+        return {
+          found: true,
+          columns: wideRows.columns,
+          rows: wideRows.rows,
+          total,
+          wide: { readChars, nameBytes },
+        };
+      }
+    });
+    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, page };
+  });
+}
+
 class AgentDatabaseHost extends Context.Service<
   AgentDatabaseHost,
   { execute(request: AgentDatabaseRequest): Effect.Effect<AgentDatabaseRows, HostFailure> }
@@ -599,52 +1087,21 @@ class AgentDatabaseHost extends Context.Service<
           yield* Effect.sync(() => loadFileIntoSystemCache(request.databasePath));
           return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
         }
+        if (request.kind === "recover-wal") return yield* recoverDatabaseWal(request.databasePath);
         if (request.kind === "integrity-check")
-          return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems);
+          return yield* checkDatabase(
+            request.databasePath,
+            ["quick_check"],
+            quickCheckProblems,
+            request.skipReadAhead ? { skipReadAhead: true } : undefined,
+          );
         if (request.kind === "index-check")
           return yield* checkDatabase(request.databasePath, ["index", "estimated_repair_ms"], damagedIndexes);
-        return yield* Effect.acquireUseRelease(
-          Effect.sync(() => {
-            provisioning = request.provision;
-            protectedTables = new Set(request.protectedTables.map((table) => table.toLowerCase()));
-          }),
-          () => {
-            const run = Effect.gen(function* () {
-              const entry = yield* databaseCall(request, () => openDatabase(request));
-              const { key, statement } = yield* databaseCall(request, () => prepareStatement(entry, request));
-              return yield* databaseCall(request, () => {
-                try {
-                  return request.mode === "read"
-                    ? readRows(statement, request.parameters, request.limits)
-                    : runStatement(statement, request.parameters);
-                } catch (error) {
-                  entry.statements.delete(key);
-                  throw error;
-                }
-              });
-            });
-            return run.pipe(
-              Effect.catchIf(lostFileAccess, (failure) => reopenAfterLostFileAccess(request, failure, run)),
-              Effect.catchIf(
-                (failure) => request.mode === "read" && failure.sqliteCode === SQLITE_READONLY_ROLLBACK,
-                () => rollBackHotJournal(request).pipe(Effect.andThen(run)),
-              ),
-              Effect.catchIf(
-                (failure) =>
-                  request.mode === "write" &&
-                  failure.sqliteCode !== undefined &&
-                  (failure.sqliteCode & 0xff) === SQLITE_READONLY,
-                () => reopenWritable(request).pipe(Effect.andThen(run)),
-              ),
-            );
-          },
-          () =>
-            Effect.sync(() => {
-              provisioning = false;
-              protectedTables = new Set();
-              alteredTable = null;
-            }),
-        );
+        if (request.kind === "batch") return yield* executeBatch(request);
+        if (request.kind === "list-tables") return yield* executeListTables(request);
+        if (request.kind === "table-counts") return yield* executeTableCounts(request);
+        if (request.kind === "read-page") return yield* executeReadPage(request);
+        return yield* executeStatement(request);
       });
       return AgentDatabaseHost.of({ execute });
     }),

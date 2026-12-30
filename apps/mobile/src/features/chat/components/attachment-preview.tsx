@@ -4,7 +4,7 @@ import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { canPreviewCopyAttachment } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
@@ -346,6 +346,14 @@ function attachmentFileQuery(
   });
 }
 
+function savedFileLost(data: AttachmentFileData | undefined): boolean {
+  return Boolean(data?.fileUri && !data.base64 && !new File(data.fileUri).exists);
+}
+
+function fetchTappedFile(client: QueryClient, query: ReturnType<typeof attachmentFileQuery>) {
+  return client.fetchQuery({ ...query, staleTime: ({ state }) => (savedFileLost(state.data) ? 0 : Infinity) });
+}
+
 const COPY_MIN_BYTES = 256 * 1024;
 
 function hasCopy(attachment: AttachmentSummary) {
@@ -493,11 +501,11 @@ export function useAttachmentFile(
     localUri ?? query.data?.fileUri ?? (query.data ? `data:${query.data.mimeType};base64,${query.data.base64}` : null);
   const loadTapped = async () => {
     const loaded = queryClient.getQueryData(fileQuery(true).queryKey);
-    if (loaded) return loaded;
+    if (loaded && !savedFileLost(loaded)) return loaded;
     prioritizeAttachmentDownload(serverId, attachment.id);
     return requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
       loadAfterBackgroundStop(
-        () => queryClient.fetchQuery(fileQuery(true)),
+        () => fetchTappedFile(queryClient, fileQuery(true)),
         (stop) => whenServerBack(serverId, stop),
       ),
     );
@@ -589,7 +597,8 @@ export function useAttachmentFiles(serverId: string, attachments: readonly Attac
   const [busy, setBusy] = useState(false);
   const load = (attachment: AttachmentSummary) =>
     requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
-      queryClient.fetchQuery(
+      fetchTappedFile(
+        queryClient,
         attachmentFileQuery(
           serverId,
           attachment,

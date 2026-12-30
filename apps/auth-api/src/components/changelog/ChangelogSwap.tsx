@@ -2,6 +2,7 @@ import { cx, prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createEffect, createSignal, For, untrack } from "solid-js";
 import { CHANGELOG_PLATFORMS, type ChangelogPlatform } from "../../lib/changelog";
+import "./Changelog.css";
 
 type SwapMotion = "from-start" | "from-end" | "to-start" | "to-end";
 

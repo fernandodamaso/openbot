@@ -54,6 +54,8 @@ export const messages = {
     other: "На {amount} сервера есть кредиты",
   },
   "mobile.settings.credits.yours": "Личный счёт",
+  "mobile.settings.credits.activity.license": "Кредиты по лицензии",
+  "mobile.settings.credits.activity.licenseExpired": "Кредиты по лицензии сгорели",
   "mobile.settings.credits.move.serverHas": {
     one: "На сервере {name} есть {amount} кредит",
     few: "На сервере {name} есть {amount} кредита",
@@ -538,6 +540,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "Здесь нет модели, которая хорошо знает все ваши языки.",
   "mobile.settings.voice.models.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice включён. Если сервер его поддерживает, в голосовых разговорах с агентом используется GPT Live Voice, а не этот голос ответов. Чтобы там звучал голос ответов, выключите GPT Live Voice в Настройки > Голос.",
   "mobile.settings.voice.models.gradeUnknown": "зависит от сервера",
   "mobile.settings.voice.models.notSupported": "не поддерживается",
   "mobile.settings.voice.models.allLanguages": "Все",
@@ -583,11 +587,14 @@ export const messages = {
     "Меньше ошибок, чем у Parakeet v3, на тех же 25 европейских языках.",
   "mobile.settings.voice.models.description.zipformerThai": "Только тайский. Маленькая и быстрая.",
   "mobile.settings.voice.models.description.lomasubOpen": "Только тайский. Меньше ошибок, чем у Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 языков с небольшой загрузкой для каждого. Определяет язык речи, или вы можете выбрать его вручную.",
   "mobile.settings.voice.models.description.senseVoice":
     "Китайский, кантонский, японский, корейский и английский. Быстро.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Более 90 языков. Отправляет вашу речь в ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen":
@@ -619,6 +626,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "Не в сети",
   "mobile.settings.voice.gptLive.status.update": "На его компьютере нужна более новая версия OpenBot",
   "mobile.settings.voice.gptLive.status.signIn": "Войдите в Codex через ChatGPT",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "В голосовом разговоре с агентом Gemini Live Voice слушает и говорит вместо этого телефона. Он использует ключ Gemini API сервера, и Google выставляет счёт владельцу ключа. Ваш голос идёт между этим телефоном и Google, а Google произносит ответы агента. Другие серверы используют голос этого телефона.",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "Владелец или администратор сохраняет ключ Gemini API в настройках сервера в OpenBot на компьютере.",
+  "mobile.settings.voice.geminiLive.status.key": "Нужен ключ Gemini API",
   "mobile.settings.voice.server.title": "Голосовой сервер",
   "mobile.settings.voice.server.footer":
     "Ваш собственный сервер с маршрутами OpenAI /v1/audio, например Speaches или Kokoro-FastAPI, как на компьютере. OpenBot отправляет записи и текст ответов только на его адрес, и телефон должен иметь к нему доступ, например в той же сети.",
@@ -650,6 +663,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "По умолчанию",
   "mobile.settings.agents.on": "Вкл.",
   "mobile.settings.agents.off": "Выкл.",
+  "mobile.settings.agents.viewOnly": "Просмотр",
+  "mobile.settings.agents.full": "Полный",
   "mobile.settings.agents.count": "Вкл.: {on} из {total}",
   "mobile.settings.agents.followDefault": "По умолчанию ({value})",
   "mobile.settings.agents.default": "По умолчанию",
@@ -843,7 +858,7 @@ export const messages = {
   "mobile.settings.voice.carPlay.needsProfile":
     "Голосовые диалоги в {car} выключены, пока вы не запишете свой голос микрофоном машины. Этот микрофон слышит ваш голос иначе, чем телефон, поэтому OpenBot хранит отдельную запись для машины.",
   "mobile.settings.voice.carPlay.connect":
-    "Подключите этот телефон к {car}, чтобы записать голос микрофоном машины. Делайте это на стоянке.",
+    "Подключите этот телефон к {car} и откройте OpenBot на экране машины. Затем запишите голос здесь микрофоном машины, пока она стоит на парковке.",
   "mobile.settings.voice.carPlay.deleteBody":
     "Голосовые диалоги в {car} выключены, пока вы снова не запишете голос в машине.",
 } as const satisfies PartialTranslation<typeof source>;

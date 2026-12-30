@@ -10,6 +10,7 @@ import {
 } from "../../lib/content-collection";
 import { ArticleGradient } from "./ArticleGradient";
 import { DataArticleFrame } from "./DataArticleFrame";
+import "./Article.css";
 
 export interface ArticlePageProps {
   collection: ContentCollection<ProseCollectionId>;

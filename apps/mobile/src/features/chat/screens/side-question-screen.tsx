@@ -158,14 +158,18 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   }, [failures]);
 
   const [ignoredSends, setIgnoredSends] = useState(0);
-  const ask = (value: string) => {
+  const ask = (value: string, keepFocus: boolean) => {
     const question = value.trim();
     if (!question || !canAsk || asking) {
       setIgnoredSends((count) => count + 1);
       return false;
     }
-    motion.beginSendClosingKeyboard();
-    Keyboard.dismiss();
+    if (keepFocus) {
+      motion.beginSend();
+    } else {
+      motion.beginSendClosingKeyboard();
+      Keyboard.dismiss();
+    }
     void haptics.impact();
     askSideQuestion(
       serverId,
@@ -221,12 +225,7 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
           chatBackground={chatBackground}
           onBack={leave}
         />
-        <KeyboardGestureArea
-          style={{ flex: 1 }}
-          textInputNativeID="chat-composer-input"
-          interpolator="ios"
-          enableSwipeToDismiss
-        >
+        <KeyboardGestureArea style={{ flex: 1 }} interpolator="ios" enableSwipeToDismiss>
           <ChatMessageList
             bubbleSurface={chatBackground}
             agents={serverAgents}

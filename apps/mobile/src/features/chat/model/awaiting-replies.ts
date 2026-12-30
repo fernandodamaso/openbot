@@ -59,6 +59,7 @@ export function awaitingReplies(
         });
         continue;
       }
+      if (delivery.status === "cancelled" && agentName(delivery.recipientAgentId) === undefined) continue;
       const state = deliveryState(delivery.status);
       const ended = state === "failed" || state === "interrupted";
       const thread = exchange.recipientThread;

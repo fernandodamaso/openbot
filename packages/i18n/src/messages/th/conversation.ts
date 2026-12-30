@@ -179,9 +179,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "กดเพื่อพูด",
   "conversation.voice.holdToTalk": "กดค้างเพื่อพูด",
   "conversation.voice.downloading": "กำลังเตรียมพร้อม {progress}%",
-  "conversation.voice.liveCodexMissing.title": "เริ่มเสียงสดของ Codex ไม่ได้",
+  "conversation.voice.liveCodexMissing.title": "เริ่มเสียงสดของ GPT ไม่ได้",
   "conversation.voice.liveCodexMissing.description":
     "ยังไม่ได้ดาวน์โหลด ChatGPT บนคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ บทสนทนานี้ใช้เสียงของ OpenBot",
+  "conversation.voice.geminiFallback.title": "บทสนทนานี้ใช้เสียงของ OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "เซิร์ฟเวอร์นี้ไม่รองรับเสียงสดของ Gemini ในเธรด อัปเดต OpenBot บนคอมพิวเตอร์ที่ใช้งานเซิร์ฟเวอร์",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot ตรวจสอบไม่ได้ว่าเอเจนต์นี้ใช้เสียงสดของ Gemini ได้หรือไม่ ลองอีกครั้งในภายหลัง",
   "conversation.voice.spaceKey": "Space",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -200,6 +205,8 @@ export const messages = {
   "conversation.voice.wordsKept": "เอเจนต์ไม่ได้รับคำพูดสุดท้ายของคุณ คำพูดนั้นอยู่ในช่องพิมพ์ข้อความของแชทนั้น",
   "conversation.voice.notSent": "ส่งข้อความไม่สำเร็จ พูดอีกครั้ง",
   "conversation.voice.openSettings": "การตั้งค่าเสียง",
+  "conversation.voice.chooseAccountLink": "เลือกบัญชีอื่น",
+  "conversation.voice.signInAgainLink": "ลงชื่อเข้าใช้อีกครั้ง",
   "conversation.voice.replyFailed": "เอเจนต์ตอบไม่ได้ ดูสาเหตุได้ในแชท",
   "conversation.voice.offline": "เซิร์ฟเวอร์ไม่ได้เชื่อมต่อ บทสนทนาจะดำเนินต่อเมื่อเชื่อมต่ออีกครั้ง",
   "conversation.speech.label": "{name} กำลังอ่านคำตอบออกเสียง",

@@ -165,6 +165,11 @@ const change = variant({
   "payment-delete": fields({ kind: oneOf("payment-delete"), paymentId: identifier }),
   "private-fields": fields({ kind: oneOf("private-fields"), fields: list(privateField, PRIVATE_FIELDS.length) }),
   "agent-access": fields({ kind: oneOf("agent-access"), agentIds: ids(500) }),
+  "agent-level": fields({
+    kind: oneOf("agent-level"),
+    agentId: identifier,
+    level: oneOf("none", "suggest", "edit"),
+  }),
   "proposal-decide": fields({ kind: oneOf("proposal-decide"), proposalId: identifier, approve: boolean }),
 });
 
@@ -243,14 +248,17 @@ const sourceState = fields({
   connectedAt: timestamp,
   skipped: fields({ currency: count, interval: count, limit: count }),
 });
-const overview = fields({
-  statuses: list(status, 50),
-  tags: list(tag, 500),
-  privateFields: list(privateField, PRIVATE_FIELDS.length),
-  agentIds: ids(500),
-  proposals: list(proposal, 500),
-  sources: list(sourceState, SOURCE_KINDS.length),
-});
+const overview = fields(
+  {
+    statuses: list(status, 50),
+    tags: list(tag, 500),
+    privateFields: list(privateField, PRIVATE_FIELDS.length),
+    agentIds: ids(500),
+    proposals: list(proposal, 500),
+    sources: list(sourceState, SOURCE_KINDS.length),
+  },
+  { trustedAgentIds: ids(500) },
+);
 const applyResult: AdminDecoder = (value) => {
   if (isDynamicRecord(value) && value.ok === false) return fields({ ok: boolean, conflict: oneOf("revision") })(value);
   return fields({ ok: boolean, id: nullable(identifier) })(value);

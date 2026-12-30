@@ -174,7 +174,7 @@ async function d1State(env: ProbeEnv, hostId: string): Promise<TruthState> {
     .bind(hostId)
     .first<HostTruthHost>();
   const memberships = await env.DB.prepare(
-    "SELECT membership_id, user_id, role, status, created_at FROM remote_memberships WHERE host_id = ?",
+    "SELECT membership_id, user_id, role, status, created_at, guest FROM remote_memberships WHERE host_id = ?",
   )
     .bind(hostId)
     .all<HostTruthMembership>();

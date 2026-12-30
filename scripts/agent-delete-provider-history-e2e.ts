@@ -72,6 +72,7 @@ const agents = new AgentService({
   timezone: () => "UTC",
   studioShare: {
     request: unused,
+    explore: unused,
     removeAgent: (agentId) =>
       Effect.suspend(() => {
         removedShares.push(agentId);

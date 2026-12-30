@@ -163,6 +163,33 @@ export async function checkMcpActions(
       "MCP restricts profile access to the shared agent",
       profile.agent.id === agentId && (await request("read_agent", { agentId: "other" })).isError === true,
     );
+    const readModels = agents.agentModels.bind(agents);
+    const current = agents.listAgents().find((entry) => entry.id === agentId);
+    assert.ok(current);
+    const listed = readModels(current).find((model) => model.provider === current.provider);
+    assert.ok(listed);
+    agents.agentModels = () => [
+      { ...listed, id: "offered-model" },
+      { ...listed, id: "ended-model", listing: "kept" },
+      { ...listed, id: current.model, listing: "kept" },
+    ];
+    try {
+      const { models } = z
+        .object({ models: sharedIds })
+        .parse((await request("list_agent_models", { agentId })).structuredContent);
+      const selected = await request("set_agent_model", {
+        agentId,
+        provider: current.provider,
+        model: "ended-model",
+        requestId: "ended-model",
+      });
+      pass(
+        "MCP offers an ended model only to the agent that uses it",
+        models.map((model) => model.id).join() === ["offered-model", current.model].join() && selected.isError === true,
+      );
+    } finally {
+      agents.agentModels = readModels;
+    }
     const instructions = z
       .object({ fileName: z.enum(["AGENTS.md", "CLAUDE.md"]), text: z.string() })
       .parse((await request("read_agent_instructions", { agentId })).structuredContent);

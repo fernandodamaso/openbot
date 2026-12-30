@@ -47,13 +47,13 @@ import run.openbot.mobile.wear.core.WatchWait
 
 private const val DETAIL_LINES = 3
 
-fun Modifier.colorBackground(hex: String): Modifier =
-  background(Brush.verticalGradient(listOf(WatchTones.hex(hex).copy(alpha = 0.55f), Color.Black)))
+fun Modifier.colorBackground(hex: String, opacity: Float = 0.55f): Modifier =
+  background(Brush.verticalGradient(listOf(WatchTones.hex(hex).copy(alpha = opacity), Color.Black)))
 
 @Composable
-fun ColorBackdrop(hex: String, content: @Composable () -> Unit) {
+fun ColorBackdrop(hex: String, opacity: Float = 0.55f, content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalTint provides WatchTones.hex(hex)) {
-    Box(Modifier.fillMaxSize().background(Color.Black).colorBackground(hex)) { content() }
+    Box(Modifier.fillMaxSize().background(Color.Black).colorBackground(hex, opacity)) { content() }
   }
 }
 
@@ -117,9 +117,9 @@ fun AgentPage(agent: WatchAgent, nav: NavHostController) {
         WatchWait.Unknown -> phoneWaitContent(spec, lines, agent, null, null, text, state.canAct)
         null ->
           if (agent.state == WatchAgentState.Idle) {
-            idleContent(spec, lines, agent, nav, text) { messageFits = it }
+            idleContent(spec, lines, agent, nav, text, state.voice, state.canAct) { messageFits = it }
           } else {
-            workingContent(spec, lines, agent, text, state.canAct) { confirmStop = true }
+            workingContent(spec, lines, agent, nav, text, state.voice, state.canAct) { confirmStop = true }
           }
       }
     }
@@ -187,7 +187,9 @@ private fun TransformingLazyColumnScope.workingContent(
   spec: TransformationSpec,
   lines: TextLines,
   agent: WatchAgent,
+  nav: NavHostController,
   text: WatchText,
+  voice: Boolean,
   canAct: Boolean,
   onStop: () -> Unit,
 ) {
@@ -195,6 +197,7 @@ private fun TransformingLazyColumnScope.workingContent(
   agent.updated?.let { updated ->
     roundItem(spec) { Text(updated, style = MaterialTheme.typography.bodyExtraSmall, color = WatchTones.Secondary) }
   }
+  if (voice) item(key = "talk") { TalkButton(spec, text, canAct) { nav.go(RouteKind.Talk, agent.key) } }
   if (agent.turnId != null) {
     item {
       ActionButton(
@@ -215,6 +218,8 @@ private fun TransformingLazyColumnScope.idleContent(
   agent: WatchAgent,
   nav: NavHostController,
   text: WatchText,
+  voice: Boolean,
+  canAct: Boolean,
   onFits: (Boolean) -> Unit,
 ) {
   val message = agent.message
@@ -225,6 +230,7 @@ private fun TransformingLazyColumnScope.idleContent(
   } else {
     note(spec, lines, "none", text(TextKey.REPLY_NONE))
   }
+  if (voice) item(key = "talk") { TalkButton(spec, text, canAct) { nav.go(RouteKind.Talk, agent.key) } }
   if (agent.reply != null) {
     item {
       ActionButton(spec, text(TextKey.LISTEN), R.drawable.ui_volume_up, { nav.go(RouteKind.Listen, agent.key) })

@@ -50,11 +50,13 @@
 
   grid-area: 1 / 1 / 3 / 3;
 }
-.channel-avatar-cluster > :first-child:nth-last-child(2),
-.channel-avatar-cluster > :first-child:nth-last-child(2) ~ * {
+.channel-avatar-cluster > :where(.agent-avatar):first-child:nth-last-child(2),
+.channel-avatar-cluster > :where(.agent-avatar):first-child:nth-last-child(2) ~ :where(.agent-avatar) {
   grid-row: 1 / span 2;
 }
-.channel-avatar-cluster > :first-child:nth-last-child(3) ~ :last-child {
+.channel-avatar-cluster
+  > :where(.agent-avatar):first-child:nth-last-child(3)
+  ~ :where(.agent-avatar, .channel-avatar-count):last-child {
   grid-column: 1 / span 2;
 }
 .sidebar .channel-avatar-cluster {

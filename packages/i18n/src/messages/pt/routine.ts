@@ -368,6 +368,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Segredo do remetente",
   "routine.webhook.senderSecretConfirm": "Usar segredo",
   "routine.webhook.senderSecretFailed": "Não foi possível salvar o segredo do remetente.",
+  "routine.webhook.verifyNotion": "Verificar webhook do Notion",
+  "routine.webhook.notionTitle": "Verificar um webhook do Notion",
+  "routine.webhook.notionWaiting":
+    "Crie a assinatura de webhook no Notion com o endpoint desta rotina. O OpenBot aguarda aqui o token de verificação do Notion.",
+  "routine.webhook.notionReady":
+    "Cole este token no Notion para concluir a verificação. O OpenBot o salvou como segredo de assinatura.",
+  "routine.webhook.notionToken": "Token de verificação",
+  "routine.webhook.notionCopyToken": "Copiar token de verificação",
+  "routine.webhook.notionFailed": "Não foi possível iniciar a verificação do webhook do Notion.",
+  "routine.webhook.notionExpired": "A verificação expirou. Inicie novamente para aguardar o Notion.",
+  "routine.webhook.notionRetry": "Tentar novamente",
   "routine.webhook.giveSecret": "Dar o segredo de assinatura a {name}",
   "routine.webhook.giveSecretTitle": "Dar um novo segredo de assinatura a {name}?",
   "routine.webhook.giveSecretDescription":

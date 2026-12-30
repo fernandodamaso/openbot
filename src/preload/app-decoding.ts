@@ -15,7 +15,11 @@ import {
   parseHostedServerSummary,
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
@@ -57,6 +61,7 @@ import {
   type GeminiLiveStatus,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
+  isAgentAutomationLevel,
   isAgentMemoryLimit,
   isAgentModel,
   isAgentProvider,
@@ -323,8 +328,12 @@ export function decodeBusyMessageModePreference(value: unknown): BusyMessageMode
 
 export function decodeAgentDefaults(value: unknown): AgentDefaults {
   const defaults = decodeRecord(value, "agent defaults");
-  const decoded = { ...DEFAULT_AGENT_DEFAULTS };
+  const decoded: AgentDefaults = { ...DEFAULT_AGENT_DEFAULTS };
   for (const key of AGENT_DEFAULT_KEYS) decoded[key] = requiredBoolean(defaults, key);
+  if (defaults.automationLevel !== undefined) {
+    if (!isAgentAutomationLevel(defaults.automationLevel)) throw new Error("Invalid automation level.");
+    decoded.automationLevel = defaults.automationLevel;
+  }
   if (!isPlanStartAfterMs(defaults.planStartAfterMs)) throw new Error("Invalid plan start time.");
   decoded.planStartAfterMs = defaults.planStartAfterMs;
   if (!isAutomationRunsPerHour(defaults.automationRunsPerHour)) throw new Error("Invalid local script limit.");
@@ -814,6 +823,16 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
   return { modelId, phase, progress, message: nullableString(status, "message") };
 }
 
+export function decodeTurnProbability(value: unknown): number | null {
+  if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
+  throw new Error("Invalid Smart Turn probability.");
+}
+
+export function decodeSpeechDetected(value: unknown): boolean | null {
+  if (value === null || typeof value === "boolean") return value;
+  throw new Error("Invalid speech check.");
+}
+
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
   const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
@@ -839,6 +858,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
   };
 }
@@ -985,7 +1005,17 @@ export function decodeFileWindowsWork(value: unknown): boolean {
   throw new Error("Invalid file window response.");
 }
 
+export function decodeMicrophoneAllowed(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid microphone access response.");
+}
+
 export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
+export const decodeHostedSiteSummary = parsedDecoder(parseHostedSiteSummary, "hosted site summary response");
+export const decodeHostedSiteSlotPurchaseResult = parsedDecoder(
+  parseHostedSiteSlotPurchaseResult,
+  "hosted site slot purchase response",
+);
 export const decodeGitHubConnectorStatus = parsedDecoder(parseGitHubConnectorStatus, "GitHub connector response");
 export const decodeGitHubConnectorRepositories = parsedDecoder(
   parseGitHubConnectorRepositories,

@@ -54,7 +54,9 @@ export const messages = {
     "此服务器尚未设置语音识别。服务器所有者或管理员可以在 服务器设置 → 助手 → 语音识别 中选择模型。",
   "webClient.voice.notUnderstood":
     "OpenBot 没能听懂这段录音。请再说一次。如果反复出现，该服务器的所有者或管理员可以在 服务器设置 → 助手 → 语音识别 中选择其他模型。",
-  "webClient.voice.liveTimedOut": "Codex 实时语音未能及时启动。检查网络连接后重试。",
+  "webClient.voice.liveTimedOut": "GPT 实时语音未能及时启动。检查网络连接后重试。",
+  "webClient.voice.liveUnavailable":
+    "OpenAI 无法启动实时语音。原因可能是此服务器的 ChatGPT 账号，也可能是 OpenAI 一方的问题。请稍后重试，或在此服务器上改用其他 ChatGPT 账号。",
   "webClient.settings.preferences.title": "偏好",
   "webClient.settings.preferences.description": "选择 OpenBot 在此浏览器中的语言和声音。",
   "webClient.error.checkConversation": "请先检查对话，再重新发送。",

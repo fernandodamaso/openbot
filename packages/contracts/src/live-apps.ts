@@ -6,6 +6,19 @@ export const LIVE_APP_FILE = "openbot-live.json";
 export const LIVE_ROOM_PARAMETER = "room";
 const CONFIG_VERSION = 1;
 
+export const LIVE_FREE_MONTHLY_MICRODOLLARS = 10_000;
+export const LIVE_MICRODOLLARS_PER_CREDIT = 10_000;
+export const LIVE_CREDIT_BLOCK_FIRST = 1;
+export const LIVE_CREDIT_BLOCK_BULK = 5;
+export const LIVE_CREDIT_CAP_MAX = 10_000;
+export const LIVE_CREDIT_PRESETS = [0, 25, 100, 500] as const;
+export const LIVE_CREDIT_MODEL_ID = "live-apps";
+export const LIVE_CREDITS_INTERNAL_PATH = "/v1/internal/live-credits";
+
+export function isLiveCreditCap(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= LIVE_CREDIT_CAP_MAX;
+}
+
 export const LIVE_LIMITS = {
   playersPerRoom: 16,
   playersPerSite: 50,

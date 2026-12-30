@@ -5,7 +5,7 @@ import { moveReadCursorsBeforePostponed } from "./deleted-thread-messages";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId } from "./stored-message-ids";
 
-const ROLE_RANK_SQL = `CASE
+export const ROLE_RANK_SQL = `CASE
       WHEN author = 'user' THEN 0
       WHEN author = 'assistant' THEN CASE WHEN item_type IN ('commentary', 'plan') THEN 1 ELSE 3 END
       WHEN json_extract(message_json, '$.exchange.direction') = 'incoming' THEN 0
@@ -13,7 +13,26 @@ const ROLE_RANK_SQL = `CASE
       ELSE 2
     END`;
 
-const STEERED_SQL = "json_extract(message_json, '$.steered') IS 1";
+export const STEERED_SQL = "json_extract(message_json, '$.steered') IS 1";
+
+function messageRoleRank(message: ConversationMessage) {
+  if (message.author === "user") return 0;
+  if (message.author === "assistant") {
+    return message.itemType === "commentary" || message.itemType === "plan" ? 1 : 3;
+  }
+  if (message.exchange?.direction === "incoming") return 0;
+  if (message.author === "system" && message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE) return 4;
+  return 2;
+}
+
+export function messageOrderInputs(message: ConversationMessage, ordinal: number, keyed: boolean): MessageOrderInputs {
+  return {
+    turn: message.turnId ? message.turnId : null,
+    inputs: `${message.createdAt}\0${ordinal}\0${messageRoleRank(message)}\0${message.steered === true ? 1 : 0}`,
+    createdAt: message.createdAt,
+    keyed,
+  };
+}
 
 type OrderScope = "thread" | "turn_id" | "message_id";
 
@@ -95,8 +114,9 @@ export function refreshChangedOrder(
   threadId: string,
   before: ReadonlyMap<string, MessageOrderInputs>,
   messageIds: readonly string[],
+  precomputedAfter?: ReadonlyMap<string, MessageOrderInputs>,
 ): void {
-  const after = readOrderInputs(db, threadId, messageIds);
+  const after = precomputedAfter ?? readOrderInputs(db, threadId, messageIds);
   const postponed = [...after].flatMap(([messageId, { createdAt }]) => {
     const previous = before.get(messageId);
     return previous?.keyed && createdAt > previous.createdAt ? [messageId] : [];
@@ -130,33 +150,41 @@ const NEWEST_STORED_TIME_SQL = `SELECT MAX(created_at) AS created_at FROM projec
 export function keepNewMessagesAfterStored(
   db: DatabaseSync,
   threadId: string,
-  messages: readonly ConversationMessage[],
-): void {
+  messages: ConversationMessage[],
+): boolean {
   const newest = databaseRow(cachedStatement(db, NEWEST_STORED_TIME_SQL).get({ thread: threadId }));
   let floor = Date.parse((newest && optionalStringColumn(newest, "created_at")) ?? "");
-  if (!(floor > Date.now())) return;
+  if (!(floor > Date.now())) return false;
   const storedTime = cachedStatement(
     db,
     "SELECT created_at FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
   );
-  const unstored: Array<{ message: ConversationMessage; createdAt: number }> = [];
-  for (const message of messages) {
+  let changed = false;
+  const unstored: Array<{ index: number; message: ConversationMessage; createdAt: number }> = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message) continue;
     const stored = databaseRow(storedTime.get(threadId, storedMessageId(db, threadId, message.id)));
     if (stored) {
       const storedAt = requiredStringColumn(stored, "created_at");
-      if (Date.parse(storedAt) > Date.parse(message.createdAt)) message.createdAt = storedAt;
+      if (Date.parse(storedAt) > Date.parse(message.createdAt)) {
+        messages[index] = { ...message, createdAt: storedAt };
+        changed = true;
+      }
       continue;
     }
     const createdAt = Date.parse(message.createdAt);
-    if (Number.isFinite(createdAt)) unstored.push({ message, createdAt });
+    if (Number.isFinite(createdAt)) unstored.push({ index, message, createdAt });
   }
   unstored.sort((left, right) => left.createdAt - right.createdAt);
-  for (const { message, createdAt } of unstored) {
+  for (const { index, message, createdAt } of unstored) {
     if (createdAt > floor) {
       floor = createdAt;
       continue;
     }
     floor += 1;
-    message.createdAt = new Date(floor).toISOString();
+    messages[index] = { ...message, createdAt: new Date(floor).toISOString() };
+    changed = true;
   }
+  return changed;
 }

@@ -48,9 +48,13 @@ function describeAvatarFile(
     const source = new File(photo);
     return {
       name: `${nameHash(photo)}${source.extension}`,
-      write: (file) => {
-        source.copySync(file);
-        return null;
+      write: (file, wanted) => {
+        if (!wanted()) return null;
+        return Promise.resolve().then(async () => {
+          if (!wanted()) return;
+          await source.copy(file, { overwrite: true });
+          if (!wanted()) await FileSystem.deleteAsync(file.uri, { idempotent: true }).catch(() => undefined);
+        });
       },
     };
   }
@@ -58,7 +62,9 @@ function describeAvatarFile(
     name: `${nameHash(`${PLUSH_STYLE}|${agent.avatarSeed}|${agent.avatarHue}${agent.avatarColor ? `|${agent.avatarColor}` : ""}${mood === "idle" ? "" : `|${mood}`}`)}.png`,
     write: (file, wanted) =>
       afterOtherRenders(async () => {
-        if (!wanted() || file.exists) return;
+        if (!wanted()) return;
+        const before = await FileSystem.getInfoAsync(file.uri);
+        if (before.exists) return;
         const data = await renderPlushPicture({
           seed: agent.avatarSeed,
           hue: agent.avatarHue,
@@ -67,15 +73,51 @@ function describeAvatarFile(
           pixels,
           saturation: 1,
         });
-        if (wanted() && !file.exists) file.writeSync(data, { encoding: "base64" });
+        if (!wanted()) return;
+        const after = await FileSystem.getInfoAsync(file.uri);
+        if (!after.exists) {
+          await file.write(data, { encoding: "base64" });
+          if (!wanted()) await FileSystem.deleteAsync(file.uri, { idempotent: true }).catch(() => undefined);
+        }
       }),
   };
 }
 
 const wantedNames = new Map<string, ReadonlySet<string>>();
-const writing = new Map<string, Promise<unknown>>();
+const writing = new Map<string, { generation: number; task: Promise<unknown> }>();
+const listings = new Map<string, Set<Promise<void>>>();
+const clearGenerations = new Map<string, number>();
+const activityEpochs = new Map<string, number>();
 
-const listings = new Map<string, Promise<void>>();
+function clearGeneration(uri: string): number {
+  return clearGenerations.get(uri) ?? 0;
+}
+
+function nextActivityEpoch(uri: string): number {
+  const next = (activityEpochs.get(uri) ?? 0) + 1;
+  activityEpochs.set(uri, next);
+  return next;
+}
+
+export function clearAvatarFolder(folder: Directory): void {
+  const uri = folder.uri;
+  clearGenerations.set(uri, clearGeneration(uri) + 1);
+  const targetEpoch = nextActivityEpoch(uri);
+  wantedNames.delete(uri);
+  const inFlightListings = [...(listings.get(uri) ?? [])];
+  const prefix = uri.endsWith("/") ? uri : `${uri}/`;
+  const inFlightWrites = [...writing].filter(([fileUri]) => fileUri.startsWith(prefix)).map(([, entry]) => entry.task);
+  try {
+    if (folder.exists) folder.delete();
+  } finally {
+    if (inFlightListings.length > 0 || inFlightWrites.length > 0) {
+      void Promise.allSettled([...inFlightListings, ...inFlightWrites]).then(() => {
+        if ((activityEpochs.get(uri) ?? 0) !== targetEpoch) return;
+        return FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+      });
+    }
+  }
+}
 
 export function syncAvatarFolder(
   folder: Directory,
@@ -85,21 +127,44 @@ export function syncAvatarFolder(
   label: string,
   moods: readonly AvatarMood[] = ["idle"],
 ): void {
-  folder.create({ intermediates: true, idempotent: true });
-  wantedNames.set(folder.uri, named);
+  const uri = folder.uri;
+  const generation = clearGeneration(uri);
+  nextActivityEpoch(uri);
+  wantedNames.set(uri, named);
   const fail = (error: unknown) => supportLog.add("warn", "app", `${label} not saved: ${supportLogValue(error)}`);
-  const listing = FileSystem.readDirectoryAsync(folder.uri)
-    .then((names) => {
+  const listing = Promise.resolve()
+    .then(async () => {
+      if (clearGeneration(uri) !== generation) return;
+      await FileSystem.makeDirectoryAsync(uri, { intermediates: true });
+      if (clearGeneration(uri) !== generation) {
+        if (!wantedNames.has(uri)) {
+          await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+        }
+        return;
+      }
+      const names = await FileSystem.readDirectoryAsync(uri);
+      if (clearGeneration(uri) !== generation) return;
       const present = new Set(names);
-      writeMissingAvatars(folder, present, agents, pixels, moods, fail);
-      const wanted = wantedNames.get(folder.uri) ?? named;
-      for (const name of present) if (!wanted.has(name)) new File(folder, name).delete();
+      writeMissingAvatars(folder, present, agents, pixels, moods, generation, fail);
+      const wanted = wantedNames.get(uri);
+      if (!wanted || clearGeneration(uri) !== generation) return;
+      const stale = names.filter((name) => !wanted.has(name));
+      if (stale.length > 0) {
+        await Promise.allSettled(
+          stale.map((name) => FileSystem.deleteAsync(new File(folder, name).uri, { idempotent: true })),
+        );
+      }
     })
     .catch(fail)
     .finally(() => {
-      if (listings.get(folder.uri) === listing) listings.delete(folder.uri);
+      const active = listings.get(uri);
+      if (!active) return;
+      active.delete(listing);
+      if (active.size === 0) listings.delete(uri);
     });
-  listings.set(folder.uri, listing);
+  const active = listings.get(uri);
+  if (active) active.add(listing);
+  else listings.set(uri, new Set([listing]));
 }
 
 function writeMissingAvatars(
@@ -108,25 +173,30 @@ function writeMissingAvatars(
   agents: readonly AvatarFileAgent[],
   pixels: number,
   moods: readonly AvatarMood[],
+  generation: number,
   fail: (error: unknown) => void,
 ): void {
-  const named = wantedNames.get(folder.uri);
+  const uri = folder.uri;
+  const named = wantedNames.get(uri);
   for (const agent of agents)
     for (const mood of moods) {
+      if (clearGeneration(uri) !== generation) return;
       const source = agentAvatarFile(agent, pixels, mood);
       if (!named?.has(source.name) || present.has(source.name)) continue;
       const file = new File(folder, source.name);
-      if (writing.has(file.uri)) continue;
+      const current = writing.get(file.uri);
+      if (current && current.generation === generation) continue;
+      const wanted = () => clearGeneration(uri) === generation && wantedNames.get(uri)?.has(source.name) === true;
       try {
-        const written = source.write(
-          file,
-          () => folder.exists && wantedNames.get(folder.uri)?.has(source.name) === true,
-        );
+        const written = current
+          ? current.task.catch(() => undefined).then(() => (wanted() ? source.write(file, wanted) : null))
+          : source.write(file, wanted);
         if (!written) continue;
-        writing.set(
-          file.uri,
-          written.catch(fail).finally(() => writing.delete(file.uri)),
-        );
+        const entry = { generation, task: Promise.resolve<unknown>(undefined) };
+        entry.task = written.catch(fail).finally(() => {
+          if (writing.get(file.uri) === entry) writing.delete(file.uri);
+        });
+        writing.set(file.uri, entry);
       } catch (error) {
         fail(error);
       }
@@ -134,7 +204,8 @@ function writeMissingAvatars(
 }
 
 export async function avatarFolderWritten(folder: Directory): Promise<void> {
-  await listings.get(folder.uri);
+  const active = listings.get(folder.uri);
+  if (active) await Promise.allSettled([...active]);
   const prefix = folder.uri.endsWith("/") ? folder.uri : `${folder.uri}/`;
-  await Promise.allSettled([...writing].filter(([uri]) => uri.startsWith(prefix)).map(([, write]) => write));
+  await Promise.allSettled([...writing].filter(([uri]) => uri.startsWith(prefix)).map(([, entry]) => entry.task));
 }

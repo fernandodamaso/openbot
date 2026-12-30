@@ -8,7 +8,7 @@ import { asksForAttachmentPoster } from "@openbot/contracts/team-protocol/attach
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Cause, Effect, Exit, Result } from "effect";
-import { app, session } from "electron";
+import { app, type Session, session } from "electron";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
@@ -44,6 +44,9 @@ let contentSecurityPolicyConfigured = false;
 let rendererPermissionsConfigured = false;
 let applicationProtocolConfigured = false;
 
+const TEAM_WEBRTC_PARTITION = "openbot-team-webrtc";
+let teamWebRtcBridgeSession: Session | null = null;
+
 export function isDefaultSessionConfigured(): boolean {
   return contentSecurityPolicyConfigured || rendererPermissionsConfigured || applicationProtocolConfigured;
 }
@@ -54,16 +57,30 @@ export function ensureDefaultSessionConfigured(entryHold: RendererEntryHold | nu
   configureApplicationProtocol(entryHold);
 }
 
+export function teamWebRtcSession(): Session {
+  if (teamWebRtcBridgeSession) return teamWebRtcBridgeSession;
+  const target = session.fromPartition(TEAM_WEBRTC_PARTITION);
+  applyContentSecurityPolicy(target);
+  applyRendererPermissions(target);
+  applyApplicationProtocol(target, null);
+  teamWebRtcBridgeSession = target;
+  return target;
+}
+
 export function configureContentSecurityPolicy(): void {
   if (contentSecurityPolicyConfigured) return;
   contentSecurityPolicyConfigured = true;
+  applyContentSecurityPolicy(session.defaultSession);
+}
+
+function applyContentSecurityPolicy(target: Session): void {
   const policy = buildContentSecurityPolicy(
     app.isPackaged,
     process.env.REMOTE_SIGNAL_URL,
     readSelfHostedSignalOrigin(process.env.OPENBOT_AUTH_API_URL, process.env.OPENBOT_REMOTE_SIGNAL_URL),
   );
 
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+  target.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "mainFrame" || !isTrustedRendererUrl(details.url)) {
       callback(details.responseHeaders === undefined ? {} : { responseHeaders: details.responseHeaders });
       return;
@@ -80,10 +97,14 @@ export function configureContentSecurityPolicy(): void {
 export function configureRendererPermissions(): void {
   if (rendererPermissionsConfigured) return;
   rendererPermissionsConfigured = true;
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
+  applyRendererPermissions(session.defaultSession);
+}
+
+function applyRendererPermissions(target: Session): void {
+  target.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
     canCheckRendererPermission(permission, requestingOrigin, details),
   );
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+  target.setPermissionRequestHandler((_webContents, permission, callback, details) => {
     const mediaTypes = ("mediaTypes" in details ? details.mediaTypes : undefined) ?? [];
     callback(
       canRequestRendererPermission(permission, {
@@ -492,8 +513,12 @@ export const RENDERER_ROOT = resolve(__dirname, "../renderer");
 function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
   if (applicationProtocolConfigured) return;
   applicationProtocolConfigured = true;
-  if (session.defaultSession.protocol.isProtocolHandled("openbot-app")) return;
-  session.defaultSession.protocol.handle("openbot-app", async (request) => {
+  applyApplicationProtocol(session.defaultSession, entryHold);
+}
+
+function applyApplicationProtocol(target: Session, entryHold: RendererEntryHold | null): void {
+  if (target.protocol.isProtocolHandled("openbot-app")) return;
+  target.protocol.handle("openbot-app", async (request) => {
     try {
       const url = new URL(request.url);
       if (url.host !== "app") return new Response("Not found", { status: 404 });

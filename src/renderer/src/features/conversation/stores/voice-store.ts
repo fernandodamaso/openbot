@@ -1,7 +1,6 @@
 import {
   DEFAULT_VOICE_MODEL_ID,
   type LocalVoiceModelId,
-  multilingualVoiceModelId,
   VOICE_AUDIO_LIMITS,
   VOICE_MODELS,
   VOICE_STREAM_LIMITS,
@@ -9,6 +8,8 @@ import {
   type VoiceModelStatus,
   type VoiceServerSettings,
   type VoiceSettingsState,
+  type VoiceTranscriptionContext,
+  voiceModelForSpokenLanguage,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { joinTranscriptText } from "@openbot/contracts/transcript-text";
@@ -17,8 +18,8 @@ import { currentText } from "@openbot/ui/text";
 import {
   appendVoiceTranscript,
   encodePcm16,
-  isDigitallySilent,
   recordingToSamples,
+  samplesAreSilent,
   samplesToWav,
   startVoiceMeter as startLevelMeter,
 } from "@openbot/ui/voice-recording";
@@ -33,6 +34,7 @@ import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { type ConversationRuntime, conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
+import { openDictationMicrophone } from "../microphone-start";
 import {
   microphoneName,
   noSpeechText,
@@ -44,6 +46,7 @@ import {
   voiceStopText,
   voiceTranscriptionError,
 } from "../voice-status";
+import workletUrl from "../voice-tap-worklet.js?url&no-inline";
 import { conversationOwnerId } from "./composer-store";
 
 const LIVE_TRANSCRIPT_INTERVAL_MS = 1_000;
@@ -51,6 +54,185 @@ const LIVE_TRANSCRIPT_REST_FACTOR = 3;
 const STREAM_INTERVAL_MS = 250;
 const SHORT_TRANSCRIPT_CHECK_SECONDS = 60;
 const MINIMUM_TRANSCRIPT_LETTERS_PER_MINUTE = 5;
+const SERVER_CACHE_MS = 10_000;
+const SERVER_REFRESH_AFTER_PREPARE_MS = 500;
+const PCM_CAPTURE_READY_TIMEOUT_MS = 200;
+const WAV_HEADER_BYTES = 44;
+const DIGITAL_SILENCE_INT16_PEAK = Math.floor(10 ** (-90 / 20) * 32_768);
+
+interface PcmCapture {
+  ready: Promise<boolean>;
+  length: () => number;
+  slice: (start?: number, end?: number) => Float32Array;
+  clear: () => void;
+  flush: () => Promise<void>;
+  dispose: () => void;
+}
+
+const PCM_CAPTURE_FLUSH_TIMEOUT_MS = 150;
+
+function createPcmCapture(stream: MediaStream): PcmCapture | undefined {
+  if (typeof AudioContext === "undefined" || typeof AudioWorkletNode === "undefined") return undefined;
+  let context: AudioContext | undefined;
+  try {
+    context = new AudioContext({ sampleRate: VOICE_AUDIO_LIMITS.sampleRate });
+  } catch {
+    return undefined;
+  }
+  if (context.sampleRate !== VOICE_AUDIO_LIMITS.sampleRate || !context.audioWorklet) {
+    void context.close().catch(() => undefined);
+    return undefined;
+  }
+  const openContext = context;
+  const source = openContext.createMediaStreamSource(stream);
+  const sink = openContext.createGain();
+  sink.gain.value = 0;
+  const maxSamples = VOICE_AUDIO_LIMITS.sampleRate * VOICE_AUDIO_LIMITS.maximumSeconds;
+  const chunks: Float32Array[] = [];
+  let totalSamples = 0;
+  let processor: AudioWorkletNode | undefined;
+  let inputStopped = false;
+  let disposed = false;
+  let flushResolve: (() => void) | undefined;
+
+  const ready = Promise.race([
+    openContext.audioWorklet
+      .addModule(workletUrl)
+      .then(() => {
+        if (inputStopped || disposed) return false;
+        processor = new AudioWorkletNode(openContext, "openbot-voice-tap", {
+          channelCount: 1,
+          channelCountMode: "explicit",
+        });
+        processor.port.onmessage = ({ data }: MessageEvent<Float32Array | null>) => {
+          if (data === null) {
+            const done = flushResolve;
+            flushResolve = undefined;
+            stopInput();
+            done?.();
+            return;
+          }
+          if (inputStopped || disposed || totalSamples >= maxSamples || data.length === 0) return;
+          const remaining = maxSamples - totalSamples;
+          const kept = data.length <= remaining ? data : data.subarray(0, remaining);
+          chunks.push(kept);
+          totalSamples += kept.length;
+        };
+        source.connect(processor);
+        processor.connect(sink);
+        sink.connect(openContext.destination);
+        return true;
+      })
+      .catch(() => false),
+    new Promise<boolean>((resolve) => {
+      setTimeout(() => resolve(false), PCM_CAPTURE_READY_TIMEOUT_MS);
+    }),
+  ]);
+
+  function slice(start = 0, end = totalSamples): Float32Array {
+    const clampedStart = Math.max(0, Math.min(start, totalSamples));
+    const clampedEnd = Math.max(clampedStart, Math.min(end, totalSamples));
+    const output = new Float32Array(clampedEnd - clampedStart);
+    let offset = 0;
+    let written = 0;
+    for (const chunk of chunks) {
+      const chunkEnd = offset + chunk.length;
+      if (chunkEnd > clampedStart && offset < clampedEnd) {
+        const from = Math.max(0, clampedStart - offset);
+        const to = Math.min(chunk.length, clampedEnd - offset);
+        output.set(chunk.subarray(from, to), written);
+        written += to - from;
+        if (written >= output.length) break;
+      }
+      offset = chunkEnd;
+    }
+    return output;
+  }
+
+  function clear(): void {
+    for (const chunk of chunks) chunk.fill(0);
+    chunks.length = 0;
+    totalSamples = 0;
+  }
+
+  function stopInput(): void {
+    if (inputStopped) return;
+    inputStopped = true;
+    const done = flushResolve;
+    flushResolve = undefined;
+    if (processor) {
+      processor.port.onmessage = null;
+      try {
+        source.disconnect(processor);
+        processor.disconnect();
+        sink.disconnect();
+      } catch {}
+    }
+    void openContext.close().catch(() => undefined);
+    done?.();
+  }
+
+  async function flush(): Promise<void> {
+    if (inputStopped || disposed || !processor) {
+      stopInput();
+      return;
+    }
+    const activeProcessor = processor;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        if (flushResolve === finish) flushResolve = undefined;
+        stopInput();
+        resolve();
+      }, PCM_CAPTURE_FLUSH_TIMEOUT_MS);
+      const finish = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      flushResolve = finish;
+      try {
+        activeProcessor.port.postMessage("flush");
+      } catch {
+        clearTimeout(timer);
+        flushResolve = undefined;
+        stopInput();
+        resolve();
+      }
+    });
+  }
+
+  function dispose(): void {
+    stopInput();
+    if (disposed) return;
+    disposed = true;
+    clear();
+  }
+
+  return {
+    ready,
+    length: () => totalSamples,
+    slice,
+    clear,
+    flush,
+    dispose,
+  };
+}
+
+function tailIsDigitallySilent(segmentSamples: Float32Array, coveredLength: number): boolean {
+  if (coveredLength <= 0 || coveredLength > segmentSamples.length) return false;
+  const unheard = segmentSamples.subarray(coveredLength);
+  return unheard.length === 0 || samplesAreSilent(unheard);
+}
+
+function wavIsDigitallySilent(wav: Uint8Array): boolean {
+  if (wav.byteLength <= WAV_HEADER_BYTES + 1) return false;
+  const pcmBytes = wav.byteLength - WAV_HEADER_BYTES;
+  const view = new DataView(wav.buffer, wav.byteOffset + WAV_HEADER_BYTES, pcmBytes);
+  const count = pcmBytes >> 1;
+  for (let index = 0; index < count; index += 1) {
+    if (Math.abs(view.getInt16(index * 2, true)) > DIGITAL_SILENCE_INT16_PEAK) return false;
+  }
+  return true;
+}
 
 function transcriptTooShortForRecording(text: string, recordingSeconds: number): boolean {
   if (recordingSeconds < SHORT_TRANSCRIPT_CHECK_SECONDS) return false;
@@ -64,10 +246,20 @@ interface LiveSegments {
   heardText: string;
   shownText: string;
   onePassSamples: number;
+  heardSamples: number;
+  heardTailText: string;
 }
 
 function noLiveSegments(onePassSamples = 0): LiveSegments {
-  return { samples: 0, text: "", heardText: "", shownText: "", onePassSamples };
+  return {
+    samples: 0,
+    text: "",
+    heardText: "",
+    shownText: "",
+    onePassSamples,
+    heardSamples: 0,
+    heardTailText: "",
+  };
 }
 
 async function onePassText(
@@ -75,9 +267,14 @@ async function onePassText(
   samples: Float32Array,
   segments: LiveSegments,
   joinedText: string,
+  restText: string,
+  context?: VoiceTranscriptionContext,
 ): Promise<string> {
-  if (!joinedText || segments.samples === 0 || samples.length > segments.onePassSamples) return joinedText;
-  const whole = await voice.transcribe({ audio: samplesToWav(samples) }).catch(() => ({ text: "" }));
+  if (!joinedText || !segments.text || !restText || segments.samples === 0 || samples.length > segments.onePassSamples)
+    return joinedText;
+  const whole = await voice
+    .transcribe({ audio: samplesToWav(samples), ...(context ? { context } : {}) })
+    .catch(() => ({ text: "" }));
   const wholeText = whole.text.trim();
   return wholeText && keepsHeardWords(joinedText, wholeText) ? wholeText : joinedText;
 }
@@ -106,11 +303,48 @@ interface VoiceSubmitHooks {
   restoreTranscript: (target: ConversationTarget, transcript: string) => void;
 }
 
+type MaybeAccessor<Value> = Value | (() => Value);
+
+function readText(value: MaybeAccessor<string | undefined> | undefined): string {
+  const resolved = typeof value === "function" ? value() : value;
+  return typeof resolved === "string" ? resolved.trim() : "";
+}
+
 type VoiceStoreProps = Pick<ConversationProps, "runtime"> & {
-  agent: Pick<NonNullable<ConversationProps["agent"]>, "id"> | undefined;
-  channel?: Pick<NonNullable<ConversationProps["channel"]>, "id"> | undefined;
-  server: Pick<NonNullable<ConversationProps["server"]>, "id"> | undefined;
+  agent:
+    | (Pick<NonNullable<ConversationProps["agent"]>, "id"> & {
+        name?: MaybeAccessor<string | undefined> | undefined;
+        description?: MaybeAccessor<string | undefined> | undefined;
+        workspacePath?: MaybeAccessor<string | undefined> | undefined;
+      })
+    | undefined;
+  channel?:
+    | (Pick<NonNullable<ConversationProps["channel"]>, "id"> & {
+        name?: MaybeAccessor<string | undefined> | undefined;
+        description?: MaybeAccessor<string | undefined> | undefined;
+      })
+    | undefined;
+  server:
+    | (Pick<NonNullable<ConversationProps["server"]>, "id"> & { name?: MaybeAccessor<string | undefined> | undefined })
+    | undefined;
 };
+
+function transcriptionContextFor(props: VoiceStoreProps): VoiceTranscriptionContext | undefined {
+  const title = readText(props.channel?.name) || readText(props.agent?.name);
+  const workspaceName = readText(props.agent?.workspacePath).split(/[/\\]/u).filter(Boolean).at(-1);
+  const descriptionParts = [
+    readText(props.channel?.description),
+    readText(props.agent?.description),
+    workspaceName,
+    readText(props.server?.name),
+  ].filter((part): part is string => Boolean(part));
+  const description = descriptionParts.join(" ");
+  if (!title && !description) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(description ? { description } : {}),
+  };
+}
 
 export interface VoiceStoreDeps {
   props: VoiceStoreProps;
@@ -201,6 +435,23 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   let usesDefaultParakeet = false;
   let liveSegments = noLiveSegments();
   let downloadEventGeneration = 0;
+  let pcmCapture: PcmCapture | undefined;
+  let serverCache:
+    | { voice: ConversationRuntime["voice"]; value: VoiceServerSettings | null; fetchedAt: number }
+    | undefined;
+
+  async function getVoiceServer(
+    voice: ConversationRuntime["voice"],
+    force = false,
+  ): Promise<VoiceServerSettings | null> {
+    const now = performance.now();
+    if (!force && serverCache && serverCache.voice === voice && now - serverCache.fetchedAt < SERVER_CACHE_MS) {
+      return serverCache.value;
+    }
+    const value = await voice.getServer().catch(() => null);
+    serverCache = { voice, value, fetchedAt: performance.now() };
+    return value;
+  }
 
   async function startVoiceRecording(threadKey?: string): Promise<void> {
     const agentId = conversationOwnerId(deps.props);
@@ -233,23 +484,37 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     let cloud: VoiceCloudStream | undefined;
     try {
       const voice = conversationRuntime(deps.props).voice;
+      let settings: VoiceSettingsState | undefined;
       let livePreview = true;
       let onePassSamples = 0;
       let streamed = false;
+      const applyVoiceRoute = (loadedSettings: VoiceSettingsState, server: VoiceServerSettings | null) => {
+        const model = VOICE_MODELS.find((candidate) => candidate.id === loadedSettings.modelId);
+        const own = server?.routes.dictation === true;
+        livePreview = !own && (model?.livePreview ?? true);
+        onePassSamples = own ? 0 : (model?.onePassSeconds ?? 0) * VOICE_AUDIO_LIMITS.sampleRate;
+        usesDefaultParakeet = usesUnsavedDefaultModel(loadedSettings, server);
+        streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
+        return { model, own };
+      };
+      const prepare = voice.prepareModel();
+      const prepareStartedAt = performance.now();
       const [, modelStatus] = await Promise.all([
-        Promise.all([voice.getSettings(), voice.getServer()]).then(([settings, server]) => {
-          preparingModelId = settings.modelId;
-          const model = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
-          const own = server?.routes.dictation === true;
-          livePreview = !own && (model?.livePreview ?? true);
-          onePassSamples = (model?.onePassSeconds ?? 0) * VOICE_AUDIO_LIMITS.sampleRate;
-          usesDefaultParakeet = usesUnsavedDefaultModel(settings, server);
-          streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
+        Promise.all([voice.getSettings(), getVoiceServer(voice, true)]).then(([loadedSettings, server]) => {
+          settings = loadedSettings;
+          preparingModelId = loadedSettings.modelId;
+          const { model, own } = applyVoiceRoute(loadedSettings, server);
           if (!own && model?.kind === "local") showRunningDownload(voice, generation);
         }),
-        voice.prepareModel(),
+        prepare,
       ]);
       if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      const currentServer = await getVoiceServer(
+        voice,
+        performance.now() - prepareStartedAt >= SERVER_REFRESH_AFTER_PREPARE_MS,
+      );
+      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      if (settings) applyVoiceRoute(settings, currentServer);
       deps.setVoiceLivePreview?.(livePreview);
       if (modelStatus.phase !== "ready") {
         deps.setVoicePhase("idle");
@@ -266,7 +531,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       }
       deps.setVoicePhase("requesting");
       deps.setVoiceModelProgress(null);
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await openDictationMicrophone(conversationRuntime(deps.props).microphoneAllowed);
       releaseMicrophone = () => {
         for (const track of stream.getTracks()) track.stop();
         if (resources.voiceStream !== stream) return;
@@ -282,6 +547,24 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (streamed && !cloud) {
         releaseMicrophone();
         return;
+      }
+      const capture = createPcmCapture(stream);
+      if (capture) {
+        const ready = await capture.ready;
+        if (resources.voiceDisposed || !stillOpen() || resources.voiceRequestGeneration !== generation) {
+          capture.dispose();
+          if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
+          releaseMicrophone();
+          if (!resources.voiceDisposed && resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
+          return;
+        }
+        if (!ready) {
+          capture.dispose();
+        } else {
+          capture.clear();
+          pcmCapture?.dispose();
+          pcmCapture = capture;
+        }
       }
       const recorder = new MediaRecorder(stream);
       resources.voiceStream = stream;
@@ -302,8 +585,14 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         if (livePreview && rested && recorder.state === "recording" && !resources.voiceLiveRequest) {
           const request = cloud
             ? streamNewAudio(recorder, cloud)
-            : refreshLiveTranscript(recorder, destination, segments).then((audioLeft) => {
-                if (audioLeft) return;
+            : refreshLiveTranscript(recorder, destination, segments).then((outcome) => {
+                if (outcome === "stop-preview") {
+                  livePreview = false;
+                  segments.onePassSamples = 0;
+                  deps.setVoiceLivePreview?.(false);
+                  return;
+                }
+                if (outcome === "more-audio") return;
                 const finishedAt = performance.now();
                 nextLiveTranscriptAt = finishedAt + (finishedAt - startedAt) * LIVE_TRANSCRIPT_REST_FACTOR;
               });
@@ -320,6 +609,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         }
         void finishVoiceRecording(recorder);
       });
+      pcmCapture?.clear();
       recorder.start(cloud ? STREAM_INTERVAL_MS : LIVE_TRANSCRIPT_INTERVAL_MS);
       startVoiceMeter(stream, target, threadKey);
       startVoiceElapsedTimer();
@@ -329,9 +619,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         VOICE_AUDIO_LIMITS.maximumSeconds * 1_000,
       );
     } catch (error) {
+      pcmCapture?.dispose();
+      pcmCapture = undefined;
       releaseMicrophone?.();
       if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
-      if (resources.voiceRequestGeneration !== generation) return;
+      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
       deps.setVoicePhase("idle");
       fail(voiceCaptureError(error));
     }
@@ -392,9 +684,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     return cloud;
   }
 
-  async function sendCloudAudio(cloud: VoiceCloudStream, samples: Float32Array): Promise<void> {
-    const pcm = encodePcm16(samples.subarray(cloud.sentSamples));
-    cloud.sentSamples = Math.max(cloud.sentSamples, samples.length);
+  async function sendCloudSamples(cloud: VoiceCloudStream, samples: Float32Array): Promise<void> {
+    if (samples.length === 0) return;
+    const pcm = encodePcm16(samples);
+    cloud.sentSamples += samples.length;
     const voice = conversationRuntime(deps.props).voice;
     for (let offset = 0; offset < pcm.byteLength; offset += VOICE_STREAM_LIMITS.maximumChunkBytes)
       await voice.appendStream({
@@ -403,7 +696,26 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       });
   }
 
+  async function sendCloudAudio(cloud: VoiceCloudStream, samples: Float32Array): Promise<void> {
+    const fresh = samples.subarray(cloud.sentSamples);
+    await sendCloudSamples(cloud, fresh);
+  }
+
   async function streamNewAudio(recorder: MediaRecorder, cloud: VoiceCloudStream): Promise<void> {
+    const activeCapture = pcmCapture;
+    if (activeCapture) {
+      if (activeCapture.length() <= cloud.sentSamples) return;
+      const fresh = activeCapture.slice(cloud.sentSamples);
+      try {
+        await sendCloudSamples(cloud, fresh);
+      } catch {
+        if (resources.voiceRecorder !== recorder || deps.voicePhase() !== "recording") return;
+        playVoiceStop();
+        cloudStreamLost = true;
+        stopVoiceRecording();
+      }
+      return;
+    }
     let samples: Float32Array;
     try {
       samples = await recordingToSamples(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
@@ -487,6 +799,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     resources.voiceThreadSend = false;
     resources.voiceChunks = [];
     resources.voiceSubmitRequest = undefined;
+    pcmCapture?.dispose();
+    pcmCapture = undefined;
     recorder.stop();
     stopVoiceStream();
     cancelCloudStream();
@@ -513,25 +827,53 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     recorder: MediaRecorder,
     destination: Omit<VoiceLiveTranscript, "text">,
     segments: LiveSegments,
-  ): Promise<boolean> {
+  ): Promise<"more-audio" | "rest" | "stop-preview"> {
+    const voice = conversationRuntime(deps.props).voice;
     try {
-      const samples = await recordingToSamples(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
-      const end = liveSegmentEnd(samples, segments.samples);
-      const audio = samplesToWav(samples.subarray(segments.samples, end ?? samples.length));
-      const result = await conversationRuntime(deps.props).voice.transcribe({ audio });
-      const text = joinTranscriptText(segments.text, result.text.trim());
+      if (resources.voiceRecorder !== recorder || deps.voicePhase() !== "recording") return "rest";
+      const activeCapture = pcmCapture;
+      let segmentSamples: Float32Array;
+      let totalSamples: number;
+      if (activeCapture) {
+        totalSamples = activeCapture.length();
+        if (totalSamples <= segments.samples) return "rest";
+        segmentSamples = activeCapture.slice(segments.samples, totalSamples);
+      } else {
+        const samples = await recordingToSamples(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
+        totalSamples = samples.length;
+        segmentSamples = samples.subarray(segments.samples);
+      }
+      if (resources.voiceRecorder !== recorder || deps.voicePhase() !== "recording") return "rest";
+      const relativeEnd = liveSegmentEnd(segmentSamples, 0);
+      const end = relativeEnd === null ? null : segments.samples + relativeEnd;
+      const audio = samplesToWav(relativeEnd === null ? segmentSamples : segmentSamples.subarray(0, relativeEnd));
+      const context = transcriptionContextFor(deps.props);
+      const result = await voice.transcribe({
+        audio,
+        ...(context ? { context } : {}),
+      });
+      const trimmed = result.text.trim();
+      const text = joinTranscriptText(segments.text, trimmed);
       if (end !== null) {
         segments.samples = end;
         segments.text = text;
+        segments.heardSamples = end;
+        segments.heardTailText = "";
+      } else {
+        segments.heardSamples = totalSamples;
+        segments.heardTailText = trimmed;
       }
       const steadyText = steadyLiveText(segments.shownText, segments.heardText, text);
       segments.heardText = text;
       if (end === null || steadyText.length > segments.shownText.length) segments.shownText = steadyText;
       if (resources.voiceRecorder === recorder && !resources.voiceDisposed)
         deps.setVoiceLiveTranscript({ ...destination, text: segments.shownText });
-      return end !== null;
+      const server = await getVoiceServer(voice);
+      if (server?.routes.dictation === true) return "stop-preview";
+      return end !== null ? "more-audio" : "rest";
     } catch {
-      return false;
+      const server = await getVoiceServer(voice, true);
+      return server?.routes.dictation === true ? "stop-preview" : "rest";
     }
   }
 
@@ -552,6 +894,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const cloud = resources.voiceCloudStream;
     const segments = liveSegments;
     liveSegments = noLiveSegments();
+    const capture = pcmCapture;
+    pcmCapture = undefined;
     resources.voiceCloudStream = undefined;
     resources.voiceRecorder = undefined;
     resources.voiceAgentId = undefined;
@@ -564,6 +908,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     resources.voiceRecordingTimer = undefined;
     stopVoiceStream();
     if (!targetAgentId || !targetServerId || resources.voiceDisposed) {
+      capture?.dispose();
       if (cloud) {
         cloud.stopTranscript();
         void conversationRuntime(deps.props)
@@ -577,37 +922,87 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const startedAt = performance.now();
     let retryable: Omit<KeptVoiceRecording, "message"> | undefined;
     try {
+      await capture?.flush();
       await resources.voiceLiveRequest;
       const voice = conversationRuntime(deps.props).voice;
       let result: { text: string };
+      let allSilent: boolean | undefined;
       if (cloud) {
+        let cloudSamples: Float32Array | undefined;
+        const usedCapture = Boolean(capture && (capture.length() > 0 || cloud.sentSamples > 0));
         try {
-          if (chunks.length > 0)
-            await sendCloudAudio(cloud, await recordingToSamples(new Blob(chunks, { type: mimeType })));
+          if (usedCapture && capture) {
+            if (capture.length() > cloud.sentSamples) await sendCloudSamples(cloud, capture.slice(cloud.sentSamples));
+          } else if (chunks.length > 0) {
+            cloudSamples = await recordingToSamples(new Blob(chunks, { type: mimeType }));
+            await sendCloudAudio(cloud, cloudSamples);
+          }
         } catch (error) {
           void voice.cancelStream({ streamId: cloud.streamId }).catch(() => {});
           throw error;
         }
         result = await voice.finishStream({ streamId: cloud.streamId });
+        if (!result.text.trim()) {
+          if (usedCapture && capture) allSilent = samplesAreSilent(capture.slice(0));
+          else if (cloudSamples) allSilent = samplesAreSilent(cloudSamples);
+        }
       } else {
-        if (chunks.length === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
-        const samples = await recordingToSamples(new Blob(chunks, { type: mimeType }));
-        const audio = samplesToWav(samples.subarray(segments.samples));
+        if (chunks.length === 0 && (!capture || capture.length() === 0))
+          throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
+        const useCapture =
+          capture !== undefined && (capture.length() > 0 || segments.samples > 0 || segments.heardSamples > 0);
+        let fullSamples: Float32Array | undefined;
+        const loadFullSamples = async (): Promise<Float32Array> => {
+          if (!fullSamples) {
+            fullSamples = useCapture
+              ? capture.slice(0)
+              : await recordingToSamples(new Blob(chunks, { type: mimeType }));
+          }
+          return fullSamples;
+        };
+        const totalSamples = useCapture ? capture.length() : (await loadFullSamples()).length;
+        const segmentSamples = useCapture
+          ? capture.slice(segments.samples, totalSamples)
+          : (await loadFullSamples()).subarray(segments.samples);
+        const coveredLength = segments.heardSamples - segments.samples;
+        const coveredByLive =
+          Boolean(segments.text || segments.heardTailText) && tailIsDigitallySilent(segmentSamples, coveredLength);
+        const audio = samplesToWav(segmentSamples);
         const wholeRecordingUnheard = segments.samples > 0 && !segments.text;
         retryable = {
           target: { agentId: targetAgentId, serverId: targetServerId },
           threadKey,
           voice,
-          audio: wholeRecordingUnheard ? samplesToWav(samples) : audio,
+          audio: wholeRecordingUnheard ? samplesToWav(await loadFullSamples()) : audio,
           earlierText: segments.text,
         };
-        const rest = await voice.transcribe({ audio });
-        const joinedText = joinTranscriptText(segments.text, rest.text.trim());
-        result = { text: await onePassText(voice, samples, segments, joinedText) };
+        const context = transcriptionContextFor(deps.props);
+        const restText = coveredByLive
+          ? segments.heardTailText
+          : (await voice.transcribe({ audio, ...(context ? { context } : {}) })).text.trim();
+        const joinedText = joinTranscriptText(segments.text, restText);
+        const server = await getVoiceServer(voice);
+        const needsOnePass =
+          server?.routes.dictation !== true &&
+          Boolean(joinedText) &&
+          Boolean(segments.text) &&
+          Boolean(restText) &&
+          segments.samples > 0 &&
+          totalSamples <= segments.onePassSamples;
+        result = {
+          text: needsOnePass
+            ? await onePassText(voice, await loadFullSamples(), segments, joinedText, restText, context)
+            : joinedText,
+        };
+        if (!result.text.trim()) {
+          allSilent = samplesAreSilent(await loadFullSamples());
+        }
       }
       if (!result.text.trim()) {
-        if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable) };
-        throw new Error(await noSpeechText(new Blob(chunks, { type: mimeType }), microphoneName(recorder.stream)));
+        if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable, allSilent) };
+        throw new Error(
+          await noSpeechText(allSilent ?? new Blob(chunks, { type: mimeType }), microphoneName(recorder.stream)),
+        );
       }
       if (retryable && keptRecordings && transcriptTooShortForRecording(result.text, audioDurationSeconds))
         throw new Error(currentText().t("composer.voice.transcriptTooShort"));
@@ -685,6 +1080,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         }));
       }
     } finally {
+      capture?.dispose();
       cloud?.stopTranscript();
       if (!resources.voiceDisposed) {
         deps.setVoiceLiveTranscript(null);
@@ -736,11 +1132,15 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   async function otherLanguageOffer(
     recording: Pick<KeptVoiceRecording, "threadKey" | "voice" | "audio">,
+    alreadySilent?: boolean,
   ): Promise<OtherLanguageStep | undefined> {
     if (!keptRecordings || recording.threadKey !== undefined) return undefined;
-    if (await isDigitallySilent(new Blob([recording.audio.slice()], { type: "audio/wav" }))) return undefined;
+    if (alreadySilent ?? wavIsDigitallySilent(recording.audio)) return undefined;
     try {
-      const [settings, server] = await Promise.all([recording.voice.getSettings(), recording.voice.getServer()]);
+      const [settings, server] = await Promise.all([
+        recording.voice.getSettings(),
+        getVoiceServer(recording.voice, true),
+      ]);
       return usesUnsavedDefaultModel(settings, server) ? { phase: "offered" } : undefined;
     } catch {
       return undefined;
@@ -765,7 +1165,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   async function chooseOtherLanguage(kept: KeptVoiceRecording, language: WhisperLanguage): Promise<void> {
     if (kept.otherLanguage?.phase !== "offered") return;
-    const modelId = multilingualVoiceModelId([language]);
+    const modelId = voiceModelForSpokenLanguage(language);
     changeKeptRecording(kept, { otherLanguage: { phase: "downloading", modelId, progress: null } });
     try {
       const { preferredLanguages } = await kept.voice.getSettings();
@@ -853,10 +1253,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoiceThreadKey(threadKey);
     deps.setVoicePhase("transcribing");
     try {
-      const rest = await kept.voice.transcribe({ audio: kept.audio }).catch((error: unknown) => {
-        reportFailure({ ...withoutHeardText(kept, error), otherLanguage: undefined }, voiceTranscriptionError(error));
-        return null;
-      });
+      const context = transcriptionContextFor(deps.props);
+      const rest = await kept.voice
+        .transcribe({ audio: kept.audio, ...(context ? { context } : {}) })
+        .catch((error: unknown) => {
+          reportFailure({ ...withoutHeardText(kept, error), otherLanguage: undefined }, voiceTranscriptionError(error));
+          return null;
+        });
       if (!rest || resources.voiceDisposed) return;
       const text = joinTranscriptText(kept.earlierText, rest.text.trim());
       if (!text.trim()) {

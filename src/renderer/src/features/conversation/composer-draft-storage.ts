@@ -3,9 +3,29 @@ import { type DraftAttachment, isAttachmentSummary } from "@openbot/contracts/ip
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createEffect, onCleanup } from "solid-js";
 import { saveLocalStorageToDisk } from "../../local-storage-save";
-import { EMPTY_DRAFT } from "./composer-draft";
 import { composerDraftKey } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
+
+export const EMPTY_DRAFT: ComposerDraft = {
+  text: "",
+  attachments: [],
+  replyToMessageId: null,
+};
+
+export const QUEUE_EDIT_STORAGE_KEY = "openbot:queue-edit";
+export const THREAD_QUEUE_EDIT_STORAGE_KEY = "openbot:thread-queue-edit";
+
+export function clearStoredQueueEdit(): void {
+  try {
+    window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
+  } catch {}
+}
+
+export function clearStoredThreadQueueEdit(): void {
+  try {
+    window.localStorage.removeItem(THREAD_QUEUE_EDIT_STORAGE_KEY);
+  } catch {}
+}
 
 const COMPOSER_DRAFTS_STORAGE_KEY = "openbot:composer-drafts";
 const WRITE_DELAY_MS = 300;

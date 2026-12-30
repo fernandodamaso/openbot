@@ -60,6 +60,42 @@ export const messages = {
   "agent.screenAsk.reselect": "Выбрать другую область",
   "agent.screenAsk.preview": "Выделенная область",
   "agent.screenAsk.markup": "Добавить пометки",
+  "agent.screenAsk.live.title": "Glide",
+  "agent.screenAsk.live.start": "Запустить Glide",
+  "agent.screenAsk.live.end": "Закрыть Glide",
+  "agent.screenAsk.live.confirm": "Запустить Glide с агентом {agent} на сервере {server}?",
+  "agent.screenAsk.live.detail":
+    "OpenBot включит микрофон и использует ваш сервис диктовки. Вместе с каждым голосовым или текстовым запросом он отправит новый снимок выбранной области ({width} × {height} пикселей в точке {x}, {y}). При смене приложения область останется на том же месте. Права на управление компьютером не изменятся.",
+  "agent.screenAsk.live.prompt": "Произнесите или введите запрос",
+  "agent.screenAsk.live.hint":
+    "Каждый запрос включает новый снимок выбранной области. Скажите «{command}», чтобы остановить задачу.",
+  "agent.screenAsk.live.collapse": "Скрыть чат",
+  "agent.screenAsk.live.expand": "Показать чат",
+  "agent.screenAsk.live.include": "Разрешить управление экраном",
+  "agent.screenAsk.live.type": "Введите запрос",
+  "agent.screenAsk.live.clear": "Удалить рисунки и ответ",
+  "agent.screenAsk.live.queue": "Добавить в очередь",
+  "agent.screenAsk.live.approve": "Подтвердить",
+  "agent.screenAsk.live.welcome":
+    "Glide слышит вас, видит экран и может нажимать и печатать. Ваши запросы и снимки экрана отправляются вашему ИИ-провайдеру.",
+  "agent.screenAsk.live.approveByVoice": "Скажите «Да» или «Нет»",
+  "agent.screenAsk.live.displayConfirm":
+    "Разрешить агенту {agent} на сервере {server} видеть экран «{display}» и управлять им?",
+  "agent.screenAsk.live.displayDetail":
+    "Во время задачи OpenBot может несколько раз отправлять снимки всего экрана на сервер и в модель. Он может нажимать кнопки, вводить текст и открывать приложения. Когда микрофон включён, он использует вашу службу диктовки. Закройте панель, чтобы прекратить доступ.",
+  "agent.screenAsk.live.shortcut":
+    "Произнесите или введите запрос в любом приложении. Чтобы закрыть Glide, нажмите сочетание клавиш ещё раз.",
+  "agent.screenAsk.live.drawing": "Рисование на экране",
+  "agent.screenAsk.live.heard": "Да, я вас слышу.",
+  "agent.screenAsk.live.lockedApp": "Приватный режим: закреплён за {app}.",
+  "agent.screenAsk.live.lockedAppOther":
+    "Приватный режим закреплён за {app}. Вернитесь в него или скажите разблокировать.",
+  "agent.screenAsk.live.unlockedApp": "Приватный режим выключен.",
+  "agent.screenAsk.live.switchedDisplay": "Переключено на {display}.",
+  "agent.screenAsk.live.displayNumber": "Экран {number}",
+  "agent.screenAsk.live.onlyOneDisplay": "Подключён только один экран.",
+  "agent.screenAsk.sayYesOrNo": "Скажите «да» или «нет».",
+  "agent.screenAsk.live.stopWord": "Стоп",
   "agent.screenAsk.arrow": "Стрелка",
   "agent.screenAsk.box": "Прямоугольник",
   "agent.screenAsk.pen": "Рисовать",

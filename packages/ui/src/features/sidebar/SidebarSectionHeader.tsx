@@ -16,6 +16,7 @@ import {
 } from "@openbot/ui";
 import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
+import { SidebarFolderItem } from "./SidebarFolderItem";
 import { SidebarSectionAction, SidebarSectionEditor } from "./SidebarSectionEditor";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -185,10 +186,10 @@ export function SidebarSectionHeader(headerProps: { sectionId: string; name: str
                         </Show>
                         <For each={destinations()}>
                           {(sectionId) => (
-                            <ContextMenu.Item onSelect={() => moveFolderTo(headerProps.sectionId, sectionId)}>
-                              <Folder class="agent-context-icon size-4" aria-hidden="true" />
-                              <span>{sectionLabel(sectionId)}</span>
-                            </ContextMenu.Item>
+                            <SidebarFolderItem
+                              sectionId={sectionId}
+                              onSelect={() => moveFolderTo(headerProps.sectionId, sectionId)}
+                            />
                           )}
                         </For>
                       </ContextMenu.SubContent>

@@ -55,6 +55,7 @@ export interface AcpModel {
   usesModelReasoningEffort: boolean | null;
   reasoningEffortsPending?: true;
   unlisted?: { config: Readonly<Record<string, string>> };
+  retired?: true;
 }
 
 export interface AcpConfigurationState {

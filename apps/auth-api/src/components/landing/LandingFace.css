@@ -1,0 +1,81 @@
+.landing-face-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.landing-face-skin {
+  fill: var(--landing-face-skin);
+}
+
+.landing-face-shade {
+  fill: var(--landing-face-shade);
+}
+
+.landing-face-hair {
+  fill: var(--landing-face-hair);
+}
+
+.landing-face-shirt {
+  fill: var(--landing-face-shirt);
+}
+
+.landing-face-brow {
+  fill: none;
+  stroke: var(--landing-face-brow);
+  stroke-linecap: round;
+  stroke-width: 1.1;
+}
+
+.landing-face-ink {
+  fill: #3a2a24;
+}
+
+.landing-face-blush {
+  fill: #ff7f8a;
+  opacity: 0.35;
+}
+
+.landing-face-freckle {
+  fill: #d98a5f;
+}
+
+.landing-face-glasses {
+  fill: none;
+  stroke: #3a2a24;
+  stroke-width: 0.85;
+}
+
+.landing-face-mouth {
+  fill: #c9524f;
+  stroke: #3a2a24;
+  stroke-linejoin: round;
+  stroke-width: 0.7;
+}
+
+.landing-face[data-person="maya"] {
+  --landing-face-background: #ffd6df;
+  --landing-face-skin: #f8d2b4;
+  --landing-face-shade: #ecb994;
+  --landing-face-hair: #c56d3e;
+  --landing-face-brow: #9c4f28;
+  --landing-face-shirt: #8b7cf6;
+}
+
+.landing-face[data-person="sam"] {
+  --landing-face-background: #cdeeff;
+  --landing-face-skin: #ebbb94;
+  --landing-face-shade: #d9a07a;
+  --landing-face-hair: #8a5634;
+  --landing-face-brow: #6e4127;
+  --landing-face-shirt: #ffb547;
+}
+
+.landing-face[data-person="theo"] {
+  --landing-face-background: #d6f5cc;
+  --landing-face-skin: #fde3cf;
+  --landing-face-shade: #f3c9ab;
+  --landing-face-hair: #ef8a45;
+  --landing-face-brow: #c8692d;
+  --landing-face-shirt: #5b95f7;
+}

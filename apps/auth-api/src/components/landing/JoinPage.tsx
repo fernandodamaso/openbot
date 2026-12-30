@@ -4,6 +4,7 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
 import { detectDownloadPlatform } from "../../lib/download-platforms";
 import { OPENBOT_DOWNLOAD_LINKS } from "../../lib/landing-links";
+import { isMobileDevice } from "../../lib/mobile-apps";
 import { createOpenAppFallback, OpenAppFallbackDialog } from "../transactional/OpenAppFallback";
 import type { JoinLink, JoinPageText } from "../transactional/page-text";
 import { TransactionalPage } from "../transactional/TransactionalPage";
@@ -18,10 +19,7 @@ export function JoinPage(props: { lang: string; text: JoinPageText }) {
   const fallback = createOpenAppFallback();
 
   onSettled(() => {
-    setMobile(
-      /android|iphone|ipad|ipod/iu.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
-    );
+    setMobile(isMobileDevice(navigator));
     const platform = detectDownloadPlatform(globalThis.navigator) ?? "macos";
     let validInvite = true;
     try {

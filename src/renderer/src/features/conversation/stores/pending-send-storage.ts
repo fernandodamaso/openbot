@@ -26,7 +26,10 @@ export type SavedSendRead = { entry: SavedSend } | "missing" | "unavailable";
 
 export function writeSavedSend(send: SavedSend): boolean {
   try {
-    window.localStorage.setItem(`${STORAGE_PREFIX}${send.clientMessageId}`, JSON.stringify(send));
+    const key = `${STORAGE_PREFIX}${send.clientMessageId}`;
+    const serialized = JSON.stringify(send);
+    if (window.localStorage.getItem(key) === serialized) return true;
+    window.localStorage.setItem(key, serialized);
     saveLocalStorageToDisk();
     return true;
   } catch {
@@ -44,11 +47,17 @@ export function readSavedSend(clientMessageId: string): SavedSendRead {
   }
 }
 
-export function deleteSavedSend(clientMessageId: string): void {
+function removeSavedSendItem(clientMessageId: string): boolean {
   try {
     window.localStorage.removeItem(`${STORAGE_PREFIX}${clientMessageId}`);
-    saveLocalStorageToDisk();
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function deleteSavedSend(clientMessageId: string): void {
+  if (removeSavedSendItem(clientMessageId)) saveLocalStorageToDisk();
 }
 
 export function readSavedSends(): SavedSend[] {
@@ -73,7 +82,9 @@ export function deletedSavedSendId(event: StorageEvent): string | null {
 }
 
 export function clearSavedSends(): void {
-  for (const id of savedSendIds()) deleteSavedSend(id);
+  let removed = false;
+  for (const id of savedSendIds()) removed = removeSavedSendItem(id) || removed;
+  if (removed) saveLocalStorageToDisk();
 }
 
 export function keepSavedSendsOf(accountIds: readonly string[]): void {
@@ -81,13 +92,17 @@ export function keepSavedSendsOf(accountIds: readonly string[]): void {
     clearSavedSends();
     return;
   }
+  let removed = false;
   for (const { accountId, clientMessageId } of readSavedSends())
-    if (!accountIds.includes(accountId)) deleteSavedSend(clientMessageId);
+    if (!accountIds.includes(accountId)) removed = removeSavedSendItem(clientMessageId) || removed;
+  if (removed) saveLocalStorageToDisk();
 }
 
 export function deleteSavedSendsOf(ownerId: string): void {
+  let removed = false;
   for (const { accountId, clientMessageId } of readSavedSends())
-    if (accountId === ownerId) deleteSavedSend(clientMessageId);
+    if (accountId === ownerId) removed = removeSavedSendItem(clientMessageId) || removed;
+  if (removed) saveLocalStorageToDisk();
 }
 
 function savedSendIds(): string[] {

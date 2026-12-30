@@ -41,6 +41,7 @@ function globalShortcutSwitch(storageKey: string, initial: boolean) {
 }
 
 export const globalShortcutSwitches = {
+  screenMode: globalShortcutSwitch("openbot:screen-mode-shortcut", true),
   askScreen: globalShortcutSwitch("openbot:screen-ask-shortcut", true),
   readSelection: globalShortcutSwitch("openbot:read-selection-shortcut", false),
 };
@@ -111,6 +112,7 @@ export function createShortcut(
       const environment = shortcutEnvironment();
       const enabled = {
         askScreen: !environment.browser && globalShortcutSwitches.askScreen.enabled(),
+        screenMode: !environment.browser && globalShortcutSwitches.screenMode.enabled(),
         readSelection: !environment.browser && globalShortcutSwitches.readSelection.enabled(),
       };
       const saved = overrides();

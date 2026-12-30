@@ -39,6 +39,8 @@ export function compactRuntimeQuestion(
         description: option.description.slice(0, AGENT_RUNTIME_QUESTION_DESCRIPTION_LIMIT),
       })) ?? null,
     ...(question.multiSelect ? { multiSelect: true } : {}),
+    ...(question.maxChoices === undefined ? {} : { maxChoices: question.maxChoices }),
+    ...(question.typedTextApart ? { typedTextApart: true } : {}),
   };
 }
 

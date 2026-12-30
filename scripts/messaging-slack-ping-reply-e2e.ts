@@ -98,6 +98,7 @@ const adapter: MessagingAdapter = {
       appId: "A-ping-e2e",
       missingScopes: [],
     }),
+  fits: () => true,
   post: (_target, body) =>
     Effect.gen(function* () {
       const messageId = posted("post", body.text);

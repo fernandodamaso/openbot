@@ -263,6 +263,7 @@ export const messages = {
     "{detail}\n\nNessun modello di riserva è subentrato: al momento nessuno è disponibile. Controlla Modelli di riserva nelle impostazioni dell'agente.",
   "error.agent.taskLimitLocalOnly": "Il limite di attività si può impostare solo sul computer che esegue l'agente.",
   "error.agent.localScriptsOff": "Questo agente non consente script locali.",
+  "error.agent.localScriptsViewOnly": "Questo agente consente agli script locali solo di vedere nome, avatar e stato.",
   "error.agent.localScriptsRateLimited":
     "Nell’ultima ora gli script locali hanno inviato a questo agente {limit} messaggi o richieste di routine. Riprova più tardi.",
   "error.agent.automationOff": "Questo agente non permette agli script locali di avviare le sue routine.",
@@ -321,6 +322,8 @@ export const messages = {
     "L'area non è dentro un solo schermo. Usa punti del desktop entro i limiti di uno schermo indicato da list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot non ha il permesso Registrazione schermo. Chiedi all'utente di aprire Impostazioni di Sistema > Privacy e sicurezza > Registrazione schermo e audio di sistema, attivare OpenBot, poi uscire e riaprire OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "In Impostazioni di Sistema, consenti a OpenBot di registrare lo schermo. Poi esci da OpenBot e riaprilo.",
   "error.agent.screenCaptureListPermission":
     "OpenBot non ha ancora il permesso Registrazione schermo, quindi non può elencare le finestre. Per catturare uno schermo, chiama capture_screen con target screen. L'utente approva prima la cattura, poi macOS può chiedergli il permesso.",
   "error.agent.screenCaptureEmptyWindows":

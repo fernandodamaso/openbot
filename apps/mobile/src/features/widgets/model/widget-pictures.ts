@@ -4,7 +4,12 @@ import { Platform } from "react-native";
 import { renderPlushPicture } from "@/features/agents/model/plush/plush-picture";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { savedAgentAvatar } from "@/features/workspace/model/agent-avatar-cache";
-import { type AvatarFileAgent, agentAvatarFile, syncAvatarFolder } from "@/features/workspace/model/agent-avatar-file";
+import {
+  type AvatarFileAgent,
+  agentAvatarFile,
+  clearAvatarFolder,
+  syncAvatarFolder,
+} from "@/features/workspace/model/agent-avatar-file";
 import type { WidgetPicture } from "./widget-props";
 
 const WIDGET_PICTURE_FOLDER = "agent-pictures";
@@ -161,7 +166,10 @@ export function removeWidgetPictures(dir: string): void {
   shownPictures.clear();
   syncedPictures = null;
   try {
-    for (const folder of [pictureFolder(dir), cornerFolder(dir)]) if (folder?.exists) folder.delete();
+    const pictures = pictureFolder(dir);
+    if (pictures) clearAvatarFolder(pictures);
+    const corners = cornerFolder(dir);
+    if (corners?.exists) corners.delete();
   } catch (error) {
     supportLog.add("warn", "app", `Widget pictures not removed: ${supportLogValue(error)}`);
   }

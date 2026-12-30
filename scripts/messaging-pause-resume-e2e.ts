@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import type { MessagingConnection, MessagingPlatform, SetMessagingEnabledInput } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
@@ -106,6 +107,7 @@ function fakeDriver(platform: MessagingPlatform, log: DriverLog): MessagingDrive
             missingScopes: [],
           };
         }),
+      fits: () => true,
       post: unusedInCheck,
       edit: unusedInCheck,
       postPrivate: unusedInCheck,
@@ -264,8 +266,10 @@ type SlackOutage = "network" | { status: number; body: string };
 
 async function slackServer() {
   let outage: SlackOutage | null = null;
-  const server = createServer((request, response) => {
-    request.resume();
+  let lastPost = "";
+  const server = createServer(async (request, response) => {
+    const body = await text(request);
+    if (request.url === "/api/chat.postMessage") lastPost = new URLSearchParams(body).get("text") ?? "";
     if (outage === "network") {
       request.socket.destroy();
       return;
@@ -279,6 +283,7 @@ async function slackServer() {
   assert.ok(address && typeof address === "object", "The Slack server has no port.");
   return {
     origin: `http://127.0.0.1:${address.port}`,
+    lastPost: () => lastPost,
     fail: (next: SlackOutage | null) => {
       outage = next;
     },
@@ -519,6 +524,17 @@ try {
         for (const [name, args] of SLACK_CALLS)
           assert.equal((await slackTool(services, name, args)).success, true, `${name} still fails.`);
         return { refused: refused.text };
+      });
+
+      await step("a post keeps bold around inline code, and code and operators stay as written (#45628)", async () => {
+        const post = await slackTool(services, "messaging_post", {
+          place: ONE_CHANNEL.id,
+          text: "**`example.com` · Heading**\n`**raw**` and 2 ** `n` and 3 ** `m`",
+        });
+        assert.equal(post.success, true, post.text);
+        const sent = slack.lastPost();
+        assert.equal(sent, "*`example.com` · Heading*\n`**raw**` and 2 ** `n` and 3 ** `m`");
+        return { sent };
       });
     },
     (ingress) => slackDriver({ ingress, origin: slack.origin }),

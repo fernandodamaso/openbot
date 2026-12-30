@@ -1,7 +1,15 @@
 const NEAR_ID_EDITS = 2;
+const NEAR_UUID_DIGITS = 8;
+const UUID_SHAPE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 
 export function isNearId(id: string, known: string): boolean {
   return withinEdits(id, known, NEAR_ID_EDITS);
+}
+
+export function isNearUuid(id: string, known: string): boolean {
+  if (!UUID_SHAPE.test(id) || !UUID_SHAPE.test(known)) return false;
+  const digits = known.toLowerCase();
+  return [...id.toLowerCase()].filter((digit, index) => digit !== digits[index]).length <= NEAR_UUID_DIGITS;
 }
 
 function withinEdits(from: string, to: string, limit: number): boolean {

@@ -1,39 +1,33 @@
 const SCREENCAST_MINIMUM_FRAME_INTERVAL_MS = 33;
 
-export interface FramePacer<T> {
-  offer: (frame: T) => void;
-  stop: () => void;
+export interface ScreencastAckPacer {
+  schedule: (ack: () => void) => void;
+  clear: () => void;
 }
 
-export function createFramePacer<T>(emit: (frame: T) => void): FramePacer<T> {
-  let lastEmittedAt = Number.NEGATIVE_INFINITY;
-  let held: T | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const release = (): void => {
-    timer = undefined;
-    const frame = held;
-    held = undefined;
-    if (frame === undefined) return;
-    lastEmittedAt = Date.now();
-    emit(frame);
-  };
+export function createScreencastAckPacer(): ScreencastAckPacer {
+  let nextAckAt = 0;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
 
   return {
-    offer(frame) {
-      const wait = SCREENCAST_MINIMUM_FRAME_INTERVAL_MS - (Date.now() - lastEmittedAt);
-      if (wait <= 0 && timer === undefined) {
-        lastEmittedAt = Date.now();
-        emit(frame);
+    schedule(ack) {
+      const now = Date.now();
+      const delay = Math.max(0, nextAckAt - now);
+      nextAckAt = now + delay + SCREENCAST_MINIMUM_FRAME_INTERVAL_MS;
+      if (delay === 0) {
+        ack();
         return;
       }
-      held = frame;
-      if (timer === undefined) timer = setTimeout(release, wait);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        ack();
+      }, delay);
+      timers.add(timer);
     },
-    stop() {
-      if (timer !== undefined) clearTimeout(timer);
-      timer = undefined;
-      held = undefined;
+    clear() {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      nextAckAt = 0;
     },
   };
 }

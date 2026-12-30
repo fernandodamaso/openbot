@@ -29,6 +29,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.tabs.label": "Chat tabs",
   "sidebar.tabs.all": "All",
   "sidebar.tabs.edit": "Edit tabs",
+  "sidebar.tabs.show": "Show tabs",
   "sidebar.order.title": "Sort chats",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Recent activity",

@@ -19,9 +19,15 @@ export interface InterruptionCheck {
   close: () => void;
 }
 
-function atNormalLevel(samples: Float32Array): Float32Array {
-  const peak = samples.reduce((highest, sample) => Math.max(highest, Math.abs(sample)), NORMAL_PEAK / MAXIMUM_GAIN);
-  return samples.map((sample) => (sample * NORMAL_PEAK) / peak);
+export function normalizeInto(samples: Float32Array, target: Float32Array): Float32Array {
+  let peak = NORMAL_PEAK / MAXIMUM_GAIN;
+  for (let index = 0; index < samples.length; index += 1) {
+    const abs = Math.abs(samples[index] ?? 0);
+    if (abs > peak) peak = abs;
+  }
+  const scale = NORMAL_PEAK / peak;
+  for (let index = 0; index < samples.length; index += 1) target[index] = (samples[index] ?? 0) * scale;
+  return target;
 }
 
 export function createInterruptionCheck(
@@ -46,22 +52,55 @@ export function createInterruptionCheck(
   }
   const openContext = context;
   const samples = new Float32Array(WINDOW_SAMPLES);
+  const normalized = new Float32Array(WINDOW_SAMPLES);
+  const quietSpeechSamples = new Float32Array(QUIET_SPEECH_WINDOW_SAMPLES);
+  const quietNormalized = new Float32Array(QUIET_SPEECH_WINDOW_SAMPLES);
   let askedAt = Number.NEGATIVE_INFINITY;
+  let warmedAt = Number.NEGATIVE_INFINITY;
   let checking = false;
   let quietSpeechAskedAt = Number.NEGATIVE_INFINITY;
   let checkingQuietSpeech = false;
+  let inFlightCheck: Promise<boolean> | null = null;
+  let inFlightQuiet: Promise<boolean> | null = null;
+  let inFlightWarm: Promise<boolean> | null = null;
 
-  async function ask(): Promise<boolean> {
+  function ask(): Promise<boolean> {
     askedAt = performance.now();
     analyser.getFloatTimeDomainData(samples);
-    return hasSpeech(encodePcm16(atNormalLevel(samples)));
+    const request = hasSpeech(encodePcm16(normalizeInto(samples, normalized)));
+    inFlightCheck = request;
+    void request
+      .catch(() => false)
+      .finally(() => {
+        if (inFlightCheck === request) inFlightCheck = null;
+      });
+    return request;
   }
 
-  async function askQuietSpeech(): Promise<boolean> {
+  function askWarm(): Promise<boolean> {
+    warmedAt = performance.now();
+    analyser.getFloatTimeDomainData(samples);
+    const request = hasSpeech(encodePcm16(normalizeInto(samples, normalized)));
+    inFlightWarm = request;
+    void request
+      .catch(() => false)
+      .finally(() => {
+        if (inFlightWarm === request) inFlightWarm = null;
+      });
+    return request;
+  }
+
+  function askQuietSpeech(): Promise<boolean> {
     quietSpeechAskedAt = performance.now();
-    const quietSpeechSamples = new Float32Array(QUIET_SPEECH_WINDOW_SAMPLES);
     quietSpeechAnalyser.getFloatTimeDomainData(quietSpeechSamples);
-    return hasSpeech(encodePcm16(atNormalLevel(quietSpeechSamples)));
+    const request = hasSpeech(encodePcm16(normalizeInto(quietSpeechSamples, quietNormalized)));
+    inFlightQuiet = request;
+    void request
+      .catch(() => false)
+      .finally(() => {
+        if (inFlightQuiet === request) inFlightQuiet = null;
+      });
+    return request;
   }
 
   async function answerWithin(asked: Promise<boolean>, limitMs: number, otherwise: boolean): Promise<boolean> {
@@ -82,12 +121,21 @@ export function createInterruptionCheck(
 
   return {
     keepWarm() {
-      if (performance.now() - askedAt >= WARM_INTERVAL_MS) void ask().catch(() => undefined);
+      if (
+        inFlightWarm ||
+        inFlightCheck ||
+        inFlightQuiet ||
+        performance.now() - Math.max(askedAt, warmedAt) < WARM_INTERVAL_MS
+      )
+        return;
+      void askWarm().catch(() => undefined);
     },
     check(onSpeech) {
       if (checking || performance.now() - askedAt < CHECK_INTERVAL_MS) return;
       checking = true;
-      void answerWithin(ask(), ANSWER_LIMIT_MS, true).then((speech) => {
+      const pending = inFlightCheck ?? ask();
+      if (pending === inFlightCheck) askedAt = performance.now();
+      void answerWithin(pending, ANSWER_LIMIT_MS, true).then((speech) => {
         checking = false;
         if (speech) onSpeech();
       });
@@ -97,7 +145,9 @@ export function createInterruptionCheck(
       const checkedUntil = Math.max(quietSpeechAskedAt, recordingStartedAt);
       if (checkingQuietSpeech || performance.now() - checkedUntil < QUIET_SPEECH_INTERVAL_MS) return;
       checkingQuietSpeech = true;
-      void answerWithin(askQuietSpeech(), QUIET_SPEECH_ANSWER_LIMIT_MS, false).then((speech) => {
+      const pending = inFlightQuiet ?? askQuietSpeech();
+      if (pending === inFlightQuiet) quietSpeechAskedAt = performance.now();
+      void answerWithin(pending, QUIET_SPEECH_ANSWER_LIMIT_MS, false).then((speech) => {
         checkingQuietSpeech = false;
         onAnswer(speech);
       });

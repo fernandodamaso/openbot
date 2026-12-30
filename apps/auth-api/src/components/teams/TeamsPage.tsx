@@ -11,6 +11,7 @@ import { SiteHeader } from "../landing/SiteHeader";
 import { useSitePath } from "../landing/SiteText";
 import { ButtonLink } from "../ui/button";
 import type { TeamsPageText } from "./teams-page-text";
+import "./TeamsPage.css";
 
 const AgentAvatar = lazy(() =>
   import("@openbot/ui/features/agents/AgentAvatar").then((module) => ({ default: module.AgentAvatar })),

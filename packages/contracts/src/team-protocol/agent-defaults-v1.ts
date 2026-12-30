@@ -22,24 +22,31 @@ export const AGENT_DEFAULTS_ROUTES = {
 export const AGENT_DEFAULTS_MAX_AGENTS = 1_000;
 
 const mode = oneOf("queue", "steer");
+const automationLevel = oneOf("off", "view", "full");
 const overview: AdminDecoder = fields({
-  defaults: fields({
-    allowAutomation: boolean,
-    allowNewChat: boolean,
-    quickAcknowledgement: boolean,
-    planStartAfterMs: nullable(count),
-    automationRunsPerHour: count,
-    commitCoAuthor: boolean,
-  }),
+  defaults: fields(
+    {
+      allowAutomation: boolean,
+      allowNewChat: boolean,
+      quickAcknowledgement: boolean,
+      planStartAfterMs: nullable(count),
+      automationRunsPerHour: count,
+      commitCoAuthor: boolean,
+    },
+    { automationLevel },
+  ),
   busyMessageMode: mode,
   agents: list(
-    fields({
-      agentId: identifier,
-      allowAutomation: nullable(boolean),
-      allowNewChat: nullable(boolean),
-      quickAcknowledgement: nullable(boolean),
-      busyMessageMode: nullable(mode),
-    }),
+    fields(
+      {
+        agentId: identifier,
+        allowAutomation: nullable(boolean),
+        allowNewChat: nullable(boolean),
+        quickAcknowledgement: nullable(boolean),
+        busyMessageMode: nullable(mode),
+      },
+      { automationLevel: nullable(automationLevel) },
+    ),
     AGENT_DEFAULTS_MAX_AGENTS,
   ),
 });
@@ -53,6 +60,7 @@ export const AGENT_DEFAULTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = ne
         {},
         {
           allowAutomation: boolean,
+          automationLevel,
           allowNewChat: boolean,
           quickAcknowledgement: boolean,
           planStartAfterMs: nullable(count),
@@ -70,7 +78,7 @@ export const AGENT_DEFAULTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = ne
       fields({
         agentIds: list(identifier, AGENT_DEFAULTS_MAX_AGENTS),
         setting: oneOf("allowAutomation", "allowNewChat", "quickAcknowledgement", "busyMessageMode"),
-        choice: oneOf("default", "on", "off"),
+        choice: oneOf("default", "on", "view", "off"),
       }),
       overview,
     ),

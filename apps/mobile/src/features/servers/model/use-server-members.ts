@@ -10,9 +10,15 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { organizationExcludesGuests } from "@/features/workspace/model/server-status";
+import type { MobileServer } from "@/features/workspace/model/workspace-types";
 
 function isPendingInvite(invite: RemoteTeamInvite, now: number): boolean {
   return (invite.permanent || !invite.usedAt) && !invite.revokedAt && invite.expiresAt > now;
+}
+
+export function serverMemberLimit(server: Pick<MobileServer, "memberLimit">): number {
+  return server.memberLimit ?? DEFAULT_TEAM_MEMBER_LIMIT;
 }
 
 export function useServerMembers(serverId: string) {
@@ -43,7 +49,10 @@ export function useServerMembers(serverId: string) {
   const now = Date.now();
   const activeMembers = members.data?.filter((member) => member.status === "active");
   const pendingInvites = invites.data?.filter((invite) => isPendingInvite(invite, now));
-  const memberLimit = server?.memberLimit ?? DEFAULT_TEAM_MEMBER_LIMIT;
+  const memberLimit = server ? serverMemberLimit(server) : DEFAULT_TEAM_MEMBER_LIMIT;
+  const countedMembers = organizationExcludesGuests(server)
+    ? activeMembers?.filter((member) => !member.guest)
+    : activeMembers;
   return {
     server,
     teamDirectory,
@@ -53,7 +62,8 @@ export function useServerMembers(serverId: string) {
     activeMembers,
     pendingInvites,
     memberLimit,
-    membersFull: (activeMembers?.length ?? 0) >= memberLimit,
+    membersFull: (countedMembers?.length ?? 0) >= memberLimit,
+    countedMembers,
     action,
     perform,
     refresh() {

@@ -11,6 +11,7 @@ const MOBILE_LAN_PATHS = new Set([
   "/v1/me/avatar",
   "/v1/me/computer-link",
   "/v1/me/billing/",
+  "/v1/me/license/",
   "/v1/me/credits/",
   "/v1/me/credits/activity",
   "/v1/me/credits/transfer",
@@ -37,6 +38,8 @@ function publicCatalogRead(segments: string[]): boolean {
   if (version !== "v1") return false;
   if (area === "skills") return publicListingPath(rest, "icon");
   if (area === "marketplace" && rest[0] === "agents") return publicListingPath(rest.slice(1), "avatar");
+  if (area === "studio" && rest[0] === "explore" && rest[1] === "apps")
+    return publicListingPath(rest.slice(2), "cover");
   return false;
 }
 

@@ -364,6 +364,14 @@ export const resolveGrokCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolveG
   Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
 );
 
+const lacksDownloadedCopy = Effect.fn("Cli.lacksDownloadedCopy")(function* (
+  provider: AgentProviderId,
+  copy: string | null,
+) {
+  if (copy === null || configuredCliPath(provider) !== null || isWindowsBlockedCopy(copy)) return false;
+  return !(yield* isExecutable(copy));
+});
+
 export const resolveOpencodeCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolveOpencodeCli")(
   function* (input: CliResolveInput = {}): Effect.fn.Return<AgentCliInfo, ProviderClientOperationError> {
     const bundledExecutable =
@@ -385,9 +393,10 @@ export const resolveOpencodeCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.reso
 
       if (endsCliSearch(error)) throw error;
     }
+    const missing = !found || (yield* lacksDownloadedCopy("opencode", bundledExecutable));
     throw new CodexCliError(
-      found ? sourceText("error.provider.opencodeNotStarted") : sourceText("error.provider.opencodeMissing"),
-      found ? "invalid" : "missing",
+      missing ? sourceText("error.provider.opencodeMissing") : sourceText("error.provider.opencodeNotStarted"),
+      missing ? "missing" : "invalid",
     );
   },
   Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),

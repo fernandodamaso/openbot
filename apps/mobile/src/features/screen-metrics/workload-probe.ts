@@ -44,6 +44,7 @@ export interface FrameWindow {
 
 const STARTUP_WINDOW_MS = 20_000;
 const LONG_FRAME_MS = 50;
+const WORK_STEP_MS = 20;
 
 const bootAt = Date.now();
 let firstListAt: number | null = null;
@@ -251,7 +252,43 @@ function createWorkloadProbe() {
     void followControl(CONTROL_URL, probe);
   };
 
+  const work = (eventsPerSecond: number): (() => void) => {
+    const agents = readAgents();
+    const turnOf = (agent: MobileAgent) => ({
+      agentId: agent.id,
+      threadId: `${agent.id}:probe-thread`,
+      turnId: `${agent.id}:probe-turn`,
+    });
+    for (const agent of agents) dispatch(agent.serverId, { type: "turn-started", ...turnOf(agent), origin: "user" });
+    let sent = 0;
+    const timer = setInterval(() => {
+      for (let left = Math.ceil((eventsPerSecond * WORK_STEP_MS) / 1000); left > 0; left -= 1) {
+        const agent = agents[sent % agents.length];
+        sent += 1;
+        if (!agent) return;
+        if (sent % 3 === 0)
+          dispatch(agent.serverId, { type: "turn-progress", ...turnOf(agent), detail: `Reading file ${sent}.ts` });
+        else
+          dispatch(agent.serverId, {
+            type: "conversation-delta",
+            ...turnOf(agent),
+            messageId: `${agent.id}:probe-reply`,
+            delta: `token ${sent} `,
+            createdAt: new Date().toISOString(),
+            revision: sent,
+            itemType: "assistant",
+          });
+      }
+    }, WORK_STEP_MS);
+    return () => {
+      clearInterval(timer);
+      for (const agent of agents)
+        dispatch(agent.serverId, { type: "turn-completed", ...turnOf(agent), status: "completed" });
+    };
+  };
+
   return {
+    work,
     listShown: () => {
       if (firstListAt !== null) return;
       firstListAt = Date.now();

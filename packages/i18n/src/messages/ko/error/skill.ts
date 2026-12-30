@@ -43,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "설치된 스킬 기록이 올바르지 않아요. 변경하지 않고 그대로 두었어요.",
   "error.skill.recordDamaged": "이 스킬의 설치 기록이 손상되었어요. 스킬을 복구하거나 제거하세요.",
   "error.skill.installPathSymlink": "스킬 설치 경로에는 심볼릭 링크를 포함할 수 없어요.",
+  "error.skill.installPathLinked":
+    "에이전트 폴더의 {path}이(가) 링크라서 OpenBot이 이 스킬을 변경할 수 없어요. 링크가 필요하지 않다면 링크가 가리키는 파일의 사본으로 바꾼 다음 다시 시도해 주세요.",
+  "error.skill.agentFolderLinkBroken":
+    "에이전트 폴더가 폴더를 열지 못하는 링크라서 OpenBot이 이 스킬을 변경할 수 없어요. 링크가 가리키는 폴더를 복원한 다음 다시 시도해 주세요.",
   "error.skill.duplicateSlug": '"{slug}"라는 이름의 스킬이 두 개 있어요. 게시하기 전에 하나의 이름을 바꿔 주세요.',
   "error.skill.publishNeedsRepair": "{name}에 로컬 변경 사항이 있거나 게시하기 전에 복구가 필요해요.",
   "error.skill.publishUntracked":

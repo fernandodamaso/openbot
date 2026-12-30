@@ -1,5 +1,5 @@
 import { agentProviderName } from "@openbot/contracts/agent-providers";
-import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import { shownFailureDetail } from "../acp-flavor";
@@ -53,6 +53,8 @@ function stepTextOfChatText(said: string): string | null {
       return sourceText("error.workflow.modelNoAnswer");
     case "error.provider.opencodeContextFull":
       return sourceText("error.workflow.inputTooLong");
+    case "error.provider.customEndpointContextOverflow":
+      return said;
   }
   return null;
 }
@@ -170,7 +172,9 @@ function providerRefusal(failure: Error | null, reason: string | null): string |
 }
 
 function providerText(reported: Error, redact: (text: string) => string): string {
-  return redact(reported.message)
+  const text = redact(reported.message);
+  const refusal = sourceTextValues(text, "error.provider.opencodeModelNeedsOtherApi")?.detail;
+  return (refusal ?? text)
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/^(?:[A-Za-z]*Error:\s*)+/u, "");

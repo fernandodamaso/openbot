@@ -162,6 +162,7 @@ export type WatchSnapshot =
       account?: string;
       live: boolean;
       paused: boolean;
+      voice?: boolean;
       accent: string;
       language: string;
       text: Record<string, string>;

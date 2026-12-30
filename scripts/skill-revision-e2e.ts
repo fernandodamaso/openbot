@@ -9,6 +9,7 @@ import {
   type AgentTemplateDetail,
   decodeLibrarySkills,
   type SkillConversationEvent,
+  WORKFLOW_BUILDER_AGENT_ID,
 } from "@openbot/contracts/ipc";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -192,7 +193,7 @@ async function templateScenarios(
         token: "",
         sessionId: "",
         sessionExpiresAt: "",
-        fromChrome: false,
+        fromChrome: null,
         agentLevel: () => "manage",
         sentMessage: () => undefined,
         json,
@@ -1277,6 +1278,32 @@ async function main(): Promise<void> {
       const before = await librarySize();
       assert.ok(Exit.isSuccess(await createNamed("race", raceWorkspace, "own-unread", ".agents/skills/own-unread")));
       assert.equal(await librarySize(), before + 1);
+    });
+
+    await scenario("the library list leaves out the workflow chat, and a delete removes its copy", async () => {
+      const builderWorkspace = join(base, "builder");
+      await mkdir(builderWorkspace);
+      agents.push(agent(WORKFLOW_BUILDER_AGENT_ID, builderWorkspace));
+      const createForBuilder = async (name: string) => {
+        await writeSkill(builderWorkspace, `drafts/${name}`, namedSkill(name, "Do it."));
+        const created = await run(WORKFLOW_BUILDER_AGENT_ID, "create_skill", { sourcePath: `drafts/${name}` });
+        assert.ok(Exit.isSuccess(created));
+        return report.events.at(-1)?.skillId ?? "";
+      };
+      const onlyId = await createForBuilder("builder-only");
+      const sharedId = await createForBuilder("builder-shared");
+      assert.ok(Exit.isSuccess(await run("other", "install_local_skill", { skillId: sharedId, revision: 1 })));
+      const holders = async () => {
+        const skills = decodeLibrarySkills(await Effect.runPromise(service.listLibrary()));
+        return [onlyId, sharedId].map((id) => skills.find((skill) => skill.id === id)?.agentIds);
+      };
+      assert.deepEqual(await holders(), [[], ["other"]]);
+      assert.equal(await lockSize(builderWorkspace), 2);
+
+      await Effect.runPromise(service.deleteLibrarySkills([onlyId, sharedId]));
+      assert.deepEqual(await holders(), [undefined, undefined]);
+      assert.equal(await lockSize(builderWorkspace), 0);
+      assert.deepEqual(await readdir(join(builderWorkspace, ".agents/skills")), []);
     });
   } finally {
     await rm(base, { recursive: true, force: true });

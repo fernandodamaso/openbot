@@ -31,7 +31,7 @@ import { createSeriesState } from "./chart-series";
 import { createElementSize } from "./chart-size";
 import { createChartSync, xKey } from "./chart-sync";
 import type { ChartCurve, ChartFrameProps, ChartReferenceArea, ChartReferenceLine, ChartSeries } from "./chart-types";
-import { type BarShape, barPath, groupSegments, mixBars } from "./trend-bars";
+import { type BarShape, barGroup, barPath, groupSegments, mixBars } from "./trend-bars";
 import {
   hasStandingLabels,
   OverlayList,
@@ -49,9 +49,6 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const PADDING_INNER = 0.32;
 const PADDING_OUTER = 0.16;
-const GROUP_GAP = 4;
-const GROUPED_BAR_MAX = 28;
-const STACKED_BAR_MAX = 40;
 const GROW_STAGGER = 35;
 const GROW_STAGGER_MAX = 400;
 const INTRO_MS = 1200;
@@ -149,26 +146,21 @@ export function ComposedChart(props: ComposedChartProps) {
   const targetShape = createMemo((): ComposedShape => {
     const frame = layout();
     const visible = barSeries();
-    const count = visible.length;
-    const thickness =
-      count <= 1
-        ? Math.min(frame.bandwidth, STACKED_BAR_MAX)
-        : Math.min(Math.max(0, (frame.bandwidth - GROUP_GAP * (count - 1)) / count), GROUPED_BAR_MAX);
-    const groupWidth = thickness * count + GROUP_GAP * (count - 1);
+    const group = barGroup(frame.bandwidth, visible.length);
     const segments = groupSegments(props.data, visible);
     return {
       baseline: frame.baseline,
       bars: {
         bars: segments.map((segment) => {
           const center = frame.centers[segment.band] ?? 0;
-          const offset = segment.slot * (thickness + GROUP_GAP);
+          const offset = segment.slot * (group.thickness + group.gap);
           return {
             id: `${segment.band}:${segment.series.key}`,
             band: segment.band,
             key: segment.series.key,
             color: segment.series.color,
-            crossStart: center - groupWidth / 2 + offset,
-            thickness,
+            crossStart: center - group.width / 2 + offset,
+            thickness: group.thickness,
             from: frame.value(segment.from),
             to: frame.value(segment.to),
             outer: segment.outer,

@@ -443,6 +443,31 @@ try {
     return mine;
   });
 
+  await step("none: an alert that names the closed agent does not reach the member", async () => {
+    const { agents } = current();
+    const owner = await openEvents(ownerToken);
+    const alerts = (from: WebSocket) => {
+      const codes: string[] = [];
+      return nextMessage(from, (value) => {
+        if (!isDynamicRecord(value) || value.type !== "error") return null;
+        assert.equal(value.aboutAgentId, undefined, "A client gets the host's note about the alert.");
+        codes.push(text(value.code, "code"));
+        return value.code === "last" ? codes : null;
+      });
+    };
+    const received = Promise.all([alerts(socket), alerts(owner)]);
+    for (const [code, aboutAgentId] of [
+      ["closed", finance],
+      ["open", general],
+      ["last", undefined],
+    ] as const)
+      agents.emit("event", { type: "error", code, message: code, ...(aboutAgentId ? { aboutAgentId } : {}) });
+    const [member, host] = await received;
+    assert.deepEqual(member, ["open", "last"]);
+    assert.deepEqual(host, ["closed", "open", "last"]);
+    return { member, owner: host };
+  });
+
   await step("none: the closed agent's conversation answers 404", async () => {
     const response = await call("GET", TEAM_API_ROUTES.agent.conversation(finance), { token: setup.memberToken });
     assert.equal(response.status, 404);

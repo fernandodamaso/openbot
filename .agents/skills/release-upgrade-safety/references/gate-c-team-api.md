@@ -42,8 +42,7 @@ If the modified-or-deleted diff is non-empty, read every hunk before calling it 
 that provably cannot alter what any encoded payload means — an added `export` keyword, a comment —
 is not a wire change. Anything that touches a key list, a validator, or a projected value is.
 
-- Every shipped protocol is still registered, and the negotiation maximum only ever grows. Age and
-  SemVer distance are not reasons to drop an adapter (`packages/contracts/AGENTS.md`).
+- Every protocol within the 60-day Team API support window stays registered (`AGENTS.md` and `packages/contracts/AGENTS.md`). A protocol outside the 60-day window may be retired only when the PR raises the minimum app version (`bun run check:app-minimum-version`).
 - A new additive capability belongs in `current.ts`, never in a frozen codec.
 - **Any new key needs a `current-agent-keys.ts` decision.** The failure is silent, not loud: the
   frozen codecs project through a key allowlist, an unmapped key is *dropped*, the encode then

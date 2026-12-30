@@ -4,6 +4,7 @@ import {
   decodeEventRoutineRuns,
   decodeEventRoutines,
   decodeEventStatus,
+  decodeNotionWebhookVerificationState,
   decodeSaveEventRoutineResult,
   decodeWebhookDomainSettings,
   decodeWebhookSecret,
@@ -50,6 +51,7 @@ import {
   WEBHOOK_AGENT_SECRET_ROUTES,
 } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY, WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import {
   WEBHOOK_SENDER_SECRET_CAPABILITY,
   WEBHOOK_SENDER_SECRET_ROUTES,
@@ -83,6 +85,7 @@ import {
   parseListEventRoutines,
   parseLocalSaveEventRoutine,
   parseSetWebhookSecret,
+  parseVerifyNotionWebhook,
   parseWebhookDomainSettings,
 } from "../host-events-inputs";
 import { acceptEmpty } from "../remote-host-decoding";
@@ -286,6 +289,14 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
           if (!remoteServers.supportsCapability(serverId, WEBHOOK_SENDER_SECRET_CAPABILITY))
             throw new Error(sourceText("error.backend.eventsUnavailable"));
           return remote(serverId, WEBHOOK_SENDER_SECRET_ROUTES.set, acceptEmpty, input);
+        },
+      }),
+      verifyNotionWebhook: scopedHandler(parseVerifyNotionWebhook, {
+        local: (input) => runCauseEffect(events.verifyNotionWebhook(input)),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, EVENTS_CAPABILITY))
+            throw new Error(sourceText("error.backend.eventsUnavailable"));
+          return remote(serverId, WEBHOOK_NOTION_ROUTES.verify, decodeNotionWebhookVerificationState, input);
         },
       }),
       giveSecretToAgent: scopedHandler(parseEventRoutineRef, {

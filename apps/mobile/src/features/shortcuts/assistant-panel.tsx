@@ -179,7 +179,9 @@ function PanelContent({ gesture, hasScreenshot }: PanelProps) {
       chat.agent.serverId !== voiceTarget.serverId
     )
       return;
-    beginVoiceCall({ kind: "agent", serverId: voiceTarget.serverId, id: voiceTarget.agentId }, chat.voiceMode, owner);
+    beginVoiceCall({ kind: "agent", serverId: voiceTarget.serverId, id: voiceTarget.agentId }, chat.voiceMode, {
+      owner,
+    });
   }, [voiceTarget, locked, missing, chat, writable, owner]);
 
   useEffect(() => {

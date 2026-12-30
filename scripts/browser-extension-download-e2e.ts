@@ -453,7 +453,7 @@ async function runScenario(scenario: Scenario) {
       );
     const read = () =>
       worker.evaluate<DownloadState>(
-        `Promise.all([chrome.storage.local.get(${JSON.stringify(ASKS_KEY)}), chrome.downloads.search({})]).then(([items, found]) => ({ asks: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.id), sites: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.site), states: found.map((item) => item.state) }))`,
+        `Promise.all([chrome.storage.session.get(${JSON.stringify(ASKS_KEY)}), chrome.downloads.search({})]).then(([items, found]) => ({ asks: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.id), sites: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.site), states: found.map((item) => item.state) }))`,
       );
     const opened = await command("open", { kind: "open", url: `${apiUrl}/page` });
     const openedId = opened.result?.tab?.id;

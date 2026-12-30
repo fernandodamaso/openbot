@@ -203,7 +203,11 @@ export function channelTurnsByAgent(
   turns: readonly AgentRuntimeChannelTurn[] = [],
 ): Record<string, AgentRuntimeChannelTurn[]> {
   const byAgent: Record<string, AgentRuntimeChannelTurn[]> = {};
-  for (const turn of turns) byAgent[turn.agentId] = [...(byAgent[turn.agentId] ?? []), turn];
+  for (const turn of turns) {
+    const list = byAgent[turn.agentId];
+    if (list) list.push(turn);
+    else byAgent[turn.agentId] = [turn];
+  }
   return byAgent;
 }
 

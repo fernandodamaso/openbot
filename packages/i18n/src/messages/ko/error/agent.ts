@@ -242,6 +242,7 @@ export const messages = {
     "{detail}\n\n이어받은 백업 모델이 없어요. 지금 사용할 수 있는 모델이 없어요. 에이전트 설정에서 백업 모델을 확인하세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.localScriptsOff": "이 에이전트는 로컬 스크립트를 허용하지 않아요.",
+  "error.agent.localScriptsViewOnly": "이 에이전트는 로컬 스크립트에 이름, 아바타, 상태 보기만 허용해요.",
   "error.agent.localScriptsRateLimited":
     "지난 1시간 동안 로컬 스크립트가 이 에이전트에게 메시지 또는 루틴 요청을 {limit}건 보냈어요. 나중에 다시 시도해 주세요.",
   "error.agent.automationOff": "이 에이전트는 로컬 스크립트가 루틴을 실행하도록 허용하지 않아요.",
@@ -310,6 +311,8 @@ export const messages = {
     "해당 영역이 하나의 디스플레이 안에 있지 않아요. list_capture_sources에서 가져온 한 디스플레이 범위 안의 데스크톱 포인트를 사용하세요.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot에 화면 녹화 권한이 없어요. 사용자에게 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹화를 열어 OpenBot을 켠 다음, OpenBot을 종료했다가 다시 열도록 요청하세요.",
+  "error.agent.screenPermissionForUser":
+    "시스템 설정에서 OpenBot의 화면 기록을 허용하세요. 그런 다음 OpenBot을 종료하고 다시 여세요.",
   "error.agent.screenCaptureListPermission":
     "OpenBot에 아직 화면 녹화 권한이 없어서 창 목록을 가져올 수 없어요. 디스플레이를 캡처하려면 target screen으로 capture_screen을 호출하세요. 사용자가 먼저 캡처를 승인하고, 그다음 macOS가 사용자에게 권한을 요청할 수 있어요.",
   "error.agent.screenCaptureEmptyWindows":

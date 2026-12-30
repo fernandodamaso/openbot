@@ -5,7 +5,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { join } from "node:path";
 import type { BrowserTab } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { app, type BrowserWindow } from "electron";
+import { app, type BrowserWindow, type WebContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
@@ -16,6 +16,7 @@ import {
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  loadedContents,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 import { selfSignedCertificate } from "./self-signed-certificate";
@@ -32,6 +33,16 @@ app.commandLine.appendSwitch("host-resolver-rules", `MAP ${PUBLIC_HOST} 127.0.0.
 const USERNAME = "fixture-user";
 const PASSWORD = "fixture-password";
 const WRONG_PASSWORD = "fixture-wrong";
+const FORM = `<input id="name"><input id="password" type="password"><button id="send" onclick="send('/api/form')">Sign in</button>
+<script>
+window.answers = [];
+window.send = (url, options = {}) => {
+  fetch(url, { method: "POST", body: "staff", ...options }).then(
+    (response) => window.answers.push(response.status),
+    () => window.answers.push("failed"),
+  );
+};
+</script>`;
 const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const requests: { path: string; authorization: "none" | "right" | "wrong" }[] = [];
 
@@ -75,6 +86,15 @@ function site(request: IncomingMessage, response: ServerResponse): void {
         ? '<iframe src="/frame"></iframe>'
         : "";
     page(response, 200, "open", embed);
+    return;
+  }
+  if (url.pathname === "/form") {
+    page(response, 200, "form", FORM);
+    return;
+  }
+  if (url.pathname.startsWith("/api/")) {
+    if (sent === "right") page(response, 200, "signed-in");
+    else page(response, 401, "unauthorized", "", { "WWW-Authenticate": 'Basic realm="Gate"' });
     return;
   }
   if (url.pathname === "/camera") {
@@ -242,6 +262,137 @@ async function main(): Promise<void> {
     await settled(frameTab.id, (current) => current.title === "open");
     assert.equal(tabOf(frameTab.id)?.httpSignIn, undefined);
     recordCases("frame-prompt-not-shown");
+
+    const openForm = async (name: string) => {
+      const url = `${secureOrigin}/form?${name}`;
+      const loaded = loadedContents(host, url);
+      const formTab = await runCauseEffect(host.open(url, "fixture-thread", "fixture-agent"));
+      const contents = await loaded;
+      await contents.session.clearAuthCache();
+      await contents.session.closeAllConnections();
+      return { id: formTab.id, contents };
+    };
+    const send = (contents: WebContents, path: string, options = "{}") =>
+      contents.executeJavaScript(`window.send(${JSON.stringify(path)}, ${options})`);
+    const until = async (what: string, test: () => boolean | Promise<boolean>) => {
+      const deadline = Date.now() + 10_000;
+      while (!(await test())) {
+        assert(Date.now() < deadline, `This did not occur: ${what}.`);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    };
+    const arrived = (path: string) => until(`request ${path}`, () => requests.some((entry) => entry.path === path));
+    const answers = async (contents: WebContents, count: number): Promise<unknown[]> => {
+      let list: unknown[] = [];
+      await until(`${count} answers`, async () => {
+        list = await contents.executeJavaScript("window.answers");
+        return list.length >= count;
+      });
+      return list;
+    };
+    const boxOpen = (tabId: string) => until("the box opens", () => tabOf(tabId)?.httpSignIn !== undefined);
+    const boxClosed = (tabId: string) => until("the box closes", () => tabOf(tabId)?.httpSignIn === undefined);
+    const right = { username: USERNAME, password: PASSWORD };
+
+    const form = await openForm("answer");
+    await form.contents.executeJavaScript('document.querySelector("#name").value = "typed"');
+    let refusals = 0;
+    form.contents.on("login", (_event, details) => {
+      if (!details.firstAuthAttempt) refusals += 1;
+    });
+    await send(form.contents, "/api/first");
+    await boxOpen(form.id);
+    await send(form.contents, "/api/second");
+    await arrived("/api/second");
+    assert.deepEqual(tabOf(form.id)?.httpSignIn, { origin: secureOrigin });
+    assert.deepEqual(await answers(form.contents, 0), [], "A background request did not wait for the box.");
+    const waiting = (await runCauseEffect(host.snapshot(form.id))).challenge;
+    assert.equal(waiting?.status, "needs-user");
+    assert.match(waiting?.next ?? "", /request of this page waits/u);
+    recordCases("background-request-waits-and-agent-told");
+    await runCauseEffect(host.answerHttpSignIn({ tabId: form.id, username: USERNAME, password: WRONG_PASSWORD }));
+    assert.deepEqual(tabOf(form.id)?.httpSignIn, { origin: secureOrigin, refused: true });
+    await until("both requests ask again", () => refusals === 2);
+    recordCases("background-wrong-answer-asks-again");
+    const loads = requests.filter((entry) => entry.path === "/form").length;
+    await runCauseEffect(host.answerHttpSignIn({ tabId: form.id, ...right }));
+    assert.deepEqual(await answers(form.contents, 2), [200, 200]);
+    assert.equal(tabOf(form.id)?.httpSignIn, undefined);
+    assert.equal(await form.contents.executeJavaScript('document.querySelector("#name").value'), "typed");
+    assert.equal(requests.filter((entry) => entry.path === "/form").length, loads, "The answer loaded the page again.");
+    recordCases("background-answer-continues-every-request-without-reload");
+
+    const polling = await openForm("limit");
+    for (const index of [1, 2, 3, 4, 5, 6]) await send(polling.contents, `/api/limit-${index}`);
+    assert.deepEqual(await answers(polling.contents, 2), [401, 401], "More than 4 requests wait.");
+    await runCauseEffect(host.answerHttpSignIn({ tabId: polling.id, ...right }));
+    assert.deepEqual(await answers(polling.contents, 6), [401, 401, 200, 200, 200, 200]);
+    recordCases("background-requests-that-wait-have-a-limit");
+
+    const cancelled = await openForm("cancel");
+    await send(cancelled.contents, "/api/cancel");
+    await boxOpen(cancelled.id);
+    await runCauseEffect(host.answerHttpSignIn({ tabId: cancelled.id, cancel: true }));
+    assert.deepEqual(await answers(cancelled.contents, 1), [401]);
+    await send(cancelled.contents, "/api/cancel");
+    assert.deepEqual(await answers(cancelled.contents, 2), [401, 401]);
+    assert.equal(tabOf(cancelled.id)?.httpSignIn, undefined);
+    recordCases("background-cancel-stays-quiet");
+    await runCauseEffect(host.reload(cancelled.id));
+    await send(cancelled.contents, "/api/cancel");
+    await boxOpen(cancelled.id);
+    recordCases("background-prompt-returns-after-page-load");
+    await runCauseEffect(host.loadUrl(cancelled.id, `${secureOrigin}/open`));
+    await settled(cancelled.id, (current) => current.title === "open");
+    assert.equal(tabOf(cancelled.id)?.httpSignIn, undefined);
+    recordCases("navigation-closes-background-prompt");
+
+    const stopped = await openForm("abort");
+    await send(stopped.contents, "/api/abort", "{ signal: (window.stop1 = new AbortController()).signal }");
+    await boxOpen(stopped.id);
+    await stopped.contents.executeJavaScript("window.stop1.abort()");
+    await boxClosed(stopped.id);
+    assert.deepEqual(await answers(stopped.contents, 1), ["failed"]);
+    recordCases("ended-background-request-closes-prompt");
+    await send(
+      stopped.contents,
+      `${plainOrigin.replace("127.0.0.1", "localhost")}/api/other`,
+      '{ mode: "no-cors", credentials: "include" }',
+    );
+    await answers(stopped.contents, 2);
+    assert.equal(tabOf(stopped.id)?.httpSignIn, undefined);
+    recordCases("other-site-background-prompt-not-shown");
+    await send(stopped.contents, "/api/close");
+    await boxOpen(stopped.id);
+    await runCauseEffect(host.close(stopped.id));
+    recordCases("tab-with-background-prompt-closes");
+
+    const secretForm = await openForm("secret");
+    const prepared = await runCauseEffect(
+      host.prepareSecret({
+        namespace: "openbot_browser",
+        tool: "submit_secret",
+        threadId: "fixture-thread",
+        ownerAgentId: "fixture-agent",
+        turnId: "fixture-turn",
+        callId: "fixture-secret",
+        arguments: {
+          tabId: secretForm.id,
+          method: "password",
+          targets: [{ kind: "css", selector: "#password" }],
+          submission: "click",
+          submitTarget: { kind: "css", selector: "#send" },
+        },
+      }),
+    );
+    const submitted = runCauseEffect(prepared.submit("staff-password", true));
+    await arrived("/api/form");
+    assert.equal(tabOf(secretForm.id)?.httpSignIn, undefined, "The box shows during a secure fill.");
+    await submitted;
+    assert.deepEqual(tabOf(secretForm.id)?.httpSignIn, { origin: secureOrigin });
+    await runCauseEffect(host.answerHttpSignIn({ tabId: secretForm.id, ...right }));
+    assert.deepEqual(await answers(secretForm.contents, 1), [200]);
+    recordCases("background-prompt-shows-after-secure-fill");
 
     await writeFixtureReport(
       reportPath,

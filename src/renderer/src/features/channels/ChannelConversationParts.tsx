@@ -1,4 +1,9 @@
-import type { ChannelPage, ChannelTaskWait } from "@openbot/contracts/ipc";
+import {
+  type ChannelPage,
+  type ChannelTask,
+  type ChannelTaskWait,
+  cancelEndsOtherChannelWork,
+} from "@openbot/contracts/ipc";
 import type { ChannelLimitWait } from "@openbot/team-client/channel-limit-waits";
 import { Button, ErrorReference } from "@openbot/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@openbot/ui/components/SettingsPanel";
@@ -13,7 +18,18 @@ import { ChannelStoppedTasks } from "@openbot/ui/features/channels/ChannelStoppe
 import { type HostFolderPick, HostFolderPicker } from "@openbot/ui/features/conversation/HostFolderPicker";
 import { sidebarUsageResetTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, createStore, For, Show, untrack } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  type ParentProps,
+  Show,
+  untrack,
+  useContext,
+} from "solid-js";
 import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "../../components/side-panel-width";
 import { AgentMemoriesSettings } from "../conversation/AgentMemoriesSettings";
 import { AgentRoutinesSettings } from "../conversation/AgentRoutinesSettings";
@@ -25,6 +41,7 @@ import { ChannelEditor } from "./ChannelEditor";
 import { channelWaitMessageId, stoppedChannelTasks, withRootHandoffs } from "./channel-conversation-rows";
 import { localChannelFolderCalls, remoteChannelFolderCalls } from "./channel-folders-port";
 import { useChannels } from "./channels-context";
+import type { ChannelsController } from "./channels-controller";
 
 export interface ChannelRoutineHost {
   localHost: () => boolean;
@@ -183,6 +200,117 @@ interface ShownLimitWait extends ChannelLimitWait {
 
 type LimitWaits = () => readonly ShownLimitWait[];
 
+interface ChannelWaitIndex {
+  waitsByMessageId: ReadonlyMap<string, readonly ChannelTaskWait[]>;
+  statusMessageIds: ReadonlySet<string>;
+}
+
+export interface ChannelWaitIndexContextValue {
+  channelId: () => string | undefined;
+  index: () => ChannelWaitIndex;
+  statusMessageIds: () => ReadonlySet<string>;
+}
+
+const EMPTY_TASK_WAITS: readonly ChannelTaskWait[] = [];
+const EMPTY_LIMIT_WAITS: readonly ShownLimitWait[] = [];
+const EMPTY_STRINGS: readonly string[] = [];
+const EMPTY_TASK_WAIT_MAP: ReadonlyMap<string, readonly ChannelTaskWait[]> = new Map();
+const EMPTY_LIMIT_WAIT_MAP: ReadonlyMap<string, readonly ShownLimitWait[]> = new Map();
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
+const EMPTY_CHANNEL_WAIT_INDEX: ChannelWaitIndex = {
+  waitsByMessageId: EMPTY_TASK_WAIT_MAP,
+  statusMessageIds: EMPTY_STRING_SET,
+};
+
+const ChannelWaitIndexContext = createContext<ChannelWaitIndexContextValue | null>(null);
+
+const limitWaitIndexCache = new WeakMap<readonly ShownLimitWait[], ReadonlyMap<string, readonly ShownLimitWait[]>>();
+
+function indexLimitWaits(waits: readonly ShownLimitWait[]): ReadonlyMap<string, readonly ShownLimitWait[]> {
+  if (waits.length === 0) return EMPTY_LIMIT_WAIT_MAP;
+  const cached = limitWaitIndexCache.get(waits);
+  if (cached) return cached;
+  const map = new Map<string, ShownLimitWait[]>();
+  for (const wait of waits) {
+    const list = map.get(wait.messageId);
+    if (list) list.push(wait);
+    else map.set(wait.messageId, [wait]);
+  }
+  limitWaitIndexCache.set(waits, map);
+  return map;
+}
+
+function sameStringSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const value of left) if (!right.has(value)) return false;
+  return true;
+}
+
+function indexChannelWaits(current: ChannelPage | null): ChannelWaitIndex {
+  if (!current || current.channel.archived) return EMPTY_CHANNEL_WAIT_INDEX;
+  const waits = current.waits;
+  const hasWaits = waits !== undefined && waits.length > 0;
+  let statusMessageIds: Set<string> | undefined;
+  let tasksById: Map<string, ChannelTask> | undefined;
+  for (const task of current.tasks) {
+    if (hasWaits) {
+      tasksById ??= new Map();
+      tasksById.set(task.id, task);
+    }
+    if (task.state === "queued") {
+      statusMessageIds ??= new Set();
+      statusMessageIds.add(task.requestMessageId);
+    }
+  }
+  let waitsByMessageId: Map<string, ChannelTaskWait[]> | undefined;
+  if (hasWaits && tasksById) {
+    const messageIds = new Set(current.messages.map((entry) => entry.id));
+    for (const wait of waits) {
+      if (wait.reason === "service-silent") continue;
+      const messageId = tasksById.get(wait.taskId)?.requestMessageId;
+      if (!messageId || !messageIds.has(messageId)) continue;
+      waitsByMessageId ??= new Map();
+      const list = waitsByMessageId.get(messageId);
+      if (list) list.push(wait);
+      else waitsByMessageId.set(messageId, [wait]);
+      statusMessageIds ??= new Set();
+      statusMessageIds.add(messageId);
+    }
+  }
+  if (!waitsByMessageId && !statusMessageIds) return EMPTY_CHANNEL_WAIT_INDEX;
+  return {
+    waitsByMessageId: waitsByMessageId ?? EMPTY_TASK_WAIT_MAP,
+    statusMessageIds: statusMessageIds ?? EMPTY_STRING_SET,
+  };
+}
+
+function tryUseChannels(): ChannelsController | null {
+  try {
+    return useChannels();
+  } catch {
+    return null;
+  }
+}
+
+export function createOptionalChannelWaitIndex(
+  channelId: () => string | undefined,
+): ChannelWaitIndexContextValue | null {
+  const channels = tryUseChannels();
+  if (!channels) return null;
+  const index = createMemo(() => {
+    const id = channelId();
+    const page = channels.state.page;
+    return indexChannelWaits(id !== undefined && page?.channel.id === id ? page : null);
+  });
+  const statusMessageIds = createMemo(() => index().statusMessageIds, { equals: sameStringSet });
+  return { channelId, index, statusMessageIds };
+}
+
+export function ChannelWaitIndexProvider(props: ParentProps<{ value: ChannelWaitIndexContextValue | null }>) {
+  return <ChannelWaitIndexContext value={props.value}>{props.children}</ChannelWaitIndexContext>;
+}
+
 export function ChannelErrorNotice() {
   const channels = useChannels();
   const { t, sourceText } = useText();
@@ -300,19 +428,24 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
   const onCancel = () => (channels.taskCancelSupported() ? cancelTask : undefined);
   const waitText = useWaitText(props.channelId);
   const limitWaitText = useLimitWaitText();
-  const waitNotes = (current: ChannelPage) => [
-    ...new Set([
-      ...(current.waits ?? []).flatMap((wait) => {
-        const text = channelWaitMessageId(current, wait) ? null : waitText(wait)?.sentence;
-        return text ? [text] : [];
-      }),
-      ...props.limitWaits().flatMap((wait) => {
-        const shown = current.messages.some((entry) => entry.id === wait.messageId);
-        const text = shown ? null : limitWaitText(wait)?.sentence;
-        return text ? [text] : [];
-      }),
-    ]),
-  ];
+  const waitNotes = (current: ChannelPage) => {
+    const taskWaits = current.waits ?? EMPTY_TASK_WAITS;
+    const limits = props.limitWaits();
+    if (taskWaits.length === 0 && limits.length === 0) return EMPTY_STRINGS;
+    const messageIds = limits.length > 0 ? new Set(current.messages.map((entry) => entry.id)) : undefined;
+    return [
+      ...new Set([
+        ...taskWaits.flatMap((wait) => {
+          const text = channelWaitMessageId(current, wait) ? null : waitText(wait)?.sentence;
+          return text ? [text] : [];
+        }),
+        ...limits.flatMap((wait) => {
+          const text = messageIds?.has(wait.messageId) ? null : limitWaitText(wait)?.sentence;
+          return text ? [text] : [];
+        }),
+      ]),
+    ];
+  };
   return (
     <Show when={page()}>
       {(current) => (
@@ -343,6 +476,7 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             name={name}
             onResume={resumeTask}
             onCancel={onCancel()}
+            cancelEndsOtherWork={(taskId) => cancelEndsOtherChannelWork(current().tasks, taskId)}
             assignmentLimit={channels.assignmentLimitSettings(current().channel)}
           />
         </>
@@ -357,45 +491,76 @@ export function ChannelMessageWaits(props: {
   readOnly: () => boolean;
   limitWaits: LimitWaits;
 }) {
+  const shared = useContext(ChannelWaitIndexContext);
   const channels = useChannels();
   const page = useOpenChannel(props.channelId);
+  const messageWaits = createMemo(() => {
+    if (shared && shared.channelId() === props.channelId) {
+      return shared.index().waitsByMessageId.get(props.messageId) ?? EMPTY_TASK_WAITS;
+    }
+    return indexChannelWaits(page()).waitsByMessageId.get(props.messageId) ?? EMPTY_TASK_WAITS;
+  });
+  const messageLimitWaits = createMemo(
+    () => indexLimitWaits(props.limitWaits()).get(props.messageId) ?? EMPTY_LIMIT_WAITS,
+  );
+  const hasWaits = () => messageWaits().length > 0 || messageLimitWaits().length > 0;
+  return (
+    <Show when={hasWaits()}>
+      <ChannelMessageWaitsContent
+        channelId={props.channelId}
+        readOnly={props.readOnly}
+        messageWaits={messageWaits}
+        messageLimitWaits={messageLimitWaits}
+        channels={channels}
+        page={page}
+      />
+    </Show>
+  );
+}
+
+function ChannelMessageWaitsContent(props: {
+  channelId: string;
+  readOnly: () => boolean;
+  messageWaits: () => readonly ChannelTaskWait[];
+  messageLimitWaits: () => readonly ShownLimitWait[];
+  channels: ChannelsController;
+  page: () => ChannelPage | null;
+}) {
   const waitText = useWaitText(props.channelId);
   const limitWaitText = useLimitWaitText();
-  const messageWaits = createMemo(() => {
-    const current = page();
-    if (!current || current.channel.archived) return [];
-    return (current.waits ?? []).filter((wait) => channelWaitMessageId(current, wait) === props.messageId);
-  });
-  const otherMembers = (wait: ChannelTaskWait) =>
-    wait.reason === "agent-busy" && !props.readOnly()
-      ? channels
-          .agents()
-          .filter(
-            (agent) =>
-              agent.id !== wait.agentId && page()?.channel.members.some((member) => member.agentId === agent.id),
-          )
-      : [];
-  const waits = (): ChannelMessageWait[] => [
-    ...messageWaits().flatMap((wait) => {
-      const text = waitText(wait);
-      return text ? [{ taskId: wait.taskId, agentId: wait.agentId, ...text, reassignTo: otherMembers(wait) }] : [];
-    }),
-    ...props.limitWaits().flatMap((wait) => {
-      const text = wait.messageId === props.messageId ? limitWaitText(wait) : null;
-      return text ? [{ taskId: wait.taskId, agentId: wait.agentId, ...text, reassignTo: [] }] : [];
-    }),
-  ];
+  const waits = (): ChannelMessageWait[] => {
+    const taskWaits = props.messageWaits();
+    const limitWaits = props.messageLimitWaits();
+    const agents = props.channels.agents();
+    let memberIds: Set<string> | undefined;
+    const otherMembers = (wait: ChannelTaskWait) => {
+      if (wait.reason !== "agent-busy" || props.readOnly()) return [];
+      memberIds ??= new Set(props.page()?.channel.members.map((member) => member.agentId));
+      return agents.filter((agent) => agent.id !== wait.agentId && memberIds?.has(agent.id));
+    };
+    return [
+      ...taskWaits.flatMap((wait) => {
+        const text = waitText(wait);
+        return text ? [{ taskId: wait.taskId, agentId: wait.agentId, ...text, reassignTo: otherMembers(wait) }] : [];
+      }),
+      ...limitWaits.flatMap((wait) => {
+        const text = limitWaitText(wait);
+        return text ? [{ taskId: wait.taskId, agentId: wait.agentId, ...text, reassignTo: [] }] : [];
+      }),
+    ];
+  };
   const working = () => {
     const ids = new Set(
-      messageWaits().flatMap((wait) => (wait.reason === "channel-full" ? (wait.workingAgentIds ?? []) : [])),
+      props.messageWaits().flatMap((wait) => (wait.reason === "channel-full" ? (wait.workingAgentIds ?? []) : [])),
     );
-    return channels
+    if (ids.size === 0) return EMPTY_STRINGS;
+    return props.channels
       .agents()
       .filter((agent) => ids.has(agent.id))
       .map((agent) => agent.name);
   };
   const reassign = (taskId: string, recipientAgentId: string) =>
-    void channels.command({
+    void props.channels.command({
       type: "reassign",
       operationId: crypto.randomUUID(),
       channelId: props.channelId,
@@ -403,7 +568,12 @@ export function ChannelMessageWaits(props: {
       recipientAgentId,
     });
   return (
-    <ChannelMessageWaitList waits={waits()} agents={channels.agents()} working={working()} onReassign={reassign} />
+    <ChannelMessageWaitList
+      waits={waits()}
+      agents={props.channels.agents()}
+      working={working()}
+      onReassign={reassign}
+    />
   );
 }
 

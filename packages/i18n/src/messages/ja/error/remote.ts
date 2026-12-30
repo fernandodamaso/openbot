@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "開いているホストのストリームが多すぎます。",
   "error.remote.streamSocketFailed": "ホストのストリームソケットに失敗しました。",
   "error.remote.signalRecoveryFailed": "Remote Signal の復旧に失敗しました。",
+  "error.remote.hostConnectionServiceTimeout":
+    "このコンピューターは時間内に OpenBot の接続サービスに接続できませんでした。インターネット接続、VPN、プロキシを確認して、もう一度お試しください。",
   "error.remote.signalTimeout": "Remote Signal への接続がタイムアウトしました。",
   "error.remote.serverConnectionReplaced": "サーバーへの接続が置き換えられました。",
   "error.remote.selectedServerOffline": "選択したサーバーはオフラインです。",
@@ -224,10 +226,14 @@ export const messages = {
   "error.remote.directoryTimeout": "OpenBot サービスが時間内に応答しませんでした。もう一度お試しください。",
   "error.remote.inviteAlreadyUsed": "この招待はすでに使用されています。新しい招待を依頼してください。",
   "error.remote.inviteNotFound": "この招待は存在しないか、期限が切れています。新しい招待を依頼してください。",
-  "error.remote.licenseUsersFull":
-    "サーバー所有者のライセンスに空きユーザーがありません。所有者にライセンスへのユーザー追加を依頼してください。",
   "error.remote.memberLimitReached":
     "このホストはメンバーの上限に達しました。オーナーに空きを作るよう依頼してください。",
+  "error.remote.organizationLicenseNeeded":
+    "このサーバーは組織のものです。この人の招待を組織の管理者に依頼してください。",
+  "error.remote.organizationLicensesFull":
+    "組織のライセンスはすべて使用中です。ライセンスの追加をオーナーに依頼してください。",
+  "error.remote.organizationMembersOnly":
+    "このサーバーは組織のものです。参加するには、オーナーまたは管理者にライセンスを依頼してください。",
   "error.remote.hostNotRegistered": "このホストは OpenBot サービスに登録されなくなりました。",
   "error.remote.membershipEnded":
     "あなたはこのホストのメンバーではなくなりました。オーナーに新しい招待を依頼してください。",

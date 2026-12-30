@@ -9,6 +9,7 @@ import { formatArticleDate } from "../../lib/content-collection";
 import { EXTERNAL_LINK_REL } from "../../lib/landing-links";
 import { RevealSection } from "./CompareParts";
 import { RivalMark } from "./RivalMark";
+import "./Compare.css";
 
 type Measure = "score" | "costUsd" | "minutes";
 

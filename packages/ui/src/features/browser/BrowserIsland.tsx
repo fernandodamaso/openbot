@@ -1,4 +1,5 @@
 import type { AgentDockSecretVault, BrowserDockIsland, LocalBrowserSecretResponse } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Button, LoaderCircle, MousePointer2, X } from "@openbot/ui";
 import { QuestionPromptBubble } from "@openbot/ui/components/QuestionPromptBubble";
 import type { ComposerAgent } from "@openbot/ui/data";
@@ -40,6 +41,7 @@ export interface BrowserIslandFaceProps {
   onAnswerPrompt: (requestId: string | number, answers: Record<string, string[]>) => Promise<boolean>;
   onRespondApproval: (requestId: string | number, decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onDismissReply: (id: string) => void;
   onOpenChat?: (() => void) | undefined;
   onSelectAgent: (agentId: string) => void;
@@ -143,6 +145,7 @@ export function BrowserIslandFace(props: BrowserIslandFaceProps) {
                     onApprove={() => props.onRespondApproval(current().approval.requestId, "accept")}
                     onReject={() => props.onRespondApproval(current().approval.requestId, "decline")}
                     media={props.media}
+                    wholeApproval={props.wholeApproval}
                   />
                 )}
               </Show>

@@ -887,8 +887,8 @@ async function customAgentMcpServers(driver: DriverCase, command: string): Promi
   };
   assert.deepEqual(
     result,
-    { given: { folder: "http", plain: "stdio" }, drops: [], startedInFolder: true, relayed: ["folder"] },
-    `${command}: a server with a working directory starts there, and one without it stays with the agent.`,
+    { given: { folder: "http", plain: "http" }, drops: [], startedInFolder: true, relayed: ["folder", "plain"] },
+    `${command}: stdio servers relay through OpenBot and keep their working directory.`,
   );
   return result;
 }

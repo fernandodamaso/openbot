@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { children, Show } from "solid-js";
 import { ArticleGradient } from "./ArticleGradient";
+import "./Article.css";
 
 interface ArticleMediaBase {
   width: number;

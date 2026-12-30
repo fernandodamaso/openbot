@@ -1,16 +1,231 @@
+import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect } from "effect";
+import { Deferred, Effect, Result } from "effect";
 import { perfCount } from "../backend/perf-probe-hooks";
 import { desktopCall, desktopFailure, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 
 const MAX_LOG_BYTES = 1024 * 1024;
 const MAX_LINE_CHARACTERS = 8_000;
+const BATCH_FLUSH_INTERVAL_MS = 250;
+const BATCH_FLUSH_BYTES = 32 * 1024;
+const MAX_TRACKED_SINKS = 128;
 
-const queues = new Map<string, Deferred.Deferred<void>>();
+interface DiagnosticSink {
+  readonly directory: string;
+  readonly path: string;
+  pendingChunks: string[];
+  pendingBytes: number;
+  waiters: Array<Deferred.Deferred<void>>;
+  flushTimer: ReturnType<typeof setTimeout> | null;
+  microtaskScheduled: boolean;
+  flushing: boolean;
+  dirReady: boolean;
+  knownSize: number | null;
+}
+
+const sinks = new Map<string, DiagnosticSink>();
+let exitFlushRegistered = false;
+
+function ensureExitFlushHook(): void {
+  if (exitFlushRegistered) return;
+  exitFlushRegistered = true;
+  process.once("exit", flushPendingDiagnosticLogsSync);
+}
+
+function flushPendingDiagnosticLogsSync(): void {
+  for (const sink of sinks.values()) {
+    clearSinkTimer(sink);
+    if (sink.pendingChunks.length === 0) continue;
+    const chunks = sink.pendingChunks;
+    sink.pendingChunks = [];
+    sink.pendingBytes = 0;
+    const batch = chunks.length === 1 ? (chunks[0] ?? "") : chunks.join("");
+    try {
+      if (!sink.dirReady) {
+        mkdirSync(sink.directory, { recursive: true });
+        sink.dirReady = true;
+      }
+      const currentSize = statSync(sink.path, { throwIfNoEntry: false })?.size ?? 0;
+      if (currentSize >= MAX_LOG_BYTES) {
+        try {
+          renameSync(sink.path, `${sink.path}.1`);
+          sink.knownSize = 0;
+        } catch {
+          sink.knownSize = null;
+        }
+      }
+      appendFileSync(sink.path, batch, { encoding: "utf8", mode: 0o600 });
+    } catch {
+      try {
+        mkdirSync(sink.directory, { recursive: true });
+        appendFileSync(sink.path, batch, { encoding: "utf8", mode: 0o600 });
+      } catch {}
+    }
+  }
+}
+
+function diagnosticPath(directory: string, name: string): string {
+  const safeName = name.replace(/[^a-zA-Z0-9_-]/gu, "-").slice(0, 80);
+  return join(directory, `${safeName}.log`);
+}
+
+function redactDiagnosticMessage(message: string | Uint8Array): string {
+  return Buffer.from(message).toString("utf8").split("\n").map(redactDiagnosticLine).join("\n");
+}
+
+function isSinkIdle(sink: DiagnosticSink): boolean {
+  return (
+    !sink.flushing &&
+    sink.pendingChunks.length === 0 &&
+    sink.waiters.length === 0 &&
+    sink.flushTimer === null &&
+    !sink.microtaskScheduled
+  );
+}
+
+function getOrCreateSink(directory: string, path: string): DiagnosticSink {
+  ensureExitFlushHook();
+  const existing = sinks.get(path);
+  if (existing) {
+    sinks.delete(path);
+    sinks.set(path, existing);
+    return existing;
+  }
+  const sink: DiagnosticSink = {
+    directory,
+    path,
+    pendingChunks: [],
+    pendingBytes: 0,
+    waiters: [],
+    flushTimer: null,
+    microtaskScheduled: false,
+    flushing: false,
+    dirReady: false,
+    knownSize: null,
+  };
+  sinks.set(path, sink);
+  if (sinks.size > MAX_TRACKED_SINKS) {
+    for (const [candidatePath, candidate] of sinks) {
+      if (candidatePath !== path && isSinkIdle(candidate)) {
+        sinks.delete(candidatePath);
+        if (sinks.size <= MAX_TRACKED_SINKS) break;
+      }
+    }
+  }
+  return sink;
+}
+
+function clearSinkTimer(sink: DiagnosticSink): void {
+  if (sink.flushTimer === null) return;
+  clearTimeout(sink.flushTimer);
+  sink.flushTimer = null;
+}
+
+function scheduleTimedFlush(sink: DiagnosticSink): void {
+  if (sink.flushing || sink.microtaskScheduled || sink.flushTimer !== null) return;
+  sink.flushTimer = setTimeout(() => {
+    sink.flushTimer = null;
+    startDrain(sink);
+  }, BATCH_FLUSH_INTERVAL_MS);
+  sink.flushTimer.unref?.();
+}
+
+function triggerFlushSoon(sink: DiagnosticSink): void {
+  clearSinkTimer(sink);
+  if (sink.flushing || sink.microtaskScheduled) return;
+  sink.microtaskScheduled = true;
+  queueMicrotask(() => {
+    sink.microtaskScheduled = false;
+    startDrain(sink);
+  });
+}
+
+function startDrain(sink: DiagnosticSink): void {
+  if (sink.flushing) return;
+  if (sink.pendingChunks.length === 0 && sink.waiters.length === 0) return;
+  clearSinkTimer(sink);
+  sink.flushing = true;
+  Effect.runFork(drainSinkEffect(sink));
+}
+
+const drainSinkEffect = Effect.fn("RemoteDesktop.drainDiagnosticSink")(function* (sink: DiagnosticSink) {
+  yield* Effect.gen(function* () {
+    while (sink.pendingChunks.length > 0 || sink.waiters.length > 0) {
+      const chunks = sink.pendingChunks;
+      const bytes = sink.pendingBytes;
+      const waiters = sink.waiters;
+      sink.pendingChunks = [];
+      sink.pendingBytes = 0;
+      sink.waiters = [];
+      if (chunks.length > 0) {
+        const batch = chunks.length === 1 ? (chunks[0] ?? "") : chunks.join("");
+        yield* writeDiagnosticEffect(sink, batch, bytes).pipe(Effect.ignore);
+      }
+      for (const waiter of waiters) yield* Deferred.succeed(waiter, undefined);
+    }
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        sink.flushing = false;
+        if (sink.pendingChunks.length > 0 || sink.waiters.length > 0) {
+          if (sink.waiters.length > 0 || sink.pendingBytes >= BATCH_FLUSH_BYTES) {
+            startDrain(sink);
+          } else {
+            scheduleTimedFlush(sink);
+          }
+        }
+      }),
+    ),
+  );
+}, Effect.uninterruptible);
+
+export function enqueueRemoteDiagnosticLog(directory: string, name: string, message: string | Uint8Array): void {
+  perfCount("log.diagnosticAppend");
+  const clean = redactDiagnosticMessage(message);
+  if (!clean) return;
+  const path = diagnosticPath(directory, name);
+  const sink = getOrCreateSink(directory, path);
+  sink.pendingChunks.push(clean);
+  sink.pendingBytes += Buffer.byteLength(clean, "utf8");
+  if (sink.pendingBytes >= BATCH_FLUSH_BYTES) {
+    triggerFlushSoon(sink);
+  } else {
+    scheduleTimedFlush(sink);
+  }
+}
+
+export const flushRemoteDiagnosticLog = Effect.fn("RemoteDesktop.flushDiagnosticLog")(function* (
+  directory: string,
+  name: string,
+) {
+  const path = diagnosticPath(directory, name);
+  const sink = sinks.get(path);
+  if (!sink || (!sink.flushing && sink.pendingChunks.length === 0 && sink.waiters.length === 0)) return;
+  const waiter = Deferred.makeUnsafe<void>();
+  sink.waiters.push(waiter);
+  clearSinkTimer(sink);
+  startDrain(sink);
+  yield* Deferred.await(waiter);
+});
+
+export const flushAllRemoteDiagnosticLogs = Effect.fn("RemoteDesktop.flushAllDiagnosticLogs")(function* () {
+  const waiters: Array<Deferred.Deferred<void>> = [];
+  for (const sink of [...sinks.values()]) {
+    clearSinkTimer(sink);
+    if (!sink.flushing && sink.pendingChunks.length === 0 && sink.waiters.length === 0) continue;
+    const waiter = Deferred.makeUnsafe<void>();
+    sink.waiters.push(waiter);
+    waiters.push(waiter);
+    startDrain(sink);
+  }
+  if (waiters.length > 0) {
+    yield* Effect.forEach(waiters, Deferred.await, { concurrency: "unbounded" });
+  }
+});
 
 export const appendRemoteDiagnosticLog = Effect.fn("RemoteDesktop.appendDiagnosticLog")(function* (
   directory: string,
@@ -18,23 +233,24 @@ export const appendRemoteDiagnosticLog = Effect.fn("RemoteDesktop.appendDiagnost
   message: string | Uint8Array,
 ) {
   perfCount("log.diagnosticAppend");
-  const safeName = name.replace(/[^a-zA-Z0-9_-]/gu, "-").slice(0, 80);
-  const path = join(directory, `${safeName}.log`);
-  const clean = Buffer.from(message).toString("utf8").split("\n").map(redactDiagnosticLine).join("\n");
-  const previous = queues.get(path);
-  const pending = Deferred.makeUnsafe<void>();
-  queues.set(path, pending);
-  yield* Effect.gen(function* () {
-    if (previous) yield* Deferred.await(previous);
-    if (clean) yield* writeDiagnosticEffect(directory, path, clean).pipe(Effect.ignore);
-  }).pipe(
-    Effect.ensuring(
-      Effect.gen(function* () {
-        if (queues.get(path) === pending) queues.delete(path);
-        yield* Deferred.succeed(pending, undefined);
-      }),
-    ),
-  );
+  const path = diagnosticPath(directory, name);
+  const clean = redactDiagnosticMessage(message);
+  const existing = sinks.get(path);
+  if (
+    !clean &&
+    (!existing || (!existing.flushing && existing.pendingChunks.length === 0 && existing.waiters.length === 0))
+  ) {
+    return;
+  }
+  const sink = getOrCreateSink(directory, path);
+  if (clean) {
+    sink.pendingChunks.push(clean);
+    sink.pendingBytes += Buffer.byteLength(clean, "utf8");
+  }
+  const waiter = Deferred.makeUnsafe<void>();
+  sink.waiters.push(waiter);
+  triggerFlushSoon(sink);
+  yield* Deferred.await(waiter);
 }, Effect.uninterruptible);
 
 function redactDiagnosticLine(line: string): string {
@@ -73,16 +289,48 @@ function cutLine(line: string): string {
 }
 
 const writeDiagnosticEffect = Effect.fn("RemoteDesktop.writeDiagnostic")(function* (
-  directory: string,
-  path: string,
+  sink: DiagnosticSink,
   clean: string,
+  cleanBytes: number,
 ) {
-  yield* desktopCall(() => mkdir(directory, { recursive: true }));
-  yield* Effect.gen(function* () {
-    if ((yield* desktopCall(() => stat(path))).size >= MAX_LOG_BYTES)
-      yield* desktopCall(() => rename(path, `${path}.1`));
-  }).pipe(Effect.catch(() => Effect.void));
-  yield* desktopCall(() => appendFile(path, clean, { encoding: "utf8", mode: 0o600 }));
+  if (!sink.dirReady) {
+    yield* desktopCall(() => mkdir(sink.directory, { recursive: true }));
+    sink.dirReady = true;
+  }
+  let checkedStat = false;
+  if (sink.knownSize === null) {
+    sink.knownSize = yield* desktopCall(() => stat(sink.path)).pipe(
+      Effect.map((info) => info.size),
+      Effect.catch(() => Effect.succeed(0)),
+    );
+    checkedStat = true;
+  }
+  if (sink.knownSize >= MAX_LOG_BYTES) {
+    const currentSize = checkedStat
+      ? sink.knownSize
+      : yield* desktopCall(() => stat(sink.path)).pipe(
+          Effect.map((info) => info.size),
+          Effect.catch(() => Effect.succeed(0)),
+        );
+    if (currentSize >= MAX_LOG_BYTES) {
+      const rotated = yield* desktopCall(() => rename(sink.path, `${sink.path}.1`)).pipe(Effect.result);
+      sink.knownSize = Result.isSuccess(rotated) ? 0 : null;
+    } else {
+      sink.knownSize = currentSize;
+    }
+  }
+  const appended = yield* desktopCall(() => appendFile(sink.path, clean, { encoding: "utf8", mode: 0o600 })).pipe(
+    Effect.result,
+  );
+  if (Result.isFailure(appended)) {
+    sink.dirReady = false;
+    sink.knownSize = null;
+    yield* desktopCall(() => mkdir(sink.directory, { recursive: true }));
+    sink.dirReady = true;
+    yield* desktopCall(() => appendFile(sink.path, clean, { encoding: "utf8", mode: 0o600 }));
+    return;
+  }
+  if (sink.knownSize !== null) sink.knownSize += cleanBytes;
 });
 
 interface ManagedChildProcess {

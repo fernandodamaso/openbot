@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Rifiuta",
   "prompt.approval.cut":
     "Questa scheda mostra solo l’inizio della richiesta, quindi offre solo Rifiuta. Se Consenti non appare a breve, aggiorna OpenBot sul server.",
+  "prompt.approval.loadingWhole": "Caricamento della richiesta completa…",
+  "prompt.approval.wholeFailed":
+    "OpenBot non è riuscito a caricare la richiesta completa. Potrebbe essere troppo lunga da mostrare. Riprova, oppure rifiutala e chiedi all'agente una richiesta più breve.",
+  "prompt.approval.wholeInChat":
+    "Questa scheda mostra solo l'inizio della richiesta, quindi puoi solo rifiutarla. Apri la chat dell'agente per caricare la richiesta completa.",
   "prompt.approval.skill.replaceTitle": "Sostituire la skill {skill} con la v{version}?",
   "prompt.approval.skill.removeTitle": "Rimuovere la skill {skill}?",
   "prompt.approval.skill.editsLost": "Le tue modifiche in {files} andranno perse.",
@@ -111,6 +116,8 @@ export const messages = {
     other: "Questi {count} video costano {cost}. Hai {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Queste immagini e questi video costano {cost}. Hai {balance}.",
+  "prompt.creditsHold.freeNotForModel": "I crediti gratuiti ({free}) non valgono per {model}.",
+  "prompt.creditsHold.freeNotForModels": "I crediti gratuiti ({free}) non valgono per questi modelli.",
   "prompt.creditsHold.agentsOffAdmin":
     "Gli agenti di questo server non possono usare i crediti. Attivalo per continuare.",
   "prompt.creditsHold.agentsOffMember":

@@ -3,6 +3,7 @@ import type { CollectionArticle, ContentCollection } from "../../lib/content-col
 import { ButtonLink } from "../ui/button";
 import { ArticleByline } from "./ArticleByline";
 import { ArticleGradient } from "./ArticleGradient";
+import "./Article.css";
 
 export interface FeaturedArticleProps {
   collection: ContentCollection;

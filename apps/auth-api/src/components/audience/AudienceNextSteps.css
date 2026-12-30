@@ -1,0 +1,301 @@
+.audience-next {
+  --audience-next-fill: color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
+  --audience-next-line: color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
+  --audience-next-paper: #ece5f5;
+  --audience-next-ink: var(--openbot-text-on-light);
+  width: min(100%, 1160px);
+  margin-inline: auto;
+  padding: clamp(24px, 4vh, 44px) clamp(16px, 4vw, 40px) clamp(40px, 5vw, 64px);
+  text-align: start;
+}
+
+.audience-next-header {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.audience-next-header h1 {
+  max-width: 17em;
+  margin: 0;
+  font-size: min(8.3vw, clamp(34px, 4.6vw, 56px));
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.audience-next-header h1:focus {
+  outline: 0;
+}
+
+.audience-next-header p {
+  margin: 14px 0 0;
+  color: var(--openbot-text-secondary);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+:is(.audience-next-header, .audience-next-copy) a {
+  color: var(--openbot-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--openbot-text-dim);
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--openbot-duration-normal) ease;
+}
+
+.audience-next-header a {
+  display: inline-block;
+  padding-block: 10px;
+}
+
+.audience-next-copy a {
+  padding-block: 11px;
+}
+
+.audience-next :is(a, .audience-next-back):focus-visible {
+  outline: 2px solid var(--openbot-accent-text);
+  outline-offset: 2px;
+  border-radius: var(--openbot-radius-xs);
+}
+
+.audience-next-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: clamp(24px, 3.4vw, 40px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience-next-step {
+  min-width: 0;
+  border-radius: 28px;
+  background: var(--audience-next-fill);
+  box-shadow: inset 0 0 0 1px var(--audience-next-line);
+}
+
+.audience-next-step {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 12px 12px 26px;
+}
+
+.audience-next .audience-next-steps .audience-next-title {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin: 0;
+  color: inherit;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.audience-next-number {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--openbot-radius-pill);
+  background: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
+  color: var(--openbot-text-primary);
+  font-size: 14px;
+  letter-spacing: 0;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.audience-next-copy {
+  padding-inline: 12px;
+}
+
+.audience-next-copy p {
+  margin: 8px 0 0;
+  color: var(--openbot-text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.audience-next-picture {
+  min-width: 0;
+  align-self: stretch;
+  min-height: 212px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--openbot-bg-frame);
+  padding: 12px;
+}
+
+.audience-next-plans {
+  display: grid;
+  grid-template-columns: repeat(2, 72px);
+  gap: 10px;
+}
+
+.audience-next-plans > span {
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: var(--openbot-bg-control-active);
+  box-shadow: inset 0 0 0 1px var(--audience-next-line);
+  color: var(--openbot-text-primary);
+}
+
+.audience-next-plans > [data-provider="claude"] {
+  color: var(--audience-claude);
+}
+
+.audience-next-plans > [data-provider="antigravity"] {
+  color: var(--audience-gemini);
+}
+
+.audience-next-plans svg {
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+}
+
+.audience-next-step[data-step="message"] {
+  background: var(--openbot-logo-production);
+  box-shadow: none;
+  color: var(--openbot-text-on-light);
+}
+
+.audience-next-step[data-step="message"] .audience-next-number {
+  background: var(--openbot-text-on-light);
+}
+
+.audience-next-step[data-step="message"] .audience-next-copy p {
+  color: color-mix(in srgb, var(--openbot-text-on-light) 78%, transparent);
+}
+
+.audience-next-chat {
+  width: min(100%, 264px);
+  display: grid;
+  justify-items: center;
+}
+
+.audience-next-composer {
+  position: relative;
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--audience-next-paper);
+  padding: 0 6px 0 18px;
+  color: color-mix(in srgb, var(--audience-next-ink) 66%, transparent);
+  font-size: 15px;
+}
+
+.audience-next-caret {
+  width: 2px;
+  height: 20px;
+  margin-inline-end: -3px;
+  background: var(--audience-next-ink);
+}
+
+.audience-next-send {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  border-radius: inherit;
+  background: var(--audience-next-ink);
+  color: var(--audience-next-paper);
+}
+
+.audience-next-send svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+
+.audience-next-back {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px auto 0;
+  border: 0;
+  background: none;
+  padding: 0 12px;
+  color: var(--openbot-text-secondary);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: color var(--openbot-duration-normal) ease;
+}
+
+.audience-next-back svg {
+  width: 15px;
+  height: 15px;
+  transform: rotate(90deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.audience-next-header, .audience-next-copy) a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .audience-next-back:hover {
+    color: var(--openbot-text-primary);
+  }
+}
+
+@media (max-width: 940px) {
+  .audience-next-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 601px) and (max-width: 940px) {
+  .audience-next-step {
+    grid-template-columns: 280px minmax(0, 1fr);
+    align-items: center;
+    padding-bottom: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .audience-next-header,
+  .audience-next-step {
+    animation: audience-next-in 480ms var(--openbot-ease-out) both;
+  }
+
+  .audience-next-step:nth-child(1) {
+    animation-delay: 80ms;
+  }
+
+  .audience-next-step:nth-child(2) {
+    animation-delay: 160ms;
+  }
+
+  .audience-next-step:nth-child(3) {
+    animation-delay: 240ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audience-next *,
+  .audience-next *::after {
+    transition: none;
+  }
+}
+
+@keyframes audience-next-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}

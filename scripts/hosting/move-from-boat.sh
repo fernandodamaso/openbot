@@ -1447,7 +1447,7 @@ install_staged_release() {
 
 install_newest_release() {
   [ -x "$UPDATER" ] || fail "This machine has no OpenBot updater. Nothing was restored."
-  "$UPDATER" stage || echo "The newest OpenBot release was not staged. The restore uses OpenBot $(installed_version)." >&2
+  "$UPDATER" stage --requested || echo "The newest OpenBot release was not staged. The restore uses OpenBot $(installed_version)." >&2
   install_staged_release
 }
 

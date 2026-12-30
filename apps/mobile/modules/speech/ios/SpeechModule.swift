@@ -66,12 +66,28 @@ private func withReplyGain(_ samples: [Float]) -> [Float] {
 
 private let audibleSample: Float = 0.01
 private let firstPartLeadSeconds = 0.02
-private let laterPartLeadSeconds = 0.12
+private let laterPartLeadSeconds = 0.05
+private let sentencePauseSeconds = 0.3
+private let clausePauseSeconds = 0.12
+private let wordPauseSeconds = 0.04
+private let sentenceEnds = Set<Character>(".!?…。！？")
+private let clauseEnds = Set<Character>(",;:—–，、；：")
 
-private func withoutLeadingSilence(_ samples: [Float], sampleRate: Double, keeping seconds: Double) -> [Float] {
-  guard let audible = samples.firstIndex(where: { abs($0) >= audibleSample }) else { return samples }
-  let start = audible - Int(seconds * sampleRate)
-  return start > 0 ? Array(samples[start...]) : samples
+private func pauseSeconds(after text: String) -> Double {
+  guard let mark = text.last(where: { !$0.isWhitespace && !"\"'”’)]」』）".contains($0) }) else {
+    return sentencePauseSeconds
+  }
+  if sentenceEnds.contains(mark) { return sentencePauseSeconds }
+  return clauseEnds.contains(mark) ? clausePauseSeconds : wordPauseSeconds
+}
+
+private func withoutSilence(_ samples: [Float], sampleRate: Double, lead: Double, pause: Double) -> [Float] {
+  guard let first = samples.firstIndex(where: { abs($0) >= audibleSample }),
+    let last = samples.lastIndex(where: { abs($0) >= audibleSample })
+  else { return samples }
+  let start = max(0, first - Int(lead * sampleRate))
+  let end = min(samples.count, last + 1 + Int(pause * sampleRate))
+  return Array(samples[start..<end])
 }
 
 private struct ScheduledPart {
@@ -137,8 +153,9 @@ private final class SupertonicVoice {
   }
 }
 
-private enum SpeechError: Error {
+enum SpeechError: Error {
   case modelLoadFailed
+  case unpackFailed
 }
 
 /// The files of the Parakeet TDT 0.6B v3 export, as `@openbot/contracts/speech-models` downloads them.
@@ -163,10 +180,15 @@ private let qwen3AsrFiles = (
   decoder: "decoder.int8.onnx"
 )
 
+protocol PhoneRecognizer: AnyObject {
+  var language: String { get set }
+  func decode(_ samples: [Float]) -> String
+}
+
 /// A speech model of the phone in sherpa-onnx. Parakeet TDT 0.6B v3 is the speech recognizer of
 /// desktop; Qwen3-ASR 0.6B also hears Chinese mixed with English. Both find the spoken language
 /// themselves. Only the recognition queue uses it.
-private final class OfflineSpeechRecognizer {
+private final class OfflineSpeechRecognizer: PhoneRecognizer {
   enum Model {
     case parakeet
     case qwen3Asr
@@ -175,7 +197,6 @@ private final class OfflineSpeechRecognizer {
     case senseVoice
   }
 
-  let directory: String
   let model: Model
   let recognizer: OpaquePointer
   var language = "" {
@@ -269,7 +290,6 @@ private final class OfflineSpeechRecognizer {
     }
     defer { strings.forEach { free($0) } }
     guard let recognizer = SherpaOnnxCreateOfflineRecognizer(&config) else { throw SpeechError.modelLoadFailed }
-    self.directory = directory
     self.model = model
     self.recognizer = recognizer
   }
@@ -363,7 +383,7 @@ private final class SpeechCapture {
   private(set) var mode: String?
 
   private let recognition: DispatchQueue
-  private let recognizer: () -> OfflineSpeechRecognizer?
+  private let recognizer: () -> PhoneRecognizer?
   private let send: (String, [String: Any]) -> Void
   private let interrupt: () -> Void
   private let release: (AVAudioEngine) -> Void
@@ -371,7 +391,7 @@ private final class SpeechCapture {
 
   init(
     recognition: DispatchQueue,
-    recognizer: @escaping () -> OfflineSpeechRecognizer?,
+    recognizer: @escaping () -> PhoneRecognizer?,
     send: @escaping (String, [String: Any]) -> Void,
     interrupt: @escaping () -> Void,
     release: @escaping (AVAudioEngine) -> Void,
@@ -413,8 +433,40 @@ private final class SpeechCapture {
     if changed { shareChanged(engine != nil) }
   }
 
+  private var remote = false
+  private var remoteMicrophone: Int?
+
+  private var running: Bool { remote ? remoteMicrophone != nil : engine.isRunning }
+
+  func route(remote active: Bool) {
+    guard active != remote else { return }
+    if mode != nil { fail("interrupted") }
+    stopEngine()
+    remote = active
+    if active { voiceProcessing = false }
+    engine = AVAudioEngine()
+    buildSpeakerCheck()
+  }
+
+  private func openRemoteMicrophone() {
+    remoteMicrophone = RemoteVoice.shared.openMicrophone { [weak self] samples in
+      guard let self else { return }
+      self.queue.async {
+        guard self.accepting, self.remoteMicrophone != nil else { return }
+        self.receive(samples.map { Float($0) / 32_768 })
+      }
+    }
+    voiceAudioLog.notice("Remote microphone opens: mode=\(self.mode ?? "none", privacy: .public)")
+  }
+
+  private func closeRemoteMicrophone() {
+    guard let token = remoteMicrophone else { return }
+    remoteMicrophone = nil
+    RemoteVoice.shared.closeMicrophone(token)
+  }
+
   func converse(_ active: Bool, voiceProcessing wanted: Bool) {
-    let processing = active && wanted
+    let processing = active && wanted && !remote
     guard active != conversation || processing != voiceProcessing else { return }
     conversation = active
     voiceProcessing = processing
@@ -428,7 +480,7 @@ private final class SpeechCapture {
     }
     buildSpeakerCheck()
     voiceAudioLog.notice("Conversation audio: active=\(active, privacy: .public) voiceProcessing=\(processing, privacy: .public)")
-    guard mode == nil else { return }
+    guard mode == nil, !remote else { return }
     if !active {
       guard !keepsEngine else { return }
       stopEngine()
@@ -459,7 +511,7 @@ private final class SpeechCapture {
     if !conversation { meter = LoudnessMeter() }
     if mode == "speech" { try startSpeech(locale: locale) }
     let processing = conversation && voiceProcessing
-    if !((keepsEngine || conversation) && engine.isRunning && engineProcessesVoice == processing) {
+    if !((keepsEngine || conversation) && running && engineProcessesVoice == processing) {
       stopEngine()
       try openEngine()
     }
@@ -489,7 +541,7 @@ private final class SpeechCapture {
     keepsEngine = active
     if active {
       revive()
-    } else if mode == nil, !conversation {
+    } else if mode == nil, !conversation, !remote {
       stopEngine()
       engine = AVAudioEngine()
     }
@@ -559,13 +611,17 @@ private final class SpeechCapture {
   }
 
   func revive() {
-    guard keepsEngine || conversation, mode == nil, !engine.isRunning else { return }
+    guard !remote, keepsEngine || conversation, mode == nil, !engine.isRunning else { return }
     voiceAudioLog.notice("Capture engine revives: conversation=\(self.conversation, privacy: .public) keep=\(self.keepsEngine, privacy: .public)")
     stopEngine()
     try? openEngine()
   }
 
   private func openEngine() throws {
+    if remote {
+      openRemoteMicrophone()
+      return
+    }
     let audio = AVAudioSession.sharedInstance()
     guard audio.recordPermission == .granted else { throw CaptureError.permission }
     NotificationCenter.default.post(name: Notification.Name("run.openbot.voice.captureWillOpen"), object: nil)
@@ -699,8 +755,13 @@ private final class SpeechCapture {
     reset()
   }
 
+  func deviceInterrupted() {
+    guard !remote else { return }
+    fail("interrupted")
+  }
+
   func engineStopped() {
-    guard !engine.isRunning else { return }
+    guard !remote, !engine.isRunning else { return }
     if mode != nil, accepting, engineRestartsLeft > 0 {
       engineRestartsLeft -= 1
       voiceAudioLog.notice("Capture engine restarts: mode=\(self.mode ?? "none", privacy: .public) left=\(self.engineRestartsLeft, privacy: .public)")
@@ -722,7 +783,7 @@ private final class SpeechCapture {
   /// Runs on `queue`. The microphone stopped without a finish, such as for a phone call.
   func fail(_ code: String) {
     voiceAudioLog.notice(
-      "Capture fails: \(code, privacy: .public) mode=\(self.mode ?? "none", privacy: .public) running=\(self.engine.isRunning, privacy: .public)"
+      "Capture fails: \(code, privacy: .public) mode=\(self.mode ?? "none", privacy: .public) running=\(self.running, privacy: .public)"
     )
     guard mode != nil else { return }
     close()
@@ -732,7 +793,7 @@ private final class SpeechCapture {
 
   private func close() {
     accepting = false
-    if !keepsEngine, !conversation { stopEngine() }
+    if remote || (!keepsEngine && !conversation) { stopEngine() }
   }
 
   func useSpeakerModel(_ model: SpeakerModel?) {
@@ -746,7 +807,7 @@ private final class SpeechCapture {
   }
 
   private func buildSpeakerCheck() {
-    guard conversation, let speakerModel, let voiceProfile else {
+    guard conversation, !remote, let speakerModel, let voiceProfile else {
       speaker = nil
       return
     }
@@ -779,6 +840,10 @@ private final class SpeechCapture {
   }
 
   private func stopEngine() {
+    if remote {
+      closeRemoteMicrophone()
+      return
+    }
     engineGeneration += 1
     let processed = engineProcessesVoice
     if engine.isRunning {
@@ -1296,6 +1361,18 @@ private func activateCallSession(
   }
 }
 
+private func activateRemoteSession() throws {
+  callSessionLock.lock()
+  defer { callSessionLock.unlock() }
+  let session = AVAudioSession.sharedInstance()
+  if session.category != .playback || !session.categoryOptions.contains(.mixWithOthers) {
+    try logSessionCall("remote setCategory") {
+      try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    }
+  }
+  try logSessionCall("remote setActive") { try session.setActive(true) }
+}
+
 private final class AudioHold {
   let engine = AVAudioEngine()
   private let node = AVAudioPlayerNode()
@@ -1303,6 +1380,7 @@ private final class AudioHold {
   private var silence: AVAudioPCMBuffer?
   private var connected = false
   private(set) var active = false
+  private var remote = false
   private var suspended = false
   let queue = DispatchQueue(label: "run.openbot.speech.hold")
 
@@ -1335,10 +1413,25 @@ private final class AudioHold {
     resume()
   }
 
+  func route(remote value: Bool) {
+    guard remote != value else { return }
+    remote = value
+    if remote {
+      resume()
+    } else {
+      node.stop()
+      if engine.isRunning { engine.stop() }
+    }
+  }
+
   func resume() {
-    guard active, !suspended, let silence else { return }
-    try? activateCallSession("hold", [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP]) { session in
-      session.category != .playAndRecord || sessionMixingIsWrong(session)
+    guard active || remote, !suspended, let silence else { return }
+    if remote {
+      try? activateRemoteSession()
+    } else {
+      try? activateCallSession("hold", [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP]) { session in
+        session.category != .playAndRecord || sessionMixingIsWrong(session)
+      }
     }
     if !connected {
       engine.connect(node, to: engine.mainMixerNode, format: silence.format)
@@ -1363,6 +1456,7 @@ private final class AudioHold {
 
   func stop() {
     active = false
+    guard !remote else { return }
     node.stop()
     if engine.isRunning { engine.stop() }
   }
@@ -1372,7 +1466,8 @@ public class SpeechModule: Module {
   private let synthesis = DispatchQueue(label: "run.openbot.speech.synthesis", qos: .userInitiated)
   private var voice: SupertonicVoice?
   /// Only `recognitionQueue` reads and writes it.
-  private var recognizer: OfflineSpeechRecognizer?
+  private var recognizer: PhoneRecognizer?
+  private var recognizerKey = ""
   private var recognizerLanguage = ""
   private let recognitionQueue = DispatchQueue(label: "run.openbot.speech.recognition", qos: .userInitiated)
   private var observers: [NSObjectProtocol] = []
@@ -1386,8 +1481,7 @@ public class SpeechModule: Module {
     send: { [weak self] name, body in self?.sendEvent(name, body) },
     interrupt: { [weak self] in
       guard let self else { return }
-      let player = self.player
-      player.queue.async { player.pause() }
+      self.pausePlayback()
       self.sendEvent("onInterruption", [:])
     },
     release: { [weak self] shared in
@@ -1420,16 +1514,58 @@ public class SpeechModule: Module {
     onDone: { [weak self] id in self?.sendEvent("onSpeechDone", ["id": id]) }
   )
 
+  private lazy var remotePlayer: RemoteReplyPlayer = RemoteReplyPlayer(
+    queue: player.queue,
+    onStart: { [weak self] id in self?.sendEvent("onSpeechStart", ["id": id]) },
+    onDone: { [weak self] id in self?.sendEvent("onSpeechDone", ["id": id]) }
+  )
+
+  private func pausePlayback() {
+    let player = self.player
+    let remotePlayer = self.remotePlayer
+    player.queue.async {
+      if RemoteVoice.shared.active { remotePlayer.pause() } else { player.pause() }
+    }
+  }
+
+  private func routeAudio(remote active: Bool) {
+    guard RemoteVoice.shared.active != active else { return }
+    voiceAudioLog.notice("Remote audio: \(active, privacy: .public)")
+    let player = self.player
+    let remotePlayer = self.remotePlayer
+    player.queue.sync {
+      if active {
+        player.stop()
+        RemoteVoice.shared.active = true
+        remotePlayer.open()
+      } else {
+        remotePlayer.close()
+        RemoteVoice.shared.active = false
+      }
+    }
+    let capture = self.capture
+    capture.queue.async { capture.route(remote: active) }
+    let hold = self.hold
+    hold.queue.async { hold.route(remote: active) }
+  }
+
   /// Loads a recognizer on the recognition queue. The same directory and model keep the loaded one.
   private func loadRecognizer(_ directory: URL, model: OfflineSpeechRecognizer.Model, threads: Int, promise: Promise) {
+    useRecognizer("\(model) \(directory.path)", promise: promise) {
+      try OfflineSpeechRecognizer(directory: directory.path, model: model, threads: threads)
+    }
+  }
+
+  private func useRecognizer(_ key: String, promise: Promise, open: @escaping () throws -> PhoneRecognizer) {
     recognitionQueue.async {
-      if self.recognizer?.directory == directory.path && self.recognizer?.model == model {
+      if self.recognizer != nil && self.recognizerKey == key {
         promise.resolve(nil)
         return
       }
       self.recognizer = nil
       do {
-        self.recognizer = try OfflineSpeechRecognizer(directory: directory.path, model: model, threads: threads)
+        self.recognizer = try open()
+        self.recognizerKey = key
         promise.resolve(nil)
       } catch {
         promise.reject("ERR_SPEECH_MODEL", "The speech recognition model could not load.")
@@ -1445,9 +1581,16 @@ public class SpeechModule: Module {
 
   private func enqueue(_ part: SpeechPart, generation own: Int) {
     let player = self.player
+    let remotePlayer = self.remotePlayer
     player.queue.async { [weak self] in
       guard let self, own == self.currentGeneration() else { return }
       do {
+        if RemoteVoice.shared.active {
+          try remotePlayer.play(part.samples, sampleRate: part.sampleRate, id: part.id) { [weak self] in
+            own == self?.currentGeneration()
+          }
+          return
+        }
         try player.play(part) { [weak self] in own == self?.currentGeneration() }
       } catch {
         self.sendEvent("onSpeechError", ["id": part.id, "code": "playback-failed"])
@@ -1459,7 +1602,7 @@ public class SpeechModule: Module {
     Name("OpenBotSpeech")
 
     Events(
-      "onSpeechStart",
+      "onSpeechReady", "onSpeechStart",
       "onSpeechDone",
       "onSpeechError",
       "onCaptureLevel",
@@ -1471,12 +1614,13 @@ public class SpeechModule: Module {
 
     OnCreate { [self] in
       _ = AppPresence.shared
+      _ = remotePlayer
       let center = NotificationCenter.default
       // A phone call or another app takes the microphone, or the route changes, such as headphones
       // that connect: the engine stops, and the session ends with what it heard.
       let capture = self.capture
       let stopped = { (_: Notification) in
-        capture.queue.async { capture.fail("interrupted") }
+        capture.queue.async { capture.deviceInterrupted() }
       }
       let hold = self.hold
       observers = [
@@ -1557,6 +1701,24 @@ public class SpeechModule: Module {
 
     AsyncFunction("loadSenseVoiceRecognizer") { (directory: URL, threads: Int, promise: Promise) in
       self.loadRecognizer(directory, model: .senseVoice, threads: threads, promise: promise)
+    }
+
+    AsyncFunction("loadTinyAsrRecognizer") {
+      (
+        directory: URL, codes: [String], packs: [String], paragraphs: String, languageDetector: String,
+        speechDetector: String, threads: Int, promise: Promise
+      ) in
+      let files = TinyAsrFiles(
+        directory: directory, codes: codes, packs: packs, paragraphs: paragraphs, languageDetector: languageDetector,
+        speechDetector: speechDetector
+      )
+      self.useRecognizer("tinyasr \(directory.path) \(codes) \(packs)", promise: promise) {
+        try TinyAsrRecognizer(files: files, threads: threads)
+      }
+    }
+
+    AsyncFunction("unpackGzip") { (source: URL, destination: URL) in
+      try unpackGzip(source, to: destination)
     }
 
     Function("setRecognizerLanguage") { (language: String) in
@@ -1654,7 +1816,7 @@ public class SpeechModule: Module {
     /// JavaScript calls this after that; a call when the options are already set changes nothing.
     /// `false` changes nothing: WebRTC ends its session, and the next capture or reply sets its own.
     Function("setCallAudio") { (active: Bool) in
-      guard active else { return }
+      guard active, !RemoteVoice.shared.active else { return }
       let session = AVAudioSession.sharedInstance()
       let options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothHFP]
       if session.category == .playAndRecord && session.mode == .voiceChat && session.categoryOptions.contains(options) {
@@ -1664,7 +1826,12 @@ public class SpeechModule: Module {
       allowHapticsWhileRecording()
     }
 
+    Function("setRemoteAudio") { (active: Bool) in
+      self.routeAudio(remote: active)
+    }
+
     Function("playCue") { (wav: Uint8Array) in
+      guard !RemoteVoice.shared.active else { return }
       self.cuePlayer.play(Data(bytes: wav.rawPointer, count: wav.byteLength))
     }
 
@@ -1674,19 +1841,22 @@ public class SpeechModule: Module {
     }
 
     Function("conversationDuplex") { () -> Bool in
+      if RemoteVoice.shared.active { return false }
       if self.capture.sharedEngine != nil { return true }
       let headphones: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
       return AVAudioSession.sharedInstance().currentRoute.outputs.contains { headphones.contains($0.portType) }
     }
 
     Function("pausePlayback") {
-      let player = self.player
-      player.queue.async { player.pause() }
+      self.pausePlayback()
     }
 
     Function("resumePlayback") {
       let player = self.player
-      player.queue.async { player.resume() }
+      let remotePlayer = self.remotePlayer
+      player.queue.async {
+        if RemoteVoice.shared.active { remotePlayer.resume() } else { player.resume() }
+      }
     }
 
     Function("holdAudio") { (active: Bool) in
@@ -1771,12 +1941,15 @@ public class SpeechModule: Module {
           self.sendEvent("onSpeechError", ["id": id, "code": "inference-failed"])
           return
         }
-        let samples = withoutLeadingSilence(
+        let samples = withoutSilence(
           withReplyGain(audio.samples),
           sampleRate: audio.sampleRate,
-          keeping: self.spokenGeneration == own ? laterPartLeadSeconds : firstPartLeadSeconds
+          lead: self.spokenGeneration == own ? laterPartLeadSeconds : firstPartLeadSeconds,
+          pause: pauseSeconds(after: text)
         )
+        guard own == self.currentGeneration() else { return }
         self.spokenGeneration = own
+        self.sendEvent("onSpeechReady", ["id": id, "seconds": Double(samples.count) / audio.sampleRate])
         self.enqueue(SpeechPart(id: id, samples: samples, sampleRate: audio.sampleRate), generation: own)
       }
     }
@@ -1798,7 +1971,11 @@ public class SpeechModule: Module {
     /// Plays every part at this speed, also the part that plays now. 1 is normal speed.
     Function("setSpeed") { (speed: Double) in
       let player = self.player
-      player.queue.async { player.setSpeed(Float(speed)) }
+      let remotePlayer = self.remotePlayer
+      player.queue.async {
+        player.setSpeed(Float(speed))
+        remotePlayer.setSpeed(Float(speed))
+      }
     }
 
     /// Stops the part that plays and drops the parts that wait.
@@ -1807,7 +1984,10 @@ public class SpeechModule: Module {
       self.generation += 1
       self.lock.unlock()
       let player = self.player
-      player.queue.async { player.stop() }
+      let remotePlayer = self.remotePlayer
+      player.queue.async {
+        if RemoteVoice.shared.active { remotePlayer.stop() } else { player.stop() }
+      }
     }
 
     AsyncFunction("stopIdlePlayback") { (promise: Promise) in
@@ -1824,6 +2004,7 @@ public class SpeechModule: Module {
       self.lock.lock()
       self.generation += 1
       self.lock.unlock()
+      self.routeAudio(remote: false)
       let player = self.player
       player.queue.sync { player.stop() }
       let hold = self.hold

@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "../input-limits";
 import { AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT, type AgentRuntimePrompt, isRuntimePrompt } from "../ipc-agent-runtime";
+import { isPromptChoiceLimit } from "../ipc-conversation-messages";
 import { isDynamicRecord, isString } from "../runtime-values";
 import {
   type AdminDecoder,
@@ -30,6 +31,11 @@ const requestId: AdminDecoder = (value) => {
   throw new Error("Invalid prompt request ID.");
 };
 
+const choiceLimit: AdminDecoder = (value) => {
+  if (isPromptChoiceLimit(value)) return value;
+  throw new Error("Invalid prompt choice limit.");
+};
+
 const option = fields({ label: string(1_000), description: string(1_000) });
 
 const question = fields(
@@ -40,7 +46,7 @@ const question = fields(
     isSecret: boolean,
     options: nullable(list(option, INPUT_LIMITS.promptOptions)),
   },
-  { detail: string(1_000), multiSelect: boolean },
+  { detail: string(1_000), multiSelect: boolean, maxChoices: choiceLimit, typedTextApart: boolean },
 );
 
 const prompt = fields(

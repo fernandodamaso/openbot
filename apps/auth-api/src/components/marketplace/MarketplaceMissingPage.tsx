@@ -4,6 +4,9 @@ import { NotFoundPage } from "../landing/NotFoundPage";
 import { SiteHeader } from "../landing/SiteHeader";
 import { ButtonLink } from "../ui/button";
 import { isMarketplaceMissingData } from "./marketplace-page-text";
+import "../content/Article.css";
+import "./Marketplace.css";
+import "../plugins/Plugin.css";
 
 export function MarketplaceMissingPage(props: { data?: unknown }) {
   const page = () => (isMarketplaceMissingData(props.data) ? props.data : undefined);

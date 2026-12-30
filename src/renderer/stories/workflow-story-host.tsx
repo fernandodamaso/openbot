@@ -12,7 +12,6 @@ import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
 import { HelpMenu } from "@openbot/ui/features/updates/HelpMenu";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { WorkflowCanvas } from "@openbot/ui/features/workflows/WorkflowCanvas";
-import { WorkflowsEmpty } from "@openbot/ui/features/workflows/WorkflowsEmpty";
 import {
   WORKFLOW_FEATURES_V1,
   type WorkflowCatalogs,
@@ -20,11 +19,11 @@ import {
 } from "@openbot/ui/features/workflows/workflow-model";
 import type { WorkflowPresence } from "@openbot/ui/features/workflows/workflow-presence";
 import type { WorkflowRunView } from "@openbot/ui/features/workflows/workflow-run-view";
-import { currentText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import { defaultSidebarLayout } from "../src/features/sidebar/sidebar-sections";
+import { WorkflowFirstScreen } from "../src/features/workflows/WorkflowFirstScreen";
 import { createWorkflowsController } from "../src/features/workflows/workflows-controller";
 import { keptPicture, type WorkflowHost } from "../src/features/workflows/workflows-port";
 import { createMockGitHubConnector } from "../src/preview/mock-github-connector";
@@ -200,14 +199,20 @@ export function storyWorkflowHost(workflows: readonly StoryWorkflow[]): Workflow
   };
 }
 
-function WorkflowStoryEmpty(props: { story: ReturnType<typeof createWorkflowsController> }) {
+function WorkflowStoryEmpty(props: {
+  story: ReturnType<typeof createWorkflowsController>;
+  features?: WorkflowFeatures | undefined;
+  catalogs?: WorkflowCatalogs | undefined;
+  onBlankCreated: (workflowId: string) => void;
+}) {
   return (
     <Show when={props.story.none()}>
-      <main class="window-page workflows-notice wfn-stage wfn-canvas" data-frame="window">
-        <WorkflowsEmpty
-          onCreate={() => void props.story.props.onCreate({ title: currentText().t("workflow.canvas.untitled") })}
-        />
-      </main>
+      <WorkflowFirstScreen
+        workflows={props.story}
+        features={props.features ?? WORKFLOW_FEATURES_V1}
+        catalogs={props.catalogs ?? STORY_CATALOGS}
+        onBlankCreated={props.onBlankCreated}
+      />
     </Show>
   );
 }
@@ -220,9 +225,20 @@ export function WorkflowStory(props: {
   defaultRunsOpen?: boolean;
 }) {
   const story = createWorkflowsController(storyWorkflowHost(untrack(() => props.workflows)));
+  const [blankWorkflowId, setBlankWorkflowId] = createSignal<string>();
   const features = () => props.features ?? WORKFLOW_FEATURES_V1;
   return (
-    <Show when={story.detail()} fallback={<WorkflowStoryEmpty story={story} />}>
+    <Show
+      when={story.detail()}
+      fallback={
+        <WorkflowStoryEmpty
+          story={story}
+          features={props.features}
+          catalogs={props.catalogs}
+          onBlankCreated={setBlankWorkflowId}
+        />
+      }
+    >
       {(workflow) => (
         <WorkflowCanvas
           workflow={workflow()}
@@ -231,6 +247,7 @@ export function WorkflowStory(props: {
           github={story.github}
           presence={props.presence}
           defaultRunsOpen={props.defaultRunsOpen}
+          blankWorkflowId={blankWorkflowId()}
           {...story.props}
         />
       )}
@@ -316,9 +333,10 @@ export function WorkflowAppWindow(props: { children: JSX.Element }) {
 
 export function WorkflowInAppStory(props: { workflows: readonly StoryWorkflow[]; opening?: boolean }) {
   const story = createWorkflowsController(untrack(() => storyWorkflowHost(props.workflows)));
+  const [blankWorkflowId, setBlankWorkflowId] = createSignal<string>();
   return (
     <WorkflowAppWindow>
-      <Show when={story.detail()} fallback={<WorkflowStoryEmpty story={story} />}>
+      <Show when={story.detail()} fallback={<WorkflowStoryEmpty story={story} onBlankCreated={setBlankWorkflowId} />}>
         {(workflow) => (
           <WorkflowCanvas
             workflow={workflow()}
@@ -326,6 +344,7 @@ export function WorkflowInAppStory(props: { workflows: readonly StoryWorkflow[];
             catalogs={STORY_CATALOGS}
             github={story.github}
             frame="window"
+            blankWorkflowId={blankWorkflowId()}
             {...story.props}
             opening={props.opening === true || story.props.opening}
           />

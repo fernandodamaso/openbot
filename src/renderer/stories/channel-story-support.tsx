@@ -196,6 +196,7 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
           name={agentName}
           onResume={resolve}
           onCancel={resolve}
+          cancelEndsOtherWork={() => Boolean(props.awaiting?.length)}
           assignmentLimit={{ limit: limit(), onLimit: changeLimit }}
           onRetry={async (id, _revision, type) => {
             if (type === "retry-now") return resolve(id);

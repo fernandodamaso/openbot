@@ -290,12 +290,42 @@ async function main() {
     expect("a recovery sends no message", await run(), []);
     expect("a later good check is quiet", await run(), []);
 
+    const failureReason = (id: string) =>
+      JSON.parse(readFileSync(join(state, "fleet-watch.json"), "utf8")).failures[`server:${id}`]?.reason;
+    world.disconnected = [serverId(8)];
+    world.silent.push("192.0.2.9");
+    await run();
+    expect("a silent machine alerts before OpenBot fails to reconnect", await run(), [
+      tagged("🔴 **Down** · starter server · 00000008 · leaseweb:108 · the machine does not answer"),
+    ]);
+    world.silent = [...IGNORED];
+    const stuck: string[] = [];
+    for (let count = 0; count < 9; count += 1) stuck.push(...(await run()).texts);
+    const reasonInWindow = failureReason(serverId(8));
+    stuck.push(...(await run()).texts);
+    const reasonAfterWindow = failureReason(serverId(8));
+    check(
+      "a booted machine whose OpenBot stays down keeps the machine-down reason only during the restart window",
+      stuck.length === 0 &&
+        reasonInWindow === "the machine does not answer" &&
+        reasonAfterWindow === "OpenBot is not connected to Signal",
+      { stuck, reasonInWindow, reasonAfterWindow },
+    );
+    heal();
+    await run();
+
     world.disconnected = [serverId(3)];
-    const restart: string[] = [];
-    for (let count = 0; count < 9; count += 1) restart.push(...(await run()).texts);
+    world.silent.push("192.0.2.4");
+    const restart: string[] = [...(await run()).texts];
+    world.silent = [...IGNORED];
+    for (let count = 0; count < 8; count += 1) restart.push(...(await run()).texts);
     heal();
     restart.push(...(await run()).texts);
-    check("a server that is back after a long update restart sends no alert", restart.length === 0, restart);
+    check(
+      "a server that reboots briefly and takes several runs to reconnect to Signal sends no alert",
+      restart.length === 0,
+      restart,
+    );
 
     world.silent.push("192.0.2.4");
     await run();
@@ -355,8 +385,9 @@ async function main() {
         "not known  █████████░  53",
         "```",
         "",
-        "Fixed since the last status · 1",
-        "- starter server · 00000000 · leaseweb:100 · OpenBot is not connected to Signal · **8 min**",
+        "Fixed since the last status · 2",
+        "- starter server · 00000000 · leaseweb:100 · the machine does not answer · **8 min**",
+        "- starter server · 00000008 · leaseweb:108 · OpenBot is not connected to Signal · **24 min**",
       ].join("\n"),
     ]);
     check(

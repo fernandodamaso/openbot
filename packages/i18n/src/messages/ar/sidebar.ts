@@ -44,6 +44,7 @@ export const messages = {
   "sidebar.tabs.label": "علامات تبويب الدردشة",
   "sidebar.tabs.all": "الكل",
   "sidebar.tabs.edit": "تعديل علامات التبويب",
+  "sidebar.tabs.show": "إظهار علامات التبويب",
   "sidebar.order.title": "ترتيب الدردشات",
   "sidebar.order.manual": "يدوي",
   "sidebar.order.recent": "النشاط الأخير",

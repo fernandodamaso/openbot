@@ -5,7 +5,10 @@ import { routedD1Split } from "./d1-split-route";
 import type { WorkerBindings } from "./types";
 
 export type BillingD1ModeBindings = Partial<
-  Pick<WorkerBindings, "BILLING_DB" | "BILLING_D1_MODE" | "BILLING_D1_COMPARE_SAMPLE" | "BILLING_D1_REPLICA_READS">
+  Pick<
+    WorkerBindings,
+    "BILLING_DB" | "BILLING_D1_MODE" | "BILLING_D1_COMPARE_SAMPLE" | "BILLING_D1_REPLICA_READS" | "CF_VERSION_METADATA"
+  >
 >;
 
 export function billingD1Mode(bindings: BillingD1ModeBindings): D1SplitMode {
@@ -23,7 +26,7 @@ export function billingD1(bindings: Pick<WorkerBindings, "DB"> & BillingD1ModeBi
     bindings.BILLING_DB,
     bindings.BILLING_D1_COMPARE_SAMPLE,
   );
-  return routedD1Split("billing", main, bindings.BILLING_DB, mode);
+  return routedD1Split("billing", main, bindings.BILLING_DB, mode, bindings.CF_VERSION_METADATA?.id);
 }
 
 export function billingD1Reads(bindings: Pick<WorkerBindings, "DB"> & BillingD1ModeBindings): D1Database | null {

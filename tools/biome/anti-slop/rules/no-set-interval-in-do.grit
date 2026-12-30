@@ -1,0 +1,14 @@
+language js(typescript)
+
+// scope: global
+
+or {
+  `setInterval($...)`,
+  `globalThis.setInterval($...)`
+} as $call where {
+  register_diagnostic(
+    span=$call,
+    message="Do not call setInterval inside a Durable Object; it blocks hibernation. Use ctx.storage.setAlarm instead.",
+    severity="error"
+  )
+}

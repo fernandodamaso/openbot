@@ -35,6 +35,7 @@ export interface WorkflowEmailSend {
   subject: string;
   text: string;
   draft: boolean;
+  knownToRecipients: string;
 }
 
 interface EmailTriggerMessage {
@@ -44,6 +45,7 @@ interface EmailTriggerMessage {
   messageId: string | null;
   from: string;
   subject: string;
+  writtenBySender: string;
 }
 
 const EVENT_TYPE = "email.received";
@@ -119,10 +121,24 @@ export function workflowEmailPayload(nodeId: string, arrival: WorkflowEmailArriv
 export function emailTriggerMessage(payload: string | null): EmailTriggerMessage | null {
   const data = externalEvent(payload, EVENT_TYPE)?.data;
   if (!data) return null;
-  const { accountId, folderPath, uid, messageId, from, subject } = data;
+  const { accountId, folderPath, uid, messageId, from, fromName, subject, text: body } = data;
   if (!isString(accountId) || !isString(folderPath) || !isString(from) || !isString(subject)) return null;
   if (typeof uid !== "number" || !Number.isSafeInteger(uid)) return null;
-  return { accountId, folderPath, uid, messageId: isString(messageId) ? messageId : null, from, subject };
+  return {
+    accountId,
+    folderPath,
+    uid,
+    messageId: isString(messageId) ? messageId : null,
+    from,
+    subject,
+    writtenBySender: [from, fromName, subject, messageId, body].filter(isString).join("\n"),
+  };
+}
+
+function knownToRecipients(to: readonly string[], trigger: EmailTriggerMessage | null): string {
+  if (!trigger) return "";
+  const sender = trigger.from.trim().toLocaleLowerCase();
+  return to.every((address) => address.toLocaleLowerCase() === sender) ? trigger.writtenBySender : "";
 }
 
 export type EmailOutputPlan = { accountId: string; send: WorkflowEmailSend } | { error: string };
@@ -146,7 +162,10 @@ export function emailOutputPlan(
     if (to.length === 0) return { error: sourceText("error.workflow.emailNoRecipient") };
     const title = subject.trim();
     if (!title) return { error: sourceText("error.workflow.emailNoSubject") };
-    return { accountId, send: { reply: null, to, subject: title, text: body, draft } };
+    return {
+      accountId,
+      send: { reply: null, to, subject: title, text: body, draft, knownToRecipients: knownToRecipients(to, trigger) },
+    };
   }
   if (!trigger || trigger.accountId !== accountId) return { error: sourceText("error.workflow.emailNoMessage") };
   return {
@@ -161,6 +180,7 @@ export function emailOutputPlan(
       subject: trigger.subject,
       text: body,
       draft,
+      knownToRecipients: knownToRecipients([trigger.from], trigger),
     },
   };
 }

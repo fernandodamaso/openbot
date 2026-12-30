@@ -11,8 +11,8 @@ let katexLoading = false;
 function loadKatex(): void {
   if (katexLoading) return;
   katexLoading = true;
-  import("katex").then(
-    (module) => setLoadedKatex(() => module.default),
+  Promise.all([import("katex"), import("katex/dist/katex.min.css"), import("katex/contrib/copy-tex")]).then(
+    ([module]) => setLoadedKatex(() => module.default),
     () => {
       katexLoading = false;
     },

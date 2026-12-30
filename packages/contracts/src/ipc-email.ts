@@ -19,6 +19,7 @@ export const EMAIL_LIMITS = {
   username: 320,
   password: 1_024,
   accounts: 10,
+  missingCopies: 20,
   aliases: 50,
   folders: 1_000,
   folderPath: 1_000,
@@ -185,6 +186,13 @@ export interface EmailSyncStatus {
   retryAt: string | null;
 }
 
+export interface EmailMissingCopy {
+  accountId: string;
+  messageId: string;
+  recipient: string;
+  inArchive?: "copy" | "draft";
+}
+
 export interface EmailOverview {
   accounts: EmailAccount[];
   defaultAccountId?: string | null;
@@ -194,6 +202,7 @@ export interface EmailOverview {
   domainRules?: EmailDomainRule[];
   order?: EmailOrder;
   sync?: EmailSyncStatus[];
+  missingCopies?: EmailMissingCopy[];
 }
 
 export interface EmailPerson {
@@ -925,6 +934,16 @@ export function isEmailSyncStatusList(value: unknown): value is EmailSyncStatus[
   return isListOf(value, EMAIL_LIMITS.accounts, isEmailSyncStatus);
 }
 
+function isEmailMissingCopy(value: unknown): value is EmailMissingCopy {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.accountId) &&
+    isEmailMessageId(value.messageId) &&
+    isBoundedString(value.recipient, EMAIL_LIMITS.address) &&
+    isOptional(value.inArchive, (entry) => entry === "copy" || entry === "draft")
+  );
+}
+
 export function isEmailOverview(value: unknown): value is EmailOverview {
   return (
     isDynamicRecord(value) &&
@@ -935,7 +954,8 @@ export function isEmailOverview(value: unknown): value is EmailOverview {
     isListOf(value.rules, EMAIL_LIMITS.rules, isEmailRule) &&
     isOptional(value.domainRules, isEmailDomainRuleList) &&
     isOptional(value.order, isEmailOrder) &&
-    isOptional(value.sync, isEmailSyncStatusList)
+    isOptional(value.sync, isEmailSyncStatusList) &&
+    isOptional(value.missingCopies, (entry) => isListOf(entry, EMAIL_LIMITS.missingCopies, isEmailMissingCopy))
   );
 }
 

@@ -257,14 +257,15 @@ export function createPendingSendStore(saving: PendingSendSaving) {
     pump(key);
   }
 
-  function hold(key: string): void {
+  function hold(key: string): boolean {
     const waiting = (queues.get(key) ?? []).filter((send) => send.state === "waiting" && !send.held);
-    if (waiting.length === 0) return;
+    if (waiting.length === 0) return false;
     for (const send of waiting) {
       send.held = true;
       report(send, "unconfirmed");
     }
     publish(key);
+    return true;
   }
 
   function publish(key: string): void {
@@ -277,38 +278,38 @@ export function createPendingSendStore(saving: PendingSendSaving) {
   const find = (key: string, clientMessageId: string) =>
     queues.get(key)?.find((send) => send.clientMessageId === clientMessageId);
 
-  function pump(key: string): void {
-    if (closed) return;
+  function pump(key: string, trackedSend?: PendingSend): { saved: boolean; published: boolean } {
+    if (closed) return { saved: false, published: false };
     const queue = queues.get(key) ?? [];
-    if (queue.some((send) => send.state === "sending")) return;
+    if (queue.some((send) => send.state === "sending")) return { saved: false, published: false };
     const next = queue.find(pendingSendHoldsQueue);
-    if (next?.state !== "waiting" || connectionTimers.has(next.clientMessageId)) return;
+    if (next?.state !== "waiting" || connectionTimers.has(next.clientMessageId))
+      return { saved: false, published: false };
     const remote = next.target.serverId !== LOCAL_SERVER_ID;
     const elsewhere = savedElsewhere(next);
     if (elsewhere === "missing") {
       finishElsewhere(key, next);
-      return;
+      return { saved: false, published: true };
     }
     if (elsewhere) {
       next.firstAttemptAt = elsewhere.firstAttemptAt ?? next.firstAttemptAt;
       if (follow(next, elsewhere) === "failed") {
         publish(key);
-        return;
+        return { saved: false, published: true };
       }
     }
     if (remote && pendingSendExpired(next)) {
       next.state = "expired";
       next.held = false;
       publish(key);
-      return;
+      return { saved: false, published: true };
     }
     const delivery = deliverers.get(next.clientMessageId);
     const server = serverFor(next);
     const linked = remote ? link : null;
     const canDeliver = delivery && (!next.held || !linked) ? delivery.deliver : linked?.send;
     if (!canDeliver || (linked && !server.online) || (next.firstAttemptAt && linked && server.repeatSafe === null)) {
-      hold(key);
-      return;
+      return { saved: false, published: hold(key) };
     }
     if (server.repeatSafe !== null) next.retrySafe = next.channel || server.repeatSafe;
     if (!pendingSendRetrySafe(next)) {
@@ -318,7 +319,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
       report(next, "unconfirmed");
       save(next);
       publish(key);
-      return;
+      return { saved: next === trackedSend, published: true };
     }
     const earlierAttemptAt = next.firstAttemptAt;
     next.state = "sending";
@@ -396,6 +397,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
         publish(key);
         pump(key);
       });
+    return { saved: next === trackedSend, published: true };
   }
 
   function holdsForServer(send: PendingSend): boolean {
@@ -481,15 +483,15 @@ export function createPendingSendStore(saving: PendingSendSaving) {
     };
     deliverers.set(send.clientMessageId, delivery);
     queues.set(key, [...(queues.get(key) ?? []), send]);
-    save(send);
     if (send.queued)
       window.setTimeout(() => {
         if (find(key, send.clientMessageId) !== send || send.state === "sent") return;
         send.late = true;
         publish(key);
       }, QUEUED_REVEAL_MS);
-    publish(key);
-    pump(key);
+    const pumped = pump(key, send);
+    if (!pumped.saved && find(key, send.clientMessageId) === send) save(send);
+    if (!pumped.published) publish(key);
   }
 
   function retry(target: ConversationTarget, clientMessageId: string): void {

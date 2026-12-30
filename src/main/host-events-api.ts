@@ -8,9 +8,11 @@ import type {
   ListEventActivityInput,
   ListEventRoutineRunsInput,
   ListEventRoutinesInput,
+  NotionWebhookVerificationState,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
   SetWebhookSecretInput,
+  VerifyNotionWebhookInput,
   WebhookDomainSettings,
   WebhookSecret,
   WebhookTestResult,
@@ -40,6 +42,9 @@ export interface HostEventsApi {
   testRoutine(input: EventRoutineRef): Effect.Effect<void, HostEventsFailure>;
   rotateSecret(input: EventRoutineRef): Effect.Effect<WebhookSecret, HostEventsFailure>;
   setSecret(input: SetWebhookSecretInput): Effect.Effect<void, HostEventsFailure>;
+  verifyNotionWebhook(
+    input: VerifyNotionWebhookInput,
+  ): Effect.Effect<NotionWebhookVerificationState, HostEventsFailure>;
   giveSecretToAgent(input: EventRoutineRef): Effect.Effect<AgentWebhookSecret, HostEventsFailure>;
   sendTestEvent(input: EventRoutineRef): Effect.Effect<WebhookTestResult, HostEventsFailure>;
   getWebhookDomain(): Effect.Effect<WebhookDomainSettings, HostEventsFailure>;

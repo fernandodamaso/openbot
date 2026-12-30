@@ -201,6 +201,7 @@ const copiedApps = new Set<string>();
 let ownerReached: boolean | "never" = true;
 const studioShare: StudioShareHost = {
   request: () => Effect.succeed({ kind: "unavailable" }),
+  explore: () => Effect.succeed({ kind: "unavailable" }),
   removeAgent: (agentId) => Effect.sync(() => void copiedApps.delete(agentId)),
   allowsRemix: () => false,
   allowRemix: () => Effect.void,

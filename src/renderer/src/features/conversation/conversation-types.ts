@@ -40,6 +40,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { UiBlockState } from "@openbot/contracts/ui-blocks";
 import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import type {
   AgentMessage,
   AgentProfile,
@@ -69,6 +70,7 @@ import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
+import type { SaveLiveLanguage } from "./stores/codex-live-conversation-store";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface RoutinePreset {
@@ -94,6 +96,15 @@ export interface AgentSettingsRequest {
 export interface ConversationTarget {
   agentId: string;
   serverId: string;
+}
+
+export interface VoiceLanguageOffer extends ConversationTarget {
+  saveLive?: SaveLiveLanguage;
+}
+
+export interface GptLiveVoiceOffer extends ConversationTarget {
+  startsCall: boolean;
+  serverSignIn: boolean;
 }
 
 export interface VoiceLiveTranscript extends ConversationTarget {
@@ -299,6 +310,7 @@ export interface ConversationProps {
   onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
   onAllowForRequestApproval?: (() => Promise<boolean>) | undefined;
   mediaApproval?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   agentAutoApproves?: boolean | undefined;
   remoteBackupModelsLoaded?: boolean | undefined;
   backupModelCalls?: BackupModelCalls | undefined;
@@ -394,6 +406,14 @@ export interface ConversationMessagePins {
   subscribe: (agentId: string, changed: () => void) => () => void;
 }
 
+type DeliverToThread = (text: string, attachmentDraftIds: string[]) => Promise<string | null>;
+
+export type StartThread = (
+  text: string,
+  attachmentDraftIds: string[],
+  onStarted: (taskId: string, deliver: DeliverToThread) => void,
+) => Promise<boolean>;
+
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
@@ -406,12 +426,14 @@ export interface ConversationThreads {
   running: number;
   conversation: ConversationSnapshot | undefined;
   olderMessages: AgentThreadOlderMessages | undefined;
+  onTrimOlderMessages?: ((oldestVisibleId?: string) => void) | undefined;
   newerMessages: AgentThreadOlderMessages | undefined;
   approval: AgentApproval | undefined;
   acceptsFiles: boolean;
   model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  onStart?: StartThread | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;

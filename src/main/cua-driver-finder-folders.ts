@@ -5,7 +5,7 @@ import { extname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { launchCallIn } from "./cua-driver-app-launch";
+import { launchCallIn, withToolCallArgs } from "./cua-driver-app-launch";
 import { CuaDriverFailure, cuaIO, cuaSync } from "./cua-driver-effects";
 
 const FINDER_BUNDLE_ID = "com.apple.finder";
@@ -40,7 +40,7 @@ export function finderFolderLaunch(line: string): FinderFolderLaunch | null {
   if (!Array.isArray(urls) || urls.length === 0) return null;
   const targets = urls.filter((url): url is string => typeof url === "string");
   if (targets.length !== urls.length || OTHER_LAUNCH_OPTIONS.some((option) => !isUnset(args[option]))) return null;
-  return { urls: targets, lineWithoutFolders: JSON.stringify({ ...launch.call, args }) };
+  return { urls: targets, lineWithoutFolders: JSON.stringify(withToolCallArgs(launch.call, args)) };
 }
 
 export const launchAfterOpeningFolders = Effect.fn("launchAfterOpeningFolders")(function* (

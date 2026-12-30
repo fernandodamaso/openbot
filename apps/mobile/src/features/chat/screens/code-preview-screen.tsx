@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
 import { shareLocalAttachment } from "@/features/chat/components/attachment-preview";
 import { ScrollingCodeBlock } from "@/features/chat/components/chat-code-block";
+import { MessageFileLinks } from "@/features/chat/components/chat-file-actions";
 import {
   ChatGlassButton,
   ChatGlassIconButton,
@@ -29,9 +30,10 @@ import { type CodePreviewEntry, codePreview } from "@/features/chat/model/code-p
 import { type MarkdownPreviewPart, markdownPreviewSeries } from "@/features/chat/model/markdown-preview-parts";
 import { loadMermaidDiagram, useMermaidDiagram } from "@/features/chat/model/mermaid-diagrams";
 import { webLink } from "@/features/chat/model/message-file-target";
-import { textPreviewParts } from "@/features/chat/model/text-preview-parts";
+import { MESSAGE_PART, textPreviewParts } from "@/features/chat/model/text-preview-parts";
 import { openEmailLink } from "@/features/links/model/open-email-link";
-import { ChartView, chartScrolls, clearChartTooltips } from "@/shared/components/chart-view";
+import { clearChartTooltips } from "@/shared/components/chart-tooltips";
+import { ChartView, chartScrolls } from "@/shared/components/chart-view";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";
@@ -90,7 +92,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
   const [view, setView] = useState<PreviewView>(entry.kind === "text" ? "code" : "preview");
   const [codeOpened, setCodeOpened] = useState(view === "code");
   if (view === "code" && !codeOpened) setCodeOpened(true);
-  const [wrap, setWrap] = useState(false);
+  const [wrap, setWrap] = useState(entry.message !== undefined);
   const remoteContent = entry.remoteContent === true;
   const [pageRun, setPageRun] = useState(remoteContent);
   const [pageFailed, setPageFailed] = useState(false);
@@ -125,12 +127,16 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
           ? Workflow
           : entry.kind === "chart"
             ? ChartColumn
-            : entry.kind === "text"
+            : entry.kind === "text" && !entry.message
               ? FileCode
               : entry.kind === "spreadsheet"
                 ? Table2
                 : FileText;
-  const textParts = useMemo(() => (codeOpened ? textPreviewParts(entry.source) : null), [codeOpened, entry.source]);
+  const partLimit = entry.message ? MESSAGE_PART : undefined;
+  const textParts = useMemo(
+    () => (codeOpened ? textPreviewParts(entry.source, partLimit) : null),
+    [codeOpened, entry.source, partLimit],
+  );
   const [textPart, setTextPart] = useState(0);
   const partCount = textParts?.length ?? 0;
   const shownPart = textParts?.[Math.min(textPart, partCount - 1)];
@@ -183,6 +189,17 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
     ...(file ? [shareAction] : []),
   ];
 
+  const markdownPreview = (
+    <MarkdownPreview
+      source={entry.source}
+      author={entry.message?.author}
+      remoteContent={remoteContent}
+      looseTables={entry.looseTables === true}
+      math={entry.math !== false}
+      insets={{ top: headerBottom, bottom: insets.bottom }}
+    />
+  );
+
   return (
     <View className="flex-1 bg-background">
       <SwitchLayer shown={view === "preview"} reducedMotion={reducedMotion}>
@@ -218,13 +235,13 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             dom={{ ...expoGoDomOptions, style: { flex: 1 }, containerStyle: { flex: 1 }, scrollEnabled: false }}
           />
         ) : entry.kind === "markdown" ? (
-          <MarkdownPreview
-            source={entry.source}
-            remoteContent={remoteContent}
-            looseTables={entry.looseTables === true}
-            math={entry.math !== false}
-            insets={{ top: headerBottom, bottom: insets.bottom }}
-          />
+          entry.message ? (
+            <MessageFileLinks serverId={entry.message.serverId} fileActions={entry.message.fileActions}>
+              {markdownPreview}
+            </MessageFileLinks>
+          ) : (
+            markdownPreview
+          )
         ) : entry.kind === "chart" ? (
           <ChartPreview
             source={entry.source}
@@ -427,12 +444,14 @@ function PageFailed({ file }: { file: NonNullable<CodePreviewEntry["file"]> }) {
 
 function MarkdownPreview({
   source,
+  author,
   remoteContent,
   looseTables,
   math,
   insets,
 }: {
   source: string;
+  author: NonNullable<CodePreviewEntry["message"]>["author"] | undefined;
   remoteContent: boolean;
   looseTables: boolean;
   math: boolean;
@@ -476,6 +495,8 @@ function MarkdownPreview({
               selectable
               remoteContent={remoteContent}
               looseTables={looseTables}
+              agentReply={author === "agent"}
+              literalWordStars={author === "user"}
               math={math}
             />
           )}

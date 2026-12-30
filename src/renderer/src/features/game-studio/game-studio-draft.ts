@@ -1,15 +1,25 @@
 import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import type { CreationModelChoice } from "@openbot/ui/features/agents/agent-creation-model";
+import type { StudioSharedProjectState } from "@openbot/ui/features/game-studio/GameStudio";
 import type { StudioChatSize } from "@openbot/ui/features/game-studio/StudioProjectView";
 import { createEffect, createMemo, createRoot, createStore, getOwner, runWithOwner, untrack } from "solid-js";
 import { createStudioFiles } from "./studio-files";
-import { readStudioSelection, studioSelectionKey, writeStudioSelection } from "./studio-projects-storage";
+import {
+  readStudioSelection,
+  readStudioTabs,
+  studioSelectionKey,
+  studioTabsKey,
+  writeStudioSelection,
+  writeStudioTabs,
+} from "./studio-projects-storage";
 
 export interface StudioModelChoice extends CreationModelChoice {
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
 }
+
+type StudioCreateOrigin = "idea" | "copy";
 
 export function sameFiles(first: readonly string[] = [], second: readonly string[] = []) {
   return first.length === second.length && first.every((id, index) => id === second[index]);
@@ -17,29 +27,37 @@ export function sameFiles(first: readonly string[] = [], second: readonly string
 
 function createGameStudioDraft(serverId: string | undefined, accountId: string | undefined) {
   const key = studioSelectionKey(serverId, accountId);
+  const tabsKey = studioTabsKey(serverId, accountId);
+  const savedProject = readStudioSelection(key);
   const files = createStudioFiles(serverId);
   const [state, setState] = createStore<{
+    tabs: (string | null)[];
     projectId: string | null;
+    exploreOpen: boolean;
     drafts: Record<string, string>;
-    hiddenPreviews: Record<string, boolean>;
     chatSizes: Record<string, StudioChatSize>;
     pointed: Record<string, string>;
     typed: string;
     starters: Record<string, StudioStarterApp>;
-    play: { id: string; inPage: boolean } | null;
+    play: string | null;
+    hide: string | null;
     model: StudioModelChoice | undefined;
     sending: boolean;
+    sharedStates: Record<string, StudioSharedProjectState> | undefined;
   }>({
-    projectId: readStudioSelection(key),
+    tabs: readStudioTabs(tabsKey, savedProject),
+    projectId: savedProject,
+    exploreOpen: false,
     drafts: {},
-    hiddenPreviews: {},
     chatSizes: {},
     pointed: {},
     typed: "",
     starters: {},
     play: null,
+    hide: null,
     model: undefined,
     sending: false,
+    sharedStates: undefined,
   });
   if (key) {
     createEffect(
@@ -50,17 +68,61 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
       { defer: true },
     );
   }
+  if (tabsKey) {
+    createEffect(
+      () => [...state.tabs],
+      (tabs) => {
+        writeStudioTabs(tabsKey, tabs);
+      },
+      { defer: true },
+    );
+  }
+  const hasIdea = () => !!state.typed || state.sending || files.held(null);
   function selectProject(id: string | null) {
+    const keepsIdea = hasIdea();
     setState((draft) => {
+      if (!draft.tabs.length && id && keepsIdea) draft.tabs.push(null);
+      if (!draft.tabs.includes(id)) draft.tabs.push(id);
       draft.projectId = id;
+      draft.exploreOpen = false;
       draft.play = null;
     });
   }
-  function playProject(id: string) {
-    selectProject(id);
+  function setExploreOpen(open: boolean) {
     setState((draft) => {
-      delete draft.hiddenPreviews[id];
-      draft.play = { id, inPage: false };
+      draft.exploreOpen = open;
+    });
+  }
+  function openProject(id: string) {
+    selectProject(id);
+    if (!hasIdea()) closeTabs([null]);
+  }
+  function closeTabs(ids: readonly (string | null)[]) {
+    setState((draft) => {
+      const closing = new Set(ids);
+      const active = draft.tabs.indexOf(draft.projectId);
+      const remaining = draft.tabs.filter((id) => !closing.has(id));
+      if (closing.has(draft.projectId)) {
+        const before = draft.tabs.slice(0, active).filter((id) => !closing.has(id)).length;
+        draft.projectId = remaining[Math.min(before, remaining.length - 1)] ?? null;
+        draft.play = null;
+      }
+      draft.tabs = remaining;
+    });
+  }
+  function moveTab(id: string | null, target: string | null) {
+    setState((draft) => {
+      const from = draft.tabs.indexOf(id);
+      const to = draft.tabs.indexOf(target);
+      if (from < 0 || to < 0 || from === to) return;
+      draft.tabs.splice(from, 1);
+      draft.tabs.splice(to, 0, id);
+    });
+  }
+  function playProject(id: string) {
+    openProject(id);
+    setState((draft) => {
+      draft.play = id;
     });
   }
   function finishPlayRequest() {
@@ -68,23 +130,23 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
       draft.play = null;
     });
   }
-  function forgetProject(id: string) {
+  function hideProject(id: string) {
     setState((draft) => {
-      if (draft.projectId === id) draft.projectId = null;
+      draft.hide = id;
+    });
+  }
+  function finishHideRequest() {
+    setState((draft) => {
+      draft.hide = null;
+    });
+  }
+  function forgetProject(id: string) {
+    closeTabs([id]);
+    setState((draft) => {
       delete draft.drafts[id];
-      delete draft.hiddenPreviews[id];
       delete draft.chatSizes[id];
       delete draft.starters[id];
       delete draft.pointed[id];
-    });
-  }
-  const previewOpen = (id = state.projectId) => !id || !state.hiddenPreviews[id];
-  function togglePreview() {
-    setState((draft) => {
-      const id = draft.projectId;
-      if (!id) return;
-      if (draft.hiddenPreviews[id]) delete draft.hiddenPreviews[id];
-      else draft.hiddenPreviews[id] = true;
     });
   }
   function resizeChat(id: string, dimension: keyof StudioChatSize, pixels: number | undefined) {
@@ -94,6 +156,11 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
       if (pixels === undefined) delete next[dimension];
       else next[dimension] = pixels;
       draft.chatSizes[id] = next;
+    });
+  }
+  function setSharedStates(states: Record<string, StudioSharedProjectState>) {
+    setState((draft) => {
+      draft.sharedStates = states;
     });
   }
   function changeProjectDraft(id: string, value: string) {
@@ -109,6 +176,7 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
     });
   }
   let request: CreateAgentInput | undefined;
+  let fromIdea = true;
   function selectModel(model: StudioModelChoice) {
     setState((draft) => {
       draft.model = model;
@@ -119,7 +187,8 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
       draft.typed = text;
     });
   }
-  function begin(input: CreateAgentInput) {
+  function begin(input: CreateAgentInput, origin: StudioCreateOrigin) {
+    fromIdea = origin === "idea";
     setState((draft) => {
       draft.sending = true;
     });
@@ -148,10 +217,14 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
     }
     setState((draft) => {
       if (createdId) {
-        if (draft.projectId === null) draft.projectId = createdId;
+        const index = fromIdea ? draft.tabs.indexOf(null) : -1;
+        if (index >= 0) draft.tabs.splice(index, 1);
+        if (!draft.tabs.includes(createdId)) draft.tabs.splice(index < 0 ? draft.tabs.length : index, 0, createdId);
+        if (draft.projectId === null || draft.exploreOpen) draft.projectId = createdId;
+        draft.exploreOpen = false;
         if (starter) draft.starters[createdId] = starter;
-        else draft.typed = "";
-        if (opensApp && draft.projectId === createdId) draft.play = { id: createdId, inPage: true };
+        else if (fromIdea) draft.typed = "";
+        if (opensApp && draft.projectId === createdId) draft.play = createdId;
       }
       draft.sending = false;
     });
@@ -170,12 +243,17 @@ function createGameStudioDraft(serverId: string | undefined, accountId: string |
     finish,
     discard,
     selectProject,
+    openProject,
+    closeTabs,
+    moveTab,
+    setExploreOpen,
     playProject,
     finishPlayRequest,
+    hideProject,
+    finishHideRequest,
     forgetProject,
-    previewOpen,
-    togglePreview,
     resizeChat,
+    setSharedStates,
     changeProjectDraft,
     changePointed,
   };

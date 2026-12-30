@@ -626,6 +626,16 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     return addressWhileSigningIn && signingIn(provider) && !codeLoginRuns(provider) ? "address" : alternative;
   };
 
+  const placeServerId = () => {
+    const place = options.place();
+    return place && place.kind !== "computer" ? place.server?.id : undefined;
+  };
+  const cancelWaitingSignIn = async (provider: AgentProviderId): Promise<void> => {
+    const serverId = placeServerId();
+    const status = await options.target().cancel(provider);
+    if (placeServerId() === serverId) flush(() => options.applyStatus(status));
+  };
+
   return {
     connectKind: (provider) => {
       const connect = route(provider).connect;
@@ -636,6 +646,11 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       const alternative = alternativeMethod(provider);
       if (alternative === "code") return "code";
       return alternative === "address" || alternative === "relay" ? "address" : null;
+    },
+    cancelWaiting: (provider) => {
+      const { connect, alternative } = route(provider);
+      const cancellable = connect === "code" || alternative === "code";
+      return cancellable && codeLoginProvider() !== provider ? () => cancelWaitingSignIn(provider) : null;
     },
     provider: codeLoginProvider,
     state: codeLoginState,

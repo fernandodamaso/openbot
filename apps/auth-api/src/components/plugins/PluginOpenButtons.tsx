@@ -3,6 +3,7 @@ import { DOWNLOAD_PLATFORMS } from "../../lib/download-platforms";
 import { createOpenAppFallback, OpenAppFallbackDialog } from "../transactional/OpenAppFallback";
 import type { OpenAppFallbackText } from "../transactional/page-text";
 import { Button } from "../ui/button";
+import "./Plugin.css";
 
 export interface PluginOpenButtonsProps {
   href: string;

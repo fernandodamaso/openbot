@@ -9,7 +9,7 @@ interface ProbeEnv {
 }
 
 export type ProbeRequest =
-  | { op: "read"; isolate: string; mode: D1SplitMode }
+  | { op: "read"; isolate: string; mode: D1SplitMode; version?: string }
   | { op: "write"; isolate: string; mode: D1SplitMode; key: string; count: number }
   | { op: "tick"; isolate: string; mode: D1SplitMode }
   | { op: "advance"; milliseconds: number }
@@ -24,6 +24,7 @@ Date.now = () => measurementTime ?? realNow() + offset;
 
 export interface StateRead {
   at: number;
+  session: "primary" | "replica";
   row: unknown;
 }
 
@@ -41,26 +42,35 @@ function isolateDatabase(name: string, target: D1Database): Isolate {
     known.target = target;
     return known;
   }
+  const wrapPrepare = (source: D1Database | D1DatabaseSession, session: "primary" | "replica") => (sql: string) => {
+    const statement = source.prepare(sql);
+    if (!STATE_READ.test(sql)) return statement;
+    const read: StateRead = { at: Date.now(), session, row: null };
+    isolate.stateReads.push(read);
+    const first = statement.first.bind(statement);
+    return Object.assign(statement, {
+      first: async () => {
+        read.row = await first();
+        return read.row;
+      },
+    });
+  };
   const isolate: Isolate = {
     target,
     stateReads: [],
     database: {
-      prepare: (sql) => {
-        const statement = isolate.target.prepare(sql);
-        if (!STATE_READ.test(sql)) return statement;
-        const read: StateRead = { at: Date.now(), row: null };
-        isolate.stateReads.push(read);
-        const first = statement.first.bind(statement);
-        return Object.assign(statement, {
-          first: async () => {
-            read.row = await first();
-            return read.row;
-          },
-        });
-      },
+      prepare: (sql) => wrapPrepare(isolate.target, "primary")(sql),
       batch: (statements) => isolate.target.batch(statements),
       exec: (query) => isolate.target.exec(query),
-      withSession: (constraint) => isolate.target.withSession(constraint),
+      withSession: (constraint) => {
+        const session = isolate.target.withSession(constraint);
+        const role = constraint === "first-unconstrained" ? "replica" : "primary";
+        return {
+          prepare: wrapPrepare(session, role),
+          batch: (statements) => session.batch(statements),
+          getBookmark: () => session.getBookmark(),
+        };
+      },
       dump: () => isolate.target.dump(),
     },
   };
@@ -68,15 +78,23 @@ function isolateDatabase(name: string, target: D1Database): Isolate {
   return isolate;
 }
 
-function bindings(env: ProbeEnv, name: string, mode: D1SplitMode) {
+function bindings(env: ProbeEnv, name: string, mode: D1SplitMode, version?: string) {
   const isolate = isolateDatabase(name, env.BILLING_DB);
-  return { isolate, env: { DB: env.DB, BILLING_DB: isolate.database, BILLING_D1_MODE: mode } };
+  return {
+    isolate,
+    env: {
+      DB: env.DB,
+      BILLING_DB: isolate.database,
+      BILLING_D1_MODE: mode,
+      ...(version ? { CF_VERSION_METADATA: { id: version, tag: "", timestamp: "" } } : {}),
+    },
+  };
 }
 
 async function run(request: ProbeRequest, env: ProbeEnv) {
   switch (request.op) {
     case "read": {
-      const { isolate, env: routed } = bindings(env, request.isolate, request.mode);
+      const { isolate, env: routed } = bindings(env, request.isolate, request.mode, request.version);
       const before = isolate.stateReads.length;
       const row = await billingD1(routed)
         .prepare("SELECT count(*) AS rows, coalesce(sum(count), 0) AS total FROM credit_code_limits")

@@ -32,6 +32,7 @@ import {
   type RequestReminder,
 } from "@openbot/team-client/request-reminders";
 import { routinePausedAlert } from "@openbot/team-client/routine-failure-text";
+import { TEAMMATE_ANSWER_WAIT_MS } from "@openbot/team-client/teammate-question-hold";
 import { Effect } from "effect";
 import type { NativeImage } from "electron";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
@@ -788,6 +789,77 @@ try {
     ownRules = null;
     assert.deepEqual(shownSince(hiddenFrom), texts, "A shown agent did not show the failed routine.");
     return { shown: shownSince(from) };
+  });
+
+  await step("A question that a teammate can answer waits before it notifies (#44269)", async () => {
+    await setLevel("all");
+    const waits: (() => void)[] = [];
+    const startTimer = globalThis.setTimeout;
+    globalThis.setTimeout = new Proxy(startTimer, {
+      apply: (target, _self, input: Parameters<typeof startTimer>) => {
+        const [run, delayMs] = input;
+        if (delayMs !== TEAMMATE_ANSWER_WAIT_MS || typeof run !== "function") return target(...input);
+        waits.push(() => run());
+        return target(() => undefined, 0);
+      },
+    });
+    try {
+      const asked = (requestId: number): AgentEvent => ({
+        type: "prompt",
+        requestId,
+        agentId,
+        ...ids,
+        questions: [{ id: "q", header: "Question", question: "Which one?", options: null, isSecret: false }],
+        teammateAsked: true,
+      });
+      const answer = (requestId: number): AgentEvent => ({
+        type: "agent-input-resolved",
+        kind: "prompt",
+        requestId,
+        agentId,
+      });
+      const snapshot = (requestId: number): AgentEvent => ({
+        type: "runtime-snapshot",
+        snapshot: {
+          agents: [],
+          activeTurns: [],
+          work: [],
+          latestMessages: [],
+          attentionComplete: true,
+          pendingPrompts: [{ requestId, agentId, ...ids, questions: [] }],
+          pendingApprovals: [],
+          pendingBrowserTakeovers: [],
+          failedTurns: [],
+        },
+      });
+      const from = shown.length;
+      desktop(asked(4401));
+      assert.deepEqual(shownSince(from), [], "The question notified before the teammate could answer.");
+      desktop(answer(4401));
+      desktop(asked(4402));
+      waits.at(-1)?.();
+      assert.deepEqual(shownSince(from), [english("notification.needsInput")]);
+      desktop(answer(4402));
+      assert.equal(shown[from]?.closed, true, "The late answer left the notification.");
+      desktop(asked(4403));
+      desktop(snapshot(4403));
+      assert.equal(shownSince(from).length, 2, "A question that lost its teammate did not notify at once.");
+      desktop(answer(4403));
+
+      const answered = await phoneCount([asked(4404), answer(4404)]);
+      assert.equal(answered, 0, "The phone got a question that a teammate answered.");
+      hostEvents.emit("event", asked(4405));
+      const open = waits.at(-1);
+      const before = sent.length;
+      await setLevel("nothing");
+      open?.();
+      await phoneSends(browserStep(98));
+      assert.equal(sent.length - before, 2, "The phone did not get a question that stayed open.");
+      hostEvents.emit("event", answer(4405));
+      return { desktop: shownSince(from), answeredOnPhone: answered, openOnPhone: 1 };
+    } finally {
+      globalThis.setTimeout = startTimer;
+    }
   });
 
   await step("Saved rules decide what reaches the phone", async () => {

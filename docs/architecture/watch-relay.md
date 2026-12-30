@@ -224,7 +224,14 @@ data.
 - After a pairing fails, the watch tries again after 30 seconds; after a pairing that works, after 1 hour.
 - Order: for `refresh`, the watch asks each host directly and merges the results in the phone's
   server order; it uses the iPhone link when a host fails. For a command, it uses the direct link
-  of the agent's host first, and the iPhone link after a network error, 503 or 504.
+  of the agent's host first, and the iPhone link after a network error, 503 or 504. The Wear OS app uses the
+  phone link after such an error only when the phone is near.
+- The watch works without the phone, so its messages do not name the phone while it has a direct link.
+  Old data shows its time and the cause: the watch has no connection, or the servers are offline. Data is
+  old after 90 seconds with no answer. The watch shows no note before its first refresh ends, or for 8
+  seconds. A phone snapshot with no online server shows no note while the direct link works. Only a watch
+  with no direct link asks the user to open the phone app. Voice is the exception: see
+  [Live voice on the watch](watch-voice.md).
 - While the app is open, the watch refreshes every 5 seconds when it has direct credentials, else every 15 seconds.
 - Background refresh (`WKApplicationRefreshBackgroundTask`) refreshes directly and updates the
   complication.
@@ -280,6 +287,11 @@ app, and it works when the phone app is closed.
   settings screen. The default follows the app. Sign-out deletes these choices.
 - `scripts/wear-crypto-interop-e2e.ts` (`bun run test:wear-crypto-interop`) checks that the Kotlin
   crypto and the host give the same bytes.
+
+## Live voice
+
+A voice conversation on the watch does not use the direct link. The phone runs it: see
+[Live voice on the watch](watch-voice.md).
 
 ## Exact algorithms
 

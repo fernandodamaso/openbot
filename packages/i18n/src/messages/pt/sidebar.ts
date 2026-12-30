@@ -33,6 +33,7 @@ export const messages = {
   "sidebar.tabs.label": "Abas de chats",
   "sidebar.tabs.all": "Todos",
   "sidebar.tabs.edit": "Editar abas",
+  "sidebar.tabs.show": "Mostrar abas",
   "sidebar.order.title": "Ordenar conversas",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Atividade recente",

@@ -36,15 +36,222 @@
   flex: none;
 }
 
+.account-licensed-row {
+  position: relative;
+}
+
+.account-licensed-space {
+  width: 20px;
+  flex: none;
+}
+
+.agent-context-menu .account-licensed-row > .account-licensed[role="menuitem"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 28px;
+  width: 32px;
+  min-height: 0;
+  margin: auto 0;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--openbot-radius-pill);
+  background: none;
+  cursor: pointer;
+}
+
+.agent-context-menu .account-licensed-row > .account-licensed[role="menuitem"]:is([data-highlighted], :focus-visible) {
+  background: var(--openbot-bg-control-hover);
+  box-shadow: var(--openbot-focus-ring);
+}
+
+.licensed-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--openbot-radius-pill);
+  background: none;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.licensed-mark::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
+.licensed-mark:focus-visible {
+  outline: 0;
+  box-shadow: var(--openbot-focus-ring);
+}
+
+.licensed-card {
+  z-index: var(--openbot-layer-popover);
+  display: grid;
+  width: 248px;
+  justify-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-6) var(--openbot-space-4) var(--openbot-space-4);
+}
+
+.licensed-card-emblem {
+  position: relative;
+  display: grid;
+  width: 80px;
+  height: 80px;
+  isolation: isolate;
+}
+
+.licensed-card-emblem::before {
+  position: absolute;
+  z-index: -1;
+  inset: -36px;
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--openbot-star) 38%, transparent), transparent) 50% 20% / 78%
+    78% no-repeat,
+    radial-gradient(closest-side, color-mix(in srgb, var(--openbot-file-pink) 46%, transparent), transparent) 50% 100% /
+    84% 78% no-repeat;
+  content: "";
+  pointer-events: none;
+}
+
+.licensed-card-emblem::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 40%,
+      color-mix(in srgb, var(--openbot-text-on-accent) 45%, transparent) 50%,
+      transparent 60%
+    )
+    100% 0 / 300% 100% no-repeat;
+  content: "";
+  -webkit-mask: url("../../assets/licensed-star.webp") center / contain no-repeat;
+  mask: url("../../assets/licensed-star.webp") center / contain no-repeat;
+  pointer-events: none;
+}
+
+.licensed-card-star {
+  width: 100%;
+  height: 100%;
+}
+
+.licensed-card-title {
+  margin: 0;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-lg);
+}
+
+.licensed-card-source {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  text-align: center;
+}
+
+.licensed-card-benefits {
+  display: grid;
+  width: 100%;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  list-style: none;
+}
+
+.licensed-card-benefits > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+}
+
+.licensed-card-benefits > li > :is(svg, .credit-icon) {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  flex: none;
+}
+
+.licensed-card > .ui-button {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .licensed-mark > .ui-licensed-star,
+  .account-licensed > .ui-licensed-star {
+    transition: transform var(--openbot-duration-slow) var(--openbot-ease-out);
+  }
+
+  .licensed-mark:hover > .ui-licensed-star,
+  .licensed-mark[data-expanded] > .ui-licensed-star,
+  .account-licensed[data-highlighted] > .ui-licensed-star {
+    transform: rotate(-14deg) scale(1.2);
+  }
+
+  .licensed-mark:active > .ui-licensed-star,
+  .account-licensed:active > .ui-licensed-star {
+    transform: scale(0.92);
+  }
+
+  .licensed-card-star {
+    animation: licensed-card-star 420ms var(--openbot-ease-out);
+  }
+
+  .licensed-card-emblem::before {
+    animation: licensed-card-glow 600ms var(--openbot-ease-out);
+  }
+
+  .licensed-card-emblem::after {
+    animation: licensed-card-shine 750ms var(--openbot-ease-in-out) 350ms;
+  }
+}
+
+@keyframes licensed-card-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes licensed-card-shine {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes licensed-card-star {
+  from {
+    opacity: 0;
+    transform: rotate(-40deg) scale(0.5);
+  }
+}
+
 .server-menu.server-menu-accounts,
 .agent-context-menu.account-list {
-  width: 300px;
-  max-width: 300px;
+  width: min(300px, calc(100vw - var(--openbot-space-4)));
+  max-width: min(300px, calc(100vw - var(--openbot-space-4)));
 }
 
 .agent-context-menu.account-list {
   max-height: min(480px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 480px));
   overflow-y: auto;
+}
+
+.ui-action-menu:not([data-menu-layout="grid"]) .account-selector[role="menuitem"],
+.ui-action-menu.account-list:not([data-menu-layout="grid"]) [role="menuitem"] {
+  height: var(--openbot-control-lg);
+  min-height: var(--openbot-control-lg);
 }
 
 .account-list .server-menu-add-circle {

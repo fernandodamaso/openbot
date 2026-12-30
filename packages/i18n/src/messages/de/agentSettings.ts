@@ -280,6 +280,14 @@ export const messages = {
   "agentSettings.automation.title": "Lokale Skripte",
   "agentSettings.automation.description":
     "Skripten auf dem Host erlauben, Nachrichten zu senden, Routinen auszuführen, Fragen zu beantworten und Anfragen zu genehmigen oder abzulehnen",
+  "agentSettings.automation.levelOff": "Aus",
+  "agentSettings.automation.levelView": "Nur Ansicht",
+  "agentSettings.automation.levelFull": "Voll",
+  "agentSettings.automation.noteOff": "Lokale Skripte können diesen Agenten weder sehen noch steuern.",
+  "agentSettings.automation.noteView":
+    "Lokale Skripte können Name, Avatar und Status dieses Agenten lesen. Sie können keine Nachrichten senden, Routinen starten oder Freigaben bestätigen.",
+  "agentSettings.automation.noteFull":
+    "Lokale Skripte können Status und Avatar lesen, Nachrichten senden, Routinen starten, Fragen beantworten und Freigaben bestätigen oder ablehnen.",
   "agentSettings.agentNewChat.title": "Agent startet neue Chats",
   "agentSettings.agentNewChat.description":
     "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen. Andere Agenten können auch einen für ihn starten.",

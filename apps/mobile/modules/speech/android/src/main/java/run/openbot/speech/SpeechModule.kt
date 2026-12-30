@@ -36,6 +36,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.GZIPInputStream
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -62,14 +63,33 @@ private fun withReplyGain(samples: FloatArray): FloatArray {
   return FloatArray(samples.size) { samples[it] * gain }
 }
 
+private const val UNPACK_BUFFER_BYTES = 1 shl 20
 private const val AUDIBLE_SAMPLE = 0.01f
 private const val FIRST_PART_LEAD_SECONDS = 0.02
-private const val LATER_PART_LEAD_SECONDS = 0.12
+private const val LATER_PART_LEAD_SECONDS = 0.05
+private const val SENTENCE_PAUSE_SECONDS = 0.3
+private const val CLAUSE_PAUSE_SECONDS = 0.12
+private const val WORD_PAUSE_SECONDS = 0.04
+private const val SENTENCE_ENDS = ".!?…。！？"
+private const val CLAUSE_ENDS = ",;:—–，、；："
+private const val CLOSING_MARKS = "\"'”’)]」』）"
 
-private fun withoutLeadingSilence(samples: FloatArray, sampleRate: Int, keepSeconds: Double): FloatArray {
-  val audible = samples.indexOfFirst { abs(it) >= AUDIBLE_SAMPLE }
-  val start = audible - (keepSeconds * sampleRate).toInt()
-  return if (audible >= 0 && start > 0) samples.copyOfRange(start, samples.size) else samples
+private fun pauseSeconds(text: String): Double {
+  val mark = text.lastOrNull { !it.isWhitespace() && it !in CLOSING_MARKS } ?: return SENTENCE_PAUSE_SECONDS
+  return when (mark) {
+    in SENTENCE_ENDS -> SENTENCE_PAUSE_SECONDS
+    in CLAUSE_ENDS -> CLAUSE_PAUSE_SECONDS
+    else -> WORD_PAUSE_SECONDS
+  }
+}
+
+private fun withoutSilence(samples: FloatArray, sampleRate: Int, lead: Double, pause: Double): FloatArray {
+  val first = samples.indexOfFirst { abs(it) >= AUDIBLE_SAMPLE }
+  if (first < 0) return samples
+  val last = samples.indexOfLast { abs(it) >= AUDIBLE_SAMPLE }
+  val start = max(0, first - (lead * sampleRate).toInt())
+  val end = min(samples.size, last + 1 + (pause * sampleRate).toInt())
+  return samples.copyOfRange(start, end)
 }
 
 private class SpeechModelException : CodedException("ERR_SPEECH_MODEL", "The speech model could not load.", null)
@@ -127,7 +147,7 @@ class SpeechModule : Module() {
   private var callModeBefore: Int? = null
   private var callBluetoothScoStarted = false
   /** Only the recognition executor reads and writes it. */
-  private var recognizer: OfflineSpeechRecognizer? = null
+  private var recognizer: PhoneRecognizer? = null
   private var recognizerSource: RecognizerSource? = null
   private var recognizerLanguage = ""
   private var memoryCallbacks: ComponentCallbacks2? = null
@@ -146,6 +166,14 @@ class SpeechModule : Module() {
     },
     assets = { appContext.reactContext?.assets },
     replyInHeadphones = { replyInHeadphones() },
+    context = { appContext.reactContext },
+  )
+
+  private val remotePlayer = RemotePlayer(
+    isCurrent = { it == generation.get() },
+    isPaused = { paused },
+    onStart = { sendEvent("onSpeechStart", mapOf("id" to it)) },
+    onDone = { sendEvent("onSpeechDone", mapOf("id" to it)) },
   )
 
   private fun audioManager(): AudioManager? =
@@ -159,6 +187,7 @@ class SpeechModule : Module() {
 
   private fun pausePlayback() {
     paused = true
+    if (RemoteVoice.routed) RemoteVoice.pause()
     try {
       track?.pause()
     } catch (error: IllegalStateException) {
@@ -169,6 +198,7 @@ class SpeechModule : Module() {
     Name("OpenBotSpeech")
 
     Events(
+      "onSpeechReady",
       "onSpeechStart",
       "onSpeechDone",
       "onSpeechError",
@@ -254,6 +284,26 @@ class SpeechModule : Module() {
       loadRecognizer(location, RecognizerModel.SENSE_VOICE, threads, promise)
     }
 
+    AsyncFunction("loadTinyAsrRecognizer") {
+        location: String,
+        codes: List<String>,
+        packs: List<String>,
+        paragraphs: String,
+        languageDetector: String,
+        speechDetector: String,
+        threads: Int,
+        promise: Promise ->
+      val files = TinyAsrFiles(pathOf(location), codes, packs, paragraphs, languageDetector, speechDetector)
+      useRecognizer(RecognizerSource("tinyasr $files") { TinyAsrRecognizer(files, threads) }, promise)
+    }
+
+    AsyncFunction("unpackGzip") { source: String, destination: String ->
+      GZIPInputStream(File(pathOf(source)).inputStream()).use { input ->
+        File(pathOf(destination)).outputStream().use { output -> input.copyTo(output, UNPACK_BUFFER_BYTES) }
+      }
+      Unit
+    }
+
     Function("setRecognizerLanguage") { language: String ->
       recognition.execute { recognizerLanguage = language }
     }
@@ -317,15 +367,17 @@ class SpeechModule : Module() {
       captureExecutor.execute { capture.useVoiceProfile(profile, threshold.toFloat()) }
     }
 
-    AsyncFunction("startCapture") { mode: String, promise: Promise ->
+    AsyncFunction("startCapture") { mode: String, locale: String?, _: Boolean?, promise: Promise ->
       val context = appContext.reactContext
-      if (context?.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      val remote = RemoteVoice.routed
+      if (!remote && context?.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
         promise.reject(CapturePermissionException())
         return@AsyncFunction
       }
       captureExecutor.execute {
         try {
-          capture.start(if (mode == "stream" || mode == "monitor") mode else "transcribe")
+          val known = mode == "stream" || mode == "monitor" || (remote && mode == "speech")
+          capture.start(if (known) mode else "transcribe", locale)
           promise.resolve(null)
         } catch (error: Throwable) {
           capture.cancel()
@@ -361,10 +413,19 @@ class SpeechModule : Module() {
      * mode keeps echo cancellation on, and the reply goes to the loudspeaker, or to a headset that is
      * connected. `false` gives the audio back to the mode from before the call.
      */
-    Function("setCallAudio") { active: Boolean -> callAudio(active) }
+    Function("setCallAudio") { active: Boolean -> if (!RemoteVoice.routed) callAudio(active) }
+
+    Function("setRemoteAudio") { active: Boolean ->
+      if (active != RemoteVoice.routed) {
+        stopReply()
+        if (active) callAudio(false)
+        RemoteVoice.route(active)
+      }
+    }
 
     Function("setConversation") { active: Boolean, voiceProcessing: Boolean ->
-      val call = active && voiceProcessing && AcousticEchoCanceler.isAvailable() && !CarMicrophone.active
+      val call = active && voiceProcessing && AcousticEchoCanceler.isAvailable() && !CarMicrophone.active &&
+        !RemoteVoice.routed
       if (call != conversationCall) {
         conversationCall = call
         callAudio(call)
@@ -372,12 +433,15 @@ class SpeechModule : Module() {
       captureExecutor.execute { capture.converse(active, call) }
     }
 
-    Function("conversationDuplex") { conversationCall || replyInHeadphones() || CarMicrophone.active }
+    Function("conversationDuplex") {
+      !RemoteVoice.routed && (conversationCall || replyInHeadphones() || CarMicrophone.active)
+    }
 
     Function("pausePlayback") { pausePlayback() }
 
     Function("resumePlayback") {
       paused = false
+      if (RemoteVoice.routed) RemoteVoice.resume()
       try {
         track?.let { if (it.playState == AudioTrack.PLAYSTATE_PAUSED) it.play() }
       } catch (error: IllegalStateException) {
@@ -422,10 +486,12 @@ class SpeechModule : Module() {
           sendEvent("onSpeechError", mapOf("id" to id, "code" to "inference-failed"))
           return@execute
         }
-        val keepSeconds = if (spokenGeneration == own) LATER_PART_LEAD_SECONDS else FIRST_PART_LEAD_SECONDS
+        val lead = if (spokenGeneration == own) LATER_PART_LEAD_SECONDS else FIRST_PART_LEAD_SECONDS
+        val samples = withoutSilence(withReplyGain(audio.samples), audio.sampleRate, lead, pauseSeconds(text))
+        if (own != generation.get()) return@execute
         spokenGeneration = own
-        val samples = withoutLeadingSilence(withReplyGain(audio.samples), audio.sampleRate, keepSeconds)
-        if (own == generation.get()) parts.put(SpeechPart(id, samples, audio.sampleRate, own))
+        sendEvent("onSpeechReady", mapOf("id" to id, "seconds" to samples.size.toDouble() / audio.sampleRate))
+        parts.put(SpeechPart(id, samples, audio.sampleRate, own))
       }
     }
 
@@ -442,6 +508,7 @@ class SpeechModule : Module() {
     /** Plays every part at this speed, also the part that plays now. */
     Function("setSpeed") { value: Double ->
       speed = value.toFloat()
+      RemoteVoice.speed(speed)
       try {
         track?.let { applySpeed(it) }
       } catch (error: IllegalStateException) {
@@ -450,20 +517,13 @@ class SpeechModule : Module() {
     }
 
     /** Stops the part that plays and drops the parts that wait. */
-    Function("stop") {
-      generation.incrementAndGet()
-      paused = false
-      parts.clear()
-      track?.let {
-        it.pause()
-        it.flush()
-      }
-    }
+    Function("stop") { stopReply() }
 
     OnDestroy {
       memoryCallbacks?.let { memoryContext?.unregisterComponentCallbacks(it) }
       memoryCallbacks = null
       memoryContext = null
+      RemoteVoice.route(false)
       if (conversationCall) {
         conversationCall = false
         callAudio(false)
@@ -483,6 +543,17 @@ class SpeechModule : Module() {
         recognizer = null
       }
       recognition.shutdown()
+    }
+  }
+
+  private fun stopReply() {
+    generation.incrementAndGet()
+    paused = false
+    parts.clear()
+    if (RemoteVoice.routed) RemoteVoice.flush()
+    track?.let {
+      it.pause()
+      it.flush()
     }
   }
 
@@ -533,9 +604,13 @@ class SpeechModule : Module() {
 
   /** Loads a recognizer on the recognition executor. The same directory and model keep the loaded one. */
   private fun loadRecognizer(location: String, model: RecognizerModel, threads: Int, promise: Promise) {
+    val directory = pathOf(location)
+    useRecognizer(RecognizerSource("$model $directory") { OfflineSpeechRecognizer(directory, model, threads) }, promise)
+  }
+
+  private fun useRecognizer(source: RecognizerSource, promise: Promise) {
     recognition.execute {
-      val directory = pathOf(location)
-      if (recognizer?.directory == directory && recognizer?.model == model) {
+      if (recognizer != null && recognizerSource?.key == source.key) {
         promise.resolve(null)
         return@execute
       }
@@ -543,8 +618,8 @@ class SpeechModule : Module() {
       recognizer = null
       recognizerSource = null
       try {
-        recognizer = OfflineSpeechRecognizer(directory, model, threads)
-        recognizerSource = RecognizerSource(directory, model, threads)
+        recognizer = source.open()
+        recognizerSource = source
         promise.resolve(null)
       } catch (error: Throwable) {
         promise.reject(SpeechModelException())
@@ -554,7 +629,7 @@ class SpeechModule : Module() {
 
   private fun freeIdleModels() {
     captureExecutor.offer {
-      if (capture.inUse || CarMicrophone.active) return@offer
+      if (capture.inUse || CarMicrophone.active || RemoteVoice.routed) return@offer
       synthesis.offer {
         if (parts.isNotEmpty() || playingParts) return@offer
         tts?.release()
@@ -574,10 +649,10 @@ class SpeechModule : Module() {
     }
   }
 
-  private fun reloadedRecognizer(): OfflineSpeechRecognizer? {
+  private fun reloadedRecognizer(): PhoneRecognizer? {
     val source = recognizerSource ?: return null
     return try {
-      OfflineSpeechRecognizer(source.directory, source.model, source.threads).also { recognizer = it }
+      source.open().also { recognizer = it }
     } catch (error: Throwable) {
       recognizerSource = null
       null
@@ -618,12 +693,13 @@ class SpeechModule : Module() {
 
   private fun playLoop() {
     while (true) {
-      val part = if (written.isEmpty()) parts.take() else parts.poll(20, TimeUnit.MILLISECONDS)
+      val part = if (written.isEmpty() && !remotePlayer.busy) parts.take() else parts.poll(20, TimeUnit.MILLISECONDS)
       if (part != null) {
         val id = part.id ?: break
         if (part.generation == generation.get()) {
           try {
-            write(id, part)
+            if (RemoteVoice.routed) remotePlayer.write(id, part.samples, part.sampleRate, part.generation)
+            else write(id, part)
           } catch (error: Throwable) {
             written.clear()
             val failed = track
@@ -634,7 +710,8 @@ class SpeechModule : Module() {
         }
       }
       advance()
-      playingParts = written.isNotEmpty()
+      remotePlayer.advance()
+      playingParts = written.isNotEmpty() || remotePlayer.busy
     }
     track?.release()
     track = null
@@ -746,4 +823,4 @@ class SpeechModule : Module() {
   }
 }
 
-private data class RecognizerSource(val directory: String, val model: RecognizerModel, val threads: Int)
+private class RecognizerSource(val key: String, val open: () -> PhoneRecognizer)

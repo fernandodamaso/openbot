@@ -31,6 +31,7 @@ export const messages = {
   "sidebar.tabs.label": "聊天分頁",
   "sidebar.tabs.all": "全部",
   "sidebar.tabs.edit": "編輯分頁",
+  "sidebar.tabs.show": "顯示分頁",
   "sidebar.order.title": "排序聊天",
   "sidebar.order.manual": "手動",
   "sidebar.order.recent": "最近活動",

@@ -38,6 +38,8 @@ export const messages = {
   "mobile.channel.task.resume": "Weiter",
   "mobile.channel.task.reassign": "Neu zuweisen",
   "mobile.channel.task.cancel": "Aufgabe abbrechen",
+  "mobile.channel.task.confirmRequest":
+    "Dadurch wird die ganze Anfrage abgebrochen, nicht nur diese Aufgabe. Agenten, die noch daran arbeiten, hören auf, und du kannst sie nicht fortsetzen. Um die übrige Arbeit zu behalten, setze diese Aufgabe fort oder weise sie neu zu.",
   "mobile.channel.task.assignmentLoop":
     "{names} haben diese Aufgabe zu oft untereinander weitergegeben. Sie wurde gestoppt, um eine Schleife zu verhindern.",
   "mobile.channel.task.assignmentLoopMembers":

@@ -17,6 +17,7 @@ import { AppUpdater, type DownloadExecutorResult, type DownloadUpdateOptions } f
 import { parseUpdateInfo } from "electron-updater/out/providers/Provider";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
+import { HostedUpdateAdapter } from "../src/main/hosted-update-adapter";
 import { RequestedUpdate } from "../src/main/requested-update";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
@@ -417,10 +418,12 @@ try {
 
 for (const name of UPDATE_MANIFESTS) assert.equal(await readFile(join(sourceDir, name), "utf8"), original(name));
 const rolloutSteps = await rolloutStepChecks();
+const hostedServerRollout = await hostedServerRolloutChecks(installsRoot, original("latest-linux.yml"));
 
 await rm(installsRoot, { recursive: true, force: true });
 const report = {
   rolloutSteps,
+  hostedServerRollout,
   release: RELEASE_TAG,
   electronUpdater: await packageVersion("electron-updater"),
   source: sourceHashes,
@@ -673,7 +676,7 @@ async function earlyAccessRoute(
     agentLevel: () => "manage",
     sessionId: "session-a",
     sessionExpiresAt: "2026-12-31T00:00:00.000Z",
-    fromChrome: false,
+    fromChrome: null,
     sentMessage: () => undefined,
     json: (status, value) => {
       const codec = HOST_UPDATE_EARLY_ACCESS_CODECS.get(route);
@@ -898,4 +901,347 @@ function run(command: string, args: string[], options: { allowFailure?: boolean;
     throw new Error(`${command} ${args.join(" ")} failed with ${result.status}: ${result.stderr}`);
   }
   return result;
+}
+
+async function hostedServerRolloutChecks(rootDir: string, linuxManifest: string) {
+  const insideId = "11111111-1111-4111-8111-000000000001";
+  const outsideId = "11111111-1111-4111-8111-0000ffffffff";
+  const hostedDir = join(rootDir, "hosted-rollout");
+  await mkdir(hostedDir, { recursive: true });
+  const insideFile = join(hostedDir, "inside-rollout-id");
+  const outsideFile = join(hostedDir, "outside-rollout-id");
+  await writeFile(insideFile, `${insideId}\n`);
+  await writeFile(outsideFile, `${outsideId}\n`);
+
+  const manifestFor = (percentage: number | null) =>
+    percentage === null ? linuxManifest : setStagingPercentage(linuxManifest, percentage);
+
+  const checkHosted = async (rolloutIdPath: string, percentage: number | null, earlyAccess = false) => {
+    const body = manifestFor(percentage);
+    const adapter = new HostedUpdateAdapter({
+      currentVersion: "0.66.0",
+      arch: "x64",
+      rolloutIdPath,
+      fetch: async () => new Response(body, { status: 200 }),
+    });
+    const service = new UpdateService(adapter, {
+      currentVersion: "0.66.0",
+      enabled: true,
+      autoDownload: false,
+      earlyAccess,
+      beforeInstall: async () => undefined,
+      platform: "linux",
+      initialCheckDelayMs: 10,
+    });
+    assert.equal(service.followsStagedRollout(), true, "HostedUpdateAdapter follows staged rollout");
+    const automatic = new Promise<UpdateStatus>((resolvePhase) => {
+      service.on("status", (status) => {
+        if (status.phase !== "idle" && status.phase !== "checking") resolvePhase(status);
+      });
+    });
+    try {
+      service.start();
+      const first = await automatic;
+      const requested = await Effect.runPromise(service.checkForUpdates());
+      return { automatic: first.phase, staged: first.stagedVersion ?? null, requested: requested.phase };
+    } finally {
+      await Effect.runPromise(service.stop());
+    }
+  };
+
+  const adapterChecks = {
+    insideAt10: await checkHosted(insideFile, 10),
+    outsideAt10: await checkHosted(outsideFile, 10),
+    outsideAt0: await checkHosted(outsideFile, 0),
+    insideAt0: await checkHosted(insideFile, 0),
+    earlyOutsideAt10: await checkHosted(outsideFile, 10, true),
+    earlyOutsideAt0: await checkHosted(outsideFile, 0, true),
+    outsideAt100: await checkHosted(outsideFile, 100),
+    outsideAbsent: await checkHosted(outsideFile, null),
+  };
+  assert.deepEqual(adapterChecks, {
+    insideAt10: { automatic: "available", staged: null, requested: "available" },
+    outsideAt10: { automatic: "up-to-date", staged: VERSION, requested: "available" },
+    outsideAt0: { automatic: "up-to-date", staged: null, requested: "up-to-date" },
+    insideAt0: { automatic: "up-to-date", staged: null, requested: "up-to-date" },
+    earlyOutsideAt10: { automatic: "available", staged: null, requested: "available" },
+    earlyOutsideAt0: { automatic: "up-to-date", staged: null, requested: "up-to-date" },
+    outsideAt100: { automatic: "available", staged: null, requested: "available" },
+    outsideAbsent: { automatic: "available", staged: null, requested: "available" },
+  });
+
+  const hostedUpdateScript = join(ROOT, "scripts", "hosting", "openbot-hosted-update");
+  const scriptHarness = [
+    "set -euo pipefail",
+    'source "$1"',
+    'INSTALL="$2"',
+    'ROLLOUT_ID_FILE="$3"',
+    'SCRATCH="$4"',
+    'STATE="$4/state"',
+    'MANIFEST_FILE="$5"',
+    'DOWNLOADS="$6"',
+    'TARGET_VERSION="$7"',
+    "uname() { echo x86_64; }",
+    'fetch() { cat "$MANIFEST_FILE"; }',
+    'download() { echo downloaded >>"$DOWNLOADS"; : >"$2"; }',
+    'openssl() { if [ "$1" = base64 ]; then sed -n "s/^sha512: *//p" "$MANIFEST_FILE" | head -n 1; fi; }',
+    `unpack() { mkdir -p "$(dirname "$1")/squashfs-root/resources/hosting"; printf "[Desktop Entry]\\nX-AppImage-Version=%s\\n" "$TARGET_VERSION" >"$(dirname "$1")/squashfs-root/openbot.desktop"; for f in "\${RELEASE_FILES[@]}"; do : >"$(dirname "$1")/squashfs-root/resources/hosting/$f"; done; }`,
+    "prepare_release() { :; }",
+    "install_packages() { :; }",
+    "install_optional_packages() { :; }",
+    'stage_release() { mkdir -p "$INSTALL/staged"; printf "[Desktop Entry]\\nX-AppImage-Version=%s\\n" "$TARGET_VERSION" >"$INSTALL/staged/openbot.desktop"; printf "%s\\n" "$TARGET_VERSION" >"$INSTALL/staged.ready"; }',
+    "sync() { :; }",
+    "shift 7",
+    'stage "$@"',
+  ].join("\n");
+
+  const runScriptStage = async (
+    name: string,
+    rolloutIdValue: string,
+    percentage: number | null,
+    extraArgs: string[] = [],
+    preStaged = false,
+  ) => {
+    const dir = join(hostedDir, name);
+    const install = join(dir, "install");
+    const scratch = join(dir, "scratch");
+    await mkdir(join(install, "app"), { recursive: true });
+    await mkdir(join(install, "hosted"), { recursive: true });
+    await mkdir(scratch, { recursive: true });
+    await writeFile(join(install, "app", "openbot"), "#!/bin/sh\n", { mode: 0o755 });
+    await writeFile(join(install, "app", "openbot.desktop"), "[Desktop Entry]\nX-AppImage-Version=0.66.0\n");
+    if (preStaged) {
+      await mkdir(join(install, "staged"), { recursive: true });
+      await writeFile(join(install, "staged", "openbot.desktop"), `[Desktop Entry]\nX-AppImage-Version=${VERSION}\n`);
+      await writeFile(join(install, "staged.ready"), `${VERSION}\n`);
+    }
+    const idPath = join(install, "hosted", "rollout-id");
+    await writeFile(idPath, `${rolloutIdValue}\n`);
+    const manifestPath = join(dir, "manifest.yml");
+    await writeFile(manifestPath, manifestFor(percentage));
+    const downloadsPath = join(dir, "downloads");
+    await writeFile(downloadsPath, "");
+    const result = run("bash", [
+      "-c",
+      scriptHarness,
+      "hosted-rollout-e2e",
+      hostedUpdateScript,
+      install,
+      idPath,
+      scratch,
+      manifestPath,
+      downloadsPath,
+      VERSION,
+      ...extraArgs,
+    ]);
+    const downloads = (await readFile(downloadsPath, "utf8")).trim().split("\n").filter(Boolean).length;
+    const stagedReady = await readFile(join(install, "staged.ready"), "utf8").then(
+      (value) => value.trim(),
+      () => null,
+    );
+    return { downloads, stagedReady, stdout: result.stdout.trim() };
+  };
+
+  const scriptChecks = {
+    outsideAt10: await runScriptStage("outside-10", outsideId, 10),
+    insideAt10: await runScriptStage("inside-10", insideId, 10),
+    outsideAt10Requested: await runScriptStage("outside-10-req", outsideId, 10, ["--requested"]),
+    pausedDiscardsStaged: await runScriptStage("paused-discard", insideId, 0, [], true),
+    pausedRequestedBlocked: await runScriptStage("paused-req", insideId, 0, ["--requested"], true),
+    outsideAt100: await runScriptStage("outside-100", outsideId, 100),
+  };
+  assert.equal(scriptChecks.outsideAt10.downloads, 0);
+  assert.equal(scriptChecks.outsideAt10.stagedReady, null);
+  assert.equal(scriptChecks.insideAt10.downloads, 1);
+  assert.equal(scriptChecks.insideAt10.stagedReady, VERSION);
+  assert.equal(scriptChecks.outsideAt10Requested.downloads, 1);
+  assert.equal(scriptChecks.outsideAt10Requested.stagedReady, VERSION);
+  assert.equal(scriptChecks.pausedDiscardsStaged.downloads, 0);
+  assert.equal(scriptChecks.pausedDiscardsStaged.stagedReady, null);
+  assert.equal(scriptChecks.pausedRequestedBlocked.downloads, 0);
+  assert.equal(scriptChecks.pausedRequestedBlocked.stagedReady, null);
+  assert.equal(scriptChecks.outsideAt100.downloads, 1);
+  assert.equal(scriptChecks.outsideAt100.stagedReady, VERSION);
+
+  const boundaryPairs: readonly [string, number, boolean][] = [
+    ["00000000-0000-4000-8000-000000000000", 10, true],
+    ["00000000-0000-4000-8000-000019999999", 10, true],
+    ["00000000-0000-4000-8000-00001999999a", 10, false],
+    ["00000000-0000-4000-8000-0000ffffffff", 10, false],
+    ["00000000-0000-4000-8000-000000000000", 0, false],
+    ["00000000-0000-4000-8000-0000ffffffff", 100, true],
+  ];
+  for (const [id, pct, expected] of boundaryPairs) {
+    const adapter = new HostedUpdateAdapter({
+      currentVersion: "0.66.0",
+      arch: "x64",
+      rolloutIdPath: join(hostedDir, `boundary-${id}-${pct}`),
+    });
+    await writeFile(join(hostedDir, `boundary-${id}-${pct}`), `${id}\n`);
+    const jsResult = await adapter.isUserWithinRollout({
+      version: VERSION,
+      files: [],
+      path: "",
+      sha512: "",
+      releaseDate: "",
+      stagingPercentage: pct,
+    });
+    const bashResult = run(
+      "bash",
+      ["-c", 'source "$1"; within_rollout "$2" "$3"', "within-rollout", hostedUpdateScript, String(pct), id],
+      { allowFailure: true },
+    );
+    assert.equal(jsResult, expected, `HostedUpdateAdapter boundary ${id} @ ${pct}%`);
+    assert.equal(bashResult.status === 0, expected, `openbot-hosted-update boundary ${id} @ ${pct}%`);
+  }
+
+  const pausedRequestDir = join(hostedDir, "paused-request");
+  const pausedRequestInstall = join(pausedRequestDir, "install");
+  const pausedRequestRequests = join(pausedRequestDir, "requests");
+  const pausedRequestScratch = join(pausedRequestDir, "scratch");
+  await mkdir(join(pausedRequestInstall, "app"), { recursive: true });
+  await mkdir(join(pausedRequestInstall, "hosted"), { recursive: true });
+  await mkdir(join(pausedRequestInstall, "staged"), { recursive: true });
+  await mkdir(pausedRequestRequests, { recursive: true });
+  await mkdir(pausedRequestScratch, { recursive: true });
+  await writeFile(join(pausedRequestInstall, "app", "openbot"), "#!/bin/sh\n", { mode: 0o755 });
+  await writeFile(join(pausedRequestInstall, "app", "openbot.desktop"), "[Desktop Entry]\nX-AppImage-Version=0.66.0\n");
+  await writeFile(
+    join(pausedRequestInstall, "staged", "openbot.desktop"),
+    `[Desktop Entry]\nX-AppImage-Version=${VERSION}\n`,
+  );
+  await writeFile(join(pausedRequestInstall, "staged.ready"), `${VERSION}\n`);
+  await writeFile(join(pausedRequestInstall, "hosted", "rollout-id"), `${insideId}\n`);
+  await writeFile(
+    join(pausedRequestInstall, "hosted", "openbot-hosted-update"),
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      `source "${hostedUpdateScript}"`,
+      `INSTALL="${pausedRequestInstall}"`,
+      `ROLLOUT_ID_FILE="${join(pausedRequestInstall, "hosted", "rollout-id")}"`,
+      `SCRATCH="${pausedRequestScratch}"`,
+      `STATE="${join(pausedRequestScratch, "state")}"`,
+      "uname() { echo x86_64; }",
+      `fetch() { cat "${join(pausedRequestDir, "manifest.yml")}"; }`,
+      'shift; stage "$@"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  await writeFile(join(pausedRequestDir, "manifest.yml"), manifestFor(0));
+  await writeFile(join(pausedRequestRequests, "update-install"), "");
+  const systemctlLog = join(pausedRequestDir, "systemctl.log");
+  await writeFile(systemctlLog, "");
+  const pausedRequestResult = run(
+    "bash",
+    [
+      "-c",
+      [
+        "set -euo pipefail",
+        'source "$1"',
+        'INSTALL="$2"',
+        'REQUESTS="$3"',
+        'STATE="$4/state"',
+        'SYSTEMCTL_LOG="$5"',
+        'systemctl() { echo "$*" >>"$SYSTEMCTL_LOG"; }',
+        "request",
+      ].join("\n"),
+      "paused-request-e2e",
+      hostedUpdateScript,
+      pausedRequestInstall,
+      pausedRequestRequests,
+      pausedRequestScratch,
+      systemctlLog,
+    ],
+    { allowFailure: true },
+  );
+  assert.notEqual(pausedRequestResult.status, 0, "request() must fail when a paused release leaves nothing staged");
+  assert.equal(
+    (await readFile(systemctlLog, "utf8")).trim(),
+    "restart --no-block openbot.service",
+    "request() must restart openbot when nothing is staged after shutdown",
+  );
+  assert.equal(
+    await readFile(join(pausedRequestInstall, "staged.ready"), "utf8").then(
+      () => true,
+      () => false,
+    ),
+    false,
+    "request() must discard the paused staged copy",
+  );
+
+  let refusalPercentage = 100;
+  let refusalVersion = VERSION;
+  const refusalRequests = join(hostedDir, "refusal-requests");
+  const refusalScratch = join(hostedDir, "refusal-scratch");
+  await mkdir(refusalRequests, { recursive: true });
+  await mkdir(refusalScratch, { recursive: true });
+  const refusalStagedReady = join(hostedDir, "refusal-staged.ready");
+  const refusalAdapter = new HostedUpdateAdapter({
+    currentVersion: "0.66.0",
+    arch: "x64",
+    rolloutIdPath: outsideFile,
+    paths: { requests: refusalRequests, stagedReady: refusalStagedReady, state: join(refusalScratch, "state") },
+    pollIntervalMs: 5,
+    fetch: async () =>
+      new Response(manifestFor(refusalPercentage).replaceAll(VERSION, refusalVersion), { status: 200 }),
+  });
+  const refusalService = new UpdateService(refusalAdapter, {
+    currentVersion: "0.66.0",
+    enabled: true,
+    autoDownload: false,
+    beforeInstall: async () => undefined,
+    platform: "linux",
+    initialCheckDelayMs: 60_000,
+  });
+  try {
+    refusalService.start(false);
+    await Effect.runPromise(refusalService.checkForUpdates());
+    await writeFile(refusalStagedReady, `${VERSION}\n`);
+    const stagePromise = Effect.runPromise(refusalService.downloadUpdate());
+    const stageFile = join(refusalRequests, "update-stage");
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (
+        await readFile(stageFile).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        await rm(stageFile, { force: true });
+        break;
+      }
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 5));
+    }
+    await stagePromise;
+    refusalPercentage = 10;
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: false, minimumAgeMs: 0 })),
+      "not_offered",
+      "automatic server check refuses a 10% release outside rollout",
+    );
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: true, minimumAgeMs: 0 })),
+      null,
+      "required/requested server check allows a 10% release outside rollout",
+    );
+    refusalPercentage = 0;
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: true, minimumAgeMs: 0 })),
+      "not_offered",
+      "required/requested server check refuses a paused 0% release",
+    );
+    refusalVersion = laterVersion;
+    refusalPercentage = 10;
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: true, minimumAgeMs: 0 })),
+      "superseded",
+      "required/requested server check supersedes to a newer 10% release outside rollout",
+    );
+    assert.equal(refusalService.getStatus().phase, "available");
+    assert.equal(refusalService.getStatus().availableVersion, laterVersion);
+  } finally {
+    await Effect.runPromise(refusalService.stop());
+  }
+
+  return { adapterChecks, scriptChecks, pausedRequestRestarts: true, boundaryPairs: boundaryPairs.length };
 }

@@ -2,6 +2,8 @@ import { AppLogo, ProviderLogo } from "@openbot/brand";
 import { Show } from "solid-js";
 import type { ProviderPage } from "../../content/providers/provider-page";
 import { LandingIcon } from "../landing/LandingIcon";
+import "../compare/Compare.css";
+import "./Provider.css";
 
 export function ProviderMarks(props: { page: Pick<ProviderPage, "provider" | "name">; small?: boolean }) {
   return (

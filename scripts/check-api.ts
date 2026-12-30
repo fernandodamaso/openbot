@@ -36,6 +36,7 @@ const MEASURED_SECONDS: Readonly<Record<string, number>> = {
   "test:hosted-pool-refill": 1,
   "test:purchase-alert": 1,
   "test:credits": 2,
+  "test:studio-apps": 1,
   "test:credit-media": 1,
   "test:google-apps-credits": 1,
   "test:uploaded-content": 28,

@@ -51,6 +51,14 @@ const ASKS_TO_CONTINUE = new RegExp(
   String.raw`^(?:[^?？]*[.!]\s+)?(?:(?:(?:shall|should|can|may)\s+i|(?:do\s+you\s+)?want\s+me\s+to|would\s+you\s+like\s+me\s+to|ok(?:ay)?\s+(?:if\s+i|to))\s+)?${CONTINUE_VERB}${REST_OF_WORK}\s*\?+$`,
   "i",
 );
+const CODE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$|`[^`\n]+`/gmu;
+const ENDS_QUESTION = /[?？](?=[!！"'”’»)\]）」』]*(?:\s|$|\P{ASCII}|[:：]\s*$))/gu;
+const YES_OR_NO =
+  "(?:yes|yep|no|nope|sim|não|sí|oui|non|ja|nein|nee|tak|nie|да|нет|はい|いいえ|是的?|不是|没有|네|아니요)";
+const ANSWERS_YES_OR_NO = new RegExp(
+  String.raw`^[^\p{L}]*${YES_OR_NO}(?:\s+[-–—]\s|\s*(?:[–—.,:;!。、，：；！]|$))(?!\s*${YES_OR_NO}(?:\s+or\s|\s*(?:[.,:;!?)、。，：；！？）]|$)))`,
+  "iu",
+);
 const SENTENCE_CHAR = String.raw`(?:[^.!?\n]|\.(?=\S))`;
 const NOT_WAITING = String.raw`(?!${SENTENCE_CHAR}*\b(?:(?:if|when|once|after|unless|until|as\s+soon\s+as)\s+(?:you|your)|get\s+back|once\s+approved|(?:your|the\s+user['’]s)\s+(?:approval|confirmation|permission)|later|tomorrow|next\s+(?:week|month|time)|back\s+in)\b)`;
 const NAMES_NEXT_STEP = new RegExp(
@@ -466,7 +474,7 @@ function leavesChineseWorkUndone(sentence: string): boolean {
 interface ClosingParts {
   earlier: string[];
   closing: string[];
-  asksBeforeList: boolean;
+  questionBeforeList: string | null;
 }
 
 function closingParts(plain: string): ClosingParts {
@@ -491,23 +499,33 @@ function closingParts(plain: string): ClosingParts {
   return {
     earlier: sentences.slice(0, -1),
     closing: [...sentences.slice(-1), ...items, ...introduced],
-    asksBeforeList: items.length > 0 && /[?？]/u.test(intro ?? ""),
+    questionBeforeList: intro !== undefined && items.length > 0 && /[?？]/u.test(intro) ? intro.trim() : null,
   };
+}
+
+function withoutMarkup(text: string): string {
+  return text.replace(/^(\s*)\*\s+/gmu, "$1- ").replace(/[*_`>#¡]/g, "");
+}
+
+export function asksAboveClosingList(answer: string | undefined): boolean {
+  const { questionBeforeList } = closingParts(withoutMarkup((answer ?? "").replace(CODE, "code")));
+  const line = questionBeforeList ?? "";
+  const marks = [...line.matchAll(ENDS_QUESTION)].map(({ index }) => index + 1);
+  return marks.some(
+    (mark, at) =>
+      !ASKS_TO_CONTINUE.test(line.slice(marks[at - 1] ?? 0, mark).trim()) &&
+      !ANSWERS_YES_OR_NO.test(line.slice(mark, marks[at + 1])),
+  );
 }
 
 export function leavesWorkUndone(answer: string | undefined): boolean {
   const text = answer?.trim() ?? "";
   if (text.length === 0 || text.length > UNDONE_WORK_ANSWER_MAX) return false;
-  const plain = text
-    .replace(/^(\s*)\*\s+/gmu, "$1- ")
-    .replace(/[*_`>#¡]/g, "")
-    .replace(FUTURE_CHECK_IN, "")
-    .trimEnd()
-    .replace(NOTHING_FROM_USER, "");
+  const plain = withoutMarkup(text).replace(FUTURE_CHECK_IN, "").trimEnd().replace(NOTHING_FROM_USER, "");
   if (REPORTS_BLOCK.test(plain)) return true;
   if (waitsForUser(answer)) return false;
-  const { earlier, closing, asksBeforeList } = closingParts(plain);
-  if (asksBeforeList) return false;
+  const { earlier, closing, questionBeforeList } = closingParts(plain);
+  if (questionBeforeList !== null) return false;
   const sentences = [...earlier, ...closing];
   if (
     !JAPANESE_KANA.test(plain) &&
@@ -637,6 +655,7 @@ export class PlanContinuation {
     nextStep: boolean;
     checkFirst: boolean;
     checkPlan: boolean;
+    ownWait: boolean;
     origin?: string | undefined;
     worked: boolean;
     evidence: readonly (string | null)[];
@@ -714,7 +733,8 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= CONTINUATION_LIMIT) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
+    if (count >= CONTINUATION_LIMIT)
+      return chained && open.length > 0 && !input.ownWait ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =

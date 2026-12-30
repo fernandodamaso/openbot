@@ -2,8 +2,9 @@ import { hasSingleCreditBalance, primaryCreditServer } from "@openbot/contracts/
 import type { Href } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { DrawerPulled, DrawerStretched } from "@/features/servers/components/drawer-pull";
 import { CreditStar } from "@/features/settings/components/credit-star";
 import { serverCreditHint, useCreditsState } from "@/features/settings/model/credits";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
@@ -19,10 +20,11 @@ const CREDITS_HREF: Href = "/settings/credits";
 interface DrawerCreditsProps {
   server: Pick<MobileServer, "id" | "role"> | null;
   open: boolean;
+  order: number;
   onNavigate: (href: Href) => void;
 }
 
-export function DrawerCredits({ server, open, onNavigate }: DrawerCreditsProps) {
+export function DrawerCredits({ server, open, order, onNavigate }: DrawerCreditsProps) {
   const text = useText();
   const { t, format } = text;
   const credits = useCreditsState();
@@ -62,7 +64,10 @@ export function DrawerCredits({ server, open, onNavigate }: DrawerCreditsProps) 
           onNavigate(CREDITS_HREF);
         }}
       >
-        <View className="h-1.5 flex-row gap-0.5 overflow-hidden rounded-full bg-control-active">
+        <DrawerStretched
+          order={order}
+          className="h-1.5 flex-row gap-0.5 overflow-hidden rounded-full bg-control-active"
+        >
           {showsPersonal && state.balance > 0 ? (
             <View
               className="rounded-full"
@@ -80,7 +85,7 @@ export function DrawerCredits({ server, open, onNavigate }: DrawerCreditsProps) 
               }}
             />
           ) : null}
-        </View>
+        </DrawerStretched>
         <View className="mt-2 flex-row items-center gap-1.5">
           <CreditStar size={14} />
           {showsPersonal ? (
@@ -89,13 +94,15 @@ export function DrawerCredits({ server, open, onNavigate }: DrawerCreditsProps) 
             </Typography.Paragraph>
           ) : null}
           {wallet && !single ? (
-            <Typography.Paragraph
-              className={showsPersonal ? "ml-auto min-w-0 shrink text-text-secondary" : "min-w-0 shrink font-medium"}
-              numberOfLines={1}
-              style={typeScale.small}
-            >
-              {t("mobile.server.drawer.credits.server", { amount: serverAmount })}
-            </Typography.Paragraph>
+            <DrawerPulled order={order} style={showsPersonal ? styles.serverShare : styles.onlyShare}>
+              <Typography.Paragraph
+                className={showsPersonal ? "text-text-secondary" : "font-medium"}
+                numberOfLines={1}
+                style={typeScale.small}
+              >
+                {t("mobile.server.drawer.credits.server", { amount: serverAmount })}
+              </Typography.Paragraph>
+            </DrawerPulled>
           ) : null}
         </View>
         {elsewhere ? (
@@ -107,3 +114,8 @@ export function DrawerCredits({ server, open, onNavigate }: DrawerCreditsProps) 
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  serverShare: { flexShrink: 1, marginStart: "auto", minWidth: 0 },
+  onlyShare: { flexShrink: 1, minWidth: 0 },
+});

@@ -7,6 +7,8 @@ import {
   creditsFromTenths,
 } from "@openbot/contracts/credits";
 import { GOOGLE_APPS_MODEL_ID, googleAppsMonth, googleAppsMonthStart } from "@openbot/contracts/google-apps-usage";
+import { HOSTED_SITE_EXTRA_SLOT_MODEL_ID } from "@openbot/contracts/hosted-sites";
+import { LIVE_CREDIT_MODEL_ID } from "@openbot/contracts/live-apps";
 import { Effect } from "effect";
 import { type BillingError, type BillingOperationError, billingCall } from "./billing-errors";
 import { LICENSE_GRANT_PREFIX } from "./credit-grants";
@@ -77,40 +79,50 @@ function holdsSql(walletFilter: string): string {
                  h.server_id AS server_id, NULL AS other_server_id,
                  h.model_id AS model_id, h.status AS status, h.outcome AS outcome, NULL AS reference
             FROM credit_holds h
-           WHERE ${walletFilter} AND h.model_id <> ?5
+           WHERE ${walletFilter} AND h.model_id NOT IN (?5, ?10)
            ORDER BY h.created_at DESC
            LIMIT ?2`;
 }
 
-const GOOGLE_APPS_REQUEST_ID_LENGTH = 36;
-const GOOGLE_APPS_ACTIVITY_MONTHS = 12;
+const MONTHLY_REQUEST_ID_LENGTH = 36;
+const MONTHLY_ACTIVITY_MONTHS = 12;
 
-function googleAppsActivityStart(now: Date): string {
+function monthlyActivityStart(now: Date): string {
   return googleAppsMonth(
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (GOOGLE_APPS_ACTIVITY_MONTHS - 1), 1)),
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (MONTHLY_ACTIVITY_MONTHS - 1), 1)),
   );
 }
-const GOOGLE_APPS_MONTH_KEY = `substr(h.job_id, 1, length(h.job_id) - ${GOOGLE_APPS_REQUEST_ID_LENGTH + 1})`;
+const MONTHLY_JOB_KEY = `substr(h.job_id, 1, length(h.job_id) - ${MONTHLY_REQUEST_ID_LENGTH + 1})`;
 
-const GOOGLE_APPS_SQL = `SELECT 'hold:' || ${GOOGLE_APPS_MONTH_KEY} AS id,
+const GOOGLE_APPS_SQL = `SELECT 'hold:' || ${MONTHLY_JOB_KEY} AS id,
                  'generation' AS kind, MAX(h.created_at) AS at, -SUM(h.charged_tenths) AS tenths,
                  NULL AS actor_id, h.server_id AS server_id, NULL AS other_server_id,
                  h.model_id AS model_id, 'charged' AS status, 'completed' AS outcome, NULL AS reference
             FROM json_each(?4) s
             JOIN credit_holds h ON h.job_id >= ?5 || ':' || s.value || ':' || ?8 AND h.job_id < ?5 || ':' || s.value || ';'
            WHERE +h.server_id = s.value AND h.model_id = ?5 AND h.status = 'charged'
-           GROUP BY ${GOOGLE_APPS_MONTH_KEY}, h.server_id
+           GROUP BY ${MONTHLY_JOB_KEY}, h.server_id
            ORDER BY at DESC
            LIMIT ?2`;
 
-const PERSONAL_GOOGLE_APPS_SQL = `SELECT 'hold:personal:' || ${GOOGLE_APPS_MONTH_KEY} AS id,
+const PERSONAL_GOOGLE_APPS_SQL = `SELECT 'hold:personal:' || ${MONTHLY_JOB_KEY} AS id,
                  'generation' AS kind, MAX(h.created_at) AS at, -SUM(h.charged_tenths) AS tenths,
                  h.user_id AS actor_id, NULL AS server_id, NULL AS other_server_id,
                  h.model_id AS model_id, 'charged' AS status, 'completed' AS outcome, NULL AS reference
             FROM credit_holds h
            WHERE h.user_id = ?1 AND h.created_at >= ?9 AND h.model_id = ?5 AND h.status = 'charged'
-             AND substr(${GOOGLE_APPS_MONTH_KEY}, -7) >= ?8
-           GROUP BY ${GOOGLE_APPS_MONTH_KEY}
+             AND substr(${MONTHLY_JOB_KEY}, -7) >= ?8
+           GROUP BY ${MONTHLY_JOB_KEY}
+           ORDER BY at DESC
+           LIMIT ?2`;
+
+const LIVE_APPS_SQL = `SELECT 'hold:' || ${MONTHLY_JOB_KEY} AS id,
+                 'generation' AS kind, MAX(h.created_at) AS at, -SUM(h.charged_tenths) AS tenths,
+                 h.user_id AS actor_id, NULL AS server_id, NULL AS other_server_id,
+                 h.model_id AS model_id, 'charged' AS status, 'completed' AS outcome, NULL AS reference
+            FROM credit_holds h
+           WHERE h.user_id = ?1 AND h.created_at >= ?9 AND h.model_id = ?10 AND h.status = 'charged'
+           GROUP BY ${MONTHLY_JOB_KEY}
            ORDER BY at DESC
            LIMIT ?2`;
 
@@ -120,19 +132,21 @@ function serverFilter(alias: string): string {
 }
 
 const ACTIVITY_SQL = `
-  WITH google_apps AS (
+  WITH monthly AS (
     SELECT * FROM (${GOOGLE_APPS_SQL})
     UNION ALL SELECT * FROM (${PERSONAL_GOOGLE_APPS_SQL})
+    UNION ALL SELECT * FROM (${LIVE_APPS_SQL})
   ), entries AS (
     SELECT * FROM (${ledgerSql("l.user_id = ?1")})
     UNION ALL SELECT * FROM (${ledgerSql(serverFilter("l"))})
     UNION ALL SELECT * FROM (${holdsSql("h.user_id = ?1")})
     UNION ALL SELECT * FROM (${holdsSql(serverFilter("h"))})
-    UNION ALL SELECT * FROM google_apps
+    UNION ALL SELECT * FROM monthly
   )
   SELECT e.id, e.kind, e.at, e.tenths, e.actor_id, e.server_id, e.other_server_id, e.status, e.outcome,
          e.reference,
-         CASE WHEN e.model_id = ?5 THEN ?6 ELSE COALESCE(mm.name, e.model_id) END AS model_name,
+         CASE e.model_id WHEN ?5 THEN ?6 WHEN ?10 THEN ?11 WHEN ?12 THEN ?13
+           ELSE COALESCE(mm.name, e.model_id) END AS model_name,
          CASE WHEN e.model_id = ?5 THEN ?7 ELSE mm.maker END AS maker
     FROM entries e
     LEFT JOIN credit_media_models mm ON mm.model_id = e.model_id
@@ -141,6 +155,8 @@ const ACTIVITY_SQL = `
 
 const GOOGLE_APPS_ACTIVITY_NAME = "Google apps";
 const GOOGLE_APPS_ACTIVITY_MAKER = "Google";
+const LIVE_APPS_ACTIVITY_NAME = "Live site usage";
+const SITE_SLOTS_ACTIVITY_NAME = "Site slots";
 
 const OPENBOT_KINDS: readonly CreditActivityKind[] = ["free", "expired", "refund"];
 
@@ -208,7 +224,7 @@ export const creditActivity = Effect.fn("CreditActivity.read")(function* (
   );
   const serverIds = wallets.results.map((wallet) => wallet.id);
   const allServerIds = wallets.results.flatMap((wallet) => (wallet.sees_all === 1 ? [wallet.id] : []));
-  const firstMonth = googleAppsActivityStart(new Date());
+  const firstMonth = monthlyActivityStart(new Date());
   const rows = yield* billingCall(() =>
     billing
       .prepare(ACTIVITY_SQL)
@@ -222,6 +238,10 @@ export const creditActivity = Effect.fn("CreditActivity.read")(function* (
         GOOGLE_APPS_ACTIVITY_MAKER,
         firstMonth,
         googleAppsMonthStart(firstMonth),
+        LIVE_CREDIT_MODEL_ID,
+        LIVE_APPS_ACTIVITY_NAME,
+        HOSTED_SITE_EXTRA_SLOT_MODEL_ID,
+        SITE_SLOTS_ACTIVITY_NAME,
       )
       .all<ActivityRow>(),
   );

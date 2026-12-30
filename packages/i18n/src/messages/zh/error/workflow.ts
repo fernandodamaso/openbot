@@ -80,6 +80,10 @@ export const messages = {
   "error.workflow.emailOff": "OpenBot 现在无法连接邮箱。请在“邮件”中检查该邮箱，然后重试。",
   "error.workflow.emailRefused": "邮件服务器拒绝了这封邮件。请检查地址和邮件大小。",
   "error.workflow.emailUncertain": "邮件在发送途中中断，可能已经发出。重试前请先查看“已发送”文件夹。",
+  "error.workflow.emailSecretDraft":
+    "OpenBot 没有发送这封邮件，因为其中包含已保存的密码或密钥。邮件在“草稿”中，该位置显示为 [redacted]。请检查草稿，然后从那里发送。",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot 没有发送这封邮件，因为其中包含已保存的密码或密钥，而且也无法保存草稿。请从工作流中删除该密码或密钥，然后重试。",
   "error.workflow.emailDisabled": "此服务器上的邮件已关闭。所有者或管理员可以在服务器设置中打开它。",
   "error.workflow.outputConnectionOff": "该输出的消息连接已关闭或已移除，请重新选择位置。",
   "error.workflow.outputNotRunning": "该消息连接当前未运行，请在它运行时重试。",

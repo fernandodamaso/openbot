@@ -33,6 +33,9 @@ import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/s
 import { runningTurnProof } from "../apps/mobile/src/features/chat/model/turn-thinking";
 import { decodeConversationPage } from "../apps/mobile/src/features/workspace/model/conversation";
 import { MobileConversationStore } from "../apps/mobile/src/features/workspace/model/conversation-store";
+import { type QueryScope, queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
+import { applyTaskEvent, refreshAfterConnection } from "../apps/mobile/src/features/workspace/model/task-cache";
+import { queryClient } from "../apps/mobile/src/shared/lib/query-client";
 import { type E2eCheck, makeRecord } from "./e2e-report";
 
 type Delta = Extract<AgentEvent, { type: "conversation-delta" }>;
@@ -1720,6 +1723,28 @@ function healthCardOfARoutineRun() {
   );
 }
 
+async function closedRequestLeavesNeedsYou() {
+  const scope: QueryScope = ["https://api.example.com", "user-1", 1];
+  const serverId = "server-1";
+  const queryKey = queryKeys.attentionQueue(scope, serverId);
+  let open = ["1", "2", "3", "4", "5"];
+  const shown = () => queryClient.fetchQuery({ queryKey, queryFn: async () => [...open] });
+  const close = (kind: "prompt" | "approval", requestId: string) => {
+    open = open.filter((id) => id !== requestId);
+    applyTaskEvent(queryClient, scope, serverId, { type: "agent-input-resolved", kind, requestId, agentId: AGENT });
+  };
+  check("needs you: all open requests show", isDeepStrictEqual(await shown(), open));
+  close("prompt", "1");
+  check("needs you: a closed question leaves with 5 open requests", isDeepStrictEqual(await shown(), open));
+  close("approval", "2");
+  check("needs you: a closed approval leaves", isDeepStrictEqual(await shown(), open));
+  open = ["4", "5"];
+  check("needs you: a missed close keeps the old list", isDeepStrictEqual(await shown(), ["3", "4", "5"]));
+  refreshAfterConnection(queryClient, scope, serverId);
+  check("needs you: the next connection reads the list again", isDeepStrictEqual(await shown(), open));
+  queryClient.clear();
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
@@ -1732,6 +1757,7 @@ async function run() {
   await unreadPageBelowLiveText();
   closedCardAtAnOlderMessage();
   healthCardOfARoutineRun();
+  await closedRequestLeavesNeedsYou();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();
   await failedLoadKeepsDeltas();

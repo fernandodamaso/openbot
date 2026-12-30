@@ -1,16 +1,16 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_DOCK_LIMITS,
+  type ScreenAskConfiguration,
   type ScreenAskReplies,
   type ScreenAskTarget,
-  type ScreenAskWorkspace,
 } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { isDockMessage } from "@openbot/ui/features/agent-dock/AgentDockChat";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { toAgentMessages } from "../../app-message-projection";
-import { screenShortcut } from "../../global-shortcut-preference";
+import { modeShortcut, screenShortcut } from "../../global-shortcut-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
@@ -20,7 +20,10 @@ import { attentionKey, sameData } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { useConversation } from "../conversation/conversation-context";
 import { conversationPort } from "../conversation/conversation-port";
+import { useVoiceTalkKey } from "../conversation/voice-talk-key";
 import { useServers } from "../servers/servers-context";
+import { useSettings } from "../settings/settings-context";
+import { glidePreferences } from "./glide-preference";
 import { screenAskPort } from "./screen-ask-port";
 
 function fromQuestion(messages: readonly AgentMessage[], id: string, createdAt?: string) {
@@ -35,20 +38,29 @@ export function ScreenAskHost() {
   if (!window.openbot?.screenAsk) return null;
   const platform = usePlatform();
   const { activeServer } = useServers();
+  const settings = useSettings();
   const { activeAgent, agentList, userHiddenAgentIds, userPausedAgentIds } = useAgents();
   const { asOwn } = useDockReader();
-  const { conversations, loadLatestAgentMessages } = useConversation();
+  const { conversations, loadLatestAgentMessages, watchConversation } = useConversation();
   const { selectAgent } = useNavigation();
   const threads = useAgentThreads();
   const { activeTurns, approvals, pendingPrompts, queues, failedTurns } = useTurns();
+  const glideTalkKey = useVoiceTalkKey(undefined, "glide");
   const [watch, setWatch] = createSignal<ScreenAskTarget | null>(null);
+  createEffect(
+    () => watch()?.agentId ?? null,
+    (agentId) => {
+      if (!agentId) return;
+      return watchConversation(agentId);
+    },
+  );
   const [page, setPage] = createSignal<{
     target: ScreenAskTarget;
     rows: AgentMessage[];
     questionAt: string | undefined;
   } | null>(null);
   const workspace = createMemo(
-    (): ScreenAskWorkspace | null => {
+    (): ScreenAskConfiguration | null => {
       const server = activeServer();
       if (!server || (server.kind === "remote" && server.state !== "online")) return null;
       const current = activeAgent()?.id;
@@ -64,14 +76,16 @@ export function ScreenAskHost() {
             conversations[agent.id]?.windowMode !== "around",
         }));
       const selected = agents.find((agent) => agent.id === current) ?? agents[0];
-      if (!selected) return null;
-      return {
+      const glide = {
         serverId: server.id,
         serverName: server.name.slice(0, AGENT_DOCK_LIMITS.displayLabel),
-        agentId: selected.id,
-        agents,
-        shortcut: screenShortcut.shortcut(),
+        modeShortcut: modeShortcut.shortcut(),
+        talkKey: glideTalkKey().key,
+        glide: glidePreferences(),
       };
+      return selected
+        ? { ...glide, agentId: selected.id, agents, shortcut: screenShortcut.shortcut() }
+        : { ...glide, agentId: null, agents: [], shortcut: null };
     },
     { equals: sameData },
   );
@@ -80,7 +94,7 @@ export function ScreenAskHost() {
   createEffect(
     () =>
       platform.appInfo() && platform.appInfoLoadedFromHost()
-        ? { workspace: workspace(), change: screenShortcut.pending() }
+        ? { workspace: workspace(), change: screenShortcut.pending(), modeChange: modeShortcut.pending() }
         : undefined,
     (next) => {
       if (next === undefined) return;
@@ -88,10 +102,14 @@ export function ScreenAskHost() {
       void screenAskPort()
         .screenAsk.configure(next.workspace)
         .then((status) => {
-          if (generation === request) screenShortcut.configured(next.workspace ? status : "unavailable", next.change);
+          if (generation !== request) return;
+          screenShortcut.configured(next.workspace?.agentId ? status.askScreen : "unavailable", next.change);
+          modeShortcut.configured(next.workspace ? status.screenMode : "unavailable", next.modeChange);
         })
         .catch(() => {
-          if (generation === request) screenShortcut.configured("unavailable", next.change);
+          if (generation !== request) return;
+          screenShortcut.configured("unavailable", next.change);
+          modeShortcut.configured("unavailable", next.modeChange);
         });
     },
   );
@@ -107,11 +125,15 @@ export function ScreenAskHost() {
       if (serverId !== activeServer()?.id || !selectAgent(agentId, MAIN_THREAD_ID)) return;
       if (conversations[agentId]?.windowMode === "around") void loadLatestAgentMessages(agentId);
     });
+    const stopVoiceSettings = port.onFocusVoiceSettings(() => {
+      settings.openAppSettingRow("voice", "settings.voice.dictation.section");
+    });
     return () => {
       generation++;
       unsubscribe();
       stopTaken();
       stopFocus();
+      stopVoiceSettings();
       void port.configure(null).catch(() => undefined);
     };
   });
@@ -188,7 +210,9 @@ export function ScreenAskHost() {
         (fallback?.target === target ? fromQuestion(fallback.rows, target.messageId, questionTime()?.time) : undefined);
       const last = rows?.at(-1);
       const deliveryId = last?.author === "you" ? last.id : target.messageId;
-      const delivery = queues()[agentId]?.deliveries.find((item) => item.id === deliveryId);
+      const deliveries = queues()[agentId]?.deliveries;
+      const delivery = deliveries?.find((item) => item.id === deliveryId);
+      const running = deliveries?.find((item) => item.status === "running" && item.turnId);
       const state = (): ScreenAskReplies["state"] => {
         if (delivery?.status === "queued") return "queued";
         if (delivery?.status === "failed") return "failed";
@@ -202,6 +226,7 @@ export function ScreenAskHost() {
         ...target,
         messages: rows?.slice(-AGENT_DOCK_LIMITS.messages).map((row) => dockMessage(asOwn(row))) ?? [],
         state: state(),
+        ...(running?.turnId ? { running: { deliveryId: running.id, turnId: running.turnId } } : {}),
         wait: approval ? "approval" : prompt?.type === "prompt" ? "question" : prompt ? "takeover" : null,
       };
     },

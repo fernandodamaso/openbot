@@ -13,6 +13,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "exit-watchdog-e2e");
 const STUCK_EXIT_LIMIT_MS = 20_000;
 const CLEAN_EXIT_LIMIT_MS = 5_000;
+const HELPER_EXIT_LIMIT_MS = 5_000;
 const WATCHDOG_LINE = "did not exit within";
 const EXIT_COMMANDS = ["quit", "exit", "process-exit"] as const;
 
@@ -23,6 +24,7 @@ interface ExitResult {
   signal: NodeJS.Signals | null;
   exitMs: number;
   watchdogLine: boolean;
+  helperGoneMs?: number;
 }
 
 await mkdir(OUT, { recursive: true });
@@ -72,6 +74,15 @@ try {
         );
       } else {
         assert.equal(result.code, 0, `${command}: a clean exit keeps code 0`);
+        if (process.platform !== "win32") {
+          const endedAt = Date.now();
+          await until(
+            () => !helperRuns(mainLog),
+            `${command}: the helper ends after a clean exit`,
+            HELPER_EXIT_LIMIT_MS,
+          );
+          result.helperGoneMs = Date.now() - endedAt;
+        }
       }
     }
   }
@@ -97,6 +108,12 @@ try {
   stallServer?.close();
   await rm(root, { recursive: true, force: true });
   await reportDesktopProbe(OUT, { passed, results, error });
+}
+
+function helperRuns(mainLog: string): boolean {
+  const processes = spawnSync("ps", ["-axww", "-o", "command="], { encoding: "utf8" });
+  assert.equal(processes.status, 0, `ps failed: ${processes.stderr}`);
+  return processes.stdout.includes(mainLog);
 }
 
 async function startStallSource(): Promise<Server | undefined> {

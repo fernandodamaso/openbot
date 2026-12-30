@@ -706,6 +706,42 @@ try {
   assert.equal(movedTasks[0]?.ownerAgentId, writer.id, "A stopped task did not move to the named agent.");
   settle(stopped.channelId);
 
+  for (const [name, text, state, quote, canWork, owners] of [
+    ["replyToEarlierAnswer", "Why this date?", "completed", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerOfStoppedTask", "Why this date?", "paused", "answer", true, [writer.id]],
+    ["replyToEarlierAnswerWhileAnotherWorks", "Why this date?", "running", "answer", true, [reviewer.id, writer.id]],
+    ["replyToEarlierAnswerNamesOwner", "@Ben why this date?", "completed", "answer", true, [reviewer.id]],
+    ["replyToEarlierAnswerOfDeletedAgent", "Why this date?", "completed", "answer", false, [reviewer.id]],
+    ["replyToEarlierHandoff", "Use the new date.", "completed", "handoff", true, [reviewer.id]],
+  ] as const) {
+    const moved = await startTask(name);
+    const quoted = agentMessage(moved.channelId, moved.root.id, writer, "The launch is on Monday.");
+    if (quote === "answer") quoted.message.author = "assistant";
+    assert.equal(isChannelHandoff(quoted), quote === "handoff");
+    service.store.update(service.store.get(moved.channelId), {
+      tasks: [{ ...moved.root, ownerAgentId: reviewer.id, state }],
+      assignments: [
+        {
+          ...moved.leadTurn,
+          agentId: reviewer.id,
+          state: state === "running" ? "running" : "completed",
+          turnId: randomUUID(),
+        },
+      ],
+      messages: [quoted],
+    });
+    deletedAgentId = canWork ? null : writer.id;
+    const tasks = await nameAnotherAgent(name, moved.channelId, text, quoted.id);
+    deletedAgentId = null;
+    assert.deepEqual(
+      tasks.map((task) => task.ownerAgentId),
+      owners,
+      `The reply went to the wrong agent: ${name}.`,
+    );
+    assert.deepEqual(interrupted, [], `The reply stopped an agent: ${name}.`);
+    settle(moved.channelId);
+  }
+
   for (const [name, waiting, limited] of [
     [
       "replyToTaskThatWaitsForRetry",

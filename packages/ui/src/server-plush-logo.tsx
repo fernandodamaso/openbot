@@ -48,17 +48,46 @@ const GREY_BODIES: Readonly<Record<ServerAppearanceShape, string>> = {
 };
 
 const TINTED_BODIES_LIMIT = 64;
+const BASE_DISPLAY_SIZE = 48;
+const MIN_TINT_SIZE = 96;
+const MAX_TINT_SIZE = 192;
 const tintedBodies = new Map<string, Promise<string>>();
+let sharedTintCanvas: HTMLCanvasElement | undefined;
+let sharedTintContext: CanvasRenderingContext2D | null | undefined;
 
-function tintedBody(shape: ServerAppearanceShape, hex: string): Promise<string> {
-  const key = `${shape}|${hex}`;
+function targetCanvasSize(): number {
+  const dpr = typeof window !== "undefined" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+  return Math.min(MAX_TINT_SIZE, Math.max(MIN_TINT_SIZE, Math.ceil((BASE_DISPLAY_SIZE * Math.max(2, dpr)) / 16) * 16));
+}
+
+function resetTintSurface(): void {
+  sharedTintCanvas = undefined;
+  sharedTintContext = undefined;
+}
+
+function tintSurface(width: number, height: number): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
+  if (sharedTintCanvas?.ownerDocument !== document || !sharedTintContext) {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("No 2D canvas.");
+    sharedTintCanvas = canvas;
+    sharedTintContext = context;
+  }
+  if (sharedTintCanvas.width !== width) sharedTintCanvas.width = width;
+  if (sharedTintCanvas.height !== height) sharedTintCanvas.height = height;
+  sharedTintContext.clearRect(0, 0, width, height);
+  return { canvas: sharedTintCanvas, context: sharedTintContext };
+}
+
+function tintedBody(shape: ServerAppearanceShape, hex: string, targetSize: number): Promise<string> {
+  const key = `${shape}|${hex}|${targetSize}`;
   const cached = tintedBodies.get(key);
   if (cached) {
     tintedBodies.delete(key);
     tintedBodies.set(key, cached);
     return cached;
   }
-  const result = drawTintedBody(GREY_BODIES[shape], hex);
+  const result = drawTintedBody(GREY_BODIES[shape], hex, targetSize);
   while (tintedBodies.size >= TINTED_BODIES_LIMIT) {
     const oldest = tintedBodies.keys().next().value;
     if (oldest === undefined) break;
@@ -71,27 +100,32 @@ function tintedBody(shape: ServerAppearanceShape, hex: string): Promise<string> 
   return result;
 }
 
-async function drawTintedBody(url: string, hex: string): Promise<string> {
+async function drawTintedBody(url: string, hex: string, targetSize: number): Promise<string> {
   const image = new Image();
   image.src = url;
   await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("No 2D canvas.");
-  context.drawImage(image, 0, 0);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const ramp = tintRamp(hex);
-  const data = pixels.data;
-  for (let index = 0; index < data.length; index += 4) {
-    const grey = (data[index] ?? 0) * 3;
-    data[index] = ramp[grey] ?? 0;
-    data[index + 1] = ramp[grey + 1] ?? 0;
-    data[index + 2] = ramp[grey + 2] ?? 0;
+  const maxNatural = Math.max(image.naturalWidth, image.naturalHeight);
+  const scale = maxNatural > targetSize ? targetSize / maxNatural : 1;
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const { canvas, context } = tintSurface(width, height);
+  context.drawImage(image, 0, 0, width, height);
+  try {
+    const pixels = context.getImageData(0, 0, width, height);
+    const ramp = tintRamp(hex);
+    const data = pixels.data;
+    for (let index = 0; index < data.length; index += 4) {
+      const grey = (data[index] ?? 0) * 3;
+      data[index] = ramp[grey] ?? 0;
+      data[index + 1] = ramp[grey + 1] ?? 0;
+      data[index + 2] = ramp[grey + 2] ?? 0;
+    }
+    context.putImageData(pixels, 0, 0);
+    return canvas.toDataURL("image/webp", 0.9);
+  } catch (error) {
+    resetTintSurface();
+    throw error;
   }
-  context.putImageData(pixels, 0, 0);
-  return canvas.toDataURL("image/webp", 0.9);
 }
 
 function isAutomatic(appearance: ServerAppearance | null | undefined): appearance is null | undefined {
@@ -115,7 +149,7 @@ export function ServerPlushLogo(props: ServerPlushLogoProps): JSX.Element {
   createEffect(chosen, (current) => {
     if (!current) return;
     let live = true;
-    tintedBody(current.shape, current.hex).then(
+    tintedBody(current.shape, current.hex, targetCanvasSize()).then(
       (url) => {
         if (live) setTinted({ key: current.key, url });
       },

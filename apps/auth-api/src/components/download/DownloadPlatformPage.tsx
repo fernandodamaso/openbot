@@ -13,6 +13,7 @@ import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
 import { CommandBlock, InstallerButton, SystemCard } from "./DownloadPieces";
 import { DownloadResources } from "./DownloadResources";
+import "./Download.css";
 
 export interface DownloadPlatformPageProps {
   page: DownloadPageContent;

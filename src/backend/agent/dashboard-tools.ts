@@ -19,11 +19,12 @@ import {
   dashboardChartType,
   dashboardNearestSize,
 } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { DashboardRefreshOutcome, DashboardRefreshRun } from "../dashboard-refresher";
 import { DashboardChangeRefused, type DashboardStore } from "../dashboard-store";
+import { splitsSurrogatePair } from "../model-text-limit";
 import { StoredStateFailure } from "../stored-state-effects";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
@@ -114,6 +115,7 @@ type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 
 const IGNORED_FIELDS_NAMED = 5;
 const IGNORED_FIELD_LENGTH = 40;
+const DASHBOARD_LIST_PREVIEW_CHARS = 200;
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
   "Give refresh {command,everySeconds}. The command reads the source once and prints only the full card content, with no model call. With no live source, or when an update needs a model, save the values in a file in your workspace and print that file. A routine can update the file.";
@@ -214,6 +216,50 @@ function ignoredFieldsText(fields: readonly string[]): string {
   return `A numbers card shows only the value and label of each item. The card does not show these fields of the output: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Put needed text in the title or a label.`;
 }
 
+function previewText(raw: string): string {
+  const collapsed = redactSecretsKeepingUnscanned(raw).replace(/\s+/gu, " ").trim();
+  if (collapsed.length <= DASHBOARD_LIST_PREVIEW_CHARS) return collapsed;
+  const limit = DASHBOARD_LIST_PREVIEW_CHARS - 1;
+  const end = splitsSurrogatePair(collapsed, limit) ? limit - 1 : limit;
+  return `${collapsed.slice(0, end).trimEnd()}…`;
+}
+
+function cardPreview(body: DashboardCardBody): string {
+  switch (body.kind) {
+    case "chart":
+      return `${dashboardChartType(body)} chart`;
+    case "stat": {
+      const parts = [
+        body.value,
+        body.caption,
+        body.change ? `${body.change.text} (${body.change.direction})` : undefined,
+        body.progress ? `${body.progress.value}/${body.progress.max} (${body.progress.shape})` : undefined,
+        body.trend ? `${body.trend.length} trend pts` : undefined,
+      ].filter((part): part is string => part !== undefined && part !== "");
+      return previewText(parts.join(" · "));
+    }
+    case "numbers":
+      return previewText(body.items.map((item) => `${item.label}: ${item.value}`).join(" · "));
+    case "text":
+      return previewText(body.text);
+  }
+}
+
+function listedCardSummary(card: DashboardCard, tabs: readonly DashboardCardTab[], agentId: string) {
+  return {
+    cardId: card.id,
+    title: redactSecretsKeepingUnscanned(card.title),
+    kind: card.body.kind,
+    preview: cardPreview(card.body),
+    cols: card.cols,
+    rows: card.rows,
+    ...listedTab(card, tabs),
+    madeByYou: card.agentId === agentId,
+    ...(card.refresh?.failure === undefined ? {} : { refreshFailed: refreshFailureText(card.refresh.failure) }),
+    updatedAt: card.updatedAt,
+  };
+}
+
 function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: string | undefined): OpenBotToolResponse {
   const tabs = snapshot.tabs ?? [];
   if (cardId !== undefined) {
@@ -223,7 +269,7 @@ function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: str
       : openBotToolFailure("No Dashboard card has this cardId. List the cards first.");
   }
   return openBotToolResult({
-    cards: snapshot.cards.map((card) => listedCard(card, tabs, agentId, false)),
+    cards: snapshot.cards.map((card) => listedCardSummary(card, tabs, agentId)),
     ...(tabs.length === 0 ? {} : { tabs: [OVERVIEW_TAB, ...tabs.map((tab) => tab.name)] }),
     cardLimit: DASHBOARD_LIMITS.cards,
   });

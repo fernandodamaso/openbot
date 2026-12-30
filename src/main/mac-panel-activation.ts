@@ -11,6 +11,7 @@ interface ObjcRuntime {
   sel: (name: string) => unknown;
   getClass: (name: string) => unknown;
   sendPointer: (receiver: unknown, selector: unknown) => unknown;
+  sendPid: (receiver: unknown, selector: unknown) => number;
   sendRespondsTo: (receiver: unknown, selector: unknown, query: unknown) => boolean;
   sendBool: (receiver: unknown, selector: unknown, value: boolean) => void;
   sendCString: (receiver: unknown, selector: unknown, value: string) => unknown;
@@ -35,6 +36,7 @@ function objcRuntime(): ObjcRuntime {
     sel: objc.func("void *sel_registerName(const char *name)"),
     getClass: objc.func("void *objc_getClass(const char *name)"),
     sendPointer: objc.func("objc_msgSend", "void *", ["void *", "void *"]),
+    sendPid: objc.func("objc_msgSend", "int32", ["void *", "void *"]),
     sendRespondsTo: objc.func("objc_msgSend", "bool", ["void *", "void *", "void *"]),
     sendBool: objc.func("objc_msgSend", "void", ["void *", "void *", "bool"]),
     sendCString: objc.func("objc_msgSend", "void *", ["void *", "void *", "const char *"]),
@@ -43,6 +45,18 @@ function objcRuntime(): ObjcRuntime {
     sendSetUnsigned: objc.func("objc_msgSend", "void", ["void *", "void *", "uint64"]),
   };
   return runtime;
+}
+
+export function isFrontmostMacApp(pid: number): boolean {
+  if (process.platform !== "darwin") return false;
+  try {
+    const objc = objcRuntime();
+    const workspace = objc.sendPointer(objc.getClass("NSWorkspace"), objc.sel("sharedWorkspace"));
+    const app = workspace && objc.sendPointer(workspace, objc.sel("frontmostApplication"));
+    return !!app && objc.sendPid(app, objc.sel("processIdentifier")) === pid;
+  } catch {
+    return false;
+  }
 }
 
 function withPanelSetter(

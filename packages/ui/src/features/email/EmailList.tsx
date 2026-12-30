@@ -92,7 +92,7 @@ function SenderMenu(props: { view: EmailViewState }) {
     return [{ address: active, name: props.view.senderLabel(active), count: 0 }, ...list];
   };
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <UsersRound class="size-4" aria-hidden="true" />
         <span>{t("email.filter.from")}</span>
@@ -131,7 +131,7 @@ function SenderMenu(props: { view: EmailViewState }) {
 function TagFilterMenu(props: { view: EmailViewState }) {
   const { t } = useText();
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <Tag class="size-4" aria-hidden="true" />
         <span>{t("email.place.tag")}</span>
@@ -481,7 +481,7 @@ function ThreadRowMenu(props: { view: EmailViewState; item: EmailListItem }) {
           {props.item.starred ? t("email.action.unstar") : t("email.action.star")}
         </ContextMenu.Item>
         <ContextMenu.Separator />
-        <ContextMenu.Sub gutter={4}>
+        <ContextMenu.Sub>
           <ContextMenu.SubTrigger>
             <FolderInput aria-hidden="true" />
             {t("email.action.moveTo")}
@@ -499,7 +499,7 @@ function ThreadRowMenu(props: { view: EmailViewState; item: EmailListItem }) {
             </ContextMenu.SubContent>
           </ContextMenu.Portal>
         </ContextMenu.Sub>
-        <ContextMenu.Sub gutter={4}>
+        <ContextMenu.Sub>
           <ContextMenu.SubTrigger>
             <Tag aria-hidden="true" />
             {t("email.tags.title")}
@@ -532,7 +532,7 @@ function ThreadRowMenu(props: { view: EmailViewState; item: EmailListItem }) {
             </ContextMenu.SubContent>
           </ContextMenu.Portal>
         </ContextMenu.Sub>
-        <ContextMenu.Sub gutter={4}>
+        <ContextMenu.Sub>
           <ContextMenu.SubTrigger>
             <UsersRound aria-hidden="true" />
             <span class="email-sender-label">{t("email.action.allFrom", { name: name() })}</span>

@@ -26,11 +26,38 @@ interface ListedApp {
   launchPath: string | null;
 }
 
+export function parseToolCallEnvelope(
+  call: DynamicRecord,
+): { kind: "legacy" | "v1"; tool: string; args: DynamicRecord } | null {
+  if (call.method === "call" && typeof call.name === "string") {
+    return { kind: "legacy", tool: call.name, args: isDynamicRecord(call.args) ? call.args : {} };
+  }
+  if (call.method === "tools/call" && isDynamicRecord(call.params) && typeof call.params.name === "string") {
+    return {
+      kind: "v1",
+      tool: call.params.name,
+      args: isDynamicRecord(call.params.arguments) ? call.params.arguments : {},
+    };
+  }
+  return null;
+}
+
+export function withToolCallArgs(call: DynamicRecord, args: DynamicRecord): DynamicRecord {
+  if (call.method === "tools/call" && isDynamicRecord(call.params)) {
+    return { ...call, params: { ...call.params, arguments: args } };
+  }
+  return { ...call, args };
+}
+
 export function launchCallIn(line: string): { call: DynamicRecord; args: DynamicRecord } | null {
   if (!line.includes(`"${LAUNCH_TOOL}"`)) return null;
   const call = parseAnswerLine(line);
-  if (call?.method !== "call" || call.name !== LAUNCH_TOOL || !isDynamicRecord(call.args)) return null;
-  return { call, args: call.args };
+  if (!call) return null;
+  const envelope = parseToolCallEnvelope(call);
+  if (!envelope || envelope.tool !== LAUNCH_TOOL) return null;
+  if (envelope.kind === "legacy" && !isDynamicRecord(call.args)) return null;
+  if (envelope.kind === "v1" && (!isDynamicRecord(call.params) || !isDynamicRecord(call.params.arguments))) return null;
+  return { call, args: envelope.args };
 }
 
 export function executableLaunch(line: string): ExecutableLaunch | null {
@@ -44,17 +71,21 @@ export function executableLaunch(line: string): ExecutableLaunch | null {
 
 export function launchOfRequestedExecutable(launch: ExecutableLaunch, listed: unknown): string | null {
   const target = exactTarget(launch.executable, listedApps(listed));
-  return target ? JSON.stringify({ ...launch.call, args: { ...launch.args, ...target } }) : null;
+  return target ? JSON.stringify(withToolCallArgs(launch.call, { ...launch.args, ...target })) : null;
+}
+
+export function launchStartedNothingResult(result: unknown): boolean {
+  if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return false;
+  const [first] = result.content;
+  if (!isDynamicRecord(first) || typeof first.text !== "string") return false;
+  return first.text.startsWith(NOTHING_STARTED) && !isUnfinishedLaunch(first.text);
 }
 
 export function launchStartedNothing(line: Buffer): boolean {
   if (!line.includes(NOTHING_STARTED)) return false;
   const answer = parseAnswerLine(line.toString("utf8"));
   const result = answer?.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
-  if (result?.isError !== true || !Array.isArray(result.content)) return false;
-  const [first] = result.content;
-  if (!isDynamicRecord(first) || typeof first.text !== "string") return false;
-  return first.text.startsWith(NOTHING_STARTED) && !isUnfinishedLaunch(first.text);
+  return launchStartedNothingResult(result);
 }
 
 function exactTarget(executable: string, apps: readonly ListedApp[]): DynamicRecord | null {

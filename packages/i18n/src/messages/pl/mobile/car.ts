@@ -46,13 +46,15 @@ export const messages = {
     "OpenBot nie może jeszcze odczytać ustawień głosu. Odblokuj telefon i spróbuj ponownie.",
   "mobile.car.voice.needsUnlockShort": "Odblokuj telefon i spróbuj ponownie",
   "mobile.car.voice.needsVoiceMatch":
-    "Aby rozmawiać w aucie, otwórz OpenBot na telefonie i włącz „{setting}” w Ustawienia > {section} > {page}.",
-  "mobile.car.voice.needsVoiceMatchShort": "Włącz „{setting}” w OpenBot na telefonie",
+    "Aby rozmawiać w aucie, włącz „{setting}” w OpenBot na telefonie: stuknij swoje imię na dole paska bocznego, a potem {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort":
+    "Włącz „{setting}” w OpenBot na telefonie: stuknij swoje imię na pasku bocznym",
   "mobile.car.voice.needsReplyVoice":
     "Wybierz głos odpowiedzi w OpenBot na telefonie: Ustawienia > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "Wybierz głos odpowiedzi w OpenBot na telefonie",
-  "mobile.car.voice.needsVoiceModel": "Pobierz model głosu w OpenBot na telefonie: Ustawienia > {section} > {setting}.",
-  "mobile.car.voice.needsVoiceModelShort": "Pobierz model głosu w OpenBot na telefonie",
+  "mobile.car.voice.needsVoiceModel":
+    "Pobierz Supertonic 3 w OpenBot na telefonie: Ustawienia > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "Pobierz Supertonic 3 w OpenBot na telefonie",
   "mobile.car.voice.ok": "OK",
   "mobile.car.action.mute": "Wycisz",
   "mobile.car.action.unmute": "Odcisz",

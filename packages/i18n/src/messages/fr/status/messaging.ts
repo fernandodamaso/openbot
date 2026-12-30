@@ -37,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Cette demande n’est plus active.",
   "status.messaging.onlyRequester": "Seul {user} peut faire cela. L’hôte OpenBot peut aussi répondre.",
   "status.messaging.hostOnly": "Seul l’hôte OpenBot peut répondre à cette demande.",
+  "status.messaging.approvalTooLong":
+    "Cette demande est trop longue pour être affichée ici. Lisez-la en entier dans OpenBot, sur l’hôte OpenBot, pour l’autoriser.",
   "status.messaging.filesSkipped": "Certains fichiers n’ont pas été envoyés : {names}.",
   "status.messaging.orchestratorName": "Orchestrateur Slack",
   "status.messaging.orchestratorTitle": "Répond dans Slack et consulte l’équipe",
@@ -69,6 +71,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "Aucun agent ne peut encore répondre ici. Dans OpenBot, ouvrez Marketplace > Apps > WhatsApp et ajoutez le WhatsApp Orchestrator.",
   "status.messaging.whatsappApprovalMenu": "Répondez 1 pour approuver ou 2 pour refuser.",
+  "status.messaging.whatsappDenyMenu": "Répondez 2 pour refuser.",
   "status.messaging.whatsappStopMenu": "Répondez « stop » pour arrêter.",
   "status.messaging.whatsappQuotedMedia": "Pièce jointe",
   "status.messaging.whatsappPairingCode":

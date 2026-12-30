@@ -1,7 +1,7 @@
 import type { StudioHistoryInput, StudioHistoryResult, StudioVersion } from "@openbot/contracts/game-studio";
 import { ArrowLeft, Button, IconButton, RotateCcw } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import controller from "../../assets/game-studio/controller.webp";
+import appWindow from "../../assets/game-studio/app-window.webp";
 import type { AgentMessage } from "../../data";
 import { useText } from "../../text";
 import { ChatVisual } from "../conversation/ChatVisual";
@@ -18,6 +18,7 @@ export function StudioHistory(props: {
   onRead: (input: Exclude<StudioHistoryInput, { kind: "restore" }>) => Promise<StudioHistoryResult>;
   preparePreview?: ((html: string) => Promise<{ src: string; release: () => void } | null>) | undefined;
   onRestore: (selected: StudioVersion, current: StudioVersion) => Promise<StudioHistoryResult>;
+  onVersionShown?: ((shown: boolean) => void) | undefined;
   onClose: () => void;
   isAppShortcut: (event: KeyboardEvent) => boolean;
 }) {
@@ -30,6 +31,10 @@ export function StudioHistory(props: {
   const [notice, setNotice] = createSignal("");
   const current = () => page()?.items[0];
   const earlier = () => (selection()?.id === current()?.id ? undefined : selection());
+  const versionShown = createMemo(() => earlier() !== undefined);
+  createEffect(versionShown, (shown) => {
+    props.onVersionShown?.(shown);
+  });
   const busy = () => props.busy || page()?.busy === true;
   const canRestore = () => page()?.canRestore && !!earlier() && preview()?.kind !== "empty";
   const footerOpen = () => !!notice() || failed() || canRestore() || (page()?.canRestore && busy());
@@ -289,7 +294,7 @@ export function StudioHistory(props: {
                   </div>
                 ) : (
                   <div class="studio-cover">
-                    <img src={controller} alt="" draggable={false} />
+                    <img src={appWindow} alt="" draggable={false} />
                     <div class="studio-cover-status" role="status">
                       <p>{previewNotice(value.kind)}</p>
                       <Show when={value.kind === "unavailable"}>

@@ -24,7 +24,7 @@ import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { Marked, type MarkedExtension, type Token, type Tokens, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
-import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { blockDirectionOverride, textDirection } from "../../content-direction";
 import type { ComposerAgent } from "../../data";
@@ -38,7 +38,17 @@ import { ComparisonTable } from "./ComparisonTable";
 import { useCodePreviewKind } from "./chat-chart-view";
 import { DataTable, TableRows } from "./DataTable";
 import { MathFormula } from "./MathFormula";
-import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
+import {
+  createRichMessageLookups,
+  isPlainRichText,
+  linkTitle,
+  MessageLink,
+  RichMessageLookupsContext,
+  RichMessageText,
+  type RichMessageTextProps,
+  StreamingTailText,
+  safeBrowserUrl,
+} from "./RichMessageText";
 import {
   sameStreamingTailOffsets,
   streamingTailInside,
@@ -192,11 +202,20 @@ class LexerCache<T> {
   #characters = 0;
 
   get(body: string): T | undefined {
-    return this.#entries.get(body);
+    const value = this.#entries.get(body);
+    if (value === undefined) return undefined;
+    this.#entries.delete(body);
+    this.#entries.set(body, value);
+    return value;
   }
 
   set(body: string, tokens: T): void {
-    if (body.length > LEXER_CACHE_CHARACTERS || this.#entries.has(body)) return;
+    if (body.length > LEXER_CACHE_CHARACTERS) return;
+    if (this.#entries.has(body)) {
+      this.#entries.delete(body);
+      this.#entries.set(body, tokens);
+      return;
+    }
     this.#entries.set(body, tokens);
     this.#characters += body.length;
     for (const oldest of this.#entries.keys()) {
@@ -271,9 +290,23 @@ function endsWithBlock(tokens: Token[], block: SourceToken): boolean {
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedMarkdown | undefined;
   const fromAgentText = () => props.agentReply === true || props.agentText === true;
-  const tokens = createMemo(() => {
+  const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden);
+  createEffect(
+    () => props.streaming === true || hidden(),
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const sync = () => setHidden(document.hidden);
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => {
+        document.removeEventListener("visibilitychange", sync);
+      };
+    },
+  );
+  const tokens = createMemo<TokensList>((previous) => {
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
     const fromAgent = fromAgentText();
+    if (props.streaming === true && hidden() && previous !== undefined) return previous;
     if (props.streaming !== true) {
       streamed = undefined;
       const wrapped = fromAgent && props.cut ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
@@ -307,6 +340,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       return all.filter((token) => token.type !== "space" && token.type !== "def").slice(0, EXCERPT_BLOCK_LIMIT);
     return splitChatPages(all, props.pages?.ids);
   });
+  const lookups = createRichMessageLookups(props);
   const fileDirectory = createMemo(() => (props.document || props.agentReply ? null : messageFileDirectory(tokens())), {
     equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
   });
@@ -344,7 +378,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   );
 
   return (
-    <>
+    <RichMessageLookupsContext value={lookups}>
       <MarkdownBlocks
         tokens={shownTokens()}
         agentReply={props.agentReply}
@@ -356,7 +390,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       <Show when={props.showCitationFooter !== false && (props.citations?.length ?? 0) > 0}>
         <RichMessageText {...contentProps()} body="" />
       </Show>
-    </>
+    </RichMessageLookupsContext>
   );
 }
 
@@ -364,13 +398,20 @@ export function MarkdownInlineText(
   props: Pick<MarkdownMessageTextProps, "body" | "agents" | "onSelectAgent" | "onOpenLink">,
 ) {
   const tokens = createMemo(() => lexInlineTokens(props.body));
-  const contentProps = (): MarkdownContentProps => ({
-    agents: props.agents,
-    onSelectAgent: props.onSelectAgent,
-    onOpenLink: props.onOpenLink,
-    fileDirectory: messageFileDirectory(tokens()),
-  });
-  return <MarkdownInline tokens={tokens()} content={contentProps()} />;
+  const lookups = createRichMessageLookups(props);
+  const contentProps = createMemo(
+    (): MarkdownContentProps => ({
+      agents: props.agents,
+      onSelectAgent: props.onSelectAgent,
+      onOpenLink: props.onOpenLink,
+      fileDirectory: messageFileDirectory(tokens()),
+    }),
+  );
+  return (
+    <RichMessageLookupsContext value={lookups}>
+      <MarkdownInline tokens={tokens()} content={contentProps()} />
+    </RichMessageLookupsContext>
+  );
 }
 
 interface RenderedToken {
@@ -551,7 +592,13 @@ function MarkdownBlocks(props: {
           )}
         </Match>
         <Match when={tokenOf("chatPage")?.messageId} keyed>
-          {(messageId) => <div class="message-markdown-page">{untrack(() => content().pages)?.render(messageId)}</div>}
+          {(messageId) => (
+            <div class="message-markdown-page">
+              <RichMessageLookupsContext value={null}>
+                {untrack(() => content().pages)?.render(messageId)}
+              </RichMessageLookupsContext>
+            </div>
+          )}
         </Match>
         <Match when={item().token.type} keyed>
           {(type) => (
@@ -1433,17 +1480,37 @@ function RichText(props: {
   streaming?: boolean | undefined;
   streamingTailAfter?: number | undefined;
 }) {
+  const trail = useStreamingReveal();
+  const body = () => (props.streaming ? hideIncompleteEmphasisMarker(props.body) : props.body);
+  const tailAfter = () => props.streamingTailAfter ?? 0;
+  const mode = createMemo<"plain" | "tail" | "rich">(() => {
+    const text = body();
+    if (!isPlainRichText(text, props.content.agents, props.content.attachments, props.content.citations)) {
+      return "rich";
+    }
+    const after = props.streamingTailAfter;
+    if (after !== undefined && after < streamingTrailReach(trail?.() ?? [])) return "tail";
+    return "plain";
+  });
   return (
-    <RichMessageText
-      {...props.content}
-      body={props.streaming ? hideIncompleteEmphasisMarker(props.body) : props.body}
-      showCitationFooter={false}
-      streamingTailAfter={props.streamingTailAfter}
-    />
+    <Switch fallback={body()}>
+      <Match when={mode() === "rich"}>
+        <RichMessageText
+          {...props.content}
+          body={body()}
+          showCitationFooter={false}
+          streamingTailAfter={props.streamingTailAfter}
+        />
+      </Match>
+      <Match when={mode() === "tail"}>
+        <StreamingTailText body={body()} after={tailAfter()} />
+      </Match>
+    </Switch>
   );
 }
 
 function hideIncompleteEmphasisMarker(body: string): string {
+  if (!body.includes("*") && !body.includes("_")) return body;
   const characters = [...body];
   const markers = incompleteEmphasisMarkers(characters);
   for (const marker of markers.reverse()) characters.splice(marker.index, marker.length);

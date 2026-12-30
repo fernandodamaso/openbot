@@ -16,13 +16,15 @@ export function isAnnouncement(answer: ConversationMessage, provider: AgentProvi
 }
 
 export function moveAnnouncementsToSteps(
-  messages: readonly ConversationMessage[],
+  messages: ConversationMessage[],
   turnIds: readonly string[],
   provider: AgentProviderRef | undefined,
 ): void {
   for (const turnId of turnIds) {
     const answer = latestTurnAnswer(messages, turnId);
-    if (answer && isAnnouncement(answer, provider)) answer.itemType = "commentary";
+    if (!answer || !isAnnouncement(answer, provider)) continue;
+    const index = messages.indexOf(answer);
+    if (index !== -1) messages[index] = { ...answer, itemType: "commentary" };
   }
 }
 

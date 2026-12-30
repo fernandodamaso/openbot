@@ -12,7 +12,7 @@ import { router } from "expo-router";
 import { Button, Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { AppState, Pressable, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useFullVisualPreference } from "@/features/settings/model/visual-preview";
@@ -42,6 +42,28 @@ import { useListSettled } from "./use-list-settled";
 import { useMediaFile } from "./use-media-file";
 
 const reportedVisualHeights = new Map<string, number>();
+
+let imageMemoryWarningUsers = 0;
+let imageMemoryWarningSub: { remove: () => void } | null = null;
+
+export function useImageMemoryWarning() {
+  useEffect(() => {
+    imageMemoryWarningUsers += 1;
+    if (imageMemoryWarningUsers === 1) {
+      imageMemoryWarningSub = AppState.addEventListener("memoryWarning", () => {
+        reportedVisualHeights.clear();
+        void Image.clearMemoryCache();
+      });
+    }
+    return () => {
+      imageMemoryWarningUsers -= 1;
+      if (imageMemoryWarningUsers === 0) {
+        imageMemoryWarningSub?.remove();
+        imageMemoryWarningSub = null;
+      }
+    };
+  }, []);
+}
 
 const UNKNOWN_RATIO = 3 / 4;
 const WARM_HOLD_MS = 120;
@@ -204,6 +226,7 @@ function ChatFileAttachment({
 }: ChatAttachmentProps & {
   playsAfterDownload?: boolean;
 }) {
+  useImageMemoryWarning();
   const text = useText();
   const { t, format, sourceText } = text;
   const [fileColor, muted] = useThemeColor(["success", "muted"]);
@@ -299,6 +322,7 @@ function ChatFileAttachment({
                   {shownUpload !== undefined && uri ? (
                     <Image
                       source={uri}
+                      recyclingKey={`${serverId}:${attachment.id}:upload`}
                       blurRadius={UPLOAD_BLUR_RADIUS}
                       transition={0}
                       contentFit="contain"
@@ -309,6 +333,7 @@ function ChatFileAttachment({
                   <Animated.View style={[FILL, revealStyle]}>
                     <Image
                       source={uri}
+                      recyclingKey={`${serverId}:${attachment.id}`}
                       placeholder={thumbhashPlaceholder(attachment)}
                       placeholderContentFit="contain"
                       transition={localUri ? 0 : 220}

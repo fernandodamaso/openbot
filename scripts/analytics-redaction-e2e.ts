@@ -7,10 +7,12 @@ import { join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { translateFor } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import { z } from "zod";
 import { connectChannelE2e } from "./channel-e2e-support";
 import { mcpServerConfig } from "./mcp-e2e-support";
+import { openRailPage } from "./page-rail-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/analytics-redaction-e2e");
 const portFlag = process.argv.find((argument) => argument.startsWith("--capture-port="));
@@ -152,6 +154,7 @@ async function waitForEvent(name: string, match: (event: Captured) => boolean = 
   }
 }
 
+const t = translateFor("en");
 const logger = createOpenBotLogger("analytics-redaction-e2e");
 const { page, close } = await connectChannelE2e("analytics-redaction-e2e");
 
@@ -251,6 +254,37 @@ try {
   };
   const opened = await waitForEvent("desktop_app_opened");
   check("the renderer reports that the app opened", opened.properties.surface === "desktop", opened.properties);
+
+  const railOpens = () => captured.filter((event) => event.name === "rail_page_opened");
+  const railPage = (id: string) => (event: Captured) => event.properties.page === id;
+  const savedPins = await page.evaluate(() => localStorage.getItem("openbot:rail-pins"));
+  cleanup.push(() =>
+    page.evaluate((pins) => {
+      if (pins === null) localStorage.removeItem("openbot:rail-pins");
+      else localStorage.setItem("openbot:rail-pins", pins);
+    }, savedPins),
+  );
+  await page.evaluate(() => localStorage.removeItem("openbot:rail-pins"));
+  await page.reload();
+  await openRailPage(page, t("app.rail.usage"));
+  await waitForEvent("rail_page_opened", railPage("usage"));
+  await openRailPage(page, t("app.rail.usage"));
+  await openRailPage(page, t("app.rail.schedule"));
+  await waitForEvent("rail_page_opened", railPage("schedule"));
+  const railVisits = railOpens().map(({ properties }) => ({ page: properties.page, source: properties.source }));
+  check(
+    "a page opened from the page rail reports the page and the place, once",
+    JSON.stringify(railVisits) ===
+      JSON.stringify([
+        { page: "usage", source: "rail" },
+        { page: "schedule", source: "more" },
+      ]),
+    railVisits,
+  );
+  await page
+    .getByRole("navigation", { name: t("app.rail.label"), exact: true })
+    .getByRole("button", { name: t("app.rail.agents"), exact: true })
+    .click();
 
   const agent = await createAgent("Answers", "Say hello to");
   cleanup.push(() => page.evaluate((id) => window.openbot.agent.deleteAgent(id), agent.id));

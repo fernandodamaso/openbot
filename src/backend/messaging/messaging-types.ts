@@ -63,7 +63,7 @@ export function chatFailureReason(error: string | null | undefined): string | nu
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   const poolProvider = poolSignInProvider(error);
   if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
-  return stallReason(error);
+  return contextOverflowReason(error) ?? stallReason(error);
 }
 
 function poolSignInProvider(error: string): string | null {
@@ -75,16 +75,23 @@ function poolSignInProvider(error: string): string | null {
 
 const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
 
+function isSafeProviderName(provider: string): boolean {
+  return !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
+}
+
+function contextOverflowReason(error: string): string | null {
+  const provider = sourceTextValues(error, "error.provider.customEndpointContextOverflow")?.provider;
+  if (provider === undefined) return null;
+  return isSafeProviderName(provider) ? error : sourceText("error.provider.contextOverflow");
+}
+
 function stallReason(error: string): string | null {
   const provider = (
     sourceTextValues(error, "error.agent.turnStalled") ??
     sourceTextValues(error, "error.agent.endpointUnreachable") ??
     sourceTextValues(error, "error.provider.serviceUnreachableTryAgain")
   )?.provider;
-  if (provider !== undefined) {
-    const safe = !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
-    return safe ? error : sourceText("status.messaging.stalled");
-  }
+  if (provider !== undefined) return isSafeProviderName(provider) ? error : sourceText("status.messaging.stalled");
   return sourceTextValues(error, "error.agent.stepStalled") === null ? null : sourceText("status.messaging.stalled");
 }
 
@@ -128,7 +135,7 @@ export type InboundAction =
   | (InboundActionBase & { type: "approval"; decision: "accept" | "decline" })
   | (InboundActionBase & { type: "stop" });
 
-interface MessageButton {
+export interface MessageButton {
   action: "accept" | "decline" | "stop";
   label: string;
   token: string;
@@ -200,6 +207,7 @@ export class MessagingAdapterError extends Schema.TaggedError<MessagingAdapterEr
 export interface MessagingAdapter {
   readonly platform: MessagingPlatform;
   readonly searchesHistory?: boolean;
+  fits(body: MessageBody): boolean;
   identify(): Effect.Effect<ConnectionIdentity, MessagingAdapterError>;
   post(target: MessageTarget, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;
   edit(target: MessageTarget, messageId: string, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;

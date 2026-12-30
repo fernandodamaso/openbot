@@ -1,7 +1,7 @@
 import type { HostedServerIssue } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ConfirmDialog } from "../../confirm-dialog";
 import { ErrorReference } from "../../error-reference";
 import { Download, Moon, RefreshCw, TriangleAlert } from "../../icons";
@@ -30,6 +30,7 @@ export interface ServerStatusDialogProps {
   updateVersion?: string | null;
   remainingSeconds?: number;
   detail?: string | null;
+  nextStep?: string | null;
   reference?: string | null;
   since: number;
 }
@@ -133,7 +134,13 @@ export function ServerStatusDialog(props: ServerStatusDialogProps) {
     >
       <ol class="restart-server-steps" aria-label={t("server.status.steps")}>
         <For each={steps()}>
-          {(step) => <StepRow status={status(step)} label={t(STEP_TEXT[step].label)} detail={stepDetail(step)} />}
+          {(step) => (
+            <StepRow status={status(step)} label={t(STEP_TEXT[step].label)} detail={stepDetail(step)}>
+              <Show when={step === "connect" && current() === "connect" && props.nextStep}>
+                {(text) => <span class="restart-server-step-detail">{text()}</span>}
+              </Show>
+            </StepRow>
+          )}
         </For>
       </ol>
       <p class="server-status-meta">

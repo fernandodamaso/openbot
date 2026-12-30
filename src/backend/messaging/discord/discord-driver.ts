@@ -101,6 +101,10 @@ class DiscordAdapter implements MessagingAdapter {
     });
   }
 
+  fits(body: MessageBody): boolean {
+    return body.text.length <= DISCORD_MESSAGE_TEXT_LIMIT;
+  }
+
   readonly post = Effect.fnUntraced(function* (
     this: DiscordAdapter,
     target: MessageTarget,

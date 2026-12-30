@@ -28,7 +28,6 @@ import {
   WATCH_REPLY_LIMIT,
   type WatchAgent,
   type WatchChannel,
-  type WatchQuestion,
   type WatchSnapshot,
   type WatchWait,
   watchAgentsWithinLimit,
@@ -36,6 +35,7 @@ import {
   watchText,
   watchTimestamp,
 } from "@openbot/contracts/watch-protocol";
+import { watchQuestion } from "@openbot/contracts/watch-question";
 import { type AppFormat, createFormat, formatUpdatedAt } from "@openbot/i18n/format";
 import {
   localizeSourceText,
@@ -80,6 +80,8 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
   "mobile.watch.offline.unlock",
+  "mobile.watch.offline.network",
+  "mobile.watch.offline.phoneUpdate",
   "mobile.watch.list.pinned",
   "mobile.watch.settings.title",
   "mobile.watch.settings.theme",
@@ -208,18 +210,14 @@ function questionWait(prompt: AgentRuntimePrompt): WatchWait {
   if (secret) {
     return { kind: "phone", reason: "question", text: watchText(secret.question) ?? watchText(secret.header) };
   }
+  const limited = questions.find((question) => question.maxChoices !== undefined && question.maxChoices > 1);
+  if (limited) {
+    return { kind: "phone", reason: "question", text: watchText(limited.question) ?? watchText(limited.header) };
+  }
   return {
     kind: "question",
     requestId: String(prompt.requestId),
-    questions: questions.slice(0, 10).map(
-      (question): WatchQuestion => ({
-        id: question.id,
-        header: watchText(question.header, 80) ?? "",
-        question: watchText(question.question) ?? question.header,
-        options: (question.options ?? []).map((option) => option.label).slice(0, 8),
-        multiSelect: question.multiSelect === true,
-      }),
-    ),
+    questions: questions.slice(0, 10).map(watchQuestion),
   };
 }
 

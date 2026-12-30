@@ -281,6 +281,19 @@ export function useChannelTurns(serverId: string): readonly AgentRuntimeChannelT
   return useSyncExternalStore(subscribe, select);
 }
 
+export function useWaitsForBackgroundWork(serverId: string, agentId: string, taskId: string | null): boolean {
+  const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const subscribe = useLiveKeySubscription(liveState, "backgroundWorkByServer");
+  const select = useCallback(
+    () =>
+      liveState
+        .get()
+        .backgroundWorkByServer[serverId]?.some((work) => work.agentId === agentId && work.taskId === taskId) ?? false,
+    [liveState, serverId, agentId, taskId],
+  );
+  return useSyncExternalStore(subscribe, select);
+}
+
 export function useSilentTurn(serverId: string, turnId: string | null) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
   const subscribe = useLiveKeySubscription(liveState, "silentTurnsByServer");

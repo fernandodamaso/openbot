@@ -2,6 +2,7 @@ import type { PlanLimitListedWindow, PlanLimitRow, PlanLimits } from "@openbot/t
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { Pressable, View, type ViewStyle } from "react-native";
+import { Touchable } from "react-native-gesture-handler";
 import {
   lowestPlanLimitsFirst,
   mostLeftAccountPerProvider,
@@ -96,28 +97,40 @@ export function PlanLimitsHeaderButton({
       ) : null}
     </View>
   );
+  const label = t("mobile.server.planLimits.button", { summary });
+  const openPlanLimits = () => {
+    void haptics.impact("soft");
+    router.push({ pathname: "/plan-limits", params: { serverId } });
+  };
+  if (!isAndroid)
+    return (
+      <Touchable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        activeOpacity={0.6}
+        hitSlop={4}
+        onPress={openPlanLimits}
+      >
+        {content}
+      </Touchable>
+    );
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("mobile.server.planLimits.button", { summary })}
+      accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      android_ripple={isAndroid ? HEADER_RIPPLE : undefined}
-      className={isAndroid ? "h-12 justify-center rounded-full" : undefined}
+      android_ripple={HEADER_RIPPLE}
+      className="h-12 justify-center rounded-full"
       hitSlop={4}
-      style={({ pressed }) => (!isAndroid && pressed ? { opacity: 0.6 } : undefined)}
-      onPress={() => {
-        void haptics.impact("soft");
-        router.push({ pathname: "/plan-limits", params: { serverId } });
-      }}
+      onPress={openPlanLimits}
     >
-      {isAndroid ? (
-        <View className="overflow-hidden rounded-full" style={androidGlass}>
-          {content}
-        </View>
-      ) : (
-        content
-      )}
+      <View className="overflow-hidden rounded-full" style={androidGlass}>
+        {content}
+      </View>
     </Pressable>
   );
 }

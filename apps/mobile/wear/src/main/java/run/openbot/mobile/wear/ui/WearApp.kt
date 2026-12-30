@@ -85,6 +85,7 @@ private fun ReadyNavigation(store: WatchStore) {
     agentRoute(RouteKind.Detail) { agent, _ -> AgentDetailScreen(agent, nav) }
     agentRoute(RouteKind.Questions) { agent, _ -> QuestionFlowScreen(agent, nav) }
     agentRoute(RouteKind.Listen) { agent, _ -> ListenScreen(Recipient.Agent(agent), agent.reply.orEmpty()) { nav.popBackStack() } }
+    agentRoute(RouteKind.Talk) { agent, _ -> VoiceScreen(Recipient.Agent(agent)) { nav.popBackStack() } }
     agentRoute(RouteKind.ReviewMessage) { agent, entry ->
       ReviewScreen(Recipient.Agent(agent), ComposeTarget.Message(agent.key), Routes.argument(entry, RouteKind.TEXT), nav)
     }
@@ -102,6 +103,7 @@ private fun ReadyNavigation(store: WatchStore) {
     channelRoute(RouteKind.ChannelListen) { channel, _ ->
       ListenScreen(Recipient.Channel(channel), channel.message.orEmpty()) { nav.popBackStack() }
     }
+    channelRoute(RouteKind.ChannelTalk) { channel, _ -> VoiceScreen(Recipient.Channel(channel)) { nav.popBackStack() } }
     channelRoute(RouteKind.ReviewChannel) { channel, entry ->
       ReviewScreen(Recipient.Channel(channel), ComposeTarget.Channel(channel.key), Routes.argument(entry, RouteKind.TEXT), nav)
     }

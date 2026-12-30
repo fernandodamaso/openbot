@@ -10,6 +10,8 @@ import {
   type AgentModelOption,
   type AgentSummary,
   agentAutomationAllowed,
+  agentAutomationLevel,
+  agentAutomationViewAllowed,
   type CreateRoutineInput,
   type DeleteRoutineInput,
   isAgentModel,
@@ -46,6 +48,7 @@ import {
 } from "../backend/agent/model-tools";
 import { onlyAnnouncesNextStep } from "../backend/agent/plan-continuation";
 import { ProviderUnavailableError } from "../backend/agent/provider-unavailable";
+import type { ScriptRoutineRun } from "../backend/agent/routine-scheduler";
 import type { AgentActivity, AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
@@ -72,6 +75,7 @@ import { HttpError } from "./team-api/http-error";
 import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 
 const logger = createOpenBotLogger("automation");
+const SERVER_NAME_HEADER = "x-openbot-server-name";
 
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
@@ -109,9 +113,14 @@ export interface AutomationTeammateInput {
   runtime: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort"> & { providerAccountId?: string };
 }
 
+type ScriptRun = Pick<ScriptRoutineRun, "id" | "deliveryId" | "status" | "error" | "waitMatched" | "wokenWaitId">;
+
 export interface AutomationServerOptions {
   root: string;
-  listAgents: () => readonly (AgentRuntime & AgentAvatarIdentity & Pick<AgentSummary, "name" | "allowAutomation">)[];
+  serverName: () => string | null;
+  listAgents: () => readonly (AgentRuntime &
+    AgentAvatarIdentity &
+    Pick<AgentSummary, "name" | "allowAutomation" | "automationLevel">)[];
   renderAvatar: (
     agent: AgentAvatarIdentity,
     options: AgentAvatarRenderOptions,
@@ -133,7 +142,7 @@ export interface AutomationServerOptions {
     routineId: string;
     payload: string;
     waitId?: string;
-  }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">, AgentLifecycleFailed>;
+  }) => Effect.Effect<ScriptRun, AgentLifecycleFailed>;
   sendMessage: AgentService["sendQueuedMessage"];
   agentActivity: AgentService["agentActivity"];
   getLocalAttention: AgentService["getLocalAttention"];
@@ -164,7 +173,7 @@ export class AutomationServer {
       Effect.suspend(() => {
         const wanted =
           !this.#stopped &&
-          this.#options.listAgents().some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()));
+          this.#options.listAgents().some((agent) => agentAutomationViewAllowed(agent, this.#options.agentDefaults()));
         if (wanted && !this.#server) return this.#start();
         if (!wanted) return this.#close();
         return Effect.void;
@@ -252,6 +261,8 @@ export class AutomationServer {
       const path = url.pathname;
       if (path === "/v1/agents") {
         if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+        const serverName = this.#options.serverName();
+        if (serverName) response.setHeader(SERVER_NAME_HEADER, encodeURIComponent(String(toLogValue(serverName))));
         return send(response, 200, this.#listAgents());
       }
       const agentMatch = AGENT_PATH.exec(path);
@@ -296,8 +307,8 @@ export class AutomationServer {
     route: string,
     encodedRequestId: string | undefined,
   ): Promise<void> {
-    const agent = this.#requireAgent(agentId);
     if (route === "avatar") {
+      const agent = this.#requireAgent(agentId, "view");
       if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
       const avatarOptions = avatarRenderOptions(url.searchParams);
       const version = agentAvatarVersion(agent);
@@ -319,6 +330,7 @@ export class AutomationServer {
       response.end(bytes);
       return;
     }
+    this.#requireAgent(agentId, "full");
     if (route.startsWith("deliveries/")) {
       if (request.method !== "GET") throw new HttpError(405, "method not allowed");
       return send(response, 200, this.#readDelivery(agentId, encodedRequestId));
@@ -525,14 +537,16 @@ export class AutomationServer {
     return { id, status, turnId, error, answer, ...(earlierAnswers.length > 0 ? { earlierAnswers } : {}) };
   }
 
-  #requireAgent(agentId: string, routine = false) {
+  #requireAgent(agentId: string, access: "view" | "full" = "full", routine = false) {
     const agent = this.#options.listAgents().find((candidate) => candidate.id === agentId);
     if (!agent) throw new HttpError(404, "not found");
-    if (!agentAutomationAllowed(agent, this.#options.agentDefaults()))
+    const level = agentAutomationLevel(agent, this.#options.agentDefaults());
+    if (level === "off")
       throw new HttpError(
         403,
         routine ? sourceText("error.agent.automationOff") : sourceText("error.agent.localScriptsOff"),
       );
+    if (access === "full" && level !== "full") throw new HttpError(403, sourceText("error.agent.localScriptsViewOnly"));
     return agent;
   }
 
@@ -547,12 +561,12 @@ export class AutomationServer {
       const error = sourceText("error.agent.automationPayloadTooLong", { limit: INPUT_LIMITS.automationPayload });
       return send(response, 413, { error });
     }
-    this.#requireAgent(agentId, true);
+    this.#requireAgent(agentId, "full", true);
     if (!this.#options.listRoutines(agentId).some((routine) => routine.id === routineId)) {
       return send(response, 404, { error: sourceText("error.backend.routineGone") });
     }
     const now = this.#takeSlot(agentId, true);
-    let run: Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">;
+    let run: ScriptRun;
     try {
       run = await runCauseEffect(
         this.#options.runRoutine({ agentId, routineId, payload, ...(waitId === undefined ? {} : { waitId }) }),
@@ -563,7 +577,7 @@ export class AutomationServer {
       throw error;
     }
     logger.info(`A local script ran routine ${routineId} of agent ${agentId}.`);
-    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run) });
+    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run), ...waitFields(run) });
   }
 
   #takeSlot(agentId: string, routine = false): number {
@@ -586,18 +600,26 @@ export class AutomationServer {
 
   #listAgents() {
     const activity = this.#options.agentActivity();
-    return this.#options
-      .listAgents()
-      .filter((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()))
-      .map((agent) => ({
-        id: agent.id,
-        name: agent.name,
-        avatarVersion: agentAvatarVersion(agent),
-        ...agentStatus(activity.get(agent.id), this.#options.getLocalAttention(agent.id)),
-        routines: this.#options
-          .listRoutines(agent.id)
-          .map((routine) => ({ id: routine.id, name: routine.name, active: routine.active })),
-      }));
+    const defaults = this.#options.agentDefaults();
+    return this.#options.listAgents().flatMap((agent) => {
+      const level = agentAutomationLevel(agent, defaults);
+      if (level === "off") return [];
+      return [
+        {
+          id: agent.id,
+          name: agent.name,
+          access: level,
+          avatarVersion: agentAvatarVersion(agent),
+          ...agentStatus(activity.get(agent.id), this.#options.getLocalAttention(agent.id)),
+          routines:
+            level === "full"
+              ? this.#options
+                  .listRoutines(agent.id)
+                  .map((routine) => ({ id: routine.id, name: routine.name, active: routine.active }))
+              : [],
+        },
+      ];
+    });
   }
 
   #releaseSlot(agentId: string, time: number): void {
@@ -620,6 +642,11 @@ function writeAutomationFile(path: string, content: string): Effect.Effect<void,
 function cancelledRunFields(run: Pick<RoutineRun, "status" | "error">): { status?: "cancelled"; reason?: string } {
   if (run.status !== "cancelled") return {};
   return run.error ? { status: "cancelled", reason: run.error } : { status: "cancelled" };
+}
+
+function waitFields({ waitMatched, wokenWaitId }: ScriptRun): Pick<ScriptRun, "waitMatched" | "wokenWaitId"> {
+  if (waitMatched !== false) return {};
+  return wokenWaitId ? { waitMatched, wokenWaitId } : { waitMatched };
 }
 
 function decodePathPart(value: string): string | null {

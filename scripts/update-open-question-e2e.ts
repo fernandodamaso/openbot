@@ -263,7 +263,7 @@ async function teamApiWaitingFor(update: RequestedUpdate): Promise<string[]> {
     agentLevel: () => "manage",
     sessionId: "session-a",
     sessionExpiresAt: "2026-12-01T00:00:00.000Z",
-    fromChrome: false,
+    fromChrome: null,
     sentMessage: () => undefined,
     json: (_status, value) => {
       body = value;

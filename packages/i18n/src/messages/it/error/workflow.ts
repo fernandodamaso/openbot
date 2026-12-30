@@ -117,6 +117,10 @@ export const messages = {
     "Il server di posta ha rifiutato l’email. Controlla gli indirizzi e la dimensione dell’email.",
   "error.workflow.emailUncertain":
     "L’email si è fermata durante l’invio. Potrebbe essere stata inviata. Controlla la cartella Inviate prima di riprovare.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot non ha inviato l’email perché contiene una password o una chiave salvata. L’email è nelle Bozze, con [redacted] in quel punto. Controlla la bozza e inviala da lì.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot non ha inviato l’email perché contiene una password o una chiave salvata. Non è riuscito neanche a salvare una bozza. Togli la password o la chiave dal workflow e riprova.",
   "error.workflow.emailDisabled":
     "L’email è disattivata su questo server. Un proprietario o un amministratore può attivarla nelle impostazioni del server.",
   "error.workflow.outputConnectionOff":

@@ -27,6 +27,8 @@ const WEBHOOK_URL = "https://signal.test/internal/auth-events";
 const HOST_TABLE_PATTERN =
   /\b(remote_hosts|remote_memberships|remote_invites|remote_sessions|mobile_connect_links|company_sign_in_connections|company_sign_in_domains|company_sign_in_users|hosted_servers|custom_server_offers|host_auth_events|host_account_revoke_sweep)\b/u;
 const HOST_PRIMARY = /^host (?:primary|session first-primary)\b/u;
+const GRANT_EVENT_ACCOUNT =
+  /^host session first-unconstrained: SELECT owner_user_id FROM remote_hosts WHERE host_id = \?1$/u;
 const DUE_PROBE = /^host session first-unconstrained: SELECT 1 FROM host_auth_events WHERE next_attempt_at <= \? /u;
 
 const decodeBaseline = Schema.decodeUnknownSync(
@@ -133,7 +135,7 @@ const bucket = {
 const env = {
   DB,
   HOST_DB,
-  ...(GATE_ON ? { TRUTH_ADD_BACK_CUTS: "host-d1-write" } : {}),
+  ...(GATE_ON ? { TRUTH_ADD_BACK_CUTS: "host-d1-write", TOKEN_OWNER_READS: "on" } : {}),
   AVATARS: bucket,
   SKILLS: bucket,
   SITES: bucket,
@@ -507,7 +509,6 @@ if (!GATE_ON) {
     ["logout", /remote_sessions/u],
     ["five-minute cron", /remote_memberships/u],
     ["signal cron", /host_auth_events/u],
-    ["credit media balance", /remote_hosts/u],
     ["Slack authorize owner", /remote_hosts/u],
     ["Slack authorize member", /remote_hosts/u],
     ["Discord authorize owner", /remote_hosts/u],
@@ -520,7 +521,7 @@ if (!GATE_ON) {
     const onHost = hostTableStatements(entries, "host").filter((entry) => table.test(entry));
     const onMain = hostTableStatements(entries, "main");
     const offPrimary = hostTableStatements(entries, "host").filter(
-      (entry) => !HOST_PRIMARY.test(entry) && !DUE_PROBE.test(entry),
+      (entry) => !HOST_PRIMARY.test(entry) && !DUE_PROBE.test(entry) && !GRANT_EVENT_ACCOUNT.test(entry),
     );
     check(
       `${name}: the host rows come from the HOST_DB primary, and the main D1 gets no host table statement`,
@@ -539,6 +540,18 @@ if (!GATE_ON) {
         (entry) => entry.startsWith("host session first-unconstrained") && /hosted_servers/u.test(entry),
       ),
     { listOnHost, listOnMain },
+  );
+  const balanceLog = flowLogs["credit media balance"] ?? [];
+  const balanceOnHost = hostTableStatements(balanceLog, "host");
+  const balanceOnMain = hostTableStatements(balanceLog, "main");
+  check(
+    "credit media balance: one HOST_DB replica read gives the server owner, and the main D1 gets no host table statement",
+    balanceOnHost.length === 1 &&
+      balanceOnMain.length === 0 &&
+      balanceOnHost.every(
+        (entry) => entry.startsWith("host session first-unconstrained") && /remote_hosts/u.test(entry),
+      ),
+    { balanceOnHost, balanceOnMain },
   );
   const signalCron = flowLogs["signal cron"] ?? [];
   const probe = signalCron.findIndex((entry) => DUE_PROBE.test(entry));
@@ -566,9 +579,9 @@ if (!GATE_ON) {
     /remote_hosts/u.test(entry),
   );
   check(
-    "credit and session cron: the hold sweep and the grant sweep read the server owner on the HOST_DB primary",
-    creditOwners.some((entry) => entry.includes("json_each")) &&
-      creditOwners.some((entry) => entry.includes("SELECT owner_user_id FROM remote_hosts WHERE host_id = ?1")),
+    "credit and session cron: the hold sweep reads the server owner on the HOST_DB primary, and the grant event reads its account on a replica",
+    creditOwners.some((entry) => HOST_PRIMARY.test(entry) && entry.includes("json_each")) &&
+      creditOwners.some((entry) => GRANT_EVENT_ACCOUNT.test(entry)),
     { creditOwners },
   );
   const drain = (flowLogs.logout ?? []).filter((entry) => entry.includes("host_auth_events"));

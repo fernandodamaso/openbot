@@ -1,14 +1,15 @@
 import type { AgentTask, AgentTaskReadState } from "@openbot/contracts/ipc";
 import type { AttentionQueueSnapshot } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import type { AgentThreadUnread } from "@openbot/team-client/team-api-requests";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { latestReadBoundaryMessage } from "@/features/chat/model/chat-messages";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
-import { queryKeys } from "@/features/workspace/model/query-keys";
+import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 
 const NO_READS: ReadonlyMap<string, AgentTaskReadState> = new Map();
 const NO_READ_LIST: readonly AgentTaskReadState[] = [];
@@ -33,9 +34,17 @@ function withThreadUnread(
   agentId: string,
   state: AgentTaskReadState,
 ): ThreadUnreadByAgent | undefined {
+  const others = (stored?.[agentId] ?? NO_READ_LIST).filter((read) => read.taskId !== state.taskId);
+  return withAgentReads(stored, agentId, [...others, state]);
+}
+
+function withAgentReads(
+  stored: ThreadUnreadByAgent | undefined,
+  agentId: string,
+  listed: readonly AgentTaskReadState[],
+): ThreadUnreadByAgent | undefined {
   if (!stored) return stored;
-  const others = (stored[agentId] ?? NO_READ_LIST).filter((read) => read.taskId !== state.taskId);
-  const reads = state.unreadCount > 0 ? [...others, state] : others;
+  const reads = listed.filter((read) => read.unreadCount > 0);
   if (reads.length === 0) {
     if (!(agentId in stored)) return stored;
     return Object.fromEntries(Object.entries(stored).filter(([id]) => id !== agentId));
@@ -115,6 +124,36 @@ export function useAgentThreadReads(serverId: string, agentId: string): Readonly
   return useMemo(() => (reads ? new Map(reads.map((read) => [read.taskId, read])) : NO_READS), [reads]);
 }
 
+function showThreadRead(
+  queryClient: QueryClient,
+  queryScope: QueryScope,
+  serverId: string,
+  agentId: string,
+  state: AgentTaskReadState,
+): void {
+  const key = queryKeys.agentThreadReads(queryScope, serverId, agentId);
+  queryClient.setQueryData<AgentTaskReadState[]>(
+    key,
+    (stored) => stored?.map((read) => (read.taskId === state.taskId ? state : read)) ?? stored,
+  );
+  void queryClient.invalidateQueries({ queryKey: key });
+  queryClient.setQueryData<ThreadUnreadByAgent>(queryKeys.agentThreadUnread(queryScope, serverId), (stored) =>
+    withThreadUnread(stored, agentId, state),
+  );
+  if (state.unreadCount > 0) return;
+  const queueKey = queryKeys.attentionQueue(queryScope, serverId);
+  queryClient.setQueryData<AttentionQueueSnapshot>(queueKey, (stored) =>
+    stored
+      ? {
+          items: stored.items.filter(
+            (item) => item.taskId !== state.taskId || (item.kind !== "failed" && item.kind !== "reply"),
+          ),
+        }
+      : stored,
+  );
+  void queryClient.invalidateQueries({ queryKey: queueKey, exact: true });
+}
+
 export function useMarkThreadRead(
   serverId: string,
   agentId: string,
@@ -134,39 +173,50 @@ export function useMarkThreadRead(
     marked.current = mark;
     workspace()
       .markAgentThreadRead({ agentId, taskId, throughMessageId: messageId }, serverId)
-      .then((state) => {
-        const key = queryKeys.agentThreadReads(queryScope, serverId, agentId);
-        queryClient.setQueryData<AgentTaskReadState[]>(
-          key,
-          (stored) => stored?.map((read) => (read.taskId === state.taskId ? state : read)) ?? stored,
-        );
-        void queryClient.invalidateQueries({ queryKey: key });
-        queryClient.setQueryData<ThreadUnreadByAgent>(queryKeys.agentThreadUnread(queryScope, serverId), (stored) =>
-          withThreadUnread(stored, agentId, state),
-        );
-        if (state.unreadCount > 0) return;
-        const queueKey = queryKeys.attentionQueue(queryScope, serverId);
-        queryClient.setQueryData<AttentionQueueSnapshot>(queueKey, (stored) =>
-          stored
-            ? {
-                items: stored.items.filter(
-                  (item) => item.taskId !== state.taskId || (item.kind !== "failed" && item.kind !== "reply"),
-                ),
-              }
-            : stored,
-        );
-        void queryClient.invalidateQueries({ queryKey: queueKey, exact: true });
-      })
+      .then((state) => showThreadRead(queryClient, queryScope, serverId, agentId, state))
       .catch(() => {
         if (marked.current === mark) marked.current = null;
       });
   }, [enabled, taskId, messageId, version, agentId, serverId, queryScope, queryClient, workspace]);
 }
 
+export function useMarkAgentThreadsRead(serverId: string, agentId: string): () => Promise<void> {
+  const queryScope = useQueryScope();
+  const queryClient = useQueryClient();
+  const workspace = useMobileWorkspaceReader();
+  return useCallback(async () => {
+    const { loadAgentThreadReads, loadAgentTaskConversation, markAgentThreadRead } = workspace();
+    const reads = await loadAgentThreadReads(agentId, serverId);
+    queryClient.setQueryData<AgentTaskReadState[]>(queryKeys.agentThreadReads(queryScope, serverId, agentId), reads);
+    queryClient.setQueryData<ThreadUnreadByAgent>(queryKeys.agentThreadUnread(queryScope, serverId), (stored) =>
+      withAgentReads(stored, agentId, reads),
+    );
+    const failures: unknown[] = [];
+    for (const { taskId, unreadCount } of reads) {
+      if (unreadCount === 0) continue;
+      try {
+        const { messages } = await loadAgentTaskConversation({ agentId, taskId }, serverId);
+        const throughMessageId = (latestReadBoundaryMessage(messages) ?? messages.at(-1))?.id;
+        if (throughMessageId === undefined) continue;
+        const state = await markAgentThreadRead({ agentId, taskId, throughMessageId }, serverId);
+        showThreadRead(queryClient, queryScope, serverId, agentId, state);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length > 0) throw failures[0];
+  }, [workspace, queryClient, queryScope, serverId, agentId]);
+}
+
 export function useServerThreadReads(
   serverId: string,
   tasks: readonly AgentTask[],
-): { reads: ReadonlyMap<string, AgentTaskReadState> | null; ready: boolean; failed: boolean } {
+): {
+  reads: ReadonlyMap<string, AgentTaskReadState> | null;
+  known: ReadonlyMap<string, AgentTaskReadState> | null;
+  ready: boolean;
+  failed: boolean;
+} {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabled = useThreadReadsEnabled(serverId);
@@ -183,17 +233,20 @@ export function useServerThreadReads(
     queries: (bulk ? [] : agentIds).map((agentId) =>
       threadReadsQuery(queryScope, workspace, serverId, agentId, enabled),
     ),
-    combine: (results) => ({
-      reads: enabled
-        ? new Map(results.flatMap((result) => result.data ?? []).map((read) => [read.taskId, read]))
-        : null,
-      ready: !enabled || results.every((result) => result.data !== undefined || result.isError),
-      failed: enabled && results.some((result) => result.isError),
-    }),
+    combine: (results) => {
+      const reads = new Map(results.flatMap((result) => result.data ?? []).map((read) => [read.taskId, read]));
+      return {
+        reads: enabled ? reads : null,
+        known: results.every((result) => result.data !== undefined) ? reads : null,
+        ready: !enabled || results.every((result) => result.data !== undefined || result.isError),
+        failed: enabled && results.some((result) => result.isError),
+      };
+    },
   });
   if (!bulk) return perAgent;
   return {
     reads: enabled ? (unread.data ?? NO_READS) : null,
+    known: unread.data ?? null,
     ready: !enabled || unread.data !== undefined || unread.isError,
     failed: enabled && unread.isError,
   };

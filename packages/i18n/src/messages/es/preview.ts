@@ -19,10 +19,13 @@ export const messages = {
   "preview.folder.empty": "Esta carpeta está vacía.",
   "preview.folder.truncated": "Solo se muestran los primeros {limit} elementos.",
   "preview.truncated": "Vista previa truncada después de {limit} caracteres.",
+  "preview.withoutColors": "Se muestra sin colores porque el archivo es muy largo o tiene una línea muy larga.",
   "preview.unavailable": "Vista previa no disponible.",
   "preview.unsupported.title": "Vista previa no disponible",
   "preview.unsupported.description": "Este tipo de archivo se puede abrir en su aplicación predeterminada.",
   "preview.unsupported.openExternally": "Abrir externamente",
+  "preview.blankPage.description":
+    "Esta página necesita archivos o funciones del navegador que la vista previa no tiene. Pide al agente que cree una versión que funcione aquí.",
   "preview.tooLarge.title": "Archivo demasiado grande para la vista previa",
   "preview.tooLarge.description":
     "La vista previa llega hasta 100 MB. Puedes abrir este archivo en su aplicación predeterminada.",

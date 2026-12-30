@@ -5,6 +5,7 @@ import { pluginTags, type SitePlugin } from "../../lib/plugins";
 import { ArticleGradient } from "../content/ArticleGradient";
 import { PluginIcon } from "./PluginIcon";
 import { hasPluginLogo, PluginLogo } from "./PluginLogo";
+import "./Plugin.css";
 
 export interface PluginCardProps {
   plugin: SitePlugin;

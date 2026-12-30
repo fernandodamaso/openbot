@@ -14,6 +14,7 @@ import { sameShape } from "../model/image-dimensions";
 import type { GalleryTile } from "../model/image-gallery-layout";
 import { storeImageGallery } from "../model/image-gallery-store";
 import { rememberImageDimensions, thumbhashPlaceholder, useAttachmentFile } from "./attachment-preview";
+import { useImageMemoryWarning } from "./chat-attachment";
 import { ChatCardStack } from "./chat-card-stack";
 import { isViewableImage, useChatImageSource } from "./chat-image-viewer";
 import { ChatStackCount } from "./chat-stack-count";
@@ -33,6 +34,7 @@ export function ChatImageGallery({
   alignment: "left" | "right";
 }) {
   const { t } = useText();
+  useImageMemoryWarning();
   const viewer = useChatImageSource(null, 0);
   const retries = useRef(new Map<number, () => boolean>());
 
@@ -132,6 +134,7 @@ function ImageCard({
           {shownUpload !== undefined && uri ? (
             <Image
               source={uri}
+              recyclingKey={`${serverId}:${attachment.id}:upload`}
               blurRadius={UPLOAD_BLUR_RADIUS}
               transition={0}
               contentFit="cover"
@@ -142,6 +145,7 @@ function ImageCard({
           <Animated.View style={[FILL, revealStyle]}>
             <Image
               source={uri}
+              recyclingKey={`${serverId}:${attachment.id}`}
               placeholder={thumbhashPlaceholder(attachment)}
               placeholderContentFit="cover"
               transition={localUri ? 0 : 220}
@@ -176,6 +180,7 @@ export function ChatGalleryTile({
   onLongPress?: () => void;
 }) {
   const { t } = useText();
+  useImageMemoryWarning();
   const muted = useThemeColor("muted");
   const { pending, localUri, uri, dimensions, query } = useAttachmentFile(serverId, attachment, true, false, true);
   const [loaded, setLoaded] = useState(false);
@@ -232,6 +237,7 @@ export function ChatGalleryTile({
             <Skeleton isLoading={!loaded} className="rounded-none" style={FILL} />
             <Image
               source={uri}
+              recyclingKey={`${serverId}:${attachment.id}`}
               placeholder={thumbhashPlaceholder(attachment)}
               placeholderContentFit="cover"
               transition={localUri ? 0 : 220}

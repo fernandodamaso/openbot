@@ -51,6 +51,8 @@ export const messages = {
   "chat.steps.list": "Stappen van de agent",
   "chat.steps.count": { one: "{count} stap", other: "{count} stappen" },
   "chat.steps.failed": { one: "{count} mislukt", other: "{count} mislukt" },
+  "chat.steps.appsFailed": "{names} mislukt",
+  "chat.steps.chatGptApp": "ChatGPT-app",
   "chat.steps.memory": "Geheugen: {changes}",
   "chat.steps.memorySaved": { one: "{count} opgeslagen", other: "{count} opgeslagen" },
   "chat.steps.memoryUpdated": { one: "{count} bijgewerkt", other: "{count} bijgewerkt" },

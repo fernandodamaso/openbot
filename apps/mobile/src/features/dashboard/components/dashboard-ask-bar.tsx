@@ -202,6 +202,7 @@ function BarComposer({
       muted={muted}
       raised={raised}
       onChangeDraft={onChange}
+      closesAfterSend
       onSend={(text) => {
         if (sending) return false;
         afterKeyboardDismiss(() => onSend(text));

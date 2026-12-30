@@ -246,6 +246,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       updateVersion={props.updateVersion ?? null}
       remainingSeconds={props.remainingSeconds ?? 0}
       detail={props.detail ?? null}
+      nextStep={props.nextStep ?? null}
       reference={props.reference ?? null}
       since={since}
     />
@@ -357,7 +358,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
         fallback={
           <section
             ref={(element) => props.barRef?.(element)}
-            class={["server-connection-notice", { "server-connection-notice-other": Boolean(props.otherServer) }]}
+            class="server-connection-notice server-connection-notice-wrap"
             role="status"
             aria-live="polite"
           >

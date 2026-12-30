@@ -4,6 +4,40 @@
   min-width: 0;
 }
 
+.vault-list-host {
+  min-width: 0;
+}
+
+.settings-modal-card.vault-virtual-list {
+  position: relative;
+  display: block;
+}
+
+.settings-modal-card.vault-virtual-list > .vault-virtual-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border-top: 0;
+}
+
+.settings-modal-card.vault-virtual-list > .vault-virtual-row[data-first]::before {
+  content: none;
+}
+
+.settings-modal-card.vault-virtual-list > .vault-virtual-row:not([data-first])::before {
+  position: absolute;
+  top: 0;
+  right: var(--openbot-space-4);
+  left: var(--openbot-space-4);
+  height: 1px;
+  background: var(--openbot-border);
+  pointer-events: none;
+  content: "";
+}
+
 .vault-truncate,
 .ui-item-content > .vault-truncate {
   overflow: hidden;

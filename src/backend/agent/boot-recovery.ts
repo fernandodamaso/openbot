@@ -1,8 +1,10 @@
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import {
   type AgentSummary,
   type AgentTaskOutcome,
   agentProviderDescriptor,
   type ConversationMessage,
+  type ConversationSnapshot,
   isAgentAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
@@ -167,17 +169,18 @@ export class BootRecovery {
 
   private threads() {
     const agents = this.#store.list();
+    const agentsById = new Map(agents.map((item) => [item.id, item]));
     return [
       ...agents,
       ...this.#hooks.executionThreads().flatMap((context) => {
-        const agent = agents.find((item) => item.id === context.id);
+        const agent = agentsById.get(context.id);
         if (!agent || agent.threadId === context.threadId) return [];
         if (context.channelId) this.#conversation.registerChannelThread(agent.id, context.threadId, context.channelId);
         else this.#conversation.registerExecutionThread(agent.id, context.threadId);
         return [{ ...agent, threadId: context.threadId }];
       }),
       ...this.#hooks.taskThreads().flatMap((context) => {
-        const agent = agents.find((item) => item.id === context.id);
+        const agent = agentsById.get(context.id);
         if (!agent || agent.threadId === context.threadId) return [];
         this.#conversation.registerTaskThread(agent.id, context.threadId);
         return [{ ...agent, threadId: context.threadId }];
@@ -740,6 +743,14 @@ export class BootRecovery {
               text: sourceText("status.agent.providerExitContinues"),
             }
           : null;
+        if (this.#conversation.isTaskThread(threadId))
+          changedMessages.push(
+            ...this.#settledMessages(
+              agent.id,
+              threadId,
+              deliveryIds.filter((id) => !requeued.has(id)),
+            ),
+          );
         if (continuationLine) changedMessages.push(continuationLine);
         const restartLine =
           !continuation && terminal === "interrupted" && !stoppedByProviderExit
@@ -793,6 +804,7 @@ export class BootRecovery {
         if (continuationLine) snapshot.messages.push(continuationLine);
         if (restartLine) snapshot.messages.push(restartLine);
         if (stoppedLine) snapshot.messages.push(stoppedLine);
+        sortConversationMessages(snapshot.messages);
         snapshot.activeTurnId = activeTurnId;
         snapshot.revision = revision;
         this.#conversation.setSnapshot(agent.id, snapshot);
@@ -815,6 +827,13 @@ export class BootRecovery {
     this.#unclosedChats.set(delivery.id, { delivery, lane, threadId: target?.threadId ?? null, close });
     yield* this.#closeChat(delivery.id);
   });
+
+  #settledMessages(agentId: string, threadId: string, deliveryIds: readonly string[]): ConversationMessage[] {
+    const messages = this.#store.database.readConversationMessages(agentId, threadId, deliveryIds);
+    const snapshot: ConversationSnapshot = { agentId, threadId, activeTurnId: null, revision: 0, messages };
+    for (const id of deliveryIds) this.#mailboxSync.syncDeliveryMessage(snapshot, id);
+    return snapshot.messages;
+  }
 
   #persistRecoveredTurn(input: {
     agentId: string;
@@ -844,40 +863,44 @@ export class BootRecovery {
       this.#orphanedDeliveryIds.add(delivery.id);
       if (delivery.turnId) deliveryTurnIds.add(delivery.turnId);
     }
+    const activeThreads = this.#store.database.readActiveThreadTurns();
+    const recoveryMessages = this.#store.database.readAllConversationRecoveryMessages();
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
-      const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
+      const active = activeThreads.get(agent.threadId);
+      const turnId = active?.agentId === agent.id ? active.activeTurnId : null;
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
+      const recoveryEntry = recoveryMessages.get(agent.threadId);
+      const persistedRecovery = recoveryEntry?.agentId === agent.id ? recoveryEntry.messages : [];
+      if (turnId === null && persistedRecovery.length === 0 && staleTurns.length === 0) continue;
       const closedQuestions: string[] = [];
       const questionTurnIds = new Set<string>();
-      const changedMessages = this.#store.database
-        .readConversationRecoveryMessages(agent.id, agent.threadId)
-        .flatMap((message) => {
-          const changed = structuredClone(message);
-          const title = expireUnansweredPrompt(changed);
-          if (title !== undefined) closedQuestions.push(title);
-          if (title !== undefined && changed.turnId) questionTurnIds.add(changed.turnId);
-          const paymentLost = changed.nearPayment?.state === "sending";
-          if (changed.nearPayment && paymentLost) {
-            changed.nearPayment.state = "uncertain";
-            changed.nearPayment.detail = sourceText("error.connector.nearUncertain");
-            changed.text = nearPaymentText(changed.nearPayment);
-          }
-          const settledByDelivery =
-            changed.turnId !== undefined && changed.turnId !== turnId && deliveryTurnIds.has(changed.turnId);
-          if (changed.status === "streaming" && !settledByDelivery) {
-            changed.status = "interrupted";
-            markIncompleteMediaGeneration(changed, "interrupted");
-          }
-          const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
-          return stopped ||
-            paymentLost ||
-            changed.questionPrompt?.resolution?.status === "expired" ||
-            changed.status === "interrupted"
-            ? [changed]
-            : [];
-        });
+      const changedMessages = persistedRecovery.flatMap((message) => {
+        const changed = structuredClone(message);
+        const title = expireUnansweredPrompt(changed);
+        if (title !== undefined) closedQuestions.push(title);
+        if (title !== undefined && changed.turnId) questionTurnIds.add(changed.turnId);
+        const paymentLost = changed.nearPayment?.state === "sending";
+        if (changed.nearPayment && paymentLost) {
+          changed.nearPayment.state = "uncertain";
+          changed.nearPayment.detail = sourceText("error.connector.nearUncertain");
+          changed.text = nearPaymentText(changed.nearPayment);
+        }
+        const settledByDelivery =
+          changed.turnId !== undefined && changed.turnId !== turnId && deliveryTurnIds.has(changed.turnId);
+        if (changed.status === "streaming" && !settledByDelivery) {
+          changed.status = "interrupted";
+          markIncompleteMediaGeneration(changed, "interrupted");
+        }
+        const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
+        return stopped ||
+          paymentLost ||
+          changed.questionPrompt?.resolution?.status === "expired" ||
+          changed.status === "interrupted"
+          ? [changed]
+          : [];
+      });
       if (turnId === null && !changedMessages.length && !staleTurns.length) continue;
       const revision = this.#persistRecoveredTurn({
         agentId: agent.id,
@@ -901,11 +924,17 @@ export class BootRecovery {
   readonly backfillProviderHistory = Effect.fn("BootRecovery.backfillProviderHistory")(function* (this: BootRecovery) {
     const addedAccountReads = new Map<string, SessionHistoryRead[]>();
     let codexOwners: CodexSessionOwners | null = null;
-    for (const agent of yield* recoveryStep(() => this.threads())) {
+    const { threads, candidateThreads } = yield* recoveryStep(() => ({
+      threads: this.threads(),
+      candidateThreads: this.#store.database.threadIdsNeedingHistoryBackfill(),
+    }));
+    for (const agent of threads) {
       const publicThreadId = agent.threadId;
-      if (!publicThreadId) continue;
-      const active = this.#store.database.activeProviderSession(publicThreadId, agent.provider);
-      for (const session of this.#store.database.listProviderSessions(publicThreadId)) {
+      if (!publicThreadId || !candidateThreads.has(publicThreadId)) continue;
+      const sessions = this.#store.database.listProviderSessions(publicThreadId);
+      if (sessions.length === 0) continue;
+      const active = sessions.findLast((session) => session.state === "active" && session.provider === agent.provider);
+      for (const session of sessions) {
         if (
           session.state === "inactive" &&
           !retiredSessionNeedsHistoryRead(this.#store.database.providerHistoryImport(session.id), session.updatedAt)
@@ -1221,6 +1250,7 @@ export class BootRecovery {
       noUpdateCallTextEndsRun: (deliveryId) => this.#hooks.noUpdateCallTextEndsRun(deliveryId),
       quietTeammateThread:
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),
+      routineThread: this.#hooks.isRoutineThread(publicThreadId),
       continuesQuietRun: (delivery) => {
         const run = carriesResult(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);

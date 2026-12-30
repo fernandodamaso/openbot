@@ -58,6 +58,8 @@ export const messages = {
     many: "{count} с ошибкой",
     other: "{count} с ошибкой",
   },
+  "chat.steps.appsFailed": "Ошибка: {names}",
+  "chat.steps.chatGptApp": "Приложение ChatGPT",
   "chat.steps.memory": "Память: {changes}",
   "chat.steps.memorySaved": {
     one: "сохранено {count}",

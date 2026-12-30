@@ -2,15 +2,29 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
 import { type AgentClient, ProviderTurnActiveError } from "../src/backend/agent-client";
+import { AgentService } from "../src/backend/agent-service";
+import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { MailboxStore } from "../src/backend/mailbox-store";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForProvider,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const WAIT_MS = 60_000;
@@ -19,6 +33,7 @@ const HELD_STALL_MS = 3_000;
 const OWN_COMMAND_MS = HELD_STALL_MS * 3;
 const SLOW_REPLY_MS = 18_000;
 const REPLY_STALL_MS = 30_000;
+const ROUTINE_TASK = "Scan the servers and write the briefing.";
 
 interface Event {
   method: string;
@@ -44,6 +59,7 @@ interface Report {
   heldReopen: { failure: string; elapsedMs: number } | null;
   ownCommands: Record<string, { status: string | null; lastText: string | null }> | null;
   slowReplies: Record<string, { status: string | null; lastText: string | null; endedAfterStepMs: number }> | null;
+  routineReports: string[] | null;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-background-turn-e2e-"));
@@ -57,6 +73,7 @@ const report: Report = {
   heldReopen: null,
   ownCommands: null,
   slowReplies: null,
+  routineReports: null,
 };
 const clients: AgentClient[] = [];
 
@@ -239,8 +256,122 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
     assert.equal(asked.filter((thread) => thread === stopped).length, 1, "The stopped command asks for no approval.");
     assert.equal((await runTurn(client, stopped, { text: "ping" })).reply, "pong");
   };
-  await Promise.all([answers(), stops()]);
+  const answersImage = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the sent turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await events.until(
+      `the end of the sent turn after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.equal(
+      events.items(own.turnId ?? "").at(-1)?.text,
+      "The background task finished: DONE.",
+      `The answer after "${text}" shows in the chat.`,
+    );
+  };
+  const images = sendsJobs ? ["image", "image execute"] : [];
+  await Promise.all([answers(), stops(), ...images.map(answersImage)]);
   report.events[`sent-${version}`] = one.events;
+}
+
+async function stopsBesideSubagents(workspace: string, version: string): Promise<void> {
+  const executable = join(root, `beside-${version}`, "bin", "opencode");
+  const besideLog = join(root, `beside-${version}.jsonl`);
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: besideLog,
+    FAKE_RELEASE: release,
+    FAKE_VERSION: version,
+  });
+  const cli: AgentCliInfo = { executable, version, source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  const unanswered = new Set<string>();
+  client.on("request", (request) => {
+    if (!unanswered.has(getString(request.params, "threadId") ?? ""))
+      client.respond(request.id, { decision: "accept" });
+  });
+  client.start();
+  const stopped = async (text: string, beforeStop?: (thread: string) => Promise<void>) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      "OpenCode's own turn",
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await logged(besideLog, "own-turn", thread);
+    await beforeStop?.(thread);
+    await runCauseEffect(client.request("turn/interrupt", { threadId: thread, turnId: own.turnId }, (value) => value));
+    const ended = await events.until(
+      "the stopped turn's end",
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.equal(ended.status, "interrupted");
+    return { thread, events, own };
+  };
+  const cardOf = (events: Event[]) => events.findLast((event) => event.subagents)?.subagents;
+
+  const idle = async () => {
+    const { thread, events, own } = await stopped("own subagent");
+    assert.deepEqual(cardOf(events.events), ["running"], "A subagent goes on when only it still works.");
+    await writeFile(join(release, thread), "");
+    const reported = await events.until(
+      "the turn that reports the subagent",
+      (event) => event.method === "turn/started" && event.unprompted && event.turnId !== own.turnId,
+    );
+    await events.until(
+      "the report",
+      (event) =>
+        event.turnId === reported.turnId &&
+        event.method === "item/completed" &&
+        event.item?.text === "The background task finished: DONE.",
+    );
+    assert.deepEqual(cardOf(events.events), ["completed"]);
+    const entries = await entriesOf(besideLog, thread);
+    assert.ok(!entries.includes("closed"), "OpenBot does not close a session that has nothing to stop.");
+    assert.equal(
+      entries.filter((entry) => entry === "allowed").length,
+      2,
+      "The commands of the subagent and of the report get their approvals directly after the stop.",
+    );
+  };
+  const busy = async () => {
+    const { thread, events } = await stopped("busy own subagent");
+    assert.deepEqual(cardOf(events.events), ["stopped"], "A stop of a working agent also stops its subagent.");
+    assert.deepEqual(
+      (await entriesOf(besideLog, thread)).filter((entry) => entry.includes("closed") || entry === "resume"),
+      ["child-closed-2", "child-closed-1", "closed", "resume"],
+      "The nested subagent ends first and the agent last, so no late result starts one of them again.",
+    );
+    assert.equal((await runTurn(client, thread, { text: "ping" })).reply, "pong");
+  };
+  const unknown = async () => {
+    const { thread, events } = await stopped("own subagent unknown state");
+    assert.deepEqual(cardOf(events.events), ["stopped"]);
+    assert.ok(
+      (await entriesOf(besideLog, thread)).includes("closed"),
+      "When OpenCode does not say that the agent is idle, OpenBot stops it.",
+    );
+  };
+  const openCard = async () => {
+    const { thread, events } = await stopped("own subagent", async (id) => {
+      unanswered.add(id);
+      await writeFile(join(release, id), "");
+      await logged(besideLog, "asked", id);
+    });
+    assert.deepEqual(cardOf(events.events), ["stopped"]);
+    const entries = await entriesOf(besideLog, thread);
+    assert.ok(
+      entries.includes("child-closed-1") && entries.includes("closed"),
+      "A stop with an open approval of a subagent stops both, so its refusal does not start the agent again.",
+    );
+  };
+  await Promise.all([idle(), busy(), unknown(), openCard()]);
 }
 
 async function polledJob(workspace: string): Promise<void> {
@@ -254,16 +385,25 @@ async function polledJob(workspace: string): Promise<void> {
   const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
   clients.push(client);
   client.start();
-  const thread = await startThread(client, { cwd: workspace });
-  const events = record(client, thread);
-  assert.equal((await runTurn(client, thread, { text: "image" })).status, "completed");
-  const own = await events.until("the job's turn", (event) => event.method === "turn/started" && event.unprompted);
-  await writeFile(join(release, thread), "");
-  await events.until("the job's end", (event) => event.method === "turn/completed" && event.turnId === own.turnId);
-  assert.ok(
-    events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
-    "OpenCode before 2.6.7 does not send the turn after an image job, so OpenBot still loads it.",
-  );
+  const loads = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the job's turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await writeFile(join(release, thread), "");
+    await events.until(
+      `the job's end after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    assert.ok(
+      events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
+      `OpenCode before 2.6.7 does not send the turn after "${text}", so OpenBot still loads it.`,
+    );
+  };
+  await Promise.all(["image", "image execute"].map(loads));
 }
 
 async function subagentAnswers(workspace: string): Promise<void> {
@@ -420,6 +560,85 @@ async function slowReplies(workspace: string): Promise<void> {
   }
 }
 
+async function routineReport(): Promise<void> {
+  const home = join(root, "routine-home");
+  const userData = join(root, "routine-data");
+  const executable = join(root, "routine", "bin", "opencode");
+  await mkdir(home, { recursive: true });
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: join(root, "routine.jsonl"),
+    FAKE_VERSION: "2.7.0",
+    FAKE_SENDS_OWN_TURNS: "1",
+    FAKE_ROUTINE_TASK: ROUTINE_TASK,
+  });
+  process.env.OPENBOT_OPENCODE_PATH = executable;
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    preferredProvider: "opencode",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    approvalAutomation: {
+      autoApproves: () => true,
+      set: () => Effect.succeed({ defaultAutoApprove: true, autoApproveOverrides: {} }),
+    },
+  });
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Scout",
+        description: "Scans",
+        avatarSeed: "scout",
+        avatarHue: null,
+        provider: "opencode",
+        model: "opencode/big-pickle",
+        reasoningEffort: "medium",
+        initialMessage: "Hello.",
+      }),
+    );
+    await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowAutomation: true }));
+    const routine = agents.createRoutine({
+      agentId: agent.id,
+      name: "Daily briefing",
+      instruction: ROUTINE_TASK,
+      active: true,
+      timezone: "UTC",
+      schedule: {
+        kind: "interval",
+        amount: 5,
+        unit: "minutes",
+        anchorAt: new Date(Date.now() - 298_000).toISOString(),
+      },
+      runIn: "chat",
+    });
+    agents.armRoutines();
+    const reports = async () =>
+      (await runCauseEffect(agents.readConversation(agent.id))).messages
+        .filter((message) => message.author === "assistant" && message.id.startsWith("routine-report:"))
+        .map((message) => message.text);
+    await waitForProvider(
+      "the final routine report in the main chat",
+      async () => (await reports()).length === 2,
+      WAIT_MS,
+      200,
+    );
+    report.routineReports = await reports();
+    assert.deepEqual(
+      report.routineReports,
+      ["I started it.", "The background task finished: DONE."],
+      "The answer after a routine's background work also comes to the main chat (#45996).",
+    );
+    assert.equal(agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id }).length, 1);
+  } finally {
+    await runCauseEffect(agents.stop());
+    database.close();
+  }
+}
+
 async function crowdedCard(workspace: string): Promise<void> {
   const executable = join(root, "crowd", "bin", "opencode");
   await installFakeAgent(executable, "opencode-background-turn", { FAKE_LOG: join(root, "crowd.jsonl") });
@@ -477,11 +696,14 @@ try {
   const versions = Promise.all([
     sentTurns(workspace, "2.6.7"),
     sentTurns(workspace, "2.4.0"),
+    stopsBesideSubagents(workspace, "2.6.7"),
+    stopsBesideSubagents(workspace, "2.4.0"),
     polledJob(workspace),
     ownCommands(workspace),
     subagentAnswers(workspace),
     slowReplies(workspace),
     crowdedCard(workspace),
+    routineReport(),
   ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");

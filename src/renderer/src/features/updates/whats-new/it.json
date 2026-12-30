@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Aggiorna alla versione 0.98.0 il server a cui ti sei unito per usare le nuove funzionalità e le correzioni del server.",
+      "Se condividi un’app con stanze, una lista condivisa, una classifica o un sondaggio, apri la sua finestra di condivisione in App Studio e controlla la dimensione del suo utilizzo. Nel piano “Gratis”, queste parti si mettono in pausa quando si esaurisce la piccola quota gratuita del mese.",
+      "Se hai una licenza Team, controlla in Impostazioni › Fatturazione che le persone giuste abbiano una licenza. OpenBot assegna le licenze prima a te e poi ai membri dei tuoi server.",
+      "Se usi Control+Space per un’altra azione, come la lingua della tastiera, cambia la scorciatoia di Glide in Impostazioni › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Apri Glide sopra qualsiasi app con Control+Space su Mac o Ctrl+Space su Windows e Linux. Parla o scrivi per ottenere risposte, disegni sullo schermo e aiuto con clic e digitazione.",
+          "Trova le app create da altre persone in App Studio. Apri “Esplora”, usa un’app e crea una tua versione quando l’autore lo consente.",
+          "Gestisci un’app condivisa in un’unica finestra. Copia il link, pubblica le nuove modifiche, scegli una dimensione di utilizzo mensile o smetti di condividere.",
+          "Assegna le licenze Team alle persone tramite email in Impostazioni › Fatturazione. Puoi spostare una licenza a un’altra persona e consentire ad altri membri di gestire le licenze.",
+          "Detta con TinyASR, un piccolo modello vocale per 65 lingue che funziona sul tuo computer. Le nuove installazioni lo usano per impostazione predefinita e puoi selezionarlo in Impostazioni › Voce.",
+          "Detta in qualsiasi app su questo computer con Wisper. Attivalo in Impostazioni › Wisper, dove trovi anche il tasto per parlare.",
+          "Collega Notion da Marketplace › App. Gli agenti possono lavorare con Notion AI e rispondere a commenti e attività di Notion.",
+          "Consenti a un agente di cui ti fidi di modificare i clienti CRM senza approvazione. Scegli “Modificare i clienti” per l’agente in “Suggerimenti” nella pagina CRM."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Le app di App Studio condivise non scadono più. Restano online finché non smetti di condividerle, elimini l’app o elimini il tuo account.",
+          "App Studio ha di nuovo le schede, e ogni app ha la sua icona. Le app che condividi sono nella sezione “Online”, e il lato destro si apre solo mentre l’app è in esecuzione.",
+          "La barra delle pagine inizia con meno pulsanti. Seleziona “Altro” per aprire tutte le altre pagine e fissa una pagina per aggiungerla alla barra.",
+          "Un workflow non invia più un’email che contiene una password o una chiave salvata in OpenBot. Salva l’email in “Bozze” e ti spiega il motivo.",
+          "OpenBot si avvia più in fretta, scorre più fluidamente le chat lunghe e si connette più velocemente ai server a cui ti sei unito. Usa anche meno CPU e memoria."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un thread lungo mostra di nuovo le risposte dell’agente dopo che OpenBot si è chiuso mentre l’agente lavorava. Nessun messaggio è andato perso.",
+          "Un’email inviata viene ora salvata in “Inviate” quando il primo tentativo non riesce. OpenBot riprova e non invia mai la stessa email una seconda volta.",
+          "Una chat di ChatGPT non invia più di nuovo le immagini di un messaggio interrotto. Prima, la risposta successiva poteva richiedere molto tempo o non arrivare.",
+          "Quando il microfono si ferma durante una chiamata vocale, OpenBot lo riapre e la chiamata continua.",
+          "Un server a cui ti sei unito si ricollega da solo dopo un breve problema di rete. Prima dovevi selezionare “Prova di nuovo”.",
+          "Gli agenti aprono di nuovo i siti web nel browser di OpenBot. Dalla versione 0.97.0, un agente con Controllo del computer poteva dire che nessun browser era disponibile.",
+          "In una conversazione vocale, la digitazione, i clic o altri rumori non tengono più OpenBot in ascolto dopo che hai smesso di parlare. Il tuo messaggio arriva prima all’agente."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

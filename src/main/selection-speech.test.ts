@@ -56,7 +56,7 @@ function reader(controls: SelectionSpeechControls | null, keySaved: boolean) {
       },
       unregister: vi.fn(),
     },
-    heldByAnotherApp: () => false,
+    shortcutInUse: () => false,
     speech: {
       getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS, modelId: "elevenlabs-v3" }),
       prepareLocalModel: () => Effect.succeed("ready" as const),

@@ -45,6 +45,8 @@ export const messages = {
   "mobile.channel.task.resume": "متابعة",
   "mobile.channel.task.reassign": "إعادة الإسناد",
   "mobile.channel.task.cancel": "إلغاء المهمة",
+  "mobile.channel.task.confirmRequest":
+    "سيؤدي هذا إلى إلغاء الطلب بالكامل، وليس هذه المهمة فقط. سيتوقف الوكلاء الذين ما زالوا يعملون عليه، ولن يمكنك متابعته. للاحتفاظ ببقية العمل، تابع هذه المهمة أو أعد إسنادها.",
   "mobile.channel.task.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",
   "mobile.channel.task.assignmentLoopMembers":

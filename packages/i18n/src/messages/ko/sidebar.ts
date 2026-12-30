@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "채팅 탭",
   "sidebar.tabs.all": "전체",
   "sidebar.tabs.edit": "탭 편집",
+  "sidebar.tabs.show": "탭 표시",
   "sidebar.order.title": "채팅 정렬",
   "sidebar.order.manual": "수동",
   "sidebar.order.recent": "최근 활동",

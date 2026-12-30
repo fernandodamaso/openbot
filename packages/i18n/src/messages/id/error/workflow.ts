@@ -114,6 +114,10 @@ export const messages = {
   "error.workflow.emailRefused": "Server email menolak email ini. Periksa alamat dan ukuran email.",
   "error.workflow.emailUncertain":
     "Pengiriman email terhenti. Email mungkin sudah terkirim. Periksa folder Terkirim sebelum mencoba lagi.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot tidak mengirim email ini karena berisi kata sandi atau kunci yang tersimpan. Email ada di Draf, dengan [redacted] di tempat itu. Periksa draf dan kirim dari sana.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot tidak mengirim email ini karena berisi kata sandi atau kunci yang tersimpan. OpenBot juga tidak dapat menyimpan draf. Hapus kata sandi atau kunci dari alur kerja, lalu coba lagi.",
   "error.workflow.emailDisabled":
     "Email nonaktif di server ini. Pemilik atau admin dapat mengaktifkannya di pengaturan server.",
   "error.workflow.outputConnectionOff":

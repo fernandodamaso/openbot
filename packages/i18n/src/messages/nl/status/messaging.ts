@@ -37,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Dit verzoek is niet meer actief.",
   "status.messaging.onlyRequester": "Alleen {user} kan dit doen. De OpenBot-host kan ook antwoorden.",
   "status.messaging.hostOnly": "Alleen de OpenBot-host kan dit verzoek beantwoorden.",
+  "status.messaging.approvalTooLong":
+    "Dit verzoek is te lang om hier te tonen. Lees het helemaal in OpenBot, op de OpenBot-host, om het toe te staan.",
   "status.messaging.filesSkipped": "Sommige bestanden zijn niet verstuurd: {names}.",
   "status.messaging.orchestratorName": "Slack-orchestrator",
   "status.messaging.orchestratorTitle": "Antwoordt in Slack en vraagt het team",
@@ -69,6 +71,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "Er kan hier nog geen agent antwoorden. Open in OpenBot Marktplaats > Apps > WhatsApp en voeg de WhatsApp Orchestrator toe.",
   "status.messaging.whatsappApprovalMenu": "Antwoord 1 om goed te keuren of 2 om te weigeren.",
+  "status.messaging.whatsappDenyMenu": "Antwoord 2 om te weigeren.",
   "status.messaging.whatsappStopMenu": "Antwoord “stop” om te stoppen.",
   "status.messaging.whatsappQuotedMedia": "Bijlage",
   "status.messaging.whatsappPairingCode":

@@ -164,7 +164,7 @@ async function dashboardRequest(
         token: "local",
         sessionId: "local",
         sessionExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => undefined,
         agentLevel: () => (refresh?.access === "chat" ? "chat" : "view"),
         json: (status, data) => {

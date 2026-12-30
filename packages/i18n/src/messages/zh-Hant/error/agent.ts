@@ -217,6 +217,7 @@ export const messages = {
     "{detail}\n\n沒有備用模型接手：目前沒有可用的備用模型。請在智慧體設定中檢視「備用模型」。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許本機指令碼。",
+  "error.agent.localScriptsViewOnly": "該助手僅允許本機指令碼檢視名稱、頭像和狀態。",
   "error.agent.localScriptsRateLimited":
     "過去一小時內，本機指令碼已向該助手傳送 {limit} 條訊息或自動化任務請求。請稍後再試。",
   "error.agent.automationOff": "該智慧體不允許本機指令碼執行它的自動化任務。",
@@ -277,6 +278,7 @@ export const messages = {
     "該區域不在同一塊顯示器內。請使用 list_capture_sources 返回的某一塊顯示器範圍內的桌面座標點。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot 沒有「螢幕錄製」權限。請讓使用者開啟「系統設定 > 隱私與安全性 > 螢幕與系統音訊錄製」，開啟 OpenBot，然後退出並重新開啟 OpenBot。",
+  "error.agent.screenPermissionForUser": "請在「系統設定」中允許 OpenBot 錄製螢幕，然後退出並重新開啟 OpenBot。",
   "error.agent.screenCaptureListPermission":
     "OpenBot 還沒有螢幕錄製權限，因此無法列出視窗。要擷取顯示器，請以 target screen 呼叫 capture_screen。使用者先批准擷取，然後 macOS 可能會向使用者請求該權限。",
   "error.agent.screenCaptureEmptyWindows":

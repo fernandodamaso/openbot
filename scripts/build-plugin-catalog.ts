@@ -29,6 +29,7 @@ const secretPattern =
 interface PluginCatalogPaths {
   sourceRoot: string;
   rendererPath: string;
+  rendererSlugsPath: string;
   workerPath: string;
   panelPath: string;
   mobilePath: string;
@@ -44,6 +45,7 @@ export function defaultPluginCatalogPaths(root: string = projectRoot): PluginCat
   return {
     sourceRoot: join(root, "marketplace", "plugin-catalog"),
     rendererPath: join(root, "src", "renderer", "src", "features", "settings", "marketplace-plugin-catalog.ts"),
+    rendererSlugsPath: join(root, "src", "renderer", "src", "features", "settings", "marketplace-plugin-slugs.ts"),
     workerPath: join(root, "apps", "auth-api", "src", "lib", "plugin-catalog.generated.ts"),
     panelPath: join(root, "apps", "auth-api", "src", "lib", "plugin-panel.generated.ts"),
     mobilePath: join(root, "apps", "mobile", "src", "features", "marketplace", "model", "plugin-catalog.generated.ts"),
@@ -158,6 +160,10 @@ export async function buildPluginCatalog(options?: {
   const repositoryPaths = defaultPluginCatalogPaths();
   const modules = [
     { path: paths.rendererPath, content: biomeFormatted(renderRendererModule(plugins), repositoryPaths.rendererPath) },
+    {
+      path: paths.rendererSlugsPath,
+      content: biomeFormatted(renderRendererSlugsModule(plugins), repositoryPaths.rendererSlugsPath),
+    },
     { path: paths.workerPath, content: biomeFormatted(renderWorkerModule(spec, plugins), repositoryPaths.workerPath) },
     { path: paths.panelPath, content: biomeFormatted(renderPanelModule(plugins), repositoryPaths.panelPath) },
     { path: paths.mobilePath, content: biomeFormatted(renderMobileModule(plugins), repositoryPaths.mobilePath) },
@@ -592,6 +598,11 @@ function inlineLiteral(value: unknown): string {
 function constName(slug: string): string {
   const name = slug.toUpperCase().replace(/[^A-Z0-9]+/gu, "_");
   return /^[0-9]/u.test(name) ? `PLUGIN_${name}` : name;
+}
+
+function renderRendererSlugsModule(plugins: PluginDetail[]): string {
+  const slugs = plugins.map((plugin) => JSON.stringify(plugin.slug)).join(",\n  ");
+  return `export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([\n  ${slugs},\n]);\n`;
 }
 
 function renderRendererModule(plugins: PluginDetail[]): string {

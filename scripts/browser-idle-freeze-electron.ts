@@ -239,6 +239,41 @@ async function main(): Promise<void> {
     recordCases("shown-window-thaws-shown-tab");
     await runCauseEffect(host.setVisible({ visible: false }));
 
+    phase("upload-keeps-hidden-tab-awake");
+    const sentBefore = uploads.length;
+    const send = async (body: string, from = "window", options = "") => {
+      const sent = uploads.length;
+      await contents.executeJavaScript(
+        `void ${from}.fetch("/upload", { method: "POST", body: ${body}${options} }).catch(() => undefined)`,
+      );
+      await waitForTicks(contents, () => uploads.length > sent, "The fixture did not get the request.");
+    };
+    await send('new Blob(["part"])');
+    lowMemory = true;
+    await contents.executeJavaScript(`new Promise((resolve) => {
+      const frame = document.createElement("iframe");
+      frame.onload = () => resolve(true);
+      frame.src = "/launch";
+      document.body.append(frame);
+    })`);
+    await send('new Blob(["last"])', "frames[0]", ", keepalive: true");
+    await contents.executeJavaScript('document.querySelector("iframe").remove()');
+    await send("JSON.stringify({ beat: 1 })");
+    await expectAwake(contents, "The hidden tab was frozen or unloaded while its page sent a file.");
+    recordCases("upload-keeps-hidden-tab-awake", "low-memory-keeps-uploading-tab-loaded");
+    lowMemory = false;
+    for (const upload of uploads.slice(sentBefore, -1)) upload.end();
+    measurements.uploadEndFreezeObservedMs = await waitForStill(
+      contents,
+      "The hidden tab was not frozen after its upload, while a small message was open.",
+    );
+    recordCases(
+      "hidden-tab-freezes-after-upload",
+      "removed-frame-upload-ends",
+      "small-message-does-not-keep-hidden-tab-awake",
+    );
+    uploads.at(-1)?.end();
+
     phase("restore-unwatched");
     await runCauseEffect(host.destroy());
     browser = undefined;

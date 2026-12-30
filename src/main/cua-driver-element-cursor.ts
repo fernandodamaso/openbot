@@ -19,6 +19,7 @@ export interface ElementTarget {
   snapshotId: string;
   row: number;
   at: number;
+  rapid?: boolean;
 }
 
 interface Rect {
@@ -40,6 +41,7 @@ export interface ReadSnapshot {
   windowId: number;
   roles: ReadonlyMap<number, string> | null;
   unchangedSince: string | null;
+  frames: ReadonlyMap<number, ElementFrame> | null;
 }
 
 const ELEMENT_TOKEN = /^(s[0-9a-f]{8}):(\d+)$/u;
@@ -56,7 +58,14 @@ export function elementOf(
   if (typeof args.element_token !== "string") return null;
   const match = ELEMENT_TOKEN.exec(args.element_token);
   if (!match?.[1] || !match[2]) return null;
-  return { tool, sessionId, snapshotId: match[1], row: Number(match[2]), at };
+  return {
+    tool,
+    sessionId,
+    snapshotId: match[1],
+    row: Number(match[2]),
+    at,
+    ...(tool === "click" && args.post_action_wait === "none" ? { rapid: true } : {}),
+  };
 }
 
 export function readScopeOf(tool: string, args: DynamicRecord): WindowReadScope | null {
@@ -93,6 +102,7 @@ export function snapshotIn(answer: DynamicRecord): ReadSnapshot | null {
     windowId,
     roles: typeof state.tree_markdown === "string" ? rolesIn(state.tree_markdown) : null,
     unchangedSince: unchanged && typeof state.since === "string" ? state.since : null,
+    frames: elementFrames(state),
   };
 }
 
@@ -112,6 +122,23 @@ export function elementReadArgs(snapshot: ElementSnapshot): DynamicRecord {
     tree_format: "elements",
     include_screenshot: false,
   };
+}
+
+export function elementFrames(state: DynamicRecord) {
+  if (!Array.isArray(state.elements) || !state.elements.length || state.elements.length > 400) return null;
+  const window =
+    rectIn(state.window_bounds, "width", "height") ?? rectIn(state.elements.find(isWindowElement)?.frame, "w", "h");
+  if (!window) return null;
+  const frames = new Map<number, ElementFrame>();
+  for (const item of state.elements) {
+    if (!isDynamicRecord(item)) return null;
+    const row = numberIn(item.element_index);
+    if (row === null) continue;
+    if (frames.has(row)) return null;
+    const frame = rectIn(item.frame, "w", "h");
+    if (frame) frames.set(row, { role: typeof item.role === "string" ? item.role : null, frame, window });
+  }
+  return frames;
 }
 
 export function elementFrameIn(result: unknown, row: number): ElementFrame | null {

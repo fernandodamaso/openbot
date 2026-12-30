@@ -1,4 +1,6 @@
 import { OPENBOT_MARK } from "@norbert_bodziony/bloub/openbot/appearance";
+import "./first-run-chat.css";
+import "../settings/settings-mobile-connect.css";
 import { PlatformLogo, ProviderLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProviderId } from "@openbot/contracts/ipc";

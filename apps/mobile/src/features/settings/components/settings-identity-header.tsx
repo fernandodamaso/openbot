@@ -20,6 +20,7 @@ export function SettingsIdentityHeader({
   disabled = false,
   onNameChange,
   onNameSubmit,
+  nameMark,
   subtitle,
 }: {
   picture: ReactNode;
@@ -34,6 +35,7 @@ export function SettingsIdentityHeader({
   disabled?: boolean;
   onNameChange?: (value: string) => void;
   onNameSubmit?: () => void;
+  nameMark?: ReactNode;
   subtitle: ReactNode;
 }) {
   const foreground = useThemeColor("foreground");
@@ -61,7 +63,7 @@ export function SettingsIdentityHeader({
       )}
       <View className="min-w-0 flex-1 gap-1">
         {onNameChange ? (
-          <View className={`-ml-2 max-w-full flex-row items-center gap-1.5 ${editing ? "self-stretch" : "self-start"}`}>
+          <View className={`-ml-2 max-w-full flex-row items-center gap-2.5 ${editing ? "self-stretch" : "self-start"}`}>
             <Input
               ref={nameInput}
               accessibilityLabel={nameLabel}
@@ -81,16 +83,25 @@ export function SettingsIdentityHeader({
               onSubmitEditing={onNameSubmit}
               onChangeText={onNameChange}
             />
+            {editing ? null : nameMark}
             {editing ? null : (
-              <Pressable accessible={false} hitSlop={12} disabled={disabled} onPress={() => nameInput.current?.focus()}>
+              <Pressable
+                accessible={false}
+                hitSlop={{ top: 12, bottom: 12, left: 4, right: 12 }}
+                disabled={disabled}
+                onPress={() => nameInput.current?.focus()}
+              >
                 <Pencil color={muted} size={16} />
               </Pressable>
             )}
           </View>
         ) : (
-          <Typography.Heading type="h4" numberOfLines={2}>
-            {name}
-          </Typography.Heading>
+          <View className="flex-row items-center gap-2">
+            <Typography.Heading type="h4" numberOfLines={2} className="shrink">
+              {name}
+            </Typography.Heading>
+            {nameMark}
+          </View>
         )}
         {subtitle}
       </View>

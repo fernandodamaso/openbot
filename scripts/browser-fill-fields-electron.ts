@@ -71,6 +71,7 @@ const outcome = z.object({
 
 const secondFieldFlags = new Map([
   ["disabled", "disabled"],
+  ["drawn-hidden", 'hidden style="display:block"'],
   ["readonly", "readonly"],
   ["readonly-until-focus", `readonly onfocus="this.removeAttribute('readonly')"`],
 ]);
@@ -284,6 +285,11 @@ async function validForms({ open }: Harness) {
   assert.ok(varied.recorded().some((event) => event.values.f1 === ""));
   await varied.close();
   pass("native-text-types-textarea-empty-replacement");
+  const drawn = await open("drawn-hidden");
+  assert.ok((await drawn.fill()).result.success);
+  assert.ok(drawn.recorded().some((event) => event.values.f2 === "fill-2"));
+  await drawn.close();
+  pass("drawn-field-with-hidden-attribute");
 }
 
 async function limits({ open, invoke }: Harness) {

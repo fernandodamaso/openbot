@@ -43,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "インストール済みスキルの記録が無効です。変更せずにそのままにしました。",
   "error.skill.recordDamaged": "このスキルのインストール記録が壊れています。スキルを修復するか、削除してください。",
   "error.skill.installPathSymlink": "スキルのインストールパスにシンボリックリンクを含めることはできません。",
+  "error.skill.installPathLinked":
+    "エージェントのフォルダーにある {path} がリンクのため、OpenBot はこのスキルを変更できません。リンクが不要な場合は、リンク先のファイルのコピーに置き換えてから、もう一度お試しください。",
+  "error.skill.agentFolderLinkBroken":
+    "エージェントのフォルダーが、フォルダーを開けないリンクになっているため、OpenBot はこのスキルを変更できません。リンク先のフォルダーを復元してから、もう一度お試しください。",
   "error.skill.duplicateSlug":
     "「{slug}」という名前のスキルが 2 つあります。公開する前にどちらかの名前を変更してください。",
   "error.skill.publishNeedsRepair": "{name} にはローカルの変更があるか、公開前に修復が必要です。",

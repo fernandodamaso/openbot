@@ -8,6 +8,7 @@ import { billingWalletChanged } from "./billing-copy-notice";
 import { BillingError, type BillingOperationError, billingCall } from "./billing-errors";
 import { ledgerTenthsSql } from "./credit-balance-snapshots";
 import { consumeGrantsSql, serverOwnerStatement, type WalletColumn, welcomeTenthsSql } from "./credit-grants";
+import { PERSONAL_CREDIT_SERVER_SQL } from "./credit-server-wallets";
 
 type Failure = BillingError | BillingOperationError;
 
@@ -161,21 +162,6 @@ export function overdueGrantTenthsSql(column: WalletColumn, idParam: string, now
 function walletIds(wallet: CreditWallet): { userId: string | null; serverId: string | null } {
   return "userId" in wallet ? { userId: wallet.userId, serverId: null } : { userId: null, serverId: wallet.serverId };
 }
-
-export const PERSONAL_CREDIT_SERVER_SQL = `EXISTS (
-    SELECT 1 FROM remote_memberships owner
-     WHERE owner.host_id = h.host_id AND owner.user_id = h.owner_user_id AND owner.status = 'active' AND owner.role = 'owner'
-       AND owner.created_at = h.created_at
-  ) AND NOT EXISTS (
-    SELECT 1 FROM remote_owner_transfers transfer
-     WHERE transfer.host_id = h.host_id AND transfer.status = 'accepted'
-  ) AND NOT EXISTS (
-    SELECT 1 FROM remote_memberships member
-     WHERE member.host_id = h.host_id AND member.status = 'active' AND member.user_id <> h.owner_user_id
-  ) AND NOT EXISTS (
-    SELECT 1 FROM remote_memberships other
-     WHERE other.user_id = h.owner_user_id AND other.status = 'active' AND other.host_id <> h.host_id
-  )`;
 
 const USER_SPENDER_HOST_SQL = `SELECT CASE
     WHEN ?4 IS NULL THEN ?3 IS NOT NULL AND ?3 = ?1

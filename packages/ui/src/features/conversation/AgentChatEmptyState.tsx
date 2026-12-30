@@ -1,10 +1,11 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
+import type { AvatarMotion } from "../../bloub-avatar";
 import type { AgentMessage, AgentProfile, AgentStep } from "../../data";
 import { documentFocused } from "../../document-focus";
+import { documentReducedMotion, documentStillFaces, documentStillIcons } from "../../document-rendering";
 import { useText } from "../../text";
-import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AGENT_ACTIVITY_LABELS, AgentActivityIndicator } from "./AgentActivity";
 import { ChatMessageRow } from "./ChatMessageRow";
@@ -26,12 +27,21 @@ const noop = () => undefined;
 
 export function AgentChatEmptyState(props: AgentChatEmptyStateProps) {
   const { t } = useText();
-  const still = prefersReducedMotion();
+  const ambientMotion = useAmbientMotion();
+  const still = createMemo(() => documentReducedMotion() || documentStillFaces() || documentStillIcons());
+  const avatarMotion = (): AvatarMotion => (still() || !ambientMotion() ? "hover" : "always");
+  const avatarPaused = () => still() || !ambientMotion();
   const watchParts = createMemo(() => t("chat.empty.agent.watch", { word: WORD_MARK }).split(WORD_MARK));
   return (
-    <div class="agent-chat-empty" data-still={still ? "" : undefined}>
+    <div class="agent-chat-empty" data-still={still() ? "" : undefined}>
       <div class="agent-chat-empty-pitch">
-        <AgentAvatar agent={props.agent} mood="idle" motion="always" class="agent-chat-empty-avatar" />
+        <AgentAvatar
+          agent={props.agent}
+          mood="idle"
+          motion={avatarMotion()}
+          paused={avatarPaused()}
+          class="agent-chat-empty-avatar"
+        />
         <h2 class="agent-chat-empty-title">
           <Show
             when={props.greeting}
@@ -60,7 +70,7 @@ export function AgentChatEmptyState(props: AgentChatEmptyStateProps) {
       {props.children}
       <Show when={!props.greeting && props.samplePrompt?.trim()}>
         {(prompt) => (
-          <SampleTurnLoop agent={props.agent} prompt={prompt()} skillName={props.sampleSkillName} still={still} />
+          <SampleTurnLoop agent={props.agent} prompt={prompt()} skillName={props.sampleSkillName} still={still()} />
         )}
       </Show>
     </div>
@@ -84,14 +94,12 @@ function SampleTurnLoop(props: { agent: AgentProfile; prompt: string; skillName:
   ]);
   const turnLength = () => 2 + steps().length + HOLD_STEPS + 1;
   const [step, setStep] = createSignal(0);
-  createEffect(
-    () => !props.still && ((documentFocused() && ambientMotion()) || step() % turnLength() !== 0),
-    (playing) => {
-      if (!playing) return;
-      const timer = window.setInterval(() => setStep((value) => value + 1), STEP_MS);
-      return () => window.clearInterval(timer);
-    },
-  );
+  const playing = createMemo(() => !props.still && documentFocused() && ambientMotion());
+  createEffect(playing, (on) => {
+    if (!on) return;
+    const timer = window.setInterval(() => setStep((value) => value + 1), STEP_MS);
+    return () => window.clearInterval(timer);
+  });
   const frame = createMemo(
     (): TurnFrame =>
       props.still
@@ -99,6 +107,7 @@ function SampleTurnLoop(props: { agent: AgentProfile; prompt: string; skillName:
         : { key: Math.floor(step() / turnLength()), phase: step() % turnLength() },
   );
   const shown = createMemo(() => (frame().phase > 0 ? [frame()] : []));
+  const animateSample = () => !props.still;
   const message = (): AgentMessage => ({
     id: "agent-chat-empty-prompt",
     author: "you",
@@ -120,7 +129,7 @@ function SampleTurnLoop(props: { agent: AgentProfile; prompt: string; skillName:
                   message={message()}
                   author={{ kind: "you", name: t("chat.message.you") }}
                   showAuthor={false}
-                  animate={!props.still}
+                  animate={animateSample()}
                   agents={[props.agent]}
                   onSelectAgent={noop}
                   onOpenLink={noop}

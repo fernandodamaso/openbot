@@ -1,6 +1,7 @@
 import { LandingFooter } from "../landing/LandingFooter";
 import { SiteHeader } from "../landing/SiteHeader";
 import { ButtonLink } from "../ui/button";
+import "./AgentTemplate.css";
 
 export function AgentTemplateNotSharedPage() {
   return (

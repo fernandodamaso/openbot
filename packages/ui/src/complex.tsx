@@ -27,13 +27,14 @@ import {
 } from "solid-js";
 import { useMenuMotion } from "./menu-motion";
 import { useTypeAheadSpaceGuard } from "./menu-type-ahead";
-import { createPressedPopupCue } from "./utils";
+import { createPressedPopupCue, cx } from "./utils";
+
+export { DomCollectionContext, useDomCollectionContext } from "@kobalte/core/primitives/create-dom-collection";
 
 type OpenChangeHandler = (open: boolean) => void;
 
-function withBaseClass(baseClass: string, className: string | undefined): string {
-  return className ? `${baseClass} ${className}` : baseClass;
-}
+const MENU_SUBMENU_GUTTER = 10;
+const MENU_SUBMENU_SHIFT = -6;
 
 function returnsFromSubmenu(event: FocusEvent): boolean {
   const from = event.relatedTarget;
@@ -285,12 +286,12 @@ function DialogScope(props: ParentProps) {
 export const Dialog: DialogApi = {
   Root: (props) => <DialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
   Portal: (props) => <DialogPrimitive.Portal {...props} />,
-  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />,
+  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={cx("ui-dialog-overlay", props.class)} />,
   Content: (props) => (
     <DialogScope>
       <DialogPrimitive.Content
         {...props}
-        class={withBaseClass("ui-dialog-content", props.class)}
+        class={cx("ui-dialog-content", props.class)}
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
           const target = event.detail.originalEvent.target;
@@ -317,12 +318,10 @@ export const AlertDialog: AlertDialogApi = {
     <AlertDialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />
   ),
   Portal: (props) => <AlertDialogPrimitive.Portal {...props} />,
-  Overlay: (props) => (
-    <AlertDialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />
-  ),
+  Overlay: (props) => <AlertDialogPrimitive.Overlay {...props} class={cx("ui-dialog-overlay", props.class)} />,
   Content: (props) => (
     <DialogScope>
-      <AlertDialogPrimitive.Content {...props} class={withBaseClass("ui-dialog-content", props.class)} />
+      <AlertDialogPrimitive.Content {...props} class={cx("ui-dialog-content", props.class)} />
     </DialogScope>
   ),
   Title: (props) => <AlertDialogPrimitive.Title {...props} />,
@@ -370,11 +369,13 @@ export const DropdownMenu: DropdownMenuApi = {
         ref={[props.ref, motion, typeAheadSpace, focus.ref]}
         onOpenAutoFocus={focus.enter}
         onCloseAutoFocus={focus.leave}
-        class={withBaseClass("ui-action-menu", props.class)}
+        class={cx("ui-action-menu", props.class)}
       />
     );
   },
-  Sub: (props) => <DropdownMenuPrimitive.Sub overlap {...props} />,
+  Sub: (props) => (
+    <DropdownMenuPrimitive.Sub overlap gutter={MENU_SUBMENU_GUTTER} shift={MENU_SUBMENU_SHIFT} {...props} />
+  ),
   SubTrigger: DropdownMenuPrimitive.SubTrigger,
   SubContent: (props) => {
     const motion = useMenuMotion();
@@ -425,11 +426,13 @@ export const ContextMenu: ContextMenuApi = {
         ref={[props.ref, motion, typeAheadSpace, focus.ref]}
         onOpenAutoFocus={focus.enter}
         onCloseAutoFocus={focus.leave}
-        class={withBaseClass("ui-action-menu", props.class)}
+        class={cx("ui-action-menu", props.class)}
       />
     );
   },
-  Sub: (props) => <ContextMenuPrimitive.Sub overlap {...props} />,
+  Sub: (props) => (
+    <ContextMenuPrimitive.Sub overlap gutter={MENU_SUBMENU_GUTTER} shift={MENU_SUBMENU_SHIFT} {...props} />
+  ),
   SubTrigger: ContextMenuPrimitive.SubTrigger,
   SubContent: (props) => {
     const motion = useMenuMotion();

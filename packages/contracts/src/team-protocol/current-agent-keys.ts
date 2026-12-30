@@ -1,4 +1,5 @@
-import { isBoolean, isNumber, isString } from "../runtime-values";
+import { copyJsonValue } from "../json-value";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { teamRoutePathname } from "./route-pathname";
 import type { TeamProtocolV1JsonObject, TeamProtocolV1JsonValue } from "./v1";
 
@@ -95,4 +96,139 @@ export function toCurrentAgentKeysObjectForPath(
 
 export function toWireAgentKeysObjectForPath(path: string, value: TeamProtocolV1JsonObject): TeamProtocolV1JsonObject {
   return isUntranslatedPath(path) ? value : walkObject(value, "toWire", "");
+}
+
+const OMIT_JSON = Symbol("omit");
+
+interface WithToJson {
+  readonly toJSON: (key: string) => unknown;
+}
+
+function isWithToJson(value: unknown): value is WithToJson {
+  return typeof value === "object" && value !== null && "toJSON" in value && typeof value.toJSON === "function";
+}
+
+function normalizeJsonNumber(value: number): number | null {
+  return Number.isFinite(value) ? (value === 0 ? 0 : value) : null;
+}
+
+function assignWireProperty(target: TeamProtocolV1JsonObject, key: string, value: TeamProtocolV1JsonValue): void {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+    return;
+  }
+  target[key] = value;
+}
+
+function wireStringValue(value: string, key: string, translate: boolean): string {
+  if (!translate) return value;
+  const mapping = CURRENT_TO_WIRE_VALUES[key];
+  return mapping?.[value] ?? value;
+}
+
+function cloneWireValue(
+  value: unknown,
+  jsonKey: string,
+  wireKey: string,
+  translate: boolean,
+  ancestors: unknown[],
+): TeamProtocolV1JsonValue | typeof OMIT_JSON {
+  if (value === null) return null;
+  if (typeof value === "string") return wireStringValue(value, wireKey, translate);
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return normalizeJsonNumber(value);
+  if (typeof value === "undefined" || typeof value === "function" || typeof value === "symbol") return OMIT_JSON;
+  if (typeof value === "bigint") {
+    const boxed = Object(value);
+    if (isWithToJson(boxed)) return cloneNormalizedWireValue(boxed.toJSON(jsonKey), wireKey, translate, ancestors);
+    throw new TypeError("Do not know how to serialize a BigInt");
+  }
+  if (typeof value !== "object") return OMIT_JSON;
+  if (isWithToJson(value)) return cloneNormalizedWireValue(value.toJSON(jsonKey), wireKey, translate, ancestors);
+  return cloneNormalizedWireValue(value, wireKey, translate, ancestors);
+}
+
+function cloneNormalizedWireValue(
+  value: unknown,
+  wireKey: string,
+  translate: boolean,
+  ancestors: unknown[],
+): TeamProtocolV1JsonValue | typeof OMIT_JSON {
+  if (value === null) return null;
+  if (typeof value === "string") return wireStringValue(value, wireKey, translate);
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return normalizeJsonNumber(value);
+  if (typeof value === "undefined" || typeof value === "function" || typeof value === "symbol") return OMIT_JSON;
+  if (typeof value === "bigint") throw new TypeError("Do not know how to serialize a BigInt");
+  if (typeof value !== "object") return OMIT_JSON;
+  if (value instanceof Number) return normalizeJsonNumber(Number(value));
+  if (value instanceof String) return wireStringValue(String(value), wireKey, translate);
+  if (value instanceof Boolean) return value.valueOf();
+  if (ancestors.includes(value)) throw new TypeError("Converting circular structure to JSON");
+  ancestors.push(value);
+  try {
+    if (Array.isArray(value)) {
+      const length = value.length;
+      const result = new Array<TeamProtocolV1JsonValue>(length);
+      for (let index = 0; index < length; index += 1) {
+        const element = value[index];
+        if (element === null || typeof element === "boolean") {
+          result[index] = element;
+        } else if (typeof element === "string") {
+          result[index] = wireStringValue(element, wireKey, translate);
+        } else if (typeof element === "number") {
+          result[index] = normalizeJsonNumber(element);
+        } else {
+          const cloned = cloneWireValue(element, String(index), wireKey, translate, ancestors);
+          result[index] = cloned === OMIT_JSON ? null : cloned;
+        }
+      }
+      return result;
+    }
+    const result: TeamProtocolV1JsonObject = {};
+    if (isDynamicRecord(value)) {
+      const dynamic = translate && DYNAMIC_MAP_KEYS.has(wireKey);
+      const keys = !translate
+        ? null
+        : wireKey === MARKETPLACE_SOURCE_KEY
+          ? CURRENT_TO_WIRE_MARKETPLACE_KEYS
+          : CURRENT_TO_WIRE_KEYS;
+      for (const propertyKey in value) {
+        if (!Object.hasOwn(value, propertyKey)) continue;
+        const propertyValue = value[propertyKey];
+        const targetKey = dynamic || !keys ? propertyKey : (keys[propertyKey] ?? propertyKey);
+        const childTranslate = translate && (dynamic || !OPAQUE_KEYS.has(propertyKey));
+        const childWireKey = dynamic ? "" : propertyKey;
+        if (propertyValue === null || typeof propertyValue === "boolean") {
+          assignWireProperty(result, targetKey, propertyValue);
+        } else if (typeof propertyValue === "string") {
+          assignWireProperty(result, targetKey, wireStringValue(propertyValue, childWireKey, childTranslate));
+        } else if (typeof propertyValue === "number") {
+          assignWireProperty(result, targetKey, normalizeJsonNumber(propertyValue));
+        } else if (
+          propertyValue !== undefined &&
+          typeof propertyValue !== "function" &&
+          typeof propertyValue !== "symbol"
+        ) {
+          const cloned = cloneWireValue(propertyValue, propertyKey, childWireKey, childTranslate, ancestors);
+          if (cloned !== OMIT_JSON) assignWireProperty(result, targetKey, cloned);
+        }
+      }
+    }
+    return result;
+  } finally {
+    ancestors.pop();
+  }
+}
+
+export function copyToWireAgentKeys(value: unknown): TeamProtocolV1JsonValue {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") return normalizeJsonNumber(value);
+  const copy = cloneWireValue(value, "", "", true, []);
+  if (copy === OMIT_JSON) throw new SyntaxError("Value is not valid JSON.");
+  return copy;
+}
+
+export function copyToWireAgentKeysForPath(path: string, value: unknown): TeamProtocolV1JsonValue {
+  return isUntranslatedPath(path) ? copyJsonValue(value) : copyToWireAgentKeys(value);
 }

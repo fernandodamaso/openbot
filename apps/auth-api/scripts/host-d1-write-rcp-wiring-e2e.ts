@@ -25,7 +25,7 @@ const WEBHOOK_URL = "https://signal.test/internal/auth-events";
 const MAIN_RANGE = "000000f0";
 const HOST_RANGE = "0000000a";
 const HOST_TABLE_PATTERN =
-  /\b(remote_hosts|remote_memberships|remote_sessions|company_sign_in_connections|company_sign_in_domains|company_sign_in_users|hosted_servers|custom_server_offers|host_auth_events|host_account_revoke_sweep)\b/u;
+  /\b(remote_hosts|remote_memberships|remote_sessions|company_sign_in_connections|company_sign_in_domains|company_sign_in_users|hosted_servers|custom_server_offers|host_auth_events|host_account_revoke_sweep|host_truth_sweep)\b/u;
 
 const decodeBaseline = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String))),
@@ -556,7 +556,7 @@ keepResult("truth flush", {
 
 const swept = await flow("truth sweep", async () => {
   await Effect.runPromise(truth.sweepPendingHostTruth(objectEnv, NOW));
-  return main.prepare("SELECT passes FROM host_truth_sweep WHERE slot = 1").get()?.passes ?? null;
+  return hostRows.prepare("SELECT passes FROM host_truth_sweep WHERE slot = 1").get()?.passes ?? null;
 });
 keepResult("truth sweep", swept);
 

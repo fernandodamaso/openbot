@@ -155,9 +155,12 @@ export const messages = {
     "Repérez le symbole du cadeau. Vos crédits de bienvenue doivent couvrir la totalité de la demande. Vous ne pouvez ni les cumuler avec des crédits achetés ni les transférer vers un serveur.",
   "sitePage.credits.license": "Packs et licences",
   "sitePage.credits.licenseBody":
-    "Ouvrez Crédits dans l’application pour acheter un pack pour vous ou pour un serveur. Chaque mois, Starter inclut {starter} crédits. Team en inclut {team} pour {people} personnes, puis {extra} par personne supplémentaire. Les crédits de licence inutilisés expirent chaque mois.",
+    "Ouvrez Crédits dans l’application pour acheter un pack pour vous ou pour un serveur. Chaque mois, chaque personne avec une licence reçoit {amount} crédits. Les crédits de licence inutilisés expirent chaque mois.",
   "sitePage.credits.googleAppsBody":
     "Avec la connexion Google via OpenBot, Gmail, Google Agenda et Google Drive se partagent {free} appels gratuits par serveur et par mois. Ensuite, 1 crédit couvre {perCredit} appels. Dans Gmail, chaque recherche de conversations ou demande de la liste des brouillons compte pour {search} appels.",
+  "sitePage.credits.hosting": "Hébergement d’apps et données en direct",
+  "sitePage.credits.hostingBody":
+    "Les sites et apps publiés restent en ligne sans expiration et n’utilisent aucun crédit pour les pages statiques. Les fonctions en direct (multijoueur, sondages, classements et état partagé) incluent un petit forfait mensuel par compte. Ensuite, activez les crédits par app avec un plafond mensuel : 1 crédit couvre environ 50 minutes de multijoueur ou 2 000 réponses et enregistrements. Chaque emplacement de site supplémentaire coûte {slotCredits} crédits.",
   "sitePage.credits.unavailable": "Les tarifs des modèles sont temporairement indisponibles.",
   "sitePage.credits.search": "Rechercher un modèle ou un fournisseur",
   "sitePage.credits.categories": "Types de modèles",
@@ -584,4 +587,28 @@ export const messages = {
   "sitePage.site.footer.available": "Disponible sur macOS, Windows, Linux, iOS et Android",
   "sitePage.site.footer.made": "Fait avec {love} en Pologne",
   "sitePage.site.footer.love": "amour",
+  "sitePage.site.footer.cookies": "Réglages des cookies",
+  "sitePage.site.cookies.region": "Consentement aux cookies",
+  "sitePage.site.cookies.description":
+    "Nous utilisons des cookies facultatifs pour mesurer les visites et les publicités.",
+  "sitePage.site.cookies.privacyPolicy": "Confidentialité",
+  "sitePage.site.cookies.customize": "Réglages",
+  "sitePage.site.cookies.decline": "Refuser",
+  "sitePage.site.cookies.accept": "Accepter",
+  "sitePage.site.cookies.acceptAll": "Tout accepter",
+  "sitePage.site.cookies.dialogTitle": "Réglages des cookies",
+  "sitePage.site.cookies.dialogDescription":
+    "Choisissez les cookies facultatifs qu’OpenBot peut utiliser sur openbot.run. Vous pouvez modifier ou retirer votre choix à tout moment.",
+  "sitePage.site.cookies.close": "Fermer les réglages des cookies",
+  "sitePage.site.cookies.necessaryTitle": "Nécessaires",
+  "sitePage.site.cookies.necessaryDescription": "Conservent les sessions, votre langue et votre choix de cookies.",
+  "sitePage.site.cookies.alwaysOn": "Toujours actifs",
+  "sitePage.site.cookies.analyticsTitle": "Analyse (Google)",
+  "sitePage.site.cookies.analyticsDescription":
+    "Charge Google Tag pour mesurer les visites et les performances du site.",
+  "sitePage.site.cookies.marketingTitle": "Marketing (Meta)",
+  "sitePage.site.cookies.marketingDescription":
+    "Charge Meta Pixel pour mesurer les publicités et les téléchargements sur ordinateur.",
+  "sitePage.site.cookies.declineAll": "Tout refuser",
+  "sitePage.site.cookies.save": "Enregistrer",
 } as const satisfies PartialTranslation<typeof source>;

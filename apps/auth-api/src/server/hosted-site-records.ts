@@ -29,6 +29,7 @@ export interface SiteRow {
   updated_at: number;
   expires_at: number | null;
   route_synced_at: number | null;
+  live_credit_cap?: number;
 }
 
 export interface DeploymentRow {
@@ -144,7 +145,7 @@ export function inactiveSiteError(status: SiteRow["status"]): HostedSiteInputErr
 }
 
 export function siteRouteIdentity(site: SiteRow): string {
-  return `${site.status}:${site.current_deployment_id ?? ""}:${site.expires_at ?? ""}`;
+  return `${site.status}:${site.current_deployment_id ?? ""}:${site.expires_at ?? ""}:${site.live_credit_cap ?? 0}`;
 }
 
 export function parseStoredSiteSummary(value: string): HostedSiteSummary {
@@ -179,6 +180,7 @@ export function parseStoredSiteSummary(value: string): HostedSiteSummary {
     expiresAt: parsed.expiresAt,
     updatedAt: parsed.updatedAt,
     serverId: isString(parsed.serverId) ? parsed.serverId : null,
+    ...(isNumber(parsed.liveCreditCap) ? { liveCreditCap: parsed.liveCreditCap } : {}),
   };
 }
 
@@ -204,6 +206,7 @@ export function mapSite(
     expiresAt: row.expires_at === null ? null : new Date(row.expires_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
     serverId: row.server_id ?? null,
+    liveCreditCap: row.live_credit_cap ?? 0,
   };
 }
 
@@ -227,11 +230,11 @@ export function hostedSitePage(
   localSiteOrigin?: string,
 ): HostedSitePage {
   if (!row || row.status === "uploading") return { state: "missing" };
-  if (row.status !== "active" || row.expires_at === null || row.expires_at <= now) return { state: "gone" };
+  if (row.status !== "active" || (row.expires_at !== null && row.expires_at <= now)) return { state: "gone" };
   return { state: "active", url: new URL(siteUrl(hostname, localSiteOrigin)).toString() };
 }
 
-function siteUrl(hostname: string, localSiteOrigin?: string): string {
+export function siteUrl(hostname: string, localSiteOrigin?: string): string {
   if (!localSiteOrigin) return `https://${hostname}`;
   const origin = new URL(localSiteOrigin);
   const label = hostname.slice(0, -`.${HOSTED_SITE_DOMAIN}`.length);
@@ -261,8 +264,8 @@ const RESERVED_PREFIXES = new Set([
 
 const SLUG_PADDING = ["interactive", "static", "website"];
 
-export function slugWords(value: string): string[] {
-  const words = value
+function nameWords(value: string): string[] {
+  return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/gu, "")
     .toLowerCase()
@@ -270,6 +273,14 @@ export function slugWords(value: string): string[] {
     .trim()
     .split(/\s+/u)
     .filter((word, index, all) => word.length >= 2 && !RESERVED_PREFIXES.has(word) && all.indexOf(word) === index);
+}
+
+export function sharedAppSlug(title: string): string {
+  return nameWords(title).slice(0, 4).join("-").slice(0, 32).replace(/-$/u, "") || "app";
+}
+
+export function slugWords(value: string): string[] {
+  const words = nameWords(value);
   while (words.length < 3) {
     const choices = [...SLUG_PADDING.slice(words.length), ...SLUG_PADDING];
     words.push(choices.find((word) => !words.includes(word)) ?? "project");

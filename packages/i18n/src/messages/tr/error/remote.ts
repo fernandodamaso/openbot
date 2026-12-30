@@ -131,6 +131,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Açık ana makine akışı sayısı fazla.",
   "error.remote.streamSocketFailed": "Ana makine akış soketinde hata oluştu.",
   "error.remote.signalRecoveryFailed": "Remote Signal kurtarma işlemi başarısız oldu.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Bu bilgisayar OpenBot bağlantı hizmetine zamanında bağlanamadı. İnternet bağlantısını, VPN'i veya proxy'yi kontrol edip yeniden deneyin.",
   "error.remote.signalTimeout": "Remote Signal bağlantısı zaman aşımına uğradı.",
   "error.remote.serverConnectionReplaced": "Sunucu bağlantısının yerine yenisi geçti.",
   "error.remote.selectedServerOffline": "Seçilen sunucu çevrimdışı.",
@@ -219,9 +221,13 @@ export const messages = {
   "error.remote.directoryTimeout": "OpenBot hizmeti zamanında yanıt vermedi. Tekrar deneyin.",
   "error.remote.inviteAlreadyUsed": "Bu davet zaten kullanıldı. Yeni bir davet isteyin.",
   "error.remote.inviteNotFound": "Bu davet yok veya süresi doldu. Yeni bir davet isteyin.",
-  "error.remote.licenseUsersFull":
-    "Sunucu sahibinin lisansında boş kullanıcı yok. Sahibinden lisansa kullanıcı eklemesini isteyin.",
   "error.remote.memberLimitReached": "Bu ana makine üye sınırına ulaştı. Sahibinden yer açmasını isteyin.",
+  "error.remote.organizationLicenseNeeded":
+    "Bu sunucu bir kuruluşa ait. Bu kişiyi davet etmesi için kuruluşun bir adminine başvurun.",
+  "error.remote.organizationLicensesFull":
+    "Kuruluşun tüm lisansları kullanımda. Sahibinden bir lisans eklemesini isteyin.",
+  "error.remote.organizationMembersOnly":
+    "Bu sunucu bir kuruluşa ait. Katılmak için sahibinden veya bir adminden lisans isteyin.",
   "error.remote.hostNotRegistered": "Bu ana makine artık OpenBot hizmetine kayıtlı değil.",
   "error.remote.membershipEnded": "Artık bu ana makinenin üyesi değilsiniz. Sahibinden yeni bir davet isteyin.",
   "error.remote.membershipChanged":

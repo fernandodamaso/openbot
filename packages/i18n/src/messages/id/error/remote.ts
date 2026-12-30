@@ -131,6 +131,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Terlalu banyak aliran data host yang terbuka.",
   "error.remote.streamSocketFailed": "Soket aliran data host gagal.",
   "error.remote.signalRecoveryFailed": "Pemulihan Signal jarak jauh gagal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Komputer ini tidak dapat terhubung ke layanan koneksi OpenBot tepat waktu. Periksa koneksi internet, VPN, atau proksinya, lalu coba lagi.",
   "error.remote.signalTimeout": "Waktu koneksi Signal jarak jauh habis.",
   "error.remote.serverConnectionReplaced": "Koneksi server diganti.",
   "error.remote.selectedServerOffline": "Server yang dipilih sedang offline.",
@@ -219,9 +221,13 @@ export const messages = {
   "error.remote.directoryTimeout": "Layanan OpenBot tidak merespons tepat waktu. Coba lagi.",
   "error.remote.inviteAlreadyUsed": "Undangan ini sudah digunakan. Minta undangan baru.",
   "error.remote.inviteNotFound": "Undangan ini tidak ada atau sudah kedaluwarsa. Minta undangan baru.",
-  "error.remote.licenseUsersFull":
-    "Semua tempat pengguna di lisensi pemilik server sudah terisi. Minta pemilik menambahkan pengguna ke lisensi.",
   "error.remote.memberLimitReached": "Host ini telah mencapai batas anggota. Minta pemilik menyediakan tempat.",
+  "error.remote.organizationLicenseNeeded":
+    "Server ini milik sebuah organisasi. Minta admin organisasi untuk mengundang orang ini.",
+  "error.remote.organizationLicensesFull":
+    "Semua lisensi organisasi sedang dipakai. Minta pemilik untuk menambahkan lisensi.",
+  "error.remote.organizationMembersOnly":
+    "Server ini milik sebuah organisasi. Untuk bergabung, minta lisensi kepada pemilik atau admin.",
   "error.remote.hostNotRegistered": "Host ini sudah tidak terdaftar di layanan OpenBot.",
   "error.remote.membershipEnded": "Anda bukan lagi anggota host ini. Minta undangan baru kepada pemilik.",
   "error.remote.membershipChanged":

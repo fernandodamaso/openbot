@@ -132,6 +132,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Ci sono troppi stream dell’host aperti.",
   "error.remote.streamSocketFailed": "Il socket dello stream dell’host non è riuscito.",
   "error.remote.signalRecoveryFailed": "Il ripristino di Remote Signal non è riuscito.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Questo computer non è riuscito a connettersi in tempo al servizio di connessione di OpenBot. Controlla la sua connessione a Internet, la VPN o il proxy, poi riprova.",
   "error.remote.signalTimeout": "Tempo scaduto per la connessione a Remote Signal.",
   "error.remote.serverConnectionReplaced": "La connessione al server è stata rimpiazzata.",
   "error.remote.selectedServerOffline": "Il server scelto è offline.",
@@ -221,10 +223,14 @@ export const messages = {
   "error.remote.directoryTimeout": "Il servizio OpenBot ha impiegato troppo a rispondere. Riprova.",
   "error.remote.inviteAlreadyUsed": "Questo invito è già stato usato. Chiedine uno nuovo.",
   "error.remote.inviteNotFound": "Questo invito non esiste o è scaduto. Chiedine uno nuovo.",
-  "error.remote.licenseUsersFull":
-    "La licenza del proprietario del server non ha utenti liberi. Chiedi al proprietario di aggiungere un utente alla licenza.",
   "error.remote.memberLimitReached":
     "Questo host ha raggiunto il numero massimo di membri. Chiedi al proprietario di liberare un posto.",
+  "error.remote.organizationLicenseNeeded":
+    "Questo server appartiene a un’organizzazione. Chiedi a un admin dell’organizzazione di invitare questa persona.",
+  "error.remote.organizationLicensesFull":
+    "Tutte le licenze dell’organizzazione sono in uso. Chiedi al proprietario di aggiungere una licenza.",
+  "error.remote.organizationMembersOnly":
+    "Questo server appartiene a un’organizzazione. Per entrare, chiedi una licenza al proprietario o a un admin.",
   "error.remote.hostNotRegistered": "Questo host non è più registrato nel servizio OpenBot.",
   "error.remote.membershipEnded": "Non fai più parte di questo host. Chiedi al proprietario un nuovo invito.",
   "error.remote.membershipChanged":

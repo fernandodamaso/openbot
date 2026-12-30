@@ -26,6 +26,7 @@ import { type LivePause, liveRefusal } from "./live-route";
 
 const SAVE_AT_ONCE_MS = 1_000;
 const SAVE_DELAY_MS = 5_000;
+const SEAT_SAVE_INTERVAL_MS = 3_000;
 const REPORT_MS = 5 * 60_000;
 const EMPTY_ROOM_MS = 10 * 60_000;
 const ROOM_KEY = "room";
@@ -59,6 +60,8 @@ interface Outgoing {
 
 export class LiveRoom extends DurableObject<LiveEnv> {
   readonly #seats = new Map<WebSocket, Seat>();
+  readonly #dirtySeats = new Set<WebSocket>();
+  readonly #seatSavedAt = new Map<WebSocket, number>();
   readonly #allowances = new WeakMap<WebSocket, Allowance>();
   #room: SavedRoom | undefined;
   #stateSize = 0;
@@ -66,6 +69,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   #playedAt = 0;
   #savedAt = 0;
   #saving: ReturnType<typeof setTimeout> | undefined;
+  #savingSeats: ReturnType<typeof setTimeout> | undefined;
   #sending: ReturnType<typeof setTimeout> | undefined;
   #outgoing: Outgoing[] = [];
 
@@ -117,7 +121,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
       play: { roomSeconds: 0, playerSeconds: 0 },
     };
     this.#flush();
-    this.#keep(server, seat);
+    this.#keep(server, seat, now);
     const players = this.#ordered().map(player);
     this.#queue({ t: "hello", id, code, host: this.#host(), players, state: this.#room.state }, { to: id });
     this.#queue({ t: "join", player: player(seat) }, { except: id });
@@ -146,7 +150,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
     if (seat.value !== value || this.#play.roomSeconds >= NOTE_PLAY_SECONDS) {
       addPlay(seat.play, this.#play);
       this.#play = { roomSeconds: 0, playerSeconds: 0 };
-      this.#keep(socket, seat);
+      this.#keepSoon(socket, seat, now);
     }
     if (this.#seats.size <= SMALL_ROOM_PLAYERS) this.#flush();
     else if (this.#outgoing.length) this.#sending ??= setTimeout(() => this.#flush(), CROWDED_ROOM_TICK_MS);
@@ -186,9 +190,13 @@ export class LiveRoom extends DurableObject<LiveEnv> {
 
   async #forget(): Promise<void> {
     clearTimeout(this.#saving);
+    clearTimeout(this.#savingSeats);
     clearTimeout(this.#sending);
     this.#saving = undefined;
+    this.#savingSeats = undefined;
     this.#sending = undefined;
+    this.#dirtySeats.clear();
+    this.#seatSavedAt.clear();
     this.#outgoing = [];
     this.#room = undefined;
     this.#stateSize = 0;
@@ -202,13 +210,21 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   }
 
   async #report(room: SavedRoom): Promise<void> {
+    const now = Date.now();
     const play = this.#play;
     this.#play = { roomSeconds: 0, playerSeconds: 0 };
     for (const [socket, seat] of this.#seats) {
-      if (!seat.play.roomSeconds) continue;
-      addPlay(play, seat.play);
-      seat.play = { roomSeconds: 0, playerSeconds: 0 };
-      this.#keep(socket, seat);
+      const dirty = this.#dirtySeats.has(socket);
+      if (!seat.play.roomSeconds && !dirty) continue;
+      if (seat.play.roomSeconds) {
+        addPlay(play, seat.play);
+        seat.play = { roomSeconds: 0, playerSeconds: 0 };
+      }
+      this.#keep(socket, seat, now);
+    }
+    if (!this.#dirtySeats.size && this.#savingSeats) {
+      clearTimeout(this.#savingSeats);
+      this.#savingSeats = undefined;
     }
     try {
       const { reason, pause } = await this.#site(room.site).report(
@@ -282,14 +298,48 @@ export class LiveRoom extends DurableObject<LiveEnv> {
     return true;
   }
 
-  #keep(socket: WebSocket, seat: Seat): void {
+  #keep(socket: WebSocket, seat: Seat, now = Date.now()): void {
     this.#seats.set(socket, seat);
+    this.#dirtySeats.delete(socket);
+    this.#seatSavedAt.set(socket, now);
     socket.serializeAttachment(seat);
+  }
+
+  #keepSoon(socket: WebSocket, seat: Seat, now: number): void {
+    this.#seats.set(socket, seat);
+    const savedAt = this.#seatSavedAt.get(socket) ?? 0;
+    if (now - savedAt >= SEAT_SAVE_INTERVAL_MS) {
+      this.#keep(socket, seat, now);
+      return;
+    }
+    this.#dirtySeats.add(socket);
+    if (this.#savingSeats) return;
+    const delay = Math.max(1, SEAT_SAVE_INTERVAL_MS - (now - savedAt));
+    this.#savingSeats = setTimeout(() => this.#flushSeats(), delay);
+  }
+
+  #flushSeats(): void {
+    clearTimeout(this.#savingSeats);
+    this.#savingSeats = undefined;
+    if (!this.#dirtySeats.size) return;
+    const now = Date.now();
+    const dirty = [...this.#dirtySeats];
+    this.#dirtySeats.clear();
+    for (const socket of dirty) {
+      const seat = this.#seats.get(socket);
+      if (seat) this.#keep(socket, seat, now);
+    }
   }
 
   #giveUp(socket: WebSocket, seat: Seat): void {
     addPlay(this.#play, seat.play);
     this.#seats.delete(socket);
+    this.#dirtySeats.delete(socket);
+    this.#seatSavedAt.delete(socket);
+    if (!this.#dirtySeats.size && this.#savingSeats) {
+      clearTimeout(this.#savingSeats);
+      this.#savingSeats = undefined;
+    }
     socket.serializeAttachment(null);
   }
 

@@ -35,6 +35,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { McpServerStore } = await import("../src/backend/mcp-server-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { piMcpServerName } = await import("../src/backend/pi-mcp-names");
+const { MCP_RESULT_PAGE_TOOL } = await import("../src/backend/mcp-result-pages");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
 
 const REMOTE = `mcp__${piMcpServerName("external", "Cloud Flare")}__`;
@@ -78,7 +79,17 @@ const CASES: Record<string, Case> = {
   search: {
     tool: "tool_search",
     input: { query: "cloud flare whoami" },
-    loads: [`${REMOTE}whoami`],
+    loads: [`${REMOTE}whoami`, `${REMOTE}execute_read`],
+  },
+  "search-two-servers": {
+    tool: "tool_search",
+    input: { query: "hub find cloud flare" },
+    loads: [
+      `${HUB}mcp_find`,
+      `${REMOTE}whoami`,
+      `${REMOTE}execute_read`,
+      ...[0, 1, 2, 3].map((index) => `${HUB}report_${index}`),
+    ],
   },
   "search-by-id": { tool: "tool_search", input: { query: LOCAL }, loads: [`${LOCAL}read_note`] },
   "local-server": {
@@ -303,7 +314,11 @@ const modelServer = createServer((request, response) => {
       call(`${OPENBOT}${planned.tool}`, planned.input);
       return;
     }
-    const loaded = names.filter((name) => [REMOTE, LOCAL, HUB, FORMS].some((prefix) => name.startsWith(prefix)));
+    const loaded = names.filter(
+      (name) =>
+        !name.endsWith(`__${MCP_RESULT_PAGE_TOOL.name}`) &&
+        [REMOTE, LOCAL, HUB, FORMS].some((prefix) => name.startsWith(prefix)),
+    );
     report.cases[caseName] = { loaded, result: results[0] ?? "", answer: results[1] ?? null };
     const [first] = loaded;
     if (first && results.length === 1) call(first, planned.sends ?? {});

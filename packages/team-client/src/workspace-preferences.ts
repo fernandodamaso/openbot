@@ -16,6 +16,7 @@ const WorkspacePreferences = Schema.Struct({
 });
 export type RemoteWorkspacePreferences = typeof WorkspacePreferences.Type;
 const StoredPreferences = Schema.Struct({ version: Schema.Literal(1), ...WorkspacePreferences.fields });
+const decodeStoredPreferences = Schema.decodeUnknownEffect(StoredPreferences);
 
 class WorkspacePreferencesError extends Schema.TaggedError<WorkspacePreferencesError>()("WorkspacePreferencesError", {
   message: Schema.String,
@@ -39,7 +40,7 @@ export function createWorkspacePreferences(
       return empty;
     }
     const parsed = yield* preferencesCall<unknown>(() => JSON.parse(stored));
-    const value = yield* Schema.decodeUnknownEffect(StoredPreferences)(parsed).pipe(
+    const value = yield* decodeStoredPreferences(parsed).pipe(
       Effect.mapError(
         () => new WorkspacePreferencesError({ message: sourceText("error.remote.preferencesUnreadable") }),
       ),

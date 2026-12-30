@@ -1,3 +1,4 @@
+import { joinEmailQuote, splitEmailQuote } from "@openbot/contracts/email-quote";
 import { type EmailTemplateLibrary, isEmailAddress } from "@openbot/contracts/ipc";
 
 export function addressList(text: string): string[] {
@@ -39,28 +40,45 @@ export function withSignature(text: string, signature: string): string {
   return trimmed === "" ? text : `${text}\n\n-- \n${trimmed}`;
 }
 
-export function signatureTail(text: string, signature: string): string {
-  const tail = withSignature("", signature);
-  return signature.trim() !== "" && text.endsWith(tail) ? tail : "";
+export function endsWithSignature(text: string, signature: string): boolean {
+  return signature.trim() !== "" && splitEmailQuote(text).own.endsWith(withSignature("", signature));
+}
+
+function signatureTail(text: string, signature: string): string {
+  const { quote } = splitEmailQuote(text);
+  return endsWithSignature(text, signature) ? `${withSignature("", signature)}${quote}` : quote;
 }
 
 export function withoutSignature(text: string, signature: string): string {
-  const tail = signatureTail(text, signature);
-  return tail === "" ? text : text.slice(0, -tail.length);
+  return text.slice(0, text.length - signatureTail(text, signature).length);
+}
+
+export function hasMailText(text: string, signature: string): boolean {
+  return withoutSignature(text, signature).trim() !== "" || splitEmailQuote(text).quote !== "";
+}
+
+export function replacedBody(text: string, signature: string, body: string): string {
+  const signed = endsWithSignature(text, signature) ? withSignature(body, signature) : body;
+  return joinEmailQuote(signed, splitEmailQuote(text).quote);
 }
 
 export function resignedText(text: string, before: string, after: string, blank: boolean): string | null {
   if (before.trim() === "") return blank ? withSignature(text, after) : null;
-  const tail = withSignature("", before);
-  return text.endsWith(tail) ? withSignature(text.slice(0, -tail.length), after) : null;
+  if (!endsWithSignature(text, before)) return null;
+  return joinEmailQuote(withSignature(withoutSignature(text, before), after), splitEmailQuote(text).quote);
+}
+
+export function replacedSignature(text: string, signature: string): string {
+  return joinEmailQuote(withSignature(bodyBeforeSignature(text).trimEnd(), signature), splitEmailQuote(text).quote);
 }
 
 const SIGNATURE_LINE = /^--[ \t]*$/u;
 
 export function bodyBeforeSignature(text: string): string {
-  const lines = text.split("\n");
+  const { own } = splitEmailQuote(text);
+  const lines = own.split("\n");
   const delimiter = lines.findLastIndex((line) => SIGNATURE_LINE.test(line));
-  return delimiter === -1 ? text : lines.slice(0, delimiter).join("\n");
+  return delimiter === -1 ? own : lines.slice(0, delimiter).join("\n");
 }
 
 export function joinDictation(base: string, spoken: string): string {

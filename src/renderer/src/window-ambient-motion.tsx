@@ -10,16 +10,17 @@ const WINDOW_INPUT_EVENTS: readonly RecentInputEvent[] = ["pointermove", "pointe
 export function WindowAmbientMotion(props: { children: JSX.Element }): JSX.Element {
   const platform = usePlatform();
   if (platform.landingPreview) return props.children;
+  const [visible, setVisible] = createSignal(typeof document === "undefined" ? true : !document.hidden);
   const [pointerOn, setPointerOn] = createSignal(false);
   const inUse = createRecentInput({
     area: () => document.documentElement,
     events: WINDOW_INPUT_EVENTS,
-    inUseAtStart: true,
+    inUseAtStart: typeof document === "undefined" ? true : !document.hidden,
     inputOutsideAreaStops: false,
     restMs: WINDOW_REST_MS,
     windowFocusStarts: true,
   });
-  const allowed = createMemo(() => inUse() && (platform.appFocused() || pointerOn()));
+  const allowed = createMemo(() => visible() && inUse() && (platform.appFocused() || pointerOn()));
 
   onSettled(() => {
     const move = () => setPointerOn(true);
@@ -27,17 +28,20 @@ export function WindowAmbientMotion(props: { children: JSX.Element }): JSX.Eleme
       if (event.relatedTarget === null) setPointerOn(false);
     };
     const forget = () => setPointerOn(false);
-    const forgetWhenHidden = () => {
-      if (document.hidden) forget();
+    const syncVisibility = () => {
+      const shown = !document.hidden;
+      setVisible(shown);
+      if (!shown) forget();
     };
+    syncVisibility();
     document.addEventListener("pointermove", move, { passive: true });
     document.addEventListener("pointerout", leaveWindow);
-    document.addEventListener("visibilitychange", forgetWhenHidden);
+    document.addEventListener("visibilitychange", syncVisibility);
     window.addEventListener("blur", forget);
     return () => {
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerout", leaveWindow);
-      document.removeEventListener("visibilitychange", forgetWhenHidden);
+      document.removeEventListener("visibilitychange", syncVisibility);
       window.removeEventListener("blur", forget);
     };
   });

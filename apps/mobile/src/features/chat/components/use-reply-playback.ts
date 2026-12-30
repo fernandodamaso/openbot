@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { perfMarks } from "@/features/screen-metrics/perf-marks";
 import { REPLY_CATCH_UP_STEP_MS, replyCatchUpStep } from "../model/reply-catch-up";
 import type { createReplyReveal } from "../model/reply-reveal";
@@ -136,5 +136,6 @@ export function useReplyPlayback(plan: ReturnType<typeof createReplyReveal>, pla
   useEffect(() => {
     if (id) perfMarks.replyVisible(id, shownWords, plan.words.length);
   }, [id, shownWords, plan.words.length]);
-  return { tokens: plan.at(shownWords), playing: enabled, flushed: id !== undefined && flushedId === id };
+  const tokens = useMemo(() => plan.at(shownWords), [plan, shownWords]);
+  return { tokens, playing: enabled, flushed: id !== undefined && flushedId === id };
 }

@@ -423,7 +423,7 @@ update_command() {
   require_root update
   local before after reply
   before=$(version_of "$INSTALL/app")
-  "$INSTALL/hosted/openbot-hosted-update" stage
+  "$INSTALL/hosted/openbot-hosted-update" stage --requested
   after=$(staged_version)
   if [ -z "$after" ]; then
     echo "OpenBot $before is the newest release."

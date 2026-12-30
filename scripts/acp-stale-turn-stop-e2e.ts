@@ -184,7 +184,9 @@ class AntigravityStandIn extends EventEmitter<AgentClientEvents> implements Agen
   }
 }
 
-type LeadCall = { agentId: string; reason: string } | { recipientAgentIds: string[]; text: string };
+type LeadCall =
+  | { agentId: string; reason: string }
+  | { recipientAgentIds: string[]; text: string; newThreadTitle?: string };
 
 interface AccessCase {
   answer: string;
@@ -201,6 +203,7 @@ const report: {
   droppedEvents?: string[];
   beforeStop?: { queued: string | undefined };
   afterStop?: { activeTurnId: string | null; queued: string | undefined };
+  threadStop?: { answer: string; request: string | undefined };
   accessCases: Record<string, AccessCase>;
   passed: boolean;
   error?: string;
@@ -318,6 +321,44 @@ try {
       () => "ok",
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
+
+  lostTurnEvents.dropped.length = 0;
+  lostTurnEvents.active = true;
+  await leadCalls("send_message", {
+    recipientAgentIds: [agent.id],
+    text: "A thread whose events are lost.",
+    newThreadTitle: "Lost thread",
+  });
+  await waitForProvider(
+    "Gemini to end the thread turn",
+    () => lostTurnEvents.dropped.includes("turn/completed"),
+    20_000,
+  );
+  lostTurnEvents.active = false;
+  const threadDelivery = mailbox
+    .unresolvedDeliveries()
+    .find(({ delivery }) => delivery.recipientAgentId === agent.id && delivery.sender.kind === "agent")?.delivery.id;
+  assert.ok(threadDelivery, "The thread request has a delivery.");
+  assert.equal(deliveryStatus(threadDelivery), "running", "The thread keeps the turn that Gemini ended as active.");
+  const threadStop = await interruptAgent(agent.id);
+  report.threadStop = { answer: threadStop, request: deliveryStatus(threadDelivery) };
+  assert.ok(threadStop.includes("Lost thread"), `interrupt_agent did not stop the stale thread: ${threadStop}`);
+  assert.equal(report.threadStop.request, "interrupted", "interrupt_agent ends the stale thread.");
+  const threadId = mailbox.taskIdForDelivery(threadDelivery);
+  assert.ok(threadId, "The stale request runs in a thread.");
+  const notesAfterThreadStop = startedTurns.length;
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "A message in the main chat." }));
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "A message in the thread.", taskId: threadId }));
+  const noteFor = (text: string) =>
+    waitForProvider(
+      `the turn for: ${text}`,
+      () => startedTurns.slice(notesAfterThreadStop).find(({ input }) => input.includes(text)),
+      20_000,
+    );
+  assert.equal((await noteFor("A message in the main chat.")).stopNote, null, "The main chat gets no stop note.");
+  const threadNote = (await noteFor("A message in the thread.")).stopNote;
+  assert.ok(threadNote?.includes("It waits."), "The stopped thread gets the stop note.");
+  await waitForProvider("the agent to be idle after the thread stop", () => idle(agent.id), 20_000);
 
   const accessCase = async (
     name: string,

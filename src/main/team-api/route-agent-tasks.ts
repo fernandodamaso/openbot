@@ -198,7 +198,7 @@ function startTask(
   agentId: string,
   body: DynamicRecord,
   member: TeamMemberSummary,
-  fromChrome: boolean,
+  fromChrome: string | null,
 ) {
   return runCauseEffect(
     tasks.startTask(

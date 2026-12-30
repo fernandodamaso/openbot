@@ -278,11 +278,11 @@ exact corresponding source for both GPL components with every binary release. A 
 a binary, license, source manifest, checksum, platform signature, or notarization result is missing.
 
 Use this source build only to make or reproduce a runtime version. The
-`.github/workflows/remote-desktop-runtime.yml` workflow builds macOS ARM64, macOS x64, Windows x64 and Linux x64
-when the recipe or a pinned input changes. It publishes an immutable GitHub prerelease named
-`remote-desktop-runtime-<input-digest>`. The prerelease contains the four deterministic archives, SPDX
-SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It is not an OpenBot application
-update and it must never contain `latest.yml`.
+`.github/workflows/remote-desktop-runtime.yml` workflow builds macOS ARM64, macOS x64, Windows x64,
+Linux x64 and Linux ARM64 when the recipe or a pinned input changes. It publishes an immutable GitHub
+prerelease named `remote-desktop-runtime-<input-digest>`. The prerelease contains the five
+deterministic archives, SPDX SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It
+is not an OpenBot application update and it must never contain `latest.yml`.
 
 PR pushes do not cancel an active runtime build. The next run reuses a successful native build
 from the same PR and platform when its native inputs and build tools are unchanged. It still runs
@@ -359,17 +359,17 @@ version contains that commit.
 
 ### Linux runtime (recipe 16)
 
-The `linux-x64` target builds on Ubuntu 24.04 with GCC 14, X11 capture and software encoding only
-(CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest
-input backend, because Xvfb does not read uinput devices. It also links libcap when DRM is off and
-adds a `vaMapBuffer2` shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20.
-The runtime uses the system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server
-template installs them (the remote desktop part of `scripts/hosting/packages.txt`). Since recipe 16,
-Boost.Locale has no ICU backend, and the runtime carries `lib/libminiupnpc.so.17` with its Debian
-licence, because Ubuntu 26.04 has only `libminiupnpc21`. Sunshine finds it through its RUNPATH
-`$ORIGIN/lib`. The build job checks with `ldd` that each executable finds all its libraries on
-Ubuntu 26.04.
-Linux arm64 builds only for local development and has no release artifact.
+The `linux-x64` and `linux-arm64` targets build on Ubuntu 24.04 (`ubuntu-24.04` and
+`ubuntu-24.04-arm`) with GCC 14, X11 capture and software encoding only (CUDA, DRM, KWin, VAAPI,
+Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest input backend, because
+Xvfb does not read uinput devices. It also links libcap when DRM is off and adds a `vaMapBuffer2`
+shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20. The runtime uses the
+system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server template installs them
+(the remote desktop part of `scripts/hosting/packages.txt`). Since recipe 16, Boost.Locale has no ICU
+backend, and the runtime carries `lib/libminiupnpc.so.17` with its Debian licence, because Ubuntu
+26.04 has only `libminiupnpc21`. Sunshine finds it through its RUNPATH `$ORIGIN/lib`. The build job
+checks with `ldd` that each executable finds all its libraries on Ubuntu 26.04. Recipe 24 added
+`linux-arm64` to the published runtime targets and the Linux ARM64 AppImage.
 
 ## Pin the Gemini CLI
 
@@ -884,10 +884,10 @@ npm packages) is part of the macOS, Windows and Linux applications, in `voice/ru
 also holds the pinned Silero VAD v5 speech detector (`silero_vad_v5.onnx`, 2.3 MB, MIT, notice in
 `NOTICE`), which `scripts/prepare-voice.ts` downloads and checks. Before a Whisper model (local or
 Groq) transcribes a recording, the transcription host runs the detector, and a recording with no
-speech gives an empty text and is not uploaded. When the file is missing, transcription works as
-before. Each Linux
-AppImage carries the runtime of its architecture. The Linux arm64 AppImage ships no remote desktop
-runtime. The NVIDIA Parakeet TDT 0.6B v3 int8 model is not part of an application or update
+speech gives an empty text and is not uploaded. In a voice conversation with Open microphone, the host first
+runs the detector with a stricter value on the recording at a normal level, for every dictation service. A
+recording with no clear speech, such as a cough, is not transcribed and not sent. When the file is missing, transcription works as
+before. Each Linux AppImage carries the voice and remote desktop runtimes of its architecture. The NVIDIA Parakeet TDT 0.6B v3 int8 model is not part of an application or update
 artifact. OpenBot downloads its four pinned files on first voice use, checks the size and SHA-256 of
 each, and keeps the verified files in `runtimes/parakeet-tdt-0.6b-v3-int8` in the user data directory
 for later offline use. The Whisper large-v3 turbo model (an int8 encoder and a full-precision
@@ -1035,12 +1035,13 @@ gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=0
 Installs that do not have the release yet stop getting it at their next check, also when a person
 asks for the check. A pause does not stop these:
 
-- An install that already downloaded the release keeps it ready. It installs the release at its
-  next restart: by the user, by an idle restart that the user asked for, or by an update that the
-  admin of a joined server asked for. An [automatic install](#automatic-installs) reads the feed again
-  and does not install a paused release. On macOS, one gap stays: after OpenBot gives the release to
-  the macOS installer, the next quit installs it.
-- New downloads from the website, Nix, the Docker image, and hosted and self-installed servers.
+- A desktop install that already downloaded the release keeps it ready. It installs the release at
+  its next restart: by the user, or by an idle restart that the user asked for. An
+  [automatic install](#automatic-installs) reads the feed again and does not install a paused
+  release, and a server install request also checks the feed again and refuses a paused (`0%`)
+  release. On macOS, one gap stays: after OpenBot gives the release to the macOS installer, the next
+  quit installs it.
+- New downloads from the website, Nix, the Docker `latest` image, and newly created hosted servers.
   These do not read `stagingPercentage` (see [Servers and Docker](#servers-and-docker)).
 - The Discord announcement. It says that the release is out when the release is published.
 
@@ -1069,17 +1070,33 @@ do not change back.
 
 ### Servers and Docker
 
-Servers do not use the stage. Hosted and self-installed Linux servers update with
-`scripts/hosting/openbot-hosted-update` and `HostedUpdateAdapter`. They read `latest-linux.yml` or
-`latest-linux-arm64.yml`, check for an update 5 minutes after start and then every 6 hours, and
-install a downloaded release at the next boot or when an owner, an admin or a permitted member installs
-it in Server Settings > Updates. A hosted server also installs it when it is idle and no client uses
-it, because its automatic update switch is always on. A self-installed server or a container
-installs it when idle only when an owner turns on the switch (it is off by default). The version check is
-`isNewerRelease` in `packages/contracts/src/release-version.ts`, and the `newer()` of the update
-script gives the same result for each X.Y.Z release (`scripts/release-version-comparator-e2e.ts`). The `docker-publish` job moves the Docker `latest` tag when the
-release is published, and the `hosted-release` job selects the release for new hosted servers. So
-all servers get a new release in about 6 hours, and a pause does not stop them.
+Existing hosted, self-installed Linux, and container servers respect `stagingPercentage` just like
+desktop installs. Hosted and self-installed Linux servers update with
+`scripts/hosting/openbot-hosted-update` and `HostedUpdateAdapter`. Both read `latest-linux.yml` or
+`latest-linux-arm64.yml` and share one persistent UUID in `/opt/OpenBot/hosted/rollout-id` (with
+`.updaterId` in the server's user data folder as fallback for containers), using the same rollout
+bucket formula as `electron-updater`.
+
+- **Automatic checks** (the 6-hour `openbot-hosted-update check` timer and the periodic
+  `HostedUpdateAdapter` check) stage and download a release only when the server's rollout ID is in
+  `stagingPercentage` (or when `Early access` is on and `stagingPercentage > 0`).
+- **Manual checks and requests** (**Check for updates** or an install requested in Server Settings >
+  Updates, `sudo openbot update`, start-loop/safe-mode recovery, and required updates) skip a
+  `1..99%` stage, while still refusing a paused release (`0%`).
+- **Paused releases (`0%`):** neither `openbot-hosted-update` nor `HostedUpdateAdapter` stages a
+  paused release. `openbot-hosted-update check` removes an already-staged copy of a paused release,
+  and an automatic idle install re-checks the feed immediately before restarting so it skips a paused
+  or withdrawn release.
+- **Install timing:** a staged release installs at the next boot, when an owner, an admin or a
+  permitted member installs it in Server Settings > Updates, or when idle on a hosted server (whose
+  automatic update switch is always on) and on a self-installed server or container whose owner
+  turned on the automatic update switch (off by default).
+
+The version check is `isNewerRelease` in `packages/contracts/src/release-version.ts`, and the
+`newer()` of the update script gives the same result for each X.Y.Z release
+(`scripts/release-version-comparator-e2e.ts`). The `docker-publish` job still moves the Docker
+`latest` tag when the release is published, and the `hosted-release` job still selects the release
+for newly created hosted servers.
 
 ### Notes
 

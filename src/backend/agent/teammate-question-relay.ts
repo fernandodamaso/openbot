@@ -72,6 +72,14 @@ export class TeammateQuestionRelay {
     this.#hooks = options.hooks;
   }
 
+  asksRequester(requestId: RequestId): boolean {
+    const question = this.#attention.teammateQuestion(requestId);
+    return (
+      question !== null &&
+      this.#waitingRequests(question).some((messageId) => this.#mailbox.requestSenderAgentId(messageId) !== null)
+    );
+  }
+
   readonly opened = Effect.fn("TeammateQuestionRelay.opened")(function* (
     this: TeammateQuestionRelay,
     requestId: RequestId,

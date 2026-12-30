@@ -45,6 +45,7 @@ export interface MailboxSyncHooks {
   queueHold(agentId: string): QueueHold | null;
   channelRequests(agentId: string): QueueChannelRequest[];
   threadRequestsChanged(agentId: string): void;
+  agentExists(agentId: string): boolean;
 }
 
 export interface MailboxSyncOptions {
@@ -77,30 +78,37 @@ export class MailboxSync {
 
   syncDeliveryMessage(snapshot: ConversationSnapshot, deliveryId: string): void {
     const context = this.#mailbox.getDelivery(deliveryId);
-    const message = snapshot.messages.find((candidate) => candidate.id === deliveryId);
+    const index = snapshot.messages.findIndex((candidate) => candidate.id === deliveryId);
+    const message = index === -1 ? undefined : snapshot.messages[index];
     if (!context || !message) return;
+    const nextMessage: ConversationMessage = { ...message };
     const turnId =
       context.planContinuation?.turnIds[0] ??
       context.resumeAfterUsageLimit?.previousTurnIds[0] ??
       (context.delivery.sender.kind === "user" ? context.restartedTurnId : undefined) ??
       context.delivery.turnId;
-    if (turnId === null) delete message.turnId;
-    else message.turnId = turnId;
+    if (turnId === null) delete nextMessage.turnId;
+    else nextMessage.turnId = turnId;
     const started = turnStartedAt(context.turnStarts, turnId).turnStartedAt;
-    if (started === undefined) delete message.turnStartedAt;
-    else message.turnStartedAt = started;
-    if (turnId !== null && turnId !== deliveryId)
-      for (const note of snapshot.messages)
-        if (note.turnId === deliveryId && modelSwitchReason(note) !== null) note.turnId = turnId;
+    if (started === undefined) delete nextMessage.turnStartedAt;
+    else nextMessage.turnStartedAt = started;
+    if (turnId !== null && turnId !== deliveryId) {
+      for (let noteIndex = 0; noteIndex < snapshot.messages.length; noteIndex += 1) {
+        const note = snapshot.messages[noteIndex];
+        if (note && note.turnId === deliveryId && modelSwitchReason(note) !== null)
+          snapshot.messages[noteIndex] = { ...note, turnId };
+      }
+    }
     const { shownAt } = context;
-    if (shownAt !== undefined && shownAt > message.createdAt) message.createdAt = shownAt;
-    if (shownAt === undefined && returnsToQueue(message, context.delivery.status))
-      message.createdAt = context.delivery.createdAt;
-    message.delivery = {
+    if (shownAt !== undefined && shownAt > nextMessage.createdAt) nextMessage.createdAt = shownAt;
+    if (shownAt === undefined && returnsToQueue(nextMessage, context.delivery.status))
+      nextMessage.createdAt = context.delivery.createdAt;
+    nextMessage.delivery = {
       id: context.delivery.id,
       status: context.delivery.status,
       position: context.delivery.position,
     };
+    snapshot.messages[index] = nextMessage;
   }
 
   syncMailboxMessages(snapshot: ConversationSnapshot): void {
@@ -135,32 +143,52 @@ export class MailboxSync {
       }
     }
     const read = new Set(mailboxCopies.map((message) => message.id));
-    for (const message of snapshot.messages) if (!read.has(message.id)) this.#refreshOpenRequest(message);
+    for (let index = 0; index < snapshot.messages.length; index += 1) {
+      const message = snapshot.messages[index];
+      if (!message || read.has(message.id)) continue;
+      const refreshed = this.#refreshOpenRequest(message);
+      if (refreshed !== message) snapshot.messages[index] = refreshed;
+    }
     const reactions = this.#mailbox.reactionsFor(snapshot.agentId);
-    for (const message of snapshot.messages) {
+    for (let index = 0; index < snapshot.messages.length; index += 1) {
+      const message = snapshot.messages[index];
+      if (!message) continue;
       const next = reactions.get(message.id) ?? EMPTY_REACTIONS;
-      if (!sameReactions(message.reactions, next)) message.reactions = [...next];
-      message.reaction = next.find((reaction) => reaction.actor.kind === "user")?.emoji ?? null;
+      const nextReaction = next.find((reaction) => reaction.actor.kind === "user")?.emoji ?? null;
+      const reactionsChanged = !sameReactions(message.reactions, next);
+      if (reactionsChanged || message.reaction !== nextReaction) {
+        snapshot.messages[index] = {
+          ...message,
+          ...(reactionsChanged ? { reactions: [...next] } : {}),
+          reaction: nextReaction,
+        };
+      }
     }
     sortConversationMessages(snapshot.messages);
   }
 
-  #refreshOpenRequest(message: ConversationMessage): void {
+  #refreshOpenRequest(message: ConversationMessage): ConversationMessage {
     const exchange = message.exchange;
     if (exchange?.direction !== "outgoing" || !exchange.deliveries.some(({ status }) => OPEN_STATUSES.has(status)))
-      return;
-    message.exchange = {
-      ...exchange,
-      deliveries: exchange.deliveries.map((delivery) => {
-        const current = this.#mailbox.getDelivery(delivery.id)?.delivery;
-        if (!current) return delivery;
-        return {
-          ...delivery,
-          status: this.#mailbox.outgoingRequestStatus(current, exchange.expectsReply !== false),
-          position: current.position,
-          error: current.error,
-        };
-      }),
+      return message;
+    return {
+      ...message,
+      exchange: {
+        ...exchange,
+        deliveries: exchange.deliveries.map((delivery) => {
+          const current = this.#mailbox.getDelivery(delivery.id)?.delivery;
+          if (!current)
+            return OPEN_STATUSES.has(delivery.status) && !this.#hooks.agentExists(delivery.recipientAgentId)
+              ? { ...delivery, status: "cancelled", position: null }
+              : delivery;
+          return {
+            ...delivery,
+            status: this.#mailbox.outgoingRequestStatus(current, exchange.expectsReply !== false),
+            position: current.position,
+            error: current.error,
+          };
+        }),
+      },
     };
   }
 
@@ -178,7 +206,12 @@ export class MailboxSync {
 
   refreshPage(page: Pick<ConversationPage, "agentId" | "threadId" | "activeTurnId" | "revision" | "messages">): void {
     const stored = new Map(page.messages.map((message) => [message.id, { ...message }]));
-    for (const message of page.messages) this.#refreshOpenRequest(message);
+    for (let index = 0; index < page.messages.length; index += 1) {
+      const message = page.messages[index];
+      if (!message) continue;
+      const refreshed = this.#refreshOpenRequest(message);
+      if (refreshed !== message) page.messages[index] = refreshed;
+    }
     const refreshed = page.messages.filter((message) => message.exchange !== stored.get(message.id)?.exchange);
     const changedMessages =
       page.threadId && refreshed.length > 0

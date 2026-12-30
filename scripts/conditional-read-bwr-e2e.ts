@@ -317,7 +317,7 @@ async function refreshBurst(paced: boolean): Promise<Record<string, number>> {
     hasServer: () => true,
     emit: () => undefined,
     onReceivedRuntimeSnapshot: () => undefined,
-    onMemberChatColors: () => undefined,
+    onMemberExtras: () => undefined,
     hasModelSources: () => true,
     hasUsageLimits: () => true,
     hasAgentWaits: () => true,

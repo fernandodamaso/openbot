@@ -2,6 +2,7 @@ import type { AppWindowView } from "@openbot/ui/features/account/window-drawing"
 import { createEffect } from "solid-js";
 import { nextStartupLook } from "./startup-look";
 import {
+  avatarSignatures,
   drawWindowPictures,
   missesPictures,
   readAppWindow,
@@ -48,12 +49,46 @@ function readFinishedWindow() {
   return marks >= FEWEST_MARKS ? found : undefined;
 }
 
+function windowContextKey(): string {
+  const root = document.documentElement;
+  const frame = document.querySelector<HTMLElement>(".app-frame");
+  const activeRow = document.querySelector<HTMLElement>(".sidebar .agent-row-active");
+  const title = document.querySelector<HTMLElement>(".conversation-title-heading");
+  const selectedTab = document.querySelector<HTMLElement>('.agent-threads-tab[aria-selected="true"]');
+  const sidePanel = document.querySelector<HTMLElement>(".side-panel, .settings-panel");
+  const sidebarRows = document.querySelectorAll(".sidebar .agent-row").length;
+  const threadTabs = document.querySelectorAll(".agent-threads-tab").length;
+  return [
+    window.innerWidth,
+    window.innerHeight,
+    window.location.pathname,
+    window.location.search,
+    window.location.hash,
+    root.getAttribute("data-openbot-color-scheme") ?? "",
+    root.getAttribute("data-openbot-window-glass") ?? "",
+    root.className,
+    root.style.cssText,
+    frame?.getAttribute("data-narrow-pane") ?? "",
+    frame?.getAttribute("data-window-page") ?? "",
+    frame?.className ?? "",
+    activeRow?.getAttribute("data-agent-id") ?? activeRow?.textContent?.trim() ?? "",
+    title?.textContent?.trim() ?? "",
+    sidebarRows,
+    threadTabs,
+    selectedTab?.getAttribute("data-thread-id") ?? "",
+    sidePanel ? sidePanel.className : "",
+    avatarSignatures(),
+  ].join("|");
+}
+
 export function createStartupWindowMemory(shownServer: () => string | null): void {
   createEffect(shownServer, (serverId) => {
     if (serverId === null) return;
     let stopped = false;
     let rounds = 0;
     let readAt = Number.NEGATIVE_INFINITY;
+    let savedComplete = false;
+    let savedKey: string | undefined;
     const forgotten = timesForgotten(serverId);
     let cancelIdle: (() => void) | undefined;
     let timer: number | undefined;
@@ -71,30 +106,46 @@ export function createStartupWindowMemory(shownServer: () => string | null): voi
     }
 
     function handleBlur(): void {
+      if (savedComplete && savedKey === windowContextKey()) return;
       rememberIn(Math.max(0, readAt + REMEMBER_AGAIN_MS - performance.now()));
     }
 
     async function remember(): Promise<void> {
       readAt = performance.now();
+      const keyBefore = windowContextKey();
       const found = readFinishedWindow();
       if (found) await drawWindowPictures(found);
       if (!mayRemember() || serverId === null) return;
       rounds += 1;
-      if ((!found || missesPictures(found)) && rounds < REMEMBER_ROUNDS) rememberIn(REMEMBER_AFTER_MS);
-      if (!found) return;
+      const contextUnchanged = windowContextKey() === keyBefore;
+      const complete = Boolean(found && !missesPictures(found));
+      if ((!complete || !contextUnchanged) && rounds < REMEMBER_ROUNDS) rememberIn(REMEMBER_AFTER_MS);
+      if (!found || !contextUnchanged) {
+        if (!contextUnchanged) {
+          savedComplete = false;
+          savedKey = undefined;
+        }
+        return;
+      }
       saveWindow({
         serverId,
         drawing: { width: found.width, height: found.height, sheets: withoutSources(found) },
       });
+      savedComplete = complete;
+      savedKey = complete ? keyBefore : undefined;
     }
 
     function rememberNow(): void {
+      const key = windowContextKey();
       const found = mayRemember() ? readFinishedWindow() : undefined;
       if (!found || serverId === null || !takeDrawnPictures(found)) return;
       saveWindow({
         serverId,
         drawing: { width: found.width, height: found.height, sheets: withoutSources(found) },
       });
+      const complete = !missesPictures(found);
+      savedComplete = complete;
+      savedKey = complete ? key : undefined;
     }
 
     function handleVisibility(): void {

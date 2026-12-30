@@ -199,6 +199,8 @@ export const messages = {
   "settings.agentDefaults.value": "Standaard: {value}",
   "settings.agentDefaults.on": "Aan",
   "settings.agentDefaults.off": "Uit",
+  "settings.agentDefaults.viewOnly": "Alleen lezen",
+  "settings.agentDefaults.full": "Volledig",
   "settings.agentDefaults.followDefault": "Standaard ({value})",
   "settings.agentDefaults.count": "{on} van {total} aan",
   "settings.agentDefaults.open": "Open {name}",
@@ -513,6 +515,97 @@ export const messages = {
   "settings.tab.computerUse.title": "PC-besturing",
   "settings.tab.computerUse.description":
     "Laat agents in de OpenBot van deze computer de apps ervan zien en gebruiken. Agents op een andere server gebruiken de computer van die server.",
+  "settings.tab.glide.description": "Kies hoe Glide op deze computer start, antwoordt en plant.",
+  "settings.glide.permissions.title": "Toestemmingen",
+  "settings.glide.permissions.description":
+    "Glide gebruikt deze om het scherm te zien, de apps te gebruiken en je te horen.",
+  "settings.glide.microphone.title": "Microfoon",
+  "settings.glide.microphone.description": "Laat Glide je gesproken verzoeken horen.",
+  "settings.glide.start.title": "Als Glide opent",
+  "settings.glide.talkKey.title": "Praattoets",
+  "settings.glide.talkKey.description":
+    "Houd in de modus ‘Druk om te praten’ op Mac en Windows de toets ingedrukt in elke app zolang Glide open is, of op Linux als Glide de focus heeft. Laat de toets los om je verzoek te versturen.",
+  "settings.glide.start.input.title": "Invoermodus",
+  "settings.glide.start.input.description":
+    "In de typemodus blijft de microfoon uit. Houd in de modus ‘Druk om te praten’ op Mac en Windows de Glide-sneltoets in een willekeurige app ingedrukt om te praten.",
+  "settings.glide.start.screen.title": "Scherm delen",
+  "settings.glide.start.screen.description":
+    "Glide ziet en gebruikt het scherm zodra het opent. Het vraagt niet elke keer.",
+  "settings.glide.voice.title": "Spraakherkenning",
+  "settings.glide.voice.description": "Glide gebruikt het spraakmodel en de talen uit de spraakinstellingen.",
+  "settings.glide.reply.title": "Antwoorden op het scherm",
+  "settings.glide.replySize.title": "Tekstgrootte",
+  "settings.glide.replySize.description": "Glide gebruikt deze grootte als het model er geen kiest.",
+  "settings.glide.replySize.small": "Klein",
+  "settings.glide.replySize.medium": "Normaal",
+  "settings.glide.replySize.large": "Groot",
+  "settings.glide.replySize.huge": "Heel groot",
+  "settings.glide.replyColor.title": "Tekstkleur",
+  "settings.glide.replyColor.description": "Glide gebruikt deze kleur als het model er geen kiest.",
+  "settings.glide.replyColor.automatic": "Automatisch",
+  "settings.glide.replyColor.white": "Wit",
+  "settings.glide.replyColor.yellow": "Geel",
+  "settings.glide.replyColor.blue": "Blauw",
+  "settings.glide.replyColor.green": "Groen",
+  "settings.glide.replyColor.orange": "Oranje",
+  "settings.glide.replyColor.pink": "Roze",
+  "settings.glide.speakReplies.title": "Antwoorden voorlezen",
+  "settings.glide.speakReplies.description": "Lees korte Glide-antwoorden voor en stop zodra je spreekt.",
+  "settings.glide.choice.title": "Modelinstellingen",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide gebruikt een model op de actieve server. Je hebt geen chatagent nodig.",
+  "settings.glide.model.automatic": "Automatisch",
+  "settings.glide.fastMode.title": "Snelle modus",
+  "settings.glide.fastMode.description":
+    "Het model antwoordt eerder en gebruikt meer van het gebruik van je abonnement.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Dicteer tekst in elke app op deze computer met een sneltoets.",
+  "settings.wisper.enable.title": "Wisper inschakelen",
+  "settings.wisper.enable.description":
+    "Houd de spreektoets overal ingedrukt of druk erop om je stem te transcriberen en bij de cursor te plakken.",
+  "settings.wisper.talkKey.title": "Spreektoets",
+  "settings.wisper.talkKey.description": "Globale toetscombinatie die Wisper in elke app start.",
+  "settings.wisper.mode.title": "Activatiemodus",
+  "settings.wisper.mode.description":
+    "Kies of je de toets ingedrukt houdt tijdens het spreken of één keer drukt om te starten en stoppen.",
+  "settings.wisper.mode.hold": "Ingedrukt houden",
+  "settings.wisper.mode.toggle": "Drukken om te wisselen",
+  "settings.wisper.keepMicWarm.title": "Microfoon opgewarmd houden",
+  "settings.wisper.keepMicWarm.description":
+    "Houd audio-opname klaar met een korte pre-rollbuffer zodat je eerste woord nooit wordt afgekapt.",
+  "settings.wisper.permissions.title": "Machtigingen",
+  "settings.wisper.permissions.description":
+    "Wisper gebruikt deze om je te horen en tekst in de actieve app te plakken.",
+  "settings.wisper.microphone.title": "Microfoon",
+  "settings.wisper.microphone.description": "Laat Wisper je stem horen.",
+  "settings.wisper.model.section": "Spraakmodel",
+  "settings.wisper.model.title": "Herkenningsmodel",
+  "settings.wisper.model.description": "Gebruikt je lokale of cloud-spraakmodel uit de Spraak-instellingen.",
+  "settings.wisper.overlay.section": "Overlay en plakken",
+  "settings.wisper.overlayStyle.title": "Overlaystijl",
+  "settings.wisper.overlayStyle.description": "Kies wat de zwevende balk toont terwijl je dicteert.",
+  "settings.wisper.overlayStyle.full": "Volledig",
+  "settings.wisper.overlayStyle.minimal": "Minimaal",
+  "settings.wisper.idleBehavior.title": "Wanneer inactief",
+  "settings.wisper.idleBehavior.description":
+    "Kies of de pil zichtbaar blijft met een rustige golf of verdwijnt in de onderrand.",
+  "settings.wisper.idleBehavior.ambient": "Rustige golf",
+  "settings.wisper.idleBehavior.hide": "Verbergen",
+  "settings.wisper.doneHold.title": "Weergavetijd resultaat",
+  "settings.wisper.doneHold.description":
+    "Hoe lang de pil zichtbaar blijft na het plakken zodat je de snelheid kunt lezen.",
+  "settings.wisper.doneHold.seconds": "{seconds} s",
+  "settings.wisper.pressEnter.title": "Enter drukken na plakken",
+  "settings.wisper.pressEnter.description": "Verzend de geplakte tekst direct in chatapps en formulieren.",
+  "settings.wisper.keepInClipboard.title": "Tekst op klembord bewaren",
+  "settings.wisper.keepInClipboard.description":
+    "Laat de gedicteerde tekst op je klembord staan in plaats van het vorige te herstellen.",
+  "settings.wisper.pill.sec": "sec",
+  "settings.wisper.pill.wpm": "wpm",
+  "settings.wisper.error.microphone": "Geen toegang tot de microfoon.",
+  "settings.wisper.error.accessibility": "Sta Toegankelijkheid toe om tekst te plakken.",
+  "settings.wisper.error.pasteFailed": "Plakken in de actieve app is mislukt.",
+  "settings.wisper.error.transcriptionFailed": "Kan je stem niet transcriberen.",
   "settings.tab.profile.title": "Profiel",
   "settings.tab.profile.description": "Beheer hoe je in OpenBot verschijnt.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -742,6 +835,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Je aanmeldingen op alle computers en telefoons",
   "settings.profile.deletion.dialog.deletedServers":
     "De verbinding van je servers met OpenBot, je lidmaatschappen en je openstaande uitnodigingen",
+  "settings.profile.deletion.dialog.deletedSites": "Je websites en je apps in ‘Ontdekken’",
   "settings.profile.deletion.dialog.kept": "Behouden",
   "settings.profile.deletion.dialog.keptLocal":
     "Agents, chats en bestanden op je computers en servers. Ze hebben die nooit verlaten.",
@@ -818,13 +912,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Alle ingelogde serverleden kunnen een update aanvragen wanneer deze computer inactief is. Eigenaars en beheerders kunnen ook een herstart afdwingen.",
   "settings.hostedSites.title": "Gepubliceerde sites",
+  "settings.hostedSites.edits": "Nieuwe wijzigingen",
+  "settings.hostedSites.paused": "Gepauzeerd",
+  "settings.hostedSites.manage": "Beheren",
+  "settings.hostedSites.manageLabel": "{title} beheren",
+  "settings.hostedSites.delete": "Site verwijderen",
   "settings.hostedSites.unavailable": "Sitehosting is niet beschikbaar.",
   "settings.hostedSites.usage": { one: "{used} van {count} site", other: "{used} van {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Sites verlopen 30 dagen na publicatie. Vraag een agent om een site te publiceren of bij te werken.",
   "settings.hostedSites.empty": "Deze server heeft nog geen gehoste site. Vraag een agent er een te publiceren.",
-  "settings.hostedSites.expires": "Verloopt op {date}",
-  "settings.hostedSites.expiryUnavailable": "Vervaldatum niet beschikbaar",
+  "settings.hostedSites.limitSaveFailed": "Kan de limiet niet opslaan.",
+  "settings.hostedSites.slotBuyFailed": "Kan geen siteplek toevoegen.",
   "settings.hostedSites.blocked": "Geblokkeerd",
   "settings.hostedSites.unlinked": "Niet gekoppeld aan een server",
   "settings.hostedSites.openLabel": "Open {hostname}",
@@ -918,15 +1015,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies dan hier je taal. Engels gebruikt Parakeet Unified EN ({englishSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
+    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies dan hier je taal. Engels gebruikt Parakeet Unified EN ({englishSize}). Thai gebruikt TinyASR ({thaiSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.englishOnly":
     "Bark herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
+    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Thai gebruikt TinyASR ({thaiSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.automatic": "Automatisch",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot herkent op deze computer wanneer je klaar bent met praten. Het kan je woorden versturen voordat de pauze hieronder voorbij is.",
   "settings.voice.pause.title": "Pauze voor verzenden",
   "settings.voice.pause.description":
-    "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. Codex en Gemini live spraak vinden het einde zelf.",
+    "In een spraakgesprek verstuurt OpenBot je woorden als je zo lang niet spreekt. Kies een langere pauze als je langzaam spreekt of stopt om na te denken. GPT en Gemini live spraak vinden het einde zelf.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Aangepast",
   "settings.voice.pause.range": "Voer een waarde van {min} tot {max} seconden in.",
@@ -951,11 +1051,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Lees antwoorden voor",
   "settings.voice.speech.readReplies.description":
     "Als je een bericht dicteert, wordt het antwoord voorgelezen. Dicteer opnieuw om het te stoppen.",
-  "settings.voice.speech.codexLive.title": "Codex live spraak",
+  "settings.voice.speech.codexLive.title": "GPT live spraak",
   "settings.voice.speech.codexLive.description":
-    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met je Codex-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met je ChatGPT-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met de Codex-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
+    "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met de ChatGPT-aanmelding van de server. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",
   "settings.voice.geminiLive.title": "Gemini live spraak",
   "settings.voice.geminiLive.description":
     "Spraakgesprekken met elke agent gebruiken Gemini 4 Live met je Gemini API-sleutel. Je stem, je verzoeken en de antwoorden van de agent gaan naar Google.",
@@ -1075,6 +1175,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Nog geen model hier kent deze talen goed: {languages}.",
   "settings.voice.model.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
+  "settings.voice.model.tinyasr.description":
+    "Het snelst. Kleine download per taal, voor 65 talen. Herkent de gesproken taal zelf, of je kunt er een kiezen.",
   "settings.voice.model.parakeetUltra.description":
     "Minder fouten dan Parakeet TDT, in dezelfde 25 Europese talen. Herkent zelf de gesproken taal.",
   "settings.voice.model.qwen.description":
@@ -1089,11 +1191,14 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open herkent alleen Thai. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.languages.title": "Voorkeurstalen",
+  "settings.voice.languages.tinyasrDescription":
+    "Kies de talen die je spreekt. TinyASR installeert Engels en een klein pakket voor elke taal hier en herkent ze automatisch.",
   "settings.voice.languages.description":
-    "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. Codex live spraak verwacht ook deze talen.",
+    "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. GPT en Gemini live spraak verwachten ook deze talen.",
+  "settings.voice.languages.liveDescription": "GPT en Gemini live spraak verwachten deze talen.",
   "settings.voice.languages.edit": "Voorkeurstalen bewerken",
   "settings.voice.languages.dialogDescription":
-    "OpenBot stelt de spraakmodellen voor die deze talen het best kennen. Codex live spraak verwacht ook deze talen.",
+    "OpenBot stelt de spraakmodellen voor die deze talen het best kennen. GPT en Gemini live spraak verwachten ook deze talen.",
   "settings.voice.languages.search": "Talen zoeken",
   "settings.voice.languages.chosen": "Jouw talen",
   "settings.voice.languages.all": "Alle talen",

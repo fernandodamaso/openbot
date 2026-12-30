@@ -94,7 +94,7 @@ export class AgentDatabaseSupervisor {
         return;
       }
       const id = this.#nextId++;
-      const numbered: AgentDatabaseRequest = request.kind === "statement" ? { ...request, id } : { ...request, id };
+      const numbered: AgentDatabaseRequest = { ...request, id };
       const entry: PendingRequest = {
         request: numbered,
         settle: (outcome) => resume(Effect.succeed(outcome)),
@@ -149,7 +149,8 @@ export class AgentDatabaseSupervisor {
     this.#clearIdleTimer();
     this.#inFlight = next;
     const generation = this.#generation;
-    const isWrite = next.request.kind === "statement" && next.request.mode === "write";
+    const isWrite =
+      (next.request.kind === "statement" || next.request.kind === "batch") && next.request.mode === "write";
     const stopped = isWrite ? WRITE_STOPPED_MESSAGE : STOPPED_MESSAGE;
     this.#deadline = setTimeout(
       () => this.#discardHost(generation, stopped),
@@ -283,7 +284,7 @@ export class AgentDatabaseSupervisor {
   #reportSettled(request: AgentDatabaseRequest): void {
     this.#onStatementSettled?.(
       performance.now() - this.#sentAt,
-      request.kind === "statement" ? `${request.kind}.${request.mode}` : request.kind,
+      request.kind === "statement" || request.kind === "batch" ? `${request.kind}.${request.mode}` : request.kind,
     );
   }
 

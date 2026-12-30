@@ -4,10 +4,12 @@ import { sharedLength } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 
 export type LiveConversationPhase = "starting" | "listening" | "sending" | "thinking" | "speaking" | "offline";
 
-const PART_LENGTHS = [25, 60, 110, 160] as const;
-const OPENING_LENGTH = 12;
-const OPENING_LIMIT = 60;
-const OPENING_CUT = 48;
+const PART_MINIMUM = 25;
+const PART_COMFORT = 110;
+const PART_LIMIT = 240;
+const CLAUSE_MINIMUM = 20;
+const CLAUSE_REST = 15;
+const OPENING_ROOM = 48;
 const SENTENCE = /[^\s].*?(?:[.!?…]+["'”’)\]]*(?=\s|$)|[。！？]+["'”’」』）]*|$)/gu;
 const CLAUSE_END = /[.!?…,;:]["'”’)\]]*(?=\s)|[—–](?=\s)|[。！？，、；：]/gu;
 const FINISHED = /[.!?。！？]["'”’)\]」』）]*$/u;
@@ -47,10 +49,6 @@ function endsWithSentence(markdown: string): boolean {
   return soundsFinished(text) && !NUMBERED_END.test(text) && !SHORT_WORD_END.test(text) && !hasOpenMarkdown(text);
 }
 
-function partLength(index: number): number {
-  return PART_LENGTHS[Math.min(index, PART_LENGTHS.length - 1)] ?? 160;
-}
-
 export function liveReplyTurn(
   messages: readonly ConversationMessage[],
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[],
@@ -65,17 +63,21 @@ export function liveReplyTurn(
   return messages.slice(index + 1).find((message) => message.author === "assistant" && message.turnId)?.turnId ?? null;
 }
 
-function openingLength(text: string, wholeSentence: boolean): number {
-  let clause = 0;
-  for (const match of text.matchAll(CLAUSE_END)) {
-    clause = match.index + match[0].length;
-    if (clause >= OPENING_LENGTH) break;
-  }
-  if (clause >= OPENING_LENGTH && clause <= OPENING_LIMIT) return clause;
-  const space = text.length > OPENING_LIMIT ? text.lastIndexOf(" ", OPENING_CUT) : -1;
-  if (space >= OPENING_LENGTH) return space;
-  if (clause >= OPENING_LENGTH) return clause;
-  return wholeSentence && text.length >= OPENING_LENGTH ? text.length : 0;
+function clauseEnds(text: string): number[] {
+  return Array.from(text.matchAll(CLAUSE_END), (match) => match.index + match[0].length);
+}
+
+function wordEnd(text: string, limit: number): number {
+  const space = text.lastIndexOf(" ", limit);
+  return space > limit / 2 ? space : limit;
+}
+
+function openingEnd(text: string, minimum: number, wholeSentence: boolean): number {
+  const limit = minimum + OPENING_ROOM;
+  const clause = clauseEnds(text).find((end) => end >= minimum);
+  if (clause !== undefined && clause <= limit) return clause;
+  if (text.length > limit) return wordEnd(text, limit);
+  return wholeSentence && text.length >= minimum ? text.length : 0;
 }
 
 function readLength(read: string, text: string): number {
@@ -86,55 +88,90 @@ function readLength(read: string, text: string): number {
 }
 
 export interface SpeechFeed {
-  readonly parts: readonly string[];
+  readonly opened: boolean;
+  readonly available: boolean;
   update(markdown: string, finished: boolean): void;
+  next(length: number, hurried: boolean): string | null;
 }
 
 export function createSpeechFeed(maximumLength: number, opensEarly: boolean): SpeechFeed {
-  const parts: string[] = [];
-  let read = "";
-  let partsBeforePause = 0;
+  const limit = Math.min(PART_LIMIT, maximumLength);
+  let text = "";
+  let start = 0;
+  let opened = false;
+  let finished = false;
+  let wholeSentence = false;
+  let openMarkdown = false;
+
+  function sentenceEnds(rest: string): number[] {
+    const ends = Array.from(rest.matchAll(SENTENCE), (match) => match.index + match[0].length);
+    return (wholeSentence ? ends : ends.slice(0, -1)).filter((end) => end >= PART_MINIMUM);
+  }
+
+  function clauseEnd(rest: string, sentenceEnd: number | undefined, length: number): number | undefined {
+    if (openMarkdown && !finished) return undefined;
+    const last = sentenceEnd ?? rest.length;
+    const ends = clauseEnds(rest).filter(
+      (end) => end >= CLAUSE_MINIMUM && end < last && (sentenceEnd === undefined || last - end >= CLAUSE_REST),
+    );
+    return ends.findLast((end) => end <= length) ?? ends[0];
+  }
+
+  function partEnd(rest: string, length: number, hurried: boolean): number {
+    if (finished && rest.length <= length) return rest.length;
+    const ends = sentenceEnds(rest);
+    const whole = ends.findLast((end) => end <= length);
+    const next = ends.find((end) => end > length);
+    if (whole !== undefined) {
+      const enough = finished || hurried || next !== undefined || whole >= Math.min(length, PART_COMFORT);
+      return enough ? whole : 0;
+    }
+    if (next === undefined && !finished && !hurried) return 0;
+    return clauseEnd(rest, next, length) ?? next ?? (finished ? rest.length : 0);
+  }
+
+  function end(length: number, hurried: boolean): number {
+    const rest = text.slice(start);
+    if (!rest.trim()) return 0;
+    if (opensEarly && !opened) {
+      const opening = finished || !openMarkdown ? openingEnd(rest, length, wholeSentence) : 0;
+      return opening > 0 ? opening : finished ? rest.length : 0;
+    }
+    const found = partEnd(rest, length, hurried);
+    if (found > limit) return wordEnd(rest, limit);
+    return found === 0 && rest.length > 2 * limit ? wordEnd(rest, limit) : found;
+  }
+
   return {
-    parts,
-    update(markdown, finished) {
-      const text = speechTextFromMarkdown(markdown);
-      if (parts.length > 0 && read.startsWith(text)) {
-        if (finished && read === text) partsBeforePause = parts.length;
+    get opened() {
+      return opened;
+    },
+    get available() {
+      return end(0, true) > 0;
+    },
+    update(markdown, isFinished) {
+      const next = speechTextFromMarkdown(markdown);
+      const read = text.slice(0, start);
+      if (start > 0 && read.startsWith(next)) {
+        if (read === next) {
+          text = next;
+          finished = isFinished;
+        }
         return;
       }
-      const wholeSentence = finished || endsWithSentence(markdown);
-      let start = readLength(read, text);
-      const add = (end: number) => {
-        const part = text.slice(start, end).trim();
-        if (part) parts.push(...splitAt(part, maximumLength));
-        start = end;
-      };
-      if (opensEarly && parts.length === 0) {
-        const opening = finished || !hasOpenMarkdown(markdown) ? openingLength(text, wholeSentence) : 0;
-        if (opening === 0 && !finished) return;
-        add(opening);
-      }
-      const ends = Array.from(text.slice(start).matchAll(SENTENCE), (match) => start + match.index + match[0].length);
-      for (const end of wholeSentence ? ends : ends.slice(0, -1))
-        if (text.slice(start, end).trim().length >= partLength(parts.length - partsBeforePause)) add(end);
-      if (finished) {
-        add(text.length);
-        partsBeforePause = parts.length;
-      }
-      read = text.slice(0, start);
+      start = readLength(read, next);
+      text = next;
+      finished = isFinished;
+      wholeSentence = isFinished || endsWithSentence(markdown);
+      openMarkdown = hasOpenMarkdown(markdown);
+    },
+    next(length, hurried) {
+      const size = end(length, hurried);
+      if (size === 0) return null;
+      const part = text.slice(start, start + size).trim();
+      start += size;
+      opened = true;
+      return part;
     },
   };
-}
-
-function splitAt(text: string, limit: number): string[] {
-  const pieces: string[] = [];
-  let rest = text;
-  while (rest.length > limit) {
-    const space = rest.lastIndexOf(" ", limit);
-    const cut = space > limit / 2 ? space : limit;
-    pieces.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
-  }
-  if (rest) pieces.push(rest);
-  return pieces;
 }

@@ -137,7 +137,7 @@ function PanelConversation({
   const { t, sourceText } = useText();
   const { serverId, id: agentId } = agent;
   const voice = useVoiceChoice(serverId);
-  const voiceMode = voice.gptLive ? "gpt" : voice.phoneVoice && replyVoiceReady() ? "phone" : null;
+  const voiceMode = voice.live ?? (voice.phoneVoice && replyVoiceReady() ? "phone" : null);
   const { store, snapshot } = useOutbox();
   const workspace = useMobileWorkspaceReader();
   const conversations = useMobileWorkspaceSelector((state) => state.conversationStore);

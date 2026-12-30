@@ -15,8 +15,9 @@ export interface BackgroundTray {
 interface MacMenuBar {
   icon: NativeImage | null;
   version: string;
-  canAskScreen: () => boolean;
+  canAskScreen: (mode: "area" | "quick") => boolean;
   screenShortcut: () => string | null;
+  modeShortcut: () => string | null;
   toggle: () => void;
   settings: () => void;
   checkForUpdates: () => void;
@@ -26,9 +27,20 @@ function macMenuItems(
   bar: MacMenuBar,
   translate: AppTranslate,
   askScreen: (() => void) | null,
+  screenMode: (() => void) | null,
   quit: () => void,
 ): MenuItemConstructorOptions[] {
   const items: MenuItemConstructorOptions[] = [];
+  if (screenMode) {
+    const accelerator = bar.modeShortcut();
+    items.push({
+      id: "screen-mode",
+      label: translate("agent.screenAsk.live.title"),
+      icon: nativeImage.createMenuSymbol("waveform"),
+      ...(accelerator ? { accelerator } : {}),
+      click: screenMode,
+    });
+  }
   if (askScreen) {
     const accelerator = bar.screenShortcut();
     items.push({
@@ -67,6 +79,8 @@ export function createBackgroundTray(options: {
   translate: AppTranslate;
   open: () => void;
   askScreen: (() => void) | null;
+  screenMode: (() => void) | null;
+  canUseScreenMode: () => boolean;
   quit: () => void;
   stopRemoteControl: () => void;
   stopComputerUse: (agentId: string) => void;
@@ -95,22 +109,26 @@ export function createBackgroundTray(options: {
         ]
       : [];
     const { menuBar, askScreen, translate, open, quit } = options;
+    const screenMode = options.canUseScreenMode() ? options.screenMode : null;
     const items: MenuItemConstructorOptions[] = [
       ...remoteItems,
       ...computerUseTrayItems(computerUse, computerUseTrayLabels(translate), options.stopComputerUse),
     ];
     if (menuBar) {
-      items.push(...macMenuItems(menuBar, translate, askScreen, quit));
+      items.push(...macMenuItems(menuBar, translate, askScreen, screenMode, quit));
     } else {
       items.push({ label: translate("menu.trayOpen"), click: open });
+      if (screenMode) items.push({ label: translate("agent.screenAsk.live.title"), click: screenMode });
       if (askScreen) items.push({ label: translate("agent.screenAsk.title"), click: askScreen });
       items.push({ type: "separator" }, { label: translate("menu.trayQuit"), click: quit });
     }
     const menu = Menu.buildFromTemplate(items);
     const ask = menu.getMenuItemById("ask-screen");
-    if (menuBar && ask) {
+    const mode = menu.getMenuItemById("screen-mode");
+    if (menuBar && (ask || mode)) {
       menu.on("menu-will-show", () => {
-        ask.enabled = menuBar.canAskScreen();
+        if (ask) ask.enabled = menuBar.canAskScreen("area");
+        if (mode) mode.enabled = menuBar.canAskScreen("quick");
       });
     }
     tray.setContextMenu(menu);

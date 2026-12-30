@@ -25,17 +25,33 @@ const recoverySchema = Schema.Struct({
   identities: Schema.Record(Schema.String, Schema.String),
 });
 type Recovery = typeof recoverySchema.Type;
+const accountHost = Schema.Struct({ accountId: Schema.String, serverId: Schema.String });
+type AccountHost = typeof accountHost.Type;
 const deletion = Schema.Struct({
   version: Schema.Literal(1),
-  host: Schema.NullOr(Schema.Struct({ accountId: Schema.String, serverId: Schema.String })),
+  host: Schema.NullOr(accountHost),
   recovery: Schema.NullOr(recoverySchema),
-  restored: Schema.NullOr(Schema.Struct({ accountId: Schema.String, serverId: Schema.String })),
+  restored: Schema.NullOr(accountHost),
+  moreRestored: Schema.optionalKey(Schema.Array(accountHost)),
+  leftHosts: Schema.optionalKey(Schema.Array(accountHost)),
 });
 type Deletion = typeof deletion.Type;
 const decode = Schema.decodeUnknownSync(deletion);
 
 export interface DefaultServerOwner {
-  team: Pick<TeamStore, "getIdentity" | "assertDefaultServerOwner" | "withDefaultServerDeletion">;
+  team: Pick<
+    TeamStore,
+    | "getIdentity"
+    | "assertDefaultServerOwner"
+    | "withDefaultServerDeletion"
+    | "sharedWithAnotherAccount"
+    | "leftHost"
+    | "leftServerId"
+    | "unremovedLeftHosts"
+    | "leaveSharedHost"
+    | "leftHostRemoved"
+    | "rejoinSharedHost"
+  >;
   user: () => CentralAuthUser;
   agents: () => readonly Pick<AgentSummary, "id" | "workspacePath">[];
   busy: () => boolean;
@@ -88,7 +104,7 @@ export class DefaultServer {
   readonly #path: string;
   readonly #writes = Semaphore.makeUnsafe(1);
   #deleted: Deletion | null = null;
-  #restored: Deletion["restored"] = null;
+  #restored: readonly AccountHost[] = [];
   #restarting = false;
 
   constructor(options: DefaultServerOptions) {
@@ -111,17 +127,40 @@ export class DefaultServer {
   }
 
   shouldRegister(accountId: string, serverId: string): boolean {
-    return this.#restored?.accountId === accountId && this.#restored.serverId === serverId;
+    return this.#restored.some((entry) => entry.accountId === accountId && entry.serverId === serverId);
   }
 
   readonly registered = Effect.fn("DefaultServer.registered")(
     function* (this: DefaultServer, serverId: string) {
-      if (this.#restored?.serverId !== serverId || this.deleted) return;
-      yield* remoteCall(() => unlink(this.#path));
-      this.#restored = null;
+      if (this.deleted || !this.#restored.some((entry) => entry.serverId === serverId)) return;
+      yield* this.#saveRestored(this.#restored.filter((entry) => entry.serverId !== serverId));
     },
     (operation) => this.#writes.withPermit(operation),
   );
+
+  readonly registerAgain = Effect.fn("DefaultServer.registerAgain")(
+    function* (this: DefaultServer, accountId: string, serverId: string) {
+      const others = this.#restored.filter((entry) => entry.accountId !== accountId);
+      yield* this.#saveRestored([...others, { accountId, serverId }]);
+    },
+    (operation) => this.#writes.withPermit(operation),
+  );
+
+  readonly #saveRestored = Effect.fn("DefaultServer.saveRestored")(function* (
+    this: DefaultServer,
+    entries: readonly AccountHost[],
+  ) {
+    const [restored, ...moreRestored] = entries;
+    if (restored) {
+      const state: Deletion = { version: 1, host: null, recovery: null, restored, moreRestored };
+      yield* writeJsonFileAtomically(this.#path, state).pipe(toRemoteWorkflowError);
+    } else yield* remoteCall(() => unlink(this.#path));
+    this.#restored = entries;
+  });
+
+  leftHost(accountId: string | null): AccountHost | null {
+    return this.#deleted?.leftHosts?.find((left) => left.accountId === accountId) ?? null;
+  }
 
   get removedHostId(): string | null {
     return this.#deleted?.host?.serverId ?? null;
@@ -210,6 +249,7 @@ export class DefaultServer {
         version: 1,
         host,
         restored: null,
+        leftHosts: actions.team.unremovedLeftHosts,
         recovery: {
           id: randomUUID(),
           accountId: owner.id,
@@ -236,7 +276,7 @@ export class DefaultServer {
     if (contents === null) return;
     const state = yield* remoteDecode(() => parseStoredJson(this.#path, contents, decode));
     if (state.restored) {
-      this.#restored = state.restored;
+      this.#restored = [state.restored, ...(state.moreRestored ?? [])];
       return;
     }
     this.#deleted = state;
@@ -398,7 +438,13 @@ export class DefaultServer {
       remove: (serverId: string) => Effect.Effect<void, RemoteWorkflowError>,
     ) {
       const state = this.#deleted;
-      if (this.#restarting || state?.host?.accountId !== accountId) return;
+      if (this.#restarting || !state) return;
+      const left = this.leftHost(accountId);
+      if (left) {
+        yield* remove(left.serverId);
+        yield* this.#save({ ...state, leftHosts: (state.leftHosts ?? []).filter((entry) => entry !== left) });
+      }
+      if (state.host?.accountId !== accountId) return;
       yield* remove(state.host.serverId);
       yield* this.#save({ ...state, host: null });
     },

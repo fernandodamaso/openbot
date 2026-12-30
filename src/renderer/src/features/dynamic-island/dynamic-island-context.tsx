@@ -15,7 +15,7 @@ const DynamicIsland = createSimpleContext({
   name: "Dynamic Island",
   init: () => {
     const platform = usePlatform();
-    const { servers, activeServerId } = useServers();
+    const { servers, serversLoaded, activeServerId } = useServers();
     const { generalSettings } = useSettings();
     const coordinator = new DynamicIslandCoordinator(islandText);
     const connectedServers = new Set(["local"]);
@@ -32,7 +32,8 @@ const DynamicIsland = createSimpleContext({
         .filter((server) => connectedServers.has(server.id) && (server.kind === "local" || server.state === "online"))
         .map((server) => server.id);
       ids.sort((left, right) => Number(right === activeId) - Number(left === activeId));
-      const ordered = ids.length > 0 ? ids : ["local"];
+      const localGone = serversLoaded() && !current.some((server) => server.kind === "local");
+      const ordered = ids.length > 0 || localGone ? ids : ["local"];
       const muted = new Set(current.filter((server) => server.notificationsMuted).map((server) => server.id));
       const settings = generalSettings();
       const choices = {

@@ -323,6 +323,14 @@ export const messages = {
   "agentSettings.automation.title": "Локальные скрипты",
   "agentSettings.automation.description":
     "Разрешить скриптам на хосте отправлять сообщения, запускать регулярные задачи, отвечать на вопросы и подтверждать или отклонять запросы на разрешение",
+  "agentSettings.automation.levelOff": "Выкл.",
+  "agentSettings.automation.levelView": "Просмотр",
+  "agentSettings.automation.levelFull": "Полный",
+  "agentSettings.automation.noteOff": "Локальные скрипты не видят этого агента и не управляют им.",
+  "agentSettings.automation.noteView":
+    "Локальные скрипты могут читать имя, аватар и статус этого агента. Они не могут отправлять сообщения, запускать регулярные задачи и подтверждать запросы.",
+  "agentSettings.automation.noteFull":
+    "Локальные скрипты могут читать статус и аватар, отправлять сообщения, запускать регулярные задачи, отвечать на вопросы и принимать или отклонять запросы.",
   "agentSettings.agentNewChat.title": "Агент начинает новые чаты",
   "agentSettings.agentNewChat.description":
     "Агент может начать новый чат, когда его чат становится длинным. Сначала он сохраняет заметки. Другие агенты тоже могут начать для него новый чат.",

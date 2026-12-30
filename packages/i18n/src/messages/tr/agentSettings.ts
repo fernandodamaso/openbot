@@ -269,6 +269,14 @@ export const messages = {
   "agentSettings.automation.title": "Yerel komut dosyaları",
   "agentSettings.automation.description":
     "Ana makinedeki betiklerin mesaj göndermesine, rutin çalıştırmasına, soruları yanıtlamasına ve onayları kabul veya reddetmesine izin ver",
+  "agentSettings.automation.levelOff": "Kapalı",
+  "agentSettings.automation.levelView": "Salt okunur",
+  "agentSettings.automation.levelFull": "Tam",
+  "agentSettings.automation.noteOff": "Yerel komut dosyaları bu ajanı göremez veya kontrol edemez.",
+  "agentSettings.automation.noteView":
+    "Yerel komut dosyaları bu ajanın adını, avatarını ve durumunu okuyabilir. Mesaj gönderemez, rutin çalıştıramaz veya onay veremez.",
+  "agentSettings.automation.noteFull":
+    "Yerel komut dosyaları durum ve avatarı okuyabilir, mesaj gönderebilir, rutin çalıştırabilir, soruları yanıtlayabilir ve onayları kabul veya reddedebilir.",
   "agentSettings.agentNewChat.title": "Ajan yeni sohbetler başlatır",
   "agentSettings.agentNewChat.description":
     "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder. Diğer ajanlar da onun için yeni bir sohbet başlatabilir.",

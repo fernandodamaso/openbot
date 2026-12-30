@@ -4,7 +4,8 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { promisify } from "node:util";
-import { Effect, Option, Schema } from "effect";
+import { Deferred, Effect, Option, Schema, Semaphore } from "effect";
+import { fileStatVersion } from "./file-stat-version";
 import { type AccountRateLimitsReadResult, type AccountRateLimitWindowResult, getRecord } from "./protocol";
 import { type UsageFetch, withUsageFetch } from "./usage-fetch";
 
@@ -13,6 +14,8 @@ const CURRENT_PERIOD_USAGE_PATH = "/aiserver.v1.DashboardService/GetCurrentPerio
 const PLAN_INFO_PATH = "/aiserver.v1.DashboardService/GetPlanInfo";
 const CURSOR_USAGE_TIMEOUT_MS = 10_000;
 const KEYCHAIN_TIMEOUT_MS = 3_000;
+const KEYCHAIN_HIT_REUSE_MS = 4 * 60_000;
+const KEYCHAIN_MISS_REUSE_MS = 60_000;
 const SECRET_TOOL_PATHS = ["/usr/bin/secret-tool", "/usr/local/bin/secret-tool"];
 const SECRET_SERVICE_ATTRIBUTES = ["service", "cursor-credentials", "account", "cursor-user"];
 const SECRET_SERVICE_MISS_REUSE_MS = 30 * 60_000;
@@ -58,6 +61,48 @@ function secretServiceEnvironment(): NodeJS.ProcessEnv {
 
 let storedSecretRead: { versionFile: string; modifiedMs: number; readAt: number; accessToken: string | null } | null =
   null;
+let darwinKeychainRead: {
+  authFile: string;
+  authFileVersion: string;
+  readAt: number;
+  accessToken: string | null;
+} | null = null;
+const darwinKeychainLock = Semaphore.makeUnsafe(1);
+const inFlightCursorUsage = new Map<string, Deferred.Deferred<AccountRateLimitsReadResult, CursorUsageFailed>>();
+
+export function forgetCursorUsageCache(): void {
+  darwinKeychainRead = null;
+  storedSecretRead = null;
+}
+
+const readDarwinKeychainToken = (authFile: string, bypassCache: boolean) =>
+  darwinKeychainLock.withPermit(
+    Effect.gen(function* () {
+      const authFileVersion = (yield* Effect.promise(() => fileStatVersion(authFile))) ?? "missing";
+      if (!bypassCache && darwinKeychainRead) {
+        const ttl = darwinKeychainRead.accessToken !== null ? KEYCHAIN_HIT_REUSE_MS : KEYCHAIN_MISS_REUSE_MS;
+        if (
+          darwinKeychainRead.authFile === authFile &&
+          darwinKeychainRead.authFileVersion === authFileVersion &&
+          Date.now() - darwinKeychainRead.readAt < ttl
+        ) {
+          return { token: darwinKeychainRead.accessToken, fromCache: true };
+        }
+      }
+      const keychain = yield* Effect.tryPromise({
+        try: () =>
+          execFileAsync(
+            "/usr/bin/security",
+            ["find-generic-password", "-a", "cursor-user", "-s", "cursor-access-token", "-w"],
+            { timeout: KEYCHAIN_TIMEOUT_MS },
+          ),
+        catch: (cause) => new CursorUsageFailed({ cause }),
+      }).pipe(Effect.option);
+      const token = Option.isSome(keychain) ? keychain.value.stdout.trim() || null : null;
+      darwinKeychainRead = { authFile, authFileVersion, readAt: Date.now(), accessToken: token };
+      return { token, fromCache: false };
+    }),
+  );
 
 const readStoredAccessToken = Effect.fn("Cursor.readStoredAccessToken")(function* (
   versionFile: string,
@@ -130,39 +175,34 @@ const readDpapiSecret = Effect.fn("Cursor.readDpapiSecret")(function* (dpapiFile
   return Option.getOrUndefined(secret);
 });
 
-const readAccessToken = Effect.fn("Cursor.readAccessToken")(function* () {
-  if (platform() === "darwin") {
-    const keychain = yield* Effect.tryPromise({
-      try: () =>
-        execFileAsync(
-          "/usr/bin/security",
-          ["find-generic-password", "-a", "cursor-user", "-s", "cursor-access-token", "-w"],
-          { timeout: KEYCHAIN_TIMEOUT_MS },
-        ),
-      catch: (cause) => new CursorUsageFailed({ cause }),
-    }).pipe(Effect.option);
-    const token = Option.isSome(keychain) ? keychain.value.stdout.trim() : "";
-    if (token) return token;
-  }
+const readAccessToken = Effect.fn("Cursor.readAccessToken")(function* (bypassCache = false) {
+  if (bypassCache) forgetCursorUsageCache();
   const authFile = cursorAuthFile();
+  if (platform() === "darwin") {
+    const keychain = yield* readDarwinKeychainToken(authFile, bypassCache);
+    if (keychain.token) return keychain;
+  }
   const text = yield* Effect.tryPromise({
     try: () => readFile(authFile, "utf8"),
     catch: (cause) => new CursorUsageFailed({ cause }),
   }).pipe(Effect.option);
-  if (Option.isNone(text)) return null;
+  if (Option.isNone(text)) return { token: null, fromCache: false };
   const auth = decodeCursorAuth(text.value);
-  if (Option.isNone(auth)) return null;
-  if (auth.value.accessToken) return auth.value.accessToken;
-  if (auth.value.storedIn !== "os-secret-store") return null;
+  if (Option.isNone(auth)) return { token: null, fromCache: false };
+  if (auth.value.accessToken) return { token: auth.value.accessToken, fromCache: false };
+  if (auth.value.storedIn !== "os-secret-store") return { token: null, fromCache: false };
   switch (platform()) {
-    case "linux":
-      return yield* readStoredAccessToken(authFile, readSecretServiceSecret);
+    case "linux": {
+      const hadCache = !bypassCache && storedSecretRead !== null;
+      return { token: yield* readStoredAccessToken(authFile, readSecretServiceSecret), fromCache: hadCache };
+    }
     case "win32": {
+      const hadCache = !bypassCache && storedSecretRead !== null;
       const dpapiFile = join(dirname(authFile), "auth.dpapi");
-      return yield* readStoredAccessToken(dpapiFile, readDpapiSecret(dpapiFile));
+      return { token: yield* readStoredAccessToken(dpapiFile, readDpapiSecret(dpapiFile)), fromCache: hadCache };
     }
     default:
-      return null;
+      return { token: null, fromCache: false };
   }
 });
 
@@ -228,11 +268,9 @@ export const checkCursorApiKey = Effect.fn("Cursor.checkApiKey")(function* (key:
 });
 
 const MergedPlan = Schema.Struct({ isMerged: Schema.Literal(true) });
+const decodeMergedPlan = Schema.decodeUnknownOption(MergedPlan);
 
-export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* () {
-  const accessToken = yield* readAccessToken();
-  if (!accessToken) return NO_USAGE;
-  const endpoint = process.env.CURSOR_API_ENDPOINT?.trim() || CURSOR_API_ENDPOINT;
+const fetchCursorUsage = Effect.fn("Cursor.fetchUsage")(function* (endpoint: string, accessToken: string) {
   const [usage, planInfo] = yield* Effect.all(
     [
       postDashboard(endpoint, CURRENT_PERIOD_USAGE_PATH, accessToken),
@@ -240,9 +278,41 @@ export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* () {
     ],
     { concurrency: "unbounded" },
   );
-  if (usage === null) return NO_USAGE;
-  const merged = Option.isSome(planInfo) && Option.isSome(Schema.decodeUnknownOption(MergedPlan)(planInfo.value));
+  if (usage === null) return null;
+  const merged = Option.isSome(planInfo) && Option.isSome(decodeMergedPlan(planInfo.value));
   return cursorRateLimits(usage, merged);
+});
+
+const readCursorUsageUncoalesced = Effect.fn("Cursor.readUsageUncoalesced")(function* (endpoint: string) {
+  const first = yield* readAccessToken(false);
+  if (!first.token) return NO_USAGE;
+  const initial = yield* fetchCursorUsage(endpoint, first.token);
+  if (initial !== null) return initial;
+  forgetCursorUsageCache();
+  if (!first.fromCache) return NO_USAGE;
+  const refreshed = yield* readAccessToken(true);
+  if (!refreshed.token || refreshed.token === first.token) return NO_USAGE;
+  const retried = yield* fetchCursorUsage(endpoint, refreshed.token);
+  if (retried === null) {
+    forgetCursorUsageCache();
+    return NO_USAGE;
+  }
+  return retried;
+});
+
+export const readCursorUsage = Effect.fn("Cursor.readUsage")(function* () {
+  const endpoint = process.env.CURSOR_API_ENDPOINT?.trim() || CURSOR_API_ENDPOINT;
+  const key = `${endpoint}\u0000${cursorAuthFile()}`;
+  const existing = inFlightCursorUsage.get(key);
+  if (existing) return yield* Deferred.await(existing);
+  const done = Deferred.makeUnsafe<AccountRateLimitsReadResult, CursorUsageFailed>();
+  inFlightCursorUsage.set(key, done);
+  return yield* readCursorUsageUncoalesced(endpoint).pipe(
+    Effect.onExit((exit) => {
+      if (inFlightCursorUsage.get(key) === done) inFlightCursorUsage.delete(key);
+      return Deferred.done(done, exit).pipe(Effect.asVoid);
+    }),
+  );
 });
 
 const Int64 = Schema.Union([Schema.Finite, Schema.FiniteFromString]);
@@ -255,10 +325,12 @@ const PlanUsage = Schema.Struct({
   apiPercentUsed: Schema.optional(Schema.Finite),
   totalPercentUsed: Schema.optional(Schema.Finite),
 });
+const decodeCurrentPeriodUsage = Schema.decodeUnknownOption(CurrentPeriodUsage);
+const decodePlanUsage = Schema.decodeUnknownOption(PlanUsage);
 
 function cursorRateLimits(value: unknown, merged: boolean): AccountRateLimitsReadResult {
-  const period = Schema.decodeUnknownOption(CurrentPeriodUsage)(value);
-  const plan = Schema.decodeUnknownOption(PlanUsage)(getRecord(value, "planUsage") ?? {});
+  const period = decodeCurrentPeriodUsage(value);
+  const plan = decodePlanUsage(getRecord(value, "planUsage") ?? {});
   if (Option.isNone(period) || Option.isNone(plan)) return NO_USAGE;
   const { billingCycleStart, billingCycleEnd } = period.value;
   const cycle = {

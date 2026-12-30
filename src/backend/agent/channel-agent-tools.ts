@@ -14,8 +14,9 @@ import { z } from "zod";
 import type { ChannelService } from "../channel-service";
 import type { DynamicToolCallParams } from "../protocol";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
+import { nearChannelMessage } from "./near-channel";
 import { openBotToolResult } from "./openbot-tool-result";
-import { profileToolErrorMessage } from "./profile-tools";
+import { AVATAR_HUE_CHOICES, profileToolErrorMessage } from "./profile-tools";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
@@ -45,7 +46,7 @@ const channelFields = {
     hue: z
       .number()
       .int()
-      .refine(isAvatarHue, "Invalid hue.")
+      .refine(isAvatarHue, `Invalid hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
       .describe(`Hue: ${AVATAR_HUES.join("/")}.`),
   }),
   imagePath: z.string().trim().min(1).max(INPUT_LIMITS.path),
@@ -248,7 +249,11 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
   const { channelId, archived, imagePath, ...draftChange } = args;
   if (channelId === taskChannelId) throw new Error(OWN_CHANNEL_IN_TASK);
   const image = yield* picture(imagePath);
-  if (!channels.store.exists(channelId)) throw new Error(UNKNOWN_CHANNEL);
+  if (!channels.store.exists(channelId))
+    throw new Error(
+      nearChannelMessage(channelId, [...channels.handoffTargets(), ...channels.handoffTargets(true)]) ??
+        UNKNOWN_CHANNEL,
+    );
   const actor = channels.agentActor(senderAgentId);
   const changesDraft = Object.values(draftChange).some((value) => value !== undefined);
   const stored = channels.store.get(channelId);

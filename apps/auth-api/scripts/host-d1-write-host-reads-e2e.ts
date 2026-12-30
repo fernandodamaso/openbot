@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { ACCOUNT_HOST_BOOKMARK_HEADER, isAccountBookmark } from "@openbot/contracts/account-bookmark";
+import {
+  ACCOUNT_BOOKMARK_HEADER,
+  ACCOUNT_HOST_BOOKMARK_HEADER,
+  isAccountBookmark,
+} from "@openbot/contracts/account-bookmark";
 import type { IngressRoute } from "@openbot/contracts/signal-protocol/ingress-queue";
 import { Effect, Schema } from "effect";
 import type { AccountLive } from "../src/server/account-live-object";
@@ -48,6 +52,7 @@ const SESSION_HOST_READ = "SELECT host_id FROM remote_sessions WHERE session_id 
 const SESSION_CANDIDATES_READ = "SELECT host_id, 1 AS copied FROM remote_sessions";
 const CREDENTIALS_READ = "FROM remote_hosts WHERE host_id IN (SELECT value FROM json_each(?))";
 const HOMED_ELSEWHERE_READ = "SELECT host_id, signal_home FROM remote_hosts";
+const INGRESS_HOME_ROW_READ = "SELECT signal_home, ingress_signal_home FROM remote_hosts WHERE host_id = ? LIMIT 1";
 const INGRESS_HOME_READ = "SELECT ingress_signal_home FROM remote_hosts WHERE host_id = ? LIMIT 1";
 const WEBHOOK_LINKED_READ = "SELECT route.route_id, route.connected_at FROM webhook_routes route";
 const ACTIVE_MEMBERS_READ = "SELECT user_id FROM remote_memberships WHERE host_id = ? AND status = 'active' LIMIT ?";
@@ -80,11 +85,12 @@ const TICKET_BINDINGS = {
 interface SessionBookmarks {
   readonly range: string;
   readonly opened: string[];
+  readonly prepared: { readonly start: string; readonly query: string }[];
   given: number;
 }
 
 function sessionBookmarks(range: string): SessionBookmarks {
-  return { range, opened: [], given: 0 };
+  return { range, opened: [], prepared: [], given: 0 };
 }
 
 function nextBookmark(bookmarks: SessionBookmarks): string {
@@ -109,9 +115,13 @@ function recorded(
     withSession: (constraint) => {
       const session = d1.withSession(constraint);
       if (bookmarks) {
-        bookmarks.opened.push(constraint ?? "first-unconstrained");
+        const start = constraint ?? "first-unconstrained";
+        bookmarks.opened.push(start);
         return {
-          prepare: (query) => session.prepare(query),
+          prepare: (query) => {
+            bookmarks.prepared.push({ start, query });
+            return session.prepare(query);
+          },
           batch: (statements) => session.batch(statements),
           getBookmark: () => nextBookmark(bookmarks),
         };
@@ -746,6 +756,65 @@ async function ingressRoutesReadHost({ target, machineToken }: Prepared, cuts?: 
   );
 }
 
+async function ingressHomeStartsAtTheHostBookmark() {
+  const { target, machineToken } = await hostOnly(true);
+  target.host.prepare("UPDATE remote_hosts SET signal_home = 'b' WHERE host_id = ?").run(HOST);
+  const hostBookmark = `${HOST_BOOKMARK_RANGE}-00ffffff`;
+  const mainBookmark = `${MAIN_BOOKMARK_RANGE}-00ffffff`;
+  const homeReads = async (headers: Record<string, string>, cuts?: string) => {
+    const sqlStart = target.hostSql.length;
+    const sessionStart = target.hostBookmarks?.prepared.length ?? 0;
+    const issued: { result: Attempt<{ readonly signalUrl: string }> } = { result: { ok: false, code: "not_run" } };
+    const response = await withD1RequestSession(
+      new Request("https://account.test/v2/remote/hosts/ingress-tickets", {
+        method: "POST",
+        headers: { Authorization: "Bearer test", ...headers },
+      }),
+      target.mainD1,
+      async () => {
+        issued.result = await attempt(
+          target
+            .plane({ write: true, ...(cuts ? { cuts } : {}) })
+            .issueIngressTickets(HOST, machineToken, new Set(["webhook"]), "place"),
+        );
+        return new Response("{}");
+      },
+      target.hostD1,
+    );
+    return {
+      ok: issued.result.ok,
+      reads: target.hostSql.slice(sqlStart).filter((query) => query === INGRESS_HOME_ROW_READ).length,
+      sessions: (target.hostBookmarks?.prepared ?? [])
+        .slice(sessionStart)
+        .filter((entry) => entry.query === INGRESS_HOME_ROW_READ)
+        .map((entry) => entry.start),
+      wrote: target.hostSql.slice(sqlStart).filter((query) => query.startsWith("UPDATE remote_hosts SET ingress_"))
+        .length,
+      returnsHostBookmark: response.headers.has(ACCOUNT_HOST_BOOKMARK_HEADER),
+    };
+  };
+  const first = await homeReads({ [ACCOUNT_HOST_BOOKMARK_HEADER]: hostBookmark }, "ingress");
+  const second = await homeReads({ [ACCOUNT_HOST_BOOKMARK_HEADER]: hostBookmark }, "ingress");
+  check(
+    "issueIngressTickets with the ingress cut and a HOST_DB bookmark: the home row comes only from the session at that bookmark",
+    [first, second].every((found) => found.ok && found.reads === 1 && found.sessions.join() === hostBookmark),
+    { first, second },
+  );
+  check(
+    "issueIngressTickets with the ingress cut: a ticket that stores the home returns the HOST_DB bookmark of that write, and the next ticket stores nothing",
+    first.wrote === 1 && first.returnsHostBookmark && second.wrote === 0,
+    { first, second },
+  );
+  const noBookmark = await homeReads({}, "ingress");
+  const mainOnly = await homeReads({ [ACCOUNT_BOOKMARK_HEADER]: mainBookmark }, "ingress");
+  const cutOff = await homeReads({ [ACCOUNT_HOST_BOOKMARK_HEADER]: hostBookmark });
+  check(
+    "issueIngressTickets: without a HOST_DB bookmark or without the ingress cut, the home row comes from the HOST_DB primary",
+    [noBookmark, mainOnly, cutOff].every((found) => found.ok && found.reads === 1 && found.sessions.length === 0),
+    { noBookmark, mainOnly, cutOff },
+  );
+}
+
 interface SourceCalls {
   readonly sessions: string[];
   readonly ended: string[];
@@ -1363,6 +1432,7 @@ const readScenarios: [string, (prepared: Prepared) => Promise<void>][] = [
 
 const separateScenarios: [string, () => Promise<void>][] = [
   ["host copy bookmarks (write mode)", hostCopyBookmarksStaySeparate],
+  ["issueIngressTickets (HOST_DB bookmark)", ingressHomeStartsAtTheHostBookmark],
   ["listMembers (object bookmark)", memberListStartsAtTheObjectBookmark],
   ["host credential copy replica read (write mode)", credentialCopyReadsHostReplica],
   ["host credential copy in a batch (write mode)", credentialCopyKeepsBatchAccountReplica],

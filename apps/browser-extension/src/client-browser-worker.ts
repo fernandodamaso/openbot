@@ -53,6 +53,8 @@ import { openPanel } from "./panel-window";
 const ASK_WAIT_MS = 100_000;
 const DEADLINE_MARGIN_MS = 10_000;
 const LATE = "The command took too long, and the agent was told that it did not run.";
+const CARD_NOT_SHOWN =
+  "Chrome could not show the approval card, so the person was not asked. Do not try again in this turn. Ask the person to quit Chrome, open it again, and then tell you to try again.";
 
 function lateAnswer(id: string): ClientBrowserAnswer {
   return { id, ok: false, code: "timeout", error: LATE };
@@ -260,14 +262,16 @@ async function approvedSites(): Promise<string[]> {
   return decodeSites((await chrome.storage.local.get(SITES_KEY))[SITES_KEY]);
 }
 
+type AskOutcome = AskChoice | "timeout" | "unshown";
+
 interface WaitingAsk {
   entry: BrowserAsk;
-  finish: (choice: AskChoice | "timeout") => void;
+  finish: (choice: AskOutcome) => void;
 }
 
 async function writeAsks(asks: readonly BrowserAsk[]): Promise<void> {
-  if (asks.length) await chrome.storage.local.set({ [ASKS_KEY]: asks.map((ask) => ({ ...ask })) });
-  else await chrome.storage.local.remove(ASKS_KEY);
+  if (asks.length) await chrome.storage.session.set({ [ASKS_KEY]: asks.map((ask) => ({ ...ask })) });
+  else await chrome.storage.session.remove(ASKS_KEY);
 }
 
 export function startClientBrowser(options: Options): ClientBrowserWorker {
@@ -397,14 +401,14 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     return write;
   }
 
-  function ask(entry: BrowserAsk, labels: AskLabels, waitMs: number): Promise<AskChoice | "timeout"> {
+  function ask(entry: BrowserAsk, labels: AskLabels, waitMs: number): Promise<AskOutcome> {
     return new Promise((resolve) => {
       const keepAlive = setInterval(
-        () => void chrome.storage.local.get(ASKS_KEY).catch(() => undefined),
+        () => void chrome.storage.session.get(ASKS_KEY).catch(() => undefined),
         KEEP_ALIVE_MS,
       );
       const timer = setTimeout(() => finish("timeout"), waitMs);
-      function finish(choice: AskChoice | "timeout") {
+      function finish(choice: AskOutcome) {
         if (!waiting.delete(entry.id)) return;
         clearInterval(keepAlive);
         clearTimeout(timer);
@@ -416,10 +420,12 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       }
       waiting.set(entry.id, { entry, finish });
       showWaitingBadge();
-      void saveAsks()
-        .then(() => panelInView().catch(() => false))
-        .then((inView) => (inView ? undefined : notify(entry, labels)))
-        .catch(() => finish("timeout"));
+      void saveAsks().then(
+        async () => {
+          if (!(await panelInView().catch(() => false))) await notify(entry, labels).catch(() => undefined);
+        },
+        () => finish("unshown"),
+      );
     });
   }
 
@@ -455,12 +461,13 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       throw new BrowserCommandError("timeout", LATE);
     if (choice === "timeout")
       throw new BrowserCommandError("timeout", "The person did not answer in time. Ask the person in the chat first.");
+    if (choice === "unshown") throw new BrowserCommandError("failed", CARD_NOT_SHOWN);
     if (choice === "deny") throw new BrowserCommandError("denied", "The person denied it.");
     if (kind !== "download") for (const guarded of guardedSites) guardSite(guarded, event, labels);
     if (choice === "always" && kind === "site") {
       const stored = (await chrome.storage.local.get(SITES_KEY))[SITES_KEY];
       const sites = isDynamicRecord(stored) ? stored : {};
-      await chrome.storage.local.set({ [SITES_KEY]: { ...sites, [site]: "always" } });
+      await chrome.storage.local.set({ [SITES_KEY]: { ...sites, [site]: "always" } }).catch(() => undefined);
     }
   }
 
@@ -635,9 +642,10 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
           await chrome.downloads.cancel(item.id).catch(() => undefined);
           suggest();
           const code = error instanceof BrowserCommandError ? error.code : "failed";
+          const unshown = error instanceof BrowserCommandError && error.message === CARD_NOT_SHOWN;
           const [current] = await chrome.downloads.search({ id: item.id }).catch(() => []);
           if (current?.state === "complete") return savedBeforeAnswer(current, code === "denied");
-          return `The download of ${name} did not start: ${code === "denied" ? "the person denied it" : code === "timeout" ? "the person did not answer" : "it failed"}.`;
+          return `The download of ${name} did not start: ${code === "denied" ? "the person denied it" : code === "timeout" ? "the person did not answer" : unshown ? "Chrome could not show the approval card, so the person was not asked" : "it failed"}.`;
         },
       )
       .finally(endDownloadDecision);
@@ -667,6 +675,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   });
 
   void chrome.storage.local.remove(ASKS_KEY).catch(() => undefined);
+  void chrome.storage.session.remove(ASKS_KEY).catch(() => undefined);
   showWaitingBadge();
   setTimeout(() => void hold().catch(() => undefined), 2_000);
 

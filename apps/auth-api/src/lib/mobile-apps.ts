@@ -31,3 +31,8 @@ export function detectMobilePlatform(source: PlatformNavigator): MobilePlatform 
   if (/android/.test(platform)) return "android";
   return undefined;
 }
+
+export function isMobileDevice(source: Navigator): boolean {
+  const tabletAsMac = /mac/iu.test(source.platform) && source.maxTouchPoints > 1;
+  return tabletAsMac || detectMobilePlatform(source) !== undefined;
+}

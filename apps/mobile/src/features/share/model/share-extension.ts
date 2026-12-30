@@ -5,6 +5,7 @@ import { supportLog, supportLogValue } from "@/features/support/model/support-lo
 import {
   type AvatarFileAgent as AvatarAgent,
   agentAvatarFile,
+  clearAvatarFolder,
   syncAvatarFolder,
 } from "@/features/workspace/model/agent-avatar-file";
 import { appGroupDirectory, appGroupFile, lockAppGroupFile } from "@/shared/lib/app-group";
@@ -80,11 +81,11 @@ export interface SavedShareTargets {
   channels: ShareExtensionChannel[];
 }
 
-export function readShareExtensionTargets(apiUrl: string, userId: string): SavedShareTargets | null {
+export async function readShareExtensionTargets(apiUrl: string, userId: string): Promise<SavedShareTargets | null> {
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (!file?.exists) return null;
-    const value = JSON.parse(file.textSync());
+    const value = JSON.parse(await file.text());
     if (!isDynamicRecord(value) || value.apiUrl !== apiUrl || value.userId !== userId) return null;
     if (!Array.isArray(value.agents)) return null;
     return {
@@ -99,13 +100,14 @@ export function readShareExtensionTargets(apiUrl: string, userId: string): Saved
 }
 
 let writtenDirectory: string | null = null;
+let queuedDirectory: string | null = null;
+let directoryGeneration = 0;
+let directoryWriteChain: Promise<void> = Promise.resolve();
 let avatarUris = new Map<string, string>();
 
-function writeAvatars(directory: ShareExtensionDirectory, avatars: readonly AvatarAgent[]): void {
+function updateShareExtensionAvatarUris(directory: ShareExtensionDirectory): void {
   const folder = appGroupDirectory(AVATAR_FOLDER);
   if (!folder) return;
-  const named = new Set(directory.agents.flatMap((agent) => agent.avatar ?? []));
-  syncAvatarFolder(folder, named, avatars, AVATAR_PIXELS, "Share extension avatar");
   avatarUris = new Map(
     directory.agents.flatMap((agent) =>
       agent.avatar ? [[shareConversationId(agent.serverId, agent.id), new File(folder, agent.avatar).uri]] : [],
@@ -113,21 +115,34 @@ function writeAvatars(directory: ShareExtensionDirectory, avatars: readonly Avat
   );
 }
 
-export function writeShareExtensionDirectory(
-  directory: ShareExtensionDirectory,
-  avatars: readonly AvatarAgent[],
-): void {
+export function syncShareExtensionAvatars(directory: ShareExtensionDirectory, avatars: readonly AvatarAgent[]): void {
+  const folder = appGroupDirectory(AVATAR_FOLDER);
+  if (!folder) return;
+  const named = new Set(directory.agents.flatMap((agent) => agent.avatar ?? []));
+  syncAvatarFolder(folder, named, avatars, AVATAR_PIXELS, "Share extension avatar");
+  updateShareExtensionAvatarUris(directory);
+}
+
+export function writeShareExtensionDirectory(directory: ShareExtensionDirectory): Promise<void> {
+  updateShareExtensionAvatarUris(directory);
   const text = JSON.stringify(directory);
-  if (text === writtenDirectory) return;
-  try {
-    const file = appGroupFile(DIRECTORY_FILE);
-    if (!file) return;
-    writeAvatars(directory, avatars);
-    file.writeSync(text);
-    writtenDirectory = text;
-  } catch (error) {
-    supportLog.add("warn", "app", `Share extension data not saved: ${supportLogValue(error)}`);
-  }
+  if (text === writtenDirectory && text === queuedDirectory) return Promise.resolve();
+  const generation = directoryGeneration;
+  queuedDirectory = text;
+  const write = directoryWriteChain.then(async () => {
+    if (generation !== directoryGeneration || text === writtenDirectory) return;
+    try {
+      const file = appGroupFile(DIRECTORY_FILE);
+      if (!file) return;
+      await file.write(text);
+      if (generation === directoryGeneration) writtenDirectory = text;
+    } catch (error) {
+      if (queuedDirectory === text) queuedDirectory = null;
+      supportLog.add("warn", "app", `Share extension data not saved: ${supportLogValue(error)}`);
+    }
+  });
+  directoryWriteChain = write;
+  return write;
 }
 
 let writtenSession: string | null = null;
@@ -159,15 +174,25 @@ export function resetShareExtension(): void {
   signedIn = false;
   writtenSession = null;
   writtenDirectory = null;
+  queuedDirectory = null;
+  directoryGeneration += 1;
+  const resetGeneration = directoryGeneration;
   avatarUris = new Map();
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (file?.exists) file.delete();
     const folder = appGroupDirectory(AVATAR_FOLDER);
-    if (folder?.exists) folder.delete();
+    if (folder) clearAvatarFolder(folder);
   } catch (error) {
     supportLog.add("warn", "app", `Share extension data not removed: ${supportLogValue(error)}`);
   }
+  directoryWriteChain = directoryWriteChain.then(() => {
+    if (resetGeneration !== directoryGeneration) return;
+    try {
+      const file = appGroupFile(DIRECTORY_FILE);
+      if (file?.exists) file.delete();
+    } catch {}
+  });
   if (!native) return;
   native.setSession(null).catch((error: unknown) => {
     supportLog.add("warn", "app", `Share extension session not removed: ${supportLogValue(error)}`);
@@ -176,9 +201,21 @@ export function resetShareExtension(): void {
 }
 
 export function lockShareExtension(): void {
+  writtenDirectory = null;
+  queuedDirectory = null;
+  directoryGeneration += 1;
+  const lockGeneration = directoryGeneration;
   try {
-    if (lockAppGroupFile(DIRECTORY_FILE)) writtenDirectory = null;
+    lockAppGroupFile(DIRECTORY_FILE);
   } catch (error) {
     supportLog.add("warn", "app", `Share extension data not locked: ${supportLogValue(error)}`);
   }
+  directoryWriteChain = directoryWriteChain.then(() => {
+    if (lockGeneration !== directoryGeneration) return;
+    try {
+      if (lockAppGroupFile(DIRECTORY_FILE)) writtenDirectory = null;
+    } catch (error) {
+      supportLog.add("warn", "app", `Share extension data not locked: ${supportLogValue(error)}`);
+    }
+  });
 }

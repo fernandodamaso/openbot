@@ -7,6 +7,7 @@ import { useSetup } from "./features/onboarding/onboarding-context";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
 import { SelectionSpeechHost } from "./features/speech/SelectionSpeechHost";
+import { WisperHost } from "./features/wisper/WisperHost";
 
 export function AppBootstrap() {
   const { centralAuth, visibleSignedInAccount } = useAuth();
@@ -98,6 +99,7 @@ export function AppBootstrap() {
       <SelectionSpeechHost
         onOpenSettings={() => openAppSettingRow("read-aloud", "settings.shortcuts.command.readSelection")}
       />
+      <WisperHost />
     </Show>
   );
 }

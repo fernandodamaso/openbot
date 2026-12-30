@@ -45,13 +45,15 @@ export const messages = {
   "error.voice.live.connectionLost": "라이브 음성 연결이 끊어졌어요. 마이크 음소거를 해제하면 다시 시작해요.",
   "error.voice.live.startFailed":
     "라이브 음성을 시작하지 못했어요. 나중에 다시 시도하거나, 음성으로 대화하려면 설정에서 라이브 음성을 끄세요. 이유: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "라이브 음성을 시작하지 못했어요. 나중에 다시 시도하거나, 음성으로 대화하려면 설정에서 라이브 음성을 끄세요.",
   "error.voice.live.hostFailed":
     "서버가 라이브 음성을 시작하지 못했어요. 서버의 OpenBot이 이전 버전이면 소유자에게 그 컴퓨터의 OpenBot을 업데이트해 달라고 요청한 다음 다시 시도하세요. 또는 음성으로 대화하려면 설정에서 라이브 음성을 끄세요.",
   "error.voice.live.signIn": "라이브 음성을 사용하려면 ChatGPT 계정으로 Codex에 로그인하세요.",
   "error.voice.live.chooseAccount":
-    "이 ChatGPT 계정은 라이브 음성을 사용할 수 없습니다. 설정 → 음성에서 요금제에 음성이 포함된 계정을 선택하세요.",
+    "OpenAI가 이 ChatGPT 계정을 거부했습니다. 다른 계정을 선택하거나 다시 로그인하세요.",
   "error.voice.live.unavailable":
-    "OpenAI가 라이브 음성을 시작하지 못했습니다. OpenAI 측 문제입니다. 나중에 다시 시도하세요.",
+    "OpenAI가 라이브 음성을 시작하지 못했습니다. ChatGPT 계정이나 OpenAI 측 문제가 원인일 수 있습니다. 나중에 다시 시도하거나, 음성으로 대화하려면 설정에서 라이브 음성을 끄세요.",
   "error.voice.live.refused":
     "OpenAI가 라이브 음성 시작을 거부했습니다. 나중에 다시 시도하거나, 음성으로 대화하려면 설정에서 라이브 음성을 끄세요.",
   "error.voice.live.signInRefused":
@@ -69,6 +71,12 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google이 OpenBot이 읽을 수 없는 응답을 보냈어요. 다시 시도하세요.",
   "error.voice.geminiLive.connectionLost":
     "Gemini 라이브 음성 연결이 끊어졌어요. 마이크 음소거를 해제하면 다시 시작해요.",
+  "error.voice.server.routeOff": "음성 서버가 이 용도로 설정되어 있지 않습니다. 설정 → 음성을 확인하세요.",
+  "error.voice.server.keyRefused": "{host}에서 API 키를 거부했습니다.",
+  "error.voice.server.invalidAnswer": "{host}에서 OpenAI 호환 응답을 보내지 않았습니다.",
+  "error.voice.server.invalidAudio":
+    "{host}에서 보낸 오디오를 OpenBot이 재생할 수 없습니다. WAV를 보내는 서버를 사용하세요.",
+  "error.voice.server.tooLarge": "{host}의 응답이 너무 큽니다.",
   "error.voice.server.modelUnsupported":
     "{host}에서 {model}(으)로 받아쓰기를 할 수 없습니다. 설정 → 음성에서 음성 서버의 다른 받아쓰기 모델을 선택하세요.",
   "error.voice.server.speechModelUnsupported":

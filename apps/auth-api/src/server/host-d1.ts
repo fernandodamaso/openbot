@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Effect } from "effect";
 import { tickD1Split } from "./d1-split-copy";
 import { d1SplitMain, d1SplitMode, positiveSetting } from "./d1-split-mode";
+import { type CachedSplitTruth, splitPopTruthCache } from "./d1-split-pop-cache";
 import { d1SplitSettledReads } from "./d1-split-reads";
 import { HOST_D1, hostD1QueryTables } from "./host-d1-tables";
 import { d1Source, primaryD1, withD1FailureObserver } from "./observed-d1";
@@ -27,23 +28,23 @@ export type HostD1CopyBindings = Pick<WorkerBindings, "DB"> &
 
 const DEFAULT_BACKFILL_ROWS = 2000;
 const TRUTH_TTL_MS = 2_000;
-const SETTLED_TRUTH_TTL_MS = 60_000;
-const CARRIED_TRUTH_TTL_MS = 58_000;
-const CARRIED_TRUTH_HOLD_MS = 120_000;
-const POP_CACHE_NAME = "host-d1-truth";
-const POP_CACHE_ORIGIN = "https://openbot.run";
-const POP_CACHE_PATH = "/__openbot/host-d1-truth/v1/";
+const SETTLED_TRUTH_TTL_MS = 240_000;
+const CARRIED_TRUTH_TTL_MS = 238_000;
+const CARRIED_TRUTH_HOLD_MS = 480_000;
 export const HOST_D1_MOVED_TRIES = 8;
 const MOVED_BASE_DELAY_MS = 100;
 const MOVED_MAX_DELAY_MS = 2_000;
 const CAUSE_DEPTH = 4;
 const MOVED_ERROR = `${HOST_D1.prefix}_d1_moved`;
 
-interface CachedTruth {
-  readonly truth: HostD1Truth;
-  readonly at: number;
-  readonly ttl: number;
-}
+type CachedTruth = CachedSplitTruth<HostD1Truth>;
+
+const popTruthCache = splitPopTruthCache({
+  cacheName: "host-d1-truth",
+  path: "/__openbot/host-d1-truth/v1/",
+  splitTruth: "host",
+  maxTtlMs: SETTLED_TRUTH_TTL_MS,
+});
 
 interface StateRow {
   readonly truth: string;
@@ -70,72 +71,6 @@ const truthScope = new AsyncLocalStorage<HostD1TruthScope>();
 function sharedTruthKey(bindings: HostD1ModeBindings, mode: "read" | "write"): string | null {
   const version = bindings.CF_VERSION_METADATA?.id?.trim();
   return version ? `${version}:${mode}` : null;
-}
-
-function popTruthRequest(sharedKey: string): Request {
-  return new Request(`${POP_CACHE_ORIGIN}${POP_CACHE_PATH}${encodeURIComponent(sharedKey)}`);
-}
-
-function parseCachedTruth(value: unknown): CachedTruth | null {
-  if (!value || typeof value !== "object") return null;
-  if (!("truth" in value) || !("at" in value) || !("ttl" in value)) return null;
-  const { truth, at, ttl } = value;
-  if (truth !== "main" && truth !== "host") return null;
-  if (typeof at !== "number" || !Number.isFinite(at)) return null;
-  if (typeof ttl !== "number" || !Number.isFinite(ttl) || ttl <= 0 || ttl > SETTLED_TRUTH_TTL_MS) return null;
-  return { truth, at, ttl };
-}
-
-async function openPopCache(): Promise<Cache | null> {
-  if (typeof caches === "undefined") return null;
-  try {
-    return await caches.open(POP_CACHE_NAME);
-  } catch {
-    return null;
-  }
-}
-
-async function readPopTruth(sharedKey: string): Promise<CachedTruth | null> {
-  const cache = await openPopCache();
-  if (!cache) return null;
-  try {
-    const response = await cache.match(popTruthRequest(sharedKey));
-    if (!response) return null;
-    const parsed = parseCachedTruth(await response.json());
-    if (!parsed) return null;
-    const age = Date.now() - parsed.at;
-    return age >= 0 && age < parsed.ttl ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-async function writePopTruth(sharedKey: string, entry: CachedTruth): Promise<void> {
-  const cache = await openPopCache();
-  if (!cache) return;
-  const remainingMs = entry.ttl - Math.max(0, Date.now() - entry.at);
-  if (remainingMs <= 0) return;
-  const maxAge = Math.max(1, Math.ceil(remainingMs / 1000));
-  try {
-    await cache.put(
-      popTruthRequest(sharedKey),
-      new Response(JSON.stringify(entry), {
-        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${maxAge}` },
-      }),
-    );
-  } catch {
-    return;
-  }
-}
-
-async function deletePopTruth(sharedKey: string): Promise<void> {
-  const cache = await openPopCache();
-  if (!cache) return;
-  try {
-    await cache.delete(popTruthRequest(sharedKey));
-  } catch {
-    return;
-  }
 }
 
 export function forgetHostD1Truth(split: D1Database | undefined): void {
@@ -247,7 +182,7 @@ export async function resolveHostD1Truth(
     const cached = sharedKey ? sharedTruthCache.get(sharedKey) : truthCache.get(key);
     if (cached && Date.now() - cached.at < cached.ttl) return cached.truth;
     if (sharedKey) {
-      const pop = await readPopTruth(sharedKey);
+      const pop = await popTruthCache.read(sharedKey);
       if (pop) {
         store(pop);
         return pop.truth;
@@ -260,7 +195,7 @@ export async function resolveHostD1Truth(
     const ttl = isSettledTruth(mode, row) ? SETTLED_TRUTH_TTL_MS : TRUTH_TTL_MS;
     const entry: CachedTruth = { truth, at: Date.now(), ttl };
     store(entry);
-    if (sharedKey && sharedTruthGeneration === generation) await writePopTruth(sharedKey, entry);
+    if (sharedKey && sharedTruthGeneration === generation) await popTruthCache.write(sharedKey, entry);
     return truth;
   } catch (error) {
     if (sharedKey) sharedTruthCache.delete(sharedKey);
@@ -297,7 +232,7 @@ export async function withHostD1Truth<T>(
     try {
       const result = await truthScope.run(scope, () => withD1FailureObserver(observe, () => work(attempt)));
       if (scope.moved && sharedKey) {
-        await deletePopTruth(sharedKey);
+        await popTruthCache.delete(sharedKey);
         forgetHostD1Truth(key);
       }
       if (!scope.moved || attempt >= HOST_D1_MOVED_TRIES || (options?.canRetry && !options.canRetry())) {
@@ -308,7 +243,7 @@ export async function withHostD1Truth<T>(
     } catch (error) {
       observe(error);
       if (scope.moved && sharedKey) {
-        await deletePopTruth(sharedKey);
+        await popTruthCache.delete(sharedKey);
         forgetHostD1Truth(key);
       }
       if (!scope.moved || attempt >= HOST_D1_MOVED_TRIES || (options?.canRetry && !options.canRetry())) {
@@ -389,7 +324,7 @@ export const tickHostD1 = Effect.fn("HostD1.tick")(function* (bindings: HostD1Co
     });
     if (!sharedKey) return clearMemory;
     return clearMemory.pipe(
-      Effect.andThen(Effect.promise(() => deletePopTruth(sharedKey))),
+      Effect.andThen(Effect.promise(() => popTruthCache.delete(sharedKey))),
       Effect.andThen(clearMemory),
     );
   };

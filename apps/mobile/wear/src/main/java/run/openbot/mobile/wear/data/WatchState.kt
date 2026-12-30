@@ -30,6 +30,7 @@ data class WatchState(
   val lastFreshMs: Long? = null,
   val busy: Boolean = false,
   val refreshError: String? = null,
+  val settled: Boolean = false,
   val feedback: WatchFeedback? = null,
   val avatarRevision: Int = 0,
   val clockMs: Long = System.currentTimeMillis(),
@@ -63,12 +64,10 @@ data class WatchState(
   val hasUsableCredentials: Boolean
     get() = credentialsExpireAtMs?.let { it > System.currentTimeMillis() } ?: false
 
-  val connected: Boolean get() = reachable || directActive
-
   val fresh: Boolean
     get() {
       val lastFresh = lastFreshMs ?: return false
-      return connected && clockMs - lastFresh <= FRESHNESS_MS
+      return clockMs - lastFresh <= FRESHNESS_MS
     }
 
   val canAct: Boolean get() = (activated || hasUsableCredentials) && !busy && snapshot is WatchSnapshot.Ready
@@ -81,15 +80,17 @@ data class WatchState(
         else -> null
       }
 
-  val showsAge: Boolean get() = !fresh && updatedAtMs != null
+  val showsAge: Boolean get() = settled && !fresh && updatedAtMs != null
 
   val serversOffline: Boolean
     get() {
       val ready = ready ?: return false
-      return !ready.live && ready.paused != true
+      return settled && !directActive && !ready.live && ready.paused != true
     }
 
   val showsConnectionNote: Boolean get() = serversOffline || showsAge
+
+  val voice: Boolean get() = ready?.voice == true
 
   val live: Boolean get() = ready?.live ?: false
 

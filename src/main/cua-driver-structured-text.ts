@@ -28,6 +28,11 @@ const FRONT_TIME_REPORT = "input interrupted: borrowed focus expired";
 const FRONT_TIME_LEAD =
   "The calls before the failed one took effect, so do not run this whole step list again. Call get_window_state for the same window and see if the failed call did something. Then call bring_to_front with the same pid and window_id, and send all actions that are missing in one call. Without bring_to_front, one call can keep a window in front only for 2 seconds in total, and for 250 ms without input. The driver stopped for this reason. Only if you may not bring the window to the front, or that is refused, send each missing action in its own call.";
 
+const FOCUS_LEFT_REPORT = "foreground_unavailable: focus left the guarded window";
+
+const FOCUS_LEFT_LEAD =
+  "The driver refused this input, because it could not confirm that the window is active and has the keyboard focus. In run_steps, the steps before it did run, so do not run the whole step list again. Call get_window_state for the same window and see what is still missing. Call bring_to_front with the same pid and window_id, then send only the first missing action again, one time. Only if the same refusal comes back, stop input that names this window: this desktop cannot confirm the active window. Then use desktop input for it, with each action in its own call and not in run_steps. Call get_desktop_state. If the control is visible there and no other window covers it, call click with scope desktop and its x,y from that picture, and no pid, window_id or element_token. To type, click the field in the same way first, check in a new picture that this field has the focus, then call type_text with scope desktop and no pid or window_id. Look at the result after each action. If something covers the control, or desktop input is refused too, tell the user what stops you.";
+
 const LAUNCH_TOOL = "launch_app";
 const UNFINISHED_LAUNCH =
   /Launch of "[^\n]*" timed out after \d+s — the target likely has no registered handler|the standard-user launch helper did not finish within \d+s/u;
@@ -109,6 +114,8 @@ export function rewriteCallAnswer(
     withUnconfirmedTyping(parsed.result) ??
     withStoppedInputLead(parsed.result, tool, MENU_STOPPED_REPORT, MENU_STOPPED_LEAD) ??
     withStoppedInputLead(parsed.result, tool, FRONT_TIME_REPORT, FRONT_TIME_LEAD) ??
+    withStoppedInputLead(parsed.result, tool, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
+    withRefusedInputLead(parsed.result, FOCUS_LEFT_REPORT, FOCUS_LEFT_LEAD) ??
     withUnfinishedLaunchLead(parsed.result, tool) ??
     withCoveredWindowLead(parsed.result) ??
     (waylandShell === "gnome" ? withUnlistedAppLead(parsed.result, tool) : null) ??
@@ -218,6 +225,14 @@ function stoppedWith(report: string, { steps }: DynamicRecord, tool: string | un
     (step) =>
       isDynamicRecord(step) && step.ok === false && typeof step.message === "string" && step.message.includes(report),
   );
+}
+
+function withRefusedInputLead(result: unknown, report: string, lead: string): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !isDynamicRecord(result.structuredContent)) return null;
+  const { refusal } = result.structuredContent;
+  if (!isDynamicRecord(refusal) || typeof refusal.message !== "string" || !refusal.message.includes(report))
+    return null;
+  return withDriverText(result, (text) => afterLead(lead, text));
 }
 
 export function isUnfinishedLaunch(driverText: string): boolean {

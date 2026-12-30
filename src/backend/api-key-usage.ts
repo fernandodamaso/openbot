@@ -59,6 +59,8 @@ const OpenRouterKey = Schema.Struct({
 const OpenRouterCredits = Schema.Struct({
   data: Schema.Struct({ total_credits: Schema.Finite, total_usage: Schema.Finite }),
 });
+const decodeOpenRouterKey = Schema.decodeUnknownEffect(OpenRouterKey);
+const decodeOpenRouterCredits = Schema.decodeUnknownOption(OpenRouterCredits);
 
 const INTERVAL_MINS: Readonly<Record<string, number>> = { daily: 1_440, weekly: 10_080, monthly: 43_200 };
 
@@ -71,10 +73,10 @@ export const readOpenRouterUsage = Effect.fn("OpenRouter.readUsage")(function* (
     { concurrency: "unbounded" },
   );
   if (keyBody === null) return NO_USAGE;
-  const { data } = yield* Schema.decodeUnknownEffect(OpenRouterKey)(keyBody).pipe(
+  const { data } = yield* decodeOpenRouterKey(keyBody).pipe(
     Effect.mapError((cause) => new ApiKeyUsageFailed({ cause })),
   );
-  const credits = Option.getOrUndefined(Schema.decodeUnknownOption(OpenRouterCredits)(creditsBody))?.data;
+  const credits = Option.getOrUndefined(decodeOpenRouterCredits(creditsBody))?.data;
   return {
     rateLimits: { limitId: "openrouter", primary: openRouterWindow(data), secondary: null },
     rateLimitsByLimitId: null,
@@ -99,10 +101,11 @@ function spendWindow(
   remaining: number,
   interval: string | null,
   resetsAt: string | null,
-): AccountRateLimitWindowResult {
+): AccountRateLimitWindowResult | null {
+  if (limit <= 0) return null;
   const resetMs = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   return {
-    usedPercent: remaining <= 0 || limit <= 0 ? 100 : Math.max(0, (1 - remaining / limit) * 100),
+    usedPercent: remaining <= 0 ? 100 : Math.max(0, (1 - remaining / limit) * 100),
     windowDurationMins: interval ? (INTERVAL_MINS[interval] ?? null) : null,
     resetsAt: Number.isFinite(resetMs) ? resetMs / 1_000 : null,
   };
@@ -111,11 +114,12 @@ function spendWindow(
 const DeepSeekBalance = Schema.Struct({
   balance_infos: Schema.Array(Schema.Struct({ currency: Schema.String, total_balance: Schema.FiniteFromString })),
 });
+const decodeDeepSeekBalance = Schema.decodeUnknownEffect(DeepSeekBalance);
 
 export const readDeepSeekUsage = Effect.fn("DeepSeek.readUsage")(function* (key: string) {
   const body = yield* readWithKey(DEEPSEEK_BALANCE_URL, key);
   if (body === null) return NO_USAGE;
-  const { balance_infos } = yield* Schema.decodeUnknownEffect(DeepSeekBalance)(body).pipe(
+  const { balance_infos } = yield* decodeDeepSeekBalance(body).pipe(
     Effect.mapError((cause) => new ApiKeyUsageFailed({ cause })),
   );
   const money = balance_infos

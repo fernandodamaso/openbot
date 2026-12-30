@@ -843,7 +843,10 @@ try {
   );
   assert.ok(typeof askId === "string" && advisedStarted && typeof advisedStarted.runId === "string");
   const advisedHandoff = (task: string) =>
-    report.handoffs.find((handoff) => handoff.text.includes(`${task}\n\n--- input ---\nThree users cannot sign in.`));
+    report.handoffs.find(
+      (handoff) =>
+        handoff.text.includes(`${task}\n\n`) && handoff.text.endsWith("\n\n--- input ---\nThree users cannot sign in."),
+    );
   detail = await runUntil(workflows, advisedStarted.runId, (run) => stepOf(run, askId)?.status === "approval");
   await runCauseEffect(workflows.decide({ stepId: stepOf(detail, askId)?.id ?? "", approved: true }));
   await runUntil(workflows, advisedStarted.runId, () => advisedHandoff("Archive it.") !== undefined);

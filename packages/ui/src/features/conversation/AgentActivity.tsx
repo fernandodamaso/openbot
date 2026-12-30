@@ -266,9 +266,27 @@ function createElapsed(since: () => number | undefined) {
     () => since(),
     (from) => {
       if (from === undefined) return;
-      setNow(Date.now());
-      const clock = window.setInterval(() => setNow(Date.now()), 1_000);
-      return () => window.clearInterval(clock);
+      let clock: number | undefined;
+      const stop = () => {
+        if (clock !== undefined) window.clearInterval(clock);
+        clock = undefined;
+      };
+      const sync = () => {
+        if (document.hidden) {
+          stop();
+          return;
+        }
+        setNow(Date.now());
+        clock ??= window.setInterval(() => setNow(Date.now()), 1_000);
+      };
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      window.addEventListener("focus", sync);
+      return () => {
+        stop();
+        document.removeEventListener("visibilitychange", sync);
+        window.removeEventListener("focus", sync);
+      };
     },
   );
   return createMemo(() => {

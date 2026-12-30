@@ -1,0 +1,8 @@
+@import "./shell.css";
+@import "@openbot/ui/features/dynamic-island/dynamic-island.css";
+@import "@openbot/ui/features/dynamic-island/dynamic-island-surface.css";
+@import "@openbot/ui/features/agent-dock/agent-dock.css";
+@import "../features/agent-dock/agent-dock.css";
+@import "./workspace.css";
+@import "../features/account/account-update-island.css";
+@import "@openbot/ui/features/servers/create-local-server-dialog.css";

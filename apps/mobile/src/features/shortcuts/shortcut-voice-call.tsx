@@ -5,14 +5,13 @@ import { useVoiceDictationAvailable } from "@/features/chat/components/use-voice
 import { outboxChatKey } from "@/features/chat/model/outbox";
 import { voiceCallActivity } from "@/features/live-activity/voice-call-activity";
 import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { useLiveVoiceMode } from "@/features/voice/model/live-voice-mode";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { useSupertonicModel } from "@/features/voice/model/supertonic-model";
 import {
   beginVoiceCall,
   closeVoiceCall,
-  useGptLiveMissing,
   useVoiceCall,
   type VoiceCallMode,
   voiceCallRunsInBackground,
@@ -135,15 +134,13 @@ export function useAgentAccess(serverId: string, agentId: string) {
 }
 
 export function useVoiceChoice(serverId: string) {
-  const serverLiveVoice = useMobileWorkspaceSelector((current) => current.canUseLiveVoice(serverId));
-  const gptLiveChosen = useVoiceSettings((state) => state.gptLive);
-  const gptLiveMissing = useGptLiveMissing(serverId);
+  const live = useLiveVoiceMode(serverId);
   const dictationAvailable = useVoiceDictationAvailable();
   const settingsReady = useVoiceSettings((state) => state.ready);
   const replyModelKnown = useSupertonicModel((state) => state.phase !== "unknown");
   return {
     ready: settingsReady && replyModelKnown,
-    gptLive: gptLiveChosen && serverLiveVoice && liveVoiceWebRtc !== null && !gptLiveMissing,
+    live,
     phoneVoice: Boolean(speechNative) && dictationAvailable,
   };
 }
@@ -226,7 +223,7 @@ function PendingVoiceCall({
     showsOnline(current.servers.find((server) => server.id === serverId)),
   );
   const { known: accessKnown, viewOnly } = useAgentAccess(serverId, agentId);
-  const { ready: voiceReady, gptLive, phoneVoice } = useVoiceChoice(serverId);
+  const { ready: voiceReady, live, phoneVoice } = useVoiceChoice(serverId);
   const ready = active && agentLoaded && online && accessKnown && voiceReady;
 
   useEffect(() => {
@@ -244,7 +241,7 @@ function PendingVoiceCall({
     finishRequest(request);
     const target: VoiceTarget = { kind: "agent", serverId, id: agentId };
     const mode: VoiceCallMode | null =
-      viewOnly || callRunsWith(target) ? null : gptLive ? "gpt" : phoneVoice && replyVoiceReady() ? "phone" : null;
+      viewOnly || callRunsWith(target) ? null : (live ?? (phoneVoice && replyVoiceReady() ? "phone" : null));
     if (mode !== "phone") releaseShortcutMicrophoneHold();
     if (viewOnly) {
       openChatRef.current(agentId, serverId);
@@ -253,7 +250,7 @@ function PendingVoiceCall({
     if (callRunsWith(target)) return;
     if (mode) beginVoiceCall(target, mode);
     else router.push("/settings/voice");
-  }, [ready, request, agentId, serverId, viewOnly, gptLive, phoneVoice]);
+  }, [ready, request, agentId, serverId, viewOnly, live, phoneVoice]);
 
   return null;
 }

@@ -4,6 +4,7 @@ import {
   transcriptWithoutPromptEcho,
   voiceTranscriptionPrompt,
 } from "@openbot/contracts/voice-server";
+import { sourceText } from "@openbot/i18n/source";
 import { fetch } from "expo/fetch";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
@@ -15,11 +16,20 @@ const CAPTURE_RATE = 16_000;
 const CHECK_TIMEOUT_MS = 15_000;
 const TRANSCRIPTION_TIMEOUT_MS = 60_000;
 
-export type GroqFailure = "invalid-key" | "network" | "failed";
+export type GroqFailure = "invalid-key" | "network" | "refused" | "failed";
+
+function refusalText(status: number): string {
+  if (status === 429) return sourceText("error.voice.cloud.rateLimited", { provider: "Groq" });
+  if (status === 413) return sourceText("error.voice.cloud.tooLong");
+  return sourceText("error.provider.discoveryHttp", { host: "Groq", status: String(status) });
+}
 
 export class GroqError extends Error {
-  constructor(readonly code: GroqFailure) {
-    super(code);
+  constructor(
+    readonly code: GroqFailure,
+    readonly status: number | null = null,
+  ) {
+    super(status === null ? code : refusalText(status));
     this.name = "GroqError";
   }
 }
@@ -50,7 +60,7 @@ async function request(
       throw new GroqError("network");
     }
     if (response.status === 401 || response.status === 403) throw new GroqError("invalid-key");
-    if (!response.ok) throw new GroqError("failed");
+    if (!response.ok) throw new GroqError("refused", response.status);
     return response;
   } finally {
     clearTimeout(timer);

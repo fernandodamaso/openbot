@@ -779,11 +779,6 @@ export const messages = {
   "workflow.canvas.deleteConfirm.title": "Excluir {name}?",
   "workflow.canvas.deleteConfirm.body":
     "O fluxo de trabalho e as execuções dele são excluídos para todos os membros do servidor.",
-  "workflow.canvas.none.lead": "Configure os passos uma vez.",
-  "workflow.canvas.none.title": "Deixe-o {run}.",
-  "workflow.canvas.none.run": "rodar",
-  "workflow.canvas.none.trigger": "Um gatilho inicia o fluxo de trabalho.",
-  "workflow.canvas.none.handoff": "Cada passo envia o resultado para o próximo.",
   "workflow.builder.minimize": "Minimizar o chat do fluxo de trabalho",
   "workflow.builder.expand": "Expandir o chat do fluxo de trabalho",
   "workflow.builder.title": "Chat do fluxo de trabalho",

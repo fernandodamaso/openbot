@@ -23,6 +23,8 @@ import { ChangelogPlatformTabs, PLATFORM_LABELS } from "./ChangelogPlatformTabs"
 import { ChangelogRelease } from "./ChangelogRelease";
 import { ChangelogStores } from "./ChangelogStores";
 import { ChangelogSwap, createPlatformSwap } from "./ChangelogSwap";
+import "./Changelog.css";
+import "../content/Article.css";
 
 const HERO_GRADIENT_SEED = "OpenBot releases";
 

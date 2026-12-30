@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
+import { databaseRows, optionalStringColumn, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement } from "./statement-cache";
 
@@ -24,6 +24,13 @@ const BUSY_RETRY_MS = 250;
 
 const PENDING_ROWS_SQL = `SELECT rowid AS pending_rowid, thread_id, message_id
   FROM thread_message_search_pending ORDER BY rowid LIMIT ${BATCH_ROWS}`;
+const READY_PENDING_ROWS_SQL = `SELECT pending.rowid AS pending_rowid, pending.thread_id, pending.message_id,
+  message.status AS status
+  FROM thread_message_search_pending pending
+  LEFT JOIN projection_thread_messages message
+    ON message.thread_id = pending.thread_id AND message.message_id = pending.message_id
+  WHERE message.status IS NULL OR message.status IS NOT 'streaming'
+  ORDER BY pending.rowid LIMIT ${BATCH_ROWS}`;
 const ENSURE_MAP_SQL = `INSERT INTO thread_message_search_map(thread_id, message_id)
   SELECT ?1, ?2
   WHERE EXISTS (SELECT 1 FROM projection_thread_messages WHERE thread_id = ?1 AND message_id = ?2)
@@ -38,6 +45,12 @@ const INDEX_SQL = `INSERT INTO thread_message_search(rowid, text)
   WHERE fts_map.thread_id = ?1 AND fts_map.message_id = ?2 AND message.status IS NOT 'streaming'`;
 const DONE_SQL = "DELETE FROM thread_message_search_pending WHERE rowid = ?";
 const ANY_PENDING_SQL = "SELECT 1 AS pending FROM thread_message_search_pending LIMIT 1";
+const ANY_READY_PENDING_SQL = `SELECT 1 AS pending
+  FROM thread_message_search_pending pending
+  LEFT JOIN projection_thread_messages message
+    ON message.thread_id = pending.thread_id AND message.message_id = pending.message_id
+  WHERE message.status IS NULL OR message.status IS NOT 'streaming'
+  LIMIT 1`;
 
 const INDEXER_WORKER_SOURCE = `
 const { DatabaseSync } = require("node:sqlite");
@@ -57,7 +70,7 @@ function openHandle() {
   try {
     db.exec("PRAGMA busy_timeout = ${WORKER_BUSY_TIMEOUT_MS}");
     db.exec("PRAGMA synchronous = NORMAL");
-    const anyPending = db.prepare(${JSON.stringify(ANY_PENDING_SQL)});
+    const anyPending = db.prepare(${JSON.stringify(ANY_READY_PENDING_SQL)});
     if (!anyPending.get()) {
       db.close();
       return null;
@@ -68,7 +81,7 @@ function openHandle() {
       commit: db.prepare("COMMIT"),
       rollback: db.prepare("ROLLBACK"),
       anyPending,
-      pending: db.prepare(${JSON.stringify(PENDING_ROWS_SQL)}),
+      pending: db.prepare(${JSON.stringify(READY_PENDING_ROWS_SQL)}),
       ensureMap: db.prepare(${JSON.stringify(ENSURE_MAP_SQL)}),
       removeIndexed: db.prepare(${JSON.stringify(REMOVE_INDEXED_SQL)}),
       index: db.prepare(${JSON.stringify(INDEX_SQL)}),
@@ -90,9 +103,14 @@ function indexBatch(active) {
     const rows = active.pending.all();
     let indexed = 0;
     for (const row of rows) {
-      active.ensureMap.run(row.thread_id, row.message_id);
-      active.removeIndexed.run(row.thread_id, row.message_id);
-      active.index.run(row.thread_id, row.message_id);
+      if (row.status === null) {
+        active.removeIndexed.run(row.thread_id, row.message_id);
+      } else {
+        if (Number(active.ensureMap.run(row.thread_id, row.message_id).changes) === 0) {
+          active.removeIndexed.run(row.thread_id, row.message_id);
+        }
+        active.index.run(row.thread_id, row.message_id);
+      }
       active.done.run(row.pending_rowid);
       indexed += 1;
       if (performance.now() - started >= ${BATCH_BUDGET_MS}) break;
@@ -183,6 +201,35 @@ export function indexPendingMessageSearchBatch(db: DatabaseSync): { more: boolea
   });
 }
 
+function indexReadyPendingMessageSearchBatch(db: DatabaseSync): { more: boolean } {
+  if (!cachedStatement(db, ANY_READY_PENDING_SQL).get()) return { more: false };
+  return withTransaction(db, () => {
+    const started = performance.now();
+    const rows = databaseRows(cachedStatement(db, READY_PENDING_ROWS_SQL).all());
+    const ensureMap = cachedStatement(db, ENSURE_MAP_SQL);
+    const removeIndexed = cachedStatement(db, REMOVE_INDEXED_SQL);
+    const index = cachedStatement(db, INDEX_SQL);
+    const done = cachedStatement(db, DONE_SQL);
+    let indexed = 0;
+    for (const row of rows) {
+      const threadId = requiredStringColumn(row, "thread_id");
+      const messageId = requiredStringColumn(row, "message_id");
+      if (optionalStringColumn(row, "status") === null) {
+        removeIndexed.run(threadId, messageId);
+      } else {
+        if (Number(ensureMap.run(threadId, messageId).changes) === 0) {
+          removeIndexed.run(threadId, messageId);
+        }
+        index.run(threadId, messageId);
+      }
+      done.run(requiredNumberColumn(row, "pending_rowid"));
+      indexed += 1;
+      if (performance.now() - started >= BATCH_BUDGET_MS) break;
+    }
+    return { more: indexed < rows.length || rows.length === BATCH_ROWS };
+  });
+}
+
 export interface MessageSearchIndexerOptions {
   path: string;
   connection: DatabaseSync;
@@ -244,7 +291,7 @@ export class MessageSearchIndexer {
 
   #hasPendingRows(): boolean {
     try {
-      return cachedStatement(this.#connection, ANY_PENDING_SQL).get() !== undefined;
+      return cachedStatement(this.#connection, ANY_READY_PENDING_SQL).get() !== undefined;
     } catch {
       return true;
     }
@@ -274,7 +321,7 @@ export class MessageSearchIndexer {
     let more = false;
     this.#mainThreadBatch = true;
     try {
-      more = indexPendingMessageSearchBatch(this.#connection).more;
+      more = indexReadyPendingMessageSearchBatch(this.#connection).more;
     } catch (error) {
       logger.warn("Unable to update the message search index", toLogValue(error));
     } finally {

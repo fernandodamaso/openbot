@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import type { McpKeyValue, McpServerConfig } from "@openbot/contracts/ipc";
 import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import {
   isSecretName,
@@ -92,7 +92,10 @@ const EMPTY_MASK_VALUES: readonly string[] = [];
 const compiledMasks = new WeakMap<readonly string[], CompiledMask>();
 
 function isMaskedValue(value: string): boolean {
-  return value.length >= MIN_MASKED_VALUE_LENGTH && !CONFIG_LITERALS.has(value.toLowerCase());
+  const length = value.length;
+  if (length < MIN_MASKED_VALUE_LENGTH) return false;
+  if (length > 5) return true;
+  return !CONFIG_LITERALS.has(value.toLowerCase());
 }
 
 function compileMask(values: Iterable<string>): CompiledMask {
@@ -127,7 +130,9 @@ function maskWithCompiled(text: string, compiled: CompiledMask): string {
   const pattern = compiled.pattern;
   if (!pattern || text.length < MIN_MASKED_VALUE_LENGTH || !pattern.test(text)) return text;
   let result = text;
-  for (const value of compiled.values) result = result.split(value).join(MASK);
+  for (const value of compiled.values) {
+    if (result.includes(value)) result = result.split(value).join(MASK);
+  }
   return result;
 }
 
@@ -138,6 +143,10 @@ export function registerMcpSecretValues(config: McpServerConfig): void {
   for (const pair of config.headers) {
     if (isSecretName(pair.key)) registerSecretValue(pair.value);
   }
+}
+
+export function withJsonForms(values: readonly string[]): string[] {
+  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
 }
 
 export function mcpSecretValues(configs: readonly McpServerConfig[]): string[] {
@@ -198,8 +207,104 @@ const USER_PROFILE_VARIABLES = new Set([
   "WINDIR",
 ]);
 
+function isUserProfileVariable(name: string): boolean {
+  return USER_PROFILE_VARIABLES.has(name.toUpperCase());
+}
+
 export function isInheritedProfileValue(name: string, value: string): boolean {
-  return USER_PROFILE_VARIABLES.has(name.toUpperCase()) && process.env[name] === value;
+  return isUserProfileVariable(name) && process.env[name] === value;
+}
+
+export interface WatchedMcpEnvironment {
+  readonly names: readonly string[];
+  readonly values: readonly (string | undefined)[];
+}
+
+const EMPTY_WATCHED_ENVIRONMENT: WatchedMcpEnvironment = { names: [], values: [] };
+
+export function watchedMcpEnvironment(configs: readonly McpServerConfig[]): WatchedMcpEnvironment {
+  let seen: Set<string> | null = null;
+  let names: string[] | null = null;
+  let values: (string | undefined)[] | null = null;
+  const watch = (name: string) => {
+    if (seen?.has(name)) return;
+    if (!seen) {
+      seen = new Set();
+      names = [];
+      values = [];
+    }
+    seen.add(name);
+    names?.push(name);
+    values?.push(process.env[name]);
+  };
+  for (let index = 0; index < configs.length; index += 1) {
+    const config = configs[index];
+    if (!config) continue;
+    for (let i = 0; i < config.envPassthrough.length; i += 1) {
+      const name = config.envPassthrough[i];
+      if (name !== undefined) watch(name);
+    }
+    for (let i = 0; i < config.env.length; i += 1) {
+      const pair = config.env[i];
+      if (pair && isUserProfileVariable(pair.key)) watch(pair.key);
+    }
+  }
+  return names && values ? { names, values } : EMPTY_WATCHED_ENVIRONMENT;
+}
+
+export function isCurrentWatchedEnvironment(environment: WatchedMcpEnvironment): boolean {
+  const { names, values } = environment;
+  for (let index = 0; index < names.length; index += 1) {
+    const name = names[index];
+    if (name !== undefined && process.env[name] !== values[index]) return false;
+  }
+  return true;
+}
+
+function sameStringList(left: readonly string[], right: readonly string[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+}
+
+function sameKeyValueList(left: readonly McpKeyValue[], right: readonly McpKeyValue[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === b) continue;
+    if (!a || !b || a.key !== b.key || a.value !== b.value) return false;
+  }
+  return true;
+}
+
+export function sameMcpServerConfig(left: McpServerConfig | null, right: McpServerConfig | null): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return (
+    left.id === right.id &&
+    left.name === right.name &&
+    left.transport === right.transport &&
+    left.enabled === right.enabled &&
+    left.command === right.command &&
+    left.workingDirectory === right.workingDirectory &&
+    left.url === right.url &&
+    sameStringList(left.args, right.args) &&
+    sameStringList(left.envPassthrough, right.envPassthrough) &&
+    sameKeyValueList(left.env, right.env) &&
+    sameKeyValueList(left.headers, right.headers)
+  );
+}
+
+export function sameMcpServerConfigList(left: readonly McpServerConfig[], right: readonly McpServerConfig[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (!sameMcpServerConfig(left[index] ?? null, right[index] ?? null)) return false;
+  }
+  return true;
 }
 
 function urlQueryValues(url: string): string[] {

@@ -1,6 +1,7 @@
 import {
   type ConversationTraceStep,
   type ConversationTurnTrace,
+  connectedAppOf,
   isConversationTurnTrace,
 } from "../ipc-conversation-trace";
 import { type DynamicRecord, isDynamicRecord, isString } from "../runtime-values";
@@ -11,6 +12,8 @@ export const REPLY_STEPS_BYTES_LIMIT = 32 * 1024;
 
 const MAXIMUM_DEPTH = 12;
 const FIELD_NAME_BYTES = 16;
+const TRACE_PROPERTY_OVERHEAD_BYTES = 9;
+const TEXT_ENCODER = new TextEncoder();
 
 type ReplySteps = Map<string, ConversationTurnTrace>;
 
@@ -32,8 +35,12 @@ function isChannelMessageRecord(value: DynamicRecord): boolean {
   return isString(value.channelId) && isDynamicRecord(value.message);
 }
 
+function utf8ByteLength(text: string): number {
+  return TEXT_ENCODER.encode(text).byteLength;
+}
+
 function jsonBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  return utf8ByteLength(JSON.stringify(value));
 }
 
 function sharedStep(step: ConversationTraceStep): ConversationTraceStep {
@@ -41,6 +48,7 @@ function sharedStep(step: ConversationTraceStep): ConversationTraceStep {
     id: step.id,
     kind: step.kind,
     ...(step.text === undefined ? {} : { text: step.text }),
+    ...(step.toolName !== undefined && connectedAppOf(step.toolName) ? { toolName: step.toolName } : {}),
     startedAt: step.startedAt,
     endedAt: step.endedAt,
     ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
@@ -98,11 +106,46 @@ export function addReplySteps(target: unknown, source: unknown): void {
   if (replies.size > 0) apply(target, replies);
 }
 
+export function encodeWithReplySteps(
+  target: unknown,
+  source: unknown,
+  maximumBytes = Number.POSITIVE_INFINITY,
+): string {
+  const collected = collect(source);
+  if (collected.size === 0) return JSON.stringify(target);
+  if (!Number.isFinite(maximumBytes)) {
+    apply(target, collected);
+    return JSON.stringify(target);
+  }
+  const attached: { id: string; message: DynamicRecord }[] = [];
+  let addedBytes = 0;
+  eachReply(target, (id, message) => {
+    const trace = collected.get(id);
+    if (!trace || message.trace !== undefined) return;
+    const traceBytes = jsonBytes(trace);
+    Object.assign(message, { trace });
+    attached.push({ id, message });
+    addedBytes += traceBytes + TRACE_PROPERTY_OVERHEAD_BYTES;
+  });
+  if (attached.length === 0) return JSON.stringify(target);
+  const encoded = JSON.stringify(target);
+  const encodedBytes = utf8ByteLength(encoded);
+  const margin = attached.length * (FIELD_NAME_BYTES - TRACE_PROPERTY_OVERHEAD_BYTES);
+  if (attached.length === collected.size && encodedBytes + margin <= maximumBytes) return encoded;
+  const baseBytes = encodedBytes - addedBytes;
+  const kept = newestWithin(collected, maximumBytes - baseBytes);
+  if (kept.size === attached.length && attached.every((entry) => kept.has(entry.id))) return encoded;
+  for (const entry of attached) {
+    if (!kept.has(entry.id)) Reflect.deleteProperty(entry.message, "trace");
+  }
+  return JSON.stringify(target);
+}
+
 export function withReplySteps(encoded: string, source: unknown, maximumBytes = Number.POSITIVE_INFINITY): string {
   const collected = collect(source);
   if (collected.size === 0) return encoded;
   const replies = Number.isFinite(maximumBytes)
-    ? newestWithin(collected, maximumBytes - new TextEncoder().encode(encoded).byteLength)
+    ? newestWithin(collected, maximumBytes - utf8ByteLength(encoded))
     : collected;
   if (replies.size === 0) return encoded;
   const value = decodeTeamProtocolV2Json(JSON.parse(encoded));

@@ -28,6 +28,7 @@ import {
   notificationTargetMuted,
 } from "@openbot/team-client/notification-rules";
 import type { RequestReminder } from "@openbot/team-client/request-reminders";
+import { TeammateQuestionHold } from "@openbot/team-client/teammate-question-hold";
 import type { TextValue } from "@openbot/ui/text";
 import { createSignal, onCleanup, untrack } from "solid-js";
 import { startActionSounds } from "../../action-sounds";
@@ -106,6 +107,8 @@ export function createWebNotificationRouting(options: {
     deliver: (reminder) => void remind(reminder),
   });
   onCleanup(() => reminders.dispose());
+  const teammateQuestions = new TeammateQuestionHold();
+  onCleanup(() => teammateQuestions.clear());
   const savedRules = new Map<string, NotificationRules>();
   const rulesApplied = new Map<string, number>();
   const rulesReadAt = new Map<string, number>();
@@ -172,11 +175,13 @@ export function createWebNotificationRouting(options: {
     if (event.type === "agent-access-changed") return;
     if (event.type === "runtime-snapshot") {
       reminders.synced(hostId, event.snapshot);
+      teammateQuestions.synced(hostId, event.snapshot);
       for (const key of settledRequestKeys(hostId, event.snapshot, waitingRequests)) waitingRequests.delete(key);
       withdrawSettledWebAgentNotifications(hostId, event.snapshot);
       return;
     }
     reminders.observe(hostId, event);
+    if (teammateQuestions.holds(hostId, event, (question) => notify(hostId, question, agents))) return;
     withdrawWebAgentNotification(hostId, event);
     const requestKey = notificationRequestKey(hostId, event);
     if (event.type === "agent-input-resolved" || event.type === "browser-takeover-resolved") {

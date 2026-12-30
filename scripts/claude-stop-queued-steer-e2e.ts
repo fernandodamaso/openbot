@@ -103,6 +103,7 @@ const turn = (message) => {
     return;
   }
   begin(message);
+  log({ event: "prompt", text: JSON.stringify(message.message) });
   if (pendingCancel) {
     log({ event: "reply-on-next-turn", uuid: message.uuid });
     write(pendingCancel);
@@ -156,6 +157,7 @@ const report: {
 
 type CliEvent = {
   event: string;
+  text?: string;
   uuid?: string;
   ran?: number;
   cancelQueued?: boolean;
@@ -243,6 +245,15 @@ try {
       shownTexts(agent.id, threadId).includes(AFTER_STOP_ANSWER),
     );
     report.afterStopAnswered = true;
+    const lastPrompt = () => cliEvents().findLast((entry) => entry.event === "prompt")?.text ?? "";
+    assert.ok(
+      lastPrompt().includes(AFTER_STOP_MESSAGE) && lastPrompt().split(STEERED_MESSAGE).length === 2,
+      "The next message tells Claude once about the message that the stopped turn did not read.",
+    );
+    await waitFor("the agent to be idle again", () => isIdle(agents, agent.id));
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "one-more" }));
+    await waitFor("one more prompt", () => lastPrompt().includes("one-more"));
+    assert.ok(!lastPrompt().includes(STEERED_MESSAGE), "Only one message tells Claude about it.");
     if (OLD_CLI) {
       await waitFor("the next message to finish", () => isIdle(agents, agent.id));
       const before = cliEvents().length;
@@ -262,7 +273,8 @@ try {
       report.cliEvents = cliEvents();
       assert.ok(events().some((entry) => entry.event === "reply-on-next-turn"));
       assert.ok(!events().some((entry) => entry.event === "interrupt"), "Stop must not interrupt the next turn.");
-      assert.equal(shownTexts(agent.id, threadId).filter((text) => text === AFTER_STOP_ANSWER).length, 2);
+      assert.equal(shownTexts(agent.id, threadId).filter((text) => text === AFTER_STOP_ANSWER).length, 3);
+      assert.ok(!lastPrompt().includes(STEERED_MESSAGE), "A turn that finished before Stop leaves no note.");
     }
     report.passed = true;
   }

@@ -99,3 +99,31 @@ index 471b34050e7e6859cd2432b3d4cc4f21bc8fb8da..124e520f889d5dffde1cae8ba05dd7fa
    @Throws(InvalidArgumentException::class)
    private fun getLocalFileFoUrl(url: String?): File {
      if (url == null) {
+diff --git a/android/src/main/java/expo/modules/sharing/SharingReactActivityLifecycleListener.kt b/android/src/main/java/expo/modules/sharing/SharingReactActivityLifecycleListener.kt
+index 905790a6bd0cd3325ddaab7189fcf333157c1921..269c147822b6127a6ead238746367abc70db0a63 100644
+--- a/android/src/main/java/expo/modules/sharing/SharingReactActivityLifecycleListener.kt
++++ b/android/src/main/java/expo/modules/sharing/SharingReactActivityLifecycleListener.kt
+@@ -19,6 +19,7 @@ class SharingReactActivityLifecycleListener(activityContext: Context) :
+   }
+ 
+   override fun onCreate(activity: Activity?, misavedInstanceState: Bundle?) {
++    keepShareIntentsReceivedDuringLoad()
+     if (activity?.intent != null && isShareIntent(activity.intent)) {
+       SharingSingleton.intent = Intent(activity.intent)
+ 
+@@ -33,6 +34,15 @@ class SharingReactActivityLifecycleListener(activityContext: Context) :
+     }
+   }
+ 
++  private fun keepShareIntentsReceivedDuringLoad() {
++    val reactActivity = activityContext.get() ?: return
++    reactActivity.addOnNewIntentListener { newIntent ->
++      if (isShareIntent(newIntent)) {
++        SharingSingleton.intent = newIntent
++      }
++    }
++  }
++
+   override fun onNewIntent(intent: Intent?): Boolean {
+     val reactActivity = activityContext.get() ?: return false
+     if (intent != null && isShareIntent(intent)) {

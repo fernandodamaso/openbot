@@ -31,7 +31,15 @@ const FLAGS_WITH_VALUE = new Set([
 ]);
 
 const PATHS_READ_BY_FILE: Readonly<Record<string, readonly string[]>> = {
-  "scripts/anti-slop-rules.test.ts": ["biome.json", "tools/biome/anti-slop/", ".agents/skills/biome-anti-slop/"],
+  "scripts/anti-slop-rules.test.ts": ["biome.json", "tools/biome/anti-slop/"],
+  "scripts/architecture-guardrails.test.ts": [
+    "biome.json",
+    "package.json",
+    "packages/brand/src/tokens.css",
+    "packages/brand/src/tokens-light.css",
+    "packages/contracts/src/team-protocol/",
+    "packages/team-client/src/sync-write-scope.ts",
+  ],
   "scripts/ui-foundation-check.test.ts": ["tools/ui-foundation/"],
   "src/main/ipc-channel-coverage.test.ts": ["src/main/", "src/preload/"],
   "src/backend/agent-data/agent-database-version.test.ts": ["src/backend/agent-data/"],
@@ -42,6 +50,7 @@ const PATHS_READ_BY_FILE: Readonly<Record<string, readonly string[]>> = {
 
 const TESTS_OF_EVERY_PULL_REQUEST = [
   "scripts/anti-slop-rules.test.ts",
+  "scripts/architecture-guardrails.test.ts",
   "scripts/ui-foundation-check.test.ts",
   "src/main/ipc-channel-coverage.test.ts",
   "src/backend/agent-data/agent-database-version.test.ts",

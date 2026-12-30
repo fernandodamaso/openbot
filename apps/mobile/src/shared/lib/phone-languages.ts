@@ -14,6 +14,11 @@ export function phoneLanguages(): string[] {
   }
 }
 
+export function phoneLanguageCodes(): string[] {
+  const codes = phoneLanguages().map((tag) => tag.split(/[-_]/)[0]?.toLowerCase() ?? "");
+  return [...new Set(codes.map((code) => (code === "nn" || code === "no" ? "nb" : code)))];
+}
+
 export function phoneCalendar(): string | null {
   if (Platform.OS !== "ios") return null;
   try {

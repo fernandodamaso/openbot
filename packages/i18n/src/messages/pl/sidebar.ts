@@ -40,6 +40,7 @@ export const messages = {
   "sidebar.tabs.label": "Karty czatów",
   "sidebar.tabs.all": "Wszystkie",
   "sidebar.tabs.edit": "Edytuj karty",
+  "sidebar.tabs.show": "Pokaż karty",
   "sidebar.order.title": "Sortuj czaty",
   "sidebar.order.manual": "Ręcznie",
   "sidebar.order.recent": "Ostatnia aktywność",

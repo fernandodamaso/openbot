@@ -1302,6 +1302,14 @@ html.ui-textarea-resizing {
   gap: var(--openbot-space-0-5);
 }
 
+.ui-licensed-star {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .ui-item-title {
   min-width: 0;
   overflow: hidden;

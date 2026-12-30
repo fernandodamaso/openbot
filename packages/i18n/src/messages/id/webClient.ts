@@ -64,7 +64,9 @@ export const messages = {
   "webClient.voice.notUnderstood":
     "OpenBot tidak dapat memahami rekaman ini. Coba bicara lagi. Jika masalah berlanjut, pemilik atau admin server dapat memilih model lain di Pengaturan server → Agen → Pengenalan ucapan.",
   "webClient.voice.liveTimedOut":
-    "Suara langsung Codex tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi.",
+    "Suara langsung GPT tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI gagal memulai suara langsung. Penyebabnya bisa akun ChatGPT server ini atau masalah di OpenAI. Coba lagi nanti atau gunakan akun ChatGPT lain di server ini.",
   "webClient.settings.preferences.title": "Preferensi",
   "webClient.settings.preferences.description": "Pilih bahasa dan suara OpenBot di browser ini.",
   "webClient.error.checkConversation": "Periksa percakapan sebelum mengirim ulang.",

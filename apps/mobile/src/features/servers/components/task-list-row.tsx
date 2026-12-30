@@ -20,6 +20,7 @@ interface TaskListRowProps {
   task: AgentTask;
   agent?: MobileAgent;
   dimmed?: boolean;
+  read?: boolean;
   onPress: (task: AgentTask) => void;
 }
 
@@ -29,10 +30,11 @@ export const TaskListRow = memo(
     previous.task === next.task &&
     previous.agent === next.agent &&
     previous.dimmed === next.dimmed &&
+    previous.read === next.read &&
     previous.onPress === next.onPress,
 );
 
-function TaskListRowContent({ task, agent, dimmed = false, onPress }: TaskListRowProps) {
+function TaskListRowContent({ task, agent, dimmed = false, read = false, onPress }: TaskListRowProps) {
   const { t, format } = useText();
   const status = agentTaskStatus(task, t);
   const when = formatUpdatedAt(task.closedAt ?? task.updatedAt, format);
@@ -42,7 +44,7 @@ function TaskListRowContent({ task, agent, dimmed = false, onPress }: TaskListRo
   const [before = "", after = ""] = line.split(STATUS_MARK);
   const tone = taskTone(task);
   const [success, danger] = useCSSVariable(["--openbot-success-text", "--openbot-danger-text"]);
-  const mark = tone === "attention" ? String(success) : tone === "danger" ? String(danger) : null;
+  const mark = tone === "attention" && !read ? String(success) : tone === "danger" ? String(danger) : null;
   return (
     <Pressable
       accessibilityRole="button"

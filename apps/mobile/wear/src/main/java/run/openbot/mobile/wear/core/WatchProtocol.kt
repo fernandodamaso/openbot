@@ -387,6 +387,7 @@ data class WatchReadySnapshot(
   val account: String?,
   val live: Boolean,
   val paused: Boolean?,
+  val voice: Boolean?,
   val accent: String,
   val language: String,
   val text: Map<String, String>,
@@ -402,6 +403,7 @@ data class WatchReadySnapshot(
       .putOptional("account", account)
       .put("live", live)
       .putOptional("paused", paused)
+      .putOptional("voice", voice)
       .put("accent", accent)
       .put("language", language)
       .put("text", stringObject(text))
@@ -417,6 +419,7 @@ data class WatchReadySnapshot(
         account = json.optionalString("account"),
         live = json.requiredBoolean("live"),
         paused = json.optionalBoolean("paused"),
+        voice = json.optionalBoolean("voice"),
         accent = json.requiredString("accent"),
         language = json.requiredString("language"),
         text = json.requiredStringMap("text"),

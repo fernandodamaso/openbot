@@ -1,6 +1,6 @@
 export const COMMERCIAL_LICENSE_ROUTE = "/commercial-license";
 
-export const COMMERCIAL_LICENSE_UPDATED_AT = "2026-10-29";
+export const COMMERCIAL_LICENSE_UPDATED_AT = "2026-12-30";
 
 export const COMMERCIAL_LICENSE_META = {
   title: "OpenBot Commercial License Agreement",

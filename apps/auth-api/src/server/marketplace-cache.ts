@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { type LocalAnswerCache, localAnswerCache } from "./truth-local-cache";
 
-type MarketplaceCatalog = "skills" | "agents";
+type MarketplaceCatalog = "skills" | "agents" | "studioApps";
 
 type MarketplaceCacheKey = `${MarketplaceCatalog}:${string}`;
 

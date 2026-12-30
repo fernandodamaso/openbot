@@ -4,11 +4,11 @@ import BrowserLiveView, { browserPageSite } from "@openbot/ui/features/browser/B
 import { useText } from "@openbot/ui/text";
 import { render } from "@solidjs/web";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
-import "../../styles.css";
-import { syncAppearance } from "../../appearance-choice";
+import "../../styles/browser-window.css";
 import { FileWindowGuard } from "../../file-window-guard";
 import { I18nProvider } from "../../i18n-context";
 import { markSoftwareRendering } from "../../software-rendering";
+import { syncAppearance } from "../../sync-appearance";
 import { browserPort } from "./browser-port";
 
 const page = new URLSearchParams(window.location.search);

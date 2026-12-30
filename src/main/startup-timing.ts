@@ -189,7 +189,11 @@ export class StartupTiming {
       ["before_main_ms", beforeMainMs()],
       ["main_entry_ms", markMs("main-entry")],
       ["main_loaded_ms", markMs("main-loaded")],
-      ["system_certificates_ms", msBetween("main-loaded", "system-certificates")],
+      [
+        "system_certificates_ms",
+        msBetween("system-certificates-start", "system-certificates") ??
+          msBetween("main-loaded", "system-certificates"),
+      ],
       ["main_setup_ms", markMs("main-setup")],
       ["when_ready_ms", markMs("when-ready")],
       ["window_ready_ms", markMs("window-ready")],

@@ -3,13 +3,14 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { create } from "zustand";
 
 export const MCP_CONNECTION_NAME = /^[A-Za-z0-9-]{1,48}$/;
-export const COMMON_MCP_ACTIONS: ReadonlySet<string> = new Set(["tasks", "control", "files", "agents"]);
+export const COMMON_MCP_ACTIONS: ReadonlySet<string> = new Set(["tasks", "control", "files", "apps", "agents"]);
 const MANUAL_MCP_TARGETS: ReadonlySet<string> = new Set(["tables", "crm", "admin", "delegate"]);
 
 export const MCP_ACTION_KEYS: Readonly<Record<string, MobileTextKey>> = {
   tasks: "mobile.server.incomingMcp.action.tasks",
   control: "mobile.server.incomingMcp.action.control",
   files: "mobile.server.incomingMcp.action.files",
+  apps: "mobile.server.incomingMcp.action.apps",
   publish: "mobile.server.incomingMcp.action.publish",
   delegate: "mobile.server.incomingMcp.action.delegate",
   routines: "mobile.server.incomingMcp.action.routines",
@@ -28,6 +29,7 @@ export const MCP_ACTION_KEYS: Readonly<Record<string, MobileTextKey>> = {
 export const MCP_SHORT_ACTION_KEYS: Readonly<Record<string, MobileTextKey>> = {
   tasks: "mobile.server.incomingMcp.short.tasks",
   control: "mobile.server.incomingMcp.short.control",
+  apps: "mobile.server.incomingMcp.short.apps",
   publish: "mobile.server.incomingMcp.short.publish",
   delegate: "mobile.server.incomingMcp.short.delegate",
   admin: "mobile.server.incomingMcp.short.admin",

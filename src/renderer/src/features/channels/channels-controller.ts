@@ -212,6 +212,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
   let reading: Promise<void> | null = null;
+  let readingList = false;
+  let readingThreads = false;
   let readAgain = false;
   let readAgainPage = false;
   let readAgainList = false;
@@ -234,11 +236,19 @@ export function createChannelsController(env: ChannelsEnvironment) {
       readAgainThreads ||= withThreads;
       return reading;
     }
+    const nextList = withList || (reading !== null && readingList);
+    const nextThreads = withThreads || (reading !== null && readingThreads);
+    const cancelGap = endWaitingGap;
+    endWaitingGap = null;
     const token = ++readToken;
     readStartedAt = Date.now();
-    const run = read(selectedOverride, withPage, withList, withThreads).finally(() => {
+    readingList = nextList;
+    readingThreads = nextThreads;
+    const run = read(selectedOverride, withPage, nextList, nextThreads).finally(() => {
       if (token !== readToken) return;
       reading = null;
+      readingList = false;
+      readingThreads = false;
       const settle = settleLaterRead;
       laterRead = null;
       settleLaterRead = null;
@@ -256,9 +266,12 @@ export function createChannelsController(env: ChannelsEnvironment) {
       } else settle?.();
     });
     reading = run;
+    cancelGap?.();
     return run;
   }
   function readAfterGap(gap: number, page: boolean, list: boolean, threads: boolean): void {
+    readingList = list;
+    readingThreads = threads;
     const held = new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, gap);
       endWaitingGap = () => {
@@ -269,6 +282,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
       endWaitingGap = null;
       if (reading !== held) return;
       reading = null;
+      readingList = false;
+      readingThreads = false;
       if (disposed) return;
       const withPage = page || readAgainPage;
       const withList = list || readAgainList;
@@ -486,7 +501,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
         startPageLoad(state, !kept);
       }),
     );
-    await refresh(channelId);
+    await refresh(channelId, true, false, false);
   }
   async function createDraftThread(draft: ChannelThreadDraft, text: string): Promise<void> {
     const { id: threadId, parentChannelId } = draft;

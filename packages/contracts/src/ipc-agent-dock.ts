@@ -313,9 +313,9 @@ export type AgentDockAction =
       attachmentDraftIds?: string[];
       clientMessageId: string;
     }
-  | { type: "open-agent"; serverId: string; agentId: string }
+  | { type: "open-agent"; serverId: string; agentId: string; threadId?: string }
   | { type: "open-browser-takeover"; serverId: string; agentId: string; tabId: string }
-  | { type: "open-channel"; serverId: string; channelId: string }
+  | { type: "open-channel"; serverId: string; channelId: string; threadId?: string }
   | { type: "open-window"; serverId: string; agentId: string }
   | {
       type: "respond-approval";
@@ -404,6 +404,7 @@ export function isAgentDockAction(value: unknown): value is AgentDockAction {
     case "move":
       return isSeatRef(value.seat) && (value.before === null || isSeatRef(value.before));
     case "open-agent":
+      return isIdentifier(value.agentId) && (value.threadId === undefined || isIdentifier(value.threadId));
     case "open-window":
     case "new-thread":
       return isIdentifier(value.agentId);
@@ -424,7 +425,7 @@ export function isAgentDockAction(value: unknown): value is AgentDockAction {
     case "open-browser-takeover":
       return isIdentifier(value.agentId) && isIdentifier(value.tabId);
     case "open-channel":
-      return isIdentifier(value.channelId);
+      return isIdentifier(value.channelId) && (value.threadId === undefined || isIdentifier(value.threadId));
     case "respond-approval":
       return (
         isIdentifier(value.agentId) &&

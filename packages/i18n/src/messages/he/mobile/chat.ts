@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "יש לנסות שוב.",
   "mobile.chat.dictation.microphoneUnavailable":
     "לא ניתן היה להפעיל את המיקרופון. ייתכן ששיחה או אפליקציה אחרת משתמשת בו. יש לסיים אותה ולנסות שוב.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "המיקרופון לא הופעל. יש לסגור אפליקציות אחרות שמשתמשות במיקרופון או משנות את הצליל של הטלפון הזה, ולנסות שוב. אם זה לא עוזר, יש להפעיל מחדש את הטלפון.",
   "mobile.chat.dictation.unavailable": "ההכתבה אינה זמינה",
   "mobile.chat.dictation.languageUnsupported": "זיהוי הדיבור אינו תומך בשפה שלך.",
   "mobile.chat.dictation.serviceUnavailable": "זיהוי הדיבור כבוי או שאינו זמין במכשיר הזה.",
@@ -282,14 +284,21 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "ההודעה לא נשלחה. יש לדבר שוב.",
   "mobile.chat.liveVoice.offline": "השרת לא מחובר. השיחה תימשך כשהוא יתחבר שוב.",
   "mobile.chat.liveVoice.speakFailed": "לא ניתן היה להקריא את התשובה.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "הרמקול לא הופעל. יש לסגור אפליקציות אחרות שמשמיעות או משנות את הצליל של הטלפון הזה, ולנסות שוב. אם זה לא עוזר, יש להפעיל מחדש את הטלפון.",
   "mobile.chat.liveVoice.voiceNotReady": "יש לבחור קול תשובה בהגדרות > קול.",
   "mobile.chat.liveVoice.voiceMissingTitle": "קול התשובה לא מוכן",
+  "mobile.chat.liveVoice.languageTitle": "שפה לא נכונה?",
+  "mobile.chat.liveVoice.languageBody":
+    "אם הקול החי כתב את המילים שלך בשפה הלא נכונה, יש לבחור את השפה שבה מדברים. השיחה הבאה תצפה לה.",
+  "mobile.chat.liveVoice.languageAction": "בחירת שפה",
   "mobile.chat.liveVoice.voiceModelMissing": "כדי להתחיל שיחה קולית, יש להוריד את מודל הקול בהגדרות > קול.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3 לא יכול לקרוא את השפה הזו. יש לבחור קול תשובה אחר בהגדרות > קול.",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs לא קיבל את מפתח ה-API.",
   "mobile.chat.liveVoice.elevenLabsPermission": "במפתח של ElevenLabs חסרה הרשאה. יש לבדוק אותו בהגדרות > קול.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs דורש חיבור לרשת.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs לא ענה. יש לבדוק את החיבור ולנסות שוב.",
   "mobile.chat.liveVoice.voiceServerFailed": "שרת הקול שלכם לא הצליח להקריא את התשובה. בדקו אותו בהגדרות > קול.",
   "mobile.chat.liveVoice.gptUnsupported": "השרת הזה לא תומך ב-GPT Live Voice. עדכנו את OpenBot במחשב שמריץ אותו.",
   "mobile.chat.liveVoice.gptFailed": "לא ניתן היה להפעיל את GPT Live Voice. בטלו את ההשתקה כדי לנסות שוב.",
@@ -431,6 +440,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "קובץ אחד",
   "mobile.chat.message.text": "טקסט ההודעה",
+  "mobile.chat.message.showFull": "הצגת ההודעה המלאה",
   "mobile.chat.message.addReaction": "הוספת תגובה",
   "mobile.chat.message.react": "תגובה עם {emoji}",
   "mobile.chat.message.moreEmoji": "עוד אימוג'ים",
@@ -639,6 +649,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "חושב…",
   "mobile.chat.activity.starting": "מפעיל את {provider}…",
   "mobile.chat.activity.waitingForProvider": "ממתין ל-{provider}…",
+  "mobile.chat.activity.backgroundWork": "ממתין לעבודה ברקע…",
   "mobile.chat.providerSilent": {
     one: "{provider} לא שלח עדכון במשך דקה אחת.",
     two: "{provider} לא שלח עדכון במשך שתי דקות.",

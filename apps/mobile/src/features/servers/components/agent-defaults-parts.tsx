@@ -1,8 +1,18 @@
-import type { AgentDefaultChoice, AgentDefaultSetting, AgentDefaultsOverview } from "@openbot/contracts/ipc";
+import {
+  type AgentAutomationLevel,
+  type AgentDefaultChoice,
+  type AgentDefaultSetting,
+  type AgentDefaultsOverview,
+  defaultAgentAutomationLevel,
+} from "@openbot/contracts/ipc";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { View } from "react-native";
 import { AgentAvatar } from "@/features/agents/components/agent-avatar";
-import { agentDefaultOn, type useAgentDefaults } from "@/features/servers/model/agent-defaults";
+import {
+  agentDefaultOn,
+  hasAutomationLevelSupport,
+  type useAgentDefaults,
+} from "@/features/servers/model/agent-defaults";
 import { SettingsNote } from "@/features/settings/components/settings-content";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { SaveError } from "@/shared/components/save-error";
@@ -12,9 +22,25 @@ import { useText } from "@/shared/lib/text";
 
 const AVATAR_SIZE = 26;
 
-export function agentDefaultValueLabel(t: MobileTranslate, setting: AgentDefaultSetting, on: boolean): string {
+export function agentAutomationLevelLabel(t: MobileTranslate, level: AgentAutomationLevel): string {
+  if (level === "view") return t("mobile.settings.agents.viewOnly");
+  if (level === "full") return t("mobile.settings.agents.full");
+  return t("mobile.settings.agents.off");
+}
+
+function agentDefaultValueLabel(t: MobileTranslate, setting: AgentDefaultSetting, on: boolean): string {
   if (setting === "busyMessageMode") return t(on ? "mobile.agent.busyMessage.steer" : "mobile.agent.busyMessage.queue");
   return t(on ? "mobile.settings.agents.on" : "mobile.settings.agents.off");
+}
+
+export function agentDefaultSummaryLabel(
+  t: MobileTranslate,
+  overview: AgentDefaultsOverview,
+  setting: AgentDefaultSetting,
+): string {
+  if (setting === "allowAutomation" && hasAutomationLevelSupport(overview))
+    return agentAutomationLevelLabel(t, defaultAgentAutomationLevel(overview.defaults));
+  return agentDefaultValueLabel(t, setting, agentDefaultOn(overview, setting));
 }
 
 export function agentDefaultChoiceLabel(
@@ -23,6 +49,13 @@ export function agentDefaultChoiceLabel(
   setting: AgentDefaultSetting,
   choice: AgentDefaultChoice,
 ): string {
+  if (setting === "allowAutomation" && hasAutomationLevelSupport(overview)) {
+    if (choice === "default")
+      return t("mobile.settings.agents.followDefault", {
+        value: agentAutomationLevelLabel(t, defaultAgentAutomationLevel(overview.defaults)),
+      });
+    return agentAutomationLevelLabel(t, choice === "on" ? "full" : choice);
+  }
   if (choice !== "default") return agentDefaultValueLabel(t, setting, choice === "on");
   return t("mobile.settings.agents.followDefault", {
     value: agentDefaultValueLabel(t, setting, agentDefaultOn(overview, setting)),

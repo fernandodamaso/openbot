@@ -57,8 +57,19 @@ export function ChannelIconTile(props: { name: ChannelIconName; hue: AvatarHue }
   );
 }
 
+const agentsByIdCache = new WeakMap<readonly ComposerAgent[], Map<string, ComposerAgent>>();
+
+function agentsById(agents: readonly ComposerAgent[]): Map<string, ComposerAgent> {
+  let indexed = agentsByIdCache.get(agents);
+  if (!indexed) {
+    indexed = new Map(agents.map((agent) => [agent.id, agent]));
+    agentsByIdCache.set(agents, indexed);
+  }
+  return indexed;
+}
+
 function MemberFaces(props: ChannelAvatarProps) {
-  const agentFor = (member: ChannelMember) => props.agents.find((agent) => agent.id === member.agentId);
+  const agentFor = (member: ChannelMember) => agentsById(props.agents).get(member.agentId);
   const members = createMemo(() => {
     const seen = new Set<string>();
     return props.members.filter((member) => !seen.has(member.agentId) && Boolean(seen.add(member.agentId)));

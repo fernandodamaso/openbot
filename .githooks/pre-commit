@@ -87,3 +87,15 @@ if printf '%s\n' "$staged_paths" | grep -Eq "$schema_pattern"; then
   echo "Running the database schema parity test..."
   OPENBOT_LOG_LEVEL=silent bun run test:desktop -- src/backend/openbot-database-schema-parity.test.ts
 fi
+
+i18n_pattern='^packages/i18n/(src/messages/|untranslated\.json$)'
+if printf '%s\n' "$staged_paths" | grep -Eq "$i18n_pattern"; then
+  echo "Checking i18n catalogs..."
+  bun run i18n:check
+fi
+
+protocol_guard_pattern='^packages/contracts/src/team-protocol/(current|host-[^/]+)\.ts$|^packages/team-client/src/sync-write-scope\.ts$'
+if printf '%s\n' "$staged_paths" | grep -Eq "$protocol_guard_pattern"; then
+  echo "Running architecture guardrails..."
+  OPENBOT_LOG_LEVEL=silent bun run test:desktop -- scripts/architecture-guardrails.test.ts
+fi

@@ -223,11 +223,6 @@
   margin-top: var(--openbot-space-2);
 }
 
-.server-settings-invite-full-text {
-  display: grid;
-  gap: var(--openbot-space-1);
-}
-
 .server-settings-role-select {
   width: 100%;
 }
@@ -240,6 +235,13 @@
 
 .server-settings-member-row[data-disabled] {
   background: var(--openbot-bg-control);
+}
+
+.server-settings-member-row .ui-item-title {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  overflow: visible;
 }
 
 .server-settings-member-meta {

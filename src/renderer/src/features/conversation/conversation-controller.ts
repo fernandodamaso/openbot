@@ -51,9 +51,10 @@ import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
-  ConversationTarget,
+  GptLiveVoiceOffer,
   RightPanelMode,
   SidebarFilePreview,
+  VoiceLanguageOffer,
   VoiceLiveTranscript,
 } from "./conversation-types";
 import { createPromptSubmissions } from "./prompt-submissions";
@@ -86,6 +87,7 @@ function draftWithoutFix(text: string, fix: FeedbackFix): string {
 interface ConversationResources {
   agentActivityLabels: Map<string, { activityId: string; label: AgentActivityLabel }>;
   turnRuntimes: Map<string, TurnRuntime>;
+  browserErrors: Map<string, string>;
   browserOpenRequests: Map<
     string,
     {
@@ -144,7 +146,49 @@ interface ConversationResources {
 }
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const SEEN_MESSAGE_IDS_LIMIT = 2_000;
+const RESOURCE_MAP_LIMIT = 256;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
+
+class BoundedMap<K, V> extends Map<K, V> {
+  readonly #limit: number;
+
+  constructor(limit: number) {
+    super();
+    this.#limit = limit;
+  }
+
+  override set(key: K, value: V): this {
+    if (this.has(key)) this.delete(key);
+    super.set(key, value);
+    while (this.size > this.#limit) {
+      const oldest = this.keys().next().value;
+      if (oldest === undefined) break;
+      this.delete(oldest);
+    }
+    return this;
+  }
+}
+
+class BoundedSet<T> extends Set<T> {
+  readonly #limit: number;
+
+  constructor(limit: number) {
+    super();
+    this.#limit = limit;
+  }
+
+  override add(value: T): this {
+    if (this.has(value)) this.delete(value);
+    super.add(value);
+    while (this.size > this.#limit) {
+      const oldest = this.values().next().value;
+      if (oldest === undefined) break;
+      this.delete(oldest);
+    }
+    return this;
+  }
+}
 
 function hasDraftContent(draft: Pick<ComposerDraft, "text" | "attachments">): boolean {
   return draft.text.trim() !== "" || draft.attachments.length > 0;
@@ -353,7 +397,8 @@ export function createStableConversationState(
       return () => clearTimeout(timer);
     },
   );
-  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<VoiceLanguageOffer | null>(null);
+  const [gptLiveVoiceOffer, setGptLiveVoiceOffer] = createSignal<GptLiveVoiceOffer | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),
   );
@@ -399,15 +444,16 @@ export function createStableConversationState(
     keptVoiceRecordings.changed();
   }
   const resources: ConversationResources = {
-    agentActivityLabels: new Map(),
-    turnRuntimes: new Map(),
+    agentActivityLabels: new BoundedMap(RESOURCE_MAP_LIMIT),
+    turnRuntimes: new BoundedMap(RESOURCE_MAP_LIMIT),
+    browserErrors: new BoundedMap(RESOURCE_MAP_LIMIT),
     browserOpenRequests: new Map(),
-    importTargetAgents: new Map<string, { agentId: string; serverId: string }>(),
+    importTargetAgents: new BoundedMap(RESOURCE_MAP_LIMIT),
     threadImports: new Map<string, ThreadImport>(),
     threadImportView: undefined,
     stopThreadImports: undefined,
     sendingThreadDrafts: new Set<string>(),
-    seenMessageIds: new Set<string>(),
+    seenMessageIds: new BoundedSet<string>(SEEN_MESSAGE_IDS_LIMIT),
     typingIdleTimer: undefined,
     typingAgentId: null,
     voiceRecorder: undefined,
@@ -427,8 +473,8 @@ export function createStableConversationState(
     voiceLanguageDownloading: false,
     voiceRequestGeneration: 0,
     filePreviewRequestGeneration: 0,
-    runtimeSettingsSaveTails: new Map(),
-    runtimeSettingsAttempts: new Map(),
+    runtimeSettingsSaveTails: new BoundedMap(RESOURCE_MAP_LIMIT),
+    runtimeSettingsAttempts: new BoundedMap(RESOURCE_MAP_LIMIT),
   };
 
   function stopComposerTyping(): void {
@@ -447,6 +493,16 @@ export function createStableConversationState(
     for (const track of resources.voiceStream?.getTracks() ?? []) track.stop();
     resources.voiceMeterStop?.();
     stopComposerTyping();
+    resources.agentActivityLabels.clear();
+    resources.turnRuntimes.clear();
+    resources.browserErrors.clear();
+    resources.browserOpenRequests.clear();
+    resources.importTargetAgents.clear();
+    resources.threadImports.clear();
+    resources.sendingThreadDrafts.clear();
+    resources.seenMessageIds.clear();
+    resources.runtimeSettingsSaveTails.clear();
+    resources.runtimeSettingsAttempts.clear();
   });
 
   function closeServerQueueEdits(): void {
@@ -478,6 +534,11 @@ export function createStableConversationState(
     setDraftsAccountId(accountId);
     if (!previous) return;
     closeServerQueueEdits();
+    resources.seenMessageIds.clear();
+    resources.agentActivityLabels.clear();
+    resources.turnRuntimes.clear();
+    resources.runtimeSettingsSaveTails.clear();
+    resources.runtimeSettingsAttempts.clear();
     setDrafts((current) => draftsOfAccount(current, accountId, previous));
     setChannelDrafts((current) => draftsOfAccount(current, accountId, previous));
     setThreadDrafts((current) => draftsOfAccount(current, accountId, previous));
@@ -626,6 +687,8 @@ export function createStableConversationState(
     setVoiceStopNotice,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    gptLiveVoiceOffer,
+    setGptLiveVoiceOffer,
     browserPipBounds,
     setBrowserPipBounds,
     browserWindowOpen,

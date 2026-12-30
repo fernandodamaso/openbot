@@ -14,6 +14,7 @@ import {
   mobileSearchSnippet,
 } from "@/features/search/model/mobile-search";
 import { usePushFromAgentList } from "@/features/servers/model/drawer-navigation";
+import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
@@ -201,6 +202,20 @@ function fileIcon(file: Extract<MobileSearchResult, { kind: "file" }>["file"]): 
   return file.attachment.previewKind === "pdf" || file.attachment.previewKind === "text" ? FileText : FileIcon;
 }
 
+function AgentSearchRow({ listed, query, onPress }: { listed: MobileAgent; query: string; onPress: () => void }) {
+  const agent = useAgentRecord(listed);
+  return (
+    <SearchRow
+      leading={<AgentAvatar agent={agent} size={AVATAR_SIZE} />}
+      title={agent.name}
+      detail={agent.title.trim() || agent.preview}
+      trailing={agent.updatedLabel}
+      query={query}
+      onPress={onPress}
+    />
+  );
+}
+
 export function MobileSearchResultRow({
   result,
   query,
@@ -240,16 +255,7 @@ export function MobileSearchResultRow({
   switch (result.kind) {
     case "agent": {
       const { agent } = result;
-      return (
-        <SearchRow
-          leading={<AgentAvatar agent={agent} size={AVATAR_SIZE} />}
-          title={agent.name}
-          detail={agent.title.trim() || agent.preview}
-          trailing={agent.updatedLabel}
-          query={query}
-          onPress={() => openChat(agent.id)}
-        />
-      );
+      return <AgentSearchRow listed={agent} query={query} onPress={() => openChat(agent.id)} />;
     }
     case "channel": {
       const { channel } = result;

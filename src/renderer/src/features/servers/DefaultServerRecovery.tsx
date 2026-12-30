@@ -17,12 +17,15 @@ import { serversPort } from "./servers-port";
 
 export function DefaultServerRecovery(props: { compact?: boolean }) {
   const { t, errorMessage } = useText();
-  const { recoveryAvailable, refreshRecovery } = useServers();
+  const { recoveryAvailable, leftDefaultServer, refreshRecovery } = useServers();
   const [operation, setOperation] = createSignal<"restore" | "discard" | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const discard = () => operation() === "discard";
   const label = () => (discard() ? t("server.local.discard") : t("server.local.restore"));
-  const description = () => (discard() ? t("server.local.discardDescription") : t("server.local.restoreDescription"));
+  const description = () => {
+    if (discard()) return t("server.local.discardDescription");
+    return leftDefaultServer() ? t("server.local.rejoinDescription") : t("server.local.restoreDescription");
+  };
   function close() {
     if (discard() && error()) refreshRecovery();
     setOperation(null);
@@ -40,7 +43,7 @@ export function DefaultServerRecovery(props: { compact?: boolean }) {
     }
   }
   return (
-    <Show when={recoveryAvailable()}>
+    <Show when={recoveryAvailable() || leftDefaultServer()}>
       <Show
         when={props.compact}
         fallback={
@@ -49,15 +52,19 @@ export function DefaultServerRecovery(props: { compact?: boolean }) {
               <Item class="settings-modal-row">
                 <ItemContent>
                   <ItemTitle>{t("server.local.restore")}</ItemTitle>
-                  <ItemDescription>{t("server.local.retention")}</ItemDescription>
+                  <ItemDescription>
+                    {leftDefaultServer() ? t("server.local.leftDescription") : t("server.local.retention")}
+                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Button size="sm" variant="outline" onClick={() => setOperation("restore")}>
                     {t("server.local.restore")}
                   </Button>
-                  <Button size="sm" variant="destructive" onClick={() => setOperation("discard")}>
-                    {t("server.local.discard")}
-                  </Button>
+                  <Show when={!leftDefaultServer()}>
+                    <Button size="sm" variant="destructive" onClick={() => setOperation("discard")}>
+                      {t("server.local.discard")}
+                    </Button>
+                  </Show>
                 </ItemActions>
               </Item>
             </ItemGroup>

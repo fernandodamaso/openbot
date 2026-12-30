@@ -6,15 +6,35 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 
-const MINIMUM_INTERVAL_MS = ROUTINE_MINIMUM_INTERVAL_MINUTES * 60_000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+const MINIMUM_INTERVAL_MS = ROUTINE_MINIMUM_INTERVAL_MINUTES * MINUTE_MS;
 const MAX_SEARCH_DAYS = 366 * 5;
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
-const ZONED_PARTS_LIMIT = 20_000;
-const zonedPartsCache = new Map<string, Map<number, Readonly<CalendarParts>>>();
+const OFFSET_SPAN_MS = 7 * DAY_MS;
+const OFFSET_SPAN_CACHE_LIMIT = 512;
+const TIMEZONE_CACHE_LIMIT = 128;
+const CRON_SPEC_CACHE_LIMIT = 512;
+const DAY_STRING_CACHE_LIMIT = 4_096;
+const offsetSpanCache = new Map<string, Map<number, OffsetSpan>>();
+const cronSpecCache = new Map<string, CronSpec>();
+const dayStringCache = new Map<number, string>();
 const OCCURRENCE_SPACING_CACHE_LIMIT = 512;
 const occurrenceSpacingCache = new Map<string, boolean>();
 const MINUTE_BUCKET_EPOCH_MS = 100_000_000_000;
-const FAST_FORWARD_INITIAL_WINDOW_MS = 30 * 60_000;
+const MAX_FAST_EPOCH_MS = 8_640_000_000_000_000 - OFFSET_SPAN_MS;
+const FAST_FORWARD_INITIAL_WINDOW_MS = 30 * MINUTE_MS;
+
+type OffsetSpan =
+  | { readonly kind: "constant"; readonly offsetMs: number }
+  | {
+      readonly kind: "transition";
+      readonly transitionMs: number;
+      readonly beforeOffsetMs: number;
+      readonly afterOffsetMs: number;
+    }
+  | { readonly kind: "fallback" };
 
 interface CalendarParts {
   year: number;
@@ -36,6 +56,9 @@ interface CronSpec {
   day: CronField;
   month: CronField;
   weekday: CronField;
+  monthMask: number;
+  dayMask: number;
+  weekdayMask: number;
 }
 
 export class RoutineInputError extends Error {}
@@ -228,43 +251,273 @@ function scheduleCronSpec(schedule: Exclude<RoutineSchedule, { kind: "interval" 
   }
 }
 
+function fieldMask(values: readonly number[]): number {
+  let mask = 0;
+  for (const value of values) mask |= 1 << value;
+  return mask;
+}
+
 function cronSpec(minute: CronField, hour: CronField, day: CronField, month: CronField, weekday: CronField): CronSpec {
-  return { minute, hour, day, month, weekday };
+  return {
+    minute,
+    hour,
+    day,
+    month,
+    weekday,
+    monthMask: fieldMask(month.values),
+    dayMask: fieldMask(day.values),
+    weekdayMask: fieldMask(weekday.values),
+  };
+}
+
+function cronMatchesDate(spec: CronSpec, month: number, day: number, weekday: number): boolean {
+  if ((spec.monthMask & (1 << month)) === 0) return false;
+  if (spec.day.wildcard && spec.weekday.wildcard) return true;
+  if (spec.day.wildcard) return (spec.weekdayMask & (1 << weekday)) !== 0;
+  if (spec.weekday.wildcard) return (spec.dayMask & (1 << day)) !== 0;
+  return (spec.dayMask & (1 << day)) !== 0 || (spec.weekdayMask & (1 << weekday)) !== 0;
+}
+
+function civilFromDays(days: number): { year: number; month: number; day: number; weekday: number } {
+  const z = days + 719_468;
+  const era = Math.floor(z / 146_097);
+  const doe = z - era * 146_097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1_460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp + (mp < 10 ? 3 : -9);
+  const year = y + (month <= 2 ? 1 : 0);
+  const weekday = (((days + 4) % 7) + 7) % 7;
+  return { year, month, day, weekday };
+}
+
+function partsFromLocalMinuteMs(localMinuteMs: number): CalendarParts {
+  const totalMinutes = Math.floor(localMinuteMs / MINUTE_MS);
+  const days = Math.floor(totalMinutes / 1_440);
+  const minuteOfDay = totalMinutes - days * 1_440;
+  const hour = Math.floor(minuteOfDay / 60);
+  const minute = minuteOfDay - hour * 60;
+  const { year, month, day, weekday } = civilFromDays(days);
+  return { year, month, day, weekday, hour, minute };
+}
+
+function dayStringFromDays(days: number): string {
+  const cached = dayStringCache.get(days);
+  if (cached !== undefined) return cached;
+  const { year, month, day } = civilFromDays(days);
+  const text = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (dayStringCache.size >= DAY_STRING_CACHE_LIMIT) dayStringCache.clear();
+  dayStringCache.set(days, text);
+  return text;
+}
+
+function exactOffsetMsAt(minuteMs: number, timezone: string): number {
+  const local = formattedZonedParts(new Date(minuteMs), timezone);
+  return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - minuteMs;
+}
+
+function resolveOffsetSpan(spanIndex: number, timezone: string): OffsetSpan {
+  const startMs = spanIndex * OFFSET_SPAN_MS;
+  const endMs = startMs + OFFSET_SPAN_MS;
+  const startOffset = exactOffsetMsAt(startMs, timezone);
+  const endOffset = exactOffsetMsAt(endMs, timezone);
+  if (startOffset % MINUTE_MS !== 0 || endOffset % MINUTE_MS !== 0) {
+    return { kind: "fallback" };
+  }
+  if (startOffset === endOffset) {
+    return { kind: "constant", offsetMs: startOffset };
+  }
+  let low = 0;
+  let high = OFFSET_SPAN_MS / MINUTE_MS;
+  while (low + 1 < high) {
+    const mid = (low + high) >> 1;
+    const midOffset = exactOffsetMsAt(startMs + mid * MINUTE_MS, timezone);
+    if (midOffset === startOffset) low = mid;
+    else if (midOffset === endOffset) high = mid;
+    else return { kind: "fallback" };
+  }
+  return {
+    kind: "transition",
+    transitionMs: startMs + high * MINUTE_MS,
+    beforeOffsetMs: startOffset,
+    afterOffsetMs: endOffset,
+  };
+}
+
+function offsetSpanAt(minuteMs: number, timezone: string): OffsetSpan {
+  const existing = offsetSpanCache.get(timezone);
+  const spanIndex = Math.floor(minuteMs / OFFSET_SPAN_MS);
+  const cached = existing?.get(spanIndex);
+  if (cached) return cached;
+  const span = resolveOffsetSpan(spanIndex, timezone);
+  let spans = existing;
+  if (!spans) {
+    if (offsetSpanCache.size >= TIMEZONE_CACHE_LIMIT) offsetSpanCache.clear();
+    spans = new Map();
+    offsetSpanCache.set(timezone, spans);
+  } else if (spans.size >= OFFSET_SPAN_CACHE_LIMIT) {
+    spans.clear();
+  }
+  spans.set(spanIndex, span);
+  return span;
+}
+
+function cachedOffsetMsAt(minuteMs: number, timezone: string): number | null {
+  if (!Number.isFinite(minuteMs) || minuteMs < MINUTE_BUCKET_EPOCH_MS || minuteMs > MAX_FAST_EPOCH_MS) return null;
+  const span = offsetSpanAt(minuteMs, timezone);
+  if (span.kind === "constant") return span.offsetMs;
+  if (span.kind === "transition") {
+    return minuteMs < span.transitionMs ? span.beforeOffsetMs : span.afterOffsetMs;
+  }
+  return null;
+}
+
+function constantOffsetForRange(fromMs: number, toMs: number, timezone: string): number | null {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs < MINUTE_BUCKET_EPOCH_MS || toMs > MAX_FAST_EPOCH_MS)
+    return null;
+  const firstSpan = Math.floor(fromMs / OFFSET_SPAN_MS);
+  const lastSpan = Math.floor(toMs / OFFSET_SPAN_MS);
+  let resolved: number | null = null;
+  for (let spanIndex = firstSpan; spanIndex <= lastSpan; spanIndex += 1) {
+    const span = offsetSpanAt(spanIndex * OFFSET_SPAN_MS, timezone);
+    let spanOffset: number;
+    if (span.kind === "constant") {
+      spanOffset = span.offsetMs;
+    } else if (span.kind === "transition") {
+      if (toMs < span.transitionMs) spanOffset = span.beforeOffsetMs;
+      else if (fromMs >= span.transitionMs) spanOffset = span.afterOffsetMs;
+      else return null;
+    } else {
+      return null;
+    }
+    if (resolved === null) resolved = spanOffset;
+    else if (resolved !== spanOffset) return null;
+  }
+  return resolved;
+}
+
+export function collectRoutineOccurrences(
+  schedule: RoutineSchedule,
+  timezone: string,
+  afterMs: number,
+  endMs: number,
+  maxRuns: number,
+): number[] {
+  if (!Number.isFinite(afterMs) || !Number.isFinite(endMs) || maxRuns <= 0 || afterMs >= endMs) return [];
+  if (schedule.kind === "once") {
+    const due = routineOnceInstant(schedule, timezone).getTime();
+    return afterMs < due && due < endMs ? [due] : [];
+  }
+  if (schedule.kind === "interval") {
+    const duration = intervalMilliseconds(schedule.amount, schedule.unit);
+    const anchor = Date.parse(schedule.anchorAt);
+    if (!Number.isFinite(anchor)) throw new RoutineInputError(sourceText("error.backend.routineAnchorInvalid"));
+    const first = afterMs < anchor ? anchor : anchor + (Math.floor((afterMs - anchor) / duration) + 1) * duration;
+    if (first >= endMs) return [];
+    const count = Math.min(maxRuns, Math.ceil((endMs - first) / duration));
+    const results = new Array<number>(count);
+    for (let index = 0; index < count; index += 1) results[index] = first + index * duration;
+    return results;
+  }
+  const spec = scheduleCronSpec(schedule);
+  const start = zonedPartsAt(afterMs, timezone);
+  const startDayIndex = Math.floor(Date.UTC(start.year, start.month - 1, start.day) / DAY_MS);
+  const results: number[] = [];
+  let dstBuffer: number[] | null = null;
+  const flushDstBuffer = (): boolean => {
+    if (!dstBuffer) return false;
+    dstBuffer.sort((left, right) => left - right);
+    for (const instant of dstBuffer) {
+      results.push(instant);
+      if (results.length >= maxRuns) {
+        dstBuffer = null;
+        return true;
+      }
+    }
+    dstBuffer = null;
+    return false;
+  };
+  for (let offset = 0; offset <= MAX_SEARCH_DAYS; offset += 1) {
+    const dayIndex = startDayIndex + offset;
+    const dayStartUtc = dayIndex * DAY_MS;
+    if (dayStartUtc - 18 * HOUR_MS >= endMs) break;
+    const { year, month, day, weekday } = civilFromDays(dayIndex);
+    if (!cronMatchesDate(spec, month, day, weekday)) continue;
+    const constantOffset = constantOffsetForRange(dayStartUtc - 18 * HOUR_MS, dayStartUtc + 42 * HOUR_MS, timezone);
+    if (constantOffset !== null) {
+      if (flushDstBuffer()) return results;
+      const dayBase = dayStartUtc - constantOffset;
+      if (dayBase >= endMs) break;
+      if (dayBase + DAY_MS <= afterMs) continue;
+      for (const hour of spec.hour.values) {
+        const hourBase = dayBase + hour * HOUR_MS;
+        if (hourBase + 59 * MINUTE_MS <= afterMs) continue;
+        if (hourBase >= endMs) break;
+        for (const minute of spec.minute.values) {
+          const instant = hourBase + minute * MINUTE_MS;
+          if (instant <= afterMs) continue;
+          if (instant >= endMs) return results;
+          results.push(instant);
+          if (results.length >= maxRuns) return results;
+        }
+      }
+    } else {
+      dstBuffer ??= [];
+      for (const hour of spec.hour.values) {
+        for (const minute of spec.minute.values) {
+          for (const candidate of zonedDateTimeCandidates({ year, month, day, weekday, hour, minute }, timezone)) {
+            const instant = candidate.getTime();
+            if (instant > afterMs && instant < endMs) dstBuffer.push(instant);
+          }
+        }
+      }
+    }
+  }
+  flushDstBuffer();
+  return results;
 }
 
 function nextCronOccurrence(spec: CronSpec, timezone: string, after: Date): Date {
-  const start = zonedParts(after, timezone);
-  const calendar = new Date(Date.UTC(start.year, start.month - 1, start.day));
-  const lowerBound = zonedDateTimeCandidates(start, timezone).length > 1 ? 0 : start.hour * 60 + start.minute;
+  const afterMs = after.getTime();
+  const start = zonedPartsAt(afterMs, timezone);
+  const startDayIndex = Math.floor(Date.UTC(start.year, start.month - 1, start.day) / DAY_MS);
+  const nonAmbiguous = constantOffsetForRange(afterMs - DAY_MS, afterMs + DAY_MS, timezone) !== null;
+  const lowerBound =
+    nonAmbiguous || zonedDateTimeCandidates(start, timezone).length <= 1 ? start.hour * 60 + start.minute : 0;
   for (let offset = 0; offset <= MAX_SEARCH_DAYS; offset += 1) {
-    const current = new Date(calendar.getTime() + offset * 86_400_000);
-    const year = current.getUTCFullYear();
-    const month = current.getUTCMonth() + 1;
-    const day = current.getUTCDate();
-    const weekday = current.getUTCDay();
-    if (!spec.month.values.includes(month)) continue;
-    const dayMatches = spec.day.values.includes(day);
-    const weekdayMatches = spec.weekday.values.includes(weekday);
-    const calendarMatches =
-      spec.day.wildcard && spec.weekday.wildcard
-        ? true
-        : spec.day.wildcard
-          ? weekdayMatches
-          : spec.weekday.wildcard
-            ? dayMatches
-            : dayMatches || weekdayMatches;
-    if (!calendarMatches) continue;
-
-    const first = occurrenceOnDay(
-      spec,
-      timezone,
-      { year, month, day, weekday },
-      offset ? 0 : lowerBound,
-      after.getTime(),
-    );
+    const dayIndex = startDayIndex + offset;
+    const { year, month, day, weekday } = civilFromDays(dayIndex);
+    if (!cronMatchesDate(spec, month, day, weekday)) continue;
+    const dayStartUtc = dayIndex * DAY_MS;
+    const constantOffset = constantOffsetForRange(dayStartUtc - 18 * HOUR_MS, dayStartUtc + 42 * HOUR_MS, timezone);
+    const first =
+      constantOffset !== null
+        ? occurrenceOnConstantDay(spec, dayStartUtc - constantOffset, offset ? 0 : lowerBound, afterMs)
+        : occurrenceOnDay(spec, timezone, { year, month, day, weekday }, offset ? 0 : lowerBound, afterMs);
     if (first) return first;
   }
   throw new RoutineInputError(sourceText("error.backend.routineNoOccurrence"));
+}
+
+function occurrenceOnConstantDay(
+  spec: CronSpec,
+  dayBaseMs: number,
+  startMinute: number,
+  afterMs: number,
+): Date | undefined {
+  for (const hour of spec.hour.values) {
+    if (hour * 60 + 59 < startMinute) continue;
+    const hourBase = dayBaseMs + hour * HOUR_MS;
+    if (hourBase + 59 * MINUTE_MS <= afterMs) continue;
+    for (const minute of spec.minute.values) {
+      if (hour * 60 + minute < startMinute) continue;
+      const instant = hourBase + minute * MINUTE_MS;
+      if (instant > afterMs) return new Date(instant);
+    }
+  }
+  return undefined;
 }
 
 function occurrenceOnDay(
@@ -291,15 +544,22 @@ function occurrenceOnDay(
 }
 
 function utcOffsetAt(instant: number, timezone: string): number {
+  if (Number.isFinite(instant) && instant >= MINUTE_BUCKET_EPOCH_MS) {
+    const minuteMs = Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+    const offsetMs = cachedOffsetMsAt(minuteMs, timezone);
+    if (offsetMs !== null) return offsetMs + (minuteMs - instant);
+  }
   const local = zonedPartsAt(instant, timezone);
   return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - instant;
 }
 
 function zonedDateTimeCandidates(parts: CalendarParts, timezone: string): Date[] {
   const approximate = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
-  const offset0 = utcOffsetAt(approximate - 18 * 3_600_000, timezone);
+  const constantOffset = constantOffsetForRange(approximate - 18 * HOUR_MS, approximate + 18 * HOUR_MS, timezone);
+  if (constantOffset !== null) return [new Date(approximate - constantOffset)];
+  const offset0 = utcOffsetAt(approximate - 18 * HOUR_MS, timezone);
   const offset1 = utcOffsetAt(approximate, timezone);
-  const offset2 = utcOffsetAt(approximate + 18 * 3_600_000, timezone);
+  const offset2 = utcOffsetAt(approximate + 18 * HOUR_MS, timezone);
   const result: Date[] = [];
   const tryOffset = (offset: number) => {
     const candidateInstant = approximate - offset;
@@ -320,25 +580,49 @@ function zonedDateTimeCandidates(parts: CalendarParts, timezone: string): Date[]
   return result.length > 1 ? result.sort((left, right) => left.getTime() - right.getTime()) : result;
 }
 
-function zonedParts(date: Date, timezone: string): Readonly<CalendarParts> {
-  return zonedPartsAt(date.getTime(), timezone);
+export function zonedCalendarDay(instant: number, timezone: string): string {
+  if (!Number.isFinite(instant) || instant < MINUTE_BUCKET_EPOCH_MS) {
+    const clock = formattedZonedParts(new Date(instant), timezone);
+    return new Date(Date.UTC(clock.year, clock.month - 1, clock.day)).toISOString().slice(0, 10);
+  }
+  const minuteMs = Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+  const offsetMs = cachedOffsetMsAt(minuteMs, timezone);
+  if (offsetMs === null) {
+    const clock = formattedZonedParts(new Date(minuteMs), timezone);
+    return new Date(Date.UTC(clock.year, clock.month - 1, clock.day)).toISOString().slice(0, 10);
+  }
+  return dayStringFromDays(Math.floor((minuteMs + offsetMs) / DAY_MS));
+}
+
+export function zonedCalendarHour(instant: number, timezone: string): number {
+  if (!Number.isFinite(instant) || instant < MINUTE_BUCKET_EPOCH_MS) {
+    return formattedZonedParts(new Date(instant), timezone).hour;
+  }
+  const minuteMs = Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+  const offsetMs = cachedOffsetMsAt(minuteMs, timezone);
+  if (offsetMs === null) return formattedZonedParts(new Date(minuteMs), timezone).hour;
+  const totalMinutes = Math.floor((minuteMs + offsetMs) / MINUTE_MS);
+  const minuteOfDay = ((totalMinutes % 1_440) + 1_440) % 1_440;
+  return Math.floor(minuteOfDay / 60);
+}
+
+export function zonedOffsetMinutes(instant: number, timezone: string): number {
+  const minuteMs = Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+  const offsetMs = cachedOffsetMsAt(minuteMs, timezone);
+  if (offsetMs !== null) return Math.round((offsetMs + minuteMs - instant) / MINUTE_MS);
+  const clock = formattedZonedParts(new Date(instant), timezone);
+  const asUtc = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute);
+  return Math.round((asUtc - instant) / MINUTE_MS);
 }
 
 function zonedPartsAt(instant: number, timezone: string): Readonly<CalendarParts> {
   if (!Number.isFinite(instant) || instant < MINUTE_BUCKET_EPOCH_MS) {
     return formattedZonedParts(new Date(instant), timezone);
   }
-  const bucket = Math.floor(instant / 60_000);
-  let known = zonedPartsCache.get(timezone);
-  const cached = known?.get(bucket);
-  if (cached) return cached;
-  const parts = formattedZonedParts(new Date(bucket * 60_000), timezone);
-  if (!known || known.size >= ZONED_PARTS_LIMIT) {
-    known = new Map();
-    zonedPartsCache.set(timezone, known);
-  }
-  known.set(bucket, parts);
-  return parts;
+  const minuteMs = Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+  const offsetMs = cachedOffsetMsAt(minuteMs, timezone);
+  if (offsetMs === null) return formattedZonedParts(new Date(minuteMs), timezone);
+  return partsFromLocalMinuteMs(minuteMs + offsetMs);
 }
 
 export function formattedZonedParts(date: Date, timezone: string): CalendarParts {
@@ -387,7 +671,6 @@ export function formattedZonedParts(date: Date, timezone: string): CalendarParts
   return { year, month, day, weekday, hour, minute };
 }
 
-const DAY_MS = 86_400_000;
 const DAYS_OF_A_YEAR = Array.from({ length: 366 }, (_, day) => day);
 const sameClockCache = new Map<string, boolean>();
 
@@ -433,15 +716,21 @@ function validateTimezone(timezone: string): void {
 }
 
 function parseCron(expression: string): CronSpec {
-  const values = expression.trim().split(/\s+/);
+  const trimmed = expression.trim();
+  const cached = cronSpecCache.get(trimmed);
+  if (cached) return cached;
+  const values = trimmed.split(/\s+/);
   if (!hasFiveFields(values)) throw new RoutineInputError(sourceText("error.backend.routineCronFields"));
-  return cronSpec(
+  const spec = cronSpec(
     parseCronField(values[0], 0, 59, "minute"),
     parseCronField(values[1], 0, 23, "hour"),
     parseCronField(values[2], 1, 31, "day"),
     parseCronField(values[3], 1, 12, "month"),
     parseCronField(values[4], 0, 6, "weekday", true),
   );
+  if (cronSpecCache.size >= CRON_SPEC_CACHE_LIMIT) cronSpecCache.clear();
+  cronSpecCache.set(trimmed, spec);
+  return spec;
 }
 
 const CRON_COLUMNS = ["minute", "hour", "day", "month", "weekday"];

@@ -1,4 +1,8 @@
 import {
+  CHAT_BACKDROP_PAUSE_PARAMETER,
+  CHAT_BACKDROP_SCRIPTED_PAUSE_BRIDGE,
+  CHAT_BACKDROP_STATIC_PAUSE_STYLE,
+  CHAT_BACKDROP_STATIC_REST_STYLE,
   CHAT_VISUAL_FRAME_SANDBOX,
   CHAT_VISUAL_NO_DNS_PREFETCH,
   CHAT_VISUAL_STANDALONE_PARAMETER,
@@ -31,8 +35,24 @@ const STATIC_PAGE_POLICY = `sandbox; ${STATIC_PREVIEW_POLICY}`;
 
 export function staticChatVisualOptions(url: URL): ChatVisualDocumentOptions | null {
   if (url.searchParams.get(CHAT_VISUAL_STATIC_PARAMETER) !== "1") return null;
+  const backdrop = url.searchParams.get(CHAT_BACKDROP_PAUSE_PARAMETER);
+  if (backdrop !== null && backdrop !== "still" && backdrop !== "rest") return null;
   const appearance = url.searchParams.get(CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER);
   return appearance === "light" || appearance === "dark" ? { theme: chatVisualAppTheme(appearance), appearance } : {};
+}
+
+export function isBackdropBridgeUrl(url: URL): boolean {
+  return url.searchParams.size === 1 && url.searchParams.get(CHAT_BACKDROP_PAUSE_PARAMETER) === "bridge";
+}
+
+export function backdropPauseHead(url: URL, staticPage: boolean): string {
+  if (staticPage) {
+    const backdrop = url.searchParams.get(CHAT_BACKDROP_PAUSE_PARAMETER);
+    if (backdrop === "still") return CHAT_BACKDROP_STATIC_PAUSE_STYLE;
+    if (backdrop === "rest") return CHAT_BACKDROP_STATIC_REST_STYLE;
+    return "";
+  }
+  return isBackdropBridgeUrl(url) ? CHAT_BACKDROP_SCRIPTED_PAUSE_BRIDGE : "";
 }
 
 export function isStandaloneChatVisual(url: URL): boolean {

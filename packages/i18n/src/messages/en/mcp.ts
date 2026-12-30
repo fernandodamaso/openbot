@@ -23,6 +23,7 @@ export const messages = defineMessages("mcp", {
   "mcp.local.docs": "Setup guide",
   "mcp.signIn.description":
     "Sign in to your {name} account. OpenBot gets the tools that account can reach, and no password.",
+  "mcp.signIn.preparing": "Preparing the sign-in…",
   "mcp.signIn.waiting": "Waiting for the browser…",
   "mcp.signIn.continue": "Continue to {name}",
   "mcp.signIn.connectAgain": "Connect again",

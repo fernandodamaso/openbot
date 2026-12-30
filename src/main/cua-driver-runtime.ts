@@ -313,6 +313,10 @@ export class CuaDriverRuntime {
     this.#tap.turnEnded(agentId, threadId);
   }
 
+  releaseComputerUseAgent(agentId: string): void {
+    this.#tap.releaseAgent(agentId);
+  }
+
   computerUseAddress(agentId: string): string | null {
     return this.mcpServerForProviders() === null ? null : this.#tap.addressFor(agentId);
   }

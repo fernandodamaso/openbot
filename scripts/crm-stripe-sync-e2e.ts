@@ -492,14 +492,15 @@ try {
       }),
     );
     await applied(token, { kind: "agent-access", agentIds: [agent.id] });
-    const { proposalId } = await Effect.runPromise(
+    const [outcome] = await Effect.runPromise(
       current().crm.agentPropose(agent.id, {
-        change: { kind: "customer-update", customerId: beta, patch: { stripeCustomerId: "cus_other" } },
+        changes: [{ kind: "customer-update", customerId: beta, patch: { stripeCustomerId: "cus_other" } }],
         reason: "The billing system moved.",
         threadId: null,
       }),
     );
-    return { acme, beta, agentId: agent.id, proposalId };
+    assert.ok(outcome?.status === "pending");
+    return { acme, beta, agentId: agent.id, proposalId: outcome.proposalId };
   });
 
   await step("connect: a secret key, an unknown key and a key without a permission are refused", async () => {
@@ -704,7 +705,7 @@ try {
     const agentRefusal = await Effect.runPromise(
       current()
         .crm.agentPropose(before.agentId, {
-          change: { kind: "payment-paid", paymentIds: [b1.id], paidAt: new Date().toISOString() },
+          changes: [{ kind: "payment-paid", paymentIds: [b1.id], paidAt: new Date().toISOString() }],
           reason: "The customer says they paid.",
           threadId: null,
         })

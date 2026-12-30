@@ -5,6 +5,7 @@ import voiceStart from "@/assets/sounds/voice-start.wav";
 import { returnPhoneAudioSoon } from "./phone-audio";
 import { speechNative } from "./speech-native";
 import { useVoiceSettings } from "./voice-settings";
+import { watchAudioActive } from "./watch-audio";
 
 const CUE_ASSETS = { start: voiceStart, end: voiceEnd } as const;
 type VoiceCue = keyof typeof CUE_ASSETS;
@@ -94,5 +95,5 @@ export async function playVoiceCue(cue: VoiceCue, player: CuePlayer): Promise<bo
 }
 
 export function voiceCuesOn(): boolean {
-  return useVoiceSettings.getState().cues;
+  return useVoiceSettings.getState().cues && !watchAudioActive();
 }

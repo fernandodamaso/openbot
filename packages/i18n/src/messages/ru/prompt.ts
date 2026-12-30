@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Запретить",
   "prompt.approval.cut":
     "На этой карточке только начало запроса, поэтому его можно только отклонить. Если кнопка «Разрешить» скоро не появится, обновите OpenBot на сервере.",
+  "prompt.approval.loadingWhole": "Загрузка полного запроса…",
+  "prompt.approval.wholeFailed":
+    "OpenBot не удалось загрузить полный запрос. Возможно, он слишком длинный для показа. Повторите попытку или отклоните запрос и попросите агента сделать его короче.",
+  "prompt.approval.wholeInChat":
+    "Эта карточка показывает только начало запроса, поэтому его можно только отклонить. Откройте чат агента, чтобы загрузить полный запрос.",
   "prompt.approval.skill.replaceTitle": "Заменить навык {skill} версией v{version}?",
   "prompt.approval.skill.removeTitle": "Удалить навык {skill}?",
   "prompt.approval.skill.editsLost": "Ваши правки в {files} будут потеряны.",
@@ -115,6 +120,8 @@ export const messages = {
     other: "Эти {count} видео стоят {cost}. У вас {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Эти изображения и видео стоят {cost}. У вас {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Бесплатные кредиты ({free}) не подходят для {model}.",
+  "prompt.creditsHold.freeNotForModels": "Бесплатные кредиты ({free}) не подходят для этих моделей.",
   "prompt.creditsHold.agentsOffAdmin":
     "Агенты на этом сервере не могут использовать кредиты. Включите это, чтобы продолжить.",
   "prompt.creditsHold.agentsOffMember":

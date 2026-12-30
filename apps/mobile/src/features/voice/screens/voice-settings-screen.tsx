@@ -33,11 +33,12 @@ import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { useText } from "@/shared/lib/text";
 import { Check, Play, Square } from "@/shared/ui/icons";
 import { DictationLanguageSection } from "../components/dictation-language-section";
+import { GeminiLiveServerRows } from "../components/gemini-live-servers";
 import { GptLiveServerRows } from "../components/gpt-live-servers";
 import { PauseSlider } from "../components/pause-slider";
 import { useVoicePreview } from "../components/use-voice-preview";
 import { loadElevenLabsVoices, useElevenLabsVoices } from "../model/elevenlabs-voices";
-import { liveVoiceWebRtc } from "../model/live-voice-webrtc";
+import { hasWebRtcNativeModule } from "../model/live-voice-webrtc";
 import { takesModelLanguage } from "../model/recognition-language";
 import { checkRecognitionModels } from "../model/recognition-models";
 import { canChangeReplySpeed } from "../model/reply-voice";
@@ -250,7 +251,7 @@ function GptLiveSection({ onError }: { onError: (message: string, cause: unknown
             label={t("mobile.settings.voice.gptLive.title")}
             dark={theme === "dark"}
             onValueChange={(gptLive) =>
-              void saveVoiceSettings({ gptLive }).catch((cause: unknown) =>
+              void saveVoiceSettings({ gptLive, ...(gptLive ? { geminiLive: false } : {}) }).catch((cause: unknown) =>
                 onError(t("mobile.settings.saveFailed"), cause),
               )
             }
@@ -276,6 +277,40 @@ function GptLiveSection({ onError }: { onError: (message: string, cause: unknown
           <GptLiveServerRows />
         </SettingsSection>
       </Disclosure>
+    </>
+  );
+}
+
+function GeminiLiveSection({ onError }: { onError: (message: string, cause: unknown) => void }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const ready = useVoiceSettings((state) => state.ready);
+  const enabled = useVoiceSettings((state) => state.geminiLive);
+  return (
+    <>
+      <SettingsSection footer={t("mobile.settings.voice.geminiLive.footer")}>
+        <SettingsRow>
+          <SettingsSwitch
+            value={enabled}
+            disabled={!ready}
+            label={t("mobile.settings.voice.geminiLive.title")}
+            dark={theme === "dark"}
+            onValueChange={(geminiLive) =>
+              void saveVoiceSettings({ geminiLive, ...(geminiLive ? { gptLive: false } : {}) }).catch(
+                (cause: unknown) => onError(t("mobile.settings.saveFailed"), cause),
+              )
+            }
+          />
+        </SettingsRow>
+      </SettingsSection>
+      {enabled ? (
+        <SettingsSection
+          title={t("mobile.settings.voice.gptLive.serversTitle")}
+          footer={t("mobile.settings.voice.geminiLive.serversFooter")}
+        >
+          <GeminiLiveServerRows />
+        </SettingsSection>
+      ) : null}
     </>
   );
 }
@@ -363,7 +398,8 @@ export function VoiceSettingsScreen() {
         />
       ) : null}
       <ConversationSection onError={showError} />
-      {liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null}
+      {hasWebRtcNativeModule || layoutPreview ? <GptLiveSection onError={showError} /> : null}
+      <GeminiLiveSection onError={showError} />
       <SaveError error={error?.text ?? preview.error} cause={error?.cause} className="px-4" />
     </SettingsContent>
   );

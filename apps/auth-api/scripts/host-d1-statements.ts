@@ -212,7 +212,22 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
   {
-    key: "src/server/remote-control-plane.ts#batch:4d4f5ebbe36a",
+    key: "src/server/remote-control-plane.ts#batch:0cf65cbc6adb",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#batch:1b793e45c3b4",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#batch:67dc6c1f4bb8",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#batch:ed38620dc567",
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
@@ -236,16 +251,7 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
-  {
-    key: "src/server/remote-control-plane.ts#batch:8cbc16daf1c8",
-    reason: AUTH_EVENTS,
-    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
-  },
-  {
-    key: "src/server/remote-control-plane.ts#batch:90f99e0bd04f",
-    reason: AUTH_EVENTS,
-    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
-  },
+
   {
     key: "src/server/remote-control-plane.ts#batch:a983f407a799",
     reason: ACCOUNT_REVOKE,
@@ -271,11 +277,7 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },
-  {
-    key: "src/server/remote-control-plane.ts#batch:dfabe89c3465",
-    reason: AUTH_EVENTS,
-    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
-  },
+
   {
     key: "src/server/remote-control-plane.ts#batch:e2e624c9c516",
     reason: AUTH_EVENTS,
@@ -323,6 +325,11 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
   },
   {
     key: "src/server/remote-control-plane.ts#statement:cc7b7a166125",
+    reason: AUTH_EVENTS,
+    writeModeTest: AUTH_EVENT_OUTBOX_TEST,
+  },
+  {
+    key: "src/server/remote-control-plane.ts#statement:e0a7eac775e6",
     reason: AUTH_EVENTS,
     writeModeTest: AUTH_EVENT_OUTBOX_TEST,
   },

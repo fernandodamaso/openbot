@@ -367,7 +367,12 @@ export class LiveActivityPushService {
     const reads = this.#options.agents.listConversationReads(viewer.memberId, viewer.readOptions);
     const replies =
       registration.target.platform === "android" ? this.#options.notifiedReplies?.(registration.sessionId) : null;
-    const unread = Object.entries(reads).filter(([agentId, read]) => read.unreadCount > 0 && !hidden.has(agentId));
+    const userHidden = new Set(
+      this.#options.agents.listAgents().flatMap((agent) => (agent.hiddenAt === undefined ? [] : [agent.id])),
+    );
+    const unread = Object.entries(reads).filter(
+      ([agentId, read]) => read.unreadCount > 0 && !hidden.has(agentId) && !userHidden.has(agentId),
+    );
     const shown = unread.filter(([agentId, read]) => {
       const notified = replies?.sent.get(agentId);
       return !(

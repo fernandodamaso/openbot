@@ -1,4 +1,3 @@
-import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
 import { hostUpdateAvailable } from "@openbot/contracts/ipc";
 import { WAKE_RECONNECT_STATES } from "@openbot/team-client/hosted-server-wake";
 import { router } from "expo-router";
@@ -35,6 +34,7 @@ import { timeZoneLabel } from "@/features/servers/model/time-zones";
 import { googleAppsMonthView, useGoogleAppsUsage } from "@/features/servers/model/use-google-apps-usage";
 import { useLockedAction } from "@/features/servers/model/use-locked-action";
 import { useServerBrowserProfiles } from "@/features/servers/model/use-server-browser-profiles";
+import { serverMemberLimit } from "@/features/servers/model/use-server-members";
 import { useServerProviders } from "@/features/servers/model/use-server-providers";
 import { signalLatencyTone, useServerSignalHome } from "@/features/servers/model/use-server-signal-home";
 import { useServerSites } from "@/features/servers/model/use-server-sites";
@@ -133,6 +133,7 @@ export function ServerPeopleSection({ server }: { server: MobileServer }) {
   const { t } = useText();
   const incoming = useServerRowShown(server.id, "canManageOpenBotMcp");
   const memberCount = useMobileWorkspaceSelector((workspace) => workspace.memberCountByServer[server.id]);
+  const memberLimit = serverMemberLimit(server);
   return (
     <SettingsSection title={t("mobile.server.settings.peopleSection")}>
       <LinkRow
@@ -144,10 +145,7 @@ export function ServerPeopleSection({ server }: { server: MobileServer }) {
         trailing={
           memberCount === undefined ? undefined : (
             <TrailingValue
-              value={t("mobile.server.settings.memberCount", {
-                count: memberCount,
-                limit: server.memberLimit ?? DEFAULT_TEAM_MEMBER_LIMIT,
-              })}
+              value={t("mobile.server.settings.memberCount", { count: memberCount, limit: memberLimit })}
             />
           )
         }

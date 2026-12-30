@@ -69,6 +69,10 @@ export class DuplicationGate {
     return agents.filter((agent) => !this.#pendingAgents.has(agent.id));
   }
 
+  isVisible(agentId: string): boolean {
+    return !this.#pendingAgents.has(agentId);
+  }
+
   readonly duplicate = Effect.fn("Agent.duplicate")(function* (
     this: DuplicationGate,
     sourceAgentId: string,

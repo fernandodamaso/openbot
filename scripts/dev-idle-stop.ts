@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import type { UsedDevApp } from "./dev-automation/dev-activity-file";
 
-const DEFAULT_IDLE_MINUTES = 60;
+const SMALL_MEMORY_BYTES = 16 * 1024 ** 3;
+const DEFAULT_IDLE_MINUTES = totalmem() <= SMALL_MEMORY_BYTES ? 20 : 60;
 const SHORTEST_IDLE_MINUTES = 5;
 const LONGEST_CHECK_INTERVAL_MS = 60_000;
 const CHECKS_PER_IDLE_PERIOD = 5;

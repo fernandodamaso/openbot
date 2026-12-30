@@ -48,6 +48,10 @@ export const messages = {
     "L’enregistrement d’installation de cette compétence est endommagé. Réparez la compétence ou supprimez-la.",
   "error.skill.installPathSymlink":
     "Les chemins d’installation des compétences ne peuvent pas contenir de liens symboliques.",
+  "error.skill.installPathLinked":
+    "OpenBot ne peut pas modifier cette compétence, car {path} dans le dossier de l’agent est un lien. Si vous n’avez pas besoin de ce lien, remplacez-le par une copie des fichiers vers lesquels il pointe, puis réessayez.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot ne peut pas modifier cette compétence, car le dossier de l’agent est un lien qui n’ouvre aucun dossier. Restaurez le dossier vers lequel il pointe, puis réessayez.",
   "error.skill.duplicateSlug": "Deux compétences s’appellent « {slug} ». Renommez l’une d’elles avant la publication.",
   "error.skill.publishNeedsRepair": "{name} a des modifications locales ou doit être réparée avant la publication.",
   "error.skill.publishUntracked":

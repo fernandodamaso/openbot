@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "حاول مرة أخرى.",
   "mobile.chat.dictation.microphoneUnavailable":
     "تعذّر تشغيل الميكروفون. قد تكون هناك مكالمة أو تطبيق آخر يستخدمه. أنهِ ذلك، ثم حاول مرة أخرى.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "لم يبدأ تشغيل الميكروفون. أغلق التطبيقات الأخرى التي تستخدم الميكروفون أو تغيّر صوت هذا الهاتف، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.dictation.unavailable": "الإملاء غير متاح",
   "mobile.chat.dictation.languageUnsupported": "لا يدعم التعرّف على الكلام لغتك.",
   "mobile.chat.dictation.serviceUnavailable": "التعرّف على الكلام متوقف أو غير متاح على هذا الجهاز.",
@@ -377,14 +379,21 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "لم يتم إرسال الرسالة. تحدّث مرة أخرى.",
   "mobile.chat.liveVoice.offline": "الخادم غير متصل. تستمر المحادثة عند عودة الاتصال.",
   "mobile.chat.liveVoice.speakFailed": "تعذّرت قراءة الرد بصوت عالٍ.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "لم يبدأ تشغيل مكبر الصوت. أغلق التطبيقات الأخرى التي تشغّل صوت هذا الهاتف أو تغيّره، ثم حاول مرة أخرى. إذا لم يساعد ذلك، فأعد تشغيل الهاتف.",
   "mobile.chat.liveVoice.voiceNotReady": "اختر صوت الرد في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.voiceMissingTitle": "صوت الرد غير جاهز",
+  "mobile.chat.liveVoice.languageTitle": "لغة خاطئة؟",
+  "mobile.chat.liveVoice.languageBody":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
+  "mobile.chat.liveVoice.languageAction": "اختيار اللغة",
   "mobile.chat.liveVoice.voiceModelMissing": "لبدء محادثة صوتية، نزّل نموذج الصوت من الإعدادات > الصوت.",
   "mobile.chat.liveVoice.languageUnsupported":
     "لا يستطيع Supertonic 3 قراءة هذه اللغة. اختر صوت رد آخر في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "لم يقبل ElevenLabs مفتاح API.",
   "mobile.chat.liveVoice.elevenLabsPermission": "ينقص مفتاح ElevenLabs إذنٌ. تحقق منه في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.networkNeeded": "يحتاج ElevenLabs إلى اتصال بالشبكة.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "لم يرد ElevenLabs. تحقّق من اتصالك، ثم حاول مرة أخرى.",
   "mobile.chat.liveVoice.voiceServerFailed": "تعذّر على خادم الصوت قراءة الرد. تحقّق منه في الإعدادات > الصوت.",
   "mobile.chat.liveVoice.gptUnsupported": "هذا الخادم لا يدعم GPT Live Voice. حدّث OpenBot على الكمبيوتر الذي يشغّله.",
   "mobile.chat.liveVoice.gptFailed": "تعذّر بدء GPT Live Voice. ألغِ كتم الميكروفون للمحاولة مرة أخرى.",
@@ -529,6 +538,7 @@ export const messages = {
   },
   "mobile.chat.message.oneFile": "ملف واحد",
   "mobile.chat.message.text": "نص الرسالة",
+  "mobile.chat.message.showFull": "عرض الرسالة كاملة",
   "mobile.chat.message.addReaction": "إضافة تفاعل",
   "mobile.chat.message.react": "التفاعل بـ {emoji}",
   "mobile.chat.message.moreEmoji": "المزيد من الرموز التعبيرية",
@@ -784,6 +794,7 @@ export const messages = {
   "mobile.chat.activity.thinking": "جارٍ التفكير…",
   "mobile.chat.activity.starting": "جارٍ تشغيل {provider}…",
   "mobile.chat.activity.waitingForProvider": "في انتظار {provider}…",
+  "mobile.chat.activity.backgroundWork": "في انتظار العمل في الخلفية…",
   "mobile.chat.providerSilent": {
     zero: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",
     one: "لم يرسل {provider} أي تحديث منذ دقيقة واحدة.",

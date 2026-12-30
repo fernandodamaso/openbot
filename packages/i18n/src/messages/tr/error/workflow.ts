@@ -104,6 +104,10 @@ export const messages = {
   "error.workflow.emailRefused": "Posta sunucusu e-postayı reddetti. Adresleri ve e-postanın boyutunu kontrol edin.",
   "error.workflow.emailUncertain":
     "E-posta yolda durdu. Gönderilmiş olabilir. Yeniden denemeden önce Gönderilen klasörüne bakın.",
+  "error.workflow.emailSecretDraft":
+    "OpenBot e-postayı göndermedi, çünkü içinde kayıtlı bir parola veya anahtar var. E-posta Taslaklar klasöründe ve o yerde [redacted] yazıyor. Taslağı kontrol edip oradan gönderin.",
+  "error.workflow.emailSecretNoDraft":
+    "OpenBot e-postayı göndermedi, çünkü içinde kayıtlı bir parola veya anahtar var. Taslak da kaydedilemedi. Parolayı veya anahtarı iş akışından çıkarıp yeniden deneyin.",
   "error.workflow.emailDisabled":
     "Bu sunucuda e-posta kapalı. Bir sahip veya yönetici bunu sunucu ayarlarından açabilir.",
   "error.workflow.outputConnectionOff":

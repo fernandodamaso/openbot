@@ -114,7 +114,7 @@ export function ConnectAccount(props: {
   const { t } = useText();
   const errorId = `email-connect-error-${createUniqueId()}`;
   const model = untrack(() => props.model);
-  const kept = model.connectDraft();
+  const kept = untrack(() => model.connectDraft());
   const [draft, setDraft] = createStore<ConnectDraft>({
     address: kept?.address ?? "",
     password: "",

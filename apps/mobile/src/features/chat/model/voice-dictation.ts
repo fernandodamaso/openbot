@@ -287,6 +287,11 @@ export const microphoneUnavailableNotice: DictationNotice = {
   message: "mobile.chat.dictation.microphoneUnavailable",
 };
 
+export const microphoneNotStartedNotice: DictationNotice = {
+  title: "mobile.chat.dictation.stopped",
+  message: "mobile.chat.dictation.microphoneDidNotStart",
+};
+
 export const noWordsNotice: DictationNotice = {
   title: "mobile.chat.dictation.stopped",
   message: "mobile.chat.dictation.noWords",

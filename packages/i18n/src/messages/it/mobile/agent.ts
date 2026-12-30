@@ -276,6 +276,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Dai segreto",
   "mobile.agent.webhook.giveFailed": "Impossibile dare il segreto di firma all'agente. Riprova.",
   "mobile.agent.webhook.given": "{name} ha il nuovo segreto di firma.",
+  "mobile.agent.webhook.verifyNotion": "Verifica webhook di Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "In attesa di Notion… Crea la sottoscrizione webhook in Notion con l’endpoint sopra.",
+  "mobile.agent.webhook.notionReady":
+    "Incolla questo token in Notion per verificare. OpenBot lo ha salvato come segreto di firma.",
+  "mobile.agent.webhook.notionToken": "Token di verifica Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copia token di verifica",
+  "mobile.agent.webhook.notionFailed": "Impossibile avviare la verifica di Notion.",
+  "mobile.agent.webhook.notionExpired": "Verifica scaduta. Riavvia per attendere Notion.",
+  "mobile.agent.webhook.notionCancel": "Annulla verifica",
   "mobile.agent.webhook.activity": "Cronologia attività",
   "mobile.agent.webhook.activityFailed": "Impossibile caricare l’attività. Riprova.",
   "mobile.agent.webhook.activity.ignored": "Ignorato",
@@ -446,6 +456,12 @@ export const messages = {
   "mobile.agent.host.automation": "Script locali",
   "mobile.agent.host.automationFooter":
     "Lascia che gli script sull'host inviino messaggi, eseguano routine, rispondano alle domande e accettino o rifiutino le approvazioni",
+  "mobile.agent.host.automationOff": "Disattivato",
+  "mobile.agent.host.automationView": "Solo lettura",
+  "mobile.agent.host.automationFull": "Completo",
+  "mobile.agent.host.automationFooterOff": "Gli script locali non possono vedere né controllare questo agente.",
+  "mobile.agent.host.automationFooterView":
+    "Gli script locali possono leggere nome, avatar e stato di questo agente. Non possono inviare messaggi, avviare routine o accettare approvazioni.",
   "mobile.agent.host.failed": "Questa impostazione non è stata modificata.",
   "mobile.agent.host.unsupported": "Da un dispositivo remoto questo host non permette di cambiare queste impostazioni.",
   "mobile.agent.backupModels.title": "Modelli di riserva",

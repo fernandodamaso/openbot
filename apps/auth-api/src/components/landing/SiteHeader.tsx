@@ -1,5 +1,6 @@
 import { Star } from "@openbot/ui/icons";
 import { createSignal, onSettled } from "solid-js";
+import { GITHUB_STAR_COUNT } from "../../lib/github-stars";
 import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
 import { SiteLogoLink } from "../brand/SiteLogoLink";
 import { Button, ButtonLink } from "../ui/button";
@@ -7,9 +8,6 @@ import { SiteLanguageMenu } from "./SiteLanguageMenu";
 import { SiteMobileMenu } from "./SiteMobileMenu";
 import { SiteNavigationMenu } from "./SiteNavigationMenu";
 import { useSiteChrome } from "./SiteText";
-
-const githubStars = Number(import.meta.env.VITE_OPENBOT_GITHUB_STARS) || 16_585;
-const starCount = githubStars < 1_000 ? String(githubStars) : `${(githubStars / 1_000).toFixed(1)}k`;
 
 export interface SiteHeaderProps {
   page: "landing" | "content";
@@ -66,7 +64,7 @@ export function SiteHeader(props: SiteHeaderProps) {
           <a href={OPENBOT_LINKS.repository} target="_blank" rel={EXTERNAL_LINK_REL} class="site-github">
             <span class="sr-only">{text().github}</span>
             <Star size={13} aria-hidden="true" />
-            <bdi dir="ltr">{starCount}</bdi>
+            <bdi dir="ltr">{GITHUB_STAR_COUNT}</bdi>
           </a>
         </div>
         <SiteNavigationMenu />

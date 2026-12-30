@@ -11,6 +11,7 @@ import {
 } from "./admin-wire";
 
 export const AGENT_MEET_MODEL_CAPABILITY = "agent-meet-model-v1";
+export const AGENT_MEET_TINYASR_CAPABILITY = "agent-meet-tinyasr-v1";
 export const MEET_MODEL_ROUTE = "/v1/admin/meet/model";
 
 const request: AdminDecoder = (value) => {

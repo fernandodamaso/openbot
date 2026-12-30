@@ -1,0 +1,117 @@
+.audience-visual-model {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 480px;
+  padding: 24px var(--audience-example-inset) var(--audience-example-inset);
+}
+
+.audience-visual-model-name {
+  display: grid;
+  justify-items: center;
+  margin: 8px 0 18px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 24px;
+}
+
+.audience-visual-model-name span {
+  color: var(--openbot-text-muted);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+
+.audience-visual-model-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 320px);
+  padding: 5px;
+  border: 1px solid var(--audience-visual-line);
+  border-radius: 19px;
+  background: var(--audience-visual-surface);
+}
+
+.audience-visual-model-thumb {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  bottom: 5px;
+  width: calc(50% - 5px);
+  border-radius: 14px;
+  background: var(--openbot-paper);
+}
+
+.audience-visual-model-plan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 48px;
+  color: var(--openbot-text-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.audience-visual-model-plan[data-active] {
+  color: var(--audience-visual-ink);
+}
+
+.audience-visual-model-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.audience-visual .audience-visual-model-plan[data-active] .audience-visual-model-logo {
+  color: var(--audience-visual-ink);
+}
+
+.audience-visual-model-keeps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience-visual-model-keeps li {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--openbot-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.audience-visual-model-keeps li + li {
+  border-inline-start: 1px solid var(--audience-visual-line);
+}
+
+.audience-visual-model-keeps .audience-visual-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--openbot-text-primary);
+}
+
+@container audience-visual (min-width: 400px) {
+  .audience-visual-model-keeps li {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="true"] .audience-visual-model-thumb {
+    animation: audience-visual-switch 640ms cubic-bezier(0.65, 0, 0.2, 1) 420ms backwards;
+  }
+}
+
+@keyframes audience-visual-switch {
+  from {
+    transform: translateX(-100%);
+  }
+}

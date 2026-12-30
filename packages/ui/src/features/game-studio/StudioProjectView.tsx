@@ -1,5 +1,6 @@
 import type { StudioStarterApp } from "@openbot/contracts/game-studio";
 import type { AgentApproval, AgentEvent, AttachmentSummary } from "@openbot/contracts/ipc";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Bubble, BubbleContent, Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -21,6 +22,7 @@ import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import { SubagentGroup } from "../conversation/Subagents";
 import type { SendShortcut } from "../conversation/send-shortcut";
+import { GameStatusSlot } from "./game-actions-slot";
 import { StudioComposer, type StudioModelPicker } from "./StudioComposer";
 import {
   createFileDrag,
@@ -90,6 +92,7 @@ export function StudioProjectView(props: {
   prompt?: ProjectPrompt | undefined;
   approval?: AgentApproval | undefined;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onAnswer: (question: ProjectPrompt, answers: Record<string, string[]>) => Promise<boolean>;
   onApprove: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   onChange: (value: string) => void;
@@ -107,6 +110,7 @@ export function StudioProjectView(props: {
   const messages = createMemo(() => props.messages.filter(isDockMessage));
   const rows = createMemo(() => props.messages.flatMap(studioRow));
   const waiting = () => props.approval || props.prompt;
+  const settling = () => !props.failed && (!props.loaded || props.hasGame === undefined);
   const promptKey = () => props.prompt && `${props.prompt.turnId}:${props.prompt.requestId}`;
   const answeredApproval = createHeldApproval<AgentApproval>(() => props.id);
   const shownApproval = () => props.approval ?? answeredApproval.held() ?? undefined;
@@ -164,6 +168,7 @@ export function StudioProjectView(props: {
   );
   const fileDrag = createFileDrag();
   let project: HTMLElement | undefined;
+  const [status, setStatus] = createSignal<HTMLElement>();
   const [space, setSpace] = createSignal({ width: 0, height: 0 });
   function measure() {
     if (!project?.clientWidth) return;
@@ -278,7 +283,7 @@ export function StudioProjectView(props: {
         data-history-open={props.historyOpen ? "" : undefined}
         style={{ "--studio-chat-size": `${chatSize()}px` }}
       >
-        <div id={`studio-chat-${props.id}`} class="studio-discussion">
+        <div id={`studio-chat-${props.id}`} class="studio-discussion" data-settling={settling() ? "" : undefined}>
           <ChatRunDock dock={runDock} onReveal={revealCard} />
           <div
             class="studio-log"
@@ -419,6 +424,7 @@ export function StudioProjectView(props: {
                       onApprove={() => props.onApprove(approval(), "accept")}
                       onReject={() => props.onApprove(approval(), "decline")}
                       media={props.media}
+                      wholeApproval={props.wholeApproval}
                       onHold={answeredApproval.hold(approval())}
                     />
                   )}
@@ -426,6 +432,7 @@ export function StudioProjectView(props: {
               )}
             </Show>
           </div>
+          <div class="studio-status" role="status" ref={setStatus} />
           <Show when={showIdeas() && chips().length > 0}>
             <ScrollEdges axis="x" class="studio-ideas-row" label={t("app.gameStudio.ideas")}>
               <ul class="studio-ideas">
@@ -495,7 +502,7 @@ export function StudioProjectView(props: {
           </Show>
         </div>
         <div id={`studio-preview-${props.id}`} class="studio-stage" hidden={!props.previewOpen}>
-          {props.player}
+          <GameStatusSlot value={status}>{props.player}</GameStatusSlot>
         </div>
         {props.history}
       </section>

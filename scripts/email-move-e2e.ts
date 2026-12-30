@@ -8,8 +8,10 @@ import { createServer, type TLSSocket } from "node:tls";
 import type { EmailMessageRef } from "@openbot/contracts/ipc";
 import { Effect, Result } from "effect";
 import { moveMessages } from "../src/main/email/email-apply";
+import { BoundedCache } from "../src/main/email/email-cache";
 import { listFolders } from "../src/main/email/email-folders";
 import { closeImap, connectImap, failureContext, imapSession } from "../src/main/email/email-imap";
+import { readArrivalMessage, readThread } from "../src/main/email/email-read";
 import { type E2eStep, makeStep } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/email-move-e2e");
@@ -25,6 +27,56 @@ interface Behavior {
   confirmsMoves: boolean;
   ignoresMoves: boolean;
   refusesFetchAfterMove: boolean;
+}
+
+interface TextPart {
+  type: "plain" | "html";
+  parameters: Record<string, string>;
+  text: string;
+}
+
+interface Multipart {
+  kind: "alternative" | "mixed";
+  parts: BodyPart[];
+}
+
+type BodyPart = TextPart | Multipart;
+
+interface Message {
+  flags: string;
+  body: BodyPart;
+}
+
+function sourceOf(part: BodyPart, depth = 0): string {
+  if ("parts" in part) {
+    const boundary = `level-${depth}`;
+    const inner = part.parts.map((child) => `--${boundary}\r\n${sourceOf(child, depth + 1)}\r\n`).join("");
+    return `Content-Type: multipart/${part.kind}; boundary="${boundary}"\r\n\r\n${inner}--${boundary}--\r\n`;
+  }
+  const parameters = Object.entries(part.parameters).map(([name, value]) => `; ${name}="${value}"`);
+  return `Content-Type: text/${part.type}${parameters.join("")}\r\n\r\n${part.text}`;
+}
+
+function structureOf(part: BodyPart): string {
+  if ("parts" in part) return `(${part.parts.map(structureOf).join("")} "${part.kind}")`;
+  const parameters = Object.entries(part.parameters).map(([name, value]) => `"${name}" "${value}"`);
+  const list = parameters.length > 0 ? `(${parameters.join(" ")})` : "NIL";
+  return `("TEXT" "${part.type}" ${list} NIL NIL "8BIT" ${part.text.length} ${part.text.split("\n").length})`;
+}
+
+function textsOf(part: BodyPart, key = ""): [string, string][] {
+  if (!("parts" in part)) return [[key || "1", part.text]];
+  return part.parts.flatMap((child, index) => textsOf(child, key ? `${key}.${index + 1}` : `${index + 1}`));
+}
+
+function fetchedContent({ flags, body }: Message, request: string): string {
+  const literal = (name: string, text: string) => `${name}<0> {${text.length}}\r\n${text}`;
+  const source = sourceOf(body);
+  const items = [`FLAGS (${flags})`, `RFC822.SIZE ${source.length}`, `BODYSTRUCTURE ${structureOf(body)}`];
+  if (request.includes("BODY.PEEK[]")) items.push(literal("BODY[]", source));
+  for (const [key, text] of textsOf(body))
+    if (request.includes(`BODY.PEEK[${key}]`)) items.push(literal(`BODY[${key}]`, text));
+  return ` ${items.join(" ")}`;
 }
 
 const USUAL: Behavior = { confirmsMoves: true, ignoresMoves: false, refusesFetchAfterMove: false };
@@ -43,11 +95,13 @@ function uidsOf(set: string): number[] {
 class MailServer {
   readonly folders = new Map<FolderName, number[]>();
   readonly commands: string[] = [];
+  readonly messages = new Map<number, Message>();
   behavior = USUAL;
   #nextUid = 100;
 
   reset(folders: Partial<Record<FolderName, number[]>>, behavior: Partial<Behavior> = {}): void {
     this.commands.length = 0;
+    this.messages.clear();
     this.behavior = { ...USUAL, ...behavior };
     for (const name of Object.keys(FOLDERS)) if (isFolder(name)) this.folders.set(name, [...(folders[name] ?? [])]);
   }
@@ -61,7 +115,7 @@ class MailServer {
     let open: FolderName = "INBOX";
     let view: number[] = [];
     let moved = false;
-    const write = (line: string) => socket.write(`${line}\r\n`);
+    const write = (line: string) => socket.write(`${line}\r\n`, "latin1");
     const answer = (line: string) => {
       const [tag = "", ...words] = line.split(" ");
       const command = words[0]?.toUpperCase() === "UID" ? `UID ${words[1]?.toUpperCase()}` : words[0]?.toUpperCase();
@@ -88,7 +142,12 @@ class MailServer {
         this.commands.push(command);
         if (moved && this.behavior.refusesFetchAfterMove) return done("NO not now");
         const wanted = new Set(uidsOf(words[2] ?? ""));
-        for (const [index, uid] of view.entries()) if (wanted.has(uid)) write(`* ${index + 1} FETCH (UID ${uid})`);
+        for (const [index, uid] of view.entries()) {
+          if (!wanted.has(uid)) continue;
+          const message = this.messages.get(uid);
+          const content = message ? fetchedContent(message, line) : "";
+          write(`* ${index + 1} FETCH (UID ${uid}${content})`);
+        }
       }
       if (command === "UID MOVE") {
         this.commands.push(command);
@@ -181,6 +240,49 @@ async function move(
   );
 }
 
+function plainPart(text: string, parameters: Record<string, string> = { charset: "utf-8" }): TextPart {
+  return { type: "plain", parameters, text };
+}
+
+function htmlPart(text: string): TextPart {
+  return { type: "html", parameters: { charset: "utf-8" }, text };
+}
+
+async function readText(body: BodyPart, flags = ""): Promise<string | null> {
+  mail.reset({ INBOX: [1] });
+  mail.messages.set(1, { flags, body });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const client = yield* connectImap({ account, password: "move-password" }, false);
+      const session = imapSession(client, failureContext(account));
+      const read = yield* readArrivalMessage(session, { folderPath: "INBOX", uid: 1, messageId: null }, account);
+      yield* closeImap(client);
+      return read?.text ?? null;
+    }),
+  );
+}
+
+async function readHtml(body: BodyPart): Promise<string> {
+  mail.reset({ INBOX: [1] });
+  mail.messages.set(1, { flags: "", body });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const client = yield* connectImap({ account, password: "move-password" }, false);
+      const session = imapSession(client, failureContext(account));
+      const { reads } = yield* readThread(
+        (_folder, use) => use(session),
+        account,
+        [{ folderPath: "INBOX", uid: 1 }],
+        { sent: null, drafts: null, readsDrafts: false },
+        new BoundedCache(10),
+        { listedIds: null, empty: () => true, confirmNoReply: false, optionalReplies: null },
+      );
+      yield* closeImap(client);
+      return reads[0]?.message.html ?? "";
+    }),
+  );
+}
+
 const steps: E2eStep[] = [];
 const step = makeStep(steps, { deadlineMs: 20_000 });
 let passed = false;
@@ -237,6 +339,88 @@ try {
     mail.reset({ Junk: [1] });
     assert.deepEqual(await move("Junk", [1], "Junk"), { refs: [{ folderPath: "Junk", uid: 1 }] });
     assert.deepEqual(mail.commands, []);
+  });
+  await step("a page in the plain text part reads as words", async () => {
+    const styles = ".row { color: #333; }\r\n".repeat(200);
+    const pageOf = (words: string) =>
+      `<!DOCTYPE html><html><head><style>${styles}</style></head><body>${words}</body></html>`;
+    const page = pageOf("<p>Your parcel arrives on Friday.</p>");
+    const words = "Your parcel arrives on Friday.";
+    const footer = "Leave: <https://list.test/u>\nThank you";
+    const other = pageOf("<p>Code 0000</p>");
+    const empty = htmlPart("<html><body></body></html>");
+    const mixed = (...parts: BodyPart[]): Multipart => ({ kind: "mixed", parts });
+    const alternative = (...parts: BodyPart[]): Multipart => ({ kind: "alternative", parts });
+    const withFooter = `${words}\n\n${footer}`;
+    assert.equal(await readText(plainPart(page)), words);
+    assert.equal(await readText(plainPart(page, { charset: "utf-8", name: "body.html" })), words);
+    const named = plainPart(other, { charset: "utf-8", name: "body.html" });
+    assert.equal(await readText(alternative(named, htmlPart(page))), words);
+    assert.equal(await readText(plainPart(`${page}\r\n${footer}`)), withFooter);
+    assert.equal(await readText(mixed(plainPart(page), plainPart(footer))), withFooter);
+    const quoted = page.replace("<p>", '<p style="color:red"">');
+    assert.equal(await readText(plainPart(quoted)), words);
+    const closed =
+      "<button><b>Track</b></button><video><source src=v.mp4></video><svg><title>Logo</title><path/></svg><form>";
+    assert.equal(
+      await readText(plainPart(`${pageOf(`<p>${words}</p>${closed}`)}\n${footer}`)),
+      `${words}\nTrack\n\n${footer}`,
+    );
+    const openAtEnd = pageOf(`<p>${words}</p><video>`);
+    assert.equal(await readText(plainPart(openAtEnd)), words);
+    const question = "Ann <ann@host.test> says that </html> is missing.";
+    assert.equal(await readText(plainPart(`<body><p>Shop</p></body>\n${question}`)), `Shop\n\n${question}`);
+    assert.equal(
+      await readText(mixed(plainPart(page), plainPart(footer), plainPart(footer))),
+      `${withFooter}\n${footer}`,
+    );
+    const list = await readText(mixed(plainPart(page), htmlPart("<p>Shop list</p>")));
+    assert.deepEqual(list?.split(/\n+/u), [words, "Shop list"]);
+    const link = '<a href="https://shop.test/list">Shop list</a>';
+    for (const next of [htmlPart(link), alternative(plainPart("Shop list"), htmlPart(link))]) {
+      assert.ok((await readHtml(mixed(plainPart(page), next))).includes(link));
+      assert.match(
+        String(await readText(mixed(plainPart(page), next))),
+        /^Your parcel arrives on Friday\.\n+.*Shop list$/u,
+      );
+    }
+    assert.ok(!(await readHtml(mixed(plainPart(page), plainPart(footer)))).includes("&lt;p&gt;"));
+    assert.equal(await readText(alternative(plainPart(other), htmlPart(page))), words);
+    assert.equal(await readText(alternative(plainPart(page), empty)), words);
+    assert.equal(await readText(mixed(alternative(plainPart(page), empty), plainPart(footer))), withFooter);
+    const chosen = await readText(mixed(alternative(plainPart(other), htmlPart(page)), plainPart(footer)));
+    assert.deepEqual(chosen?.split(/\n+/u), [words, ...footer.split("\n")]);
+    assert.equal(await readText(plainPart(pageOf("<p>arriv\xe9 \xe0 Orl\xe9ans</p>"), {})), "arrivé à Orléans");
+  });
+  await step("a draft, a sentence and a piece of code stay as written", async () => {
+    const page = "<html><body><p>My own code</p></body></html>";
+    assert.equal(await readText(plainPart(page), "\\Draft"), page);
+    for (const text of [
+      "<body> tags are missing on our site.",
+      "<body> tags are missing on our site, see <https://site.test/a>.",
+      "<body> and </body> tags are broken on our site.\nPlease call me on Monday.",
+      "<head> section of our site is missing the title.\n\nAnn <ann@host.test>",
+      '<head>\n<script src="a.js"></script>\nI pasted this code and nothing shows. Can you help?',
+      "<!DOCTYPE html> is missing in the <head> of our page.",
+      "<me@host.test> wrote this.",
+      `See this:\n${page}`,
+      `<head>\n<script src="a.js"></script>\nThis does not work. This does:\n${page}`,
+      `<html><body><${"a".repeat(190_000)}`,
+      `<html><body>${"<!doctype ".repeat(19_000)}end`,
+      ...['<script src="a.js">', "<style>.a {}", "<title>Shop", "<!-- note", '<a href="x>link'].map(
+        (open) => `<html><body><h1>Shop</h1>${open}</body></html>\nWhy is it empty? Do I need </style> or -->?`,
+      ),
+      ...[
+        "<button>",
+        "<video><div></video>",
+        "<object><p>",
+        "<noscript><p></noscript>",
+        "<head>",
+        "<p>Thanks.</p><head>",
+        "<p>Thanks.</p>< style>",
+      ].map((open) => `<html><body><h1>Shop</h1>${open}</body></html>\nWhy is it empty?`),
+    ])
+      assert.equal(await readText(plainPart(text)), text);
   });
   passed = true;
 } finally {

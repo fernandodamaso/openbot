@@ -15,6 +15,8 @@ import {
   type DashboardModelPicker,
   DashboardView,
 } from "@openbot/ui/features/dashboard/DashboardView";
+import "./dashboard-page.css";
+import "@openbot/ui/features/dashboard/dashboard.css";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";

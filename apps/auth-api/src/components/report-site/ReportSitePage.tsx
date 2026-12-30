@@ -6,6 +6,7 @@ import { CONTACT_EMAIL } from "../../lib/contact";
 import { LandingIcon } from "../landing/LandingIcon";
 import type { ReportSiteText } from "../transactional/page-text";
 import { TransactionalPage } from "../transactional/TransactionalPage";
+import "../contact/Contact.css";
 
 const REPORT_REASONS = ["phishing", "malware", "abuse", "copyright", "other"] as const;
 

@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.98.0 untuk menggunakan fitur dan perbaikan server baru.",
+      "Jika Anda membagikan aplikasi dengan ruangan, daftar bersama, papan peringkat, atau survei, buka jendela berbaginya di App Studio dan periksa ukuran penggunaannya. Di paket Gratis, bagian ini dijeda saat jatah gratis kecil bulan ini habis.",
+      "Jika Anda memiliki lisensi Team, periksa di Pengaturan > Tagihan bahwa orang yang tepat memiliki lisensi. OpenBot memberikan lisensi lebih dulu kepada Anda, lalu kepada anggota server Anda.",
+      "Jika Anda memakai Control+Space untuk tindakan lain, seperti bahasa keyboard, ubah pintasan Glide di Pengaturan > Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Buka Glide di atas aplikasi apa pun dengan Control+Space di Mac atau Ctrl+Space di Windows dan Linux. Bicara atau ketik untuk mendapat jawaban, gambar di layar Anda, dan bantuan untuk klik serta pengetikan.",
+          "Temukan aplikasi yang dibuat orang lain di App Studio. Buka “Jelajah”, mainkan aplikasi, dan buat versi Anda sendiri jika pembuatnya mengizinkan.",
+          "Kelola aplikasi yang dibagikan dalam satu jendela. Salin tautan, terbitkan perubahan baru, pilih ukuran penggunaan bulanan, atau hentikan pembagian.",
+          "Tetapkan lisensi Team kepada orang melalui email di Pengaturan > Tagihan. Anda dapat memindahkan lisensi ke orang lain dan membiarkan anggota lain mengelola lisensi.",
+          "Dikte dengan TinyASR, model ucapan kecil untuk 65 bahasa yang berjalan di komputer Anda. Instalasi baru menggunakannya secara default, dan Anda dapat memilihnya di Pengaturan > Suara.",
+          "Dikte ke aplikasi mana pun di komputer ini dengan Wisper. Aktifkan di Pengaturan > Wisper. Tombol bicara juga ada di sana.",
+          "Hubungkan Notion dari Marketplace > Aplikasi. Agen dapat bekerja dengan Notion AI dan menjawab komentar serta tugas Notion.",
+          "Biarkan agen yang Anda percayai mengubah pelanggan CRM tanpa persetujuan. Pilih “Edit pelanggan” untuk agen di “Saran” pada halaman CRM."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Aplikasi App Studio yang dibagikan tidak lagi kedaluwarsa. Aplikasi tetap online sampai Anda berhenti membagikannya, menghapus aplikasi, atau menghapus akun Anda.",
+          "App Studio kembali memiliki tab, dan setiap aplikasi memiliki ikonnya sendiri. Aplikasi yang Anda bagikan ada di bagian “Online”, dan sisi kanan hanya terbuka saat aplikasi Anda berjalan.",
+          "Bilah navigasi dimulai dengan lebih sedikit tombol. Pilih “Lainnya” untuk membuka semua halaman lain, dan sematkan halaman untuk menambahkannya ke bilah navigasi.",
+          "Alur kerja tidak lagi mengirim email yang berisi kata sandi atau kunci yang disimpan di OpenBot. Email disimpan di “Draf” dan OpenBot memberi tahu Anda alasannya.",
+          "OpenBot mulai lebih cepat, menggulir obrolan panjang lebih halus, dan terhubung ke server yang Anda ikuti lebih cepat. OpenBot juga memakai lebih sedikit CPU dan memori."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Utas panjang kembali menampilkan balasan agen setelah OpenBot ditutup saat agen bekerja. Tidak ada pesan yang hilang.",
+          "Email yang dikirim kini disimpan di “Terkirim” saat percobaan pertama gagal. OpenBot mencoba lagi dan tidak pernah mengirim email yang sama untuk kedua kalinya.",
+          "Obrolan ChatGPT tidak lagi mengirim ulang gambar dari pesan yang dihentikan. Sebelumnya, jawaban berikutnya bisa sangat lama atau tidak muncul.",
+          "Saat mikrofon berhenti selama panggilan suara, OpenBot membukanya kembali dan panggilan tetap berlanjut.",
+          "Server yang Anda ikuti terhubung lagi dengan sendirinya setelah gangguan jaringan singkat. Sebelumnya, Anda harus memilih “Coba lagi”.",
+          "Agen kembali membuka situs web di browser OpenBot. Sejak 0.97.0, agen dengan Kendali Komputer bisa mengatakan bahwa tidak ada browser yang tersedia.",
+          "Dalam percakapan suara, ketikan, klik, atau suara bising lain tidak lagi membuat OpenBot terus mendengarkan setelah Anda berhenti berbicara. Pesan Anda lebih cepat sampai ke agen."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

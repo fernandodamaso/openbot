@@ -19,10 +19,13 @@ export const messages = {
   "preview.folder.empty": "このフォルダーは空です。",
   "preview.folder.truncated": "最初の {limit} 件だけを表示しています。",
   "preview.truncated": "プレビューは {limit} 文字までです。",
+  "preview.withoutColors": "ファイルまたはその中の行がとても長いため、色なしで表示しています。",
   "preview.unavailable": "プレビューを表示できません。",
   "preview.unsupported.title": "プレビューを表示できません",
   "preview.unsupported.description": "この種類のファイルは既定のアプリで開けます。",
   "preview.unsupported.openExternally": "外部アプリで開く",
+  "preview.blankPage.description":
+    "このページには、プレビューにないファイルまたはブラウザーの機能が必要です。ここで動作する版を作るようエージェントに頼んでください。",
   "preview.tooLarge.title": "ファイルが大きすぎてプレビューできません",
   "preview.tooLarge.description": "プレビューは 100 MB までです。このファイルは既定のアプリで開けます。",
   "preview.tooLarge.pageDescription":

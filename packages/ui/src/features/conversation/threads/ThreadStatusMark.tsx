@@ -4,8 +4,9 @@ import { TypingDots } from "@openbot/ui/components/TypingDots";
 import { SidebarWaitIcon } from "@openbot/ui/features/sidebar/SidebarAgentIndicator";
 import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import { type TextValue, useText } from "@openbot/ui/text";
+import { motionDuration, prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import type { ThreadStatus } from "./thread-types";
 
 const WAIT_TEXT = {
@@ -89,15 +90,47 @@ export function ThreadStatusBadge(props: { status: ThreadMark }) {
   );
 }
 
+const IDLE_MARK: ThreadMark = { kind: "idle" };
+const SLOT_COLLAPSE_FALLBACK_MS = 240;
+const SLOT_COLLAPSE_BUFFER_MS = 50;
+
 function StatusIcon(props: { status: ThreadMark }) {
-  let last: ThreadMark = { kind: "idle" };
-  const shown = () => {
-    if (props.status.kind !== "idle") last = props.status;
-    return last;
-  };
+  const [retained, setRetained] = createSignal<ThreadMark>(IDLE_MARK);
+  createEffect(
+    () => props.status,
+    (status) => {
+      if (status.kind !== "idle") {
+        setRetained(status);
+        return;
+      }
+      if (retained().kind === "idle") return;
+      if (prefersReducedMotion()) {
+        setRetained(IDLE_MARK);
+        return;
+      }
+      const wait = motionDuration("--sliding-tabs-duration", SLOT_COLLAPSE_FALLBACK_MS) + SLOT_COLLAPSE_BUFFER_MS;
+      const timer = window.setTimeout(() => setRetained(IDLE_MARK), wait);
+      return () => window.clearTimeout(timer);
+    },
+  );
+  const shown = () => (props.status.kind !== "idle" ? props.status : retained());
   const open = () => (props.status.kind === "idle" ? undefined : "");
+  const handleTransitionEnd = (event: TransitionEvent) => {
+    if (
+      props.status.kind === "idle" &&
+      event.target === event.currentTarget &&
+      event.propertyName === "grid-template-columns"
+    ) {
+      setRetained(IDLE_MARK);
+    }
+  };
   return (
-    <span class="agent-threads-tab-mark-slot" data-open={open()} aria-hidden="true">
+    <span
+      class="agent-threads-tab-mark-slot"
+      data-open={open()}
+      aria-hidden="true"
+      onTransitionEnd={handleTransitionEnd}
+    >
       <ThreadStatusBadge status={shown()} />
     </span>
   );

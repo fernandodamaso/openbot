@@ -41,6 +41,7 @@ const DAY = 24 * 60 * MINUTE;
 const SITE_CHECK_MS = 5 * MINUTE;
 const KEEP_AFTER_END_MS = 7 * DAY;
 const ROOM_SEEN_MS = 12 * MINUTE;
+const ROOM_PRUNE_MS = MINUTE;
 const KNOWN_VISITORS = 5_000;
 const KNOWN_ROOMS = 100;
 const WATCHER = "watcher";
@@ -78,9 +79,12 @@ export class LiveSite extends DurableObject<LiveEnv> {
   readonly #purse: LivePurse;
   #owner: string | undefined;
   #name: string | undefined;
+  #siteId: string | null = null;
   #account: string | null = null;
+  #creditCap = 0;
   #waiting: number | undefined;
   #checked = { at: 0, open: true };
+  #nextRoomPruneAt = 0;
 
   constructor(ctx: DurableObjectState, env: LiveEnv) {
     super(ctx, env);
@@ -91,7 +95,9 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#begin();
     this.#owner = this.#meta("owner");
     this.#name = this.#meta("name");
+    this.#siteId = this.#meta("siteId") ?? null;
     this.#account = this.#meta("account") ?? null;
+    this.#creditCap = Number(this.#meta("creditCap") ?? "0") || 0;
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -114,12 +120,21 @@ export class LiveSite extends DurableObject<LiveEnv> {
     return this.#addScore(await readBody(request, decodeScoreRequest));
   }
 
+  #leaseTarget() {
+    return {
+      app: this.#name ?? "",
+      account: this.#account,
+      siteId: this.#siteId,
+      creditCap: this.#creditCap,
+    };
+  }
+
   #pay(cost: number): Promise<boolean> {
-    return this.#purse.pay(cost, this.#name ?? "", this.#account);
+    return this.#purse.pay(cost, this.#leaseTarget());
   }
 
   #settle(cost: number): Promise<boolean> {
-    return this.#purse.payOrOwe(cost, this.#name ?? "", this.#account);
+    return this.#purse.payOrOwe(cost, this.#leaseTarget());
   }
 
   #closed(): Response {
@@ -135,18 +150,24 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#dropOldRooms(now);
     const found = this.#sql
       .exec<{ code: string }>(
-        "SELECT code FROM rooms WHERE open = 1 AND max = ? AND players < max ORDER BY players DESC, code LIMIT 1",
+        "SELECT code FROM rooms WHERE open = 1 AND max = ? AND players < max AND seen > ? ORDER BY players DESC, code LIMIT 1",
         max,
+        now - ROOM_SEEN_MS,
       )
       .toArray()[0];
-    if (!found && this.#roomTotals().rooms >= KNOWN_ROOMS) return liveRefusal(429, "limit");
+    if (!found && this.#roomTotals().rooms >= KNOWN_ROOMS) {
+      this.#dropOldRooms(now, true);
+      if (this.#roomTotals().rooms >= KNOWN_ROOMS) return liveRefusal(429, "limit");
+    }
     const code = found?.code ?? newOpenRoomCode();
     if (!found) this.#seeRoom({ code, max }, 0, now);
     return new Response(code);
   }
 
-  #dropOldRooms(now: number): void {
+  #dropOldRooms(now: number, force = false): void {
+    if (!force && now < this.#nextRoomPruneAt) return;
     this.#sql.exec("DELETE FROM rooms WHERE seen <= ?", now - ROOM_SEEN_MS);
+    this.#nextRoomPruneAt = now + ROOM_PRUNE_MS;
   }
 
   #roomTotals(): { rooms: number; players: number } {
@@ -180,9 +201,16 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (this.#isPlayedOut(now)) return { reason: "limit", pause: playPause(now) };
     if (wish === "return") return { reason: "ok" };
     this.#dropOldRooms(now);
-    if (this.#roomTotals().players >= LIVE_LIMITS.playersPerSite) return { reason: "limit" };
+    if (this.#roomTotals().players >= LIVE_LIMITS.playersPerSite) {
+      this.#dropOldRooms(now, true);
+      if (this.#roomTotals().players >= LIVE_LIMITS.playersPerSite) return { reason: "limit" };
+    }
     const here = this.#sql
-      .exec<{ players: number }>("SELECT players FROM rooms WHERE code = ?", place.code)
+      .exec<{ players: number }>(
+        "SELECT players FROM rooms WHERE code = ? AND seen > ?",
+        place.code,
+        now - ROOM_SEEN_MS,
+      )
       .toArray()[0];
     this.#seeRoom(place, (here?.players ?? 0) + 1, now);
     return { reason: "ok" };
@@ -201,8 +229,8 @@ export class LiveSite extends DurableObject<LiveEnv> {
       );
     const cost =
       LIVE_COST.report + LIVE_COST.roomSecond * play.roomSeconds + LIVE_COST.playerSecond * play.playerSeconds;
-    const paid = await this.#settle(cost);
     const open = await this.#isOpen(now);
+    const paid = await this.#settle(cost);
     const playedOut = this.#isPlayedOut(now);
     if (open && paid && !playedOut) return { reason: "ok" };
     this.#sql.exec("DELETE FROM rooms WHERE code = ?", place.code);
@@ -210,6 +238,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   #isPlayedOut(now: number): boolean {
+    if (this.#creditCap > 0) return false;
     return this.#playSeconds(now) >= LIVE_LIMITS.playerSecondsPerMonth;
   }
 
@@ -217,13 +246,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (!this.#name) return;
     const now = Date.now();
     this.#checked.at = 0;
+    const open = await this.#isOpen(now);
     const paid = await this.#settle(LIVE_COST.check);
     if (!paid) for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.limit, this.#purse.pause);
-    if (!(await this.#isOpen(now))) {
+    if (!open) {
       for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.ended);
       if (await this.#isOver(now)) return this.#forget();
     }
-    this.#dropOldRooms(now);
+    this.#dropOldRooms(now, true);
     this.#sql.exec("DELETE FROM play WHERE month < ?", month(now));
     await this.#plan(now);
   }
@@ -245,22 +275,40 @@ export class LiveSite extends DurableObject<LiveEnv> {
     return this.#sql.exec<{ value: string }>("SELECT value FROM meta WHERE key = ?", key).toArray()[0]?.value;
   }
 
-  async #adopt({ owner, site, account }: LiveVisit): Promise<void> {
-    if (this.#owner === owner && (!account || this.#account === account)) return;
+  #setMeta(key: string, value: string): void {
+    this.#sql.exec(
+      "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+      key,
+      value,
+    );
+  }
+
+  async #adopt({ owner, site, siteId, account, creditCap }: LiveVisit): Promise<void> {
+    if (
+      this.#owner === owner &&
+      (!account || this.#account === account) &&
+      (!siteId || this.#siteId === siteId) &&
+      this.#creditCap === creditCap
+    ) {
+      return;
+    }
     if (!this.#name) this.#begin();
     if (this.#owner && this.#owner !== owner)
       for (const table of ["answers", "shared", "scores", "boards"]) this.#sql.exec(`DELETE FROM ${table}`);
     this.#waiting = undefined;
-    for (const [key, value] of Object.entries({ owner, name: site, account }))
-      if (value)
-        this.#sql.exec(
-          "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
-          key,
-          value,
-        );
+    for (const [key, value] of Object.entries({
+      owner,
+      name: site,
+      siteId,
+      account,
+      creditCap: String(creditCap),
+    }))
+      if (value) this.#setMeta(key, value);
     this.#owner = owner;
     this.#name = site;
+    this.#siteId = siteId ?? this.#siteId;
     this.#account = account ?? this.#account;
+    this.#creditCap = creditCap;
     await this.#plan(Date.now());
   }
 
@@ -285,7 +333,12 @@ export class LiveSite extends DurableObject<LiveEnv> {
     const name = this.#name;
     try {
       const [route, block] = await Promise.all([this.#route(), this.env.SITES.get(hostedSiteBlockKey(name))]);
-      const open = !block && route?.status === "active" && route.expiresAt !== null && route.expiresAt > now;
+      const open = !block && route?.status === "active" && (route.expiresAt === null || route.expiresAt > now);
+      const creditCap = route?.liveCreditCap ?? this.#creditCap;
+      if (creditCap !== this.#creditCap) {
+        this.#creditCap = creditCap;
+        this.#setMeta("creditCap", String(creditCap));
+      }
       this.#checked = { at: now, open };
     } catch {
       return this.#checked.open;
@@ -297,7 +350,8 @@ export class LiveSite extends DurableObject<LiveEnv> {
     try {
       const route = await this.#route();
       if (!route || route.status === "deleted") return true;
-      return (route.expiresAt ?? 0) + KEEP_AFTER_END_MS < now;
+      if (route.expiresAt === null) return false;
+      return route.expiresAt + KEEP_AFTER_END_MS < now;
     } catch {
       return false;
     }
@@ -314,8 +368,11 @@ export class LiveSite extends DurableObject<LiveEnv> {
     await this.ctx.storage.deleteAll();
     this.#owner = undefined;
     this.#name = undefined;
+    this.#siteId = null;
     this.#account = null;
+    this.#creditCap = 0;
     this.#waiting = undefined;
+    this.#nextRoomPruneAt = 0;
   }
 
   #allowed(kind: AllowanceKind, visitor: string): boolean {
@@ -554,7 +611,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
           LIVE_LIMITS.topScores,
         )
         .toArray();
-    this.#dropOldRooms(now);
+    this.#dropOldRooms(now, true);
     const { players } = this.#roomTotals();
     return { shared: this.#shared(), scores, players, seconds: Math.round(this.#playSeconds(now)) };
   }

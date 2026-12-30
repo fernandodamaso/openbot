@@ -187,7 +187,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Preferred languages",
     place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
     about:
-      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+      "The languages that the user speaks. GPT live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
     words: "live voice conversation call wrong language english only speak greeting recognition",
     phonePlace: PHONE_VOICE_PATH,
   },
@@ -215,7 +215,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `On a computer: ${APP} > Voice.`,
     about: "How long OpenBot waits after the user stops talking in a voice conversation.",
     details:
-      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
+      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. GPT live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
     words:
       "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
     phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
@@ -228,12 +228,19 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     words: "hold keyboard shortcut hotkey hotkeys keybinding ptt",
   },
   "voice.codex-live": {
-    title: "Codex live voice",
+    title: "GPT live voice",
     place: `On a computer: ${APP} > Voice.`,
     about:
-      "Voice conversations with any agent use OpenAI live voice with a Codex sign-in (a ChatGPT account). The voice, the requests and the replies go to OpenAI.",
-    words: "realtime live conversation talk openai chatgpt cloud speech to speech",
+      "Voice conversations with any agent use OpenAI live voice with a ChatGPT sign-in. The voice, the requests and the replies go to OpenAI.",
+    words: "realtime live conversation talk openai chatgpt codex gpt cloud speech to speech",
     phonePlace: `On the phone app: Settings > Voice > GPT live voice. ${PHONE_VOICE_PATH}`,
+  },
+  "voice.gemini-live": {
+    title: "Gemini live voice",
+    place: `On a computer: ${APP} > Voice > Live voice. The phone app does not have it.`,
+    about:
+      "Voice conversations with any agent use Gemini 4 Live with a Gemini API key. The voice, the requests and the replies go to Google. For agents on this computer, the user adds the key below the switch when the switch is on. For agents on a joined server, the key of that server is used: an owner or an admin adds it in Server settings > Agent defaults.",
+    words: "realtime live conversation talk gemini api key cloud speech to speech",
   },
   "voice.server": {
     title: "Voice server",
@@ -306,6 +313,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
       "Shows if Computer Use is ready on this computer, and what is missing when it is not, with a button to fix it. Show it when Computer Use is not ready.",
     words: "computer use ready not ready permissions screen recording accessibility grant macos privacy driver",
   },
+  "computer-use.browser-profiles": {
+    title: "Use signed-in browser profiles",
+    place: `${APP} > Computer Use`,
+    about:
+      "Let agents with Computer Use connect to Chrome or another browser where the user is already signed in, for all agents. It is not the browser profile of an agent in the OpenBot browser: agent.browser-profile is. Show it for launch_grant_required. It is only in the main window, and it must be on in OpenBot on the computer that runs that browser. The card opens the settings of the computer that shows this chat: for another computer, tell the user to open the setting there. If it is not there, that OpenBot is older than 0.93.0: ask the user to update it.",
+    words: "signed in existing own chrome edge brave profile consent grant launch_grant_required remote debugging",
+  },
   "updates.track": {
     title: "Early access",
     place: `${APP} > Updates`,
@@ -322,7 +336,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "What are credits?",
     place: "OpenBot > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
     about:
-      "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought. Google app calls of agents also use the server's credits after the free calls of each month; the explainer does not show this, the Google apps server place does.",
+      "A short explainer of OpenBot credits: they pay for pictures and videos that agents make, not for voices, chats do not use them, each media model has its own price, and packs of credits can be bought. Google app calls of agents also use the server's credits after the free calls of each month; the explainer does not show this, the Google apps server place does.",
     words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
   "agent.model": {
@@ -367,6 +381,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "The scheduled and webhook routines of this agent.",
     words: "schedule cron recurring every day reminder automation webhook",
   },
+  "agent.check-in": {
+    title: "Check in on its own",
+    place: `${AGENT} > Does, above Routines. The phone app has no switch: it shows the check-in as a routine in Routines.`,
+    about:
+      "On: one routine of this agent runs at 09:00, 13:00, 17:00 and 21:00. It reads memories, past chats and reachable apps, and writes to the user only when something needs the user. It does nothing outside OpenBot. Off removes the routine.",
+    words: "checkin checkins proactive initiative unprompted nudge followup",
+  },
   "agent.notification-level": {
     title: "Notify me",
     place: AGENT,
@@ -391,8 +412,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Local scripts",
     place: `${AGENT} > Permissions. On a joined server, only the owner or an admin sees this row, and an older server shows it only after an update. A member asks the owner or an admin.`,
     about:
-      "Let scripts on the computer that runs the agent send messages to this agent, run its routines, answer its questions, accept or decline its approvals, change its provider, model and account, and start a new chat. It works on Mac, Windows and Linux. read_agent does not show its value.",
-    words: "applescript automation scripts osascript",
+      "Off blocks local scripts. View only lets scripts on the host read this agent's name, avatar, and status without sending messages or accepting approvals. Full also lets scripts send messages, run routines, answer questions, accept or decline approvals, change provider, model and account, and start a new chat. It works on Mac, Windows and Linux. read_agent does not show its value.",
+    words: "applescript automation scripts osascript view only status avatar",
   },
   "agent.folders": {
     title: "Folders",
@@ -581,13 +602,15 @@ const LIMITED_SETTINGS: Partial<Record<SettingLinkId, (query: readonly string[])
 };
 
 const SETTING_LINK_RESULTS = 5;
+const FILLER_WORDS = terms("an and as at by for from in is it its me my of on or own the to with");
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
   const queryTerms = terms(query);
   const ids = isUsagePageQuery(queryTerms)
     ? USAGE_SETTINGS
     : SETTING_LINK_IDS.filter((id) => LIMITED_SETTINGS[id]?.(queryTerms) ?? true);
-  const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
+  const namedTerms = queryTerms.filter((term) => !FILLER_WORDS.includes(term));
+  const ranked = rank(ids, (id) => SETTING_LINKS[id], namedTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
@@ -714,6 +737,9 @@ const GOOGLE_APP_USE_WORDS = [
 ];
 const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
 const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+const GEMINI_LIVE_KEY_WORDS = ["live", "voice", "realtime", "conversation", "api", "key", "keys"];
+const VOICE_AUDIO_WORDS = ["audio", "recording", "recordings", "transcript", "transcripts"];
+const VOICE_AUDIO_USE_WORDS = ["voice", "speech", "spoken", "send", "hear", "hears", "listen", "model", "models"];
 
 function asksAboutGoogleAppUse(query: readonly string[]): boolean {
   return (
@@ -721,6 +747,12 @@ function asksAboutGoogleAppUse(query: readonly string[]): boolean {
     (query.some((term) => GOOGLE_APP_WORDS.includes(term)) &&
       query.some((term) => GOOGLE_APP_USE_WORDS.includes(term))) ||
     (query.includes("server") && query.some((term) => CREDIT_WORDS.includes(term)))
+  );
+}
+
+function asksAboutVoiceAudio(query: readonly string[]): boolean {
+  return (
+    query.some((term) => VOICE_AUDIO_WORDS.includes(term)) && query.some((term) => VOICE_AUDIO_USE_WORDS.includes(term))
   );
 }
 
@@ -863,6 +895,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["claude"],
   },
   {
+    title: "Send voice as audio",
+    section: PROVIDERS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider > Voice > Send voice as audio.`,
+    about:
+      "Only the owner or an admin, for each provider; a member asks the owner. Off by default. On: in a voice conversation, the model gets the voice recording with the transcript, so it can correct errors in the transcript. The switch shows only for a provider that has a model that can hear audio.",
+    words: [...VOICE_AUDIO_WORDS, ...VOICE_AUDIO_USE_WORDS].join(" "),
+    matchesQuery: asksAboutVoiceAudio,
+    shownBesideOthers: true,
+  },
+  {
     title: "Suggest the next message",
     section: PROVIDERS_SECTION,
     place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
@@ -879,6 +921,14 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account with IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). Outlook.com and Microsoft 365 take no password in OpenBot: Connect opens the Microsoft page, and the user signs in there.",
     words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail outlook hotmail",
     foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail", "outlook", "hotmail"],
+  },
+  {
+    title: "CRM",
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Experimental > CRM turns it on. Then the CRM page is in More (the button after the page buttons at the top of the narrow bar on the left) > CRM, and in that bar when it is pinned. The phone app has no CRM page.`,
+    about:
+      "Only the owner or an admin turns on and opens the CRM; it is off by default. It keeps customers, plans and payments. To let an agent use it: CRM > Suggestions > the button with the number of agents > choose Suggest changes for the agent, or Edit customers to let it change customers without approval. The plug button (Connectors) copies customers and payments from Stripe.",
+    words: "crm customer customers client clients lead leads experimental",
+    foundWithoutServerWord: ["crm"],
   },
   {
     title: "Providers",
@@ -905,6 +955,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin changes these rows; a member asks the owner. How many threads of an agent run at the same time; the others wait. An agent's Parallel threads on Default uses the server's Parallel threads per agent, which is 4 until it is changed. Parallel threads per agent applies to each agent with no limit of its own, and Threads at the same time limits all agent threads of the server; more threads use more memory. A provider that runs one turn at a time runs one thread at a time.",
     words: "parallel concurrent concurrency simultaneous simultaneously threads task tasks",
     foundWithoutServerWord: ["parallel", "concurrent", "concurrency", "simultaneous", "simultaneously"],
+  },
+  {
+    title: "Gemini live voice key of a server",
+    section: AGENT_DEFAULTS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Agent defaults > Gemini live voice.`,
+    about:
+      "Only the owner or an admin, and only for a server on another computer; a member asks the owner. The Gemini API key that voice conversations with Gemini 4 Live use on that server. The voice, the requests and the replies go to Google. For the server on this computer, the key is in Settings > Voice > Gemini live voice.",
+    words: ["gemini", ...GEMINI_LIVE_KEY_WORDS].join(" "),
+    matchesQuery: (query) => query.includes("gemini") && query.some((term) => GEMINI_LIVE_KEY_WORDS.includes(term)),
+    shownBesideOthers: true,
   },
   {
     title: "Skill learning",
@@ -978,6 +1038,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },
+  {
+    title: "WhatsApp: Read only",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the list on the row of the contact or group in the section Who can write to (the number). On the phone app: Marketplace > Apps > WhatsApp, then tap the contact or group.",
+    about:
+      "Only the owner or an admin. For one allowed contact or group. Read only: agents read the chat, and OpenBot never replies or posts there. To let OpenBot reply again, on a computer select Can give work for a contact, or Mentions only or Every message for a group; on the phone app tap Let it give work. An agent can ask to turn Read only on, but cannot turn it off.",
+    words:
+      "read only readonly contact contacts group groups chat reply replies answer answers post send write again allow access silent stop work mention mentions",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
+    shownBesideOthers: true,
+  },
 ];
 
 interface FilteredPlaceEntry extends SettingLinkEntry {
@@ -1007,9 +1078,9 @@ const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Voice conversation",
     place:
-      "On a computer: in an agent or channel chat or a started thread, the voice button beside the microphone (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: the sound wave icon (Open microphone) or the hand icon (Push to talk). On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
+      "On a computer: in an agent or channel chat or a thread, the voice button beside the microphone (Start voice conversation). In the web app, a new thread shows it after the first message. The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: the sound wave icon (Open microphone) or the hand icon (Push to talk). On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
     about:
-      'A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. To end it hands-free, the user says only a goodbye, such as "bye", "hang up" or "that\'s all, thanks"; thanks alone does not end it, and work that the agent does continues. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.',
+      'A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. To end it hands-free, the user says only a goodbye, such as "bye", "hang up" or "that\'s all, thanks"; thanks alone does not end it, and work that the agent does continues. It uses the voices of Settings > Voice. GPT live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.',
     words:
       "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },

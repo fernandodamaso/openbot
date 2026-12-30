@@ -4,7 +4,18 @@ import { type CrmLayout, defaultCrmLayout, readCrmLayout, SOURCE_KEY_PAGE } from
 import type { CrmData, CrmDrawerData, CrmViewProps } from "@openbot/ui/features/crm/crm-state";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createStore, onCleanup, reconcile } from "solid-js";
-import { applyCustomerEdit, type CrmCustomerEdit, customerEdit, rollBackCustomerEdit } from "./crm-optimistic";
+import {
+  agentAccess,
+  applyCustomerEdit,
+  type CrmAccessChange,
+  type CrmAgentAccess,
+  type CrmCustomerEdit,
+  customerEdit,
+  isAccessChange,
+  rollBackCustomerEdit,
+  showAgentAccess,
+  withAgentAccess,
+} from "./crm-optimistic";
 import type { CrmChangeCause, CrmHost } from "./crm-port";
 
 const LAYOUT_KEY = "openbot:crm-layout:";
@@ -49,6 +60,9 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
   const [drawer, setDrawer] = createStore<{ value: CrmDrawerData | null }>({ value: null });
   const [selected, setSelected] = createSignal<string | null>(null);
   const pendingEdits = new Map<CrmCustomerEdit, number | null>();
+  const pendingAccess = new Map<CrmAccessChange, number | null>();
+  let savedAccess: CrmAgentAccess | null = null;
+  let accessQueue: Promise<unknown> = Promise.resolve();
   let applying = 0;
   let ownChanges = 0;
   let heldChanges = 0;
@@ -64,6 +78,8 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
       (page) => page.payments,
       (page) => page.next,
     );
+
+  const shownAccess = (saved: CrmAgentAccess) => [...pendingAccess.keys()].reduce(withAgentAccess, saved);
 
   async function load(): Promise<void> {
     const run = ++loadRun;
@@ -84,6 +100,10 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
         if (settledRun !== null && run > settledRun) pendingEdits.delete(edit);
         else for (const customer of customers) applyCustomerEdit(customer, edit);
       }
+      savedAccess = agentAccess(overview);
+      for (const [change, settledRun] of pendingAccess)
+        if (settledRun !== null && run > settledRun) pendingAccess.delete(change);
+      showAgentAccess(overview, shownAccess(savedAccess));
       setData(reconcile({ value: { overview, customers, open, paid: paid ?? [], paidLoaded: paid !== null } }, "id"));
     } catch (error) {
       if (!disposed && run === loadRun) toast.error(errorMessage(error, t("crm.page.loadFailed")));
@@ -184,6 +204,29 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
     });
   }
 
+  function showAccess(): void {
+    const saved = savedAccess;
+    if (saved === null) return;
+    setData((draft) => {
+      if (draft.value.overview !== null) showAgentAccess(draft.value.overview, shownAccess(saved));
+    });
+  }
+
+  async function applyAccess(change: CrmAccessChange): Promise<CrmApplyResult | null> {
+    pendingAccess.set(change, null);
+    showAccess();
+    const sent = accessQueue.then(() => sendChange(change, null));
+    accessQueue = sent;
+    const result = await sent;
+    if (disposed) return result;
+    if (result?.ok === true) pendingAccess.set(change, loadRun - 1);
+    else {
+      pendingAccess.delete(change);
+      showAccess();
+    }
+    return result;
+  }
+
   function reloadNow(): void {
     clearTimeout(timer);
     reload();
@@ -217,7 +260,7 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
     if (edit !== null) showEdit(edit);
     applying += 1;
     try {
-      return await sendChange(change, edit);
+      return await (isAccessChange(change) ? applyAccess(change) : sendChange(change, edit));
     } finally {
       applyFinished();
     }
@@ -242,6 +285,7 @@ export function createCrmController(host: CrmHost, serverId: string): Omit<CrmVi
       sync: (sourceId) => sourceAction(() => host.sourceSync({ sourceId })),
       openKeyPage: (kind) => host.openUrl(SOURCE_KEY_PAGE[kind]),
     },
+    onOpenUrl: (url) => host.openUrl(url),
     onLoadPaid() {
       if (paidWanted) return;
       paidWanted = true;

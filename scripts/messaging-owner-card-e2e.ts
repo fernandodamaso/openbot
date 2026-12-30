@@ -742,10 +742,52 @@ try {
     "Voice pause questions find Pause before sending and show one card",
     pauseCards.length === 1 && pauseCards[0]?.settingId === "voice.turn-pause",
   );
+  const foundSettings = [
+    { query: "Gemini live voice", id: "voice.gemini-live", place: "Gemini live voice key of a server" },
+    { query: "codex live voice", id: "voice.codex-live", noPlace: "Gemini live voice key of a server" },
+    { query: "gemini model", id: "agent.model", place: "Providers", noPlace: "Gemini live voice key of a server" },
+    { query: "gemini api key", id: "voice.gemini-live", place: "Providers" },
+    { query: "check in on its own", id: "agent.check-in" },
+    { query: "turn on dark mode", id: "appearance.theme", noMatch: "app.keep-awake-on-battery" },
+    { query: "send voice as audio", place: "Send voice as audio" },
+    { query: "voice recording audio to model", place: "Send voice as audio" },
+    { query: "notification audio", noPlace: "Send voice as audio" },
+  ];
+  const shownSettings = ["voice.gemini-live", "agent.check-in"];
+  const foundStart = toolLogs().length;
+  const foundCalls = [...foundSettings.map(({ query }) => query), ...shownSettings].map(
+    (setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`,
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} ${foundCalls.join(" ")}` }, PERSON));
+  for (const [index, { query, id, place, noPlace, noMatch }] of foundSettings.entries()) {
+    const answer: { matches: { id: string }[]; serverPlaces?: { title: string }[] } = JSON.parse(
+      (await logged(query, foundStart + index)).text,
+    );
+    const places = (answer.serverPlaces ?? []).map(({ title }) => title);
+    if (id) assert.equal(answer.matches[0]?.id, id, query);
+    if (noMatch) assert.ok(!answer.matches.some((match) => match.id === noMatch), query);
+    if (place) assert.ok(places.includes(place), query);
+    if (noPlace) assert.ok(!places.includes(noPlace), query);
+  }
+  for (const [index, setting] of shownSettings.entries()) {
+    const result = await logged(setting, foundStart + foundSettings.length + index);
+    assert.equal(JSON.parse(result.text).status, "shown", setting);
+  }
+  const afterFound = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
+  const foundCards = afterFound.messages.slice(afterPause.messages.length).map(settingLinkEvent).filter(Boolean);
+  pass(
+    "Questions about Gemini live voice, the check-in and voice as audio find their settings",
+    isDeepStrictEqual(
+      foundCards.map((card) => card?.settingId),
+      shownSettings,
+    ),
+  );
   const whatsappSwitch = "WhatsApp: Personal number";
   const whatsappQueries = ["WhatsApp unknown senders pairing code", "stop the whatsapp code reply to strangers"];
   const otherQueries = ["pair a phone with a qr code", "unknown senders pairing code", "what is the code font"];
-  const whatsappPlaceQueries = [...whatsappQueries, ...otherQueries];
+  const whatsappReadOnly = "WhatsApp: Read only";
+  const whatsappReadOnlyQueries = ["whatsapp read only", "let OpenBot reply to a WhatsApp contact again"];
+  const whatsappPlaceQueries = [...whatsappQueries, ...whatsappReadOnlyQueries, ...otherQueries, "read only"];
   const whatsappStart = toolLogs().length;
   await runCauseEffect(
     agents.sendMessage(
@@ -773,8 +815,21 @@ try {
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
   pass(
-    "A question that does not name WhatsApp does not show the WhatsApp switch",
-    otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
+    "A question about a read only WhatsApp chat finds Read only first and keeps Personal number",
+    whatsappReadOnlyQueries.every(
+      (setting) =>
+        whatsappPlaceTitles.get(setting)?.[0] === whatsappReadOnly &&
+        whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch),
+    ),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
+  pass(
+    "A question that does not name WhatsApp does not show the WhatsApp switches",
+    [...otherQueries, "read only"].every(
+      (setting) =>
+        !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch) &&
+        !whatsappPlaceTitles.get(setting)?.includes(whatsappReadOnly),
+    ),
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
   const browserProxyPlace = "Browser proxy";

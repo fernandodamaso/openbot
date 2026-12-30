@@ -79,6 +79,40 @@ try {
     { kind: "spentThisMonth", amount: 7.25, currency: "USD" },
   ]);
 
+  const freeModelsOnly = await readLimit("openRouterZeroKeyLimit", readOpenRouterUsage, {
+    [OPENROUTER_KEY]: openRouterKey({ limit: 0, limit_remaining: 0, usage_monthly: 0 }),
+    [OPENROUTER_CREDITS]: ok({ data: { total_credits: 12, total_usage: 0 } }),
+  });
+  assert.deepEqual(
+    freeModelsOnly,
+    {
+      id: "openrouter",
+      primary: null,
+      secondary: null,
+      money: [
+        { kind: "balance", amount: 12, currency: "USD" },
+        { kind: "spentThisMonth", amount: 0, currency: "USD" },
+      ],
+    },
+    "a $0 key limit has no percentage and keeps the amounts",
+  );
+
+  const noBudget = await readLimit("openRouterZeroBudget", readOpenRouterUsage, {
+    [OPENROUTER_KEY]: openRouterKey({
+      limit: 20,
+      limit_remaining: 5,
+      effective_budget: { limit_usd: 0, remaining_usd: 0, reset_interval: "daily", resets_at: RESETS_AT },
+    }),
+    [OPENROUTER_CREDITS]: refused,
+  });
+  assert.equal(noBudget?.primary, null, "a $0 budget has no percentage");
+
+  const spentLimit = await readLimit("openRouterSpentKeyLimit", readOpenRouterUsage, {
+    [OPENROUTER_KEY]: openRouterKey({ limit: 20, limit_remaining: 0 }),
+    [OPENROUTER_CREDITS]: refused,
+  });
+  assert.equal(spentLimit?.primary?.usedPercent, 100, "a spent limit still has nothing left");
+
   const unlimited = await readLimit("openRouterNoLimit", readOpenRouterUsage, {
     [OPENROUTER_KEY]: openRouterKey({}),
     [OPENROUTER_CREDITS]: { status: 500, body: {} },

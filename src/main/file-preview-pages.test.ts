@@ -1,7 +1,15 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chatVisualStandaloneUrl } from "@openbot/contracts/chat-visual";
+import {
+  CHAT_BACKDROP_MOTION_MESSAGE,
+  CHAT_BACKDROP_STATIC_PAUSE_STYLE,
+  CHAT_BACKDROP_STATIC_REST_STYLE,
+  chatBackdropFrameUrl,
+  chatBackdropStaticFrameUrl,
+  chatVisualAppTheme,
+  chatVisualStandaloneUrl,
+} from "@openbot/contracts/chat-visual";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { afterEach, describe, expect, it } from "vitest";
 import { FilePreviewPages } from "./file-preview-pages";
@@ -59,6 +67,38 @@ describe("workspace preview protocol", () => {
     expect(page).not.toContain('<style id="openbot-visual-base"');
     for (const query of ["?standalone=2", "?standalone=1&path=/private.html", "?standalone="])
       expect((await fetchPage(new URL(query, document))).status, query).toBe(404);
+  });
+
+  it("injects backdrop pause support only for valid backdrop query parameters", async () => {
+    const { publish, fetchPage } = previewFixture();
+    const document = publish();
+
+    const scripted = await fetchPage(new URL(chatBackdropFrameUrl(document.href, chatVisualAppTheme("dark"))));
+    expect(scripted.status).toBe(200);
+    expect(scripted.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-forms");
+    expect(await scripted.text()).toContain(CHAT_BACKDROP_MOTION_MESSAGE);
+
+    const staticStill = await fetchPage(new URL(chatBackdropStaticFrameUrl(document.href, "dark", true)));
+    expect(staticStill.status).toBe(200);
+    expect(staticStill.headers.get("content-security-policy")).toContain("sandbox;");
+    const staticStillText = await staticStill.text();
+    expect(staticStillText).toContain(CHAT_BACKDROP_STATIC_PAUSE_STYLE);
+    expect(staticStillText).not.toContain(CHAT_BACKDROP_MOTION_MESSAGE);
+
+    const staticActive = await fetchPage(new URL(chatBackdropStaticFrameUrl(document.href, "dark", false)));
+    expect(staticActive.status).toBe(200);
+    const staticActiveText = await staticActive.text();
+    expect(staticActiveText).toContain(CHAT_BACKDROP_STATIC_REST_STYLE);
+    expect(staticActiveText).not.toContain(CHAT_BACKDROP_STATIC_PAUSE_STYLE);
+
+    for (const query of [
+      "?backdrop=still",
+      "?backdrop=rest",
+      "?backdrop=bridge&path=/private.html",
+      "?static=1&backdrop=bridge",
+    ]) {
+      expect((await fetchPage(new URL(query, document))).status, query).toBe(404);
+    }
   });
 
   it("applies both the HTML size limit and the media type check before reserving space", async () => {

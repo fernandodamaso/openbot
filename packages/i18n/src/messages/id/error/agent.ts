@@ -251,7 +251,9 @@ export const messages = {
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nTidak ada model cadangan yang mengambil alih: tidak ada yang tersedia saat ini. Periksa Model cadangan di pengaturan agen.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
+  "error.agent.avatarFrameLocalOnly": "Bentuk bingkai avatar hanya dapat diubah di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
+  "error.agent.localScriptsViewOnly": "Agen ini hanya mengizinkan skrip lokal melihat nama, avatar, dan statusnya.",
   "error.agent.localScriptsRateLimited":
     "Dalam satu jam terakhir, skrip lokal mengirim {limit} permintaan pesan atau rutinitas ke agen ini. Coba lagi nanti.",
   "error.agent.automationOff": "Agen ini tidak mengizinkan skrip lokal menjalankan rutinitasnya.",
@@ -321,6 +323,8 @@ export const messages = {
     "Area tersebut tidak berada dalam satu layar. Gunakan titik desktop di dalam batas satu layar dari list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot tidak memiliki izin Perekaman Layar. Minta pengguna membuka Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar & Audio Sistem, mengaktifkan OpenBot, lalu menutup dan membuka kembali OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "Izinkan Perekaman Layar untuk OpenBot di Pengaturan Sistem. Lalu tutup dan buka kembali OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot belum memiliki izin Perekaman Layar sehingga tidak dapat menampilkan daftar jendela. Untuk mengambil tangkapan layar, panggil capture_screen dengan target screen. Pengguna menyetujui pengambilan gambar terlebih dahulu, lalu macOS dapat meminta izin tersebut.",
   "error.agent.screenCaptureEmptyWindows":

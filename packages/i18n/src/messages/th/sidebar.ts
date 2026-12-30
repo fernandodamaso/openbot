@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "แท็บแชท",
   "sidebar.tabs.all": "ทั้งหมด",
   "sidebar.tabs.edit": "แก้ไขแท็บ",
+  "sidebar.tabs.show": "แสดงแท็บ",
   "sidebar.order.title": "เรียงแชท",
   "sidebar.order.manual": "กำหนดเอง",
   "sidebar.order.recent": "กิจกรรมล่าสุด",

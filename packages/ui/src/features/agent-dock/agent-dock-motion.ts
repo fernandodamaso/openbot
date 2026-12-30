@@ -11,30 +11,11 @@ export const PANEL_RADIUS = 24;
 export const STAGE_WIDTH = PANEL_WIDTH + PANEL_GAP + DOCK_WIDTH;
 export const DOCK_LEFT = STAGE_WIDTH - DOCK_WIDTH;
 export const SEAT_CENTER_X = DOCK_LEFT + DOCK_WIDTH / 2;
-const FRAME_EDGE = 5;
-const PROFILE_WIDTH = 84.8;
-type ProfilePoint = readonly [width: number, distance: number];
-const PROFILE_START: ProfilePoint = [PROFILE_WIDTH, 0];
-const PROFILE: readonly (readonly [ProfilePoint, ProfilePoint, ProfilePoint])[] = [
-  [
-    [84.8, 15],
-    [70, 30],
-    [54, 30],
-  ],
-  [
-    [36, 30],
-    [24, 34.5],
-    [19, 38],
-  ],
-  [
-    [11, 43.5],
-    [2, 54],
-    [0, 64],
-  ],
-];
-const BEND = 30;
-const HANDLE_CENTER: ProfilePoint = [49.6, 80.5];
-const HANDLE_RADIUS = 34.3;
+const SHOULDER = 28;
+const LEG_WIDTH = DOCK_WIDTH - SHOULDER;
+const LEG_HEIGHT = 40;
+const CORNER_EASE = 0.7;
+const HANDLE_GAP = 11;
 export const HANDLE_STROKE = 4;
 
 export const LIQUID_WIDTH = STAGE_WIDTH + LIQUID_PAD + 60;
@@ -73,54 +54,49 @@ export function dockBand(height: number, stretch: number) {
   return { top: top - Math.max(0, stretch), bottom: top + height + Math.max(0, -stretch) };
 }
 
-function profileFrame(height: number, stretch: number) {
-  const { top, bottom } = dockBand(height, stretch);
-  const side = LIQUID_PAD + DOCK_LEFT;
-  const frame = LIQUID_PAD + STAGE_WIDTH - FRAME_EDGE;
-  const scale = (frame - side) / PROFILE_WIDTH;
-  const x = (width: number) => frame - width * scale;
-  const up = (distance: number) => top + (BEND - distance) * scale;
-  const down = (distance: number) => bottom - (BEND - distance) * scale;
-  return { frame, scale, x, up, down };
+interface Point {
+  x: number;
+  y: number;
 }
 
-export function dockPath(height: number, stretch: number) {
-  const { frame, x, up, down } = profileFrame(height, stretch);
-  const right = LIQUID_WIDTH;
-  const point = (place: (distance: number) => number, [width, distance]: ProfilePoint) =>
-    `${x(width)} ${place(distance)}`;
-  const topEnd: string[] = [];
-  const bottomEnd: string[] = [];
-  let from = PROFILE_START;
-  for (const [first, second, end] of PROFILE) {
-    bottomEnd.push(`C ${point(down, first)} ${point(down, second)} ${point(down, end)}`);
-    topEnd.unshift(`C ${point(up, second)} ${point(up, first)} ${point(up, from)}`);
-    from = end;
-  }
-  const tipTop = up(from[1]);
-  const tipBottom = down(from[1]);
+function easedCorner(from: Point, corner: Point, to: Point) {
+  const toward = (start: Point) =>
+    `${start.x + (corner.x - start.x) * CORNER_EASE} ${start.y + (corner.y - start.y) * CORNER_EASE}`;
+  return `C ${toward(from)} ${toward(to)} ${to.x} ${to.y}`;
+}
+
+const SCREEN_EDGE = LIQUID_PAD + STAGE_WIDTH;
+const LEG_START = SCREEN_EDGE - LEG_WIDTH;
+
+export const LIQUID_BLEED = 1;
+
+export function dockPath(height: number, stretch: number, inset = 0) {
+  const { top, bottom } = dockBand(height, stretch);
+  const side = LIQUID_PAD + DOCK_LEFT + inset;
+  const topTip = { x: SCREEN_EDGE, y: top - LEG_HEIGHT };
+  const topBend = { x: LEG_START, y: top };
+  const topSide = { x: side, y: top + SHOULDER };
+  const bottomSide = { x: side, y: bottom - SHOULDER };
+  const bottomBend = { x: LEG_START, y: bottom };
+  const bottomTip = { x: SCREEN_EDGE, y: bottom + LEG_HEIGHT };
   return [
-    `M ${right} ${tipTop - 20}`,
-    `L ${frame} ${tipTop - 20}`,
-    `L ${frame} ${tipTop}`,
-    ...topEnd,
-    `L ${point(down, PROFILE_START)}`,
-    ...bottomEnd,
-    `L ${frame} ${tipBottom + 20}`,
-    `L ${right} ${tipBottom + 20}`,
+    `M ${LIQUID_WIDTH} ${topTip.y}`,
+    `L ${topTip.x} ${topTip.y}`,
+    easedCorner(topTip, { x: SCREEN_EDGE, y: top }, topBend),
+    easedCorner(topBend, { x: side, y: top }, topSide),
+    `L ${bottomSide.x} ${bottomSide.y}`,
+    easedCorner(bottomSide, { x: side, y: bottom }, bottomBend),
+    easedCorner(bottomBend, { x: SCREEN_EDGE, y: bottom }, bottomTip),
+    `L ${LIQUID_WIDTH} ${bottomTip.y}`,
     "Z",
   ].join(" ");
 }
 
 export function dockHandlePath(height: number, stretch: number) {
-  const { scale, x, down } = profileFrame(height, stretch);
-  const [width, distance] = HANDLE_CENTER;
-  const radius = HANDLE_RADIUS * scale;
-  const startX = x(width);
-  const startY = down(distance - HANDLE_RADIUS);
-  const endX = x(width - HANDLE_RADIUS);
-  const endY = down(distance);
-  return `M ${startX} ${startY} A ${radius} ${radius} 0 0 1 ${endX} ${endY}`;
+  const { bottom } = dockBand(height, stretch);
+  const start = { x: LEG_START, y: bottom + HANDLE_GAP };
+  const end = { x: SCREEN_EDGE - HANDLE_GAP, y: bottom + LEG_HEIGHT };
+  return `M ${start.x} ${start.y} ${easedCorner(start, { x: end.x, y: start.y }, end)}`;
 }
 
 const NECK_HALF_HEIGHT = 30;

@@ -729,6 +729,32 @@ try {
   assert.equal(offRun?.email, FIRST, "the command reads the old token, as the agent does");
   assert.equal(offRun?.target, await realpath(unifiedOff.legacy), "through a link to the old token file");
 
+  const concurrentHome = await signedInHome("concurrent-gemini", FIRST);
+  process.env.GEMINI_HOME = concurrentHome.home;
+  await rm(log, { force: true });
+  const concurrentClient = requireProviderDriver("antigravity").createClient(usageCli, 30_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(concurrentClient);
+  concurrentClient.start();
+  const concurrentReadings = await Promise.all(
+    [null, "gemini-4-neon", "claude-sonnet-5-5"].map((model) =>
+      runCauseEffect(
+        concurrentClient.request(
+          "account/rateLimits/read",
+          model === null ? {} : { model },
+          decodeAccountRateLimitsReadResult,
+        ),
+      ),
+    ),
+  );
+  const concurrentRuns = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "usage");
+  assert.equal(concurrentRuns.length, 1, "concurrent reads on one token coalesce into one usage command");
+  assert.deepEqual(concurrentReadings[0]?.rateLimits, gemini, "coalesced default read returns the Gemini pool");
+  assert.deepEqual(
+    concurrentReadings[2]?.rateLimits,
+    thirdParty,
+    "coalesced third-party read returns the Claude and GPT pool",
+  );
+
   report.passed = true;
 } finally {
   for (const client of clients) await runCauseEffect(client.stop()).catch(() => undefined);

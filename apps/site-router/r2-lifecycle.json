@@ -1,17 +1,3 @@
 {
-  "rules": [
-    {
-      "id": "delete-orphaned-site-deployments",
-      "enabled": true,
-      "conditions": {
-        "prefix": "sites/"
-      },
-      "deleteObjectsTransition": {
-        "condition": {
-          "type": "Age",
-          "maxAge": 31708800
-        }
-      }
-    }
-  ]
+  "rules": []
 }

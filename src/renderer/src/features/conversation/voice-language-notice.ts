@@ -2,6 +2,7 @@ import { currentText } from "@openbot/ui/text";
 import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 
 const STORAGE_KEY = "openbot:voice-language-notice";
+const LIVE_VOICE_STORAGE_KEY = "openbot:live-voice-language-notice";
 const OTHER_LANGUAGE_STORAGE_KEY = "openbot:voice-language-notice:other-language";
 
 function computerSpeaksOtherLanguage(): boolean {
@@ -32,5 +33,19 @@ export function markVoiceLanguageNoticeShown(): void {
 export function forgetVoiceLanguageNotice(): void {
   try {
     window.localStorage.removeItem(noticeKey());
+  } catch {}
+}
+
+export function liveVoiceLanguageNoticeShown(): boolean {
+  try {
+    return window.localStorage.getItem(LIVE_VOICE_STORAGE_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
+export function markLiveVoiceLanguageNoticeShown(): void {
+  try {
+    window.localStorage.setItem(LIVE_VOICE_STORAGE_KEY, "shown");
   } catch {}
 }

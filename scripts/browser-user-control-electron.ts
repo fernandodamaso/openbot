@@ -29,6 +29,12 @@ const runId = argument("run-id");
 const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const resultSchema = z.object({ status: z.literal("user-control-ended"), note: z.string(), next: z.string() });
 const heldSchema = z.object({ status: z.literal("user-control-held"), note: z.string(), next: z.string() });
+const waitingSchema = z.object({
+  status: z.literal("user-control-waiting"),
+  waitLeftSeconds: z.number().positive(),
+  note: z.string(),
+  next: z.string(),
+});
 const tabListSchema = z.object({
   tabs: z.array(z.object({ id: z.string(), chat: z.string(), otherChatWorking: z.literal(true).optional() })),
   otherChatTabs: z.number().optional(),
@@ -116,9 +122,12 @@ async function main(): Promise<void> {
       call: DynamicToolCallParams,
       signal: AbortSignal,
       target = host,
+      answerBeforeMs?: number,
     ): Promise<Exit.Exit<DynamicToolResult, unknown>> => {
       const userControl = (tabId: string) =>
-        target.awaitUserControlRelease(tabId, call).pipe(Effect.map(browserUserControlResult));
+        target
+          .awaitUserControlRelease(tabId, call, answerBeforeMs)
+          .pipe(Effect.map((wait) => browserUserControlResult(wait, call.tool)));
       const operation = Effect.suspend(() => {
         const heldTabId = target.userControlTabFor(call);
         return heldTabId ? userControl(heldTabId) : target.handleDynamicTool(call, { onUserControl: userControl });
@@ -465,7 +474,7 @@ async function main(): Promise<void> {
         hasServer: () => true,
         emit: (_serverId, event) => emitted.push(event),
         onReceivedRuntimeSnapshot: () => undefined,
-        onMemberChatColors: () => undefined,
+        onMemberExtras: () => undefined,
         hasUsageLimits: () => false,
         hasModelSources: () => false,
         hasAgentWaits: () => false,
@@ -1040,7 +1049,7 @@ async function main(): Promise<void> {
       recordCases("held-call-ends-at-limit", "limit-keeps-take-over");
 
       assert.equal(limited.userControlTabFor(read()), tab.id);
-      assert.equal(await runCauseEffect(limited.awaitUserControlRelease(tab.id, read())), false);
+      assert.equal(await runCauseEffect(limited.awaitUserControlRelease(tab.id, read())), "held");
       heldSchema.parse(resultText(await routed(read(), never, limited)));
       for (const tool of ["list_tabs", "status"]) {
         const listedTabs = tabListSchema.parse(resultText(await routed(params(tool, {}), never, limited))).tabs;
@@ -1081,6 +1090,36 @@ async function main(): Promise<void> {
       assert(held());
       limited.releaseUserControl(tab.id);
       recordCases("retry-after-cut-off-keeps-the-limit");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const left: number[] = [];
+      for (const call of [params("list_tabs", {}), params("status", {}), read()]) {
+        const partial = waitingSchema.parse(resultText(await routed(call, never, limited, 250)));
+        assert(partial.next.includes(`Call ${call.tool} again`), "A partial answer did not name the tool.");
+        assert(held(), "A partial answer released the tab.");
+        const wait = await runCauseEffect(limited.awaitUserControlRelease(tab.id, call, 0));
+        assert(typeof wait === "object", "A partial answer ended the wait.");
+        left.push(wait.waitLeftMs);
+      }
+      assert(
+        left.every((ms, index) => ms < (left[index - 1] ?? 1_000)),
+        "A partial answer started a new wait.",
+      );
+      heldSchema.parse(resultText(await routed(read(), never, limited, 5_000)));
+      limited.releaseUserControl(tab.id);
+      recordCases("short-provider-limit-answers-in-parts", "answers-in-parts-keep-the-limit");
+
+      for (const next of [read(), params("list_tabs", {})]) {
+        await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+        waitingSchema.parse(resultText(await routed(read(), never, limited, 100)));
+        limited.releaseUserControl(tab.id);
+        const otherTurn = { ...params("status", {}), turnId: "other-turn" };
+        assert.equal(limited.userControlTabFor(otherTurn), null, "Another turn got the release of this turn.");
+        userControlEnded(success(await routed(next, never, limited)));
+        assert.equal(limited.userControlTabFor(next), null, "The release was reported two times.");
+        assert.equal(success(await routed(next, never, limited)).success, true);
+      }
+      recordCases("release-between-parts-is-reported-once");
     }
 
     const report = passedReport({

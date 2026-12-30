@@ -6,6 +6,7 @@ import {
   type BrowserTakeoverRequest,
   type ConversationMessage,
   openRequestId,
+  promptQuestionDetail,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import {
@@ -144,7 +145,9 @@ function promptText(prompt: AgentRuntimePrompt): { title: string; summary: strin
   const [first] = prompt.questions;
   if (!first) return { title: "", summary: "" };
   const header = first.header.trim();
-  return header ? { title: header, summary: first.question } : { title: first.question, summary: first.detail ?? "" };
+  return header && !first.question.startsWith(header)
+    ? { title: header, summary: first.question }
+    : { title: first.question, summary: promptQuestionDetail(first, () => "")?.trim() ?? "" };
 }
 
 function approvalText(approval: AgentApproval): { title: string; summary: string } {

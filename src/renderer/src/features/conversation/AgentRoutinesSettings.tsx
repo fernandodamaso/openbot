@@ -137,6 +137,7 @@ interface WebhookEditorState {
   secret: WebhookSecret | null;
   connected: boolean | null;
   removed: boolean;
+  notionVerify: boolean;
 }
 
 const LINKED_AGENTS_WORK_MS = 24 * 60 * 60_000;
@@ -231,6 +232,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     secret: null,
     connected: null,
     removed: false,
+    notionVerify: false,
   });
   const [loading, setLoading] = createSignal(true);
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
@@ -432,6 +434,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         setWebhook((state) => {
           state.connected = null;
           state.removed = false;
+          state.notionVerify = false;
         }),
       );
     },
@@ -584,6 +587,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setWebhook((state) => {
       state.connected = status.connected;
       state.removed = status.removed === true;
+      state.notionVerify = status.notionVerify === true;
     });
   }
 
@@ -1051,6 +1055,23 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     };
   }
 
+  function notionWebhookVerify(): RoutineWebhookTriggerProps["onVerifyNotionWebhook"] {
+    const events = props.port.events;
+    const verify = events?.api.verifyNotionWebhook;
+    if (!events || !verify || !webhook.notionVerify) return undefined;
+    return async (action) => {
+      const id = draft()?.id;
+      if (!id) throw new Error(t("routine.webhook.notionFailed"));
+      const result = await verify({ id, owner: events.owner, action });
+      if (result.state === "ready" && draft()?.id === id) {
+        setWebhook((state) => {
+          state.secret = null;
+        });
+      }
+      return result;
+    };
+  }
+
   function agentSecret(): RoutineWebhookTriggerProps["agentSecret"] {
     const events = props.port.events;
     const give = events?.api.giveSecretToAgent;
@@ -1481,6 +1502,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       onSecretDismiss={resetWebhookState}
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
+                      onVerifyNotionWebhook={notionWebhookVerify()}
                       agentSecret={agentSecret()}
                       secretUnreadable={savedWebhook()?.secretUnreadable === true}
                       domain={webhookDomain()}

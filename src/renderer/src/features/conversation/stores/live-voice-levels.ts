@@ -1,6 +1,7 @@
 import { samplesAreSilent } from "@openbot/ui/voice-recording";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { microphoneName, silentMicrophoneText } from "../voice-status";
+import type { VoiceConversationKind } from "./voice-session-store";
 
 export const LEVEL_INTERVAL_MS = 80;
 const LEVEL_FLOOR_DB = -60;
@@ -23,6 +24,19 @@ export interface LiveConversationDeps {
   serverId: string;
   agentName: () => string | undefined;
   end: () => void;
+  startMuted?: boolean | undefined;
+  kindAfterSwitchOff?: (() => Promise<VoiceConversationKind | null>) | undefined;
+  switchVoice?: ((kind: VoiceConversationKind, muted: boolean) => void) | undefined;
+}
+
+export async function restartLiveCall(
+  deps: LiveConversationDeps,
+  call: { disposed: () => boolean; muted: () => boolean; start: () => Promise<void> },
+): Promise<void> {
+  const kind = await deps.kindAfterSwitchOff?.();
+  if (call.disposed()) return;
+  if (kind) deps.switchVoice?.(kind, call.muted());
+  else await call.start();
 }
 
 export function quietLevels(): number[] {
@@ -42,6 +56,8 @@ export function createSilentMicrophoneNotice(deps: {
   microphone: () => MediaStream | undefined;
   error: () => string | null;
   setError: (error: string | null) => void;
+  heard: () => void;
+  silent: () => void;
 }) {
   let silentFor = 0;
   let heardSound = false;
@@ -65,11 +81,14 @@ export function createSilentMicrophoneNotice(deps: {
         silentFor = 0;
         heardSound = true;
         clear();
+        deps.heard();
         return;
       }
       if (!countsSilence) return;
       silentFor += LEVEL_INTERVAL_MS;
-      if (!holding && silentFor >= SILENT_MICROPHONE_MS) show();
+      if (holding || silentFor < SILENT_MICROPHONE_MS) return;
+      show();
+      deps.silent();
     },
     heldInSilence: () => !heardSound && silentFor >= SILENT_HOLD_MS,
     show,

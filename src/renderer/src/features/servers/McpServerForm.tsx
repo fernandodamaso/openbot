@@ -43,6 +43,7 @@ import {
   mcpConfigChanged,
   mcpConfigDraft,
   mcpSaveConnects,
+  mcpTestNote,
   mcpUrlAtAddress,
 } from "./mcp-servers";
 
@@ -660,6 +661,13 @@ export function McpServerForm(props: McpServerFormProps) {
               <Text class="server-mcp-test-result" variant="caption" tone={mcpTestTone(shown())} role="status">
                 {runs.testMessage(shown())}
               </Text>
+              <Show when={mcpTestNote(shown())}>
+                {(note) => (
+                  <Text class="server-mcp-test-result" variant="caption" role="status">
+                    {note()}
+                  </Text>
+                )}
+              </Show>
               <Show when={signingIn() ? undefined : failedAddress(shown())}>
                 {(address) => (
                   <div class="server-mcp-row-next">
@@ -684,14 +692,10 @@ export function McpServerForm(props: McpServerFormProps) {
                   </div>
                 )}
               </Show>
-              <Show when={signingIn() ? props.tools.signIn()?.copyLink : undefined}>
-                {(copy) => (
+              <Show when={signingIn() ? props.tools.signIn()?.link : undefined}>
+                {(link) => (
                   <div class="server-mcp-sign-in-link">
-                    <McpSignInLinkCopy
-                      onCopy={copy()}
-                      onPaste={props.tools.signIn()?.pasteAddress}
-                      waitingNote={false}
-                    />
+                    <McpSignInLinkCopy link={link()} onPaste={props.tools.signIn()?.pasteAddress} waitingNote={false} />
                   </div>
                 )}
               </Show>

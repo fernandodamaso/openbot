@@ -1,5 +1,7 @@
 export const SESSION_COOKIE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
+const HEADER_NAME_ELECTRON_CANNOT_READ_BACK = /^\d+$/;
+
 export function keptSessionCookieExpiration(nowMs: number): number {
   return Math.floor(nowMs / 1000) + SESSION_COOKIE_LIFETIME_SECONDS;
 }
@@ -28,12 +30,14 @@ export function headersKeepingSessionCookies(
   if (!headers) return null;
   let changed = false;
   const kept = Object.fromEntries(
-    Object.entries(headers).map(([name, values]) => {
-      if (name.toLowerCase() !== "set-cookie") return [name, values];
-      const rewritten = values.map(withSessionCookieMaxAge);
-      if (rewritten.some((value, index) => value !== values[index])) changed = true;
-      return [name, rewritten];
-    }),
+    Object.entries(headers)
+      .filter(([name]) => !HEADER_NAME_ELECTRON_CANNOT_READ_BACK.test(name))
+      .map(([name, values]) => {
+        if (name.toLowerCase() !== "set-cookie") return [name, values];
+        const rewritten = values.map(withSessionCookieMaxAge);
+        if (rewritten.some((value, index) => value !== values[index])) changed = true;
+        return [name, rewritten];
+      }),
   );
   return changed ? kept : null;
 }

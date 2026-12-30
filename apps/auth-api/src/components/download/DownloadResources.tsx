@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/solid-router";
 import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
+import "./Download.css";
 
 export function DownloadResources() {
   return (

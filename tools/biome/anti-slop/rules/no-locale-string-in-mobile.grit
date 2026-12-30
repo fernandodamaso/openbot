@@ -1,0 +1,11 @@
+language js(typescript)
+
+// scope: global
+
+`$target.toLocaleString($...)` as $call where {
+  register_diagnostic(
+    span=$call,
+    message="Do not call toLocaleString() in mobile UI. Use format from useText() so numbers and dates follow the selected app language.",
+    severity="error"
+  )
+}

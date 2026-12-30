@@ -1,7 +1,16 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -102,13 +111,29 @@ const installedWatchApps = new Set<string>();
 const containersBeforeBuild = new Map(
   bootedSimulatorPairs().map(({ phone }) => [phone.udid, phoneAppContainer(phone.udid)]),
 );
-const watchInstaller = setInterval(() => installWatchAppOnPairedSimulators(), WATCH_INSTALL_POLL_MS);
+const noticesFolder = mkdtempSync(join(tmpdir(), "openbot-native-build-"));
+const noticesFile = join(noticesFolder, "notices.txt");
+process.env.OPENBOT_NATIVE_BUILD_NOTICES = noticesFile;
+let printedNotices = 0;
+const watchInstaller = setInterval(() => {
+  printBuildNotices();
+  installWatchAppOnPairedSimulators();
+}, WATCH_INSTALL_POLL_MS);
 const expoRun = spawn("node", [expo, "run:ios", ...args], { cwd: mobileRoot, stdio: "inherit", env: process.env });
 expoRun.on("exit", (code) => {
   clearInterval(watchInstaller);
+  printBuildNotices();
+  rmSync(noticesFolder, { recursive: true, force: true });
   installWatchAppOnPairedSimulators();
   process.exit(code ?? 1);
 });
+
+function printBuildNotices() {
+  if (!existsSync(noticesFile)) return;
+  const notices = readFileSync(noticesFile, "utf8");
+  process.stderr.write(notices.slice(printedNotices));
+  printedNotices = notices.length;
+}
 
 interface SimulatorDevice {
   udid: string;

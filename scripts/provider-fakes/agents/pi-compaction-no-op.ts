@@ -8,14 +8,34 @@ if (process.argv.includes("--version")) {
 }
 
 const CONTEXT_WINDOW = 1_000_000;
+const UNREAD_SIZE_WAIT_MS = 1_500;
 const fakeDir = process.env.FAKE_DIR ?? process.cwd();
 const resumedSession = process.argv.includes("--session") ? process.argv[process.argv.indexOf("--session") + 1] : null;
 let sessionFile = resumedSession ?? join(fakeDir, `pi-${process.pid}.jsonl`);
 let compactedSinceLastPrompt = false;
+let endLongTurn: (() => void) | null = null;
 
 function contextTokens(): number | null {
   const saved = readFileSync(join(fakeDir, "context-tokens"), "utf8");
   return saved === "unknown" ? null : Number(saved);
+}
+
+function runLongTurn(): void {
+  const [first, last] = readFileSync(join(fakeDir, "long-turn"), "utf8").split(",");
+  const endMessage = (content: unknown[], stopReason: string, tokens = "") => {
+    writeFileSync(join(fakeDir, "context-tokens"), tokens);
+    write({
+      type: "message_end",
+      message: { role: "assistant", content, stopReason, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } },
+    });
+  };
+  endMessage([{ type: "toolCall", id: "step", name: "read", arguments: {} }], "toolUse", first);
+  endLongTurn = () => {
+    endLongTurn = null;
+    endMessage([{ type: "text", text: "done" }], "stop", last);
+    write({ type: "agent_settled" });
+  };
+  setTimeout(() => endLongTurn?.(), UNREAD_SIZE_WAIT_MS);
 }
 
 const handlers: Record<string, (command: RpcRecord) => void> = {
@@ -24,15 +44,21 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     sessionFile = String(command.sessionPath);
     answer(command, { cancelled: false });
   },
-  get_session_stats: (command) =>
+  get_session_stats: (command) => {
     answer(command, {
       tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
       contextUsage: { tokens: contextTokens(), contextWindow: CONTEXT_WINDOW },
-    }),
+    });
+    endLongTurn?.();
+  },
   prompt: (command) => {
     log({ event: "prompt" });
     compactedSinceLastPrompt = false;
     answer(command, { disposition: "started" });
+    if (existsSync(join(fakeDir, "long-turn"))) {
+      runLongTurn();
+      return;
+    }
     write({
       type: "message_end",
       message: {
@@ -66,7 +92,9 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     }
     compactedSinceLastPrompt = true;
     writeFileSync(join(fakeDir, "context-tokens"), "unknown");
-    answer(command, { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore });
+    const result = { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore };
+    write({ type: "compaction_end", reason: "manual", result, aborted: false, willRetry: false });
+    answer(command, result);
   },
   abort: (command) => answer(command),
   clear_queue: (command) => answer(command, { steering: [], followUp: [] }),

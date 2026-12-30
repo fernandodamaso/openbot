@@ -7,6 +7,7 @@ import {
 import { isRequestId } from "../ipc-bounded-values";
 import {
   CREDITS_HOLD_ACTIONS,
+  CREDITS_HOLD_MODEL_LIMIT,
   CREDITS_HOLD_REASONS,
   type CreditsHold,
   decodeCreditsHoldResult,
@@ -90,7 +91,7 @@ export const hold = fields(
     balance: nullable(amount),
     canEnable: boolean,
   },
-  { own: amount },
+  { own: amount, free: fields({ credits: amount, model: nullable(string(CREDITS_HOLD_MODEL_LIMIT)) }) },
 );
 
 const price = fields({

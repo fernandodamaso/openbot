@@ -386,6 +386,16 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "הסוד של השולח",
   "routine.webhook.senderSecretConfirm": "שימוש בסוד",
   "routine.webhook.senderSecretFailed": "לא ניתן לשמור את הסוד של השולח.",
+  "routine.webhook.verifyNotion": "אימות webhook של Notion",
+  "routine.webhook.notionTitle": "אימות webhook של Notion",
+  "routine.webhook.notionWaiting":
+    "צור את מנוי ה-webhook ב-Notion עם נקודת הקצה של שגרה זו. OpenBot ממתין כאן לאסימון האימות של Notion.",
+  "routine.webhook.notionReady": "הדבק את האסימון הזה ב-Notion כדי להשלים את האימות. OpenBot שמר אותו כסוד החתימה.",
+  "routine.webhook.notionToken": "אסימון אימות",
+  "routine.webhook.notionCopyToken": "העתקת אסימון אימות",
+  "routine.webhook.notionFailed": "לא ניתן היה להתחיל את אימות ה-webhook של Notion.",
+  "routine.webhook.notionExpired": "זמן האימות פג. התחל שוב כדי להמתין ל-Notion.",
+  "routine.webhook.notionRetry": "נסה שוב",
   "routine.webhook.giveSecret": "מסירת סוד החתימה ל-{name}",
   "routine.webhook.giveSecretTitle": "למסור סוד חתימה חדש ל-{name}?",
   "routine.webhook.giveSecretDescription":

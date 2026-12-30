@@ -58,6 +58,7 @@ import { useProviderDetection } from "./features/custom-providers/provider-detec
 import { createProviderDetectionStore } from "./features/custom-providers/stores/provider-detection-store";
 import { desktopEmailHost } from "./features/email/email-port";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
+import { localGameStudio } from "./features/game-studio/game-studio-port";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { desktopScheduleSource } from "./features/schedule/schedule-port";
@@ -67,6 +68,7 @@ import {
   HostedServerUpsell,
   hostedUpsellRoutineCreated,
 } from "./features/servers/hosted-server-upsell-controller";
+import { createHostedSiteApps } from "./features/servers/hosted-site-apps";
 import { InstallServerOverlay } from "./features/servers/InstallServerOverlay";
 import { mcpToolRuntimeNote } from "./features/servers/mcp-servers";
 import { OwnerTransferPrompt } from "./features/servers/OwnerTransferPrompt";
@@ -623,7 +625,7 @@ function ServerSettings() {
   const { selectAgent, selectGlobalSearchMessage } = useNavigation();
   const { selectServer } = useServerSelection();
   const { setPendingAgentSelection } = useServerSwitch();
-  const { agentList, agentStatus } = useAgents();
+  const { agentList, agentStatus, studioProjects } = useAgents();
   const { sidebarLayout } = useSidebar();
   const { setupState, saveSetup } = useSetup();
   const { setSkillsMarketplaceOpen, setPendingPluginSlug, setPendingPluginConnect } = useSettings();
@@ -1013,6 +1015,24 @@ function ServerSettings() {
       server.hosted !== true
     );
   }
+  function hostedSiteApps(target: ServerSummary) {
+    if (
+      !target.active ||
+      !serverSupportsCapability(target, "studio-explore-v1") ||
+      !serverSupportsCapability(target, "studio-share-v1")
+    )
+      return undefined;
+    return createHostedSiteApps(
+      () => studioProjects()[0]?.id,
+      serverSupportsCapability(target, "studio-apps-v1"),
+      target.kind,
+      {
+        share: (input) => localGameStudio().share(input, target.id),
+        exploreHost: (input) => localGameStudio().exploreHost(input, target.id),
+        app: (input) => localGameStudio().app(input, target.id),
+      },
+    );
+  }
   function openServerPlans(): void {
     setServerSettingsOpen(false);
     setAddServerOpen(true, "upsell");
@@ -1115,7 +1135,13 @@ function ServerSettings() {
           hostedSites={
             serverSupportsCapability(server(), "hosted-sites-v1")
               ? {
-                  api: appPort().hostedSites,
+                  api: serverSupportsCapability(server(), "studio-explore-v1")
+                    ? appPort().hostedSites
+                    : {
+                        list: appPort().hostedSites.list,
+                        delete: appPort().hostedSites.delete,
+                      },
+                  apps: hostedSiteApps(server()),
                   onOpenSite: (url) => void appPort().openUrl(url),
                   trackDelete: trackHostedSiteDelete,
                   onSeePlans: canOfferServerPlans(server()) ? openServerPlans : undefined,

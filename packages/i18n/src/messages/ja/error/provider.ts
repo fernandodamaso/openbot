@@ -341,6 +341,8 @@ export const messages = {
     "OpenCode Go がリクエストを拒否しました。新しい API キーでは解決しません。OpenCode Go のプランが有効でないか、OpenCode Go がお使いのネットワークをブロックしている可能性があります。一部のサービスは VPN、プロキシ、または一部の国をブロックします。OpenCode Console でプランが有効か確認するか、VPN をオフにしてから、もう一度お試しください。別のモデルを選ぶこともできます。",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go がリクエストを拒否しました。OpenCode Console でプランと API キーを確認するか、別のモデルを選んでください。\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode アカウントのサインインを今は更新できませんでした。少し待ってからメッセージをもう一度送信してください。エラーが続く場合は、エージェントを実行しているコンピューターのインターネット接続を確認してください。",
   "error.provider.opencodeServiceFailure":
     "OpenCode のローカルサービスが失敗したため、このターンを完了できませんでした。もう一度お試しください。エラーが続く場合は、設定で OpenCode を再接続してください。",
   "error.provider.opencodeStorageFailure":
@@ -365,10 +367,16 @@ export const messages = {
     "このモデルは、このチャット内のファイルまたは画像を読み取れません。OpenBot はチャット履歴を引き継いだ新しい OpenCode セッションを開始しました。ファイルを外してメッセージをもう一度送信するか、ファイルを読み取れるモデルを選択してください。このモデルをカスタムプロバイダーに追加した場合は、その設定の「入力」で「画像」をオフにしてください。",
   "error.provider.opencodeOutOfMemory":
     "モデルサーバーのメモリーがこのチャットには足りません。新しいチャットを開始するか、より小さいコンテキスト長でモデルを読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力してください。",
+  "error.provider.modelServerContextFull":
+    "モデルサーバーに空きコンテキストがありません。ほかのチャットが同時に使っていた可能性があります。それらが終わるまで待ってから、もう一度お試しください。再び発生し、モデルをご自身で動かしている場合は、より大きいコンテキスト長で読み込んでください。",
   "error.provider.opencodeContextTooSmall":
     "このチャットはモデルのコンテキストウィンドウに収まりません。Ollama または LM Studio で、より大きいコンテキスト長でモデルを読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力してください。または、より大きいモデルを選んでください。",
   "error.provider.customEndpointContextTooSmall":
     "このチャットはモデルのコンテキストウィンドウに収まりません。OpenBot のプロバイダー設定にモデルの実際のコンテキストウィンドウを入力するか、より大きいウィンドウのモデルを選んでください。",
+  "error.provider.customEndpointContextOverflow":
+    "エージェントの指示、ツール、このチャットが「{provider}」のコンテキストウィンドウに収まりません。そこでより大きいコンテキスト長でモデルを読み込み、OpenBot に同じウィンドウを入力してください。または、より大きいモデルを選んでください。",
+  "error.provider.contextOverflow":
+    "エージェントの指示、ツール、このチャットがモデルのコンテキストウィンドウに収まりません。より大きいモデルを選んでください。モデルを自分で動かしている場合は、より大きいコンテキスト長で読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力することもできます。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":
@@ -405,6 +413,8 @@ export const messages = {
     "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。コンテキストを圧縮するか新しいチャットを始めてから、メッセージをもう一度送信してください。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode はこの推論の強さでこのモデルの推論を読み取れませんでした。推論の強さを下げるか別のモデルを選んでから、メッセージをもう一度送信してください。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "このモデルは、このプロバイダー経由では動作しません。別のモデルを選んでから、もう一度メッセージを送ってください。\n{detail}",
   "error.provider.opencodeModelNotServed":
     "モデルのプロバイダーは現在、このモデルをあなたのアカウントに提供していません。別のモデルを選んでから、メッセージをもう一度送信してください。",
   "error.provider.opencodeToolFormatRefused":
@@ -471,6 +481,8 @@ export const messages = {
     "{provider} はいくつかのステップを実行しましたが、回答しませんでした。もう一度試す前に、エージェントに何をしたか尋ねてください。",
   "error.provider.routineNoReport":
     "{provider} はいくつかのステップを実行しましたが、レポートを送信しませんでした。ルーティンをもう一度実行する前に、この実行を開いてエージェントが何をしたか確認してください。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} は作業をしましたが、このステップの回答を書きませんでした。ステップをもう一度実行する前に、エージェントのチャットを開いて何をしたか確認してください。",
   "error.provider.acpRefusedNoReason": "{provider} は回答せずに停止しました。メッセージをもう一度送信してください。",
   "error.provider.channelNoAnswer":
     "{provider} が回答なしでターンを終了しました。チャンネルで「続行」をクリックするとタスクをもう一度実行し、「再割り当て」をクリックすると別のメンバーに渡します。",
@@ -541,6 +553,8 @@ export const messages = {
     "Grok がサービスに接続できません。インターネット接続を確認してから、メッセージをもう一度送信してください。",
   "error.provider.grokRefused":
     "Grok のモデルがこのリクエストを拒否しました。リクエストを変更するか、このエージェントに別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.grokRequestRefused":
+    "モデルのプロバイダーがこのチャットを拒否しました。OpenBot はチャット履歴を引き継いだ新しい Grok セッションを開始しました。このエラーがもう一度表示された場合は、新しいスレッドでメッセージを送信するか、別のモデルを選んでください。\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} は古いエンジンでこのエージェントのツールを使えません。このカスタム ACP エージェントを編集し、引数の最後に「--agent-engine=v3」を追加してから、メッセージをもう一度送信してください。Kiro CLI 2.36 以降が必要です。",
   "error.provider.antigravityRemoteWindowsSignIn":
@@ -616,6 +630,10 @@ export const messages = {
     "このメッセージの処理中に Hermes の接続が切れたため、作業が完了したかどうかわかりません。メッセージをもう一度送信する前に、エージェントが行ったことを確認してください。",
   "error.provider.hermesModelSwitchFailed":
     "Hermes はそのモデルに切り替えられませんでした。メッセージ内のモデル名とプロバイダー名を確認するか、モデル選択でこのエージェントのモデルを選んでください。",
+  "error.provider.hermesBackgroundTaskOff":
+    "Windows で Hermes のバックグラウンドタスクがオフになっているため、Hermes を起動できません。タスク スケジューラを開き、Hermes のタスクを右クリックして「有効化」を選択してください。その後、OpenBot を再起動してください。",
+  "error.provider.hermesBackgroundServiceUnavailable":
+    "Hermes がバックグラウンドサービスを起動できないため、Hermes のエージェントは現在動作できません。ほかのエージェントは引き続き動作します。Hermes を実行しているコンピューターで Hermes のインストールを確認してから、OpenBot を再起動してください。",
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot はこのモデルを使用できませんでした。モデルが思考の設定を受け付けませんでした。このエージェントに別のモデルを選択してから、メッセージをもう一度送信してください。",
   "error.provider.copilotAnswerIncomplete":

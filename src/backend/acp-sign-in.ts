@@ -81,6 +81,10 @@ function googleUnreachableAfterCallback(text: string, waitedMs: number): boolean
   return AGY_SIGN_IN_TIMED_OUT.test(text) && waitedMs < AGY_BROWSER_WAIT_MS - AGY_BROWSER_WAIT_MARGIN_MS;
 }
 
+export type LoggedSignIn = { state: "failed"; message: string } | { state: "completed" };
+
+export type SignInLogReader = (argv: readonly string[]) => () => Promise<LoggedSignIn | null>;
+
 export type AcpArgv = readonly string[] | ((env: Readonly<Record<string, string | undefined>>) => readonly string[]);
 
 function acpArgv(argv: AcpArgv, env: Readonly<Record<string, string | undefined>>): readonly string[] {
@@ -105,8 +109,8 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
   privateTemp?: ProviderTempOptions | undefined;
   launchProcess?: ProcessLaunch | undefined;
   folder?: (() => string) | undefined;
-  onSignInUrl?: (url: string) => void;
-  refusal?: ((argv: readonly string[]) => () => Promise<string | null>) | undefined;
+  onSignInUrl?: (page: URL, userCode: string | null) => void;
+  signInLog?: SignInLogReader | undefined;
 }) {
   if (options.openSignInPage?.site === "google" && process.platform === "win32")
     return yield* providerFailure(
@@ -114,7 +118,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
     );
   const env = { ...process.env, ...options.env };
   const argv = acpArgv(options.argv, env);
-  const refusal = options.logoutOnly ? undefined : options.refusal?.(argv);
+  const readLog = options.logoutOnly ? undefined : options.signInLog?.(argv);
   const opener = options.openSignInPage
     ? yield* Effect.acquireRelease(
         Effect.tryPromise({ try: () => makeOpenerFolder(), catch: providerFailure }),
@@ -217,19 +221,25 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
       };
       const poll = opener ? setInterval(readSignInPage, OPENER_POLL_MS) : undefined;
       poll?.unref?.();
-      let readingRefusal = false;
-      const refusalPoll = refusal
+      let readingLog = false;
+      let completedAt: number | null = null;
+      const logPoll = readLog
         ? setInterval(() => {
-            if (settled) return clearInterval(refusalPoll);
-            if (readingRefusal) return;
-            readingRefusal = true;
-            void refusal().then((message) => {
-              readingRefusal = false;
-              if (message) signInFailed(message);
+            if (settled) return clearInterval(logPoll);
+            if (readingLog) return;
+            readingLog = true;
+            void readLog().then((logged) => {
+              readingLog = false;
+              if (settled || !logged) return;
+              if (logged.state === "failed") return signInFailed(logged.message);
+              completedAt ??= performance.now();
+              if (performance.now() - completedAt < COMPLETED_ANSWER_WAIT_MS) return;
+              logger.warn("The provider CLI completed a sign-in but did not answer. OpenBot stopped the wait.");
+              settle(null);
             });
-          }, REFUSAL_POLL_MS)
+          }, LOG_POLL_MS)
         : undefined;
-      refusalPoll?.unref?.();
+      logPoll?.unref?.();
       let started = false;
       const timer = setTimeout(
         () =>
@@ -331,7 +341,9 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
             return signInFailed(sourceText("error.provider.codeLoginNoLink"));
           registerSecretValue(page.toString());
           registerSecretValue(attempt.attemptId);
-          options.onSignInUrl(page.toString());
+          const userCode = typeof attempt.userCode === "string" ? attempt.userCode : null;
+          if (userCode) registerSecretValue(userCode);
+          options.onSignInUrl(page, userCode);
           const params = { methodId: options.methodId, _meta: { action: "complete", attemptId: attempt.attemptId } };
           send({ id: 4, method: "authenticate", params });
         } else if (message.id === 4) {
@@ -357,7 +369,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
       return Effect.sync(() => {
         clearTimeout(timer);
         clearInterval(poll);
-        clearInterval(refusalPoll);
+        clearInterval(logPoll);
         settled = true;
         lines.close();
         child.removeListener("exit", exited);
@@ -380,7 +392,9 @@ function delegatedResult(result: unknown, methodId: string): DynamicRecord | und
 
 const OPENER_POLL_MS = 250;
 
-const REFUSAL_POLL_MS = 1_000;
+const LOG_POLL_MS = 1_000;
+
+const COMPLETED_ANSWER_WAIT_MS = 15_000;
 
 const OPENER_PAGE = "page";
 

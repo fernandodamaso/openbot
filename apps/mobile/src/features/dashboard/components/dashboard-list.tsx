@@ -27,7 +27,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import { clearChartTooltips } from "@/shared/components/chart-view";
+import { clearChartTooltips } from "@/shared/components/chart-tooltips";
 import type { LargeTitleScrollProps } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
 import { movePosition, orderOf, type Positions, positionsOf, selectionHaptic } from "@/shared/lib/sort-positions";

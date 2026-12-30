@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.98.0 om de nieuwe serverfuncties en -oplossingen te gebruiken.",
+      "Als je een app met kamers, een gedeelde lijst, een ranglijst of een enquête deelt, open je het deelvenster van de app in App Studio en controleer je de verbruiksgrootte. Op Gratis worden deze onderdelen gepauzeerd wanneer de kleine gratis hoeveelheid van de maand op is.",
+      "Als je een Team-licentie hebt, controleer dan in Instellingen › Facturering of de juiste mensen een licentie hebben. OpenBot geeft de licenties eerst aan jou en daarna aan de leden van je servers.",
+      "Gebruik je Control+Space voor een andere actie, zoals de toetsenbordtaal, verander dan de Glide-sneltoets in Instellingen › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Open Glide over elke app met Control+Space op Mac of Ctrl+Space op Windows en Linux. Praat of typ om antwoorden, tekeningen op je scherm en hulp bij klikken en typen te krijgen.",
+          "Vind apps die anderen in App Studio hebben gemaakt. Open Ontdekken, speel een app en maak je eigen versie als de maker dat toestaat.",
+          "Beheer een gedeelde app in één venster. Kopieer de link, publiceer je nieuwe wijzigingen, kies een maandelijkse verbruiksgrootte of stop met delen.",
+          "Wijs Team-licenties toe aan mensen via e-mail in Instellingen › Facturering. Je kunt een licentie naar een andere persoon verplaatsen en andere leden licenties laten beheren.",
+          "Dicteer met TinyASR, een klein spraakmodel voor 65 talen dat op je computer draait. Nieuwe installaties gebruiken het standaard, en je kunt het kiezen in Instellingen › Spraak.",
+          "Dicteer in elke app op deze computer met Wisper. Zet het aan in Instellingen › Wisper. Daar vind je ook de spreektoets.",
+          "Koppel Notion via Marktplaats › Apps. Agents kunnen met Notion AI werken en Notion-opmerkingen en -taken beantwoorden.",
+          "Laat een agent die je vertrouwt CRM-klanten zonder goedkeuring wijzigen. Kies “Klanten bewerken” voor de agent bij Suggesties op de CRM-pagina."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Gedeelde App Studio-apps verlopen niet meer. Ze blijven online totdat je het delen stopt, de app verwijdert of je account verwijdert.",
+          "App Studio heeft weer tabbladen, en elke app heeft een eigen pictogram. De apps die je deelt staan in een sectie Live, en de rechterkant opent alleen terwijl je app draait.",
+          "De paginabalk begint met minder knoppen. Selecteer Meer om alle andere pagina's te openen, en zet een pagina vast om hem aan de balk toe te voegen.",
+          "Een workflow verstuurt geen e-mail meer die een wachtwoord of sleutel bevat die in OpenBot is opgeslagen. Hij bewaart de e-mail in Concepten en vertelt je waarom.",
+          "OpenBot start sneller, scrolt soepeler door lange chats en maakt sneller verbinding met aangesloten servers. Het gebruikt ook minder CPU en geheugen."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Een lange thread toont de antwoorden van de agent weer nadat OpenBot is gesloten terwijl de agent werkte. Er ging geen bericht verloren.",
+          "Een verzonden e-mail wordt nu in Verzonden opgeslagen als de eerste poging mislukt. OpenBot probeert het opnieuw en verstuurt de e-mail nooit twee keer.",
+          "Een ChatGPT-chat stuurt de afbeeldingen van een gestopt bericht niet meer opnieuw. Eerder kon het volgende antwoord erg lang duren of helemaal niet komen.",
+          "Als je microfoon stopt tijdens een spraakgesprek, opent OpenBot hem opnieuw en gaat het gesprek door.",
+          "Een aangesloten server maakt na een korte netwerkstoring vanzelf weer verbinding. Eerder moest je Opnieuw selecteren.",
+          "Agents openen websites weer in de OpenBot-browser. Sinds 0.97.0 kon een agent met Computerbesturing zeggen dat er geen browser beschikbaar was.",
+          "In een spraakgesprek blijft OpenBot door typen, klikken of ander geluid niet meer luisteren nadat je stopt met praten. Je bericht komt sneller bij de agent."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

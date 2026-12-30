@@ -37,6 +37,12 @@ const dashboard: AgentDashboard = {
 
 const listedCardSchema = z.object({
   cardId: z.string(),
+  title: z.string().optional(),
+  kind: z.string().optional(),
+  preview: z.string().optional(),
+  cols: z.number().optional(),
+  rows: z.number().optional(),
+  madeByYou: z.boolean().optional(),
   tab: z.string().optional(),
   change: z.object({ text: z.string(), direction: z.string(), tone: z.string() }).optional(),
   trend: z.array(z.number()).optional(),
@@ -44,7 +50,7 @@ const listedCardSchema = z.object({
   progress: z.object({ shape: z.string() }).optional(),
   numbers: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
   text: z.string().optional(),
-  refresh: z.object({ lastRunFailed: z.string().optional() }).optional(),
+  refresh: z.object({ command: z.string().optional(), lastRunFailed: z.string().optional() }).optional(),
 });
 const toolResultSchema = z.object({
   cardId: z.string().optional(),
@@ -279,10 +285,30 @@ assert.deepEqual(single.result.schemaError, ["numbers"]);
 
 const listed = await call("list", { action: "list" });
 const byId = (id: string | undefined) => listed.result.cards?.find((entry) => entry.cardId === id);
-assert.deepEqual(byId(change.result.cardId)?.change, { text: "18%", direction: "up", tone: "good" });
-assert.equal(byId(trend.result.cardId)?.trend?.length, 8);
-assert.equal(byId(ring.result.cardId)?.progress?.shape, "ring");
-assert.equal(byId(numbers.result.cardId)?.numbers?.length, 4);
+assert.equal(byId(trend.result.cardId)?.trend, undefined);
+assert.equal(byId(trend.result.cardId)?.refresh, undefined);
+assert.ok((byId(change.result.cardId)?.preview?.length ?? 0) > 0);
+assert.ok((byId(change.result.cardId)?.preview?.length ?? 0) <= 200);
+assert.deepEqual(
+  (await call("list change card", { action: "list", cardId: change.result.cardId })).result.card?.change,
+  {
+    text: "18%",
+    direction: "up",
+    tone: "good",
+  },
+);
+assert.equal(
+  (await call("list trend card", { action: "list", cardId: trend.result.cardId })).result.card?.trend?.length,
+  8,
+);
+assert.equal(
+  (await call("list ring card", { action: "list", cardId: ring.result.cardId })).result.card?.progress?.shape,
+  "ring",
+);
+assert.equal(
+  (await call("list numbers card", { action: "list", cardId: numbers.result.cardId })).result.card?.numbers?.length,
+  4,
+);
 
 const refreshedStat = await call("refresh number from JSON", {
   action: "add",

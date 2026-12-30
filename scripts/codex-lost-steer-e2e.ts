@@ -15,7 +15,7 @@ import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser, installFakeAgent } from "./provider-fakes/host";
-import { waitFor } from "./wait-for";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-lost-steer-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-lost-steer-"));
@@ -46,6 +46,7 @@ const FAKE_CODEX = fakeCodexProgram({
   setup: `const fs = require("node:fs");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
 let items = 0;
+threads = turns = process.pid * 1000;
 let refused = null;
 const heldTurns = new Map();
 const startedThreads = new Set();
@@ -125,6 +126,14 @@ const finishOnRelease = (threadId, turnId) => {
         reply(message, { turnId });
         return userItem(threadId, turnId, params.input);
       }
+      if (mode === "stopped") {
+        reply(message, { turnId });
+        if (textOf(params.input).includes("READ-NOW")) userItem(threadId, turnId, params.input);
+        if (textOf(params.input).includes("AND-ANSWER"))
+          write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "note-" + turnId, text: "Noted.", phase: "commentary" } } });
+        if (textOf(params.input).includes("CODEX-EXITS")) setTimeout(() => process.exit(1), 100);
+        return;
+      }
       heldTurns.delete(threadId + "/" + turnId);
       if (!mode || mode === "teammate") return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
       if (mode === "late") {
@@ -153,7 +162,7 @@ const finishOnRelease = (threadId, turnId) => {
     }`,
 });
 
-type Mode = "lost" | "late" | "taken" | "teammate";
+type Mode = "lost" | "late" | "taken" | "teammate" | "stopped";
 
 interface CaseReport {
   mode: Mode;
@@ -220,6 +229,8 @@ const CHANNEL_CONTEXT_KEPT = /work in channels keeps its earlier context/;
 
 const report: {
   cases: CaseReport[];
+  stoppedSteer?: string[];
+  steerAtExit?: string[];
   channelCases: ChannelCase[];
   sharedChannelTasks?: string[];
   waits: WaitCase[];
@@ -486,6 +497,73 @@ async function sharedChannelCase(): Promise<string[]> {
 const running = (label: string, agentId: string) =>
   waitFor(label, async () => (await runCauseEffect(agents.readConversation(agentId))).activeTurnId);
 
+async function stoppedSteerCase(): Promise<string[]> {
+  await setControl({ mode: "stopped" });
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name: "Steer stopped",
+      description: "Checks a Codex steer that a stopped turn did not read.",
+      avatarSeed: "steer-stopped",
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  const turnId = await running("stopped: the held turn", agent.id);
+  const threadId = store.activeProviderSession(agent.id)?.externalSessionId;
+  assert(threadId, "stopped: the agent has no session");
+  const starts = () => requests("turn/start", threadId).map((params) => JSON.stringify(params));
+  for (const [index, text] of ["READ-NOW message.", "UNREAD message."].entries()) {
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+    await waitFor(`stopped: ${text}`, () => requests("turn/steer", threadId).length === index + 1);
+  }
+  await runCauseEffect(agents.interrupt(agent.id, turnId));
+  await waitFor("stopped: the turn to end", () => isIdle(agents, agent.id));
+  await new Promise((done) => setTimeout(done, 500));
+  assert.equal(starts().length, 1, "stopped: a message ran by itself after Stop");
+  for (const [index, text] of ["Next message.", "Later message."].entries()) {
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+    await waitFor(`stopped: ${text}`, () => starts().length === index + 2 && isIdle(agents, agent.id));
+  }
+  const [, next = "", later = ""] = starts();
+  assert.equal(next.split("UNREAD message.").length, 2, "stopped: the next message does not carry the unread one once");
+  assert.ok(!next.includes("READ-NOW"), "stopped: the next message repeats a message that the turn read");
+  assert.ok(!later.includes("UNREAD message."), "stopped: a later message carries the unread one again");
+  return [next, later];
+}
+
+async function steerAtExitCase(text: string): Promise<string[]> {
+  await setControl({ mode: "stopped" });
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name: "Steer at exit",
+      description: "Checks a Codex steer that was not read when Codex stopped.",
+      avatarSeed: "steer-exit",
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  await running("exit: the held turn", agent.id);
+  await setControl({ mode: "teammate" });
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "READ-NOW AND-ANSWER before the exit." }));
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+  const answers = async () =>
+    (await runCauseEffect(agents.readConversation(agent.id))).messages
+      .filter((message) => message.author !== "user" && message.text.startsWith("Answered: "))
+      .map((message) => message.text);
+  await waitFor("exit: the answer to the lost message", async () => (await answers()).includes(`Answered: ${text}`));
+  await waitFor("exit: the agent to be idle", () => isIdle(agents, agent.id));
+  const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages.filter(
+    (message) => message.author === "user" && message.text === text,
+  );
+  assert.equal(shown.length, 1, `exit: the chat shows the message ${shown.length} times`);
+  assert.deepEqual(
+    await answers(),
+    [`Answered: ${text}`],
+    "exit: OpenBot sent a message again that Codex had answered",
+  );
+  return answers();
+}
+
 try {
   await runCauseEffect(agents.initialize());
   for (const mode of ["lost", "late", "taken"] as const) {
@@ -530,6 +608,11 @@ try {
     }
     result.passed = true;
   }
+  report.stoppedSteer = await stoppedSteerCase();
+  report.steerAtExit = [
+    ...(await steerAtExitCase("CODEX-EXITS before it reads this.")),
+    ...(await steerAtExitCase("READ-NOW and then CODEX-EXITS before it answers this.")),
+  ];
   await setControl({ mode: "teammate" });
   const recipient = await runCauseEffect(
     agents.createAgent({

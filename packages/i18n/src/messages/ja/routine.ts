@@ -353,6 +353,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "送信元のシークレット",
   "routine.webhook.senderSecretConfirm": "使用",
   "routine.webhook.senderSecretFailed": "送信元のシークレットを保存できませんでした。",
+  "routine.webhook.verifyNotion": "Notion Webhook を検証",
+  "routine.webhook.notionTitle": "Notion Webhook を検証",
+  "routine.webhook.notionWaiting":
+    "このルーティンのエンドポイントを使って Notion で Webhook サブスクリプションを作成してください。OpenBot はここで Notion の検証トークンを待機します。",
+  "routine.webhook.notionReady":
+    "このトークンを Notion に貼り付けて検証を完了してください。OpenBot が署名シークレットとして保存しました。",
+  "routine.webhook.notionToken": "検証トークン",
+  "routine.webhook.notionCopyToken": "検証トークンをコピー",
+  "routine.webhook.notionFailed": "Notion Webhook の検証を開始できませんでした。",
+  "routine.webhook.notionExpired": "検証がタイムアウトしました。もう一度開始して Notion を待機してください。",
+  "routine.webhook.notionRetry": "再試行",
   "routine.webhook.giveSecret": "署名シークレットを {name} に渡す",
   "routine.webhook.giveSecretTitle": "新しい署名シークレットを {name} に渡しますか？",
   "routine.webhook.giveSecretDescription":

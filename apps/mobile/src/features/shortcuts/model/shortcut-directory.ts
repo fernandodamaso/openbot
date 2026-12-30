@@ -31,14 +31,13 @@ function decodeAgent(value: unknown): ShortcutDirectoryAgent | null {
   return { serverId, id, name, server, ...(isString(avatar) ? { avatar } : {}) };
 }
 
-export function readShortcutDirectory(
-  apiUrl: string,
-  userId: string,
-): Pick<ShortcutDirectory, "agent" | "agents" | "voiceReady"> | null {
+export type SavedShortcutDirectory = Pick<ShortcutDirectory, "agent" | "agents" | "voiceReady">;
+
+export async function readShortcutDirectory(apiUrl: string, userId: string): Promise<SavedShortcutDirectory | null> {
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (!file?.exists) return null;
-    const value = JSON.parse(file.textSync());
+    const value = JSON.parse(await file.text());
     if (!isDynamicRecord(value) || value.apiUrl !== apiUrl || value.userId !== userId) return null;
     if (!Array.isArray(value.agents)) return null;
     return {
@@ -52,34 +51,67 @@ export function readShortcutDirectory(
 }
 
 let written: string | null = null;
+let queued: string | null = null;
+let writeGeneration = 0;
+let writeChain: Promise<void> = Promise.resolve();
 
-export function writeShortcutDirectory(directory: ShortcutDirectory): void {
+export function writeShortcutDirectory(directory: ShortcutDirectory): Promise<void> {
   const text = JSON.stringify(directory);
-  if (text === written) return;
-  try {
-    const file = appGroupFile(DIRECTORY_FILE);
-    if (!file) return;
-    file.writeSync(text);
-    written = text;
-  } catch (error) {
-    supportLog.add("warn", "app", `Shortcut data not saved: ${supportLogValue(error)}`);
-  }
+  if (text === written && text === queued) return Promise.resolve();
+  const generation = writeGeneration;
+  queued = text;
+  const write = writeChain.then(async () => {
+    if (generation !== writeGeneration || text === written) return;
+    try {
+      const file = appGroupFile(DIRECTORY_FILE);
+      if (!file) return;
+      await file.write(text);
+      if (generation === writeGeneration) written = text;
+    } catch (error) {
+      if (queued === text) queued = null;
+      supportLog.add("warn", "app", `Shortcut data not saved: ${supportLogValue(error)}`);
+    }
+  });
+  writeChain = write;
+  return write;
 }
 
 export function lockShortcutDirectory(): void {
+  written = null;
+  queued = null;
+  writeGeneration += 1;
+  const lockGeneration = writeGeneration;
   try {
-    if (lockAppGroupFile(DIRECTORY_FILE)) written = null;
+    lockAppGroupFile(DIRECTORY_FILE);
   } catch (error) {
     supportLog.add("warn", "app", `Shortcut data not locked: ${supportLogValue(error)}`);
   }
+  writeChain = writeChain.then(() => {
+    if (lockGeneration !== writeGeneration) return;
+    try {
+      if (lockAppGroupFile(DIRECTORY_FILE)) written = null;
+    } catch (error) {
+      supportLog.add("warn", "app", `Shortcut data not locked: ${supportLogValue(error)}`);
+    }
+  });
 }
 
 export function resetShortcutDirectory(): void {
   written = null;
+  queued = null;
+  writeGeneration += 1;
+  const resetGeneration = writeGeneration;
   try {
     const file = appGroupFile(DIRECTORY_FILE);
     if (file?.exists) file.delete();
   } catch (error) {
     supportLog.add("warn", "app", `Shortcut data not removed: ${supportLogValue(error)}`);
   }
+  writeChain = writeChain.then(() => {
+    if (resetGeneration !== writeGeneration) return;
+    try {
+      const file = appGroupFile(DIRECTORY_FILE);
+      if (file?.exists) file.delete();
+    } catch {}
+  });
 }

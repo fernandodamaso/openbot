@@ -431,7 +431,6 @@ function SecureComposerBar({
         }}
       >
         <TextInput
-          nativeID="chat-composer-input"
           accessibilityLabel={label}
           placeholder={placeholder ?? label}
           placeholderTextColor={String(muted)}

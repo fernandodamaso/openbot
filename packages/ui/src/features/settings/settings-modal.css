@@ -233,13 +233,6 @@
   gap: var(--openbot-space-4);
 }
 
-.settings-modal-row-title {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-lg);
-}
-
 .settings-modal :where(.ui-item-title, .ui-switch-label) {
   font-size: var(--openbot-text-lg);
   line-height: var(--openbot-leading-lg);
@@ -879,8 +872,7 @@
   padding: calc(var(--openbot-space-2) + var(--openbot-space-0-5)) var(--openbot-space-4);
 }
 
-.settings-modal-page :where(.ui-item-title, .ui-switch-label),
-.settings-modal-page .settings-modal-row-title {
+.settings-modal-page :where(.ui-item-title, .ui-switch-label) {
   font-size: var(--openbot-text-lg);
   font-weight: var(--openbot-weight-regular);
   line-height: var(--openbot-leading-lg);

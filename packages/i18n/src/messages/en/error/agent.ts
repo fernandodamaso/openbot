@@ -244,6 +244,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",
   "error.agent.avatarFrameLocalOnly": "Avatar frame shape can only be changed on the computer that runs the agent.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",
+  "error.agent.localScriptsViewOnly": "This agent only allows local scripts to view its name, avatar, and status.",
   "error.agent.localScriptsRateLimited":
     "Local scripts sent this agent {limit} message or routine requests in the last hour. Try again later.",
   "error.agent.automationOff": "This agent does not allow local scripts to run its routines.",
@@ -314,6 +315,8 @@ export const messages = defineMessages("error.agent", {
     "The region is not inside one display. Use desktop points inside the bounds of one display from list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot does not have the Screen Recording permission. Ask the user to open System Settings > Privacy & Security > Screen & System Audio Recording, turn on OpenBot, then quit and open OpenBot again.",
+  "error.agent.screenPermissionForUser":
+    "Allow Screen Recording for OpenBot in System Settings. Then quit and reopen OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot does not have the Screen Recording permission yet, so it cannot list the windows. To capture a display, call capture_screen with target screen. The user approves the capture first, and then macOS can ask the user for the permission.",
   "error.agent.screenCaptureEmptyWindows":

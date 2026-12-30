@@ -8,7 +8,11 @@ import {
   type GoogleAppsLimitUpdate,
   type GoogleAppsUsage,
 } from "@openbot/contracts/google-apps-usage";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountUsage,
   type AddAgentFolderInput,
@@ -50,6 +54,7 @@ import {
   type BrowserProxyList,
   type BrowserProxySummary,
   type BrowsingMemoryPreference,
+  type BuyHostedSiteSlotsInput,
   type CacheExpiryCompactionSetting,
   type CancelMcpSignInInput,
   type ChannelFolderChange,
@@ -184,6 +189,8 @@ import {
   type HostAgentSkillLimit,
   type HostDiscordAccessInput,
   type HostedSiteList,
+  type HostedSiteSlotPurchaseResult,
+  type HostedSiteSummary,
   type HostGitHubConnectorStatus,
   type HostMemoryReview,
   type HostMessagingConnectInput,
@@ -379,6 +386,7 @@ import {
   decodeEventRoutineRuns,
   decodeEventRoutines,
   decodeEventStatus,
+  decodeNotionWebhookVerificationState,
   decodeSaveEventRoutineResult,
   decodeWebhookDomainSettings,
   decodeWebhookSecret,
@@ -391,9 +399,11 @@ import {
   type ListEventActivityInput,
   type ListEventRoutineRunsInput,
   type ListEventRoutinesInput,
+  type NotionWebhookVerificationState,
   type SaveEventRoutineInput,
   type SaveEventRoutineResult,
   type SetWebhookSecretInput,
+  type VerifyNotionWebhookInput,
   type WebhookDomainSettings,
   type WebhookSecret,
   type WebhookTestResult,
@@ -587,6 +597,7 @@ import { VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_MESSAGE_AUDIO_ROUTES } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WEBHOOK_AGENT_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import { WEBHOOK_SENDER_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_ROUTES } from "@openbot/contracts/team-protocol/webhook-tests-v1";
 import { WHATSAPP_AGENT_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
@@ -939,6 +950,15 @@ export function setEventRoutineSecret(
   input: SetWebhookSecretInput,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", WEBHOOK_SENDER_SECRET_ROUTES.set, ignoreResponse, eventBody(input)));
+}
+
+export function verifyNotionEventRoutineWebhook(
+  request: TeamApiRequest,
+  input: VerifyNotionWebhookInput,
+): Effect.Effect<NotionWebhookVerificationState, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", WEBHOOK_NOTION_ROUTES.verify, decodeNotionWebhookVerificationState, eventBody(input)),
+  );
 }
 
 export function giveEventRoutineSecretToAgent(
@@ -1947,12 +1967,43 @@ function decodeHostedSiteList(value: unknown): HostedSiteList {
   return list;
 }
 
+function decodeHostedSiteSummary(value: unknown): HostedSiteSummary {
+  const site = parseHostedSiteSummary(value);
+  if (!site) throw new Error("The host returned an invalid site summary.");
+  return site;
+}
+
+function decodeHostedSiteSlotPurchaseResult(value: unknown): HostedSiteSlotPurchaseResult {
+  const result = parseHostedSiteSlotPurchaseResult(value);
+  if (!result) throw new Error("The host returned an invalid slot purchase result.");
+  return result;
+}
+
 export function listHostedSites(request: TeamApiRequest): Effect.Effect<HostedSiteList, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOSTED_SITES_ROUTES.list, decodeHostedSiteList, {}));
 }
 
 export function deleteHostedSite(request: TeamApiRequest, siteId: string): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOSTED_SITES_ROUTES.remove, ignoreResponse, { siteId }));
+}
+
+export function setHostedSiteLiveBudget(
+  request: TeamApiRequest,
+  siteId: string,
+  liveCreditCap: number,
+): Effect.Effect<HostedSiteSummary, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", HOSTED_SITES_ROUTES.liveBudget, decodeHostedSiteSummary, { siteId, liveCreditCap }),
+  );
+}
+
+export function buyHostedSiteSlots(
+  request: TeamApiRequest,
+  { slots, requestId }: BuyHostedSiteSlotsInput,
+): Effect.Effect<HostedSiteSlotPurchaseResult, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", HOSTED_SITES_ROUTES.buySlots, decodeHostedSiteSlotPurchaseResult, { slots, requestId }),
+  );
 }
 
 export type ProviderCodeLoginRoutes =

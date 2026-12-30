@@ -97,10 +97,10 @@ export const dashboardPageToolSchema = z.strictObject({
 });
 
 export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
-  "Dashboard reports: list, read (offset for long pages), show (chat card) by pageId; link via chatLink (publicUrl only on request).",
-  `write: create with title, icon, markdown|html, <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), optional routineId (null clears). With pageId, updates own page (use replace for exact text edits).`,
-  'Markdown: finding first, ## cards, tables, ```chart, ```stats (<=8 lines: val|label|note|good/bad), action links [Approve](action:id "primary"). HTML: follow html_preview rules and preview first.',
-  "publish/unpublish: direct owner/admin request only (never routines/delegated). Ask user before publishing private data; anyone with the link can open an unprotected page. password: 8-128 chars to set, omit to keep, null removes; republish to update.",
+  "Dashboard reports: list, read (offset for long pages), show (chat card), remove; link via chatLink (publicUrl on request).",
+  `write: create with title, icon, markdown|html, <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), optional routineId; with pageId updates own page (replace for exact edits).`,
+  'Markdown: finding first, ## cards, ```chart, ```stats (<=8: val|label|note|good/bad), [Approve](action:id "primary"). HTML: preview first.',
+  "publish/unpublish: direct owner/admin request only; confirm private data; password 8-128ch/null.",
 ].join(" ");
 
 type DashboardPageToolArguments = z.infer<typeof dashboardPageToolSchema>;

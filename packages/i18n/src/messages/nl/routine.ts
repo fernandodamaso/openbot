@@ -352,6 +352,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Geheim van afzender",
   "routine.webhook.senderSecretConfirm": "Gebruiken",
   "routine.webhook.senderSecretFailed": "Kan het geheim van de afzender niet opslaan.",
+  "routine.webhook.verifyNotion": "Notion-webhook verifiëren",
+  "routine.webhook.notionTitle": "Een Notion-webhook verifiëren",
+  "routine.webhook.notionWaiting":
+    "Maak het webhook-abonnement in Notion aan met het eindpunt van deze routine. OpenBot wacht hier op het verificatietoken van Notion.",
+  "routine.webhook.notionReady":
+    "Plak dit token in Notion om de verificatie te voltooien. OpenBot heeft het opgeslagen als ondertekeningsgeheim.",
+  "routine.webhook.notionToken": "Verificatietoken",
+  "routine.webhook.notionCopyToken": "Verificatietoken kopiëren",
+  "routine.webhook.notionFailed": "De verificatie van de Notion-webhook kon niet worden gestart.",
+  "routine.webhook.notionExpired": "De verificatie is verlopen. Start opnieuw om op Notion te wachten.",
+  "routine.webhook.notionRetry": "Opnieuw",
   "routine.webhook.giveSecret": "Ondertekeningsgeheim aan {name} geven",
   "routine.webhook.giveSecretTitle": "Nieuw ondertekeningsgeheim aan {name} geven?",
   "routine.webhook.giveSecretDescription":

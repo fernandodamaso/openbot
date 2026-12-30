@@ -1,16 +1,68 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import type { AgentEvent, AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import {
+  createTeamProtocolV2Request,
+  decodeTeamProtocolSupportV9,
+  decodeTeamProtocolSupportV10,
+  decodeTeamProtocolV2EventFrame,
+  encodeTeamProtocolV2Frame,
+  TEAM_PROTOCOL_V2_MAX_JSON_DEPTH,
+  TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES,
+  TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES,
+  TEAM_PROTOCOL_V10,
+  teamCapabilitiesForProtocol,
+  teamCapabilityLists,
+} from "@openbot/contracts/team-protocol";
+import { CONDITIONAL_READ_CAPABILITY } from "@openbot/contracts/team-protocol/conditional-read-v1";
+import {
+  LARGE_AGENT_LISTS_CAPABILITY,
+  supportsTeamSemanticTags,
+  TEAM_AGENT_ACTIVITY_CAPABILITY,
+} from "@openbot/contracts/team-protocol/current";
 import {
   deflateTeamFrame,
   FRAME_DEFLATE_MAX_INFLATED_BYTES,
   FRAME_DEFLATE_MIN_BYTES,
   inflateTeamFrame,
 } from "@openbot/contracts/team-protocol/frame-deflate-v1";
+import { LIBRARY_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/library-folders-v1";
+import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
+import {
+  createTeamProtocolV4Event,
+  encodeTeamProtocolV4WebRtcHttpResponse,
+} from "@openbot/contracts/team-protocol/v4-webrtc-adapter";
+import { TEAM_LOCAL_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v5";
+import {
+  createTeamProtocolV5Event,
+  encodeTeamProtocolV5WebRtcHttpResponse,
+} from "@openbot/contracts/team-protocol/v5-webrtc-adapter";
+import { TEAM_CURSOR_CLINE_CAPABILITY } from "@openbot/contracts/team-protocol/v6";
+import {
+  createTeamProtocolV6Event,
+  encodeTeamProtocolV6WebRtcHttpResponse,
+} from "@openbot/contracts/team-protocol/v6-webrtc-adapter";
+import { TEAM_PI_MUSE_CAPABILITY } from "@openbot/contracts/team-protocol/v7";
+import {
+  createTeamProtocolV7Event,
+  encodeTeamProtocolV7WebRtcHttpResponse,
+} from "@openbot/contracts/team-protocol/v7-webrtc-adapter";
+import { TEAM_OPEN_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v8";
+import {
+  createTeamProtocolV8Event,
+  encodeTeamProtocolV8WebRtcHttpResponse,
+} from "@openbot/contracts/team-protocol/v8-webrtc-adapter";
+import { createOpenBotLogger } from "@openbot/logging";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
+import { plugin as bunPlugin } from "bun";
+import { Deferred, Effect } from "effect";
+import { WebSocketServer, type WebSocket as WsSocket } from "ws";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/team-webrtc-wire-parity-e2e");
@@ -811,6 +863,802 @@ function failedCases(results: Record<string, boolean>): string[] {
     .map(([name]) => name);
 }
 
+async function hostPeerPassthroughCases(): Promise<Record<string, boolean>> {
+  bunPlugin({
+    name: "team-webrtc-wire-parity-electron",
+    setup(build) {
+      build.module("electron", () => ({
+        exports: {
+          ipcMain: { handle: () => undefined, removeHandler: () => undefined },
+          shell: { openExternal: async () => undefined },
+          BrowserWindow: class {},
+          MessageChannelMain: class {},
+          webContents: { fromId: () => null },
+        },
+        loader: "object",
+      }));
+    },
+  });
+  const { runCauseEffect } = await import("../src/backend/effect-boundary");
+  const { conditionalReadRevision } = await import("../src/main/team-api/conditional-read");
+  const { TEAM_API_ENCODED_RESPONSE_HEADER, TeamApiServer, withinTeamProtocolV2JsonLimits } = await import(
+    "../src/main/team-api-server"
+  );
+  const { TeamStore } = await import("../src/main/team-store");
+  const { TeamWebRtcHostPeer } = await import("../src/main/team-webrtc-host-peer");
+  const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
+  const { eventAgents, eventBrowser, eventMailbox } = await import("./provider-fakes/team-api-events");
+  const { authFrame, clientKeys, connectLoopbackPeer, fingerprints, LoopbackBridge, rpcResponse } = await import(
+    "./webrtc-loopback-support"
+  );
+  const { sign } = await import("node:crypto");
+  const { teamProtocolV2AuthenticationTranscript } = await import("@openbot/contracts/team-protocol");
+
+  const results: Record<string, boolean> = {};
+  const tempRoot = mkdtempSync(join(tmpdir(), "openbot-wire-parity-passthrough-"));
+  const store = new TeamStore(join(tempRoot, "team.json"));
+  await runCauseEffect(store.initialize());
+  await runCauseEffect(store.configure("Parity Host", "owner", randomBytes(18).toString("hex")));
+  const identity = store.getIdentity();
+  const owner = store.listMembers()[0];
+  if (!identity || !owner) throw new Error("Missing parity host identity or owner.");
+
+  const agentId = "agent-parity";
+  const threadId = "thread-parity";
+  const turnId = "turn-parity";
+  const createdAt = "2026-12-30T08:00:00.000Z";
+  const sampleAgent: AgentSummary = {
+    id: agentId,
+    name: "Parity",
+    title: "Wire parity agent",
+    description: "Checks zero-parse passthrough across protocols.",
+    notifications: true,
+    provider: "codex",
+    model: "gpt-5",
+    reasoningEffort: "medium",
+    threadId,
+    workspacePath: join(tempRoot, "workspace"),
+    preview: "Preview text",
+    updatedAt: createdAt,
+    avatarSeed: agentId,
+    avatarHue: null,
+    avatarUrl: null,
+  };
+  const sampleMessages: ConversationMessage[] = [
+    { id: "msg-1", turnId, author: "user", text: "Hello", createdAt, status: "completed" },
+    { id: "msg-2", turnId, author: "assistant", text: "World", createdAt, status: "completed" },
+  ];
+  const { agents: baseAgents, emit } = eventAgents([{ agentId, threadId, turnId }]);
+  let snapshotAttentionComplete = true;
+  let snapshotLatestText = "Latest message";
+  const oversizedPlacement = Object.fromEntries(
+    Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, (_, index) => [`file-${index}`, "folder-1"]),
+  );
+  const server = new TeamApiServer({
+    appVersion: "0.97.0",
+    store,
+    agents: {
+      ...baseAgents,
+      listAgents: () => [sampleAgent],
+      getRuntimeSnapshot: () => ({
+        agents: [],
+        activeTurns: [{ agentId, threadId, turnId }],
+        work: [],
+        latestMessages: [
+          {
+            agentId,
+            id: "msg-2",
+            text: snapshotLatestText,
+            createdAt,
+          },
+        ],
+        attentionComplete: snapshotAttentionComplete,
+        pendingPrompts: [],
+        pendingApprovals: [],
+        pendingBrowserTakeovers: [],
+        failedTurns: [],
+      }),
+      readConversation: () =>
+        Effect.succeed({ agentId, threadId, activeTurnId: null, revision: 5, messages: sampleMessages }),
+      readConversationFor: () =>
+        Effect.succeed({
+          agentId,
+          threadId,
+          activeTurnId: null,
+          revision: 5,
+          messages: sampleMessages,
+          readState: { throughMessageId: "msg-2", firstUnreadMessageId: null, unreadCount: 0 },
+        }),
+    },
+    libraryFolders: {
+      snapshot: () => ({
+        revision: 1,
+        folders: [{ id: "folder-1", agentId, name: "Large Folder" }],
+        placement: oversizedPlacement,
+      }),
+      change: () => Effect.die(new Error("Unused in parity test.")),
+      removeAgent: () => Effect.void,
+      removeFiles: () => Effect.void,
+      workflowFiles: () => Effect.succeed(new Map()),
+    },
+    mailbox: eventMailbox,
+    browser: eventBrowser,
+    logger: createOpenBotLogger("wire-parity", () => undefined),
+  });
+  const port = await Effect.runPromise(server.start());
+  const peers: InstanceType<typeof TeamWebRtcHostPeer>[] = [];
+
+  try {
+    const legacyResponseEncoder = (protocol: number) => {
+      if (protocol >= 8) return encodeTeamProtocolV8WebRtcHttpResponse;
+      if (protocol === 7) return encodeTeamProtocolV7WebRtcHttpResponse;
+      if (protocol === 6) return encodeTeamProtocolV6WebRtcHttpResponse;
+      if (protocol === 5) return encodeTeamProtocolV5WebRtcHttpResponse;
+      return encodeTeamProtocolV4WebRtcHttpResponse;
+    };
+    const legacyEventEncoder = (protocol: number) => {
+      if (protocol >= 8) return createTeamProtocolV8Event;
+      if (protocol === 7) return createTeamProtocolV7Event;
+      if (protocol === 6) return createTeamProtocolV6Event;
+      if (protocol === 5) return createTeamProtocolV5Event;
+      return createTeamProtocolV4Event;
+    };
+
+    const capabilitiesForProtocol = (protocol: 4 | 5 | 6 | 7 | 8 | 9 | typeof TEAM_PROTOCOL_V10): string[] => {
+      const base = [
+        "opencode",
+        "agent-runtime-snapshots",
+        LARGE_AGENT_LISTS_CAPABILITY,
+        TEAM_AGENT_ACTIVITY_CAPABILITY,
+      ];
+      if (protocol === 4) return base;
+      if (protocol === 5) return [...base, TEAM_LOCAL_PROVIDERS_CAPABILITY];
+      if (protocol === 6) return [...base, TEAM_LOCAL_PROVIDERS_CAPABILITY, TEAM_CURSOR_CLINE_CAPABILITY];
+      if (protocol === 7)
+        return [...base, TEAM_LOCAL_PROVIDERS_CAPABILITY, TEAM_CURSOR_CLINE_CAPABILITY, TEAM_PI_MUSE_CAPABILITY];
+      if (protocol === 8)
+        return [
+          ...base,
+          TEAM_LOCAL_PROVIDERS_CAPABILITY,
+          TEAM_CURSOR_CLINE_CAPABILITY,
+          TEAM_PI_MUSE_CAPABILITY,
+          TEAM_OPEN_PROVIDERS_CAPABILITY,
+        ];
+      return teamCapabilitiesForProtocol(protocol).filter((capability) => capability !== CONDITIONAL_READ_CAPABILITY);
+    };
+
+    for (const protocol of [4, 5, 6, 7, 8, 9, TEAM_PROTOCOL_V10] as const) {
+      const capabilities = capabilitiesForProtocol(protocol);
+      const lists = protocol >= TEAM_PROTOCOL_V10 ? teamCapabilityLists(protocol, capabilities) : { capabilities };
+      const capSet = new Set(capabilities);
+      const peerId = `parity-v${protocol}`;
+      const bridge = await connectLoopbackPeer({
+        peerId,
+        store,
+        hostId: identity.serverId,
+        appVersion: "0.97.0",
+        transferDirectory: join(tempRoot, `transfers-v${protocol}`),
+        port,
+        memberId: owner.id,
+        role: "owner",
+        peers,
+      });
+
+      const sendRpc = async (path: string) => {
+        const from = bridge.sent.length;
+        const requestId = `req-v${protocol}-${randomUUID().slice(0, 8)}`;
+        const request = createTeamProtocolV2Request(requestId, "http.request", {
+          method: "GET",
+          path,
+          body: null,
+          capabilities: [...lists.capabilities],
+          ...(lists.absent?.length ? { absent: [...lists.absent] } : {}),
+        });
+        bridge.emit("data", peerId, "rpc", encodeTeamProtocolV2Frame(request));
+        const frame = await bridge.rpcFrom(from, rpcResponse(requestId));
+        const rawEntry = bridge.sent
+          .slice(from)
+          .find((entry) => entry.channel === "rpc" && entry.data.includes(`"${requestId}"`));
+        return { requestId, frame, rawFrame: rawEntry?.data ?? "" };
+      };
+
+      const compat = await sendRpc("/v1/compatibility");
+      const agentsRead = await sendRpc("/v1/agents");
+      const conversationRead = await sendRpc(`/v1/agents/${agentId}/conversation`);
+
+      const httpOk = [
+        ["/v1/compatibility", compat] as const,
+        ["/v1/agents", agentsRead] as const,
+        [`/v1/agents/${agentId}/conversation`, conversationRead] as const,
+      ].every(([path, entry]) => {
+        if ("error" in entry.frame || !isDynamicRecord(entry.frame.result)) return false;
+        const body = entry.frame.result.body;
+        const expectedBody =
+          path === "/v1/compatibility" && protocol >= TEAM_PROTOCOL_V10
+            ? { ...decodeTeamProtocolSupportV10(body) }
+            : path === "/v1/compatibility" && protocol === 9
+              ? { ...decodeTeamProtocolSupportV9(body) }
+              : legacyResponseEncoder(protocol)("GET", path, 200, body, {
+                  preserveSemanticTags: supportsTeamSemanticTags(capSet),
+                });
+        const expectedFrame = encodeTeamProtocolV2Frame({
+          version: 2,
+          type: "response",
+          requestId: entry.requestId,
+          result: { status: 200, body: expectedBody },
+        });
+        return entry.rawFrame === expectedFrame;
+      });
+      results[`passthrough HTTP parity on protocol v${protocol}`] = httpOk;
+
+      bridge.emit(
+        "data",
+        peerId,
+        "events",
+        encodeTeamProtocolV2Frame({
+          version: 2,
+          type: "event-control",
+          control: { type: "runtime-snapshot-request" },
+        }),
+      );
+      await bridge.until(() =>
+        bridge.sent.some((entry) => entry.channel === "events" && entry.data.includes('"runtime-snapshot"'))
+          ? true
+          : null,
+      );
+      const eventsBefore = bridge.sent.length;
+      const parityEvents: AgentEvent[] = [
+        {
+          type: "conversation-delta",
+          agentId,
+          threadId,
+          turnId,
+          messageId: "msg-2",
+          delta: "chunk",
+          createdAt,
+          revision: 6,
+        },
+        {
+          type: "turn-progress",
+          agentId,
+          threadId,
+          turnId,
+          detail: "Working",
+        },
+        {
+          type: "agents-changed",
+          agents: [sampleAgent],
+        },
+        {
+          type: "turn-completed",
+          agentId,
+          threadId,
+          turnId,
+          status: "completed",
+        },
+      ];
+      for (const event of parityEvents) emit(event);
+      await bridge.until(() =>
+        bridge.sent
+          .slice(eventsBefore)
+          .some((entry) => entry.channel === "events" && entry.data.includes('"turn-completed"'))
+          ? true
+          : null,
+      );
+      const receivedEvents = bridge.sent
+        .slice(eventsBefore)
+        .filter((entry) => entry.channel === "events")
+        .map((entry) => ({ raw: entry.data, decoded: decodeTeamProtocolV2EventFrame(entry.data) }));
+      const eventTypesSeen = new Set(
+        receivedEvents.flatMap(({ decoded }) =>
+          decoded.type === "event" && isDynamicRecord(decoded.payload) && typeof decoded.payload.type === "string"
+            ? [decoded.payload.type]
+            : [],
+        ),
+      );
+      const expectedEventTypes = ["conversation-delta", "turn-progress", "bots-changed", "turn-completed"];
+      const eventParity =
+        expectedEventTypes.every((type) => eventTypesSeen.has(type)) &&
+        receivedEvents.every(({ raw, decoded }) => {
+          if (decoded.type !== "event") return true;
+          const optional = optionalTeamEvent(decoded.payload);
+          const expectedFrame = encodeTeamProtocolV2Frame(
+            optional
+              ? decodeTeamProtocolV2EventFrame({
+                  version: 2,
+                  type: "event",
+                  sequence: decoded.sequence,
+                  payload: optional,
+                })
+              : legacyEventEncoder(protocol)(decoded.sequence, decoded.payload, {
+                  preserveSemanticTags: supportsTeamSemanticTags(capSet),
+                }),
+          );
+          return raw === expectedFrame;
+        });
+      results[`passthrough event parity on protocol v${protocol}`] = eventParity;
+    }
+
+    const v10Caps = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    const v10Lists = teamCapabilityLists(TEAM_PROTOCOL_V10, v10Caps);
+    const condBridge = await connectLoopbackPeer({
+      peerId: "parity-conditional",
+      store,
+      hostId: identity.serverId,
+      appVersion: "0.97.0",
+      transferDirectory: join(tempRoot, "transfers-cond"),
+      port,
+      memberId: owner.id,
+      role: "owner",
+      peers,
+    });
+    const req1Id = "cond-1";
+    const from1 = condBridge.sent.length;
+    condBridge.emit(
+      "data",
+      "parity-conditional",
+      "rpc",
+      encodeTeamProtocolV2Frame(
+        createTeamProtocolV2Request(req1Id, "http.request", {
+          method: "GET",
+          path: "/v1/agents",
+          body: null,
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+        }),
+      ),
+    );
+    const reply1 = await condBridge.rpcFrom(from1, rpcResponse(req1Id));
+    const revision1 =
+      !("error" in reply1) && isDynamicRecord(reply1.result) && typeof reply1.result.revision === "string"
+        ? reply1.result.revision
+        : null;
+    const expectedRevision =
+      !("error" in reply1) && isDynamicRecord(reply1.result)
+        ? conditionalReadRevision(JSON.stringify(reply1.result.body))
+        : null;
+    const req2Id = "cond-2";
+    const from2 = condBridge.sent.length;
+    condBridge.emit(
+      "data",
+      "parity-conditional",
+      "rpc",
+      encodeTeamProtocolV2Frame(
+        createTeamProtocolV2Request(req2Id, "http.request", {
+          method: "GET",
+          path: "/v1/agents",
+          body: null,
+          ifRevision: revision1 ?? undefined,
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+        }),
+      ),
+    );
+    const reply2 = await condBridge.rpcFrom(from2, rpcResponse(req2Id));
+    const rawReply2 =
+      condBridge.sent.slice(from2).find((entry) => entry.channel === "rpc" && entry.data.includes(`"${req2Id}"`))
+        ?.data ?? "";
+    results["conditional read 304 Not Modified matches wire format"] =
+      revision1 !== null &&
+      revision1 === expectedRevision &&
+      !("error" in reply2) &&
+      isDynamicRecord(reply2.result) &&
+      reply2.result.status === 304 &&
+      reply2.result.body === null &&
+      reply2.result.revision === revision1 &&
+      rawReply2 ===
+        encodeTeamProtocolV2Frame({
+          version: 2,
+          type: "response",
+          requestId: req2Id,
+          result: { status: 304, body: null, revision: revision1 },
+        });
+
+    const exactArrayAtLimit = JSON.stringify(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES }, () => 0));
+    const exactArrayOverLimit = JSON.stringify(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, () => 0));
+    const exactObjectAtLimit = JSON.stringify(
+      Object.fromEntries(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES }, (_, index) => [`k${index}`, 0])),
+    );
+    const exactObjectOverLimit = JSON.stringify(
+      Object.fromEntries(Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, (_, index) => [`k${index}`, 0])),
+    );
+    const nestEmpty = (levels: number) => `${'{"a":'.repeat(levels)}{}${"}".repeat(levels)}`;
+    const nestLeaf = (levels: number) => `${'{"a":'.repeat(levels)}1${"}".repeat(levels)}`;
+    results["withinTeamProtocolV2JsonLimits matches V2 entry and depth boundaries"] =
+      withinTeamProtocolV2JsonLimits(exactArrayAtLimit, 0) &&
+      !withinTeamProtocolV2JsonLimits(exactArrayOverLimit, 0) &&
+      withinTeamProtocolV2JsonLimits(exactObjectAtLimit, 0) &&
+      !withinTeamProtocolV2JsonLimits(exactObjectOverLimit, 0) &&
+      withinTeamProtocolV2JsonLimits(nestEmpty(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH), 0) &&
+      !withinTeamProtocolV2JsonLimits(nestLeaf(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH + 1), 0) &&
+      withinTeamProtocolV2JsonLimits(nestEmpty(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH - 1), 1) &&
+      !withinTeamProtocolV2JsonLimits(nestLeaf(TEAM_PROTOCOL_V2_MAX_JSON_DEPTH), 1) &&
+      withinTeamProtocolV2JsonLimits('{"text":"{\\"a\\":[1,2,3],\\"b\\":\\"\\\\\\"\\"}"}', 0);
+
+    const overEntriesId = "over-entries-1";
+    const overEntriesFrom = condBridge.sent.length;
+    condBridge.emit(
+      "data",
+      "parity-conditional",
+      "rpc",
+      encodeTeamProtocolV2Frame(
+        createTeamProtocolV2Request(overEntriesId, "http.request", {
+          method: "POST",
+          path: LIBRARY_FOLDERS_ROUTES.read,
+          body: {},
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+        }),
+      ),
+    );
+    const overEntriesReply = await condBridge.rpcFrom(overEntriesFrom, rpcResponse(overEntriesId));
+    const afterOverEntriesId = "after-over-entries-1";
+    const afterOverEntriesFrom = condBridge.sent.length;
+    condBridge.emit(
+      "data",
+      "parity-conditional",
+      "rpc",
+      encodeTeamProtocolV2Frame(
+        createTeamProtocolV2Request(afterOverEntriesId, "http.request", {
+          method: "GET",
+          path: "/v1/agents",
+          body: null,
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+        }),
+      ),
+    );
+    const afterOverEntriesReply = await condBridge.rpcFrom(afterOverEntriesFrom, rpcResponse(afterOverEntriesId));
+    results["HTTP response over 10,000 entries returns per-request 500 without breaking session"] =
+      "error" in overEntriesReply &&
+      overEntriesReply.error.status === 500 &&
+      !("error" in afterOverEntriesReply) &&
+      isDynamicRecord(afterOverEntriesReply.result) &&
+      afterOverEntriesReply.result.status === 200;
+
+    const mockHttpServer = createServer((request, response) => {
+      if (request.url === "/v1/agents") {
+        response.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          [TEAM_API_ENCODED_RESPONSE_HEADER]: "1",
+        });
+        response.end(`{"agents":[{"text":"${"a".repeat(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES)}"}]}\n`);
+        return;
+      }
+      if (request.url === "/v1/agents/agent-1/conversation/unread") {
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+      response.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ error: "Not found.", code: "not_found" }));
+    });
+    const mockWsServer = new WebSocketServer({ noServer: true });
+    mockWsServer.on("headers", (headers) => {
+      headers.push(`${TEAM_API_ENCODED_RESPONSE_HEADER}: 1`);
+    });
+    const mockSocketRef: { current: WsSocket | null } = { current: null };
+    mockHttpServer.on("upgrade", (request, socket, head) => {
+      mockWsServer.handleUpgrade(request, socket, head, (ws) => {
+        mockSocketRef.current = ws;
+      });
+    });
+    await new Promise<void>((resolveListen) => mockHttpServer.listen(0, "127.0.0.1", () => resolveListen()));
+    const mockAddress = mockHttpServer.address();
+    if (!mockAddress || typeof mockAddress === "string") throw new Error("Missing mock server port.");
+
+    try {
+      const oversizePeers: InstanceType<typeof TeamWebRtcHostPeer>[] = [];
+      const oversizeBridge = await connectLoopbackPeer({
+        peerId: "parity-oversize",
+        store,
+        hostId: identity.serverId,
+        appVersion: "0.97.0",
+        transferDirectory: join(tempRoot, "transfers-oversize"),
+        port: mockAddress.port,
+        memberId: owner.id,
+        role: "owner",
+        peers: oversizePeers,
+      });
+      try {
+        const bigId = "big-1";
+        const bigFrom = oversizeBridge.sent.length;
+        oversizeBridge.emit(
+          "data",
+          "parity-oversize",
+          "rpc",
+          encodeTeamProtocolV2Frame(
+            createTeamProtocolV2Request(bigId, "http.request", {
+              method: "GET",
+              path: "/v1/agents",
+              body: null,
+              capabilities: [...v10Lists.capabilities],
+              ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+            }),
+          ),
+        );
+        const bigReply = await oversizeBridge.rpcFrom(bigFrom, rpcResponse(bigId));
+        results["oversized HTTP JSON response returns 413 response_too_large"] =
+          "error" in bigReply && bigReply.error.status === 413 && bigReply.error.code === "response_too_large";
+
+        const noContentId = "empty-204";
+        const noContentFrom = oversizeBridge.sent.length;
+        oversizeBridge.emit(
+          "data",
+          "parity-oversize",
+          "rpc",
+          encodeTeamProtocolV2Frame(
+            createTeamProtocolV2Request(noContentId, "http.request", {
+              method: "POST",
+              path: "/v1/agents/agent-1/conversation/unread",
+              body: {},
+              capabilities: [...v10Lists.capabilities],
+              ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+            }),
+          ),
+        );
+        const noContentReply = await oversizeBridge.rpcFrom(noContentFrom, rpcResponse(noContentId));
+        results["204 No Content response matches empty object wire shape"] =
+          !("error" in noContentReply) &&
+          isDynamicRecord(noContentReply.result) &&
+          noContentReply.result.status === 204 &&
+          JSON.stringify(noContentReply.result.body) === "{}";
+
+        const mockWs = await new Promise<WsSocket>((resolveWait, rejectWait) => {
+          const deadline = Date.now() + 5_000;
+          const check = () => {
+            if (mockSocketRef.current !== null) resolveWait(mockSocketRef.current);
+            else if (Date.now() > deadline) rejectWait(new Error("Mock event socket did not connect."));
+            else setTimeout(check, 5);
+          };
+          check();
+        });
+        const eventsStart = oversizeBridge.sent.length;
+        mockWs.send(
+          JSON.stringify({
+            type: "conversation-delta",
+            botId: agentId,
+            threadId,
+            turnId,
+            messageId: "msg-big",
+            delta: "x".repeat(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES),
+            createdAt,
+            revision: 99,
+          }),
+        );
+        mockWs.send(
+          JSON.stringify({
+            type: "agents-changed",
+            agents: Array.from({ length: TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES + 1 }, () => 0),
+          }),
+        );
+        mockWs.send(
+          JSON.stringify({
+            type: "turn-completed",
+            botId: agentId,
+            threadId,
+            turnId,
+            status: "completed",
+          }),
+        );
+        await oversizeBridge.until(() =>
+          oversizeBridge.sent
+            .slice(eventsStart)
+            .some((entry) => entry.channel === "events" && entry.data.includes('"turn-completed"'))
+            ? true
+            : null,
+        );
+        const oversizeEventFrames = oversizeBridge.sent
+          .slice(eventsStart)
+          .filter((entry) => entry.channel === "events");
+        results["oversized and over-entry event frames are dropped without breaking following events"] =
+          oversizeEventFrames.length === 1 && (oversizeEventFrames[0]?.data.includes('"turn-completed"') ?? false);
+      } finally {
+        await Promise.all(oversizePeers.map((peer) => Effect.runPromise(peer.dispose()).catch(() => undefined)));
+      }
+    } finally {
+      mockSocketRef.current?.terminate();
+      mockWsServer.close();
+      mockHttpServer.closeAllConnections();
+      await new Promise<void>((resolveClose) => mockHttpServer.close(() => resolveClose()));
+    }
+
+    let holdGate: Deferred.Deferred<void> | null = null;
+    class PausableBridge extends LoopbackBridge {
+      override readonly send = (
+        peerId: string,
+        channel: "rpc" | "events" | "files" | "desktop",
+        data: string | ArrayBuffer,
+      ) =>
+        Effect.gen(function* () {
+          if (channel === "events" && holdGate !== null) yield* Deferred.await(holdGate);
+        }).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              if (typeof data === "string") this.sent.push({ peerId, channel, data });
+            }),
+          ),
+        );
+    }
+
+    const adversarialBridge = new PausableBridge();
+    const advPeerId = "parity-adversarial";
+    const advTicket = `ticket-${randomUUID()}`;
+    const advSessionId = randomUUID();
+    const advMember = {
+      sessionId: advSessionId,
+      hostId: identity.serverId,
+      userId: `account-${owner.id}`,
+      membershipId: owner.id,
+      role: "owner" as const,
+      sessionExpiresAt: Math.floor(Date.now() / 1_000) + 3_600,
+    };
+    const advPeer = new TeamWebRtcHostPeer(
+      {
+        bridge: adversarialBridge,
+        store,
+        appVersion: "0.97.0",
+        transferDirectory: join(tempRoot, "transfers-adversarial"),
+        verifyClientTicket: (presented) =>
+          presented === advTicket
+            ? Effect.succeed({ ...advMember, authEpoch: 1, clientPublicKey: clientKeys.publicKey })
+            : Effect.fail(new RemoteWorkflowError({ cause: new Error("Unknown ticket.") })),
+      },
+      { peerId: advPeerId, hostId: identity.serverId, localApiPort: port },
+    );
+    peers.push(advPeer);
+    await Effect.runPromise(advPeer.incoming({ ...advMember, connectionId: randomUUID() }));
+    adversarialBridge.emit("connected", advPeerId, fingerprints);
+    const advNonce = randomBytes(32).toString("base64url");
+    const advTranscript = teamProtocolV2AuthenticationTranscript({
+      hostId: identity.serverId,
+      sessionId: advSessionId,
+      ticket: advTicket,
+      clientPublicKey: clientKeys.publicKey,
+      clientNonce: advNonce,
+      clientFingerprint: fingerprints.remoteFingerprint,
+      hostFingerprint: fingerprints.localFingerprint,
+    });
+    adversarialBridge.emit(
+      "data",
+      advPeerId,
+      "rpc",
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "auth-init",
+        ticket: advTicket,
+        clientPublicKey: clientKeys.publicKey,
+        clientNonce: advNonce,
+        signature: sign(null, Buffer.from(advTranscript), clientKeys.privateKey).toString("base64url"),
+      }),
+    );
+    const waitBridge = async (predicate: () => boolean) => {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        if (predicate()) return;
+        await new Promise<void>((resolveTick) => setTimeout(resolveTick, 10));
+      }
+      throw new Error("Timed out waiting for adversarial bridge frame.");
+    };
+    await waitBridge(() => adversarialBridge.sent.some((entry) => authFrame(entry.data)?.type === "auth-ready"));
+    const advReady = adversarialBridge.sent.map((entry) => authFrame(entry.data)).find((f) => f?.type === "auth-ready");
+    if (advReady?.type !== "auth-ready") throw new Error("Missing auth-ready.");
+    adversarialBridge.emit(
+      "data",
+      advPeerId,
+      "rpc",
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "auth-complete",
+        clientNonce: advNonce,
+        hostNonce: advReady.hostNonce,
+        compatibilityRequest: {
+          capabilities: [...v10Lists.capabilities],
+          ...(v10Lists.absent?.length ? { absent: [...v10Lists.absent] } : {}),
+          client: "desktop",
+        },
+      }),
+    );
+    await waitBridge(() => adversarialBridge.sent.some((entry) => authFrame(entry.data)?.type === "auth-confirmed"));
+    await waitBridge(() =>
+      adversarialBridge.sent.some((entry) => entry.channel === "events" && entry.data.includes('"runtime-snapshot"')),
+    );
+
+    const advStart = adversarialBridge.sent.length;
+    holdGate = Deferred.makeUnsafe<void>();
+    emit({
+      type: "conversation-delta",
+      agentId,
+      threadId,
+      turnId,
+      messageId: "msg-adv-1",
+      delta: '{"type":"agents-changed","agents":[]}',
+      createdAt,
+      revision: 10,
+    });
+    emit({
+      type: "conversation-delta",
+      agentId,
+      threadId,
+      turnId,
+      messageId: "msg-adv-2",
+      delta: '{"type":"agents-changed","agents":[]} {"type":"browser-changed"}',
+      createdAt,
+      revision: 11,
+    });
+    emit({
+      type: "agents-changed",
+      agents: [{ ...sampleAgent, name: "Stale Agent" }],
+    });
+    emit({
+      type: "agents-changed",
+      agents: [{ ...sampleAgent, name: "Newest Agent" }],
+    });
+    snapshotAttentionComplete = false;
+    snapshotLatestText = '{"attentionComplete":true}';
+    adversarialBridge.emit(
+      "data",
+      advPeerId,
+      "events",
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "event-control",
+        control: { type: "runtime-snapshot-request" },
+      }),
+    );
+    await new Promise<void>((resolveTick) => setTimeout(resolveTick, 60));
+    snapshotAttentionComplete = true;
+    snapshotLatestText = "Complete snapshot";
+    emit({
+      type: "turn-completed",
+      agentId,
+      threadId,
+      turnId,
+      status: "completed",
+    });
+    await new Promise<void>((resolveTick) => setTimeout(resolveTick, 60));
+    const release = holdGate;
+    holdGate = null;
+    Deferred.doneUnsafe(release, Effect.void);
+    await waitBridge(() =>
+      adversarialBridge.sent
+        .slice(advStart)
+        .some((entry) => entry.channel === "events" && entry.data.includes('"turn-completed"')),
+    );
+    const advFrames = adversarialBridge.sent
+      .slice(advStart)
+      .filter((entry) => entry.channel === "events")
+      .map((entry) => decodeTeamProtocolV2EventFrame(entry.data));
+    const advPayloads = advFrames.flatMap((frame) =>
+      frame.type === "event" && isDynamicRecord(frame.payload) ? [frame.payload] : [],
+    );
+    const deltaPayloads = advPayloads.filter((payload) => payload.type === "conversation-delta");
+    const botsPayloads = advPayloads.filter((payload) => payload.type === "bots-changed");
+    const snapshotPayloads = advPayloads.filter((payload) => payload.type === "runtime-snapshot");
+    const sequences = advFrames.flatMap((frame) => (frame.type === "event" ? [frame.sequence] : []));
+    const contiguousSequences = sequences.every((seq, index) => index === 0 || seq === (sequences[index - 1] ?? 0) + 1);
+    results["adversarial message text containing agents-changed is not coalesced"] =
+      deltaPayloads.length === 2 &&
+      deltaPayloads[0]?.delta === '{"type":"agents-changed","agents":[]}' &&
+      deltaPayloads[1]?.delta === '{"type":"agents-changed","agents":[]} {"type":"browser-changed"}';
+    results["real bots-changed events still coalesce to the newest state with contiguous sequences"] =
+      botsPayloads.length === 1 &&
+      JSON.stringify(botsPayloads[0]).includes("Newest Agent") &&
+      !JSON.stringify(botsPayloads[0]).includes("Stale Agent") &&
+      contiguousSequences;
+    results["partial runtime-snapshot with adversarial attentionComplete text is preserved"] = snapshotPayloads.some(
+      (payload) =>
+        isDynamicRecord(payload.snapshot) &&
+        payload.snapshot.attentionComplete === false &&
+        JSON.stringify(payload.snapshot).includes('\\"attentionComplete\\":true'),
+    );
+  } finally {
+    await Promise.all(peers.map((peer) => Effect.runPromise(peer.dispose()).catch(() => undefined)));
+    await Effect.runPromise(server.stop()).catch(() => undefined);
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+  return results;
+}
+
 mkdirSync(OUT, { recursive: true });
 const frameDeflate = frameDeflateCases();
 const frameDeflateFailures = failedCases(frameDeflate);
@@ -818,6 +1666,9 @@ writeFileSync(join(OUT, "frame-deflate.json"), `${JSON.stringify(frameDeflate, n
 const fragmentPause = fragmentPauseCases();
 const fragmentPauseFailures = failedCases(fragmentPause);
 writeFileSync(join(OUT, "fragment-pause.json"), `${JSON.stringify(fragmentPause, null, 2)}\n`);
+const hostPeerPassthrough = await hostPeerPassthroughCases();
+const hostPeerPassthroughFailures = failedCases(hostPeerPassthrough);
+writeFileSync(join(OUT, "host-peer-passthrough.json"), `${JSON.stringify(hostPeerPassthrough, null, 2)}\n`);
 const after = await runCorpus(join(ROOT, "packages/contracts/src"));
 writeFileSync(join(OUT, "after.json"), `${JSON.stringify(after, null, 2)}\n`);
 const bodyless = bodylessMismatches(after);
@@ -870,6 +1721,8 @@ const report = {
   frameDeflateFailures,
   fragmentPauseCases: Object.keys(fragmentPause).length,
   fragmentPauseFailures,
+  hostPeerPassthroughCases: Object.keys(hostPeerPassthrough).length,
+  hostPeerPassthroughFailures,
   before,
 };
 writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
@@ -881,6 +1734,7 @@ if (
   inlineAuth.length > 0 ||
   frameDeflateFailures.length > 0 ||
   fragmentPauseFailures.length > 0 ||
+  hostPeerPassthroughFailures.length > 0 ||
   (before && (before.mismatches.length > 0 || before.legacyInlineAuthMismatches.length > 0))
 )
   process.exit(1);

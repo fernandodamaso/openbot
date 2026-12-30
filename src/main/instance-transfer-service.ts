@@ -361,7 +361,7 @@ export interface InstanceTransferOptions extends TransferStorage {
     apply(preferences: MemberPreferences<string>, owner: boolean): Effect.Effect<boolean, unknown>;
   };
   serverIdentity?: {
-    read(): { name: string; logo: { path: string; mimeType: AvatarImageInput["mimeType"] } | null } | null;
+    read(): { name: string | null; logo: { path: string; mimeType: AvatarImageInput["mimeType"] } | null } | null;
     save(input: UpdateHostIdentityInput): Effect.Effect<unknown, unknown>;
   };
   ownerMemberId?: () => string | null;
@@ -1136,10 +1136,12 @@ export class InstanceTransferService {
           Effect.orElseSucceed(() => null),
         )
       : null;
-    if (!source || size === null) return { serverIdentity: { name: identity.name, logo: null }, bytes: 0 };
+    const name = identity.name === null ? {} : { name: identity.name };
+    if (!source || size === null)
+      return identity.name === null ? {} : { serverIdentity: { ...name, logo: null }, bytes: 0 };
     const logo = { path: `${SERVER_FOLDER}/logo.${AVATAR_EXTENSIONS[source.mimeType]}`, mimeType: source.mimeType };
     entries.push({ name: logo.path, read: () => readFile(source.path) });
-    return { serverIdentity: { name: identity.name, logo }, bytes: size };
+    return { serverIdentity: { ...name, logo }, bytes: size };
   });
 
   readonly #importServerIdentity = Effect.fn("InstanceTransfer.importServerIdentity")(function* (
@@ -1149,12 +1151,12 @@ export class InstanceTransferService {
     warnings: string[],
   ) {
     const port = this.options.serverIdentity;
-    if (!port || !isDynamicRecord(value) || typeof value.name !== "string") return;
-    const name = value.name;
+    if (!port || !isDynamicRecord(value)) return;
+    const name = typeof value.name === "string" ? value.name : null;
+    const source = isDynamicRecord(value.logo) ? value.logo : null;
     const result = yield* Effect.result(
       Effect.gen(function* () {
         let logo: AvatarImageInput | null = null;
-        const source = isDynamicRecord(value.logo) ? value.logo : null;
         if (
           source &&
           typeof source.path === "string" &&
@@ -1167,12 +1169,18 @@ export class InstanceTransferService {
           ];
           if (bytes) logo = parseAvatarImage({ mimeType: source.mimeType, bytes });
         }
-        const input = parseHostIdentity({ serverName: name, ...(logo ? { logo } : {}) });
+        if (name === null && !logo) return;
+        const input = parseHostIdentity({ ...(name === null ? {} : { serverName: name }), ...(logo ? { logo } : {}) });
         yield* port.save(input);
       }),
     );
     if (Result.isFailure(result))
-      warnings.push(sourceText("error.import.transferSettingSkipped", { name, reason: message(result.failure) }));
+      warnings.push(
+        sourceText("error.import.transferSettingSkipped", {
+          name: name ?? basename(String(source?.path)),
+          reason: message(result.failure),
+        }),
+      );
   });
 
   #newArchivePath() {

@@ -18,7 +18,11 @@ import { Spinner } from "@openbot/ui";
 import { providerAvailability, providerTurnedOff } from "@openbot/ui/components/provider-model-options";
 import { WorkflowCanvas } from "@openbot/ui/features/workflows/WorkflowCanvas";
 import { WorkflowOpenFailed } from "@openbot/ui/features/workflows/WorkflowOpenFailed";
-import { WorkflowsEmpty } from "@openbot/ui/features/workflows/WorkflowsEmpty";
+import "@openbot/ui/features/agent-dock/agent-dock.css";
+import "@openbot/ui/features/workflows/workflow-nodes.css";
+import "@openbot/ui/features/workflows/workflows.css";
+import "./workflow-builder.css";
+import "@openbot/ui/features/settings/github-connector.css";
 import type { WorkflowAgentProgress } from "@openbot/ui/features/workflows/workflow-board";
 import {
   WORKFLOW_FEATURES_V1,
@@ -32,6 +36,7 @@ import { desktopAnalytics } from "../../analytics";
 import { reportNotification } from "../../error-reports";
 import { reportUnsavedWork } from "../updates/unsaved-work";
 import { WorkflowBuilder } from "./WorkflowBuilder";
+import { WorkflowFirstScreen } from "./WorkflowFirstScreen";
 import { mediaServiceAccountName, noteMediaStepEnded } from "./workflow-media-credits";
 import { createWorkflowsController, type WorkflowRequest } from "./workflows-controller";
 import type { WorkflowHost } from "./workflows-port";
@@ -361,6 +366,7 @@ export function WorkflowsCanvas(props: {
     });
   };
   const createWorkflow = () => void workflows.props.onCreate({ title: t("workflow.canvas.untitled") });
+  const [blankWorkflowId, setBlankWorkflowId] = createSignal<string>();
   return (
     <Show
       when={workflows.detail()}
@@ -375,9 +381,12 @@ export function WorkflowsCanvas(props: {
             </main>
           }
         >
-          <main class="window-page workflows-notice wfn-stage wfn-canvas" data-frame="window">
-            <WorkflowsEmpty onCreate={() => void workflows.props.onCreate({ title: t("workflow.canvas.untitled") })} />
-          </main>
+          <WorkflowFirstScreen
+            workflows={workflows}
+            features={features()}
+            catalogs={catalogs}
+            onBlankCreated={setBlankWorkflowId}
+          />
         </Show>
       }
     >
@@ -408,6 +417,7 @@ export function WorkflowsCanvas(props: {
             >
               <WorkflowCanvas
                 workflow={workflow()}
+                blankWorkflowId={blankWorkflowId()}
                 saved={!workflows.unsaved()}
                 features={features()}
                 catalogs={catalogs}

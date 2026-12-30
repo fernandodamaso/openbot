@@ -426,6 +426,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Секрет отправителя",
   "routine.webhook.senderSecretConfirm": "Использовать",
   "routine.webhook.senderSecretFailed": "Не удалось сохранить секрет отправителя.",
+  "routine.webhook.verifyNotion": "Подтвердить вебхук Notion",
+  "routine.webhook.notionTitle": "Подтвердить вебхук Notion",
+  "routine.webhook.notionWaiting":
+    "Создайте подписку вебхука в Notion с адресом этой рутины. OpenBot ждёт здесь токен подтверждения от Notion.",
+  "routine.webhook.notionReady":
+    "Вставьте этот токен в Notion, чтобы завершить подтверждение. OpenBot сохранил его как секрет подписи.",
+  "routine.webhook.notionToken": "Токен подтверждения",
+  "routine.webhook.notionCopyToken": "Копировать токен подтверждения",
+  "routine.webhook.notionFailed": "Не удалось начать подтверждение вебхука Notion.",
+  "routine.webhook.notionExpired": "Время подтверждения истекло. Запустите снова, чтобы дождаться Notion.",
+  "routine.webhook.notionRetry": "Повторить",
   "routine.webhook.giveSecret": "Передать секрет подписи агенту {name}",
   "routine.webhook.giveSecretTitle": "Передать новый секрет подписи агенту {name}?",
   "routine.webhook.giveSecretDescription":

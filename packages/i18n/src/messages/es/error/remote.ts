@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Hay demasiados flujos del host abiertos.",
   "error.remote.streamSocketFailed": "El socket del flujo del host falló.",
   "error.remote.signalRecoveryFailed": "La recuperación de Remote Signal falló.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este ordenador no pudo conectarse a tiempo al servicio de conexión de OpenBot. Comprueba su conexión a internet, la VPN o el proxy e inténtalo de nuevo.",
   "error.remote.signalTimeout": "Se agotó el tiempo de la conexión de Remote Signal.",
   "error.remote.serverConnectionReplaced": "Se reemplazó la conexión al servidor.",
   "error.remote.selectedServerOffline": "El servidor seleccionado está sin conexión.",
@@ -225,9 +227,13 @@ export const messages = {
   "error.remote.directoryTimeout": "El servicio de OpenBot no respondió a tiempo. Inténtalo de nuevo.",
   "error.remote.inviteAlreadyUsed": "Esta invitación ya se usó. Pide una nueva invitación.",
   "error.remote.inviteNotFound": "Esta invitación no existe o caducó. Pide una nueva invitación.",
-  "error.remote.licenseUsersFull":
-    "La licencia del propietario del servidor no tiene usuarios libres. Pide al propietario que añada un usuario a la licencia.",
   "error.remote.memberLimitReached": "Este host alcanzó su límite de miembros. Pide al propietario que libere espacio.",
+  "error.remote.organizationLicenseNeeded":
+    "Este servidor pertenece a una organización. Pide a un administrador de la organización que invite a esta persona.",
+  "error.remote.organizationLicensesFull":
+    "Todas las licencias de la organización están en uso. Pide al propietario que añada una licencia.",
+  "error.remote.organizationMembersOnly":
+    "Este servidor pertenece a una organización. Pide una licencia al propietario o a un administrador para unirte.",
   "error.remote.hostNotRegistered": "Este host ya no está registrado en el servicio de OpenBot.",
   "error.remote.membershipEnded": "Ya no eres miembro de este host. Pide al propietario una nueva invitación.",
   "error.remote.membershipChanged":

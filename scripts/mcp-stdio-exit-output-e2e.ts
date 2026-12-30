@@ -44,6 +44,8 @@ if (mode === "ansi") {
 }
 const hangs = mode.startsWith("hang");
 if (mode === "hang") process.stderr.write('npm warn Unknown cli config "--y @infisical/mcp" (token ' + process.env.WP_TOKEN + ")\\n");
+if (mode.startsWith("hang-download")) process.stderr.write("Resolving dependencies\\n");
+if (mode === "hang-downloaded") process.stderr.write("Resolved, downloaded and extracted [175]\\nSaved lockfile\\n");
 if (mode === "long") {
   process.stderr.write("first line that is cut away\\n" + "x".repeat(5000) + "\\nlast line: missing WP_URL\\n");
   process.exit(1);
@@ -224,6 +226,13 @@ try {
   const hangSilent = await test("hang-silent", 3_000);
   assert.equal(hangSilent.error, sourceText("error.backend.mcpServerNoAnswer", { seconds: 3 }));
 
+  const hangDownload = await test("hang-download", 3_000);
+  assert.equal(hangDownload.error, sourceText("error.backend.mcpServerDownloadUnfinished", { seconds: 3 }));
+
+  const hangDownloaded = await test("hang-downloaded", 3_000);
+  assert.ok(hangDownloaded.error);
+  assert.deepEqual(matchingSourceKeys(hangDownloaded.error), ["error.backend.mcpServerNoAnswerWithOutput"]);
+
   const startedAt = Date.now();
   const slow = await test("slow");
   const slowMs = Date.now() - startedAt;
@@ -278,6 +287,8 @@ try {
     color: color.error,
     hang: hang.error,
     hangSilent: hangSilent.error,
+    hangDownload: hangDownload.error,
+    hangDownloaded: hangDownloaded.error,
     slow: { ...slow, ms: slowMs },
     containers,
   };

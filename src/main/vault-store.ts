@@ -83,6 +83,8 @@ export type VaultRecord = typeof recordSchema.Type;
 const EMPTY_VAULT_RECORD: VaultRecord = { logins: [], cards: [], contacts: [], apiKeys: [] };
 
 const envelopeSchema = Schema.Struct({ version: Schema.Literal(1), record: Schema.String });
+const decodeEnvelope = Schema.decodeUnknownSync(envelopeSchema);
+const decodeRecord = Schema.decodeUnknownSync(recordSchema);
 
 const MAX_VAULT_ENVELOPE_BYTES = 4 * 1024 * 1024;
 
@@ -177,7 +179,7 @@ export class VaultStore {
     );
     if (source === null) return null;
     if (source.length > MAX_VAULT_ENVELOPE_BYTES) return yield* unreadable();
-    const envelope = yield* vaultDecode(() => Schema.decodeUnknownSync(envelopeSchema)(JSON.parse(source))).pipe(
+    const envelope = yield* vaultDecode(() => decodeEnvelope(JSON.parse(source))).pipe(
       Effect.tapError(this.#logUnreadable("envelope")),
       Effect.mapError(unreadable),
     );
@@ -185,7 +187,7 @@ export class VaultStore {
       Effect.tapError(this.#logUnreadable("decrypt")),
       Effect.mapError(unreadable),
     );
-    return yield* vaultDecode(() => Schema.decodeUnknownSync(recordSchema)(JSON.parse(text))).pipe(
+    return yield* vaultDecode(() => decodeRecord(JSON.parse(text))).pipe(
       Effect.tapError(this.#logUnreadable("items")),
       Effect.mapError(unreadable),
     );

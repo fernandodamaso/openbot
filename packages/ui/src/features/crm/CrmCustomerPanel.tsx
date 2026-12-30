@@ -40,6 +40,7 @@ import {
   TagPicker,
   TextField,
   useMarkPaid,
+  WebsiteLink,
 } from "./CrmParts";
 import { PendingProposal } from "./CrmReview";
 import {
@@ -118,7 +119,14 @@ export function CrmCustomerPanel(props: { crm: CrmViewModel; customer: CrmCustom
   const field = (name: CrmTextField, options: { type?: "email" | "tel" | "url"; multiline?: boolean } = {}) => (
     <TextField
       label={t(FIELD_KEY[name])}
-      mark={<PrivateMark crm={crm} field={name} />}
+      mark={
+        <>
+          <PrivateMark crm={crm} field={name} />
+          <Show when={name === "domain"}>
+            <WebsiteLink crm={props.crm} domain={props.customer.domain} />
+          </Show>
+        </>
+      }
       value={props.customer[name]}
       type={options.type}
       multiline={options.multiline}

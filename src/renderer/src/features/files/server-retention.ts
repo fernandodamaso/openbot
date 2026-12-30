@@ -1,5 +1,5 @@
 import type { RetentionPolicy, RetentionPreview } from "@openbot/contracts/ipc";
-import { createEffect, createStore, untrack } from "solid-js";
+import { createEffect, createSignal, createStore, untrack } from "solid-js";
 import type { FilesPort } from "./files-port";
 
 export interface ServerRetentionTarget {
@@ -7,7 +7,31 @@ export interface ServerRetentionTarget {
   shown: boolean;
 }
 
-export function createServerRetention(target: () => ServerRetentionTarget, calls: () => FilesPort) {
+export type RetentionDraft = ReturnType<typeof createRetentionDraft>;
+
+export function createRetentionDraft() {
+  const [held, setHeld] = createSignal<{ serverId: string; policy: RetentionPolicy } | null>(null);
+  return {
+    held: () => held() !== null,
+    read(serverId: string): RetentionPolicy | null {
+      const current = held();
+      return current?.serverId === serverId ? current.policy : null;
+    },
+    write(serverId: string, policy: RetentionPolicy | null): void {
+      setHeld((current) => {
+        if (policy) return { serverId, policy };
+        return current?.serverId === serverId ? null : current;
+      });
+    },
+    clear: () => setHeld(null),
+  };
+}
+
+export function createServerRetention(
+  target: () => ServerRetentionTarget,
+  calls: () => FilesPort,
+  draft: RetentionDraft,
+) {
   const [state, setState] = createStore<{ policy: RetentionPolicy | null; loadFailed: boolean }>({
     policy: null,
     loadFailed: false,
@@ -49,8 +73,11 @@ export function createServerRetention(target: () => ServerRetentionTarget, calls
     },
     async save(policy: RetentionPolicy): Promise<void> {
       const current = ++generation;
-      const saved = await calls().retention?.setRetention(policy, target().serverId);
-      if (saved && current === generation) show(saved);
+      const { serverId } = target();
+      const saved = await calls().retention?.setRetention(policy, serverId);
+      if (!saved || current !== generation) return;
+      show(saved);
+      draft.write(serverId, null);
     },
   };
 }

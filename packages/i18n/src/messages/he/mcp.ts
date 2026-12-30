@@ -24,6 +24,7 @@ export const messages = {
   "mcp.local.docs": "מדריך הגדרה",
   "mcp.signIn.description":
     "יש להתחבר לחשבון {name} שלך. OpenBot מקבל את הכלים שהחשבון הזה יכול להגיע אליהם, ולא סיסמה.",
+  "mcp.signIn.preparing": "מכין את ההתחברות…",
   "mcp.signIn.waiting": "ממתין לדפדפן…",
   "mcp.signIn.continue": "המשך אל {name}",
   "mcp.signIn.connectAgain": "חיבור מחדש",

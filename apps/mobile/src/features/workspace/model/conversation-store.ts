@@ -130,7 +130,10 @@ export class MobileConversationStore {
   #beforeDetach = new Map<string, ConversationPage>();
   #closedQuestions = new Map<string, Set<string>>();
 
-  constructor(private schedule: (flush: () => void) => () => void) {}
+  constructor(
+    private schedule: (flush: () => void) => () => void,
+    private onObserve?: (agentId: string) => void,
+  ) {}
 
   get(agentId: string) {
     return this.#pendingReplies.get(agentId)?.display ?? this.#entries.get(agentId);
@@ -241,6 +244,7 @@ export class MobileConversationStore {
       this.#listeners.set(agentId, listeners);
     }
     listeners.add(listener);
+    if (listeners.size === 1 && !this.#entries.has(agentId)) this.onObserve?.(agentId);
     return () => {
       listeners.delete(listener);
       if (!listeners.size) {

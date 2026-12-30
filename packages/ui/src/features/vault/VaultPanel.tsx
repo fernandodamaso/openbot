@@ -74,7 +74,21 @@ import {
 } from "@openbot/ui";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, For, Match, Show, Switch, untrack } from "solid-js";
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  Match,
+  onCleanup,
+  onSettled,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
+import { createListVirtualizer } from "../../components/createListVirtualizer";
 import { useText } from "../../text";
 import type { SettingsCrumb } from "../settings/SettingsDialogShell";
 import { CardLimitFields } from "./card-limit-fields";
@@ -163,6 +177,9 @@ const SECRET_TEXT = {
 const digitsOf = (value: string) => value.replace(/\D/gu, "");
 const LINE_BREAK = /[\r\n]/u;
 const OUTER_LINE_BREAKS = /^\n+|\n+$/gu;
+const VAULT_VIRTUALIZE_THRESHOLD = 40;
+const VAULT_ROW_ESTIMATE_PX = 64;
+const VAULT_VIRTUAL_OVERSCAN = 6;
 
 function parseExpiry(text: string): { month: number; year: number } | null {
   const plain = text.normalize("NFKC").trim();
@@ -353,18 +370,34 @@ function itemInput(draft: Draft, id: string | null): VaultSaveInput {
   return { kind: "contact", id, ...fields };
 }
 
-function itemMatches(item: VaultItemSummary, query: string): boolean {
-  const needle = query.trim().toLowerCase();
+function itemMatchesLower(item: VaultItemSummary, needle: string): boolean {
   if (!needle) return true;
-  const text =
-    item.kind === "login"
-      ? [item.website, item.username, item.notes]
-      : item.kind === "card"
-        ? [item.label, item.nameOnCard, item.last4, item.brand ? BRAND_NAME[item.brand] : ""]
-        : item.kind === "apiKey"
-          ? [item.name, item.notes]
-          : [item.label, item.fullName, item.address, item.city, item.email, item.phone];
-  return text.some((value) => value.toLowerCase().includes(needle));
+  if (item.kind === "login") {
+    return (
+      item.website.toLowerCase().includes(needle) ||
+      item.username.toLowerCase().includes(needle) ||
+      item.notes.toLowerCase().includes(needle)
+    );
+  }
+  if (item.kind === "card") {
+    return (
+      item.label.toLowerCase().includes(needle) ||
+      item.nameOnCard.toLowerCase().includes(needle) ||
+      item.last4.toLowerCase().includes(needle) ||
+      (item.brand ? BRAND_NAME[item.brand].toLowerCase().includes(needle) : false)
+    );
+  }
+  if (item.kind === "apiKey") {
+    return item.name.toLowerCase().includes(needle) || item.notes.toLowerCase().includes(needle);
+  }
+  return (
+    item.label.toLowerCase().includes(needle) ||
+    item.fullName.toLowerCase().includes(needle) ||
+    item.address.toLowerCase().includes(needle) ||
+    item.city.toLowerCase().includes(needle) ||
+    item.email.toLowerCase().includes(needle) ||
+    item.phone.toLowerCase().includes(needle)
+  );
 }
 
 function useCountries() {
@@ -382,6 +415,7 @@ export function VaultPanel(props: VaultPanelProps) {
   const [filter, setFilter] = createSignal<Tab>("all");
   const [query, setQuery] = createSignal("");
   const [nearPage, setNearPage] = createSignal(false);
+  const [openMenuItemId, setOpenMenuItemId] = createSignal<string | null>(null);
   const [ui, setUi] = createStore<{
     editing: { kind: VaultItemKind; item: VaultItemSummary | null } | null;
     deleting: VaultItemSummary | null;
@@ -392,13 +426,26 @@ export function VaultPanel(props: VaultPanelProps) {
   }>({ editing: null, deleting: null, importing: false, resetting: false, failure: null, notice: null });
 
   const { countryName, countries } = useCountries();
+  const websiteCache = createMemo(() => {
+    void props.state.items;
+    return new Map<string, string>();
+  });
+  const primaryWebsite = (website: string): string => {
+    const cache = websiteCache();
+    let value = cache.get(website);
+    if (value === undefined) {
+      value = vaultPrimaryWebsite(website);
+      cache.set(website, value);
+    }
+    return value;
+  };
   const contactLine = (contact: VaultContactFields) =>
     [contact.address, contact.city, contact.postalCode, countryName(contact.country)].filter(Boolean).join(", ");
   const maskedCard = (card: Pick<VaultCardSummary, "brand" | "last4">) =>
     t("vault.maskedCard", { brand: card.brand ? BRAND_NAME[card.brand] : t("vault.kind.card"), last4: card.last4 });
 
   const itemTitle = (item: VaultItemSummary) => {
-    if (item.kind === "login") return vaultPrimaryWebsite(item.website) || t("vault.untitledLogin");
+    if (item.kind === "login") return primaryWebsite(item.website) || t("vault.untitledLogin");
     if (item.kind === "card") return item.label || maskedCard(item);
     if (item.kind === "apiKey") return item.name;
     return item.label || item.fullName || t("vault.untitledContact");
@@ -436,11 +483,31 @@ export function VaultPanel(props: VaultPanelProps) {
   };
   const copyCode = (code: string) => void run(() => props.onCopyText(code), "vault.copyFailed");
   const ready = () => props.state.status === "ready";
-  const filters = () => FILTERS.filter((item) => item.value !== "apiKey" || props.apiKeys);
-  const contacts = () => props.state.items.filter((item): item is VaultContactSummary => item.kind === "contact");
-  const count = (kind: Filter) => props.state.items.filter((item) => kind === "all" || item.kind === kind).length;
-  const visible = (kind: Filter) =>
-    props.state.items.filter((item) => (kind === "all" || item.kind === kind) && itemMatches(item, query()));
+  const filters = createMemo(() => FILTERS.filter((item) => item.value !== "apiKey" || props.apiKeys));
+  const contacts = createMemo(() =>
+    props.state.items.filter((item): item is VaultContactSummary => item.kind === "contact"),
+  );
+  const counts = createMemo(() => {
+    const totals: Record<Filter, number> = { all: 0, login: 0, card: 0, contact: 0, apiKey: 0 };
+    for (const item of props.state.items) {
+      totals.all += 1;
+      totals[item.kind] += 1;
+    }
+    return totals;
+  });
+  const count = (kind: Filter) => counts()[kind];
+  const activeFilter = createMemo<Filter | null>(() => {
+    const current = filter();
+    return isFilter(current) ? current : null;
+  });
+  const visibleItems = createMemo(() => {
+    const kind = activeFilter();
+    if (kind === null) return [];
+    const needle = query().trim().toLowerCase();
+    const items = props.state.items;
+    if (kind === "all" && !needle) return items;
+    return items.filter((item) => (kind === "all" || item.kind === kind) && itemMatchesLower(item, needle));
+  });
   const empty = () => props.state.items.length === 0;
   const nearConnected = () => (props.near ? nearWalletConnected(props.near.status) : false);
   const nearOpen = () => nearPage() && nearConnected();
@@ -630,111 +697,128 @@ export function VaultPanel(props: VaultPanelProps) {
               <For each={filters()}>
                 {(tab) => (
                   <SlidingTabs.Content value={tab.value}>
-                    <Show when={tab.value === "card" && props.link}>
-                      {(link) => (
-                        <VaultLinkAccount
-                          status={link().status}
-                          onConnect={link().onConnect}
-                          onCancel={link().onCancel}
-                          onDisconnect={link().onDisconnect}
-                          menuMount={props.menuMount}
-                        />
-                      )}
-                    </Show>
-                    <ItemGroup class="settings-modal-card" surface="subtle" aria-label={t(tab.label)}>
-                      <Show
-                        when={visible(tab.value).length > 0}
-                        fallback={
-                          <Item class="server-settings-empty-row">
-                            <ItemContent>
-                              <ItemDescription>
-                                {empty()
-                                  ? t("vault.empty")
-                                  : query()
-                                    ? t("vault.noMatch", { query: query() })
-                                    : t(tab.empty)}
-                              </ItemDescription>
-                            </ItemContent>
-                          </Item>
+                    <Show when={filter() === tab.value}>
+                      <Show when={tab.value === "card" && props.link}>
+                        {(link) => (
+                          <VaultLinkAccount
+                            status={link().status}
+                            onConnect={link().onConnect}
+                            onCancel={link().onCancel}
+                            onDisconnect={link().onDisconnect}
+                            menuMount={props.menuMount}
+                          />
+                        )}
+                      </Show>
+                      <VaultItemList
+                        items={visibleItems()}
+                        label={t(tab.label)}
+                        emptyText={() =>
+                          empty() ? t("vault.empty") : query() ? t("vault.noMatch", { query: query() }) : t(tab.empty)
                         }
-                      >
-                        <For each={visible(tab.value)}>
-                          {(item) => (
-                            <Item class="settings-modal-row integrations-hub-row">
+                        pinnedId={openMenuItemId}
+                        renderRow={(item, rowProps) => {
+                          const rowId = untrack(() => item().id);
+                          const title = () => itemTitle(item());
+                          const primary = () => {
+                            const current = item();
+                            return current.kind === "login" ? primaryWebsite(current.website) : "";
+                          };
+                          const itemScope = () => item().agents ?? null;
+                          const itemAddress = () => {
+                            const current = item();
+                            return current.kind === "contact" ? contactLine(current) : "";
+                          };
+                          const rowClass = () =>
+                            rowProps
+                              ? "settings-modal-row integrations-hub-row vault-virtual-row"
+                              : "settings-modal-row integrations-hub-row";
+                          return (
+                            <Item
+                              ref={rowProps?.ref}
+                              data-index={rowProps?.["data-index"]}
+                              data-first={rowProps?.["data-first"]}
+                              style={rowProps?.style}
+                              class={rowClass()}
+                            >
                               <Button
                                 type="button"
                                 variant="ghost"
                                 class="integrations-hub-hitarea"
-                                aria-label={t("vault.edit", { name: itemTitle(item) })}
-                                onClick={() => openEdit(item.kind, item)}
+                                aria-label={t("vault.edit", { name: title() })}
+                                onClick={() => openEdit(item().kind, item())}
                               />
                               <ItemMedia>
-                                <ItemLogo item={item} />
+                                <ItemLogo item={item()} primaryWebsite={primary()} />
                               </ItemMedia>
                               <ItemContent>
-                                <ItemTitle class="vault-truncate">{itemTitle(item)}</ItemTitle>
-                                <ItemDescription class="vault-truncate">{itemSummary(item)}</ItemDescription>
+                                <ItemTitle class="vault-truncate">{title()}</ItemTitle>
+                                <ItemDescription class="vault-truncate">{itemSummary(item())}</ItemDescription>
                               </ItemContent>
                               <ItemActions class="integrations-hub-actions">
                                 <Show when={agentChoices()}>
                                   {(agents) => (
                                     <VaultAgentsButton
-                                      name={itemTitle(item)}
+                                      name={title()}
                                       agents={agents()}
-                                      scope={item.agents ?? null}
+                                      scope={itemScope()}
                                       onChange={async (scope) => {
-                                        await saveAgents(item, scope);
+                                        await saveAgents(item(), scope);
                                       }}
                                     />
                                   )}
                                 </Show>
-                                <Show when={twoStepCodes.code(item.id)}>
+                                <Show when={twoStepCodes.code(item().id)}>
                                   {(code) => (
                                     <TwoStepRowCode
                                       code={code()}
                                       now={twoStepCodes.now()}
-                                      site={itemTitle(item)}
+                                      site={title()}
                                       onCopy={copyCode}
                                     />
                                   )}
                                 </Show>
                                 <ItemMenu
-                                  item={item}
-                                  title={itemTitle(item)}
-                                  address={item.kind === "contact" ? contactLine(item) : ""}
+                                  item={item()}
+                                  title={title()}
+                                  address={itemAddress()}
                                   mount={props.menuMount}
-                                  onEdit={() => openEdit(item.kind, item)}
+                                  onOpenChange={(open) => {
+                                    setOpenMenuItemId((current) => (open ? rowId : current === rowId ? null : current));
+                                  }}
+                                  onEdit={() => openEdit(item().kind, item())}
                                   onDelete={() =>
                                     setUi((draft) => {
                                       draft.failure = null;
                                       draft.notice = null;
-                                      draft.deleting = item;
+                                      draft.deleting = item();
                                     })
                                   }
                                   onCopySecret={(field) =>
-                                    void run(() => props.onCopy({ id: item.id, field }), "vault.copyFailed")
+                                    void run(() => props.onCopy({ id: item().id, field }), "vault.copyFailed")
                                   }
                                   onCopyText={(value) => void run(() => props.onCopyText(value), "vault.copyFailed")}
                                 />
                               </ItemActions>
                             </Item>
-                          )}
-                        </For>
-                      </Show>
-                    </ItemGroup>
+                          );
+                        }}
+                      />
+                    </Show>
                   </SlidingTabs.Content>
                 )}
               </For>
               <Show when={props.near}>
                 {(near) => (
                   <SlidingTabs.Content value="crypto">
-                    <ItemGroup class="settings-modal-card" surface="subtle" aria-label={t("vault.near.tab")}>
-                      <VaultNearWalletRow
-                        status={near().status}
-                        actions={near().actions}
-                        onOpen={() => setNearPage(true)}
-                      />
-                    </ItemGroup>
+                    <Show when={filter() === "crypto"}>
+                      <ItemGroup class="settings-modal-card" surface="subtle" aria-label={t("vault.near.tab")}>
+                        <VaultNearWalletRow
+                          status={near().status}
+                          actions={near().actions}
+                          onOpen={() => setNearPage(true)}
+                        />
+                      </ItemGroup>
+                    </Show>
                   </SlidingTabs.Content>
                 )}
               </Show>
@@ -800,6 +884,159 @@ export function VaultPanel(props: VaultPanelProps) {
   );
 }
 
+interface VaultVirtualRowProps {
+  readonly "data-index": number;
+  readonly "data-first": "" | undefined;
+  readonly style: JSX.CSSProperties;
+  ref: (element: HTMLElement) => void;
+}
+
+function VaultItemList(props: {
+  items: readonly VaultItemSummary[];
+  label: string;
+  emptyText: Accessor<string>;
+  pinnedId: Accessor<string | null>;
+  renderRow: (item: Accessor<VaultItemSummary>, rowProps?: VaultVirtualRowProps) => JSX.Element;
+}) {
+  let host: HTMLDivElement | undefined;
+  const [scrollHost, setScrollHost] = createSignal<HTMLElement | null | undefined>(undefined);
+  const [scrollMargin, setScrollMargin] = createSignal(0);
+
+  const measureMargin = (scroller: HTMLElement, element: HTMLElement) => {
+    setScrollMargin(
+      Math.max(0, element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop),
+    );
+  };
+
+  onSettled(() => {
+    const element = host;
+    const scroller = element?.closest<HTMLElement>(".settings-modal-content") ?? null;
+    setScrollHost(scroller);
+    if (!scroller || !element) return;
+    measureMargin(scroller, element);
+    const update = () => measureMargin(scroller, element);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    const panel = element.closest<HTMLElement>(".vault-panel") ?? scroller.firstElementChild;
+    observer?.observe(scroller);
+    if (panel instanceof HTMLElement) observer?.observe(panel);
+    if (element.parentElement && element.parentElement !== panel) observer?.observe(element.parentElement);
+    return () => observer?.disconnect();
+  });
+
+  const shouldVirtualize = () => props.items.length > VAULT_VIRTUALIZE_THRESHOLD;
+  const activeScroller = () => {
+    const scroller = scrollHost();
+    return shouldVirtualize() && scroller ? scroller : undefined;
+  };
+  const showStatic = () => !shouldVirtualize() || scrollHost() === null;
+
+  return (
+    <div ref={host} class="vault-list-host">
+      <Show
+        when={props.items.length > 0}
+        fallback={
+          <ItemGroup class="settings-modal-card" surface="subtle" aria-label={props.label}>
+            <Item class="server-settings-empty-row">
+              <ItemContent>
+                <ItemDescription>{props.emptyText()}</ItemDescription>
+              </ItemContent>
+            </Item>
+          </ItemGroup>
+        }
+      >
+        <Show
+          when={activeScroller()}
+          fallback={
+            <Show when={showStatic()}>
+              <ItemGroup class="settings-modal-card" surface="subtle" aria-label={props.label}>
+                <For each={props.items}>{(item) => props.renderRow(() => item)}</For>
+              </ItemGroup>
+            </Show>
+          }
+        >
+          {(scroller) => (
+            <VaultVirtualItemGroup
+              items={props.items}
+              label={props.label}
+              scrollElement={scroller}
+              scrollMargin={scrollMargin}
+              pinnedId={props.pinnedId}
+              renderRow={props.renderRow}
+            />
+          )}
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+function VaultVirtualItemGroup(props: {
+  items: readonly VaultItemSummary[];
+  label: string;
+  scrollElement: Accessor<HTMLElement>;
+  scrollMargin: Accessor<number>;
+  pinnedId: Accessor<string | null>;
+  renderRow: (item: Accessor<VaultItemSummary>, rowProps?: VaultVirtualRowProps) => JSX.Element;
+}) {
+  const itemById = createMemo(() => {
+    const map = new Map<string, VaultItemSummary>();
+    for (const item of props.items) map.set(item.id, item);
+    return map;
+  });
+  const rows = createMemo(() => props.items.map((item) => ({ key: item.id, size: VAULT_ROW_ESTIMATE_PX })));
+  const pinnedIndex = createMemo(() => {
+    const id = props.pinnedId();
+    if (!id) return -1;
+    return props.items.findIndex((item) => item.id === id);
+  });
+  const virtualizer = createListVirtualizer({
+    rows,
+    getScrollElement: () => props.scrollElement(),
+    scrollMargin: props.scrollMargin,
+    pinnedIndex,
+    overscan: VAULT_VIRTUAL_OVERSCAN,
+  });
+
+  const measureRow = (element: HTMLElement) => {
+    queueMicrotask(() => {
+      if (element.isConnected && element.getBoundingClientRect().height > 0) virtualizer.measureElement(element);
+    });
+  };
+
+  return (
+    <ItemGroup
+      class="settings-modal-card vault-virtual-list"
+      surface="subtle"
+      aria-label={props.label}
+      style={{ height: `${virtualizer.totalSize()}px` }}
+    >
+      <For each={virtualizer.items()} keyed={(row) => row.key}>
+        {(row) => {
+          const item = () => itemById().get(String(row().key));
+          return (
+            <Show when={item()}>
+              {(current) =>
+                props.renderRow(current, {
+                  get "data-index"() {
+                    return row().index;
+                  },
+                  get "data-first"() {
+                    return row().index === 0 ? "" : undefined;
+                  },
+                  get style() {
+                    return { transform: `translateY(${row().start - props.scrollMargin()}px)` };
+                  },
+                  ref: measureRow,
+                })
+              }
+            </Show>
+          );
+        }}
+      </For>
+    </ItemGroup>
+  );
+}
+
 function FailureText(props: { failure: UserErrorDetails }) {
   return (
     <>
@@ -838,18 +1075,23 @@ function ApiKeyLogo() {
   );
 }
 
-const siteLetter = (website: string) =>
-  vaultPrimaryWebsite(website)
+const siteLetterFromPrimary = (primary: string) =>
+  primary
     .replace(/^[a-z]+:\/\//iu, "")
     .replace(/^www\./iu, "")
     .charAt(0)
     .toUpperCase();
 
-function SiteLogo(props: { website: string }) {
+function SiteLogo(props: { website: string; primaryWebsite?: string | undefined }) {
+  const letter = () => siteLetterFromPrimary(props.primaryWebsite ?? vaultPrimaryWebsite(props.website));
   return (
     <span class="vault-logo integration-logo-tile" aria-hidden="true">
-      <Show when={siteLetter(props.website)} fallback={<KeyRound />}>
-        {(letter) => (/\d/u.test(letter()) ? <Globe2 /> : <span class="vault-letter">{letter()}</span>)}
+      <Show when={letter()} fallback={<KeyRound />}>
+        {(value) => (
+          <Show when={/\d/u.test(value())} fallback={<span class="vault-letter">{value()}</span>}>
+            <Globe2 />
+          </Show>
+        )}
       </Show>
     </span>
   );
@@ -914,11 +1156,11 @@ function ContactLogo(props: { name: string }) {
   );
 }
 
-function ItemLogo(props: { item: VaultItemSummary }) {
+function ItemLogo(props: { item: VaultItemSummary; primaryWebsite?: string | undefined }) {
   return (
     <Switch>
       <Match when={props.item.kind === "login" ? props.item : undefined}>
-        {(login) => <SiteLogo website={login().website} />}
+        {(login) => <SiteLogo website={login().website} primaryWebsite={props.primaryWebsite} />}
       </Match>
       <Match when={props.item.kind === "card" ? props.item : undefined}>
         {(card) => <CardLogo brand={card().brand} />}
@@ -959,6 +1201,7 @@ function ItemMenu(props: {
   title: string;
   address: string;
   mount: HTMLElement | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
   onEdit: () => void;
   onDelete: () => void;
   onCopySecret: (field: VaultSecretField) => void;
@@ -973,8 +1216,16 @@ function ItemMenu(props: {
   };
   const username = () => (props.item.kind === "login" ? props.item.username : "");
   const variableName = () => (props.item.kind === "apiKey" ? props.item.name : "");
+  onCleanup(() => {
+    props.onOpenChange?.(false);
+  });
   return (
-    <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
+    <DropdownMenu.Root
+      onOpenChange={(open) => props.onOpenChange?.(open)}
+      placement="bottom-end"
+      gutter={4}
+      modal={false}
+    >
       <DropdownMenu.Trigger
         class={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} ui-icon-button`}
         aria-label={t("vault.actionsFor", { name: props.title })}

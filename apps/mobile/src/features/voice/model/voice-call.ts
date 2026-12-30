@@ -7,8 +7,9 @@ import { storedFields } from "@/features/settings/model/stored-fields";
 import { isIOS } from "@/shared/lib/platform";
 import { registerPhoneAudioUse, returnPhoneAudioSoon } from "./phone-audio";
 import { speechNative } from "./speech-native";
+import { setWatchAudio } from "./watch-audio";
 
-export type VoiceCallMode = "gpt" | "phone";
+export type VoiceCallMode = "gpt" | "gemini" | "phone";
 
 export interface VoiceCallTarget {
   kind: "agent" | "channel";
@@ -26,6 +27,7 @@ export interface VoiceCallRequest {
   key: string;
   target: VoiceCallTarget;
   mode: VoiceCallMode;
+  audio?: "watch";
   startedAt: number;
 }
 
@@ -57,9 +59,20 @@ export const voiceCallRunsInBackground = isIOS && typeof speechNative?.holdAudio
 export const useVoiceCall = create<VoiceCallState>(() => ({ request: null, live: null, display: null, shown: [] }));
 registerPhoneAudioUse(() => useVoiceCall.getState().request !== null);
 
+useVoiceCall.subscribe(({ request }) => setWatchAudio(request?.audio === "watch"));
+
+export function backgroundCallServerId({ request, live }: VoiceCallState): string | null {
+  if (!request || (request.audio !== "watch" && !voiceCallRunsInBackground)) return null;
+  return live?.open ? request.target.serverId : null;
+}
+
 let sequence = 0;
 
-export function beginVoiceCall(target: VoiceCallTarget, mode: VoiceCallMode, owner?: VoiceCallOwner): void {
+export function beginVoiceCall(
+  target: VoiceCallTarget,
+  mode: VoiceCallMode,
+  { owner, audio }: Pick<VoiceCallRequest, "owner" | "audio"> = {},
+): void {
   const running = useVoiceCall.getState().live;
   if (running?.open && !running.exit) running.end();
   sequence += 1;
@@ -72,6 +85,7 @@ export function beginVoiceCall(target: VoiceCallTarget, mode: VoiceCallMode, own
       mode,
       startedAt,
       ...(owner ? { owner } : {}),
+      ...(audio ? { audio } : {}),
     },
     live: null,
     display: null,
@@ -113,22 +127,22 @@ export function showVoiceCallChat(key: string): () => void {
     });
 }
 
-const useGptLiveMissingServers = create<{ servers: readonly string[] }>(() => ({ servers: [] }));
+const useLiveVoiceMissingServers = create<{ servers: readonly string[] }>(() => ({ servers: [] }));
 
-export function markGptLiveMissing(serverId: string): void {
-  useGptLiveMissingServers.setState((state) =>
+export function markLiveVoiceMissing(serverId: string): void {
+  useLiveVoiceMissingServers.setState((state) =>
     state.servers.includes(serverId) ? state : { servers: [...state.servers, serverId] },
   );
 }
 
-export function clearGptLiveMissing(serverId: string): void {
-  useGptLiveMissingServers.setState((state) =>
+export function clearLiveVoiceMissing(serverId: string): void {
+  useLiveVoiceMissingServers.setState((state) =>
     state.servers.includes(serverId) ? { servers: state.servers.filter((id) => id !== serverId) } : state,
   );
 }
 
-export function useGptLiveMissing(serverId: string): boolean {
-  return useGptLiveMissingServers((state) => state.servers.includes(serverId));
+export function useLiveVoiceMissing(serverId: string): boolean {
+  return useLiveVoiceMissingServers((state) => state.servers.includes(serverId));
 }
 
 export function useVoiceCallFor(key: string): LiveConversation | null {

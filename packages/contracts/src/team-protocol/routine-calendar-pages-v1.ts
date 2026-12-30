@@ -1,17 +1,13 @@
 import { isRoutineCalendar, type RoutineCalendar } from "../ipc-routines";
 import { isDynamicRecord, isNumber, isString } from "../runtime-values";
+import { adminRoute, count, fields, list, nullable, type OptionalRouteCodec, oneOf, string } from "./admin-wire";
 import {
-  adminRoute,
-  count,
-  fields,
-  identifier,
-  list,
-  nullable,
-  type OptionalRouteCodec,
-  oneOf,
-  string,
-} from "./admin-wire";
-import { calendarRoutine } from "./routine-calendar-v1";
+  calendarOverviewRequest,
+  calendarOverviewResponse,
+  isRoutineCalendarOverview,
+  type RoutineCalendarOverview,
+} from "./routine-calendar-overview-v1";
+import { calendarRoutine, calendarRun } from "./routine-calendar-v1";
 
 export const ROUTINE_CALENDAR_PAGES_CAPABILITY = "routine-calendar-pages-v1";
 export const ROUTINE_CALENDAR_PAGE_ROUTE = "/v1/routine-calendar/page";
@@ -25,14 +21,8 @@ export interface RoutineCalendarPage extends RoutineCalendar {
   days: { day: string; count: number }[];
   next: string | null;
   asOf: number;
+  overview?: RoutineCalendarOverview;
 }
-
-const run = fields({
-  id: string(256),
-  routineId: identifier,
-  at: string(40),
-  status: oneOf("scheduled", "queued", "running", "needs-attention", "succeeded", "failed", "interrupted", "cancelled"),
-});
 
 export const ROUTINE_CALENDAR_PAGE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
@@ -40,16 +30,19 @@ export const ROUTINE_CALENDAR_PAGE_CODECS: ReadonlyMap<string, OptionalRouteCode
     adminRoute(
       fields(
         { kind: oneOf(...CALENDAR_PAGE_KINDS), from: string(40), to: string(40) },
-        { timeZone: string(128), cursor: string(1024) },
+        { timeZone: string(128), cursor: string(1024), overview: calendarOverviewRequest },
       ),
-      fields({
-        routines: list(calendarRoutine, 2048),
-        runs: list(run, 20000),
-        total: count,
-        days: list(fields({ day: string(10), count }), 12),
-        next: nullable(string(1024)),
-        asOf: count,
-      }),
+      fields(
+        {
+          routines: list(calendarRoutine, 2048),
+          runs: list(calendarRun, 20000),
+          total: count,
+          days: list(fields({ day: string(10), count }), 12),
+          next: nullable(string(1024)),
+          asOf: count,
+        },
+        { overview: calendarOverviewResponse },
+      ),
     ),
   ],
 ]);
@@ -64,6 +57,7 @@ function isPage(value: unknown): value is RoutineCalendarPage {
     validCount(value.total) &&
     validCount(value.asOf) &&
     value.asOf <= 8640000000000000 &&
+    (value.overview === undefined || isRoutineCalendarOverview(value.overview)) &&
     (value.next === null || (isString(value.next) && value.next.length > 0 && value.next.length <= 1024)) &&
     Array.isArray(value.days) &&
     value.days.length <= 12 &&

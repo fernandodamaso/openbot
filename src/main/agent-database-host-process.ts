@@ -46,8 +46,9 @@ type OnReadProgress = (progress: DatabaseReadProgress) => void;
 export function checkDatabaseIntegrityOffMainThread(
   databasePath: string,
   onReadProgress?: OnReadProgress,
+  options?: { skipReadAhead?: boolean },
 ): Effect.Effect<readonly unknown[] | null> {
-  return checkDatabaseIntegrityInHost(databasePath, onReadProgress).pipe(
+  return checkDatabaseIntegrityInHost(databasePath, onReadProgress, options).pipe(
     Effect.flatMap((problems) =>
       problems === null ? checkDatabaseIntegrityInWorker(databasePath) : Effect.succeed(problems),
     ),
@@ -58,11 +59,19 @@ export function readDatabaseAheadInHost(databasePath: string, onReadProgress?: O
   return askDatabaseHost("read-ahead", databasePath, { onReadProgress }).pipe(Effect.asVoid);
 }
 
+export function recoverDatabaseWalInHost(databasePath: string): Effect.Effect<void> {
+  return askDatabaseHost("recover-wal", databasePath, {}).pipe(Effect.asVoid);
+}
+
 function checkDatabaseIntegrityInHost(
   databasePath: string,
   onReadProgress: OnReadProgress | undefined,
+  options?: { skipReadAhead?: boolean },
 ): Effect.Effect<readonly unknown[] | null> {
-  return askDatabaseHost("integrity-check", databasePath, { onReadProgress }).pipe(
+  return askDatabaseHost("integrity-check", databasePath, {
+    onReadProgress,
+    skipReadAhead: options?.skipReadAhead,
+  }).pipe(
     Effect.map((response) => {
       if (response === null) return null;
       if (response.ok) return response.result.rows.map((row) => row[0]);
@@ -103,9 +112,13 @@ function indexCheckDeadlineMs(databasePath: string): number {
 }
 
 function askDatabaseHost(
-  kind: "integrity-check" | "index-check" | "read-ahead",
+  kind: "integrity-check" | "index-check" | "read-ahead" | "recover-wal",
   databasePath: string,
-  { answerDeadlineMs, onReadProgress }: { answerDeadlineMs?: number; onReadProgress?: OnReadProgress | undefined },
+  {
+    answerDeadlineMs,
+    onReadProgress,
+    skipReadAhead,
+  }: { answerDeadlineMs?: number; onReadProgress?: OnReadProgress | undefined; skipReadAhead?: boolean | undefined },
 ): Effect.Effect<AgentDatabaseResponse | null> {
   return Effect.callback<AgentDatabaseResponse | null>((resume) => {
     let host: AgentDatabaseHostProcess;
@@ -129,6 +142,7 @@ function askDatabaseHost(
       settle(null);
     }, AGENT_DATABASE_LIMITS.hostStartDeadlineMs);
     host.onMessage((message) => {
+      if (settled) return;
       if (!("kind" in message)) {
         settle(message);
         return;
@@ -143,7 +157,11 @@ function askDatabaseHost(
           logger.warn("The database check process did not end the check in time.");
           settle(null);
         }, answerDeadlineMs);
-      host.send({ kind, id: 1, databasePath });
+      if (kind === "integrity-check" && skipReadAhead) {
+        host.send({ kind, id: 1, databasePath, skipReadAhead: true });
+      } else {
+        host.send({ kind, id: 1, databasePath });
+      }
     });
     host.onExit(() => {
       if (!settled) logger.warn("The database check process stopped before the check ended.");

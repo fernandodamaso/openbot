@@ -850,6 +850,11 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const text = expandComposerMentions(draft.text);
     const promptAnswer = promptAnswerFor(draft, target);
     if (promptAnswer && target) {
+      const refusal = text.trim() ? promptAnswer.refusal() : undefined;
+      if (refusal) {
+        deps.setComposerError(refusal, target);
+        return false;
+      }
       if (deps.submitting() || !promptAnswer.answer(text)) return false;
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)

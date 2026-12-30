@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -26,6 +27,8 @@ export class KeptData {
   readonly #files: readonly string[];
   readonly #notRestored = new Set<string>();
   readonly #reported = new Set<string>();
+  readonly #verifiedJson = new Map<string, string>();
+  #initialKeep: ReturnType<typeof setImmediate> | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(dataPath: string, files: readonly string[]) {
@@ -43,12 +46,20 @@ export class KeptData {
 
   start(): void {
     rmSync(this.#kept(DAMAGED_MARKER), { force: true });
-    this.keep();
+    if (!this.#initialKeep) {
+      this.#initialKeep = setImmediate(() => {
+        this.#initialKeep = null;
+        this.keep();
+      });
+      this.#initialKeep.unref?.();
+    }
     this.#timer ??= setInterval(() => this.keep(), REFRESH_MS);
     this.#timer.unref();
   }
 
   stop(): void {
+    if (this.#initialKeep) clearImmediate(this.#initialKeep);
+    this.#initialKeep = null;
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
     this.keep(true);
@@ -82,7 +93,7 @@ export class KeptData {
     try {
       const source = identity(this.#source(name));
       const kept = identity(this.#kept(name));
-      if (!kept || source?.id === kept.id || (source && holdsJson(this.#source(name)))) return false;
+      if (!kept || source?.id === kept.id || (source && this.#hasValidJson(name, source))) return false;
       if (this.#storeSetAside(name, kept)) {
         rmSync(this.#kept(name));
         return false;
@@ -93,6 +104,7 @@ export class KeptData {
       }
       if (source) this.#setAside(this.#source(name), `unused-${this.#stamp()}-${name}`);
       linkSync(this.#kept(name), this.#source(name));
+      this.#verifiedJson.set(name, fileStamp(kept));
       return true;
     } catch (error) {
       this.#notRestored.add(name);
@@ -161,7 +173,16 @@ export class KeptData {
     }
     if (kept?.id !== current.id) this.#link(DATABASE);
     if (databaseClosed) rmSync(this.#kept(WAL), { force: true });
-    if (identity(this.#source(WAL)) && !identity(this.#kept(WAL))) this.#link(WAL);
+    const currentWal = identity(this.#source(WAL));
+    const keptWal = identity(this.#kept(WAL));
+    if (
+      currentWal &&
+      (!keptWal ||
+        (keptWal.id !== currentWal.id &&
+          (currentWal.size > 0n || keptWal.size === 0n || keptWal.modified < current.modified)))
+    ) {
+      this.#linkWalAtomically();
+    }
     return true;
   }
 
@@ -184,7 +205,7 @@ export class KeptData {
 
   #keepFile(name: string): boolean {
     const current = identity(this.#source(name));
-    if (!current || identity(this.#kept(name))?.id === current.id || !holdsJson(this.#source(name))) return false;
+    if (!current || identity(this.#kept(name))?.id === current.id || !this.#hasValidJson(name, current)) return false;
     if (this.#notRestored.has(name)) this.#setAsideFile(name);
     else rmSync(this.#kept(name), { force: true });
     this.#notRestored.delete(name);
@@ -192,9 +213,34 @@ export class KeptData {
     return true;
   }
 
+  #hasValidJson(name: string, file: FileIdentity): boolean {
+    const stamp = fileStamp(file);
+    if (this.#verifiedJson.get(name) === stamp) return true;
+    if (!holdsJson(this.#source(name))) return false;
+    this.#verifiedJson.set(name, stamp);
+    return true;
+  }
+
   #link(name: string): void {
     mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     linkSync(this.#source(name), this.#kept(name));
+  }
+
+  #linkWalAtomically(): void {
+    mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
+    const temp = this.#kept(`.relink-${process.pid}-${randomBytes(4).toString("hex")}-${WAL}`);
+    try {
+      linkSync(this.#source(WAL), temp);
+    } catch (error) {
+      if (isMissingFileError(error)) return;
+      throw error;
+    }
+    try {
+      renameSync(temp, this.#kept(WAL));
+    } catch (error) {
+      rmSync(temp, { force: true });
+      throw error;
+    }
   }
 
   #setAside(path: string, name: string): void {
@@ -229,6 +275,10 @@ export function agentFoldersWithoutData(agentsRoot: string): number {
     if (!isMissingFileError(error)) logger.warn("Could not read the agent folders.", toLogValue(error));
     return 0;
   }
+}
+
+function fileStamp(file: FileIdentity): string {
+  return `${file.id}:${file.size}:${file.modified}`;
 }
 
 function identity(path: string): FileIdentity | null {

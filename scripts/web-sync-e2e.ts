@@ -23,6 +23,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { type RemoteRequestRecord, routeTemplate } from "@openbot/team-client/sync-profile";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { argument, WAIT_MS } from "./channel-e2e-support";
+import { openRailPage } from "./page-rail-support";
 import {
   instrumentRemotePeer,
   literal,
@@ -378,10 +379,7 @@ function steps(): Step[] {
       marks: [`sync:${WORKFLOWS_SYNC_COLLECTION.name}`],
       open: async (page) => {
         const from = await pageNow(page);
-        await page
-          .getByRole("button", { name: english("app.rail.workflows"), exact: true })
-          .first()
-          .click();
+        await openRailPage(page, english("app.rail.workflows"));
         await page
           .getByRole("button", { name: english("workflow.canvas.switcher.all") })
           .first()

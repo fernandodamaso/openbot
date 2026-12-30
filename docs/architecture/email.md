@@ -46,8 +46,8 @@ last seen UID of that mailbox.
   device has its own state. A mailbox with no saved UID starts at its newest mail, so old unread mail
   does not show the dot.
 - Mail that a sender rule moves to a different folder does not show the dot.
-- When Email is pinned but the rail has no room for it, the More button shows the dot. When the user
-  unpins Email, the rail shows no dot.
+- When Email is not in the rail, because it is not pinned or the rail has no room for it, the More
+  button shows the dot. When the user unpins Email, the rail shows no dot.
 - A read makes the host sync the mailbox as active for 5 minutes (see [Sync](#sync)).
 
 ## Data
@@ -208,8 +208,11 @@ adapter: Graph only sends, and only when SMTP is off.
 - SMTP uses a pool of one connection for each account. It closes after 60 s without a send, and it
   never sends a message again after a failure. A send returns when the server accepts the message.
   The Sent copy, `\Answered` on the replied message and then the delete of the sent draft run after
-  that, and then `email-changed` goes out. Until the draft is deleted, the host leaves it out of the
-  lists and threads, so that nobody sends it again.
+  that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. A
+  draft that a client sends from Drafts has no `replyTo`. The host then takes the replied message from
+  the `In-Reply-To` of the draft and looks for it in the folders, the inbox first. This is the last
+  step, after the delete of the draft, so a long search cannot keep a sent draft. Until the
+  draft is deleted, the host leaves it out of the lists and threads, so that nobody sends it again.
 - `EmailSendInput.from` sets the From header and the envelope sender. It must be the primary address
   or an alias of the account, or, with `catchAll`, an address on the primary domain
   (`canSendFromEmailAddress`); else the send fails with `missing`. The display name is the account
@@ -235,7 +238,9 @@ adapter: Graph only sends, and only when SMTP is off.
   until it is removed or corrected. The send and draft contracts do not change: they still get a
   list of addresses.
 - A watcher keeps one more connection in IDLE on the inbox (NOOP every 2 minutes when the server has
-  no IDLE). After an event it waits 1 s, so that a burst of events makes one load. New mail applies
+  no IDLE). After an event it waits 1 s, so that a burst of events makes one load. After 2 minutes
+  with no event it searches for new mail itself, because a server can miss an event or show a new
+  email in a search only some seconds after the event. New mail applies
   the rules: a sender rule for the exact address wins; else the domain rule with the longest domain
   that is the sender's domain or a parent of it (`@example.com` also matches `@mail.example.com`). The first pass of a connection without rules takes the newest UID from the
   `SELECT` and does not search; after that, new mail searches only the UIDs after the last seen UID. New mail, an expunge and
@@ -244,6 +249,13 @@ adapter: Graph only sends, and only when SMTP is off.
 - A list without search fetches the UIDs and flags of the newest 50 messages by sequence number, not
   `SEARCH ALL`. A search or a filter still uses `SEARCH`. When the pooled connection already has the
   folder open, a `NOOP` comes first, so the message count includes the changes of other connections.
+- Some servers do not search mail text. After the first text search on a connection, the service
+  checks the server one time for ASCII text and one time for other text, with a limit of 5 s. When the
+  search found no mail, `searchesText` searches for text that is in the folder. When it found mail,
+  `textSearchOf` searches for a random text: a server that finds mail for it ignores the search text.
+  If each key alone works, the service searches subject, sender and body one at a time. Else the page
+  is empty with `EmailListPage.unsearchable`. A check that fails or is too slow gives no verdict, and
+  the result of the search stays.
 - Throttle: `ETHROTTLE`, the response codes `THROTTLED` and `UNAVAILABLE`, and server text
   such as "too many connections" or "rate limit" start a cooldown of the account (`email-throttle.ts`).
   The cooldown is 1 minute, or the wait that the server gives, and it doubles at each new throttle up
@@ -358,7 +370,8 @@ or on the joined server, also while the Email page is closed.
   mailbox is removed, and when the app stops. At start, these values show at once and are stale: the
   first sync loads the folders whose version changed, and all pages when the server has no
   `CONDSTORE`. The messages of the saved pages also fill the message cache, so this sync gets only
-  the UIDs and flags of a message that it knows, not its headers and preview again. A file that
+  the UIDs and flags of a message that it knows, not its headers and preview again. A saved message
+  whose preview is HTML code does not fill the cache, so its preview loads again. A file that
   cannot be decrypted or decoded is not used. Without secret storage, or
   when Email is off, there is no file.
 
@@ -412,6 +425,8 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
   headers of the old one when `replyTo` is `null` or the original message is gone. It returns the new
   ref. When the old draft is gone, or its delete fails, the save still succeeds. A `replaces` ref
   outside the Drafts folder returns `missing`.
+- `composeMessage` writes CRLF line ends in the full message (MailComposer `newline`). Cyrus servers, such
+  as Fastmail, refuse an APPEND with a bare LF (`Message contains bare newlines`).
 - OpenBot saves drafts as text only. So a draft with formatting cannot be changed in OpenBot: the
   Drafts place shows it with a note, and the reply box of its thread starts empty. Gmail adds an HTML
   part to each draft, so `isFormattedEmailHtml` (`packages/contracts`) looks for tags and attributes
@@ -435,6 +450,8 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 | Topic | Rule |
 | --- | --- |
 | Sent mail | The service APPENDs the sent message to the Sent folder with `\Seen`, unless the server has `X-GM-EXT-1` (Gmail saves sent mail itself): `EmailAccount.savesSent`. Some other servers, such as Zoho, also save SMTP mail themselves. So the service first looks for the Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s after the send, and does the APPEND only when no copy is there or the look fails. When a server saved no copy, the next sends of this run look one time only, until a look finds an email two times in Sent. An email with Bcc always gets the APPEND, because the server copy can lack the Bcc names. When the app closes during the wait, the APPEND and the delete of the draft run at once. |
+| Failed Sent copy | When the folder step or the APPEND fails, the service tries again after 15, 30, 60 and 120 s (`SENT_RETRY_WAITS_MS`), and not before the end of a cooldown of the mail server. It never sends the email again. Before each new try it looks for the Message-ID in the 16 newest messages of Sent and then with a SEARCH, and it compares the Message-ID of each result, because some servers ignore the search terms. For an email with Bcc, only a copy that shows Bcc counts. When the look fails, that try saves nothing. The sent draft is deleted only when the copy is saved. After the last failed try, the service saves the sent email, with its attachments, in Archive, and then deletes the draft. When that save fails too, it takes off the `\Draft` flag of the draft and moves the draft to Archive, so it does not show as an unsent draft; the draft can lack the last edit before the send and the attachments. When that move fails too, the draft stays on the server and OpenBot hides it until the next start. The tries stop when the mailbox is removed or Email is turned off, and a close of the app makes one last try (3 s). That close deletes the sent draft only when the copy is saved, because no warning can follow. After the last failed try, `EmailOverview.missingCopies` has the Message-ID, the first recipient and what is in Archive (`inArchive`: `copy`, `draft` or not set), for 24 h, in memory only. The Email page and the phone show each entry one time as a warning. An older client ignores the field. |
+| Failed Sent copy of an agent | `email_send` waits for the first save, 8 s at most (`sendAndFile`). Its result has a note when the copy is not saved yet or not confirmed, and the note says not to send the email again. The send result of the Email page and the phone does not wait. |
 | Sent folder | The folder with the `\Sent` role: the flag of the server, else a name that `imapflow` knows. When no folder has the role, a top-level or `INBOX` child folder named `已發送` or `已傳送` gets it (`email-folders.ts`), because `imapflow` does not know these names. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
 | Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
@@ -600,14 +617,35 @@ their client sees.
   `EMAIL_LIMITS.html` characters, with comments, scripts and the title removed (`mailHtml`). The
   optional `EmailMessage.inline` lists the inline picture parts (`Content-ID`, part, size) that the
   HTML uses as `cid:` URLs, at most `EMAIL_LIMITS.inlinePictures`. It lists only the types in
-  `EMAIL_INLINE_PICTURE_TYPES` (and `image/jpg`, `image/pjpeg`) up to
-  `EMAIL_LIMITS.inlinePictureBytes`, so a client never downloads a part that it refuses. An older
-  peer ignores both fields.
+  `EMAIL_INLINE_PICTURE_TYPES` (and `image/jpg`, `image/pjpeg`, and `application/octet-stream`, which
+  some mail programs give a picture) up to `EMAIL_LIMITS.inlinePictureBytes`. The client checks the
+  bytes. A picture part of another type, such as SVG, or a larger one is in `attachments`, so the user
+  can save it. It does not count as a file in the message list or for a workflow. An older peer ignores
+  both fields.
+  When the HTML is longer than `EMAIL_LIMITS.html`, the message has no `html` and `truncated` is true,
+  so the reader shows "This message is too long to show in full". Workflows and follow-ups use
+  `isTextTruncated`, which stays false when the text is complete.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
+- Some senders put an HTML page in the `text/plain` part, or give no content type. The plain text is
+  a page (`htmlOfPlainPage` in `src/backend/mail-text.ts`) when it starts with `<!doctype html`,
+  `<html`, `<head` or `<body` (after spaces, comments and an XML declaration), has the next tag
+  directly after that, has a closing `</html>` or `</body>`, does not open again before that, leaves
+  no tag, comment, script, style or similar element open, holds no `<name@host>` address, and gives
+  words. When text follows the page, the page must also close each element that the clients or
+  `htmlToText` remove with its content, such as a button, a video or a head (`hidesTextAfter`).
+  Without this rule, the text after the page is hidden. The host then reads the message as an HTML
+  mail: `text` has the words of the page and the words and lines of the text after it. When the
+  `text/html` part of each `multipart/alternative` has words, the host uses the HTML of the message
+  instead, also when the page is not closed. When a later part has HTML of its own, only `text`
+  changes, and `html` stays the HTML of the message, so that its links and pictures stay. A sentence
+  or a piece of code that is not a full page does not change. The list preview uses the same rule on
+  the first 16 KB. A draft keeps its text, because the composer edits it.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
-  each link that is not `http`, `https` or `mailto`. Each client shows the HTML in an `iframe` with
+  each link that is not `http`, `https` or `mailto`. The text and pictures in a form stay. An `img` with
+  no `src` gets the first `srcset` address of the `img` or its `picture`, so that "Show pictures"
+  applies to it. Each client shows the HTML in an `iframe` with
   `sandbox="allow-same-origin"` (no scripts), `srcdoc`, no referrer and its own Content Security
   Policy: `default-src 'none'`, `img-src data:`, inline styles only, no forms and no base URL. The
   parent frame policy also applies.
@@ -824,7 +862,29 @@ arrival that a trigger matches (`readArrival`) and gives it to `Workflows.receiv
 `sendFromWorkflow` sends through SMTP and saves to Sent as the composer does, adds "Re: " to a reply
 subject, and with draft mode calls `saveDraft` in place of a send. When the trigger email was moved
 or deleted, the reply goes out without thread headers. A sent workflow email has an `Auto-Submitted` header
-(`auto-replied` for a reply, `auto-generated` for a new email). The board offers as trigger folders
+(`auto-replied` for a reply, `auto-generated` for a new email).
+
+No person sees a workflow email before it goes out, so `sendFromWorkflow` checks the finished subject and
+text for secrets immediately before the send (`redactBeforeSend` in `packages/logging`). The check finds
+all that the chat mask finds, and also the password of a Vault login that OpenBot never filled. On a
+match, nothing is sent: OpenBot saves the email in Drafts with `[redacted]` in place of the value, and the
+step fails with `error.workflow.emailSecretDraft`, or with `error.workflow.emailSecretNoDraft` when the
+draft cannot be saved. The error does not name the item, because agents can read it. A person corrects the
+draft and sends it from the Email page, which has no check.
+
+- An unused password of fewer than 8 characters, or of one ordinary word or number of up to 15
+  characters, counts only next to a label such as `PIN`. If not, a price, a date or a common word that
+  equals a password would stop mail.
+- A saved value that is also in the email that started the run does not count when the sender of that
+  email is the only recipient. That person knows the value already. This covers all that the sender wrote:
+  address, name, subject, text and `Message-ID`. It also stops a simple test of guesses: a stranger cannot
+  learn from a missing reply that a word is a saved password. A model step that follows a sender's request
+  to put a word together from parts can still show this. A known key format always counts.
+- Draft mode uses `redactPostText`, as the drafts of `email_send` do, and the step does not fail. An agent
+  can make such a workflow with no consent and read the draft, so the stronger check would tell it if a
+  guess is a saved password.
+
+The board offers as trigger folders
 only the inbox and the folders of the account's sender rules (`workflowEmailMailboxes`). A joined
 client needs `workflows-email-v1`.
 
@@ -897,7 +957,21 @@ and no capability or client change is needed. `application-services.ts` gives th
   Email page.
 - `email_send` writes new mail or a reply (`replyTo`, `replyAll`). A reply goes from the address of
   the mailbox that got the mail, to its sender, and `replyAll` adds the other people as Cc. The
-  default signature of the mailbox is added as text. `template` uses the design of a template, and
+  default signature of the mailbox is added as text, and the letter holds its ID, so a sent mail also
+  has the signature card and its logo. The Send card shows only the text. When the text of the
+  signature changes before the send, the mail goes with the approved text and no signature card, and
+  `note` in the answer says so. When there is no default signature, or the library cannot be
+  read, the answer to the agent says so in `note`, and the card says it in the field "Signature". The
+  card leaves it out on a server with no signatures at all. A reply also has the message that it
+  answers below the signature (`emailQuote` in `packages/contracts/src/email-quote.ts`): an "Original
+  Message" line, its sender, date, recipients and subject, and its text with `>` before each line,
+  also the history that it had. The agent leaves it out with `quote: false`. OpenBot leaves it out
+  when a recipient is not in that message, so new people do not get the old mail. It cuts a long
+  original with `> […]`, so the text always fits on the card and the card shows all that goes out. The
+  Email page and workflows do not add the original. `splitEmailQuote` finds this block at the end of a
+  text, so the designs and the composers of the desktop, the web client and the phone keep it apart
+  from the signature, also with answers that a person typed between its lines. A signature line below
+  the block ends this: the text is then all own text. `template` uses the design of a template, and
   its subject and text when the agent gives none. With `draft` the mail goes to Drafts.
   Otherwise the agent gets no answer until a person presses Send on the confirm card in the chat.
   The send runs only on that press. The mailbox is a shared team inbox, so a member may press Send
@@ -965,14 +1039,14 @@ An id is a hash of the mailbox and the conversation; the router keeps up to 100,
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
-`redactPostText`. While Email is off, each tool gives the steps to turn it on.
+`redactPostText`. [Workflows](#workflows) have a stronger check. While Email is off, each tool gives the steps to turn it on.
 
 ## Not in v1
 
 - OAuth sign-in for Gmail (Gmail needs an app password).
 - A shared Microsoft 365 mailbox that has no sign-in of its own.
-- Attachments and signature cards in mail that an agent sends. A draft keeps the text of a template,
-  not its design.
+- Attachments in mail that an agent sends. A draft that an agent saves keeps the text of a template
+  and of a signature card, not their design.
 - Agent changes to the default mailbox, the Email switch and the mailbox accounts. Only owners and
   admins can change them, and an agent can act for a member.
 
@@ -981,10 +1055,12 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 - `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email
   tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
   merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
-  saved files, the moved ids, reply-all addresses, the signature, the send card for a member, a
+  saved files, the moved ids, reply-all addresses, the signature, the original
+  message in a reply (also in the designs and in a changed draft), the send card for a member, a
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
-  with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
+  with a template send, and a send with a signature card. It writes
+  `.openbot-build/email-agent-tools-e2e/report.json`.
 - `scripts/email-microsoft-sign-in-e2e.ts` (`bun run test:email-microsoft-sign-in`) signs in through the
   real relay against a stand-in for Microsoft that checks PKCE and accepts each refresh token once, and
   against IMAP and SMTP servers that accept only XOAUTH2. It covers a declined, cancelled and
@@ -992,11 +1068,17 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   Team API route. It writes `.openbot-build/email-microsoft-sign-in-e2e/report.json`.
 - `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
   ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
-  of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
+  of an archive from All Mail. It also reads mail that has an HTML page in its plain text part. It
+  writes `.openbot-build/email-move-e2e/report.json`.
 - `scripts/email-draft-formatting-e2e.ts` saves drafts on a local IMAP server: a draft with
   formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
-  also checks which drafts the desktop and the phone let the user change. It writes
+  also checks which drafts the desktop and the phone let the user change, a received email with HTML
+  that is too large, and which embedded pictures are shown or listed as files. It writes
   `.openbot-build/email-draft-formatting-e2e/report.json`.
+- `scripts/workflow-email-secrets-e2e.ts` runs real workflows with the real Vault and mail service against
+  local IMAP and SMTP servers: a held reply and its draft, ordinary text that equals a password, a value
+  that the sender wrote, a refused draft, draft mode, and what went over the wire. It writes
+  `.openbot-build/workflow-email-secrets-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

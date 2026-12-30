@@ -21,6 +21,8 @@ import { matchesPluginTags, SITE_PLUGINS } from "../../lib/plugins";
 import { PluginCard } from "../plugins/PluginCard";
 import { PluginTagFilters } from "../plugins/PluginTagFilters";
 import { AgentMark, ListingLink, MarketplaceFrame, SkillIcon, VerifiedMark } from "./MarketplaceParts";
+import "./Marketplace.css";
+import "../plugins/Plugin.css";
 
 interface Listing {
   link: MarketplaceListingLink;

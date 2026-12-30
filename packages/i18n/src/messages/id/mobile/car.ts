@@ -41,14 +41,15 @@ export const messages = {
     "OpenBot belum dapat membaca pengaturan suara Anda. Buka kunci ponsel Anda, lalu coba lagi.",
   "mobile.car.voice.needsUnlockShort": "Buka kunci ponsel Anda, lalu coba lagi",
   "mobile.car.voice.needsVoiceMatch":
-    "Untuk berbicara di mobil, buka OpenBot di ponsel Anda dan aktifkan “{setting}” di Pengaturan > {section} > {page}.",
-  "mobile.car.voice.needsVoiceMatchShort": "Aktifkan “{setting}” di OpenBot di ponsel Anda",
+    "Untuk berbicara di mobil, aktifkan “{setting}” di OpenBot di ponsel Anda: ketuk nama Anda di bagian bawah bilah sisi, lalu {section} > {page}.",
+  "mobile.car.voice.needsVoiceMatchShort":
+    "Aktifkan “{setting}” di OpenBot di ponsel Anda: ketuk nama Anda di bilah sisi",
   "mobile.car.voice.needsReplyVoice":
     "Di aplikasi OpenBot pada ponsel Anda, pilih suara balasan di Pengaturan > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "Pilih suara balasan di aplikasi OpenBot pada ponsel Anda",
   "mobile.car.voice.needsVoiceModel":
-    "Di aplikasi OpenBot pada ponsel Anda, unduh model suara di Pengaturan > {section} > {setting}.",
-  "mobile.car.voice.needsVoiceModelShort": "Unduh model suara di aplikasi OpenBot pada ponsel Anda",
+    "Di aplikasi OpenBot pada ponsel Anda, unduh Supertonic 3 di Pengaturan > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "Unduh Supertonic 3 di aplikasi OpenBot pada ponsel Anda",
   "mobile.car.voice.ok": "Oke",
   "mobile.car.action.mute": "Bisukan",
   "mobile.car.action.unmute": "Bunyikan",

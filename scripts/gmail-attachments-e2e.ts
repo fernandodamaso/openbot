@@ -195,6 +195,60 @@ try {
     assert.ok(!requests.some((line) => line.endsWith("/attachments/a-large")));
   });
 
+  await step("files are saved before the pictures in the text of the emails", async () => {
+    const part = (messageId: string, id: string, filename: string, mimeType: string, disposition: string) => {
+      const bytes = Buffer.from(`${messageId} ${id}`);
+      attachments.set(`${messageId}/${id}`, bytes);
+      return {
+        mimeType,
+        filename,
+        headers: [
+          { name: "Content-Disposition", value: `${disposition}; filename="${filename}"` },
+          { name: "Content-ID", value: `<${id}>` },
+        ],
+        body: { attachmentId: id, size: bytes.length },
+      };
+    };
+    const message = (id: string, disposition: string, pictures: number, files: ReturnType<typeof part>[]) => ({
+      id,
+      payload: {
+        mimeType: "multipart/mixed",
+        parts: [
+          {
+            mimeType: "multipart/related",
+            parts: Array.from({ length: pictures }, (_, index) =>
+              part(id, `picture-${index}`, "image.png", "image/png", disposition),
+            ),
+          },
+          ...files,
+        ],
+      },
+    });
+    const pdf = (id: string, disposition = "attachment") =>
+      part(id, "pdf", "offer.pdf", "application/pdf", disposition);
+
+    threads.set("t-inline", [message("m-inline", "inline", 10, [pdf("m-inline")])]);
+    threads.set("t-related", [message("m-related", "attachment", 10, [pdf("m-related", "inline")])]);
+    threads.set("t-photo", [
+      message("m-photo", "inline", 10, [part("m-photo", "photo", "photo.jpg", "image/jpeg", "attachment")]),
+    ]);
+    threads.set("t-older", [message("m-older", "inline", 0, [pdf("m-older")]), message("m-newer", "inline", 10, [])]);
+    threads.set("t-few", [message("m-few", "inline", 2, [pdf("m-few")])]);
+
+    const names = async (id: string) => {
+      const result = await save(id);
+      assert.equal(result.kind, "done");
+      const [first = ""] = result.saved;
+      return { first: await readFile(first, "utf8"), saved: result.saved.length, notSaved: result.notSaved };
+    };
+    const full = { saved: 10, notSaved: ["image.png"] };
+    assert.deepEqual(await names("t-inline"), { first: "m-inline pdf", ...full });
+    assert.deepEqual(await names("t-related"), { first: "m-related pdf", ...full });
+    assert.deepEqual(await names("t-photo"), { first: "m-photo photo", ...full });
+    assert.deepEqual(await names("t-older"), { first: "m-older pdf", ...full });
+    assert.deepEqual(await names("t-few"), { first: "m-few pdf", saved: 3, notSaved: [] });
+  });
+
   await step("an email without attachments says so", async () => {
     assert.deepEqual(await save(PLAIN_THREAD), { kind: "none" });
   });

@@ -171,7 +171,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     const answers = uiConfirmAnswersWithPreview(props.block.spec, response, preview);
     props.onUnsentPreviewChange?.(undefined);
     await send(answers, { response, status: "answered" });
-    if (current().status === "pending") props.onUnsentPreviewChange?.(unsentPreview());
+    if (busy() || error() !== undefined) props.onUnsentPreviewChange?.(unsentPreview());
   }
 
   function skip() {

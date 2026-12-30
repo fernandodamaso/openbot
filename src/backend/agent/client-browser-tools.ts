@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { LOOPBACK_HOST } from "@openbot/contracts/browser-address";
+import type { BrowserJsonValue } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import {
   CLIENT_BROWSER_FAILURE_CODES,
@@ -9,7 +11,7 @@ import {
   type ClientBrowserTarget,
   type ClientTab,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { type BrowserStepOutcome, runBrowserScript } from "../browser-script";
 import {
@@ -18,7 +20,7 @@ import {
   type BrowserToolArguments,
   parseBrowserToolCall,
 } from "../browser-tools";
-import { boundedScriptValue } from "../model-text-limit";
+import { boundedScriptValue, capHeadTailText } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
 import { rememberNewest } from "../remember-newest";
 
@@ -65,6 +67,7 @@ export class OpenedChromeTabs {
 
 export interface ChromeTurn {
   requesters: readonly string[];
+  chrome: string | null;
   fromApp: boolean;
   answersOthers: boolean;
 }
@@ -75,6 +78,11 @@ function memberKey(memberId: string): string {
 
 function sharedTab(memberId: string, chrome: string, tab: ClientTab): ClientTab {
   return { ...tab, id: `${TAB_PREFIX}${memberKey(memberId)}:${chrome}:${tab.id}` };
+}
+
+function chromesOf(browser: ClientBrowser | null, memberId: string, sender: string | null): SharedChrome[] {
+  const chromes = browser?.tabs(memberId) ?? [];
+  return [...chromes.filter(({ chrome }) => chrome === sender), ...chromes.filter(({ chrome }) => chrome !== sender)];
 }
 
 export function isClientBrowserCall(tool: string, args: unknown): boolean {
@@ -110,11 +118,11 @@ export function withClientTabs(
   result: DynamicToolResult,
   browser: ClientBrowser | null,
   requesters: readonly string[],
+  sender: string | null = null,
 ): DynamicToolResult {
-  const shared = onlyRequester(requesters).flatMap((memberId) => {
-    const chromes = browser?.tabs(memberId) ?? [];
-    return chromes.map(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab)));
-  });
+  const shared = onlyRequester(requesters).flatMap((memberId) =>
+    chromesOf(browser, memberId, sender).map(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab))),
+  );
   const note = shared.length ? NOTE : requesters.length ? notSharedText(browser, requesters) : null;
   if (!note) return result;
   const text = JSON.stringify({ chromeTabs: shared.flat(), note });
@@ -199,6 +207,11 @@ const APPROVAL_NOT_SEEN = `The person did not answer the approval card, and the 
 const BROWSER_PAGE_REFUSALS = ["The extensions gallery cannot be scripted.", "Cannot access a chrome:// URL"];
 const BROWSER_REFUSES_PAGE =
   "The browser does not let extensions read or use this page, so OpenBot cannot use this tab. Do not try again on this tab. Tell the person that their browser blocks extensions on this page. When the task does not need the person's sign-in in that browser, open the page in the OpenBot browser: call open without browser.";
+
+const NO_SERVER_ANSWER_PAGE =
+  /^Title: [^\n]*\nURL: chrome-error:\/\/[\s\S]*\bERR_(?:CONNECTION_(?:REFUSED|RESET|CLOSED|FAILED|TIMED_OUT)|ADDRESS_UNREACHABLE|EMPTY_RESPONSE|TIMED_OUT)\b/u;
+export const LOCAL_PAGE_NOT_OPENED = "This local page did not open in the person's Chrome.";
+const LOCAL_PAGE_FAILED = `${LOCAL_PAGE_NOT_OPENED} Only the person can choose the OpenBot browser instead, so end your answer with this question, in their language, and wait: "Should I open it in the OpenBot browser instead?" First check on your computer that the local server answers. If it does not, start it again and try once more. If it does, do not try again in this Chrome. localhost, 127.0.0.1 and ::1 always mean the computer that this Chrome runs on, and that can be a different computer than yours. So this Chrome is on another computer, or the local server does not answer. Before the question, tell the person in plain words that the page did not open and that these are the possible causes, and do not say that one is certain. The OpenBot browser runs on your computer: when the person agrees, or already agreed in the request, call open without browser.`;
 
 function refusesPage(error: ClientBrowserFailed): boolean {
   return error.code === "failed" && BROWSER_PAGE_REFUSALS.some((refusal) => error.message.endsWith(refusal));
@@ -299,6 +312,41 @@ function toolResult(memberId: string, chrome: string, result: ClientBrowserResul
   ];
 }
 
+const CLIENT_SCRIPT_READ_VALUE_MAX_CHARS = 32_000;
+
+function redactScriptValue(value: BrowserJsonValue | undefined): BrowserJsonValue | undefined {
+  if (value === undefined || value === null || typeof value === "boolean" || typeof value === "number") return value;
+  if (typeof value === "string") return redactSecretsKeepingUnscanned(value);
+  if (Array.isArray(value)) return value.map((item) => redactScriptValue(item) ?? null);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactScriptValue(item) ?? null]));
+}
+
+function boundedClientScriptValue(
+  value: BrowserJsonValue | undefined,
+  valueIsRead: boolean,
+): { value?: BrowserJsonValue; valueCut?: string } {
+  const redacted = redactScriptValue(value);
+  if (redacted === undefined) return {};
+  if (valueIsRead && typeof redacted === "string") {
+    if (redacted.length <= CLIENT_SCRIPT_READ_VALUE_MAX_CHARS) return { value: redacted };
+    return {
+      value: capHeadTailText(redacted, CLIENT_SCRIPT_READ_VALUE_MAX_CHARS),
+      valueCut: `[OpenBot cut this snapshot result from ${redacted.length} characters. Filter or extract only the needed fields inside run_script.]`,
+    };
+  }
+  return { value: redacted, ...boundedScriptValue(redacted) };
+}
+
+function localPageFailure(
+  read: DynamicToolResult["contentItems"],
+  addresses: readonly (string | undefined)[],
+): DynamicToolResult["contentItems"] {
+  const failed = read.some((item) => item.type === "inputText" && NO_SERVER_ANSWER_PAGE.test(item.text));
+  const known = addresses.filter((address) => address !== undefined);
+  const local = known.every((address) => LOOPBACK_HOST.test(URL.parse(address)?.hostname ?? ""));
+  return failed && known.length && local ? [{ type: "inputText", text: LOCAL_PAGE_FAILED }] : [];
+}
+
 const READS_PAGE = new Set(["open", "navigate", "wait_for"]);
 const ACTS_ON_PAGE = new Set(["click", "type", "select_option", "press", "scroll"]);
 const SCRIPT_UNSUPPORTED =
@@ -367,20 +415,6 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     },
   });
   const valueIsRead = latest.read !== null && run.value === latest.read.text;
-  const summary = {
-    tabId: args.tabId,
-    status: run.status,
-    steps: run.steps,
-    ...(run.value === undefined ? {} : { value: run.value }),
-    ...(valueIsRead ? {} : boundedScriptValue(run.value)),
-    ...(run.error === undefined ? {} : { error: redactText(run.error) }),
-    ...(run.writeStatus === undefined ? {} : { writeStatus: run.writeStatus }),
-    ...(run.possibleCommit === undefined ? {} : { possibleCommit: run.possibleCommit }),
-    ...(run.retry === undefined ? {} : { retry: run.retry }),
-    ...(run.commits === undefined ? {} : { commits: run.commits }),
-    ...(run.log ? { log: run.log } : {}),
-    ...(url === undefined ? {} : { url }),
-  };
   const ended = run.status === "tab_closed" || run.status === "user_control" || run.status === "dialog";
   const final =
     args.finalSnapshot === false || ended
@@ -388,8 +422,28 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
       : latest.read
         ? toolResult(memberId, chrome, valueIsRead ? { ...latest.read, text: "" } : latest.read)
         : yield* readAfter(call, tabId, memberId, chrome, explain);
-  const items: DynamicToolResult["contentItems"] = [{ type: "inputText", text: JSON.stringify(summary) }, ...final];
-  return { success: run.status === "completed", contentItems: items };
+  const shown = latest.read ? toolResult(memberId, chrome, latest.read) : final;
+  const localFailure = localPageFailure(shown, [url]);
+  const summary = {
+    tabId: args.tabId,
+    pageRead: shown.some((item) => item.type === "inputText" && item.text.startsWith("Title: ")),
+    ...(url === undefined ? {} : { url }),
+    status: run.status,
+    steps: run.steps,
+    ...boundedClientScriptValue(run.value, valueIsRead),
+    ...(run.error === undefined ? {} : { error: redactText(run.error) }),
+    ...(run.writeStatus === undefined ? {} : { writeStatus: run.writeStatus }),
+    ...(run.possibleCommit === undefined ? {} : { possibleCommit: run.possibleCommit }),
+    ...(run.retry === undefined ? {} : { retry: run.retry }),
+    ...(run.commits === undefined ? {} : { commits: run.commits }),
+    ...(run.log ? { log: run.log } : {}),
+  };
+  const items: DynamicToolResult["contentItems"] = [
+    ...localFailure,
+    { type: "inputText", text: JSON.stringify(summary) },
+    ...final,
+  ];
+  return { success: run.status === "completed" && !localFailure.length, contentItems: items };
 });
 
 export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* (
@@ -400,6 +454,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   args: unknown,
   opened = new OpenedChromeTabs(),
   fromApp = false,
+  sender: string | null = null,
 ) {
   const calledTab = tool !== "open" && isRecord(args) && isString(args.tabId) ? args.tabId : null;
   const openedHere = calledTab !== null && opened.has(agent.id, calledTab);
@@ -409,7 +464,7 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   let tabId = "";
   if (tool === "open") {
     memberId = sharing[0];
-    chrome = (memberId && browser?.tabs(memberId)?.[0]?.chrome) || "";
+    chrome = (memberId && chromesOf(browser, memberId, sender)[0]?.chrome) || "";
   } else if (isRecord(args) && isString(args.tabId)) {
     const [key, chromeKey = "", ...rest] = args.tabId.slice(TAB_PREFIX.length).split(":");
     memberId = sharing.find((id) => memberKey(id) === key);
@@ -469,14 +524,16 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
     Effect.flatMap((result) => {
       const items = toolResult(member, chrome, result);
       const readTab = command.kind === "open" ? result.tab?.id : tabId;
-      return reads && readTab
-        ? readAfter(call, readTab, member, chrome, explain).pipe(Effect.map((more) => [...items, ...more]))
-        : Effect.succeed(items);
+      if (!reads || !readTab) return Effect.succeed({ items, localFailure: [] });
+      const addresses = ["url" in command ? command.url : undefined, result.tab?.url];
+      return readAfter(call, readTab, member, chrome, explain).pipe(
+        Effect.map((more) => ({ items: [...items, ...more], localFailure: localPageFailure(more, addresses) })),
+      );
     }),
     Effect.map(
-      (contentItems): DynamicToolResult => ({
-        success: true,
-        contentItems: contentItems.length ? contentItems : [{ type: "inputText", text: "Done." }],
+      ({ items, localFailure }): DynamicToolResult => ({
+        success: !localFailure.length,
+        contentItems: items.length ? [...localFailure, ...items] : [{ type: "inputText", text: "Done." }],
       }),
     ),
     Effect.catchTag("ClientBrowserFailed", (error) => Effect.succeed(failure(explain(error)))),

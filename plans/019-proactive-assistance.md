@@ -334,7 +334,7 @@ Keep an explicit opt-out until the user clears it. Use the existing timer to sch
 earliest pending check. Update its due time and the affected records in one transaction.
 
 Add the next contiguous migration and schema history entry. Leave migration 82 unchanged.
-Use the [migration requirements](../src/backend/AGENTS.md#database-migrations) for each
+Use the [migration requirements](../src/backend/AGENTS.md#frozen-migrations) for each
 released source schema, empty installs, failed upgrades, rollback and retry. Transfer the
 member state when a local identity is adopted. Keep existing chats, pins, snoozes, edits,
 access exclusions, daily use and routine IDs. No upgrade can activate additional sources.

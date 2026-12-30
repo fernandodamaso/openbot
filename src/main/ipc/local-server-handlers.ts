@@ -18,6 +18,7 @@ export function localServerIpcHandlers({
   return {
     localServers: {
       recoveryAvailable: handler(() => localServers?.recoveryAvailable() ?? false),
+      leftDefault: handler(() => localServers?.leftDefault() ?? false),
       restoreDefault: handler(() => runCauseEffect(available().recoverDefault("restore"))),
       discardDefault: handler(() => runCauseEffect(available().recoverDefault("discard"))),
       create: payloadHandler(stringPayload("name", INPUT_LIMITS.serverName), (name) =>

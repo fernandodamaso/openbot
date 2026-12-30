@@ -22,7 +22,7 @@ export interface LandingTeammate {
 
 export const ADA: LandingTeammate = { name: "Ada", avatarSeed: "landing-ada", avatarHue: 245 };
 export const LINUS: LandingTeammate = { name: "Linus", avatarSeed: "landing-linus", avatarHue: 150 };
-const GRACE: LandingTeammate = { name: "Grace", avatarSeed: "landing-grace", avatarHue: 30 };
+export const GRACE: LandingTeammate = { name: "Grace", avatarSeed: "landing-grace", avatarHue: 30 };
 const ALAN: LandingTeammate = { name: "Alan", avatarSeed: "landing-alan", avatarHue: 185 };
 
 export const LANDING_TEAM: readonly LandingTeammate[] = [ADA, LINUS, GRACE];

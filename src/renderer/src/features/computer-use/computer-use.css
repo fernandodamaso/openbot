@@ -287,6 +287,38 @@
   }
 }
 
+.computer-use-agent-cursor[data-large] {
+  .computer-use-agent-cursor-pointer::before {
+    top: -10px;
+    left: -10px;
+    width: 52px;
+    height: 52px;
+    background-image: url("../../assets/cursors/glide.svg");
+    transform-origin: 10px 10px;
+  }
+
+  .computer-use-agent-cursor-name {
+    padding: var(--openbot-space-1) var(--openbot-space-2);
+    border-radius: var(--openbot-radius-md);
+    background: var(--computer-use-cursor-color, var(--openbot-accent));
+    font-size: var(--openbot-text-lg);
+    line-height: var(--openbot-leading-md);
+  }
+
+  &:not([data-colored]) .computer-use-agent-cursor-name {
+    color: var(--openbot-text-on-accent);
+  }
+
+  .computer-use-agent-cursor-ripple {
+    top: -32px;
+    left: -32px;
+    width: 64px;
+    height: 64px;
+    border-width: 3px;
+    animation-duration: 700ms;
+  }
+}
+
 .computer-use-agent-window-name {
   top: var(--openbot-space-2);
   right: var(--openbot-space-3);

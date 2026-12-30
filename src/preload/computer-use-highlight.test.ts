@@ -34,8 +34,36 @@ it("delivers the placements of each agent and refuses a list that has an invalid
   const drawn = vi.fn();
   const stop = bridge.api.current.computerUse.onHighlightPlacement(drawn);
 
-  send([placement, other, named, pressed]);
-  expect(drawn).toHaveBeenCalledWith([placement, other, named, pressed]);
+  const dragFrom = { x: 15, y: 25, durationMs: 240 };
+  const drag = { ...pressed, cursor: { ...pressed.cursor, dragFrom } };
+  const rapid = { ...pressed, cursor: { ...pressed.cursor, rapid: true } };
+  const glide = { ...named, id: "agent-e", cursorOnly: true, cursor: drag.cursor };
+  send([placement, other, named, pressed, drag, rapid, glide]);
+  expect(drawn).toHaveBeenCalledWith([placement, other, named, pressed, drag, rapid, glide]);
+  for (const cursorOnly of [false, null, 1, "true"]) {
+    expect(() => send([{ ...glide, cursorOnly }])).toThrow("Invalid Computer Use highlight placement.");
+  }
+  for (const cursor of [
+    { ...pressed.cursor, rapid: 1 },
+    { ...placement.cursor, rapid: true },
+    { ...drag.cursor, rapid: true },
+  ]) {
+    expect(() => send([{ ...placement, cursor }])).toThrow("Invalid Computer Use highlight placement.");
+  }
+  for (const invalid of [
+    null,
+    { ...dragFrom, x: NaN },
+    { ...dragFrom, y: Infinity },
+    { ...dragFrom, durationMs: -1 },
+    { ...dragFrom, durationMs: 10001 },
+  ]) {
+    expect(() => send([{ ...pressed, cursor: { ...pressed.cursor, dragFrom: invalid } }])).toThrow(
+      "Invalid Computer Use highlight placement.",
+    );
+  }
+  expect(() => send([{ ...placement, cursor: { x: 1, y: 2, dragFrom } }])).toThrow(
+    "Invalid Computer Use highlight placement.",
+  );
 
   expect(() => send(placement)).toThrow("Invalid Computer Use highlight placement.");
   expect(() => send([{ ...placement, id: 7 }])).toThrow("Invalid Computer Use highlight placement.");

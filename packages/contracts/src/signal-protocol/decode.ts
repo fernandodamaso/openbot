@@ -28,6 +28,8 @@ import type { RemoteClientRole } from "./ticket";
 import { decodeWatchRelayHttpRequest } from "./watch-relay";
 import {
   isWebhookSignatureFormat,
+  NOTION_VERIFY_SIGNATURE,
+  NOTION_WEBHOOK_FORMAT,
   STANDARD_WEBHOOK_SIGNATURE_PATTERN,
   STANDARD_WEBHOOKS_FORMAT,
   URL_TOKEN_WEBHOOK_FORMAT,
@@ -40,9 +42,15 @@ import {
   type WebhookSignatureFormat,
 } from "./webhook-route";
 
+const NOTION_DELIVERY_SIGNATURE_PATTERN = new RegExp(
+  `^(?:${WEBHOOK_SIGNATURE_PATTERN.source.slice(1, -1)}|${NOTION_VERIFY_SIGNATURE})$`,
+  "u",
+);
+
 const WEBHOOK_FORMAT_SIGNATURES: Record<WebhookSignatureFormat, RegExp> = {
   [STANDARD_WEBHOOKS_FORMAT]: STANDARD_WEBHOOK_SIGNATURE_PATTERN,
   [URL_TOKEN_WEBHOOK_FORMAT]: WEBHOOK_URL_TOKEN_PATTERN,
+  [NOTION_WEBHOOK_FORMAT]: NOTION_DELIVERY_SIGNATURE_PATTERN,
 };
 
 export function decodeSignalServerMessage(value: unknown): SignalServerMessage | null {

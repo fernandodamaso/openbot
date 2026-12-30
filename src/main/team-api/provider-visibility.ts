@@ -43,11 +43,14 @@ export function clientHiddenAgentIds(
   capabilities: ReadonlySet<string>,
 ): Set<string> {
   const hidesProjects = !showsStudioProjects(capabilities);
-  return new Set(
-    agents
-      .filter((agent) => isPeerHiddenProvider(agent.provider, protocol) || (hidesProjects && isStudioProject(agent)))
-      .map((agent) => agent.id),
-  );
+  if (protocol >= 8 && !hidesProjects) return new Set();
+  const hidden = new Set<string>();
+  for (const agent of agents) {
+    if (isPeerHiddenProvider(agent.provider, protocol) || (hidesProjects && isStudioProject(agent))) {
+      hidden.add(agent.id);
+    }
+  }
+  return hidden;
 }
 
 export function legacyProviderView(value: unknown, hiddenIds: ReadonlySet<string>): TeamProtocolV1JsonValue {

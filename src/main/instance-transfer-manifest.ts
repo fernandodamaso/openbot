@@ -226,7 +226,7 @@ export interface TransferManifestFile {
   channels?: TransferChannel[];
   exporter?: string;
   serverPreferences?: TransferServerPreferences;
-  serverIdentity?: { name: string; logo: { path: string; mimeType: string } | null } | undefined;
+  serverIdentity?: { name?: string; logo: { path: string; mimeType: string } | null } | undefined;
   sharedSkills?: { slug: string; name: string; path: string; files: string[] }[];
   memberPreferences?:
     | {

@@ -254,6 +254,7 @@ export function CustomWidgetSync({
       now,
       text,
       dir: kit.dir,
+      ...(Platform.OS === "android" ? { fontScale: PixelRatio.getFontScale() } : {}),
       design: (serverId, widget) =>
         widget.body.layout !== "design"
           ? null

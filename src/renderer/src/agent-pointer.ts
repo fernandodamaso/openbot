@@ -1,4 +1,4 @@
-import { isAvatarColor } from "@openbot/contracts/ipc";
+import { isAvatarColor } from "@openbot/contracts/ipc-agent-identity";
 import arrow from "./assets/cursors/arrow.svg?raw";
 
 export function agentPointerImage(color: string) {

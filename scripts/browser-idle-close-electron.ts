@@ -63,7 +63,13 @@ const openedSchema = z.object({ tabId: z.string().min(1) });
 
 const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const measurements: Record<string, number> = {};
+let uploads = 0;
 const server = createServer((request, response) => {
+  if (request.url === "/upload") {
+    request.resume();
+    uploads += 1;
+    return;
+  }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   response.end(PAGES[request.url ?? ""] ?? PAGE);
 });
@@ -108,6 +114,13 @@ async function main(): Promise<void> {
       text: "Unsent note",
     });
     assert(typed.success, `The fixture could not type into the draft tab: ${toolText(typed)}`);
+    const uploadUrl = `${origin}/uploading`;
+    const uploadTab = await agentOpen(host, THREAD_ID, uploadUrl);
+    const uploadPage = webContents.getAllWebContents().find((item) => item.getURL() === uploadUrl);
+    assert(uploadPage, "The upload tab did not load.");
+    await uploadPage.executeJavaScript(
+      `void fetch("/upload", { method: "PUT", body: new Blob(["part"]) }).catch(() => undefined)`,
+    );
     const idleSince = Date.now();
     running.delete(THREAD_ID);
     await waitForClosed(host, idleTab, "An idle tab of an idle chat stayed open.");
@@ -127,6 +140,10 @@ async function main(): Promise<void> {
     recordCases("tab-with-typed-text-stays");
     assert(isOpen(host, keptTab), "A tab that the agent opened with keep closed.");
     recordCases("kept-agent-tab-stays");
+    assert.equal(uploads, 1, "The fixture did not get the upload.");
+    assert(isOpen(host, uploadTab), "A tab closed while its page sent a file.");
+    recordCases("uploading-tab-stays");
+    await runCauseEffect(host.close(uploadTab));
 
     phase("shown-tab-stays");
     running.add(THREAD_ID);

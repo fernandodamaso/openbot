@@ -113,7 +113,11 @@ There is no configuration for a developer or for a packaged build:
   document only when its `issuer` is the named sign-in server and each of its addresses is on the
   origin of that server. The MCP server writes the document, so without the second rule it could send
   the client secret or the refresh token to another server. Sign-in, renewal, sign-out and the sign-in
-  offer use the same rule.
+  offer use the same rule. When the issuer has a path, OpenBot reads
+  `/.well-known/oauth-authorization-server<path>` first. Meta Ads needs this on some hosted servers,
+  where Facebook answers with an HTML page (#45131). `OTHER_ISSUER_ORIGINS` pins the two other origins
+  that Meta uses, `graph.facebook.com` for the token and `mcp.facebook.com` for the registration. Add
+  an origin there only when the provider owns it.
 - A second press of Sign in does not end the first sign-in (#10323). Both pages stay open, and the
   user finishes whichever page they see. Each attempt keeps its own `state`, PKCE verifier and
   client: the client that its page named, also when the other attempt registered another client
@@ -142,7 +146,12 @@ There is no configuration for a developer or for a packaged build:
   `https://openbot.run/oauth/mcp-callback` on each attempt, as Meta Ads does. The web client and the
   phone keep their own hosted return address. That site always names port 28417. When the MCP
   listener of this computer has another port, a sign-in in its own browser opens no page and says
-  what to do.
+  what to do. NoCFO (#44566) is in the same list: its firewall answers 403 to a registration, a
+  sign-in page and a token request that name a loopback address, and its registration refuses
+  `openbot://`. A saved sign-in app cannot use a loopback address there either. Found (#44959) is in
+  the list because its registration answers 400 `invalid_client_metadata` to each return address that
+  is not `https`. The client document does not replace that answer, because OpenBot sends it only
+  after a 401 or a 403.
 - The Octoparse sign-in page says that the sign-in finished, but it loads a loopback return in a
   hidden frame, which Chrome and Edge block (#19918). `localhost` gets the same frame. So the servers
   in `HIDDEN_FRAME_RETURN_MCP_SERVERS`, matched by resource and issuer, get the deep link after the

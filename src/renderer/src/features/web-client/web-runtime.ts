@@ -141,6 +141,11 @@ import type { AcceptedOwnerTransfer, OwnerTransfer } from "@openbot/contracts/ow
 import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { isStudioAppResult, type StudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
+import {
+  isStudioExploreHostResult,
+  type StudioExploreHostInput,
+  type StudioExploreHostResult,
+} from "@openbot/contracts/studio-explore";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
   AGENT_ACTIVE_QUEUES_ROUTES,
@@ -327,6 +332,7 @@ import {
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY, STUDIO_EXPLORE_ROUTE } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -607,6 +613,7 @@ export interface WebWorkspaceRuntime {
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   studioShare(input: StudioShareInput): Promise<StudioShareResult>;
+  studioExplore(input: StudioExploreHostInput): Promise<StudioExploreHostResult>;
   studioApp(input: StudioAppInput): Promise<StudioAppResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
@@ -1667,37 +1674,43 @@ export function createWebWorkspaceRuntime(
     async browserTabs() {
       const value = await request("GET", TEAM_API_ROUTES.browser.tabs);
       if (!Array.isArray(value)) throw new Error(currentText().t("error.remote.invalidData"));
-      const held = capabilities.includes(BROWSER_USER_CONTROL_CAPABILITY)
-        ? new Set(decodeBrowserUserControlSnapshot(await request("POST", BROWSER_USER_CONTROL_ROUTES.state, {})).tabIds)
-        : new Set<string>();
-      const pageStates = capabilities.includes(BROWSER_PAGE_STATE_CAPABILITY)
-        ? new Map(
-            decodeBrowserPageStateSnapshot(await request("POST", BROWSER_PAGE_STATE_ROUTES.state, {})).tabs.map(
-              ({ tabId, ...state }) => [tabId, state],
-            ),
-          )
-        : new Map<string, { canGoBack: boolean; canGoForward: boolean }>();
-      const httpSignIns = capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY)
-        ? new Map(
-            decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, {})).tabs.map(
-              ({ tabId, origin, refused }) => [tabId, { origin, ...(refused ? { refused: true as const } : {}) }],
-            ),
-          )
-        : new Map<string, BrowserHttpSignIn>();
-      const appLinks = capabilities.includes(BROWSER_APP_LINKS_CAPABILITY)
-        ? new Map(
-            decodeBrowserAppLinksSnapshot(await request("POST", BROWSER_APP_LINKS_ROUTES.state, {})).tabs.map(
-              ({ tabId, id }) => [tabId, { id }],
-            ),
-          )
-        : new Map<string, { id: string }>();
-      const elementNotes = capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
-        ? new Map(
-            decodeBrowserElementNotesSnapshot(await request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {})).tabs.map(
-              ({ tabId, ...notes }) => [tabId, notes],
-            ),
-          )
-        : new Map<string, BrowserElementNotes>();
+      if (value.length === 0) return [];
+      const [held, pageStates, httpSignIns, appLinks, elementNotes] = await Promise.all([
+        capabilities.includes(BROWSER_USER_CONTROL_CAPABILITY)
+          ? request("POST", BROWSER_USER_CONTROL_ROUTES.state, {}).then(
+              (snapshot) => new Set(decodeBrowserUserControlSnapshot(snapshot).tabIds),
+            )
+          : new Set<string>(),
+        capabilities.includes(BROWSER_PAGE_STATE_CAPABILITY)
+          ? request("POST", BROWSER_PAGE_STATE_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(decodeBrowserPageStateSnapshot(snapshot).tabs.map(({ tabId, ...state }) => [tabId, state])),
+            )
+          : new Map<string, { canGoBack: boolean; canGoForward: boolean }>(),
+        capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY)
+          ? request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(
+                  decodeBrowserHttpSignInSnapshot(snapshot).tabs.map(({ tabId, origin, refused }) => [
+                    tabId,
+                    { origin, ...(refused ? { refused: true as const } : {}) },
+                  ]),
+                ),
+            )
+          : new Map<string, BrowserHttpSignIn>(),
+        capabilities.includes(BROWSER_APP_LINKS_CAPABILITY)
+          ? request("POST", BROWSER_APP_LINKS_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(decodeBrowserAppLinksSnapshot(snapshot).tabs.map(({ tabId, id }) => [tabId, { id }])),
+            )
+          : new Map<string, { id: string }>(),
+        capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
+          ? request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {}).then(
+              (snapshot) =>
+                new Map(decodeBrowserElementNotesSnapshot(snapshot).tabs.map(({ tabId, ...notes }) => [tabId, notes])),
+            )
+          : new Map<string, BrowserElementNotes>(),
+      ]);
       return value.map(decodeWebBrowserTab).map((tab) => {
         const httpSignIn = httpSignIns.get(tab.id);
         const appLink = appLinks.get(tab.id);
@@ -2273,6 +2286,13 @@ export function createWebWorkspaceRuntime(
       if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
       return value;
     },
+    async studioExplore(input) {
+      if (!capabilities.includes(STUDIO_EXPLORE_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "publish" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_EXPLORE_ROUTE, { ...input }, undefined, waits);
+      if (!isStudioExploreHostResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
     async studioApp(input) {
       if (!connectedCompatibility) throw new Error(currentText().t("webClient.error.hostNotConnected"));
       if (!capabilities.includes(STUDIO_APPS_CAPABILITY)) return { kind: "unavailable" };
@@ -2402,51 +2422,65 @@ export function createWebWorkspaceRuntime(
       return runTeamEffect(removeNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async models() {
-      const [listed, capabilities] = await Promise.all([
+      const [listed, metadata] = await Promise.all([
         request("GET", TEAM_API_ROUTES.agents.models),
-        negotiatedCapabilities(),
+        negotiatedCapabilities().then(async (negotiated) => {
+          const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
+            negotiated.includes(AGENT_SPEED_CAPABILITY)
+              ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
+              : negotiated.includes(AGENT_FAST_MODE_CAPABILITY)
+                ? request("POST", AGENT_FAST_MODE_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
+                : [],
+            negotiated.includes(MODEL_VISIBILITY_CAPABILITY)
+              ? request("POST", MODEL_VISIBILITY_ROUTES.listing, {}).then(decodeAgentModelListings, () => [])
+              : [],
+            negotiated.includes(MODEL_STEERING_CAPABILITY)
+              ? request("POST", MODEL_STEERING_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+            negotiated.includes(MODEL_VISIBILITY_KEPT_CAPABILITY)
+              ? request("POST", MODEL_VISIBILITY_KEPT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+            negotiated.includes(AGENT_MODEL_INPUTS_CAPABILITY)
+              ? request("POST", AGENT_MODEL_INPUTS_ROUTES.list, {}).then(decodeAgentModelInputs, () => [])
+              : [],
+            negotiated.includes(VOICE_MESSAGE_AUDIO_CAPABILITY)
+              ? request("POST", VOICE_MESSAGE_AUDIO_ROUTES.models, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+            negotiated.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+              ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+              : [],
+          ]);
+          return {
+            fast,
+            listings,
+            steering,
+            kept,
+            inputs,
+            hearing,
+            fixedEfforts,
+            workspaceOnlyLimit: negotiated.includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
+          };
+        }),
       ]);
       const models = guardedListDecoder(isClientAgentModelOption, "models")(listed);
-      const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
-        capabilities.includes(AGENT_SPEED_CAPABILITY)
-          ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
-          : capabilities.includes(AGENT_FAST_MODE_CAPABILITY)
-            ? request("POST", AGENT_FAST_MODE_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
-            : [],
-        capabilities.includes(MODEL_VISIBILITY_CAPABILITY)
-          ? request("POST", MODEL_VISIBILITY_ROUTES.listing, {}).then(decodeAgentModelListings, () => [])
-          : [],
-        capabilities.includes(MODEL_STEERING_CAPABILITY)
-          ? request("POST", MODEL_STEERING_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-        capabilities.includes(MODEL_VISIBILITY_KEPT_CAPABILITY)
-          ? request("POST", MODEL_VISIBILITY_KEPT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-        capabilities.includes(AGENT_MODEL_INPUTS_CAPABILITY)
-          ? request("POST", AGENT_MODEL_INPUTS_ROUTES.list, {}).then(decodeAgentModelInputs, () => [])
-          : [],
-        capabilities.includes(VOICE_MESSAGE_AUDIO_CAPABILITY)
-          ? request("POST", VOICE_MESSAGE_AUDIO_ROUTES.models, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-        capabilities.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
-          ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
-          : [],
-      ]);
       return withWorkspaceOnlyLimit(
         withAudioModels(
           withModelInputs(
             withSteeringModels(
               withKeptModels(
-                withModelListings(withFixedEffortModels(withFastServiceTiers(models, fast), fixedEfforts), listings),
-                kept,
+                withModelListings(
+                  withFixedEffortModels(withFastServiceTiers(models, metadata.fast), metadata.fixedEfforts),
+                  metadata.listings,
+                ),
+                metadata.kept,
               ),
-              steering,
+              metadata.steering,
             ),
-            inputs,
+            metadata.inputs,
           ),
-          hearing,
+          metadata.hearing,
         ),
-        capabilities.includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
+        metadata.workspaceOnlyLimit,
       );
     },
     async status() {

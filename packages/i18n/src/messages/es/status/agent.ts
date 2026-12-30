@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Una comprobación de GitHub falló en el último commit.",
   "status.agent.followUpsMeetingReason": "Con {people}",
   "status.agent.mcpToolApproval": "Usar la app {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Elige solo {count}.",
+    many: "Elige hasta {count}.",
+    other: "Elige hasta {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Permitir una vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitud de {name}.",
   "status.agent.mcpConsentAllowAlways": "Permitir siempre",
@@ -113,6 +118,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "El resultado se muestra en el canal {channel}, y cada miembro de este servidor que lea el canal puede verlo.",
   "status.agent.creditsHoldBalance": "Esto usa {credits} créditos y el saldo es de {balance} créditos.",
+  "status.agent.creditsHoldPaidOnly":
+    "Esto usa {credits} créditos y el saldo es de {balance} créditos. Los créditos gratis ({free}) no sirven para {model}.",
   "status.agent.creditsHoldAgentsOff": "Los agentes de este servidor no pueden usar créditos.",
   "status.agent.screenCapturePermissionNext":
     "Después, macOS puede pedirte que permitas a OpenBot la grabación de pantalla.",
@@ -203,6 +210,8 @@ export const messages = {
   "status.agent.meetStepOpen": "Abriendo la reunión.",
   "status.agent.meetStepName": "Introduciendo el nombre de invitado {guest}.",
   "status.agent.meetStepRequest": "Solicitando acceso a Google Meet como {guest}.",
+  "status.agent.meetRefused":
+    "Google Meet rechazó al invitado sin indicar el motivo. Selecciona «Reconnect» para volver a intentarlo.",
   "status.agent.meetNotStarted": "La llamada de Google Meet no se inició. Inténtalo de nuevo en unos minutos.",
   "status.agent.meetStoppedAt": "Google Meet se detuvo en este paso: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet se detuvo mientras {guest} esperaba para unirse.",
@@ -334,6 +343,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "No enviar",
   "status.agent.gmailSend.sendAlways": "Enviar y no volver a preguntar",
   "status.agent.gmailSend.automaticTitle": "Enviando este correo",
+  "status.agent.emailSend.signature": "Firma",
+  "status.agent.emailSend.noSignature": "Ninguna. Este buzón no tiene una firma predeterminada.",
+  "status.agent.emailSend.signatureUnread": "Ninguna. OpenBot no pudo leer las firmas.",
+  "status.agent.emailSend.original": "Mensaje original",
+  "status.agent.emailSend.originalNewPeople": "No incluido. Un destinatario no está en el correo original.",
+  "status.agent.emailSend.originalTooLong": "No incluido. No hay espacio suficiente.",
   "status.agent.questionLateSkipped": "Omití esta pregunta.",
   "status.agent.channelAssignedTo": "Asignado a {name}.",
   "status.agent.channelContinuedWith": "{name} continúa el trabajo existente.",

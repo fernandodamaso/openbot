@@ -51,6 +51,8 @@ export const messages = {
   "chat.steps.list": "Passaggi dell'agente",
   "chat.steps.count": { one: "{count} passaggio", other: "{count} passaggi" },
   "chat.steps.failed": { one: "{count} non riuscito", other: "{count} non riusciti" },
+  "chat.steps.appsFailed": "Errore: {names}",
+  "chat.steps.chatGptApp": "App ChatGPT",
   "chat.steps.memory": "Memorie: {changes}",
   "chat.steps.memorySaved": { one: "{count} salvata", other: "{count} salvate" },
   "chat.steps.memoryUpdated": { one: "{count} aggiornata", other: "{count} aggiornate" },

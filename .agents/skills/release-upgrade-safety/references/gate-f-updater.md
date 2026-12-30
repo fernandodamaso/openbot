@@ -22,12 +22,10 @@ triggered". Diff the thresholds and the checks themselves, not only the code the
   750 MiB, and `.github/workflows/release.yml` additionally rejects a macOS ZIP that is not smaller
   than the `v0.1.21` ZIP it downloads to compare against.
 
-Compare the installed version with the version that the `UpdateAdapter` doc comment names:
+Check whether `electron-updater` changed in `package.json`:
 
 ```bash
 git diff <tag>..HEAD -- package.json | grep -E '^[-+] +"electron-updater"'
-grep -n 'verified against' src/main/update-service.ts
 ```
 
-If the versions are different, read the four behaviours in the installed
-`node_modules/electron-updater` source before you continue.
+If the version changed, inspect `UpdateAdapter` in `src/main/update-service.ts` and re-verify those four behaviours in `node_modules/electron-updater` before continuing.

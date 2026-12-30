@@ -64,8 +64,23 @@ export const routineScheduleZodSchema = z
   ])
   .describe("HH:mm local; weekday 0=Sun..6=Sat; >=3 min.");
 
+export const advertisedRoutineScheduleZodSchema = z
+  .object({
+    kind: z.enum(["hourly", "daily", "weekdays", "weekly", "monthly", "interval", "advanced", "custom", "once"]),
+    minute: z.number().int().optional(),
+    weekday: z.number().int().optional(),
+    day: z.number().int().optional(),
+    amount: z.number().int().optional(),
+    months: z.array(z.number().int()).optional(),
+    days: z.object({ kind: z.string(), days: z.array(z.number().int()).optional() }).optional(),
+  })
+  .catchall(z.unknown())
+  .describe(
+    "HH:mm local, >=3m, weekday 0=Sun..6=Sat: hourly{minute}, daily|weekdays{time}, weekly{weekday,time}, monthly{day,time}, interval{amount,unit:minutes|hours|days,anchorAt}, advanced{months,days:{kind:every-day|days-of-week|days-of-month,days?},time:{kind:at-time,time}|{kind:every,amount,unit}}, custom{expression}, once{date:YYYY-MM-DD,time}.",
+  );
+
 export const ROUTINE_INSTRUCTION_RULE =
-  "Self-contained (no chat history): name tools, tabs, accounts, steps, report target, and when silent. Runs cannot create routines.";
+  "Self-contained; runs may see some recent chat. Name tools, tabs, accounts, steps, report target, when silent. Runs cannot create routines.";
 
 export const routineInstructionZodSchema = z
   .string()
@@ -75,7 +90,7 @@ export const routineInstructionZodSchema = z
 
 export const routineLimitPolicyZodSchema = z
   .enum(ROUTINE_LIMIT_POLICIES)
-  .describe("At quota limit: wait (default, always for once) or skip.");
+  .describe("At quota limit: wait (default, always for once).");
 
 const ROUTINE_MISSED_POLICY_MEANING = "Offline missed runs: skip or run-once (newest).";
 
@@ -87,10 +102,10 @@ export const routineMissedPolicyUpdateZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)
   .describe(ROUTINE_MISSED_POLICY_MEANING);
 
-export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("chat (default) or thread.");
+export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("Report place only; default chat.");
 
 const ROUTINE_CHECK_SCRIPT_RULE =
-  'Executable file name in workspace scripts/ (Windows: .exe .cmd .bat .ps1); last line {"wakeAgent":false} skips the run. Own routines only.';
+  'Executable in workspace scripts/ (Win: .exe .cmd .bat .ps1). Stdout passes to the run; last line {"wakeAgent":false} skips. Own only.';
 
 const routineCheckScriptNameZodSchema = z
   .string()

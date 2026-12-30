@@ -116,6 +116,18 @@ export function AppAccessGate() {
       if (complete) languageStep.complete();
     },
   );
+  let defaultVoiceEnsured = false;
+  createEffect(
+    () =>
+      started() && !platform.secondaryWindow && !platform.landingPreview && languageStep.done() && !languageStepShown(),
+    (ready) => {
+      if (!ready || defaultVoiceEnsured) return;
+      defaultVoiceEnsured = true;
+      void appPort()
+        .voice.ensureDefaultModel()
+        .catch(() => undefined);
+    },
+  );
   createEffect(
     () => auth.centralAuth().status === "signed_out",
     (signedOut) => {

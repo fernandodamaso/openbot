@@ -98,7 +98,7 @@ const server = createServer(async (req, res) => {
         token: "test",
         sessionId: "test",
         sessionExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => {},
         agentLevel: () => "chat",
         json,

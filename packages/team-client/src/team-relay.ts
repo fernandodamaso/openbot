@@ -10,7 +10,12 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { bytesToBase64Url } from "./base64";
 import { type ClientTimer, clientRuntime } from "./client-runtime";
-import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
+import {
+  FRAME_HEADER_BYTES,
+  prepareTeamWebRtcPayload,
+  TeamWebRtcPayloadDecoder,
+  writeTeamWebRtcFrameHeader,
+} from "./webrtc-framing";
 
 export const TEAM_RELAY_DELAY_MS = 2_000;
 const CHANNELS = ["rpc", "events", "files", "desktop", "egress"] as const;
@@ -45,14 +50,15 @@ interface RelayOptions {
 }
 
 class Direction {
+  readonly #nonce = new Uint8Array(12);
+  readonly #nonceView = new DataView(this.#nonce.buffer);
   #sequence = 0;
   constructor(readonly key: Uint8Array) {}
 
   next() {
-    const nonce = new Uint8Array(12);
     if (this.#sequence >= 2 ** 32) throw new Error("Relay record limit");
-    new DataView(nonce.buffer).setUint32(8, this.#sequence++);
-    return chacha20poly1305(this.key, nonce);
+    this.#nonceView.setUint32(8, this.#sequence++);
+    return chacha20poly1305(this.key, this.#nonce);
   }
 }
 
@@ -85,6 +91,8 @@ export class TeamRelay {
   readonly #options: RelayOptions;
   readonly #socket: WebSocket;
   readonly #decoders = CHANNELS.map(() => new TeamWebRtcPayloadDecoder());
+  readonly #scratch = new Uint8Array(SIGNAL_TEAM_RELAY_FRAME_LIMIT - TAG_BYTES);
+  readonly #scratchView = new DataView(this.#scratch.buffer);
   readonly #deadline: ClientTimer;
   readonly #queues = new Map<Channel, Promise<void>>();
   #secret: Uint8Array | null = null;
@@ -147,6 +155,7 @@ export class TeamRelay {
     if (this.#heartbeat !== null) clientRuntime.clearInterval(this.#heartbeat);
     this.#socket.close();
     this.#secret?.fill(0);
+    this.#scratch.fill(0);
     this.#session?.tx.key.fill(0);
     this.#session?.rx.key.fill(0);
     this.#session = null;
@@ -226,11 +235,7 @@ export class TeamRelay {
       if (!this.open) return;
     }
     const payload = record.subarray(1);
-    const binaryPayload =
-      payload.buffer instanceof ArrayBuffer
-        ? payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength)
-        : Uint8Array.from(payload).buffer;
-    const decoded = assembly.push(header & TEXT ? decodeUtf8Strict(payload) : binaryPayload);
+    const decoded = assembly.push(header & TEXT ? decodeUtf8Strict(payload) : payload);
     this.#received += payload.length;
     this.#unacknowledged += record.length;
     if (this.#unacknowledged >= ACK_BYTES) {
@@ -244,10 +249,15 @@ export class TeamRelay {
     if (decoded !== undefined) this.#options.data(channel, decoded);
   }
 
-  #write(record: Uint8Array): void {
-    if (!this.#session || !this.open || this.#socket.readyState !== WebSocket.OPEN)
+  #writableSession() {
+    const session = this.#session;
+    if (!session || !this.open || this.#socket.readyState !== WebSocket.OPEN)
       throw new Error(sourceText("error.remote.channelNotOpen"));
-    const sealed = this.#session.tx.next().encrypt(record);
+    return session;
+  }
+
+  #write(record: Uint8Array): void {
+    const sealed = this.#writableSession().tx.next().encrypt(record);
     this.#socket.send(
       sealed.byteOffset === 0 && sealed.byteLength === sealed.buffer.byteLength
         ? sealed.buffer
@@ -276,18 +286,48 @@ export class TeamRelay {
   send(channel: Channel, data: string | ArrayBuffer, deflate = false): Promise<void> {
     const previous = this.#queues.get(channel) ?? Promise.resolve();
     const sent = previous.then(async () => {
-      const frames = encodeTeamWebRtcPayload(data, SIGNAL_TEAM_RELAY_FRAME_LIMIT - TAG_BYTES - 1, undefined, {
+      const channelIndex = CHANNELS.indexOf(channel);
+      const prepared = prepareTeamWebRtcPayload(data, SIGNAL_TEAM_RELAY_FRAME_LIMIT - TAG_BYTES - 1, undefined, {
         deflate,
       });
       const windowLimit = channel === "files" ? WINDOW_BYTES - PRIORITY_RESERVE_BYTES : WINDOW_BYTES;
-      for (const frame of frames) {
-        const payload = typeof frame === "string" ? encoder.encode(frame) : new Uint8Array(frame);
-        const record = new Uint8Array(payload.length + 1);
-        record[0] = CHANNELS.indexOf(channel) | (typeof frame === "string" ? TEXT : 0);
-        record.set(payload, 1);
-        while (this.open && this.#outstanding + record.length > windowLimit) await this.#waitForAck();
-        this.#write(record);
-        this.#outstanding += record.length;
+      if (prepared.kind === "raw-text") {
+        if (!prepared.bytes && this.#outstanding + 1 + prepared.maxUtf8Bytes <= windowLimit) {
+          this.#writableSession();
+          this.#scratch[0] = channelIndex | TEXT;
+          const { written } = encoder.encodeInto(prepared.text, this.#scratch.subarray(1));
+          const recordLength = 1 + written;
+          this.#write(this.#scratch.subarray(0, recordLength));
+          this.#outstanding += recordLength;
+          return;
+        }
+        const bytes = prepared.bytes ?? encoder.encode(prepared.text);
+        const recordLength = 1 + bytes.byteLength;
+        while (this.open && this.#outstanding + recordLength > windowLimit) await this.#waitForAck();
+        this.#writableSession();
+        this.#scratch[0] = channelIndex | TEXT;
+        this.#scratch.set(bytes, 1);
+        this.#write(this.#scratch.subarray(0, recordLength));
+        this.#outstanding += recordLength;
+        return;
+      }
+      const { bytes, maximumChunkBytes, messageId, type } = prepared;
+      for (
+        let offset = 0;
+        offset < bytes.byteLength || (bytes.byteLength === 0 && offset === 0);
+        offset += maximumChunkBytes
+      ) {
+        const chunkEnd = Math.min(bytes.byteLength, offset + maximumChunkBytes);
+        const chunkLength = chunkEnd - offset;
+        const recordLength = 1 + FRAME_HEADER_BYTES + chunkLength;
+        while (this.open && this.#outstanding + recordLength > windowLimit) await this.#waitForAck();
+        this.#writableSession();
+        this.#scratch[0] = channelIndex;
+        writeTeamWebRtcFrameHeader(this.#scratch, this.#scratchView, 1, messageId, bytes.byteLength, offset, type);
+        this.#scratch.set(bytes.subarray(offset, chunkEnd), 1 + FRAME_HEADER_BYTES);
+        this.#write(this.#scratch.subarray(0, recordLength));
+        this.#outstanding += recordLength;
+        if (bytes.byteLength === 0) break;
       }
     });
     this.#queues.set(channel, sent);

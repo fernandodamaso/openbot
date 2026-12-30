@@ -35,6 +35,7 @@ const DELETED_LINES = [
   "settings.profile.deletion.dialog.deletedProfile",
   "settings.profile.deletion.dialog.deletedSessions",
   "settings.profile.deletion.dialog.deletedServers",
+  "settings.profile.deletion.dialog.deletedSites",
 ] as const satisfies readonly AppTextKey[];
 
 const KEPT_LINES = [

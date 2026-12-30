@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import type { AppServerNotification } from "../src/backend/protocol";
@@ -55,6 +55,7 @@ const RETRIES = {
   timeout: { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "stream disconnected before completion: idle timeout waiting for SSE" },
   capacity: { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." },
 };
+const COUNTED = { "same count": 15, "new count": 30 };
 const unsubscribed = new Set();
 const lostOnce = new Set();
 const notify = (message) => {
@@ -100,6 +101,11 @@ const notify = (message) => {
         for (const step of steps) {
           if (RETRIES[step]) {
             notify({ method: "error", params: { threadId: params.threadId, turnId, willRetry: true, error: RETRIES[step] } });
+            continue;
+          }
+          if (COUNTED[step]) {
+            const total = { totalTokens: COUNTED[step], inputTokens: COUNTED[step], cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 };
+            notify({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total, last: total, modelContextWindow: 272000 } } });
             continue;
           }
           const item = step === "work"
@@ -171,6 +177,7 @@ interface RetriedTurnReport {
   steps: string;
   backup: boolean;
   runningUntilMinute: number[];
+  saysRecovered: boolean;
   status: string | undefined;
   notice: (typeof NOTICES)[number]["notice"] | null;
   model: string | null | undefined;
@@ -215,6 +222,7 @@ const STALLED = sourceText("error.agent.turnStalled", { provider: "ChatGPT" });
 
 const CONNECTION_LOST = sourceText("error.provider.serviceUnreachableTryAgain", { provider: "ChatGPT" });
 
+const RECOVERED = sourceText("status.provider.retryRecovered", { provider: "ChatGPT" });
 const SWITCHED = sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "ChatGPT" });
 const SWITCHED_AFTER_STALL = sourceText("status.agent.modelSwitchCauseStalled", { provider: "ChatGPT" });
 const NOTICES = [
@@ -223,15 +231,37 @@ const NOTICES = [
   { notice: "stalled", text: STALLED },
   { notice: "switched", text: SWITCHED },
 ] as const;
-const STAYS = { status: "failed", model: "gpt-5.5" };
-const MOVES = { status: "completed", model: "gpt-5.4" };
+const STAYS = { saysRecovered: false, status: "failed", model: "gpt-5.5" };
+const MOVES = { saysRecovered: false, status: "completed", model: "gpt-5.4" };
 const RETRIED_TURNS: RetriedTurnReport[] = [
   { steps: "connection", backup: false, runningUntilMinute: [24], notice: "connection", ...STAYS },
   { steps: "work, connection", backup: false, runningUntilMinute: [24], notice: "connection", ...STAYS },
   { steps: "timeout, connection", backup: false, runningUntilMinute: [24], notice: "connection", ...STAYS },
   { steps: "connection, timeout", backup: false, runningUntilMinute: [24, 24], notice: "stalled", ...STAYS },
   { steps: "connection, capacity", backup: false, runningUntilMinute: [24, 24], notice: "stalled", ...STAYS },
-  { steps: "connection, text", backup: false, runningUntilMinute: [14], notice: "stalled", ...STAYS },
+  {
+    steps: "connection, text",
+    backup: false,
+    runningUntilMinute: [14],
+    notice: "stalled",
+    ...STAYS,
+    saysRecovered: true,
+  },
+  {
+    steps: "same count, timeout, same count, timeout, same count",
+    backup: false,
+    runningUntilMinute: [24, 24],
+    notice: "stalled",
+    ...STAYS,
+  },
+  {
+    steps: "same count, timeout, new count",
+    backup: false,
+    runningUntilMinute: [14, 14],
+    notice: "stalled",
+    ...STAYS,
+    saysRecovered: true,
+  },
   { steps: "timeout", backup: true, runningUntilMinute: [24], notice: "switched after stall", ...MOVES },
   { steps: "work, connection", backup: true, runningUntilMinute: [24], notice: "switched", ...MOVES },
 ];
@@ -262,11 +292,19 @@ async function checkRetriedTurn(steps: string, backup: boolean): Promise<Retried
   let received = 0;
   let ended = false;
   const noteNotification = ({ method, params }: AppServerNotification) => {
-    if (method === "item/completed" || (method === "error" && isRecord(params) && params.willRetry === true))
+    if (
+      ["item/completed", "thread/tokenUsage/updated"].includes(method) ||
+      (method === "error" && isRecord(params) && params.willRetry === true)
+    )
       received += 1;
     else if (method === "error") ended = true;
   };
   codex.on("notification", noteNotification);
+  let saysRecovered = false;
+  const noteProgress = (event: AgentEvent) => {
+    if (event.type === "turn-progress" && event.agentId === agentId && event.detail === RECOVERED) saysRecovered = true;
+  };
+  agents.on("event", noteProgress);
   const sent = (await runCauseEffect(agents.sendMessage({ agentId, text: `Steps: ${steps}.` }))).deliveries[0]?.id;
   if (!sent) throw new Error("The message has no delivery.");
   const status = () => mailbox.getDelivery(sent)?.delivery.status;
@@ -289,12 +327,14 @@ async function checkRetriedTurn(steps: string, backup: boolean): Promise<Retried
     await waitFor(`the end or the repeat of ${steps}`, () => over() || waitsAgain());
   }
   codex.off("notification", noteNotification);
+  agents.off("event", noteProgress);
   const { messages } = await runCauseEffect(agents.readConversation(agentId));
   const shown = (text: string) => messages.some((message) => message.text.includes(text));
   return {
     steps,
     backup,
     runningUntilMinute,
+    saysRecovered,
     status: status(),
     notice: NOTICES.find(({ text }) => shown(text))?.notice ?? null,
     model: model(),

@@ -552,6 +552,7 @@ async function extensionLimitCases() {
 async function accessTokenCases() {
   accountToken = TOKEN;
   const own = await accessToken({ sessionId: "auth-1", userId: "user" });
+  const signatureAt = own.lastIndexOf(".") + 1;
   const cases: { name: string; token: string; setup?: (current: World) => void; expected: [number, string | null] }[] =
     [
       { name: "valid access token", token: own, expected: [200, null] },
@@ -591,7 +592,7 @@ async function accessTokenCases() {
       },
       {
         name: "changed access token",
-        token: `${own.slice(0, -2)}${own.endsWith("A") ? "BB" : "AA"}`,
+        token: `${own.slice(0, signatureAt)}${own[signatureAt] === "A" ? "B" : "A"}${own.slice(signatureAt + 1)}`,
         expected: [401, "unauthorized"],
       },
     ];

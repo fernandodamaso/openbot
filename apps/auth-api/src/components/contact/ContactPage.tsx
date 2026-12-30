@@ -8,6 +8,7 @@ import { LandingFooter } from "../landing/LandingFooter";
 import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
 import type { ContactPageText } from "./contact-page-text";
+import "./Contact.css";
 
 const CONTACT_CHANNELS = [
   { id: "discord", label: "Discord", href: OPENBOT_LINKS.discord },

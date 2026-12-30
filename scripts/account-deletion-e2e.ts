@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ACCOUNT_DELETION_DELAY_DAYS, parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
+import { hostedSiteDeploymentPrefix, hostedSiteRouteKey } from "@openbot/contracts/hosted-sites";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
@@ -35,6 +36,7 @@ const TEMPLATE_CONTENT = {
   routines: [],
 };
 const MANY_TEMPLATES = 60;
+const MANY_SITES = 12;
 const RESEND_COOLDOWN_MS = 2 * 60_000;
 
 const checks: E2eCheck[] = [];
@@ -187,6 +189,39 @@ function addHost(database: DatabaseSync, hostId: string, ownerId: string, member
       )
       .run(randomUUID(), hostId, userId, userId === ownerId ? "owner" : "member", now, now);
   }
+}
+
+function addSite(database: DatabaseSync, siteId: string, userId: string, explore: boolean) {
+  const now = Date.now();
+  const hostname = `${siteId}.openbot.site`;
+  database
+    .prepare(
+      `INSERT INTO hosted_sites(id, user_id, hostname, title, description, framework, status, current_deployment_id,
+         created_at, updated_at, route_synced_at)
+       VALUES (?, ?, ?, 'Pond', '', 'vanilla', 'active', ?, ?, ?, ?)`,
+    )
+    .run(siteId, userId, hostname, `${siteId}-first`, now, now, now);
+  database
+    .prepare(
+      `INSERT INTO site_deployments(id, site_id, user_id, status, file_count, total_bytes, manifest_json, site_title,
+         site_description, site_framework, site_spa_fallback, idempotency_key, request_hash, created_at,
+         upload_expires_at)
+       VALUES (?, ?, ?, 'active', 1, 4, '[]', 'Pond', '', 'vanilla', 0, ?, ?, ?, ?)`,
+    )
+    .run(`${siteId}-first`, siteId, userId, `upload-${siteId}`, siteId, now, now);
+  if (!explore) return;
+  database
+    .prepare(
+      `INSERT INTO studio_explore_apps(id, owner_user_id, site_id, title, description, cover_key, created_at, updated_at)
+       VALUES (?, ?, ?, 'Pond', 'A quiet pond', ?, ?, ?)`,
+    )
+    .run(`app-${siteId}`, userId, siteId, `studio-explore/app-${siteId}/first.cover`, now, now);
+}
+
+function addReceipt(database: DatabaseSync, receiptId: string, siteId: string, userId: string) {
+  database
+    .prepare("INSERT INTO studio_explore_remix_receipts(receipt_id, app_id, user_id, created_at) VALUES (?, ?, ?, ?)")
+    .run(receiptId, `app-${siteId}`, userId, Date.now());
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-account-deletion-"));
@@ -364,6 +399,67 @@ try {
         runs.slice(0, 2).every((run) => run.attempts === 0) &&
         runs[2]?.tick?.deleted === 1,
       runs,
+    );
+  }
+
+  async function keysOf(path: string): Promise<string[]> {
+    const { body } = await send("GET", path);
+    return Array.isArray(body.keys) ? body.keys.filter(isString).sort() : [];
+  }
+
+  async function checkSiteRemoval() {
+    const [maker, stayer] = await Promise.all(["maker@example.com", "site-stayer@example.com"].map(signIn));
+    if (!maker || !stayer) throw new Error("A sign-in is missing.");
+    const mine = Array.from({ length: MANY_SITES }, (_, index) => `maker-${index}`);
+    for (const siteId of [...mine, "stayer-0"]) {
+      addSite(database, siteId, siteId === "stayer-0" ? stayer.userId : maker.userId, true);
+      const file = `${hostedSiteDeploymentPrefix(siteId, `${siteId}-first`)}index.html`;
+      await send("POST", "/test/site-files", undefined, { key: file, text: "pond" });
+      await send("POST", "/test/images", undefined, { key: `studio-explore/app-${siteId}/first.cover` });
+    }
+    addReceipt(database, "remix-of-maker", "maker-0", stayer.userId);
+    addReceipt(database, "remix-by-maker", "stayer-0", maker.userId);
+    addReceipt(database, "remix-by-stayer", "stayer-0", stayer.userId);
+    const limits = database.prepare(
+      "INSERT INTO account_site_limits(user_id, extra_slots, custom_limit, updated_at) VALUES (?, 2, NULL, 1)",
+    );
+    for (const userId of [maker.userId, stayer.userId]) limits.run(userId);
+
+    const dueAt = await dueDeletion(maker.token);
+    const runs = [await tick(dueAt), await tick(dueAt)];
+    const siteFiles = await keysOf("/test/site-files");
+    const routes = await Promise.all(
+      [...mine, "stayer-0"].map(async (siteId) => {
+        const answer = await send("GET", `/test/site-file?key=${hostedSiteRouteKey(`${siteId}.openbot.site`)}`);
+        return stringField(answer.body, "text");
+      }),
+    );
+    const rows = {
+      open: database
+        .prepare("SELECT id FROM hosted_sites WHERE status != 'deleted' AND id LIKE '%-_%' ORDER BY id")
+        .all(),
+      apps: database.prepare("SELECT id FROM studio_explore_apps").all(),
+      receipts: database.prepare("SELECT receipt_id FROM studio_explore_remix_receipts").all(),
+      limits: database.prepare("SELECT user_id FROM account_site_limits").all(),
+    };
+    check(
+      "a deletion ends each site of the account and deletes its files, over more than one run",
+      runs[0]?.continued === 1 &&
+        runs[1]?.deleted === 1 &&
+        rows.open.length === 1 &&
+        siteFiles.every((key) => !key.startsWith("sites/maker-")) &&
+        routes.slice(0, -1).every((route) => route.includes('"status":"deleted"')),
+      { runs, open: rows.open, siteFiles: siteFiles.length },
+    );
+    const covers = (await keysOf("/test/images")).filter((key) => key.startsWith("studio-explore/"));
+    check(
+      "a deletion removes the Explore apps, covers, remix receipts and site limit of the account, and no others",
+      JSON.stringify(rows.apps) === '[{"id":"app-stayer-0"}]' &&
+        JSON.stringify(rows.receipts) === '[{"receipt_id":"remix-by-stayer"}]' &&
+        JSON.stringify(rows.limits) === JSON.stringify([{ user_id: stayer.userId }]) &&
+        covers.join() === "studio-explore/app-stayer-0/first.cover" &&
+        siteFiles.includes(`${hostedSiteDeploymentPrefix("stayer-0", "stayer-0-first")}index.html`),
+      { ...rows, covers },
     );
   }
 
@@ -622,6 +718,7 @@ try {
     });
 
     await checkTemplateRemoval();
+    await checkSiteRemoval();
     await checkAccountRowRemoval();
   } finally {
     await runCauseEffect(desktop.dispose());

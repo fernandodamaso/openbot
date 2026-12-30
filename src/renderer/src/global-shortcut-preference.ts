@@ -92,6 +92,7 @@ function globalShortcutPreference(command: GlobalShortcutCommand) {
 }
 
 export const screenShortcut = globalShortcutPreference("askScreen");
+export const modeShortcut = globalShortcutPreference("screenMode");
 export const selectionShortcut = globalShortcutPreference("readSelection");
 
 export function resetKeyboardShortcuts(): void {
@@ -105,6 +106,6 @@ export function resetKeyboardShortcuts(): void {
     });
     for (const item of active) item.setSuspended(false);
   }
-  resetShortcuts([selectionShortcut.command, ...active.map((item) => item.command)]);
+  resetShortcuts([selectionShortcut.command, modeShortcut.command, ...active.map((item) => item.command)]);
   for (const item of active) item.change(null);
 }

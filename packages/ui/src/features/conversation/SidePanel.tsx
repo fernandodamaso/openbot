@@ -1115,7 +1115,7 @@ function SidePanelTabRow(
       >
         <Tabs.List
           ref={tabList}
-          class="side-panel-tabs"
+          class="side-panel-tabs panel-tab-row"
           aria-label={props.label ?? t("conversation.sidePanel.label")}
           data-frozen={row.frozen ? "" : undefined}
           data-fade-start={row.fadeStart ? "" : undefined}

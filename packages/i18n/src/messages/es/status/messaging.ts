@@ -37,6 +37,8 @@ export const messages = {
   "status.messaging.requestInactive": "Esta solicitud ya no está activa.",
   "status.messaging.onlyRequester": "Solo {user} puede hacerlo. El host de OpenBot también puede responder.",
   "status.messaging.hostOnly": "Solo el host de OpenBot puede responder a esta solicitud.",
+  "status.messaging.approvalTooLong":
+    "Esta solicitud es demasiado larga para mostrarla aquí. Léela completa en OpenBot, en el host de OpenBot, para permitirla.",
   "status.messaging.filesSkipped": "Algunos archivos no se enviaron: {names}.",
   "status.messaging.orchestratorName": "Orquestador de Slack",
   "status.messaging.orchestratorTitle": "Responde en Slack y consulta al equipo",
@@ -69,6 +71,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "Aún no hay ningún agente que pueda responder aquí. En OpenBot, abre Marketplace > Apps > WhatsApp y añade el Orquestador de WhatsApp.",
   "status.messaging.whatsappApprovalMenu": "Responde 1 para aprobar o 2 para rechazar.",
+  "status.messaging.whatsappDenyMenu": "Responde 2 para rechazar.",
   "status.messaging.whatsappStopMenu": "Responde «stop» para detener.",
   "status.messaging.whatsappQuotedMedia": "Archivo adjunto",
   "status.messaging.whatsappPairingCode":

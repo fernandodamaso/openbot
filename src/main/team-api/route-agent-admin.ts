@@ -41,6 +41,7 @@ import {
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -118,9 +119,16 @@ export async function routeAgentHostSettings(
   const body = await readJson(request);
   requireVisibleBodyAgent(body, hiddenAgentIds);
   try {
-    if (read) return json(200, settings.read(stringField(body, "agentId")));
+    const withLevel = (value: ReturnType<typeof settings.read>) => {
+      if (capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY)) return value;
+      const { automationLevel: _omitted, ...rest } = value;
+      return rest;
+    };
+    if (read) return json(200, withLevel(settings.read(stringField(body, "agentId"))));
     const input = parsedInput(parseUpdateAgentHostSettingsInput, body, "Invalid agent settings update.");
-    return json(200, await runCauseEffect(settings.update(input)));
+    if (input.automationLevel !== undefined && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+    return json(200, withLevel(await runCauseEffect(settings.update(input))));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;
@@ -468,16 +476,26 @@ export async function routeAgentDefaults(
     throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);
-  const visible = (overview: ReturnType<typeof settings.read>) => ({
-    ...overview,
-    agents: overview.agents.filter((agent) => !hiddenAgentIds.has(agent.agentId)),
-  });
+  const visible = (overview: ReturnType<typeof settings.read>) => {
+    const agents = overview.agents.filter((agent) => !hiddenAgentIds.has(agent.agentId));
+    if (capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY)) return { ...overview, agents };
+    const { automationLevel: _omitted, ...defaults } = overview.defaults;
+    return {
+      ...overview,
+      defaults,
+      agents: agents.map(({ automationLevel: _level, ...agent }) => agent),
+    };
+  };
   if (read) return json(200, visible(settings.read()));
   if (update) {
     const input = parsedInput(parseUpdateAgentDefaultsInput, body, "Invalid agent defaults.");
+    if (input.automationLevel !== undefined && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
     return json(200, visible(await runCauseEffect(settings.update(input))));
   }
   const input = parsedInput(parseSetAgentDefaultChoiceInput, body, "Invalid agent default choice.");
+  if (input.choice === "view" && !capabilities.has(AGENT_AUTOMATION_LEVEL_CAPABILITY))
+    throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
   if (input.agentIds.some((agentId) => hiddenAgentIds.has(agentId)))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   try {

@@ -2,7 +2,9 @@ import { env, waitUntil } from "cloudflare:workers";
 import { CREDIT_MEDIA_HOST_HEADER, CREDIT_MEDIA_HOST_TOKEN_HEADER } from "@openbot/contracts/credit-media";
 import { FEEDBACK_REPOSITORY } from "@openbot/contracts/feedback";
 import { HOSTING_DEVELOPER_KEY_HEADER } from "@openbot/contracts/hosted-servers";
+import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { accessTokenLifetimeMs, isAccessToken } from "./access-tokens";
 import { type AccountAnalytics, createAccountAnalytics } from "./account-analytics";
@@ -35,6 +37,7 @@ import { D1AuthRepository } from "./d1-auth-repository";
 import { DiscordAppError, DiscordAppService } from "./discord-app";
 import { runApiEffect } from "./effect-runtime";
 import {
+  createAudienceLinkEmailDelivery,
   createComputerLinkEmailDelivery,
   createContactMessageDelivery,
   createEmailCodeDelivery,
@@ -52,7 +55,10 @@ import { feedbackOwner } from "./feedback-owner";
 import { GitHubInstallationTokens, GitHubInstallationTokensError } from "./github-installation-tokens";
 import { edgeGitHubResponseCache } from "./github-response-cache";
 import { type GoogleAppsCreditsRoute, GoogleAppsCreditsService } from "./google-apps-credits";
-import { hostD1, hostD1Rows, hostD1WriteTruth } from "./host-d1";
+import { hostD1, hostD1Rows, hostD1WriteTruth, settledHostD1At } from "./host-d1";
+import { copiedHostList, hostListCopyNamespace } from "./host-list-copy";
+import type { HostListClientBookmarks } from "./host-list-reads";
+import { hostTruthOwnerReader, hostTruthReachableReader } from "./host-truth";
 import { HOST_TRUTH_UNAVAILABLE_RETRY_S } from "./host-truth-source";
 import { createHostedBilling } from "./hosted-billing";
 import { type HostedServerService, HostedServerServiceError } from "./hosted-server-service";
@@ -64,7 +70,8 @@ import { HostedSiteService } from "./hosted-site-service";
 import { type HumanCheckDependencies, HumanCheckError } from "./human-check";
 import { JsonBodyError } from "./json-body";
 import type { ApnsRelaySender } from "./live-activity-relay";
-import { createMailDomainCheck } from "./mail-domain";
+import { LiveAppCreditsService } from "./live-app-credits";
+import { acceptEveryMailDomain, createMailDomainCheck } from "./mail-domain";
 import { humanChecksConfigured, mailGuardFor } from "./mail-guard";
 import { MarketplaceQueryError } from "./marketplace-pagination";
 import {
@@ -88,6 +95,7 @@ import {
   RemoteControlPlane,
   RemoteControlPlaneError,
   remoteSessionEndPush,
+  type SeatPerson,
   verifyRemoteServiceSignature,
 } from "./remote-control-plane";
 import { SessionCache } from "./session-cache";
@@ -97,9 +105,11 @@ import { signinStore } from "./signin-d1";
 import { SkillMarketplace, SkillMarketplaceError } from "./skill-marketplace";
 import { SlackAppError, SlackAppService } from "./slack-app";
 import { extensionTicketAllowance, SOURCE_IP_RETRY_AFTER_SECONDS, sourceIpAllowances } from "./source-ip-rate-limit";
+import { StudioExploreError, StudioExploreService } from "./studio-explore";
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { truthAddBackCuts } from "./truth-add-back-cuts";
 import {
+  type AuthUser,
   type ComputerLinkEmailDelivery,
   type OwnerTransferEmailDelivery,
   requireWorkerBindings,
@@ -107,6 +117,7 @@ import {
   type TeamInviteEmailDelivery,
   type WorkerBindings,
 } from "./types";
+import type { VisitorComputerLinkServices } from "./visitor-computer-link";
 import { WatchSessionStoreError, WatchSessions } from "./watch-sessions";
 
 function accountAnalytics(bindings: WorkerBindings): AccountAnalytics {
@@ -160,6 +171,7 @@ function authRepository(bindings: WorkerBindings): D1AuthRepository {
     ownerSharing: truthAddBackCuts(bindings).has("owner") ? "colo" : "isolate",
     hosts: hostD1(bindings),
     hostTruth: hostD1WriteTruth(bindings),
+    hostReachable: hostTruthReachableReader(bindings, schedule),
   });
 }
 
@@ -172,6 +184,8 @@ export function requestAccountDeletion(): AccountDeletion {
     remote: lazyRemoteControlPlane(bindings),
     avatars: bindings.AVATARS,
     templates: requestAgentTemplates(),
+    sites: requestHostedSiteService(),
+    explore: requestStudioExplore(),
     profileChanged: (userId) => notifyAccountProfileChanged(bindings, userId, schedule),
   });
 }
@@ -283,6 +297,30 @@ export function requestAgentTemplates(): AgentTemplates {
   return new AgentTemplates({ ...bindings, DB: appsD1(bindings) });
 }
 
+export function requestStudioExplore(): StudioExploreService {
+  const bindings = requireWorkerBindings(env);
+  return new StudioExploreService({ ...bindings, DB: appsD1(bindings) }, appsD1Reads(bindings), Date.now, (userId) =>
+    copyAppsCreatorProfile(bindings, userId),
+  );
+}
+
+export const requestOptionalHostId = Effect.fn("StudioExplore.requestOptionalHostId")(function* (request: Request) {
+  const hostId = request.headers.get(HOSTED_SITE_HOST_ID_HEADER)?.trim() ?? "";
+  const machineToken = request.headers.get(HOSTED_SITE_HOST_TOKEN_HEADER) ?? "";
+  if (!hostId && !machineToken) return undefined;
+  if (!hostId || !machineToken || hostId.length > 200 || machineToken.length > 512) {
+    return yield* new RemoteControlPlaneError(401, "host_unauthorized", "The host credential is invalid.");
+  }
+  yield* requestRemoteControlPlane().authenticateHost(hostId, machineToken);
+  return hostId;
+});
+
+export function studioExploreErrorResponse(error: unknown): Response {
+  if (error instanceof StudioExploreError) return apiError(error.status, error.code, error.message);
+  if (error instanceof RemoteControlPlaneError) return remoteControlPlaneErrorResponse(error);
+  return marketplaceErrorResponse(error);
+}
+
 export function requestCopyCreatorProfile(userId: string) {
   return copyAppsCreatorProfile(requireWorkerBindings(env), userId);
 }
@@ -314,6 +352,7 @@ export function requestHostedSiteService(): HostedSiteService {
     bindings.SITE_UPLOAD_BATCH_READS?.trim() === "on",
     appsD1Main(bindings),
     hostD1Rows(bindings),
+    bindings.CATALOG_CACHE,
   );
 }
 
@@ -331,8 +370,26 @@ export function requestCreditMedia(): CreditMediaService {
     now: () => Date.now(),
     analytics: accountAnalytics(bindings),
     replicaOwnerReads: tokenOwnerReadsOn(bindings),
+    hostOwner: hostTruthOwnerReader(bindings, schedule),
   });
 }
+
+export function requestLiveAppCredits(): LiveAppCreditsService {
+  const bindings = requireWorkerBindings(env);
+  return new LiveAppCreditsService({
+    database: bindings.DB,
+    hosts: hostD1Rows(bindings),
+    billing: billingD1(bindings),
+    apps: appsD1(bindings),
+    sites: requestHostedSiteService(),
+    now: () => Date.now(),
+  });
+}
+
+export const requireLiveCreditsSecret = Effect.fn("Auth.requireLiveCreditsSecret")(function* (request: Request) {
+  const bindings = requireWorkerBindings(env);
+  return yield* adminTokenMatches(bindings.LIVE_CREDITS_SECRET, bearerToken(request));
+});
 
 export function requestGoogleAppsCredits(): GoogleAppsCreditsRoute {
   const bindings = requireWorkerBindings(env);
@@ -750,6 +807,16 @@ export function requestComputerLinkEmailDelivery(): ComputerLinkEmailDelivery | 
   return createComputerLinkEmailDelivery(bindings, accountAnalytics(bindings));
 }
 
+export function requestVisitorComputerLinkServices(): VisitorComputerLinkServices {
+  const bindings = requireWorkerBindings(env);
+  return {
+    ...requestContactMessageServices(),
+    mailGuard: mailGuardFor(bindings),
+    receivesMail: bindings.AUTH_EXPOSE_DEVELOPMENT_CODE === "true" ? acceptEveryMailDomain : createMailDomainCheck(),
+    delivery: () => createAudienceLinkEmailDelivery(bindings, accountAnalytics(bindings)),
+  };
+}
+
 export function requestOwnerTransferEmailDelivery(): OwnerTransferEmailDelivery | null {
   const bindings = requireWorkerBindings(env);
   return createOwnerTransferEmailDelivery(bindings, accountAnalytics(bindings));
@@ -760,18 +827,39 @@ const remoteControlPlanes = new WeakMap<
   { readonly hostTruth: D1Database | null; readonly remote: RemoteControlPlane }
 >();
 
+const seatPerson: SeatPerson = (ownerUserId, email) =>
+  Effect.suspend(() => {
+    const { billing } = requestHostedBilling();
+    return billing ? billing.license.seatPerson(ownerUserId, email) : Effect.succeed("full" as const);
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new RemoteControlPlaneError(
+          error instanceof BillingError ? error.status : 503,
+          error instanceof BillingError ? error.code : "license_unavailable",
+          error instanceof BillingError ? error.message : sourceText("error.billing.licenseUnavailable"),
+        ),
+    ),
+  );
+
 function sharedRemoteControlPlane(bindings: WorkerBindings): RemoteControlPlane {
-  if (!inRequestAuthEventLeases()) return new RemoteControlPlane(bindings, { schedule });
+  if (!inRequestAuthEventLeases()) return new RemoteControlPlane(bindings, { schedule, seatPerson });
   const hostTruth = hostD1WriteTruth(bindings);
   const known = remoteControlPlanes.get(bindings);
   if (known && known.hostTruth === hostTruth) return known.remote;
-  const remote = new RemoteControlPlane(bindings, { schedule });
+  const remote = new RemoteControlPlane(bindings, { schedule, seatPerson });
   remoteControlPlanes.set(bindings, { hostTruth, remote });
   return remote;
 }
 
 export function requestRemoteControlPlane(): RemoteControlPlane {
   return sharedRemoteControlPlane(requireWorkerBindings(env));
+}
+
+export function requestCopiedHostList(user: AuthUser, bookmarks: HostListClientBookmarks) {
+  const bindings = requireWorkerBindings(env);
+  const copy = hostListCopyNamespace(bindings);
+  return copy ? copiedHostList(copy, user, bookmarks, settledHostD1At(bindings)) : Effect.succeed(null);
 }
 
 export function requestSessionStartTicketOn(): boolean {
@@ -816,6 +904,8 @@ function requestHostedBilling(developerKey: string | null = null) {
     developerKey,
     planChanged: (hostId) => remote().planChanged(hostId),
     licenseChanged: (userId) => remote().licenseChanged(userId),
+    seatChanged: (userId) => remote().accountLicenseChanged(userId),
+    personRemoved: (ownerUserId, person) => remote().removeOrganizationPerson(ownerUserId, person),
     flushSessionRevocations: flushRemoteAuthEvents(bindings),
     schedule,
   });
@@ -825,6 +915,7 @@ export function hostedServerErrorResponse(error: unknown): Response {
   if (error instanceof HostedServerServiceError) return apiError(error.status, error.code, error.message);
   if (error instanceof BillingError) return apiError(error.status, error.code, error.message);
   if (error instanceof HostedSiteInputError) return apiError(error.status, error.code, error.message);
+  if (error instanceof MarketplaceRateLimitError) return skillErrorResponse(error);
   return remoteControlPlaneErrorResponse(error);
 }
 

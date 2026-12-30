@@ -393,10 +393,10 @@ function iconValue(value: WidgetValue): WidgetIconName | undefined {
 
 const FIRST_WIDE_CHARACTER = 0x2e80;
 
-function textWidth(text: string, size: number): number {
+function textWidth(text: string, size: number, design: WidgetFontDesign = "default"): number {
   const characters = [...text];
   const wide = characters.filter((character) => (character.codePointAt(0) ?? 0) >= FIRST_WIDE_CHARACTER).length;
-  return Math.ceil((wide + (characters.length - wide) * 0.55) * size);
+  return Math.ceil((wide + (characters.length - wide) * (design === "monospaced" ? 0.6 : 0.55)) * size);
 }
 
 function box(key: string, w: number, h: number, flexH: boolean, flexV: boolean): DesignBox {
@@ -503,7 +503,7 @@ function resolveNode(
       return {
         ...box(
           key,
-          textWidth(text, style.size),
+          textWidth(text, style.size, node.design),
           style.line * Math.max(1, lines),
           (node.align === "center" || node.align === "end") && parent !== "h",
           false,

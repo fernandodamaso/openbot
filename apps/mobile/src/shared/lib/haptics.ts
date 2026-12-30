@@ -2,9 +2,15 @@ import * as ExpoHaptics from "expo-haptics";
 import { useHapticsPreference } from "../../features/settings/model/haptics";
 import { isAndroid } from "./platform";
 
+let quiet = false;
+
+export function setHapticsQuiet(next: boolean): void {
+  quiet = next;
+}
+
 async function play(feedback: () => Promise<void>): Promise<void> {
   const { enabled, ready } = useHapticsPreference.getState();
-  if (!ready || !enabled) return;
+  if (!ready || !enabled || quiet) return;
   try {
     await feedback();
   } catch {}

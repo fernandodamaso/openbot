@@ -25,6 +25,7 @@ export const messages = {
   "mcp.local.docs": "Panduan penyiapan",
   "mcp.signIn.description":
     "Masuk ke akun {name} Anda. OpenBot mendapatkan akses ke alat yang tersedia untuk akun tersebut tanpa menerima kata sandi Anda.",
+  "mcp.signIn.preparing": "Menyiapkan proses masuk…",
   "mcp.signIn.waiting": "Menunggu browser…",
   "mcp.signIn.continue": "Lanjutkan ke {name}",
   "mcp.signIn.connectAgain": "Hubungkan kembali",

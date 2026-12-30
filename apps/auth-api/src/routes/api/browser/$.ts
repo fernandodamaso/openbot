@@ -3,6 +3,7 @@ import { handleBrowserApi } from "../../../server/browser-api";
 import { readHostLogo } from "../../../server/host-logo";
 import type { RemoteControlPlane } from "../../../server/remote-control-plane";
 import {
+  enforceMarketplaceMutationRateLimit,
   hostedServerErrorResponse,
   requestAccountAttribution,
   requestAccountDeletion,
@@ -10,6 +11,7 @@ import {
   requestAvatarBucket,
   requestBillingService,
   requestCompanySignIn,
+  requestCopiedHostList,
   requestCustomServerOffers,
   requestExtensionSignIn,
   requestHostedServerService,
@@ -18,6 +20,7 @@ import {
   requestReferrals,
   requestRemoteControlPlane,
   requestSessionStartTicketOn,
+  requestStudioExplore,
   requestTeamInviteEmailDelivery,
   schedule,
 } from "../../../server/request-auth";
@@ -34,6 +37,7 @@ function handle({ request }: { request: Request }) {
       return remote;
     },
     sessionStartTicket: requestSessionStartTicketOn,
+    copiedHostList: requestCopiedHostList,
     companySignIn: requestCompanySignIn,
     extensionSignIn: requestExtensionSignIn,
     hostLogo: (hostId, version) => readHostLogo(requestAvatarBucket(), hostId, version),
@@ -48,6 +52,8 @@ function handle({ request }: { request: Request }) {
     accountDeletion: requestAccountDeletion,
     avatarBucket: requestAvatarBucket,
     hostedSites: requestHostedSiteService,
+    studioExplore: requestStudioExplore,
+    enforceRemixRateLimit: (userId) => enforceMarketplaceMutationRateLimit("mutation", userId),
     sourceIp: requestSourceIp,
     errorResponse: hostedServerErrorResponse,
   });

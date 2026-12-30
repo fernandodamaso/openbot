@@ -3,7 +3,9 @@ import {
   parseLicenseCheckoutRequest,
   parseLicensePlanRequest,
   parseLicenseRenewalRequest,
+  parseLicenseSeatRequest,
   parseLicenseUsersRequest,
+  parseOrganizationRequest,
 } from "@openbot/contracts/license";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -23,6 +25,12 @@ export function licenseIpcHandlers({ license }: { license: LicenseDesktopService
       ),
       setUsers: payloadHandler(validRequest(parseLicenseUsersRequest), (request) =>
         runCauseEffect(license.setUsers(request)),
+      ),
+      changeSeat: payloadHandler(validRequest(parseLicenseSeatRequest), (request) =>
+        runCauseEffect(license.changeSeat(request)),
+      ),
+      renameOrganization: payloadHandler(validRequest(parseOrganizationRequest), (request) =>
+        runCauseEffect(license.renameOrganization(request)),
       ),
       changePlan: payloadHandler(validRequest(parseLicensePlanRequest), (request) =>
         runCauseEffect(license.changePlan(request)),

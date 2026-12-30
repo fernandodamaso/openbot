@@ -65,6 +65,10 @@ import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-eve
 import { TEAM_PROMPT_ANSWERED_BY_CAPABILITY } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { TEAM_PROMPT_CLOSE_REASON_CAPABILITY } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import {
+  addPromptTeammateMarks,
+  TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
+import {
   TEAM_REASONING_EFFORTS,
   TEAM_REASONING_EFFORTS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
@@ -404,6 +408,7 @@ try {
           if (kind === "stop") sharedGames.delete(agent.id);
           return sharedGames.has(agent.id) ? SHARED_GAME : { kind: "private" };
         }),
+      explore: () => Effect.succeed({ kind: "unlisted" }),
       removeAgent: (agentId) => Effect.sync(() => void sharedGames.delete(agentId)),
       allowsRemix: () => false,
       allowRemix: () => Effect.void,
@@ -1803,7 +1808,15 @@ try {
         ...stepTimes,
         durationMs: 1_200,
       };
-      const replySteps = { ...stepTimes, modelRequests: 3, steps: [shownStep] };
+      const appStep = {
+        id: "issue",
+        kind: "tool" as const,
+        toolName: "github.create_issue",
+        ...stepTimes,
+        failed: true as const,
+        error: "Not signed in",
+      };
+      const replySteps = { ...stepTimes, modelRequests: 3, steps: [shownStep, appStep] };
       const requests = {
         health: {
           action: "read",
@@ -1845,7 +1858,11 @@ try {
       messages.push({
         id: "card-admin",
         turnId: "turn-card",
-        trace: { ...replySteps, costUsd: 0.4242, steps: [{ ...shownStep, command: "cat private.txt" }] },
+        trace: {
+          ...replySteps,
+          costUsd: 0.4242,
+          steps: [{ ...shownStep, toolName: "Bash", command: "cat private.txt" }, appStep],
+        },
         author: "assistant",
         source: "assistant",
         text: "Approve?",
@@ -1936,6 +1953,7 @@ try {
         TEAM_REPLY_STEPS_CAPABILITY,
         TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
         TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+        TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
       ];
       const listen = async (declared: readonly string[]) => {
         const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
@@ -1944,11 +1962,13 @@ try {
         ]);
         const scoped = Promise.withResolvers<void>();
         const cards = Promise.withResolvers<ReturnType<typeof cardRequests>>();
+        const prompt = Promise.withResolvers<ReturnType<typeof record>>();
         socket.addEventListener("message", (message) => {
           const frame = JSON.parse(String(message.data));
           if (!isRecord(frame)) return;
           if (frame.type === "chat-colors-changed") scoped.resolve();
           if (frame.type === "agent-task-conversation") cards.resolve(cardRequests(frame));
+          if (frame.type === "prompt") prompt.resolve(frame);
         });
         await new Promise<void>((resolveOpen, reject) => {
           socket.addEventListener("open", () => resolveOpen(), { once: true });
@@ -1956,7 +1976,7 @@ try {
         });
         socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: true, capabilities: declared }));
         await scoped.promise;
-        return { socket, cards: cards.promise };
+        return { socket, cards: cards.promise, prompt: prompt.promise };
       };
       const [current, without] = await Promise.all([
         listen(capabilities),
@@ -1974,6 +1994,31 @@ try {
             messages,
           },
         });
+        const question = {
+          requestId: "request-teammate",
+          agentId: source.id,
+          threadId: "thread-task-cards",
+          turnId: "turn-card",
+          questions: [{ id: "color", header: "Color", question: "Which color?", isSecret: false, options: null }],
+          teammateAsked: true as const,
+        };
+        hostAgents.emit("event", { type: "prompt", ...question });
+        const { teammateAsked: _asked, ...plain } = question;
+        const { agentId: botId, ...sentPlain } = plain;
+        assert.deepEqual(
+          { current: await current.prompt, without: await without.prompt },
+          {
+            current: { type: "prompt", ...sentPlain, botId, teammateAsked: true },
+            without: { type: "prompt", ...sentPlain, botId },
+          },
+        );
+        const other = { ...plain, requestId: "request-person" };
+        const pendingPrompts = [{ ...plain }, { ...other }];
+        addPromptTeammateMarks(
+          { type: "runtime-snapshot", snapshot: { pendingPrompts } },
+          { type: "runtime-snapshot", snapshot: { pendingPrompts: [question, { ...other, teammateAsked: "yes" }] } },
+        );
+        assert.deepEqual(pendingPrompts, [question, other], "The snapshot mark is not limited to its question.");
         const received = { current: await current.cards, without: await without.cards };
         assert.deepEqual(received, {
           current: [

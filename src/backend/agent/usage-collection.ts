@@ -357,6 +357,7 @@ export function sideSessionUsageObserver(
     | "voice-summary"
     | "thread-title"
     | "meet-reply"
+    | "screen-assistant"
     | "channel-routing"
     | "channel-summary",
   usage: AgentUsage,

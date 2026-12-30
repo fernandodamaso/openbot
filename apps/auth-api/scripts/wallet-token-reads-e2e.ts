@@ -104,7 +104,9 @@ const currencyReads = reads(/SELECT currency FROM billing_subscriptions/u);
 const ownerReads = reads(/FROM auth_sessions WHERE token_hash IN/u);
 const liveFilterReads = reads(/FROM auth_sessions WHERE token_hash IN .* AND revoked_at IS NULL AND expires_at > \?$/u);
 const emailReads = reads(/^SELECT lower\(email\) AS email FROM users WHERE id = \?1$/u);
-const serverOwnerReads = reads(/^SELECT owner_user_id FROM remote_hosts WHERE host_id = \?1$/u);
+const serverOwnerReads = reads(
+  /^SELECT h\.owner_user_id, \(.+\) AS personal\s+FROM remote_hosts h WHERE h\.host_id = \?1$/su,
+);
 const sessionsOf = (calls: D1Call[]) => calls.map((call) => call.session);
 const servers = (result: ProbeResult): string[] =>
   Array.isArray(result.value) ? result.value.filter((value): value is string => typeof value === "string") : [];
@@ -178,7 +180,32 @@ async function walletOnCachesAndPurges(probe: Probe) {
         servers(live).join() === "h-current:owner",
       { servers: live.value, reads: walletReads(live) },
     );
+    if (reads === "replica") {
+      const hostCached = await probe({ ...wallet("on"), hostPrimary: true }, { op: "credits-state", userId, reads });
+      check(
+        "G8 on: a repeat credits GET on separate HOST_DB in 30 s reads no server wallets from D1",
+        hostCached.ok && walletReads(hostCached).length === 0 && servers(hostCached).join() === "h-current:owner",
+        { servers: hostCached.value, reads: walletReads(hostCached) },
+      );
+    }
   }
+  const zeroFirst = await probe(
+    { ...wallet("on"), hostPrimary: true },
+    { op: "credits-state", userId: "u-welcome-on", reads: "replica" },
+  );
+  const zeroSecond = await probe(
+    { ...wallet("on"), hostPrimary: true },
+    { op: "credits-state", userId: "u-welcome-on", reads: "replica" },
+  );
+  check(
+    "G8 on: a 0-server user on separate HOST_DB caches the empty server list and skips D1 on repeat GET",
+    zeroFirst.ok &&
+      zeroSecond.ok &&
+      servers(zeroFirst).length === 0 &&
+      servers(zeroSecond).length === 0 &&
+      walletReads(zeroSecond).length === 0,
+    { first: walletReads(zeroFirst), second: walletReads(zeroSecond) },
+  );
   const stale = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
   const expired = await probe(wallet("on", clock + STALE_LIMIT_MS), { op: "credits-state", userId, reads: "replica" });
   clock += STALE_LIMIT_MS;
@@ -192,6 +219,8 @@ async function walletOnCachesAndPurges(probe: Probe) {
     { stale: stale.value, expired: expired.value },
   );
 
+  const ownerCached = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
+  const ownerHit = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
   const cached = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
   const revoked = await probe(wallet("on"), {
     op: "revoke-member",
@@ -200,15 +229,38 @@ async function walletOnCachesAndPurges(probe: Probe) {
     membershipId: `h-a:${userId}`,
   });
   const afterRevoke = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
+  const ownerAfterRevoke = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
   check(
-    "G8 on: a member revoke purges the cache, the next GET does not show the server",
-    cached.ok &&
+    "G8 on: a member revoke purges the cache for both the member and the host owner, the next GET does not show the server",
+    ownerCached.ok &&
+      walletReads(ownerHit).length === 0 &&
+      cached.ok &&
       walletReads(cached).length === 0 &&
       revoked.ok &&
       afterRevoke.ok &&
       walletReads(afterRevoke).length === 1 &&
-      !servers(afterRevoke).includes("h-a:member"),
-    { revoked, afterRevoke: afterRevoke.value },
+      !servers(afterRevoke).includes("h-a:member") &&
+      ownerAfterRevoke.ok &&
+      walletReads(ownerAfterRevoke).length === 1,
+    { revoked, afterRevoke: afterRevoke.value, ownerAfterRevoke: walletReads(ownerAfterRevoke) },
+  );
+
+  const ownerHitBeforeJoin = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
+  const joined = await probe(wallet("on"), { op: "join-member", hostId: "h-a", userId });
+  const afterJoin = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
+  const ownerAfterJoin = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
+  check(
+    "G8 on: a leased member join purges the cache for both the member and the host owner immediately",
+    ownerHitBeforeJoin.ok &&
+      walletReads(ownerHitBeforeJoin).length === 0 &&
+      joined.ok &&
+      joined.value === "joined" &&
+      afterJoin.ok &&
+      walletReads(afterJoin).length === 1 &&
+      servers(afterJoin).includes("h-a:member") &&
+      ownerAfterJoin.ok &&
+      walletReads(ownerAfterJoin).length === 1,
+    { joined, afterJoin: afterJoin.value, ownerAfterJoin: walletReads(ownerAfterJoin) },
   );
 
   await probe(wallet("on"), { op: "add-member-quietly", hostId: "h-d", userId });

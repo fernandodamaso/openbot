@@ -16,7 +16,7 @@ const SHARED_PAGES = new Set([
   "/providers",
   "/teams",
 ]);
-const SHARED_PAGE_FAMILIES = /^\/(changelog|compare|download|guides|news|plugins|providers)\/[^/]+$/u;
+const SHARED_PAGE_FAMILIES = /^\/(changelog|compare|download|for|guides|news|plugins|providers)\/[^/]+$/u;
 const LOCALIZED_SHARED_PAGES = /^\/[a-z]{2}\/(contact|teams)$/u;
 const PAGE_QUERY_KEYS: Readonly<Record<string, readonly string[]>> = { "/": ["ref"], "/changelog": ["platform"] };
 const CHANGELOG_MONTH_PAGE = /^\/changelog\/[^/]+$/u;

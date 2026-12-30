@@ -1,3 +1,4 @@
+import { joinEmailQuote, splitEmailQuote } from "@openbot/contracts/email-quote";
 import {
   canSendFromEmailAddress,
   type DraftAttachment,
@@ -70,16 +71,18 @@ import { EmailCardPreview, EmailTemplateMenu, EmailTemplatePreview } from "./Ema
 import { createEmailFiles, type EmailFileHost, isFileDrag } from "./email-files";
 import {
   addressesOf,
-  bodyBeforeSignature,
   defaultSignatureId,
   type EmailChosenTemplate,
   type EmailDraftContent,
   type EmailDraftStatus,
   type EmailModel,
+  hasMailText,
   recipientCount,
+  replacedSignature,
   resignedText,
   restoredDraftList,
   restoredDraftText,
+  signatureTail,
   signatureText,
   validAddresses,
   withoutSignature,
@@ -253,7 +256,7 @@ export function Composer(props: {
     setTemplate(null);
     filledText = null;
   };
-  const discardable = () => props.compose || body().trim().length > 0 || files.attached().length > 0;
+  const discardable = () => props.compose || hasMailText(text(), signature()) || files.attached().length > 0;
   const clearReply = () => {
     clearText();
     clearCc();
@@ -270,7 +273,7 @@ export function Composer(props: {
     if (next === shownSignature) return;
     const current = untrack(text);
     const resigned = resignedText(current, shownSignature, next, isBlank());
-    const updated = resigned ?? (force ? withSignature(bodyBeforeSignature(current).trimEnd(), next) : null);
+    const updated = resigned ?? (force ? replacedSignature(current, next) : null);
     filledText = filledText === null ? null : resignedText(filledText, shownSignature, next, true);
     blankText = withSignature("", next);
     shownSignature = next;
@@ -285,11 +288,9 @@ export function Composer(props: {
     applySignature(model ? signatureText(model.templateLibrary, id) : "", true);
   };
   const statusLabel = () => (props.draftStatus === "failed" ? t("email.compose.saveFailed") : "");
-  const signedTail = () => {
-    const tail = withSignature("", signature());
-    return tail !== "" && text().endsWith(tail) ? tail : "";
-  };
-  const unsigned = () => text().slice(0, text().length - signedTail().length);
+  const signedTail = () => signatureTail(text(), signature());
+  const quote = () => splitEmailQuote(text()).quote;
+  const setOwnText = (next: string) => setText(joinEmailQuote(next, untrack(quote)));
   const signedCard = () => {
     const model = props.templateModel;
     const id = signatureId();
@@ -304,13 +305,17 @@ export function Composer(props: {
       : { shown: previewShown(), onToggle: () => setPreviewShown(!previewShown()) };
   const cardTail = () => (signedCard() === null ? "" : signedTail());
   const withoutCardTail = (value: string) => {
+    const { own, quote: quoted } = splitEmailQuote(value);
     const tail = cardTail();
-    return tail !== "" && value.endsWith(tail) ? value.slice(0, value.length - tail.length) : value;
+    return tail !== "" && own.endsWith(tail) ? own.slice(0, own.length - tail.length) + quoted : value;
   };
-  const editText = (next: string) => setText(next + untrack(cardTail));
+  const editText = (next: string) => {
+    const { own, quote: quoted } = splitEmailQuote(next);
+    setText(joinEmailQuote(own + untrack(cardTail), quoted));
+  };
   const voiceTarget: EmailVoiceTarget = {
-    text: () => untrack(unsigned),
-    setText: (next) => setText(next + untrack(signedTail)),
+    text: () => untrack(body),
+    setText: (next) => setOwnText(next + untrack(signedTail)),
     focus: () => textField?.focus(),
   };
   const ownVoice = () => (props.voice?.target === voiceTarget ? props.voice : undefined);
@@ -336,7 +341,7 @@ export function Composer(props: {
   const fullText = () => {
     if (suggestion.preview !== null) return suggestion.preview;
     const live = ownVoice()?.liveText ?? "";
-    return live.length > 0 ? appendVoiceTranscript(unsigned(), live) + signedTail() : text();
+    return live.length > 0 ? joinEmailQuote(appendVoiceTranscript(body(), live) + signedTail(), quote()) : text();
   };
   const shownText = () => withoutCardTail(fullText());
   const toggleVoice = () => {
@@ -363,14 +368,14 @@ export function Composer(props: {
     textField?.focus();
   };
   const pickSuggestion = (next: string) => {
-    setText(next);
+    setOwnText(next);
     closeSuggestions();
   };
   const writeSuggestion = (next: string) => {
     setSuggestion((state) => {
       state.preview = null;
     });
-    setText(next);
+    setOwnText(next);
   };
   const pickTemplate = (choice: EmailChosenTemplate | null, source: EmailTemplate | null) => {
     setTemplate(choice);
@@ -392,7 +397,7 @@ export function Composer(props: {
   const bccValid = () => recipientsValid(bcc());
   const hasInvalidChip = (value: RecipientValue) => value.addresses.some((address) => !isEmailAddress(address));
   const invalidChips = () => (props.compose && hasInvalidChip(to())) || hasInvalidChip(cc()) || hasInvalidChip(bcc());
-  const hasContent = () => body().trim().length > 0 || files.attached().length > 0;
+  const hasContent = () => hasMailText(text(), signature()) || files.attached().length > 0;
   const replyTarget = () => (props.compose ? 0 : 1);
   const recipients = () =>
     recipientCount([props.compose ? recipientsOf(to()) : [], recipientsOf(cc()), recipientsOf(bcc())]) + replyTarget();
@@ -557,7 +562,7 @@ export function Composer(props: {
           {(suggest) => (
             <SuggestionPanel
               suggest={suggest()}
-              text={text}
+              text={() => splitEmailQuote(text()).own}
               onPreview={(preview) =>
                 setSuggestion((state) => {
                   state.preview = preview;
@@ -797,7 +802,7 @@ function CleanupModelMenu(props: { cleanup: EmailDictationCleanup }) {
         null,
     );
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <span>{t("email.compose.cleanModel")}</span>
         <span class="ui-menu-trailing">{chosen()?.name ?? t("email.compose.cleanModelAuto")}</span>

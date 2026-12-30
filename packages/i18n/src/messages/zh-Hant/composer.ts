@@ -81,10 +81,12 @@ export const messages = {
   "composer.voice.textAfterStop": "停止錄音後，文字會顯示在這裡。",
   "composer.voice.start": "用語音建立指令",
   "composer.voice.blocked": "麥克風權限已被阻止。請在系統設定中允許 OpenBot 使用麥克風。",
-  "composer.voice.noMicrophone": "找不到可用的麥克風。",
+  "composer.voice.noMicrophone":
+    "OpenBot 找不到麥克風。請連線麥克風，並在聲音設定中選擇它。如果它在其他應用中可以使用，請在安全軟體中允許 OpenBot，然後重試。",
   "composer.voice.startFailed": "OpenBot 無法開始語音錄製。",
   "composer.voice.microphoneUnavailable":
     "OpenBot 無法開啟麥克風。請關閉正在使用麥克風的其他應用，確認麥克風已連線並在系統設定中允許使用，然後重試。",
+  "composer.voice.microphoneDidNotStart": "麥克風沒有啟動。請關閉正在使用麥克風或更改此電腦聲音的其他應用，然後重試。",
   "composer.voice.transcribeFailed": "OpenBot 無法轉寫此錄音。",
   "composer.reply.toYou": "正在回覆你的訊息",
   "composer.reply.toAgent": "正在回覆助手",
@@ -127,8 +129,16 @@ export const messages = {
   "composer.voice.stopped.microphone": "麥克風已停止。",
   "composer.voice.stopped.left": "你離開了正在口述的訊息，錄音已停止。",
   "composer.voice.languageNotice":
-    "聽寫會在英語等 25 種歐洲語言中自動識別語言。如果你說其他語言，或者文字變成了錯誤的語言，請選擇你的語言。聽寫隨後會使用更大的模型（{size}），文字會在你停止後顯示。",
+    "聽寫預設安裝英語和您選擇的語言。選擇其他語言可從 65 種語言中安裝小型語言包（{size}），其他語言則切換到更大的模型。",
   "composer.voice.languageNotice.action": "我說其他語言",
+  "composer.voice.liveLanguageNotice":
+    "如果即時語音把你的話寫成了錯誤的語言，請選擇你說的語言。下次通話會按這種語言來聽。",
+  "composer.voice.gptLiveNotice":
+    "這次語音對話使用本機的聲音。GPT 即時語音可以透過你的 ChatGPT 登入與你即時對話。這時你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+  "composer.voice.gptLiveNotice.server":
+    "GPT 即時語音已關閉。它會透過伺服器的 ChatGPT 登入與你即時對話。你的語音、你的請求和智慧體的回覆會發送給 OpenAI。",
+  "composer.voice.gptLiveNotice.action": "使用 GPT 即時語音",
+  "composer.voice.gptLiveNotice.saved": "GPT 即時語音已開啟。將從下一次語音對話開始使用。",
   "composer.send.saveQueued": "儲存排隊中的訊息",
   "composer.send.voice": "發出語音訊息",
   "composer.send.message": "發出訊息",
@@ -159,7 +169,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "未錄到語音。",
   "composer.voice.noSpeechDetected": "沒有聽到語音。",
   "composer.voice.otherLanguageOffer":
-    "聽寫支援英語等 25 種歐洲語言。如果你說的是其他語言，請選擇該語言。聽寫隨後會使用更大的模型（{size}）。",
+    "聽寫預設安裝英語和您選擇的語言。如果您說了其他語言，請選擇它以安裝語言包（{size}）。",
   "composer.voice.transcriptTooShort": "此錄音只轉寫了一小部分。",
   "composer.voice.silentMicrophone": "麥克風「{microphone}」沒有傳來聲音。",
   "composer.voice.silentMicrophoneUnnamed": "麥克風沒有傳來聲音。",

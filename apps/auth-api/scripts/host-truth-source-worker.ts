@@ -12,12 +12,16 @@ import { withAccountLiveCredits } from "../src/server/account-live";
 import { ACTIVITY_COPY_GAP_MS, type ActivityRow } from "../src/server/activity-truth";
 import { REMOTE_AUTH_EVENT_DELIVERED } from "../src/server/auth-event-push";
 import { billingD1 } from "../src/server/billing-d1";
+import { ownerLicenseForHost } from "../src/server/billing-entitlement";
+import { CreditGrants } from "../src/server/credit-grants";
+import { CreditMediaService } from "../src/server/credit-media-service";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { forgetD1SplitTruth } from "../src/server/d1-split-route";
 import { HostCopySink } from "../src/server/host-copy-sink-object";
 import { hostCopySinkName } from "../src/server/host-copy-sink-shard";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
+import { type HostTruthBindings, hostTruthOwnerReader, hostTruthReachableReader } from "../src/server/host-truth";
 import type {
   HostTruthAnswer,
   HostTruthHostSessionsAnswer,
@@ -27,10 +31,11 @@ import type {
   HostTruthSessionAnswer,
 } from "../src/server/host-truth-object";
 import { flushHostTruthOutbox, type HostTruthSource, type OutboxFlush } from "../src/server/host-truth-outbox";
+import type { HostTruthSourceBindings } from "../src/server/host-truth-source";
 import { RemoteControlPlane, type RemoteFailure, type RemoteResumeClaims } from "../src/server/remote-control-plane";
 import { forgetIsolateSessionTokenOwners } from "../src/server/session-directory";
 import { type SessionTruthBindings, sessionTruth, syncSessionTruthUsers } from "../src/server/session-truth";
-import { truthAddBackCuts } from "../src/server/truth-add-back-cuts";
+import { type TruthAddBackCutBindings, truthAddBackCuts } from "../src/server/truth-add-back-cuts";
 import type { WorkerBindings } from "../src/server/types";
 import { controlPlaneOutcome } from "./control-plane-outcome";
 import { countedNamespace } from "./counted-bindings";
@@ -42,6 +47,7 @@ const FAST_OUTBOX_GAP_MS = 1_000;
 const PROBE_COPY_WINDOW_MS = 500;
 const PROBE_WEBHOOK_URL = "https://signal.probe.test/v1/auth-events";
 const PROBE_SIGNAL_HOMES = "probe-home=wss://home.signal.probe.test";
+const PROBE_MULTI_SIGNAL_HOMES = "probe-home=wss://home.signal.probe.test,probe-other=wss://other.signal.probe.test";
 const ELSEWHERE_EXPIRES_AT = 4_102_444_800_000;
 const TRUTH_READS_KEY = "probe:truth-reads";
 
@@ -373,7 +379,13 @@ export type ProbeRequest =
       path: "joined" | "split";
       revokeBetween?: string;
     }
-  | { op: "validate-batch"; hostIds: string[]; sessions: ProbeClaimSession[] };
+  | { op: "validate-batch"; hostIds: string[]; sessions: ProbeClaimSession[] }
+  | { op: "mobile-devices"; userId: string; hostId: string }
+  | { op: "homed-elsewhere"; signalId: string; hostIds: string[] }
+  | { op: "host-ticket-signal"; hostId: string; token: string }
+  | { op: "owner-license"; hostId: string }
+  | { op: "credit-media-balance"; serverId: string }
+  | { op: "credit-grants-expire" };
 
 export interface ProbeClaimSession {
   hostId: string;
@@ -401,7 +413,7 @@ export interface ProbeOptions {
   authEventPush?: "on";
   memberships?: "read";
   hostListCopy?: "on";
-  signalHomes?: "on";
+  signalHomes?: "on" | "multi";
   laggingReplica?: "on";
   joined?: "hidden";
   localCache?: "on";
@@ -459,7 +471,7 @@ function binding(env: ProbeEnv, object: ProbeObject): DurableObjectNamespace<Sou
 }
 
 interface ProbeContext {
-  bindings: SessionTruthBindings;
+  bindings: SessionTruthBindings & HostTruthBindings & HostTruthSourceBindings & TruthAddBackCutBindings;
   schedule: (effect: Effect.Effect<void>) => void;
   now: () => number;
 }
@@ -860,6 +872,68 @@ async function run(
       }));
       return { ok: true, notices };
     }
+    case "mobile-devices": {
+      const repo = new D1AuthRepository(context.bindings.DB, {
+        hostReachable: hostTruthReachableReader(context.bindings, context.schedule),
+      });
+      const devices = await Effect.runPromise(
+        repo.listMobileAuthDevices(request.userId, context.now(), request.hostId),
+      );
+      return { ok: true, deviceCount: devices.length };
+    }
+    case "homed-elsewhere": {
+      const result = await controlPlaneOutcome(plane.signalHostsHomedElsewhere(request.signalId, request.hostIds));
+      return result.ok ? { ok: true, hostIds: result.value } : result;
+    }
+    case "host-ticket-signal": {
+      const result = await controlPlaneOutcome(
+        plane.issueHostTicket(request.hostId, request.token, { signalHome: true, failedSignalUrl: null }),
+      );
+      return result.ok ? { ok: true } : result;
+    }
+    case "owner-license": {
+      const license = await Effect.runPromise(
+        ownerLicenseForHost(
+          {
+            database: context.bindings.DB,
+            hosts: context.bindings.DB,
+          },
+          request.hostId,
+          context.now(),
+        ),
+      );
+      return { ok: true, ownerLicense: license };
+    }
+    case "credit-media-balance": {
+      const service = new CreditMediaService({
+        database: context.bindings.DB,
+        hosts: context.bindings.DB,
+        billing: context.bindings.DB,
+        gateway: null,
+        now: context.now,
+        replicaOwnerReads: true,
+        hostOwner: hostTruthOwnerReader(context.bindings, context.schedule),
+      });
+      const balance = await Effect.runPromise(service.balance({ wallet: "server", serverId: request.serverId }));
+      return { ok: true, creditBalance: balance };
+    }
+    case "credit-grants-expire": {
+      const tracked: (string | null)[] = [];
+      const grants = new CreditGrants({
+        database: context.bindings.DB,
+        hosts: context.bindings.DB,
+        billing: context.bindings.DB,
+        now: context.now,
+        analytics: {
+          track: (userId) => {
+            tracked.push(userId);
+          },
+        },
+        hostOwner: hostTruthOwnerReader(context.bindings, context.schedule),
+      });
+      const expired = await Effect.runPromise(grants.expire());
+      return { ok: true, expiredGrants: expired, trackedAccounts: tracked };
+    }
   }
 }
 
@@ -917,7 +991,11 @@ export default {
       REMOTE_TICKET_PUBLIC_JWKS: env.REMOTE_TICKET_PUBLIC_JWKS,
       REMOTE_TICKET_KEY_ID: env.REMOTE_TICKET_KEY_ID,
       REMOTE_SIGNAL_URL: "wss://signal.probe.test",
-      ...(body.options.signalHomes ? { REMOTE_SIGNAL_HOMES: PROBE_SIGNAL_HOMES } : {}),
+      ...(body.options.signalHomes
+        ? {
+            REMOTE_SIGNAL_HOMES: body.options.signalHomes === "multi" ? PROBE_MULTI_SIGNAL_HOMES : PROBE_SIGNAL_HOMES,
+          }
+        : {}),
       HOST_STATE: rememberedNamespace(
         `${body.options.object}:${body.options.joined ?? "on"}`,
         binding(env, body.options.object),

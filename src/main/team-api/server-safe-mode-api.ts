@@ -32,7 +32,7 @@ interface SafeModeErrorBody {
 
 type SafeModeBody = SafeModeSupport | SafeModeErrorBody | ServerSafeModeReason;
 
-function serverSafeModeCompatibility(appVersion: string, protocol: number | null): SafeModeSupport {
+export function serverSafeModeCompatibility(appVersion: string, protocol: number | null): SafeModeSupport {
   const support: TeamProtocolSupportV1 = {
     appVersion,
     protocol: { minimum: TEAM_PROTOCOL_V10, maximum: TEAM_PROTOCOL_V10 },

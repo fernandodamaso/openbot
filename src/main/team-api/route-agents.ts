@@ -8,6 +8,7 @@ import {
   type CreateAgentInput,
   canAdministerServer,
   type DuplicateAgentResult,
+  GLIDE_USAGE_ID,
   parseAgentAnalyticsInput,
   parseBrowserSecretResponse,
   parseGenerateAgentProfile,
@@ -38,6 +39,7 @@ import {
   PROVIDER_MODEL_SOURCE_CAPABILITY,
   PROVIDER_MODEL_SOURCE_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-model-source-v1";
+import { GLIDE_CAPABILITY } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { SKILL_PROBLEMS_CAPABILITY } from "@openbot/contracts/team-protocol/skill-problems-v1";
 import { TEAM_USAGE_MONEY_CAPABILITY, usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import {
@@ -176,16 +178,25 @@ export async function routeAgents(
       timeZone: url.searchParams.get("timeZone"),
     });
     const workflows = capabilities.has(WORKFLOWS_CAPABILITY);
+    const glide = capabilities.has(GLIDE_CAPABILITY);
     if (
       input.agentId &&
       !(workflows && input.agentId === WORKFLOWS_USAGE_ID) &&
+      !(glide && input.agentId === GLIDE_USAGE_ID) &&
       !agents.listAgents().some((agent) => agent.id === input.agentId)
     )
       throw new HttpError(404, sourceText("error.team.agentNotFound"));
     const { skills: _localOnly, ...report } = await runCauseEffect(agents.getHostAnalytics(input));
     return json(
       200,
-      workflows ? report : { ...report, agents: report.agents.filter((row) => row.agentId !== WORKFLOWS_USAGE_ID) },
+      workflows && glide
+        ? report
+        : {
+            ...report,
+            agents: report.agents.filter(
+              (row) => (workflows || row.agentId !== WORKFLOWS_USAGE_ID) && (glide || row.agentId !== GLIDE_USAGE_ID),
+            ),
+          },
     );
   }
   if (

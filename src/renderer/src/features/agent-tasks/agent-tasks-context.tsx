@@ -9,6 +9,7 @@ import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/threa
 import { untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
+import { threadReadingPlaces } from "../conversation/reading-places";
 import { useServers } from "../servers/servers-context";
 import { agentTasksPort } from "./agent-tasks-port";
 import { createAgentTasks } from "./agent-tasks-state";
@@ -41,6 +42,7 @@ const AgentTasks = createSimpleContext({
       archivable: () => local() || activeServerSupportsCapability(AGENT_THREADS_ARCHIVE_CAPABILITY),
       queuesListed: () => local() || activeServerSupportsCapability(AGENT_THREAD_QUEUE_CAPABILITY),
       modelsChoosable: () => local() || activeServerSupportsCapability(THREAD_MODELS_CAPABILITY),
+      savedReadingPlace: (taskId) => threadReadingPlaces(scopeServerId).read(taskId)?.messageId,
       reloadKey: () => {
         const server = activeServer();
         return `${server?.id ?? ""}:${server?.state ?? ""}:${agentStatus().phase}`;

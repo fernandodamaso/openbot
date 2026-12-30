@@ -82,6 +82,20 @@ for (const file of files) {
   });
 }
 
+const manifestRaw = readFileSync(join(ROOT, "package.json"), "utf8");
+const manifest: { scripts?: Record<string, string> } = JSON.parse(manifestRaw);
+const definedScripts = new Set(Object.keys(manifest.scripts ?? {}));
+const agentsPath = join(ROOT, "AGENTS.md");
+if (existsSync(agentsPath)) {
+  linesOutsideFences(readFileSync(agentsPath, "utf8")).forEach((line, index) => {
+    for (const [, scriptName] of line.matchAll(/`bun run ([a-z0-9:_-]+)/g)) {
+      if (scriptName && !definedScripts.has(scriptName)) {
+        failures.push(`AGENTS.md:${index + 1}: \`bun run ${scriptName}\` is not defined in package.json.`);
+      }
+    }
+  });
+}
+
 if (failures.length > 0) {
   logger.error(["Markdown links are broken:", ...failures.map((line) => `  ${line}`)].join("\n"));
   process.exitCode = 1;

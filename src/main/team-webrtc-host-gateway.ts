@@ -34,7 +34,8 @@ const SIGNAL_MOVE_SPREAD_LIMIT_MS = 60_000;
 const SIGNAL_LOST_REPORT_AFTER_MS = 3 * 60_000;
 const SIGNAL_HOME_RETURN_CHECK_MS = 15 * 60_000;
 const SIGNAL_HOME_FOLLOW_DELAY_MS = 1_000;
-const SIGNAL_HEALTH_CHECK_MS = 60_000;
+const SIGNAL_HEALTH_CHECK_MS = 5 * 60_000;
+const SIGNAL_HEALTH_RETRY_MS = 30_000;
 const SIGNAL_HEALTH_FAILURE_LIMIT = 3;
 
 class HostSignal extends Context.Service<
@@ -85,7 +86,11 @@ class HostSignal extends Context.Service<
               Effect.timeoutOrElse({
                 duration: "30 seconds",
                 orElse: () =>
-                  Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.signalTimeout")) })),
+                  Effect.fail(
+                    new RemoteWorkflowError({
+                      cause: new Error(sourceText("error.remote.hostConnectionServiceTimeout")),
+                    }),
+                  ),
               }),
             );
           }),
@@ -141,7 +146,7 @@ export class TeamWebRtcHostGateway {
   #signalHome: string | null = null;
   #signalHomeReturnTimer: ReturnType<typeof setInterval> | null = null;
   #signalHomeFollowTimer: ReturnType<typeof setTimeout> | null = null;
-  #signalHealthTimer: ReturnType<typeof setInterval> | null = null;
+  #signalHealthTimer: ReturnType<typeof setTimeout> | null = null;
   #signalHealthFailures = 0;
   #signalHealthyUrl: string | null = null;
   #signalHealthCheck: Fiber.Fiber<void> | null = null;
@@ -370,14 +375,27 @@ export class TeamWebRtcHostGateway {
   #startSignalHealthCheck(): void {
     this.#stopSignalHealthCheck();
     if (!this.#options.signalUrlAnswers) return;
-    this.#signalHealthTimer = setInterval(
-      this.#checkSignalHealth,
-      this.#options.signalHealthCheckMs ?? SIGNAL_HEALTH_CHECK_MS,
-    );
+    this.#scheduleSignalHealthCheck();
+  }
+
+  #nextSignalHealthDelayMs(): number {
+    if (this.#options.signalHealthCheckMs !== undefined) return this.#options.signalHealthCheckMs;
+    if (this.#signalHealthFailures > 0) return SIGNAL_HEALTH_RETRY_MS;
+    const jitter = Math.round((Math.random() * 0.2 - 0.1) * SIGNAL_HEALTH_CHECK_MS);
+    return SIGNAL_HEALTH_CHECK_MS + jitter;
+  }
+
+  #scheduleSignalHealthCheck(): void {
+    if (this.#signalHealthTimer !== null) clearTimeout(this.#signalHealthTimer);
+    if (!this.#hostId || !this.#options.signalUrlAnswers) {
+      this.#signalHealthTimer = null;
+      return;
+    }
+    this.#signalHealthTimer = setTimeout(this.#checkSignalHealth, this.#nextSignalHealthDelayMs());
   }
 
   #stopSignalHealthCheck(): void {
-    if (this.#signalHealthTimer !== null) clearInterval(this.#signalHealthTimer);
+    if (this.#signalHealthTimer !== null) clearTimeout(this.#signalHealthTimer);
     this.#signalHealthTimer = null;
     this.#signalHealthCheck?.interruptUnsafe();
     this.#signalHealthCheck = null;
@@ -386,13 +404,13 @@ export class TeamWebRtcHostGateway {
   }
 
   readonly #checkSignalHealth = (): void => {
+    this.#signalHealthTimer = null;
     const hostId = this.#hostId;
     const signalUrl = this.#signalUrl;
     const answers = this.#options.signalUrlAnswers;
+    if (!hostId || !answers) return;
     if (
-      !hostId ||
       !signalUrl ||
-      !answers ||
       this.#signalHealthCheck ||
       this.#signalEnded ||
       !this.#signalHomed ||
@@ -401,14 +419,19 @@ export class TeamWebRtcHostGateway {
       this.#signalRecovery ||
       this.#signalMoveTimer !== null ||
       this.#signalGoAwayTimer !== null
-    )
+    ) {
+      this.#scheduleSignalHealthCheck();
       return;
+    }
     const fiber = this.#runtime.runFork(
       answers(signalUrl).pipe(Effect.map((answered) => this.#noteSignalHealth(hostId, signalUrl, answered))),
     );
     this.#signalHealthCheck = fiber;
     fiber.addObserver(() => {
-      if (this.#signalHealthCheck === fiber) this.#signalHealthCheck = null;
+      if (this.#signalHealthCheck === fiber) {
+        this.#signalHealthCheck = null;
+        this.#scheduleSignalHealthCheck();
+      }
     });
   };
 

@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   AgentRuntimeChannelTurn,
   AgentRuntimeSilentTurn,
+  AgentRuntimeSnapshot,
   TeamRealtimeEvent,
 } from "@openbot/contracts/ipc";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
@@ -129,6 +130,22 @@ export function reduceChannelTurns(
         previous?.turnId === turn.turnId && previous.agentId === turn.agentId && previous.channelId === turn.channelId
       );
     });
+  return same ? current : next;
+}
+
+export type MobileBackgroundWork = NonNullable<AgentRuntimeSnapshot["backgroundWork"]>;
+
+export const NO_BACKGROUND_WORK: MobileBackgroundWork = [];
+
+export function reduceBackgroundWork(
+  current: MobileBackgroundWork,
+  event: AgentEvent | TeamRealtimeEvent,
+): MobileBackgroundWork {
+  if (event.type !== "runtime-snapshot") return current;
+  const next = event.snapshot.backgroundWork ?? NO_BACKGROUND_WORK;
+  const same =
+    current.length === next.length &&
+    next.every((work, index) => current[index]?.agentId === work.agentId && current[index]?.taskId === work.taskId);
   return same ? current : next;
 }
 

@@ -9,6 +9,7 @@ import { Deferred, Effect, Exit, Schema } from "effect";
 import type { BrowserWindow, Rectangle } from "electron";
 import type { ComputerUseHighlightTarget } from "./computer-use-target-window";
 import type { CuaDriverFailure } from "./cua-driver-effects";
+import { sameRectangle } from "./screen-geometry";
 
 const logger = createOpenBotLogger("computer-use-highlight");
 
@@ -33,6 +34,7 @@ export interface HighlightDisplay {
 
 export interface ComputerUseHighlight {
   id: string;
+  cursorOnly?: true;
   target: ComputerUseHighlightTarget;
   cursor: ComputerUseCursorPoint | null;
   agent?: ComputerUseHighlightAgent;
@@ -201,8 +203,9 @@ export class ComputerUseHighlightController {
 
   #place(overlay: Overlay, highlights: readonly ComputerUseHighlight[], display: Rectangle): boolean {
     const placements = highlights.map(
-      ({ id, target, cursor, agent }): ComputerUseHighlightPlacement => ({
+      ({ id, target, cursor, cursorOnly, agent }): ComputerUseHighlightPlacement => ({
         id,
+        ...(cursorOnly ? { cursorOnly } : {}),
         x: target.bounds.x - display.x,
         y: target.bounds.y - display.y,
         width: target.bounds.width,
@@ -236,7 +239,10 @@ export class ComputerUseHighlightController {
       return;
     }
     for (const overlay of this.#overlays.values()) {
-      if (!overlay.window.isDestroyed() && overlay.window.isVisible()) overlay.window.hide();
+      const { window } = overlay;
+      if (window.isDestroyed() || !window.isVisible()) continue;
+      window.hide();
+      this.#options.place(window, []);
     }
   }
 
@@ -256,7 +262,14 @@ function cursorIn(point: ComputerUseCursorPoint | null, display: Rectangle): Com
   const x = point.x - display.x;
   const y = point.y - display.y;
   if (x < 0 || y < 0 || x > display.width || y > display.height) return null;
-  return { ...point, x, y };
+  const { dragFrom } = point;
+  if (!dragFrom) return { ...point, x, y };
+  return {
+    ...point,
+    x,
+    y,
+    dragFrom: { x: dragFrom.x - display.x, y: dragFrom.y - display.y, durationMs: dragFrom.durationMs },
+  };
 }
 
 interface Overlay {
@@ -269,8 +282,4 @@ interface Overlay {
 
 function inDisplay(area: Rectangle, display: Rectangle): ComputerUseCoveredArea {
   return { x: area.x - display.x, y: area.y - display.y, width: area.width, height: area.height };
-}
-
-function sameRectangle(left: Rectangle, right: Rectangle): boolean {
-  return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
 }

@@ -51,7 +51,12 @@ async function openFixture(root: string, checkScriptSkips = () => Effect.succeed
     profile: { name: "Pause fixture", description: "Synthetic pause fixture", avatarSeed: "routine-pause" },
     hooks: {
       emit: (event) => events.push(event),
-      checkScriptSkips,
+      runCheckScript: (_run, checkScript) =>
+        checkScriptSkips().pipe(
+          Effect.map((skips) =>
+            skips ? { kind: "skip" as const } : { kind: "wake" as const, scriptName: checkScript },
+          ),
+        ),
       routineRunsOn: () => ({ ...runsOn }),
       signInFailed: (account) => failedSignIns.push(account),
       redactMcp: (text) => text.replace("test-private-value", "[redacted]"),

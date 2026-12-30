@@ -258,9 +258,11 @@ class PrependedOrder {
 interface RemoteSyncedListOptions {
   readonly order?: PrependedOrder;
   readonly lazy?: boolean;
+  readonly onDemand?: boolean;
 }
 
 const LAZY: RemoteSyncedListOptions = { lazy: true };
+const ON_DEMAND: RemoteSyncedListOptions = { lazy: true, onDemand: true };
 
 function retainListedScopes(...targets: { retain(serverId: string, ids: ReadonlySet<string>): void }[]) {
   return (serverId: string, rows: readonly { id: string }[]) => {
@@ -275,6 +277,7 @@ class RemoteSyncedList<Entity> implements RemoteSyncRegistration {
   readonly #spec: DesktopSpec<Entity>;
   readonly #order: PrependedOrder | null;
   readonly #lazy: boolean;
+  readonly #onDemand: boolean;
   readonly #handles = new Map<string, SyncCollection<Entity>>();
   readonly #pending = new Map<string, PendingList>();
   readonly #arranged = new Map<string, ArrangedList<Entity>>();
@@ -291,6 +294,7 @@ class RemoteSyncedList<Entity> implements RemoteSyncRegistration {
     this.#spec = spec;
     this.#order = options.order ?? null;
     this.#lazy = options.lazy ?? false;
+    this.#onDemand = options.onDemand ?? false;
   }
 
   open(serverId: string, client: SyncClient, changed: (name: string) => void): void {
@@ -298,7 +302,8 @@ class RemoteSyncedList<Entity> implements RemoteSyncRegistration {
     else this.#start(serverId, client, changed);
   }
 
-  activate(serverId: string): void {
+  activate(serverId: string, force = false): void {
+    if (this.#onDemand && !force) return;
     const pending = this.#pending.get(serverId);
     if (!pending) return;
     this.#pending.delete(serverId);
@@ -337,7 +342,7 @@ class RemoteSyncedList<Entity> implements RemoteSyncRegistration {
   }
 
   values(serverId: string): Entity[] | null {
-    this.activate(serverId);
+    this.activate(serverId, true);
     const handle = this.#handles.get(serverId);
     if (handle?.status() !== "synced") return null;
     return [...this.#arrange(serverId, handle, this.#spec(serverId).key)];
@@ -827,7 +832,7 @@ export class RemoteServerSync {
             ),
           newestFirst,
         ),
-      LAZY,
+      ON_DEMAND,
     ),
   );
 
@@ -846,7 +851,7 @@ export class RemoteServerSync {
             ).customers,
           (left, right) => left.number - right.number,
         ),
-      LAZY,
+      ON_DEMAND,
     ),
   );
 

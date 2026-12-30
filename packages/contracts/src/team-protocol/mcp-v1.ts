@@ -78,7 +78,12 @@ const configFields: Fields = {
 const config: Decoder = (value) => record(value, configFields);
 export const mcpServerConfigWire: Decoder = config;
 const configs: Decoder = list(config, 32);
-const testResult: Decoder = (value) => record(value, { toolCount: count, error: nullable(string(2_000)) });
+const testResult: Decoder = (value) =>
+  record(value, {
+    toolCount: count,
+    error: nullable(string(2_000)),
+    ...(isDynamicRecord(value) && value.providerNote !== undefined ? { providerNote: string(2_000) } : {}),
+  });
 
 const MCP_ROUTE_PATHS: ReadonlySet<string> = new Set(Object.values(MCP_ROUTES));
 

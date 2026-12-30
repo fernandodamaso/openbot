@@ -10,7 +10,11 @@ import { ANDROID_PLAY_STORE_URL } from "@openbot/ui/features/mobile-app/android-
 import { IOS_APP_STORE_URL } from "@openbot/ui/features/mobile-app/ios-app-store";
 import { chromium, type Locator, type Page } from "playwright-core";
 import { z } from "zod";
-import { LEFT_PANEL_COLLAPSED_STORAGE_KEY, RAIL_PINS_STORAGE_KEY } from "../src/renderer/src/layout-constants";
+import {
+  LEFT_PANEL_COLLAPSED_STORAGE_KEY,
+  RAIL_PINS_CORRECTED_STORAGE_KEY,
+  RAIL_PINS_STORAGE_KEY,
+} from "../src/renderer/src/layout-constants";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/onboarding-e2e");
 const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -23,6 +27,18 @@ assert.ok(shard >= 1 && shard <= shards, "Pass --shard=<number>/<total>, such as
 const suffix = shards > 1 ? `-${shard}` : "";
 let scenario = 0;
 const t = translateFor("en");
+const RAIL_PAGES = [
+  "dashboard",
+  "workflows",
+  "tasks",
+  "schedule",
+  "usage",
+  "library",
+  "gameStudio",
+  "crm",
+  "email",
+] as const;
+type RailPageName = (typeof RAIL_PAGES)[number];
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const choice = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
 const select = (page: Page, name: string) => choice(page, name).click();
@@ -85,6 +101,12 @@ const firstQuestion = (page: Page, name?: string) =>
   });
 const composer = (page: Page) =>
   page.getByRole("textbox", { name: t("composer.placeholder.message", { name: "OpenBot" }) });
+async function onlyPinned(page: Page, pinned: readonly RailPageName[]) {
+  for (const name of pinned) await button(page, t(`app.rail.${name}`)).waitFor();
+  const shown: RailPageName[] = [];
+  for (const name of RAIL_PAGES) if (await button(page, t(`app.rail.${name}`)).count()) shown.push(name);
+  assert.deepEqual(shown, pinned);
+}
 const openInbox = (page: Page) =>
   page.getByRole("radio", { name: t("agent.dock.openPage", { title: t("app.rail.email") }) });
 const chatWith = (page: Page, name: string) => page.getByRole("radio", { name: t("agent.dock.chatWith", { name }) });
@@ -1023,10 +1045,8 @@ try {
       await uncheckedSuggestions(page);
       await open(page);
       await checkChat(page, t("onboarding.chat.goals.report.label"));
-      await button(page, t("app.rail.library")).waitFor();
+      await onlyPinned(page, ["workflows", "usage", "library", "gameStudio"]);
       assert.equal(await weeklyReview(page, name).count(), 0);
-      assert.equal(await button(page, t("app.rail.schedule")).count(), 0);
-      assert.equal(await button(page, t("app.rail.email")).count(), 0);
     },
     380,
   );
@@ -1536,6 +1556,35 @@ try {
     await page.screenshot({ path: resolve(out, "openbot-settings.png") });
   });
 
+  await run("Pin Library again after a setup of an earlier release", "playground", async (page) => {
+    const savedPins = () =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}"), RAIL_PINS_STORAGE_KEY);
+    const startWith = async (choices: Record<string, boolean>, corrected: boolean) => {
+      await page.evaluate(
+        ({ pins, done, choices, corrected }) => {
+          localStorage.setItem(pins, JSON.stringify(choices));
+          if (corrected) localStorage.setItem(done, "true");
+          else localStorage.removeItem(done);
+        },
+        { pins: RAIL_PINS_STORAGE_KEY, done: RAIL_PINS_CORRECTED_STORAGE_KEY, choices, corrected },
+      );
+      await page.reload();
+    };
+    const setup = { tasks: false, library: false, email: false };
+    await startWith({ ...setup, workflows: false, crm: true }, false);
+    await onlyPinned(page, ["usage", "library", "gameStudio", "crm"]);
+    assert.deepEqual(await savedPins(), { workflows: false, crm: true });
+    await startWith({ ...setup, email: true }, false);
+    await onlyPinned(page, ["workflows", "usage", "library", "gameStudio", "email"]);
+    assert.deepEqual(await savedPins(), { email: true });
+    await startWith({ library: false }, false);
+    await onlyPinned(page, ["workflows", "usage", "gameStudio"]);
+    assert.deepEqual(await savedPins(), { library: false });
+    await startWith(setup, true);
+    await onlyPinned(page, ["workflows", "usage", "gameStudio"]);
+    assert.deepEqual(await savedPins(), setup);
+  });
+
   await run("Preserve other agents, a namesake, pins, and a custom answer", "first-run-with-agents", async (page) => {
     const before = await roster(page);
     const first = before.find((agent) => agent.name === "OpenBot");
@@ -1588,8 +1637,7 @@ try {
     await uncheckedSuggestions(page);
     await open(page);
     await checkChat(page, task);
-    for (const name of ["schedule", "email", "crm"] as const) await button(page, t(`app.rail.${name}`)).waitFor();
-    assert.equal(await button(page, t("app.rail.library")).count(), 0);
+    await onlyPinned(page, ["workflows", "schedule", "usage", "library", "gameStudio", "crm", "email"]);
     await openInbox(page).waitFor();
     await choice(page, task).waitFor();
     assert.equal((await roster(page)).length, 1);
@@ -1879,13 +1927,13 @@ try {
     await firstQuestion(page, "Alex").waitFor();
     await choice(page, t("onboarding.chat.goals.social.first")).waitFor();
     assert.equal(await choice(page, t("onboarding.chat.goals.customers.first")).count(), 0);
-    const libraryPin = page.getByRole("menuitemcheckbox", {
-      name: t("app.rail.pinPage", { name: t("app.rail.library") }),
+    const dashboardPin = page.getByRole("menuitemcheckbox", {
+      name: t("app.rail.pinPage", { name: t("app.rail.dashboard") }),
     });
     await button(page, t("app.rail.more")).click();
-    await libraryPin.click();
+    await dashboardPin.click();
     await page.keyboard.press("Escape");
-    await libraryPin.waitFor({ state: "hidden" });
+    await dashboardPin.waitFor({ state: "hidden" });
     await resume.click();
     await later.waitFor();
     assert.equal(await nameField(page).count(), 0);
@@ -1898,7 +1946,7 @@ try {
     await checkChat(page, t("onboarding.chat.goals.social.label"));
     const rail = await page.evaluate((key) => localStorage.getItem(key), RAIL_PINS_STORAGE_KEY);
     const choices = JSON.parse(rail ?? "{}");
-    assert.equal(choices.library, true);
+    assert.equal(choices.dashboard, true);
     assert.equal(choices.crm, true);
     assert.equal((await roster(page)).length, 1);
   });

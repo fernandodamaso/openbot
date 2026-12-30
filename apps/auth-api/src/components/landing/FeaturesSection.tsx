@@ -25,10 +25,12 @@ import {
 } from "../../lib/landing-content";
 import type { FeatureDescriptionPart } from "../../lib/landing-page-text";
 import { LANDING_WORKFLOW_EDGE_MS, LANDING_WORKFLOW_PATHS, workflowTiming } from "../../lib/landing-workflow";
+import { FACE_VIEWPORT_MARGIN, watchNearViewport } from "../content/watchNearViewport";
 import { createLandingReveal } from "./createLandingReveal";
 import { LandingFace } from "./LandingFace";
 import { LandingIcon } from "./LandingIcon";
 import { useLandingText } from "./LandingText";
+import "./FeaturesSection.css";
 
 const AgentAvatar = lazy(() =>
   import("@openbot/ui/features/agents/AgentAvatar").then((module) => ({ default: module.AgentAvatar })),
@@ -48,13 +50,11 @@ export function FeaturesSection() {
   const landing = useLandingText();
   const text = () => landing().features;
   const picture = () => landing().picture;
-  const [mounted, setMounted] = createSignal(false);
-  onSettled(() => {
-    setMounted(true);
-  });
+  const [near, setNear] = createSignal(false);
+  onSettled(() => (sectionRef ? watchNearViewport(sectionRef, () => setNear(true), FACE_VIEWPORT_MARGIN) : undefined));
 
   const avatar = (teammate: LandingTeammate, size: "large" | "small") => (
-    <Show when={mounted()} fallback={<span class={`landing-team-avatar landing-team-avatar-${size}`} />}>
+    <Show when={near()} fallback={<span class={`landing-team-avatar landing-team-avatar-${size}`} />}>
       <AgentAvatar
         seed={teammate.avatarSeed}
         hue={teammate.avatarHue}

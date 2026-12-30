@@ -17,7 +17,12 @@ const HOST_LIST_COPY_MAX_AGE_MS = 120_000;
 type HostList = Effect.Success<ReturnType<RemoteControlPlane["listHostsWithTransfers"]>>;
 
 export type HostListCopyReply =
-  | { readonly kind: "list"; readonly text: string; readonly hostBookmark?: string | null }
+  | {
+      readonly kind: "list";
+      readonly text: string;
+      readonly bookmark?: string | null;
+      readonly hostBookmark?: string | null;
+    }
   | {
       readonly kind: "refused";
       readonly status: number;
@@ -60,6 +65,7 @@ interface KeptHostList {
   readonly userId: string;
   readonly email: string;
   readonly text: string;
+  readonly empty: boolean;
   readonly bookmark: string | null;
   readonly hostBookmark: string | null;
   readonly readAt: number;
@@ -100,6 +106,19 @@ export class HostListCopy {
     this.#generation += 1;
   }
 
+  emptyHostBookmark(userId: string, client: HostListClientBookmarks, now: number): string | null | undefined {
+    const kept = this.#kept;
+    if (
+      kept?.empty &&
+      kept.userId === userId &&
+      now - kept.readAt < HOST_LIST_COPY_MAX_AGE_MS &&
+      covers(kept.bookmark, client.main) &&
+      covers(kept.hostBookmark, client.host)
+    )
+      return kept.hostBookmark;
+    return undefined;
+  }
+
   list(user: AuthUser, client: HostListClientBookmarks, now: number): Promise<HostListCopyReply> {
     const kept = this.#kept;
     if (
@@ -109,7 +128,12 @@ export class HostListCopy {
       covers(kept.bookmark, client.main) &&
       covers(kept.hostBookmark, client.host)
     )
-      return Promise.resolve({ kind: "list", text: kept.text, hostBookmark: kept.hostBookmark });
+      return Promise.resolve({
+        kind: "list",
+        text: kept.text,
+        bookmark: kept.bookmark,
+        hostBookmark: kept.hostBookmark,
+      });
     const reading = this.#reading;
     if (
       reading &&
@@ -136,16 +160,18 @@ export class HostListCopy {
     try {
       const listed = await this.source.read(user, client);
       const text = JSON.stringify(listed.body);
+      const bookmark = newerAccountBookmark(client.main, listed.bookmark);
       if (generation === this.#generation)
         this.#kept = {
           userId: user.id,
           email: user.email,
           text,
-          bookmark: newerAccountBookmark(client.main, listed.bookmark),
+          empty: listed.body.hosts.length === 0,
+          bookmark,
           hostBookmark: newerAccountBookmark(client.host, listed.hostBookmark),
           readAt,
         };
-      return { kind: "list", text, hostBookmark: listed.hostBookmark };
+      return { kind: "list", text, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark };
     } catch (error) {
       const overloaded = d1OverloadedRecently(Date.now());
       if (error instanceof RemoteControlPlaneError)

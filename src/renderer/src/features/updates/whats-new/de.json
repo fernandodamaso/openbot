@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.98.0, um die neuen Serverfunktionen und -korrekturen zu nutzen.",
+      "Wenn du eine App mit Räumen, einer geteilten Liste, einer Bestenliste oder einer Umfrage teilst, öffne in App Studio ihr Freigabefenster und prüfe die Nutzungsgröße. Im Tarif „Kostenlos“ pausieren diese Teile, sobald der kleine kostenlose Anteil des Monats aufgebraucht ist.",
+      "Wenn du eine Team-Lizenz besitzt, prüfe unter Einstellungen › Abrechnung, dass die richtigen Personen eine Lizenz haben. OpenBot vergibt die Lizenzen zuerst an dich und dann an die Mitglieder deiner Server.",
+      "Wenn du Control+Space für eine andere Aktion nutzt, etwa für die Tastatursprache, ändere den Glide-Shortcut unter Einstellungen › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Öffne Glide über jeder App mit Control+Space auf dem Mac oder Ctrl+Space unter Windows und Linux. Sprich oder tippe, um Antworten, Zeichnungen auf deinem Bildschirm und Hilfe bei Klicks und Eingaben zu erhalten.",
+          "Finde Apps, die andere in App Studio gemacht haben. Öffne „Entdecken“, spiele eine App und erstelle deine eigene Version, wenn ihr Urheber das erlaubt.",
+          "Verwalte eine geteilte App in einem Fenster. Kopiere den Link, veröffentliche deine neuen Änderungen, wähle eine monatliche Nutzungsgröße oder beende das Teilen.",
+          "Weise Team-Lizenzen Personen per E-Mail unter Einstellungen › Abrechnung zu. Du kannst eine Lizenz an eine andere Person übertragen und anderen Mitgliedern erlauben, Lizenzen zu verwalten.",
+          "Diktiere mit TinyASR, einem kleinen Sprachmodell für 65 Sprachen, das auf deinem Computer läuft. Neue Installationen nutzen es standardmäßig, und du kannst es unter Einstellungen › Diktat auswählen.",
+          "Diktiere mit Wisper in jede App auf diesem Computer. Aktiviere es unter Einstellungen › Wisper. Dort findest du auch die Sprechtaste.",
+          "Verbinde Notion über Marktplatz › Apps. Agenten können mit Notion AI arbeiten und auf Notion-Kommentare und -Aufgaben antworten.",
+          "Lass einen Agenten, dem du vertraust, CRM-Kunden ohne Genehmigung ändern. Wähle für den Agenten unter Vorschläge auf der CRM-Seite „Kunden bearbeiten“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Geteilte App-Studio-Apps laufen nicht mehr ab. Sie bleiben online, bis du das Teilen beendest, die App löschst oder dein Konto löschst.",
+          "App Studio hat wieder Tabs, und jede App hat ein eigenes Symbol. Die Apps, die du teilst, stehen im Bereich „Live“, und die rechte Seite öffnet sich nur, während deine App läuft.",
+          "Die Leiste mit den Seiten beginnt mit weniger Schaltflächen. Wähle „Mehr“, um alle anderen Seiten zu öffnen, und hefte eine Seite an, um sie zur Leiste hinzuzufügen.",
+          "Ein Workflow sendet keine E-Mail mehr, die ein in OpenBot gespeichertes Passwort oder einen Schlüssel enthält. Er speichert die E-Mail unter „Entwürfe“ und sagt dir, warum.",
+          "OpenBot startet schneller, scrollt lange Chats flüssiger und verbindet sich schneller mit beigetretenen Servern. Außerdem braucht es weniger CPU und Arbeitsspeicher."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ein langer Thread zeigt die Antworten des Agenten wieder an, nachdem OpenBot geschlossen wurde, während der Agent arbeitete. Keine Nachricht ging verloren.",
+          "Eine gesendete E-Mail wird jetzt unter „Gesendet“ gespeichert, wenn der erste Versuch fehlschlägt. OpenBot versucht es erneut und sendet die E-Mail nie ein zweites Mal.",
+          "Ein ChatGPT-Chat sendet die Bilder einer gestoppten Nachricht nicht mehr erneut. Früher konnte die nächste Antwort sehr lange dauern oder ganz ausbleiben.",
+          "Wenn dein Mikrofon während eines Sprachanrufs stoppt, öffnet OpenBot es erneut und der Anruf läuft weiter.",
+          "Ein verbundener Server verbindet sich nach einem kurzen Netzwerkproblem wieder von selbst. Früher musstest du „Wiederholen“ wählen.",
+          "Agenten öffnen Websites wieder im OpenBot-Browser. Seit 0.97.0 konnte ein Agent mit Computersteuerung melden, dass kein Browser verfügbar ist.",
+          "In einem Sprachgespräch hört OpenBot wegen Tippen, Klicks oder anderer Geräusche nicht mehr weiter zu, nachdem du aufgehört hast zu sprechen. Deine Nachricht erreicht den Agenten schneller."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

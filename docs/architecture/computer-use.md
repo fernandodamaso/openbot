@@ -150,19 +150,21 @@ that the card appeared only after the selector opens. A failed capture does not 
 The card stays hidden when the shortcut is off. Only the current selection window can
 preview a shortcut. When it closes, the controller restores the workspace shortcut.
 Settings > Keyboard uses the same recorder and device preferences as the other shortcuts.
-The recorder pauses the global shortcut while it listens for keys. The main process accepts
+The recorder pauses both global shortcuts while it listens for keys. The main process accepts
 only supported keys and modifiers. It builds the Electron accelerator itself. The renderer
 saves a new shortcut after successful registration. Turning it off keeps the selected keys.
-If the default screen shortcut is in use, **Reset all** keeps the current screen shortcut
-and resets the other shortcuts.
-The OpenBot icon in the Mac menu bar shows the active shortcut beside **Ask about the screen**.
-The action also works with the shortcut off. It leaves the foreground app in place for capture.
+If a default screen shortcut is in use, **Reset all** keeps the previous binding for that
+action and resets the other shortcuts. The OpenBot icon in the Mac menu bar shows the active
+shortcuts beside **Ask about the screen** and **Glide**.
+Both menu actions work with their shortcut off. Area selection keeps the foreground app in place for capture.
 When a remote user or an agent controls the computer, the stop actions stay at the top.
 
 On macOS, Electron can register the same shortcut in several processes. Each OpenBot instance
 therefore holds a nonblocking exclusive lock for its shortcut in the user’s temporary directory.
 The empty file name contains a hash of the accelerator. The system releases the lock when the
 file closes or the process exits. Other apps can still use the same shortcut on macOS.
+Before OpenBot takes a shortcut, `mac-hotkey-probe.ts` reads the shortcuts that macOS itself uses, such
+as the change of the input source, and refuses one that is in use.
 
 macOS does not say when another app takes the shortcut after OpenBot. So on each press on a Mac that opens the
 selection, `DesktopShortcut` releases its own shortcut, checks for another app, and registers the shortcut
@@ -180,6 +182,256 @@ a generated calendar. It checks the dock preview, a drawn arrow, and all covered
 It also checks the cleanup of unused attachments after a retry and a rejected send.
 It does not capture the desktop. The reports go to `.openbot-build/screen-ask-e2e/` and
 `.openbot-build/screen-ask-joined-e2e/`.
+
+### Glide
+
+Glide answers questions, draws and controls apps. The desktop main process controls capture and
+input on this computer. The active server runs the model step, including on a joined server.
+See [Glide checks](../development-checks.md#glide-checks).
+
+#### Launch and settings
+
+The global shortcut, app menu and chat menu open the quick panel on the display under the pointer.
+`GlideWorkspace` supplies the server ID and name, shortcut and settings. This mode needs no chat
+agent. [Glide with a selection](#glide-with-a-selection) sends pictures to a specified agent.
+
+On first use, the panel explains what Glide can hear, see and send. The microphone and screen
+control are on by default. Both wait until the user selects **Start Glide**. The settings in
+**Settings > Glide** apply independently. A user can type with the microphone off or speak with
+screen access off. An invalid input mode mutes the microphone. An invalid screen setting disables
+screen access.
+
+`ScreenAskWindowController` checks the visible panel, session and active server before it accepts
+a command. The main process accepts the saved **Share the screen** setting as approval. Without
+saved approval, only the focused panel can request access. A native dialog identifies the display
+and server. Cancel is the default.
+
+**Close** ends the session, microphone capture and screen access immediately.
+The session also ends when the screen locks, the computer sleeps, the active server changes or
+loses Glide support, or the main window reloads or closes. Removal of a display or a change to the
+size, scale or rotation of the active display ends the session. Glide also closes if the user
+turns off **Share the screen** during screen access.
+
+#### Screen access and capture
+
+Glide captures the display on demand during a task. A model step, a target check or a check of
+an action can require a new picture. There is no capture between tasks.
+
+1. The main process checks screen access and records the panel position. After capture, it checks
+   that the same session is active, the panel is visible and its position has not changed.
+2. It masks the panel and clears the original frame. On Mac and Windows, content protection keeps
+   the drawing window out of the picture.
+3. For a model step, the desktop crops the picture if necessary and encodes a JPEG within the
+   Team API size limit. An `inspect` step can request more detail in one area. Local checks can
+   compare small areas before and after input. The desktop clears the pixel buffer after use.
+
+“Switch display” moves the panel and drawing window and changes the display for capture and input.
+Glide can also move to the display of an app that it opens or brings to the front.
+
+“Only this app” locks Glide to the process ID of the app in front. The desktop crops the picture
+for the model to the target window and checks the window again after capture. It limits input to
+that app and blocks app launches, external links and display changes. “Unlock” ends the restriction.
+
+With **Use signed-in browser profiles** on, Glide can request context for a Chromium browser in
+front. The driver can supply the active URL and tab titles. For a page read, the client checks the
+window and active tab and uses the Chrome DevTools Protocol through `cua-driver`. It masks saved
+secrets in the page text before it sends the text to the model.
+
+#### Speech and the queue
+
+`ScreenAssistant` runs one request at a time. Up to 12 more requests can wait in memory on the
+desktop. The renderer transcribes one recording at a time. With an open microphone, it continues
+to listen during transcription and work. Chat voice input is muted while Glide listens.
+
+For a spoken reference such as “here”, the main process reads the mouse position when speech ends.
+The renderer supplies an utterance ID. The main process uses it to match the position to the
+transcript. With screen access, the model can receive the point in picture coordinates. The client
+excludes points behind the panel or outside the display.
+
+New speech can revise a task. During a model decision, the client can cancel the decision and send
+the new words with the request. During input, it finishes the step first. An explicit correction
+replaces the task and clears the queue. A confirmation pauses the queue.
+
+“Clear the queue” removes waiting requests. **Stop** cancels the task, pending speech and waiting
+requests and ends the driver session. The client ignores late results. Stop cannot undo input
+that the driver already sent.
+
+#### Plans and input
+
+For a supported local command, such as a scroll, zoom or Undo, the desktop can act without a
+model. It checks the targets before it sends input. Otherwise, the client asks the model for one
+decision. The prompt treats screen text and earlier output as untrusted data.
+
+The model has no desktop tools. It can return a reply, a question or a plan. The main process
+decodes the plan against a fixed schema and checks screen access before input. A plan can group
+independent actions. If the next action depends on a change, Glide needs a new picture first.
+
+- The client checks the target process, window, title and bounds. If the target changes, the
+  client can discard the plan and ask for a new decision. It limits retries and stops after
+  repeated inputs with no visible effect.
+- The client refuses password managers, terminals, System Settings and OpenBot as input targets.
+  It blocks system shortcuts and text that contains a secret. The `open` action accepts only
+  HTTPS addresses without credentials. A system permission prompt requires the user to act.
+- On Mac, the client can read buttons through Accessibility. It ignores incomplete trees.
+  `bindButtons` matches a click to a button at the proposed point. Before a press,
+  `matchingButton` checks the name, bounds and enabled state again. A stale token requires a fresh
+  match. The client cannot use the old coordinates as a substitute.
+
+#### Driver and pointer
+
+`ScreenAssistantDesktop` sends input through `RemoteComputerUse` on this computer. The server ID
+and `GLIDE_USAGE_ID` identify the Glide session separately from agent sessions. The local
+`CuaDriverDaemonClient` connects to the action tap for that session over a Unix socket or a
+Windows named pipe. `CuaDriverActionTap` observes calls and replies for the cursor and session
+controls and forwards calls to the local driver. See [Computer Use](#computer-use).
+
+On Mac, `visibleUncovered` permits background input to a window that stays visible while the user
+works in another window. If the windows overlap and the target is covered, the check fails.
+Plain clicks, drags and scrolls can leave the user's pointer in place. Model text and key input
+use the foreground. A click with a modifier key moves the system pointer. Glide does not retry
+a refused drag with the system pointer.
+
+A successful driver call confirms delivery of the input. The client can check the visible result
+with a new picture. The driver session ends after a short idle period or on Stop.
+
+#### Confirmations
+
+The model must separate preparation from a final action that sends, posts, pays, installs, shares
+or permanently deletes. The main process also checks the request, summary, action and button name.
+If the purpose of the step is unclear, it asks the model to clarify before it sends input. These
+checks cannot identify the effect of every control in a third-party app.
+
+The desktop holds one action with its target and a request ID for up to one minute. The user can
+approve or refuse it with the panel buttons or by voice. Button approval requires focus. The
+desktop recognizes short answers locally. For other answers, it can send the confirmation text
+and the user's words to the model for a decision. Approval applies only to the held action.
+
+Refusal, expiry or loss of screen access prevents the action. After approval, the client checks
+the target and the relevant picture again. A change can require a new confirmation. The client
+sends the approved input once. The next model step can only report the result.
+
+#### Replies and drawings
+
+The drawing window receives no mouse input or confirmation IDs. It shows replies and overlay
+`marks` without changing the app document. The model can place a reply near a mark or at a point.
+Without screen access, the model gets a virtual canvas with the approximate aspect ratio of the
+display. It receives no screen picture.
+
+`observeInk` reads complete marks and replies while the model answers. It applies the size limits
+and masks secrets before display. A preview cannot send input or change drawing history. Only the
+final answer commits the overlay. Stop or failure discards the preview. The user can remove the
+last mark independently of edits in an app.
+
+#### Drawing in an editor
+
+In an editor such as Excalidraw, the model can return `edits` for shapes, paths and labels.
+The client converts them to tool shortcuts, drags, clicks and text. It rejects mixed plans and
+checks that the drawing area is clear of controls.
+
+`EarlyDrawing` can start a complete edit while the model prepares the rest of the answer.
+Each edit must pass the same checks as a final plan. If the final plan matches the edits already
+sent, the client sends only the remaining edits. If they differ, it takes a new picture and asks
+the model to continue from the visible result. Other app actions wait for the model decision.
+
+The desktop compares the area of each edit before and after input. For missing parts, it asks
+the model for one repair. A change of pixels cannot confirm the spelling of a label.
+
+The client records the drawing before input so that `#undoDrawing` can also handle an interruption.
+An immediate Undo uses the editor history and compares the affected areas with the original
+picture. It stops when the drawing is gone, Undo is unavailable, the picture stops changing or
+the input count limit is reached. Newer user edits come first in the editor history.
+
+#### Model and prepared threads
+
+`AgentService.screenAssistantStep` uses the default provider account on the active server. Usage
+has the ID `openbot:glide`. The host can prepare an empty Codex or Claude thread without a prompt
+or picture. `WarmGenerations` checks the model and settings before reuse. A task can reuse its
+temporary thread for up to eight steps with the same `taskId`. Accounts do not share clients.
+
+Automatic selection prefers available Claude, Codex and Gemini models in that order. The host can
+try one other provider after an eligible failure, such as a usage limit, before it streams a
+preview. An explicit model choice keeps the same provider. Fast mode applies only to Codex models
+that support that tier.
+
+`ScreenProviderHealth` gives preference to other providers during these delays.
+
+| Failure | Delay |
+| --- | --- |
+| Usage limit | Until reset, up to 30 minutes, or 5 minutes if the reset time is unknown |
+| Sign-in, billing or missing model | 5 minutes |
+| Overload, lost process or no answer | 1 minute |
+| Network error or busy account during a step | No delay or change of provider |
+
+OpenPanel events include session and request results, counts, timing and approved model identifiers.
+They exclude requests, replies, audio, pictures, window titles, URLs and coordinates.
+
+#### Joined servers
+
+The client hides Glide when the host lacks `glide-v1`. The Team API checks the capability on
+each request. An administrator can use Glide on an empty server. Other members need chat access
+to at least one visible agent. The host checks access again before each preview event.
+
+| POST route | Purpose |
+| --- | --- |
+| `/v1/screen-assistant/prepare` | Prepare an empty model thread without a prompt or picture. |
+| `/v1/screen-assistant/step` | Request one decision with a prompt and an optional JPEG. |
+| `/v1/screen-assistant/ink` | Request a decision with events for marks, editor edits and replies. |
+| `/v1/screen-assistant/cancel` | Cancel a step by session and request ID. |
+
+Only the requesting session receives the events. The client checks the server, request ID and
+sequence number. It ignores late and duplicate events, validates the content and masks secrets
+again. A `null` reply preview clears the early reply.
+
+Stop or an interrupted request sends a cancellation. A closed connection or session also stops
+the step. The host remembers an early cancellation so the matching step cannot start. A member
+can run two steps at once. A third cancels the oldest. Cancelled steps return HTTP 409.
+
+The host uses a temporary file for the picture during the step. The desktop retains control of
+screen capture and input. A joined server needs no remote input grant for Glide.
+
+### Glide with a selection
+
+Only the focused selection window can start this mode. A native dialog shows the selected area,
+agent and server. Cancel is the default. The area, solid covers and chat target stay fixed.
+Hiding or closing the panel, a display change, screen lock, sleep or loss of the agent or server
+ends the session. This mode grants no Computer Use permissions.
+
+For each request, the main process checks the frame size and panel position. It copies only the
+approved area, masks the covers and panel before IPC and clears the full frame. The renderer adds
+the marks and sends the PNG and text to the agent's main chat, including on a joined server.
+
+The panel uses delivery IDs to direct follow-ups and interruptions to this session. A follow-up
+waits in the queue if the provider cannot change a running turn. Stop mutes the microphone,
+cancels waiting requests and interrupts matching turns. Closing the panel leaves a running turn
+active. Both panels handle “Close Glide” locally.
+
+### Voice capture in Glide
+
+In push-to-talk mode, the user holds the microphone button or the configured talk key.
+On Mac and Windows, `watchTalkKey` reads the system key state while the quick panel is open.
+The user can hold the key in another app or hold the global Glide shortcut to talk. Loss of
+focus cancels a hold that started in the panel. A global hold continues until release.
+On Linux, the global shortcut opens and closes Glide.
+
+With an open microphone, an AudioWorklet supplies `voice-tap.ts` with up to 20 seconds of mono
+audio at 16 kHz in memory. The local Silero detector checks for speech and can extend a turn for
+quiet speech. If the detector is unavailable, the renderer uses loudness. Local dictation can
+use the buffer for short commands. Longer requests use the regular recording.
+
+**Settings > Voice** selects the dictation service. A cloud service can receive the audio.
+The Glide model gets the transcript when a model step is necessary. With **Speak replies** on,
+the selected read-aloud provider receives completed replies. New speech interrupts playback.
+
+### Smart Turn
+
+`smartTurn` is off by default. With an open microphone, the local transcription process can use
+up to eight seconds of audio from the voice buffer to predict the end of a turn. New speech
+invalidates a prediction. A high probability can end a turn early. The configured pause still
+ends the turn if the model is busy or unavailable. The renderer ignores late answers.
+
+Push to talk, manual dictation and provider live voice do not use Smart Turn.
+`bun run voice:prepare-runtime` installs the pinned model beside ONNX Runtime. The transcription
+process checks the file size and SHA-256 before use and clears the samples after a check.
 
 ## Computer Use
 
@@ -212,7 +464,7 @@ the app is not there, or when there is no list. macOS connects the captures to O
 `CuaDriver.app`, and `cua-driver permissions grant` does not count for an embedded driver (#42790,
 v0.96.8). Thus the daemon gets `CUA_DRIVER_ALLOW_CAPTURE_CONSENT_ALERT=1` on macOS, which turns off only
 this check, as with the bare binary. macOS can then show its own question about screen capture at the
-first screenshot. Drivers 0.84.1 to 0.87.0 have this check. Only the daemon gets the variable, not the
+first screenshot. Drivers 0.84.1 to 0.88.0 have this check. Only the daemon gets the variable, not the
 `mcp` proxies.
 
 The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
@@ -445,7 +697,12 @@ the project files changed. Run `bun scripts/browser-godot-game-e2e.ts` to check 
 Chromium draws a hidden window that changes all the time about one time each second, also with
 `backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
 that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
-full frame rate. Do not stop it or start a second screencast in this window. Run
+full frame rate. Do not stop it or start a second screencast in this window.
+
+The system makes a window that is larger than the display smaller, also a hidden one. A server shows OpenBot on
+a 1280x800 display. For this reason, the test sets the page size through the debugger, and the picture and
+the input positions agree. It does this on a blank page before the app loads, because an app can read the size
+only at its start, and the command does not answer in a window that has no page. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
 
 ### App Studio saved data and errors
@@ -573,17 +830,16 @@ On Linux, `OPENBOT_THREE_TEST_SOFTWARE=1` runs it with the graphics switches of 
 **Share with friends** publishes the app with the hosted sites of the account service
 (`StudioGameSharing` in `src/main/studio-game-sharing.ts`). The address has the app name and a random
 part, and search engines are told not to list it. Anyone who has the link can open it. The limits, the
-report page and the operator block are those of a hosted site. The link works for 30 days, or for one
-year when the account has a paid plan at that time. The account service sets the date
-(`siteLifetime`). **Update** publishes the app again and starts a new period. **Stop sharing** deletes the site.
+report page and the operator block are those of a hosted site. The link has no end date. **Update**
+publishes the app again at the same address. **Stop sharing** deletes the site.
 
 Only the finished page is published, never the project folder or the chat. Before that, the host
 checks the page, with the files that are embedded in it, for a known key format or a saved secret, and
 refuses to share when it finds one. For a Godot game it also checks the text files of the project. A plain password that is not saved in OpenBot is not found.
 The host keeps the site and a hash of the published page of each shared app in `openbot-shared-games-v1.json`,
 so the dialog can say that friends still see an older version. A server move does not copy this file.
-**Make this a new server** clears it: the old links belong to the old server, and they stop at their
-end date.
+**Make this a new server** clears it: the old links belong to the old server, and they work until
+the owner deletes the sites.
 
 A shared Godot game loads the engine from `/_openbot/game-engine/<version>/` on its own host name.
 The site router reads these files from the site bucket. `bun run sites:engine` uploads them; see
@@ -642,8 +898,12 @@ room with up to 4 players sends each change at once. A larger room sends one fra
 
 Each live call has a price (`LIVE_COST` in `apps/site-router/src/live-budget.ts`), which is not lower than
 the Cloudflare price of its requests, rows and awake time. `LiveSite` pays from a small purse, and gets
-more from one `LiveBudget` object that counts the spending of the app, of the account that shares it and
-of all apps. At a limit, live calls stop until the next day or month (UTC), and the page still opens. A
+more from one `LiveBudget` object that counts the spending of the account that shares it and of all apps.
+Each account has a free allowance of $0.01 each month for all its apps. After that, `LiveBudget` buys credits
+(1 credit is $0.01 of live usage) from `POST /v1/internal/live-credits` of the account service, up to the monthly
+credit limit of the site (`liveCreditCap` in the route manifest, 0 by default). It saves each purchase with its
+request ID before it asks. When the answer is lost, it asks again with the same ID, and the account service
+charges a request ID one time. At a limit, live calls stop until the next day or month (UTC), and the page still opens. A
 room that is open at that moment closes at its next report, not more than 5 minutes later. A page that only follows shared values stops in 10
 minutes or less. The owner can still
 read the answers. **Stop sharing** does not reset the count. When `LiveBudget` does not answer, live calls stop
@@ -666,7 +926,7 @@ marks the link as stopped, and tries again each 30 minutes. A new link of the sa
 answers are saved. The owner calls work without the site: `LiveSite` compares the key itself. The server
 refuses a wrong owner key with 401. The host then handles the link as one with no live data of its own, so
 a stop always ends. `LiveSite` also looks at its site each day. It deletes its data when the site is gone, or
-7 days after the end date of the link.
+7 days after the end date of a site that still has one.
 
 The agent reads this data with `openbot.app_visitor_data`. The text comes from strangers, so the tool
 result says that it is data and not instructions. The tool can reset shared values and scores only for a
@@ -698,8 +958,12 @@ switch. The agent uses `get_browser_state` and follows the driver's setup reques
 On a shared computer, this call can use up to 60 seconds of unused approval time in addition
 to the usual 90 seconds. The host deadline stays the same.
 Only the person can turn on remote debugging and answer the Chrome prompt. The driver checks which process owns the connection.
-The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
-attachment. It does not sign the user out.
+The agent must stop on refusal. For `launch_grant_required`, the driver tells the person to run
+`cua-driver grant` or to restart `cua-driver` with the grant, which OpenBot does not use.
+`withBrowserSetupHint` replaces that text with the steps to the switch. OpenBot before v0.93.0 has no
+switch and no grant, and it sends the text of the driver. The host of a shared computer then adds the
+steps and the update (`withProfileAccessStep` in `client-computer-tools.ts`). Turning the switch off
+closes the connection and prevents a new attachment. It does not sign the user out.
 
 Remote debugging must be on in that browser. When it is off, the driver refuses with the reason
 `remote_debugging_off` and names the settings page. It does not change the setting. `withBrowserSetupHint`
@@ -747,15 +1011,21 @@ goes to the window of the other session. Each rim keeps the key of the session t
 (`sessionKey`), so it never stays on a window that only the ended session named. A call that the driver
 refuses because its session ended has the same effect as `end_session`. A later call shows the rim again.
 
-`chooseTargets` gives one rim and one cursor to each active session, newest first, up to
+`chooseTargets` selects active sessions, newest first, up to
 `COMPUTER_USE_HIGHLIGHT_LIMIT` (8). It reads `list_windows` once for all sessions, so 100 agents
 cost one read. The highlight event sends a list of placements, each with the agent ID as `id`. When
 no agent session is known (a provider that uses the shared configuration), the old single rim of
 `chooseTarget` shows.
 
+The active Glide session uses `cursorOnly: true`. It has no rim and does not change
+the colors of other agents' rims. When the drawing layer shows the Glide pointer,
+the highlight controller omits that session to prevent a second pointer.
+The Glide pointer is larger than an agent cursor (`large`), has a plain white outline, and shows a ring at each new
+target. While Glide works, it stays for 1.2 seconds after an action, so the user can see where Glide clicked.
+
 Each placement of an agent session also has `agent`: the agent name and its avatar head color
 (`avatarHeadColor`, `#rrggbb`). The preload refuses a placement whose color is not `#rrggbb`, so the
-value is safe in a CSS variable. When 2 or more placements have an agent, the overlay draws each rim
+value is safe in a CSS variable. When 2 or more rims have an agent, the overlay draws each rim
 in the agent color (#18681). A `click`, `type_text` or other action on an `element_token` moves no pointer.
 For it, the tap keeps the pid, `window_id`, scope (`query`, `max_depth`, `max_elements`) and row
 roles of each `get_window_state` answer, keyed by driver session and snapshot id (at most 64). Then
@@ -769,8 +1039,11 @@ selection: the same arrow image in the agent color (`agentPointerImage`), and th
 18 px below and to the right of the tip, which goes to the other side near a screen edge.
 
 The cursor moves on a minimum-jerk path with a small bow (`agent-cursor-motion.ts`). The time of a
-move grows with the log of its distance (Fitts' law), from 160 ms to 950 ms. When the target changes
-during a move, the next move starts with the current speed and direction, so the cursor turns and
+move grows with the log of its distance (Fitts' law). A press takes 160 to 420 ms. Other moves
+take 160 to 950 ms. A drag follows the line from its start point to its end point. The renderer
+subtracts the time since the driver received the drag from its duration. It keeps up to 120 ms
+of the drag visible if the first update comes late. When the target changes during a move,
+the next move starts with the current speed and direction, so the cursor turns and
 does not stop. The overlay draws the cursor relative to its window rim, so it moves with a window
 that the user drags and does not start a new move. When the cursor goes, it fades out at its last
 place. When it comes back, it moves from that place. A small ring in the agent color shows a press:
@@ -795,7 +1068,7 @@ can ask for a terminal window.
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
-worked (#9666, upstream trycua/cua#2681). Driver 0.87.0 says in that message that the click was sent, so
+worked (#9666, upstream trycua/cua#2681). Drivers 0.87.0 and 0.88.0 say in that message that the click was sent, so
 OpenBot adds no text of its own.
 
 On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
@@ -881,7 +1154,7 @@ name on a separate connection when a named call starts, each 20 s while it runs,
 session thus never ends before a named session of the same connection. `get_session` and
 `list_sessions` do not keep a session in use, and `start_session` starts one again that a stop ended. The tap does not add a name to
 the agent's calls: a recording that starts with no name keeps the actions of all sessions of its
-connection, and with a name it keeps only its own. The pinned driver, 0.87.0, no longer needs
+connection, and with a name it keeps only its own. The pinned driver, 0.88.0, no longer needs
 `#keepConnectionSession`. It does no harm there, and can go in a change of its own.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
@@ -893,7 +1166,7 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-The pinned driver is 0.87.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+The pinned driver is 0.88.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
 a click on an element. An app that does not answer holds the driver's one input lane, so each later
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
 `invoke_menu` still has no limit (#19136).
@@ -935,7 +1208,7 @@ On KDE Wayland, the driver lists windows from the accessibility bus. A program w
 placeholder there: 0x0, `is_on_screen: true`, and a `window_id` equal to its pid. KDE always runs its
 password helper, `polkit-kde-authentication-agent-1`, and often its wallet service, `ksecretd` or
 `kwalletd6`. The driver counts such an idle helper as an open prompt and refuses each click and key press
-(#42036, #42863, drivers 0.84.0 to 0.87.0). Agents then told the user that a password prompt was open.
+(#42036, #42863, drivers 0.84.0 to 0.88.0). Agents then told the user that a password prompt was open.
 `withPasswordHelperLead` (`src/main/cua-driver-structured-text.ts`) puts text before such a refusal, only
 on KDE Wayland: the agent reads the entry of every password helper in `list_windows`. The driver names only
 the first helper in its list: with an idle `ksecretd` and a real polkit prompt, it names `ksecretd`. A
@@ -950,16 +1223,16 @@ this: with it, a window or screen picture crashed KWin 6.8.4 on a computer with 
 the same driver share the setting. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 Remove the text when the pinned driver does not count a helper with no window.
 
-Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
-JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
-Without them it has no tray "Stop" item, no highlight, no hidden tools and no foreground rule. So the
-tap answers a versioned `session_begin` itself, as a daemon with no version does, and
-`cua-driver mcp` then uses the earlier lines. The daemon still accepts them. On Linux and macOS the
-new protocol also passes a file descriptor over the socket, which Node cannot relay. When you pin a
-newer driver, run `scripts/computer-use-stop-e2e.ts`, `scripts/client-computer-use-e2e.ts` and
-`scripts/cua-driver-foreground-input-e2e.ts` first: they fail when a driver drops the earlier lines.
-Give the first two an X server that does not reset (`xvfb-run -s "-screen 0 1280x1024x24 -noreset"`),
-because 0.84.1 can close its last X11 connection between two calls.
+Since 0.79, `cua-driver mcp` first sends a versioned `session_begin` and then sends JSON-RPC on that
+connection (the v1 lane). The tap relays the versioned `session_begin` to the daemon, forwards the
+daemon's `SCM_RIGHTS` shared-memory file descriptor on macOS and Linux through `koffi`
+(`src/main/cua-driver-unix-lane.ts`), and then parses each v1 JSON-RPC request and `{q, reply}` answer
+so tray "Stop", the highlight, tool filtering, foreground rules, locked-screen stripping, stuck-input
+watching and session revival all work on the v1 lane as well as the earlier `call` line protocol.
+When you pin a newer driver, run `scripts/computer-use-stop-e2e.ts`, `scripts/client-computer-use-e2e.ts`
+and `scripts/cua-driver-foreground-input-e2e.ts` first. Give the first two an X server that does not
+reset (`xvfb-run -s "-screen 0 1280x1024x24 -noreset"`), because 0.84.1 can close its last X11
+connection between two calls.
 
 On macOS, drivers 0.52.9 to 0.84.1 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
@@ -1038,7 +1311,7 @@ click with no `x,y`, or for a failed `click` step that names its element.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target app opens a menu, the driver refuses all later input of the same request with `input
-interrupted: target opened a menu` (#41401, drivers 0.84.1 to 0.87.0, not 0.78.0). One `run_steps` is one
+interrupted: target opened a menu` (#41401, drivers 0.84.1 to 0.88.0, not 0.78.0). One `run_steps` is one
 request, and `invoke_menu` is not available there. When the window was already in front, the menu stays open
 and a separate call can choose the item. When it was not, Windows can close the menu, and the text also covers
 that. `withStoppedInputLead` (`src/main/cua-driver-structured-text.ts`) puts text before the driver message:
@@ -1051,7 +1324,7 @@ before the menu opened can hit a wrong item. Remove the text when the pinned dri
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target window was not in front, the driver only borrows the focus for a foreground `run_steps`
-(#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
+(#43512, drivers 0.84.1 to 0.88.0, not 0.78.0). It ends that focus after 250 ms without input,
 or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
 `delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
 already in front has no such limit. `WINDOWS_COMPUTER_USE_TURN_NOTE` (`src/backend/agent/client-computer-tools.ts`)
@@ -1064,7 +1337,19 @@ bring the window forward by itself, because the window of the user does not come
 texts when the pinned driver keeps the focus during `delay_ms`.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
-On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then
+On X11, the driver sends foreground input only to a window that is the active window (`_NET_ACTIVE_WINDOW`)
+and has the keyboard focus. When only one of the two is true, it does not bring the window forward, and
+refuses the first input with `foreground_unavailable: focus left the guarded window` (#44974, drivers 0.84.1
+to 0.88.2). This occurs on a desktop with no window manager, and for an active window without the focus.
+`FOCUS_LEFT_LEAD` puts text before the driver message: read the window, call `bring_to_front`, and send the
+missing action once more. This repairs the second state only. After a second refusal, the agent uses `scope:
+"desktop"`, which has no such check, so it must first see the control in the desktop picture. Desktop input
+goes in separate calls: a `run_steps` call gives its `pid` and `window_id` to each step, and the driver
+refuses the step again. OpenBot does not raise the window or send the input again itself, because the driver
+cannot say that nothing was sent. Remove the text when the pinned driver brings such a window forward.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
+On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.88.0). Then
 the driver stops waiting, but it cannot cancel the launch: the app can be open already, or open later. Its
 error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
 twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
@@ -1247,6 +1532,12 @@ the cursor, the press rings and the name tag work the same. The name and the col
 command; the highlight and the tray read them with `label`. A remote session also keeps the display
 awake while it is active. Stop in the tray ends the session and the next call asks again.
 
+The tap ID stays the same for the agent. Each new driver client gets a fresh session
+ID. The driver rejects input on an ID that received `session_end`. The tap removes
+that ID from the active set. This lets Glide close the driver session after three
+idle seconds and resume work on the next request, even if the previous connection
+is still closing.
+
 ### Agent display on a server
 
 A self-hosted server and the container start two Xvfb displays, and name the agent display in
@@ -1310,8 +1601,8 @@ need this: tini signals only OpenBot.
 Because the driver draws no cursor, its motion styles do not apply. The renderer plays the driver's
 `adaptive` style itself (`agent-cursor-motion.ts`, a port of the driver's `trajectory.rs`): a Fitts
 min-jerk glide with a gentle bow, as "Cursor motion" above says. The tap delays only a `type_text` that waits for another
-one and a call that wakes a locked Mac display (see below), so the cursor shows where an action went, from 160 ms to about 950 ms after the driver acts. The workflow builder
-cursor uses the same planner.
+one and a call that wakes a locked Mac display (see below). The cursor moves independently of the input.
+The workflow builder cursor uses the same planner with the regular move duration.
 
 On macOS the daemon gets `CUA_DRIVER_KEEP_DISPLAY_AWAKE=0`, and OpenBot keeps the display awake
 itself. The tap starts before the daemon, and the daemon gets the variable only when the tap listens:

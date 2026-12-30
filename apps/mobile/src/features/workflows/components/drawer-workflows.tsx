@@ -4,6 +4,7 @@ import { Typography } from "heroui-native";
 import { memo, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { DrawerPulled } from "@/features/servers/components/drawer-pull";
 import { useWorkflowCommands } from "@/features/workflows/model/use-workflow-commands";
 import { useWorkflowList } from "@/features/workflows/model/use-workflows";
 import { RUN_STATUS_LABEL } from "@/features/workflows/model/workflow-steps";
@@ -59,6 +60,8 @@ export function useDrawerWorkflows(serverId: string, open: boolean): DrawerWorkf
     pinned: pinnedIds.flatMap((id) => shown?.pinned.find((workflow) => workflow.id === id) ?? []),
   };
 }
+
+const PULL_ORDER = 8;
 
 const PinnedWorkflowRow = memo(function PinnedWorkflowRow({
   serverId,
@@ -118,40 +121,42 @@ const PinnedWorkflowRow = memo(function PinnedWorkflowRow({
           {line}
         </Typography.Paragraph>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          waits
-            ? t("mobile.workflow.drawer.reviewNamed", { name: workflow.title })
-            : runs
-              ? t("mobile.workflow.drawer.showRun", { name: workflow.title })
-              : t("mobile.workflow.drawer.runNamed", { name: workflow.title })
-        }
-        className="items-center justify-center rounded-full"
-        style={({ pressed }) => ({
-          width: PIN_BUTTON,
-          height: PIN_BUTTON,
-          backgroundColor: String(waits ? warningSoft : control),
-          transform: [{ scale: pressed ? 0.92 : 1 }],
-        })}
-        onPress={() => {
-          if (waits || runs) {
-            void haptics.impact("soft");
-            onNavigate(runHref);
-            return;
+      <DrawerPulled order={PULL_ORDER}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            waits
+              ? t("mobile.workflow.drawer.reviewNamed", { name: workflow.title })
+              : runs
+                ? t("mobile.workflow.drawer.showRun", { name: workflow.title })
+                : t("mobile.workflow.drawer.runNamed", { name: workflow.title })
           }
-          setStarting(true);
-          void commands.run(workflow.id).finally(() => setStarting(false));
-        }}
-      >
-        {waits ? (
-          <UserRoundCheck color={String(warning)} size={16} />
-        ) : runs ? (
-          <ActivityIndicator size="small" color={String(secondary)} />
-        ) : (
-          <Play color={String(foreground)} fill={String(foreground)} size={12} />
-        )}
-      </Pressable>
+          className="items-center justify-center rounded-full"
+          style={({ pressed }) => ({
+            width: PIN_BUTTON,
+            height: PIN_BUTTON,
+            backgroundColor: String(waits ? warningSoft : control),
+            transform: [{ scale: pressed ? 0.92 : 1 }],
+          })}
+          onPress={() => {
+            if (waits || runs) {
+              void haptics.impact("soft");
+              onNavigate(runHref);
+              return;
+            }
+            setStarting(true);
+            void commands.run(workflow.id).finally(() => setStarting(false));
+          }}
+        >
+          {waits ? (
+            <UserRoundCheck color={String(warning)} size={16} />
+          ) : runs ? (
+            <ActivityIndicator size="small" color={String(secondary)} />
+          ) : (
+            <Play color={String(foreground)} fill={String(foreground)} size={12} />
+          )}
+        </Pressable>
+      </DrawerPulled>
     </View>
   );
 });

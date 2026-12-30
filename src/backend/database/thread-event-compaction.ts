@@ -42,6 +42,7 @@ const BATCH_THREADS = 64;
 const BATCH_EVENTS = 256;
 const REFOLD_MIN_NEW_EVENTS = 1000;
 const BATCH_BYTES = 512 * 1024;
+const MAX_FOLD_BYTES = 32 * 1024 * 1024;
 const BATCH_MILLISECONDS = 8;
 const MAX_RESTARTS = 3;
 const RECENTLY_COMPACTED_MILLISECONDS = 5 * 60 * 60 * 1000;
@@ -235,6 +236,10 @@ export class ThreadEventCompaction {
       progress.through = sequence;
       progress.count += 1;
       progress.sequenceSum += sequence;
+      if (progress.fold.retainedBytes > MAX_FOLD_BYTES) {
+        this.#current = null;
+        return { ...batch, bytesBefore: 0, bytesAfter: 0, failedThread: "FoldBytesLimit" };
+      }
     }
 
     const remove = cachedStatement(db, "DELETE FROM orchestration_events WHERE sequence = ?");
@@ -293,6 +298,13 @@ export class ThreadEventCompaction {
   }
 }
 
+function dropTrackedUpdate(updates: SupersededUpdates, id: string): void {
+  const previous = updates.lastUpdate.get(id);
+  if (!previous) return;
+  updates.lastUpdate.delete(id);
+  updates.openItems.delete(previous.sequence);
+}
+
 function trackSupersededUpdates(
   updates: SupersededUpdates,
   latest: ConversationSnapshot | null,
@@ -303,15 +315,16 @@ function trackSupersededUpdates(
 ): number[] {
   if (branch === "snapshot") {
     updates.lastUpdate.clear();
+    updates.openItems.clear();
     return [];
   }
   if (branch !== "changes") {
     const touched = messages.streamedMessage ?? messages.appendedMessage ?? messages.importedMessage;
-    if (touched) updates.lastUpdate.delete(touched.id);
+    if (touched) dropTrackedUpdate(updates, touched.id);
     return [];
   }
   const removed = new Set(messages.removedMessageIds);
-  for (const id of removed) updates.lastUpdate.delete(id);
+  for (const id of removed) dropTrackedUpdate(updates, id);
   const shownTimes = countIds(latest?.messages ?? []);
   const changedTimes = countIds(messages.changedMessages);
   const singleUpdate = (id: string) => changedTimes.get(id) === 1 && shownTimes.get(id) === 1 && !removed.has(id);
@@ -326,12 +339,17 @@ function trackSupersededUpdates(
   for (const message of messages.changedMessages) {
     const previous = updates.lastUpdate.get(message.id);
     updates.lastUpdate.delete(message.id);
-    if (!singleUpdate(message.id)) continue;
+    if (!singleUpdate(message.id)) {
+      if (previous) updates.openItems.delete(previous.sequence);
+      continue;
+    }
     const keys = definedKeys(message);
     if (previous && setsActiveTurn && previous.keys.every((key) => keys.includes(key))) {
       const open = (updates.openItems.get(previous.sequence) ?? 0) - 1;
       if (open > 0) updates.openItems.set(previous.sequence, open);
       else if (updates.openItems.delete(previous.sequence)) done.push(previous.sequence);
+    } else if (previous) {
+      updates.openItems.delete(previous.sequence);
     }
     if (tracked) updates.lastUpdate.set(message.id, { sequence, keys });
   }

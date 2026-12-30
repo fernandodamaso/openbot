@@ -4,6 +4,7 @@ import { DOWNLOAD_PAGES, type DownloadInstaller, type DownloadPagePlatform } fro
 import { EXTERNAL_LINK_REL } from "../../lib/landing-links";
 import { LandingIcon } from "../landing/LandingIcon";
 import { createCopied } from "../ui/createCopied";
+import "./Download.css";
 
 export interface InstallerButtonProps {
   installer: DownloadInstaller;

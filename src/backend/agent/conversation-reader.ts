@@ -10,6 +10,7 @@ import type { AgentStore } from "../agent-store";
 import { ConversationReadStore } from "../conversation-read-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import type { ConversationMarkerExclusions, ConversationPageOptions } from "../database/conversation-queries";
+import { cloneConversationSnapshot } from "../database/conversation-writer";
 import { causeHelpers } from "../effect-boundary";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { MailboxSync } from "./mailbox-sync";
@@ -56,7 +57,7 @@ export class ConversationReader {
       const snapshot = live?.activeTurnId ? mergeConversationSnapshots(persisted, live) : persisted;
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.setSnapshot(agentId, snapshot);
-      return structuredClone(snapshot);
+      return cloneConversationSnapshot(snapshot);
     });
   }, Effect.uninterruptible);
 

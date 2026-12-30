@@ -242,6 +242,13 @@ export const messages = {
   "email.compose.senderReplaced": "Wysłano z adresu {address}",
   "email.compose.senderReplacedHint":
     "Gmail nie użył adresu {alias}. Sprawdź w Gmailu, czy jest dodany i zweryfikowany: Ustawienia > Konta > Wyślij pocztę jako.",
+  "email.compose.notInSent": "Nie zapisano w folderze Wysłane",
+  "email.compose.notInSentHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane.",
+  "email.compose.notInSentCopyHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Kopia jest w folderze Archiwum.",
+  "email.compose.notInSentDraftHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Ostatnia zapisana wersja robocza jest w folderze Archiwum.",
   "email.compose.failed": "Nie udało się wysłać e-maila.",
   "email.compose.tooManyRecipients": "Użyj najwyżej {limit} adresów w polach Do, DW i UDW.",
   "email.compose.invalidRecipients": "Popraw adresy zaznaczone na czerwono.",

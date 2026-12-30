@@ -4,29 +4,60 @@ import {
   ContextMenu,
   DropdownMenu,
   Ellipsis,
-  Gamepad,
+  Globe2,
   LabelTooltip,
   LabelTooltipTrigger,
   Pencil,
   Plus,
   Trash2,
 } from "@openbot/ui";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { TypingDots } from "../../components/TypingDots";
 import { useText } from "../../text";
 import { SidebarWaitIcon } from "../sidebar/SidebarAgentIndicator";
 import { SIDEBAR_WAIT_TITLE } from "../sidebar/sidebar-filtering";
 import type { SidebarAgentState } from "../sidebar/sidebar-types";
+import { isLimitReached, type SiteState } from "./SiteModal";
+import { StudioAppIcon } from "./StudioAppIcon";
 
 export interface StudioListProject {
   id: string;
   name: string;
 }
 
+export interface StudioSharedProjectState {
+  current: boolean;
+  public: boolean;
+  live: boolean;
+  liveCreditCap: number;
+  liveCreditsUsed: number;
+}
+
+export function sharedSiteState(shared: StudioSharedProjectState): Exclude<SiteState, "blocked"> {
+  if (shared.live && isLimitReached(shared.liveCreditCap, shared.liveCreditsUsed)) return "paused";
+  return shared.current ? "live" : "edits";
+}
+
+const SITE_HINTS = {
+  live: "app.gameStudio.shareLiveHint",
+  edits: "app.gameStudio.shareLiveOutdatedHint",
+  paused: "app.gameStudio.shareStatusPaused",
+} as const;
+
+const SITE_STATUS = {
+  live: "app.gameStudio.shareLive",
+  edits: "app.gameStudio.shareStatusEdits",
+  paused: "app.gameStudio.shareStatusPaused",
+} as const;
+
+export const sharedSiteHint = (shared: StudioSharedProjectState) => SITE_HINTS[sharedSiteState(shared)];
+
 export interface StudioListProps {
   projects: readonly StudioListProject[];
   selected: string | null;
   states?: Readonly<Record<string, SidebarAgentState>> | undefined;
+  sharedStates?: Readonly<Record<string, StudioSharedProjectState>> | undefined;
+  exploreOpen?: boolean | undefined;
   onSelect: (id: string | null) => void;
 }
 
@@ -63,6 +94,7 @@ function StudioProjectRow(props: {
   project: StudioListProject;
   selected: boolean;
   state: SidebarAgentState | undefined;
+  shared: StudioSharedProjectState | undefined;
   onSelect: () => void;
   onRename?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
@@ -73,6 +105,12 @@ function StudioProjectRow(props: {
   const state = () => (props.selected && props.state?.kind === "unread" ? undefined : props.state);
   const hasActions = () => !!props.onRename || !!props.onDelete;
   const menuLabel = () => t("files.action.moreActions", { name: props.project.name });
+  const sharedLabel = () => {
+    const shared = props.shared;
+    if (!shared) return undefined;
+    const published = shared.public && sharedSiteState(shared) === "live";
+    return t(published ? "app.gameStudio.sharePublished" : SITE_STATUS[sharedSiteState(shared)]);
+  };
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger as="li" class="studio-row" disabled={!hasActions()}>
@@ -84,10 +122,20 @@ function StudioProjectRow(props: {
           aria-current={current()}
           onClick={() => props.onSelect()}
         >
-          <Gamepad aria-hidden="true" />
+          <StudioAppIcon id={props.project.id} name={props.project.name} />
           <span class="studio-row-name" dir="auto">
             {props.project.name}
           </span>
+          <Show when={props.shared}>
+            {(shared) => (
+              <span class="studio-row-site" data-state={sharedSiteState(shared())} title={sharedLabel()}>
+                <Show when={sharedSiteState(shared()) === "paused"}>
+                  <span aria-hidden="true">{t("settings.hostedSites.paused")}</span>
+                </Show>
+                <span class="sr-only">{sharedLabel()}</span>
+              </span>
+            )}
+          </Show>
           <StudioProjectMark state={state()} />
         </Button>
         <Show when={hasActions()}>
@@ -146,40 +194,82 @@ function StudioProjectRow(props: {
 
 export function StudioProjectList(
   props: StudioListProps & {
+    onNew: () => void;
+    onExplore?: (() => void) | undefined;
     onRename?: ((id: string) => void) | undefined;
     onDelete?: ((id: string) => void) | undefined;
   },
 ) {
   const { t } = useText();
-  const newCurrent = () => (props.selected === null ? "page" : undefined);
+  const newCurrent = () => (!props.exploreOpen && props.selected === null ? "page" : undefined);
+  const exploreCurrent = () => (props.exploreOpen ? "page" : undefined);
+  const liveTitle = createUniqueId();
+  const othersTitle = createUniqueId();
+  const live = createMemo(() => props.projects.filter((project) => props.sharedStates?.[project.id]));
+  const others = createMemo(() => props.projects.filter((project) => !props.sharedStates?.[project.id]));
+  const rows = (projects: () => readonly StudioListProject[], title: string) => (
+    <ul aria-labelledby={live().length ? title : undefined}>
+      <For each={projects()} keyed={(project) => project.id}>
+        {(project) => (
+          <StudioProjectRow
+            project={project()}
+            selected={!props.exploreOpen && props.selected === project().id}
+            state={props.states?.[project().id]}
+            shared={props.sharedStates?.[project().id]}
+            onSelect={() => props.onSelect(project().id)}
+            onRename={props.onRename && (() => props.onRename?.(project().id))}
+            onDelete={props.onDelete && (() => props.onDelete?.(project().id))}
+          />
+        )}
+      </For>
+    </ul>
+  );
   return (
     <nav id={STUDIO_LIST_ID} class="studio-side" aria-label={t("app.gameStudio.projects")}>
-      <div class="studio-row studio-row-new">
-        <Button
-          type="button"
-          variant="ghost"
-          class="studio-row-open"
-          aria-current={newCurrent()}
-          onClick={() => props.onSelect(null)}
-        >
-          <Plus aria-hidden="true" />
-          <span class="studio-row-name">{t("app.gameStudio.newProject")}</span>
-        </Button>
+      <div class="studio-side-links">
+        <div class="studio-row">
+          <Button
+            type="button"
+            variant="ghost"
+            class="studio-row-open"
+            aria-current={newCurrent()}
+            onClick={() => props.onNew()}
+          >
+            <Plus aria-hidden="true" />
+            <span class="studio-row-name">{t("app.gameStudio.newProject")}</span>
+          </Button>
+        </div>
+        <Show when={props.onExplore}>
+          <div class="studio-row">
+            <Button
+              type="button"
+              variant="ghost"
+              class="studio-row-open"
+              aria-current={exploreCurrent()}
+              onClick={() => props.onExplore?.()}
+            >
+              <Globe2 aria-hidden="true" />
+              <span class="studio-row-name">{t("app.gameStudio.explore")}</span>
+            </Button>
+          </div>
+        </Show>
       </div>
-      <ul class="studio-rows">
-        <For each={props.projects} keyed={(project) => project.id}>
-          {(project) => (
-            <StudioProjectRow
-              project={project()}
-              selected={props.selected === project().id}
-              state={props.states?.[project().id]}
-              onSelect={() => props.onSelect(project().id)}
-              onRename={props.onRename && (() => props.onRename?.(project().id))}
-              onDelete={props.onDelete && (() => props.onDelete?.(project().id))}
-            />
-          )}
-        </For>
-      </ul>
+      <div class="studio-rows" data-settling={props.sharedStates ? undefined : ""}>
+        <Show when={live().length}>
+          <h2 id={liveTitle} class="studio-rows-title" data-live="">
+            {t("app.gameStudio.shareLive")}
+          </h2>
+          {rows(live, liveTitle)}
+        </Show>
+        <Show when={others().length}>
+          <Show when={live().length}>
+            <h2 id={othersTitle} class="studio-rows-title">
+              {t("app.gameStudio.projects")}
+            </h2>
+          </Show>
+          {rows(others, othersTitle)}
+        </Show>
+      </div>
     </nav>
   );
 }

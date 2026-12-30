@@ -13,6 +13,8 @@ import {
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
+import "./terminal.css";
 import { type ITheme, Terminal } from "@xterm/xterm";
 import { createSignal, onSettled, Show } from "solid-js";
 import { terminalPort } from "./terminal-port";

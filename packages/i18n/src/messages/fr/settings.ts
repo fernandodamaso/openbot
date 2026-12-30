@@ -201,6 +201,8 @@ export const messages = {
   "settings.agentDefaults.value": "Par défaut : {value}",
   "settings.agentDefaults.on": "Activé",
   "settings.agentDefaults.off": "Désactivé",
+  "settings.agentDefaults.viewOnly": "Lecture seule",
+  "settings.agentDefaults.full": "Complet",
   "settings.agentDefaults.followDefault": "Par défaut ({value})",
   "settings.agentDefaults.count": "Activé pour {on} sur {total}",
   "settings.agentDefaults.open": "Ouvrir {name}",
@@ -536,6 +538,97 @@ export const messages = {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "Autoriser les agents de l'OpenBot de cet ordinateur à voir et utiliser ses apps. Les agents d'un autre serveur utilisent l'ordinateur de ce serveur.",
+  "settings.tab.glide.description": "Choisissez comment Glide démarre, répond et planifie sur cet ordinateur.",
+  "settings.glide.permissions.title": "Autorisations",
+  "settings.glide.permissions.description": "Glide les utilise pour voir l'écran, utiliser les apps et vous entendre.",
+  "settings.glide.microphone.title": "Micro",
+  "settings.glide.microphone.description": "Permet à Glide d'entendre vos demandes à voix haute.",
+  "settings.glide.start.title": "À l'ouverture de Glide",
+  "settings.glide.talkKey.title": "Touche Push-to-talk",
+  "settings.glide.talkKey.description":
+    "En mode appuyer pour parler, maintenez la touche enfoncée dans n’importe quelle application tant que Glide est ouvert sur Mac et Windows, ou quand la fenêtre Glide est active sur Linux. Relâchez-la pour envoyer la demande.",
+  "settings.glide.start.input.title": "Mode de saisie",
+  "settings.glide.start.input.description":
+    "En mode texte, le micro reste désactivé. En mode appuyer pour parler sur Mac et Windows, maintenez le raccourci de Glide dans n’importe quelle app pour parler.",
+  "settings.glide.start.screen.title": "Partager l'écran",
+  "settings.glide.start.screen.description":
+    "Glide voit et utilise l'écran dès son ouverture. Il ne demande pas à chaque fois.",
+  "settings.glide.voice.title": "Reconnaissance vocale",
+  "settings.glide.voice.description": "Glide utilise le modèle vocal et les langues des réglages Voix.",
+  "settings.glide.reply.title": "Réponses à l'écran",
+  "settings.glide.replySize.title": "Taille du texte",
+  "settings.glide.replySize.description": "Glide utilise cette taille quand le modèle n'en choisit pas.",
+  "settings.glide.replySize.small": "Petite",
+  "settings.glide.replySize.medium": "Moyenne",
+  "settings.glide.replySize.large": "Grande",
+  "settings.glide.replySize.huge": "Très grande",
+  "settings.glide.replyColor.title": "Couleur du texte",
+  "settings.glide.replyColor.description": "Glide utilise cette couleur quand le modèle n'en choisit pas.",
+  "settings.glide.replyColor.automatic": "Automatique",
+  "settings.glide.replyColor.white": "Blanc",
+  "settings.glide.replyColor.yellow": "Jaune",
+  "settings.glide.replyColor.blue": "Bleu",
+  "settings.glide.replyColor.green": "Vert",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Rose",
+  "settings.glide.speakReplies.title": "Lire les réponses",
+  "settings.glide.speakReplies.description":
+    "Lit à voix haute les courtes réponses de Glide et s'arrête dès que vous parlez.",
+  "settings.glide.choice.title": "Réglages du modèle",
+  "settings.glide.model.title": "Modèle",
+  "settings.glide.model.description":
+    "Glide utilise un modèle du serveur actif. Vous n’avez pas besoin d’un agent de discussion.",
+  "settings.glide.model.automatic": "Automatique",
+  "settings.glide.fastMode.title": "Mode rapide",
+  "settings.glide.fastMode.description": "Le modèle répond plus tôt et utilise davantage l'usage de votre forfait.",
+  "settings.tab.wisper.title": "Wisper",
+  "settings.tab.wisper.description": "Dictez du texte dans n'importe quelle app sur cet ordinateur avec un raccourci.",
+  "settings.wisper.enable.title": "Activer Wisper",
+  "settings.wisper.enable.description":
+    "Maintenez ou appuyez sur la touche pour parler afin de transcrire votre voix et la coller au curseur.",
+  "settings.wisper.talkKey.title": "Touche pour parler",
+  "settings.wisper.talkKey.description": "Combinaison globale qui lance Wisper dans toute application.",
+  "settings.wisper.mode.title": "Mode d'activation",
+  "settings.wisper.mode.description":
+    "Choisissez entre maintenir la touche en parlant ou appuyer une fois pour démarrer et arrêter.",
+  "settings.wisper.mode.hold": "Maintenir pour parler",
+  "settings.wisper.mode.toggle": "Appuyer pour basculer",
+  "settings.wisper.keepMicWarm.title": "Garder le micro prêt",
+  "settings.wisper.keepMicWarm.description":
+    "Maintient la capture audio active avec une courte mémoire tampon pour ne jamais couper le premier mot.",
+  "settings.wisper.permissions.title": "Autorisations",
+  "settings.wisper.permissions.description":
+    "Wisper les utilise pour vous entendre et coller le texte dans l'app active.",
+  "settings.wisper.microphone.title": "Microphone",
+  "settings.wisper.microphone.description": "Permet à Wisper d'entendre votre voix.",
+  "settings.wisper.model.section": "Modèle vocal",
+  "settings.wisper.model.title": "Modèle de reconnaissance",
+  "settings.wisper.model.description": "Utilise le modèle vocal local ou cloud choisi dans les réglages Voix.",
+  "settings.wisper.overlay.section": "Indicateur et collage",
+  "settings.wisper.overlayStyle.title": "Style de l'indicateur",
+  "settings.wisper.overlayStyle.description": "Choisissez ce qu'affiche la pilule flottante pendant la dictée.",
+  "settings.wisper.overlayStyle.full": "Complet",
+  "settings.wisper.overlayStyle.minimal": "Minimal",
+  "settings.wisper.idleBehavior.title": "Au repos",
+  "settings.wisper.idleBehavior.description":
+    "Choisissez si la pilule reste visible avec une onde calme ou se rétracte dans le bord inférieur.",
+  "settings.wisper.idleBehavior.ambient": "Onde calme",
+  "settings.wisper.idleBehavior.hide": "Masquer",
+  "settings.wisper.doneHold.title": "Durée d'affichage du résultat",
+  "settings.wisper.doneHold.description":
+    "Combien de temps la pilule reste visible après le collage pour lire la vitesse.",
+  "settings.wisper.doneHold.seconds": "{seconds} s",
+  "settings.wisper.pressEnter.title": "Appuyer sur Entrée après collage",
+  "settings.wisper.pressEnter.description": "Envoie aussitôt le texte collé dans les discussions et formulaires.",
+  "settings.wisper.keepInClipboard.title": "Garder le texte dans le presse-papiers",
+  "settings.wisper.keepInClipboard.description":
+    "Laisse le texte dicté dans le presse-papiers au lieu de restaurer son contenu précédent.",
+  "settings.wisper.pill.sec": "s",
+  "settings.wisper.pill.wpm": "mpm",
+  "settings.wisper.error.microphone": "Impossible d'accéder au microphone.",
+  "settings.wisper.error.accessibility": "Autorisez l'Accessibilité pour coller le texte.",
+  "settings.wisper.error.pasteFailed": "Impossible de coller dans l'app active.",
+  "settings.wisper.error.transcriptionFailed": "Impossible de transcrire votre voix.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Gérer votre apparence dans OpenBot.",
   "settings.tab.mobileConnect.title": "Appli mobile",
@@ -770,6 +863,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Vos connexions sur tous les ordinateurs et téléphones",
   "settings.profile.deletion.dialog.deletedServers":
     "La connexion de vos serveurs à OpenBot, vos adhésions et vos invitations en attente",
+  "settings.profile.deletion.dialog.deletedSites": "Vos sites web et vos apps dans « Explorer »",
   "settings.profile.deletion.dialog.kept": "Conservé",
   "settings.profile.deletion.dialog.keptLocal":
     "Les agents, discussions et fichiers sur vos ordinateurs et serveurs. Ils ne les ont jamais quittés.",
@@ -847,13 +941,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Tous les membres connectés du serveur peuvent demander une mise à jour quand cet ordinateur est inactif. Les propriétaires et les administrateurs peuvent aussi forcer un redémarrage.",
   "settings.hostedSites.title": "Sites publiés",
+  "settings.hostedSites.edits": "Modifications",
+  "settings.hostedSites.paused": "En pause",
+  "settings.hostedSites.manage": "Gérer",
+  "settings.hostedSites.manageLabel": "Gérer {title}",
+  "settings.hostedSites.delete": "Supprimer le site",
   "settings.hostedSites.unavailable": "L’hébergement de sites n’est pas disponible.",
   "settings.hostedSites.usage": { one: "{used} sur {count} site", other: "{used} sur {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Les sites expirent 30 jours après leur publication. Demandez à un agent de publier ou de mettre à jour un site.",
   "settings.hostedSites.empty": "Ce serveur n’a pas encore de site hébergé. Demandez à un agent d’en publier un.",
-  "settings.hostedSites.expires": "Expire le {date}",
-  "settings.hostedSites.expiryUnavailable": "Date d’expiration indisponible",
+  "settings.hostedSites.limitSaveFailed": "Impossible d’enregistrer la limite.",
+  "settings.hostedSites.slotBuyFailed": "Impossible d’ajouter un emplacement de site.",
   "settings.hostedSites.blocked": "Bloqué",
   "settings.hostedSites.unlinked": "Non lié à un serveur",
   "settings.hostedSites.openLabel": "Ouvrir {hostname}",
@@ -950,15 +1047,18 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "La langue que vous parlez. Ce modèle ne connaît que ces langues et ne détecte pas la langue lui-même.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
+    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Le thaï utilise TinyASR ({thaiSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.englishOnly":
     "Bark reconnaît uniquement l’anglais. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
+    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le thaï utilise TinyASR ({thaiSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.automatic": "Automatique",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot détecte sur cet ordinateur quand vous avez fini de parler. Il peut envoyer vos paroles avant la fin de la pause ci-dessous.",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
-    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct Codex et Gemini détecte la fin elle-même.",
+    "Dans une conversation vocale, OpenBot envoie vos mots quand vous arrêtez de parler pendant cette durée. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir. La voix en direct GPT et Gemini détecte la fin elle-même.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personnalisée",
   "settings.voice.pause.range": "Saisissez une durée de {min} à {max} secondes.",
@@ -983,11 +1083,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Lire les réponses à voix haute",
   "settings.voice.speech.readReplies.description":
     "Quand vous dictez un message, la réponse est lue à voix haute. Dictez à nouveau pour l’arrêter.",
-  "settings.voice.speech.codexLive.title": "Voix en direct Codex",
+  "settings.voice.speech.codexLive.title": "Voix en direct GPT",
   "settings.voice.speech.codexLive.description":
-    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec votre connexion Codex. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec la connexion Codex du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
+    "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec la connexion ChatGPT du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",
   "settings.voice.geminiLive.title": "Voix en direct Gemini",
   "settings.voice.geminiLive.description":
     "Les conversations vocales avec n’importe quel agent utilisent Gemini 4 Live avec votre clé d’API Gemini. Votre voix, vos demandes et les réponses de l’agent sont envoyées à Google.",
@@ -1108,6 +1208,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Aucun modèle ici ne connaît encore bien ces langues : {languages}.",
   "settings.voice.model.gradeHelp":
     "Les notes sont l’estimation d’OpenBot de la façon dont un modèle connaît chacune de vos langues, de A (la meilleure) à C. Avec 3 langues ou plus, la ligne affiche la note la plus faible. Un tiret signifie que le modèle ne prend pas en charge la langue.",
+  "settings.voice.model.tinyasr.description":
+    "Le plus rapide. Téléchargement léger par langue, pour 65 langues. Détecte la langue parlée automatiquement, ou vous pouvez en choisir une.",
   "settings.voice.model.parakeetUltra.description":
     "Moins d’erreurs que Parakeet TDT, dans les mêmes 25 langues européennes. Détecte seul la langue parlée.",
   "settings.voice.model.qwen.description":
@@ -1122,11 +1224,14 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
+  "settings.voice.languages.tinyasrDescription":
+    "Choisissez les langues que vous parlez. TinyASR installe l’anglais et un petit pack pour chaque langue ici, et les détecte automatiquement.",
   "settings.voice.languages.description":
-    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
+    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct GPT et Gemini s’attend aussi à entendre ces langues.",
+  "settings.voice.languages.liveDescription": "La voix en direct GPT et Gemini s’attend à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
-    "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues. La voix en direct Codex s’attend aussi à entendre ces langues.",
+    "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues. La voix en direct GPT et Gemini s’attend aussi à entendre ces langues.",
   "settings.voice.languages.search": "Rechercher des langues",
   "settings.voice.languages.chosen": "Vos langues",
   "settings.voice.languages.all": "Toutes les langues",

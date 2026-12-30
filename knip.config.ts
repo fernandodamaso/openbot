@@ -27,6 +27,7 @@ const config: KnipConfig = {
     "cmake",
     "ccache",
     "otool",
+    "lipo",
     "plutil",
     "install_name_tool",
     "ldd",

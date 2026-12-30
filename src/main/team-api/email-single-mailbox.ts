@@ -16,6 +16,7 @@ export function singleMailboxOverview(overview: EmailOverview): EmailOverview {
     ...(overview.domainRules ? { domainRules: overview.domainRules.filter(kept) } : {}),
     ...(overview.order ? { order: { ...overview.order, folders: overview.order.folders.filter(kept) } } : {}),
     ...(overview.sync ? { sync: overview.sync.filter(kept) } : {}),
+    ...(overview.missingCopies ? { missingCopies: overview.missingCopies.filter(kept) } : {}),
   };
 }
 

@@ -161,7 +161,7 @@ const createScheduler = () =>
       openReportThread: tasks.openReportThread.bind(tasks),
       queueHold: () => null,
       routineDeleted: () => Effect.void,
-      checkScriptSkips: () => Effect.succeed(false),
+      runCheckScript: (_run, checkScript) => Effect.succeed({ kind: "wake", scriptName: checkScript }),
       forkRun: (run) => {
         forks.push(Effect.runPromise(run));
       },
@@ -750,6 +750,114 @@ try {
     waits.cancel(owner.id, both);
     assert.ok(!promptText(owner.id, lintWake).includes("Perform the task below now"), "A closed wait runs no task.");
     return { waits: waits.list(owner.id).waits.length };
+  });
+
+  await step("A script event with an almost correct wait ID continues that wait (#45304)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Typo", description: "Waits for jobs", avatarSeed: "wait-typo", avatarHue: null }),
+    );
+    const other = await runCauseEffect(
+      store.createAgent({ name: "Other", description: "Also waits", avatarSeed: "wait-other", avatarHue: null }),
+    );
+    const thread = tasks.create(owner.id, "Follow the export", "user");
+    const event = scheduler.create(
+      parseCreateRoutine({
+        agentId: owner.id,
+        name: "Job ended",
+        instruction: "Check the job.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 9 * * *" },
+        runIn: "thread",
+      }),
+      { recordConversationEvent: false },
+    );
+    const change = (id: string, count: number) => {
+      let left = count;
+      return id.replace(/[0-9a-f]/gu, (digit) => (left-- > 0 ? (digit === "0" ? "1" : "0") : digit));
+    };
+    const send = (waitId?: string) =>
+      runCauseEffect(
+        scheduler.runForScript({
+          agentId: owner.id,
+          routineId: event.id,
+          payload: "exit 0",
+          ...(waitId === undefined ? {} : { waitId }),
+        }),
+      );
+    const answer = ({ waitMatched, wokenWaitId }: Awaited<ReturnType<typeof send>>) => [waitMatched, wokenWaitId];
+    const wokenAt = (agentId: string, waitId: string) =>
+      waits.list(agentId).waits.find((wait) => wait.id === waitId)?.wokenAt;
+    const inChat = await requestInTurn(owner.id, "Tell me when the job ends.");
+    const chatWait = String(awaitEvent(owner.id, owner.threadId ?? "", inChat, "Job runs").value.waitId);
+    const inThread = await requestInTurn(owner.id, "Tell me when the export ends.", thread.taskId);
+    const sideWait = String(awaitEvent(owner.id, thread.threadId, inThread, "Export runs").value.waitId);
+    const elsewhere = await requestInTurn(other.id, "Tell me when the import ends.");
+    const otherWait = String(awaitEvent(other.id, other.threadId ?? "", elsewhere, "Import runs").value.waitId);
+
+    for (const wrong of [change(chatWait, 9), change(otherWait, 2), otherWait, "hello", crypto.randomUUID()]) {
+      const run = await send(wrong);
+      assert.deepEqual(answer(run), [false, undefined], "The answer says that no wait matched.");
+      assert.equal(deliveryTask(run.deliveryId), threads.threadForRoutine(owner.id, event.id)?.taskId);
+      assert.ok(!promptText(owner.id, run.deliveryId ?? "").includes("OpenBot note about the wait"));
+      await finish(owner.id, [run.deliveryId]);
+    }
+    assert.deepEqual([wokenAt(owner.id, chatWait), wokenAt(owner.id, sideWait)], [null, null]);
+    assert.equal(wokenAt(other.id, otherWait), null, "The wait of another agent never wakes.");
+
+    for (const [waitId, count, taskId] of [
+      [chatWait, 2, null],
+      [chatWait.toUpperCase(), 0, null],
+      [sideWait, 8, thread.taskId],
+    ] as const) {
+      const given = change(waitId, count);
+      const run = await send(given);
+      const open = waitId.toLowerCase();
+      assert.deepEqual(answer(run), [false, open], "The answer names the wait that woke.");
+      assert.equal(deliveryTask(run.deliveryId), taskId, "The run goes to the chat that waits.");
+      assert.deepEqual(
+        waits.wokenBy(run.deliveryId ?? "").map((wait) => wait.id),
+        [open],
+      );
+      scheduler = createScheduler();
+      const prompt = promptText(owner.id, run.deliveryId ?? "");
+      const check = prompt.indexOf(`The script named the wait ${given}, which is not open.`);
+      assert.ok(check > prompt.indexOf("--- end of event ---"), "The note is not a part of the script's data.");
+      assert.ok(check < prompt.indexOf("--- open waits that this run wakes ---"), "The agent checks the event first.");
+      await finish(owner.id, [run.deliveryId]);
+    }
+
+    const exact = await send(chatWait);
+    assert.deepEqual(answer(exact), [undefined, undefined]);
+    assert.ok(!promptText(owner.id, exact.deliveryId ?? "").includes("OpenBot note about the wait"));
+    const during = await send(change(chatWait, 2));
+    assert.deepEqual(answer(during), [false, undefined], "An earlier wake of the wait is in progress.");
+    assert.equal(waits.wakeOf(owner.id, chatWait), exact.deliveryId);
+    await runCauseEffect(mailbox.markStarting(exact.deliveryId ?? ""));
+    await runCauseEffect(mailbox.markRunning(exact.deliveryId ?? "", `typo-turn-${++turn}`));
+    await endRun(owner.id, exact.deliveryId ?? "", "completed");
+    await runCauseEffect(mailbox.markStarting(during.deliveryId ?? ""));
+    await runCauseEffect(mailbox.markRunning(during.deliveryId ?? "", `typo-turn-${++turn}`));
+    await endRun(owner.id, during.deliveryId ?? "", "completed");
+    const later = waits.wakeOf(owner.id, chatWait);
+    assert.ok(later && later !== exact.deliveryId, "The run wakes the wait after it ends.");
+    await finish(owner.id, [later]);
+
+    database.connection
+      .prepare("UPDATE agent_waits SET wait_id = ? WHERE wait_id = ?")
+      .run(change(chatWait, 4), sideWait);
+    const unsure = await send(change(chatWait, 2));
+    assert.deepEqual(answer(unsure), [false, undefined], "Two waits are near, so OpenBot selects none.");
+    await finish(owner.id, [unsure.deliveryId]);
+
+    waits.cancel(owner.id, chatWait);
+    waits.cancel(owner.id, change(chatWait, 4));
+    waits.cancel(other.id, otherWait);
+    const late = await send(chatWait);
+    assert.deepEqual(answer(late), [false, undefined], "A late event of a closed wait still runs.");
+    assert.ok(late.deliveryId);
+    await finish(owner.id, [late.deliveryId]);
+    return { chatWait, sideWait };
   });
 
   await step("A run that names a side-thread wait keeps its status in that thread (#42424)", async () => {

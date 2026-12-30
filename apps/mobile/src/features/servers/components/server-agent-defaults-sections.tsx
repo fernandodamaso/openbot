@@ -5,16 +5,11 @@ import { useUniwind } from "uniwind";
 import {
   AgentDefaultsError,
   AgentDefaultsStatus,
-  agentDefaultValueLabel,
+  agentDefaultSummaryLabel,
 } from "@/features/servers/components/agent-defaults-parts";
 import { BackgroundProcessesRow, useBackgroundProcesses } from "@/features/servers/components/background-processes";
 import { HostSettingLinkRow } from "@/features/servers/components/host-setting-pages";
-import {
-  AGENT_DEFAULT_SETTINGS,
-  agentDefaultApplies,
-  agentDefaultOn,
-  useAgentDefaults,
-} from "@/features/servers/model/agent-defaults";
+import { AGENT_DEFAULT_SETTINGS, agentDefaultApplies, useAgentDefaults } from "@/features/servers/model/agent-defaults";
 import {
   SettingsContent,
   SettingsNote,
@@ -59,7 +54,7 @@ export function ServerAgentDefaultsSections({ serverId }: { serverId: string }) 
                         on: format.number(on),
                         total: format.number(agents.length),
                       })
-                    : agentDefaultValueLabel(t, setting.key, agentDefaultOn(overview, setting.key))
+                    : agentDefaultSummaryLabel(t, overview, setting.key)
                 }
                 onPress={() =>
                   router.push({

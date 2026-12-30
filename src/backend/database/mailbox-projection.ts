@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type DatabaseCore, deleteReceiptsOf } from "./database-core";
 import { databaseRow, databaseRows, requiredStringColumn } from "./database-rows";
 
@@ -272,40 +272,60 @@ export class MailboxProjection {
     );
     if (!marker) return null;
     const idempotency: Record<string, string> = {};
-    for (const row of databaseRows(
-      db.prepare("SELECT idempotency_key, message_id FROM projection_mailbox_idempotency").all(),
-    )) {
+    for (const raw of db.prepare("SELECT idempotency_key, message_id FROM projection_mailbox_idempotency").iterate()) {
+      const row = requiredRow(raw);
       idempotency[requiredStringColumn(row, "idempotency_key")] = requiredStringColumn(row, "message_id");
     }
-    const messages = databaseRows(
-      db.prepare("SELECT message_json FROM projection_mailbox_messages ORDER BY created_at, rowid").all(),
-    ).map((row) => JSON.parse(requiredStringColumn(row, "message_json")));
-    const deliveries = databaseRows(
-      db.prepare("SELECT delivery_json FROM projection_deliveries ORDER BY created_at, rowid").all(),
-    ).map((row) => JSON.parse(requiredStringColumn(row, "delivery_json")));
-    const drafts = databaseRows(
-      db.prepare("SELECT metadata_json FROM projection_attachments WHERE owner_kind = 'draft'").all(),
-    ).map((row) => JSON.parse(requiredStringColumn(row, "metadata_json")));
-    const generatedAttachments = databaseRows(
-      db.prepare("SELECT metadata_json FROM projection_attachments WHERE owner_kind = 'generated'").all(),
-    ).map((row) => JSON.parse(requiredStringColumn(row, "metadata_json")));
-    const pausedAgentIds = databaseRows(
-      db.prepare("SELECT agent_id FROM projection_queue_state WHERE paused = 1").all(),
-    ).map((row) => requiredStringColumn(row, "agent_id"));
-    const reactions = databaseRows(
-      db
-        .prepare("SELECT agent_id, message_id, emoji, actor_kind, actor_agent_id, updated_at FROM projection_reactions")
-        .all(),
-    ).map((row) => ({
-      agentId: requiredStringColumn(row, "agent_id"),
-      messageId: requiredStringColumn(row, "message_id"),
-      emoji: requiredStringColumn(row, "emoji"),
-      actor:
-        requiredStringColumn(row, "actor_kind") === "agent"
-          ? { kind: "agent" as const, agentId: requiredStringColumn(row, "actor_agent_id") }
-          : { kind: "user" as const },
-      updatedAt: requiredStringColumn(row, "updated_at"),
-    }));
+    const messages: unknown[] = [];
+    for (const raw of db
+      .prepare("SELECT message_json FROM projection_mailbox_messages ORDER BY created_at, rowid")
+      .iterate()) {
+      messages.push(JSON.parse(requiredStringColumn(requiredRow(raw), "message_json")));
+    }
+    const deliveries: unknown[] = [];
+    for (const raw of db
+      .prepare("SELECT delivery_json FROM projection_deliveries ORDER BY created_at, rowid")
+      .iterate()) {
+      deliveries.push(JSON.parse(requiredStringColumn(requiredRow(raw), "delivery_json")));
+    }
+    const drafts: unknown[] = [];
+    for (const raw of db
+      .prepare("SELECT metadata_json FROM projection_attachments WHERE owner_kind = 'draft'")
+      .iterate()) {
+      drafts.push(JSON.parse(requiredStringColumn(requiredRow(raw), "metadata_json")));
+    }
+    const generatedAttachments: unknown[] = [];
+    for (const raw of db
+      .prepare("SELECT metadata_json FROM projection_attachments WHERE owner_kind = 'generated'")
+      .iterate()) {
+      generatedAttachments.push(JSON.parse(requiredStringColumn(requiredRow(raw), "metadata_json")));
+    }
+    const pausedAgentIds: string[] = [];
+    for (const raw of db.prepare("SELECT agent_id FROM projection_queue_state WHERE paused = 1").iterate()) {
+      pausedAgentIds.push(requiredStringColumn(requiredRow(raw), "agent_id"));
+    }
+    const reactions: Array<{
+      agentId: string;
+      messageId: string;
+      emoji: string;
+      actor: { kind: "agent"; agentId: string } | { kind: "user" };
+      updatedAt: string;
+    }> = [];
+    for (const raw of db
+      .prepare("SELECT agent_id, message_id, emoji, actor_kind, actor_agent_id, updated_at FROM projection_reactions")
+      .iterate()) {
+      const row = requiredRow(raw);
+      reactions.push({
+        agentId: requiredStringColumn(row, "agent_id"),
+        messageId: requiredStringColumn(row, "message_id"),
+        emoji: requiredStringColumn(row, "emoji"),
+        actor:
+          requiredStringColumn(row, "actor_kind") === "agent"
+            ? { kind: "agent" as const, agentId: requiredStringColumn(row, "actor_agent_id") }
+            : { kind: "user" as const },
+        updatedAt: requiredStringColumn(row, "updated_at"),
+      });
+    }
     return {
       version: 3,
       messages,
@@ -317,6 +337,12 @@ export class MailboxProjection {
       reactions,
     };
   }
+}
+
+function requiredRow(value: unknown): DynamicRecord {
+  const row = databaseRow(value);
+  if (!row) throw new Error("Invalid SQLite row.");
+  return row;
 }
 
 type AttachmentRow = [

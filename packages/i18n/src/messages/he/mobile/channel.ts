@@ -42,6 +42,8 @@ export const messages = {
   "mobile.channel.task.resume": "המשך",
   "mobile.channel.task.reassign": "הקצאה מחדש",
   "mobile.channel.task.cancel": "ביטול משימה",
+  "mobile.channel.task.confirmRequest":
+    "הפעולה מבטלת את הבקשה כולה, לא רק את המשימה הזו. סוכנים שעדיין עובדים עליה ייעצרו, ולא יהיה אפשר להמשיך אותה. כדי לשמור על שאר העבודה, אפשר להמשיך את המשימה הזו או להקצות אותה מחדש.",
   "mobile.channel.task.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
   "mobile.channel.task.assignmentLoopMembers":
     "החברים העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",

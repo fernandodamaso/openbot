@@ -1,5 +1,6 @@
 import { CHAT_VISUAL_FRAME_SANDBOX } from "@openbot/contracts/chat-visual";
 import { browserGamePage } from "@openbot/contracts/game-studio";
+import { createStudioExploreCatalog } from "@openbot/team-client/studio-explore-catalog";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { currentText } from "@openbot/ui/text";
 import { onCleanup } from "solid-js";
@@ -12,12 +13,14 @@ import type { WebWorkspace } from "./web-client-context";
 export function webStudioProjectPort(
   workspace: WebWorkspace,
   serverId: string,
+  accountFetch: typeof fetch,
   media: MediaApprovalControls,
   suggestion: (id: string) => PromptSuggestion | undefined,
   limit: StudioProjectPort["limit"],
   speed: () => StudioSpeedPort | undefined,
 ): StudioProjectPort {
   const { runtime } = workspace;
+  const exploreCatalog = createStudioExploreCatalog(accountFetch);
   const exportedPages = new Map<string, string>();
   onCleanup(() => {
     for (const url of exportedPages.values()) URL.revokeObjectURL(url);
@@ -62,6 +65,9 @@ export function webStudioProjectPort(
       popup.document.body.append(frame);
     },
     share: (input) => onServer(() => runtime.studioShare(input)),
+    exploreList: (input) => exploreCatalog.list(input),
+    exploreRecordRemix: (input) => exploreCatalog.recordRemix(input),
+    exploreHost: (input) => onServer(() => runtime.studioExplore(input)),
     app: (input) => onServer(() => runtime.studioApp(input)),
     read: async (id, before) => withoutPreviewUrls(await onServer(() => runtime.conversation(id, before, true))),
     markRead: (id, through) => onServer(() => workspace.markAgentRead(id, through)),
@@ -97,5 +103,6 @@ export function webStudioProjectPort(
     suggestion,
     limit,
     media,
+    wholeApproval: workspace.wholeApproval,
   };
 }

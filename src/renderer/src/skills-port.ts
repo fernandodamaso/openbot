@@ -26,7 +26,9 @@ export interface SkillsPort {
     | "listLibrarySkills"
     | "listMcpServers"
     | "listMcpSignIns"
+    | "manageOpenBotMcp"
     | "mcpSignInApp"
+    | "mcpSignInLinkReady"
     | "mcpSignInPage"
     | "mcpSignInRelay"
     | "openMcpSignInRelay"
@@ -52,6 +54,10 @@ export interface SkillsPort {
   marketplaceAgents: Pick<OpenBotDesktopApi["marketplaceAgents"], "get" | "getListing" | "install" | "list">;
   macAutomation: Pick<OpenBotDesktopApi["macAutomation"], "request">;
   t3Code: Pick<OpenBotDesktopApi["t3Code"], "find">;
+  events: Pick<
+    OpenBotDesktopApi["events"],
+    "getStatus" | "listRoutines" | "saveRoutine" | "verifyNotionWebhook" | "deleteRoutine"
+  >;
   skills: Pick<
     OpenBotDesktopApi["skills"],
     | "get"

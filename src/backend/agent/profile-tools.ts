@@ -41,7 +41,7 @@ const AVATAR_HUE_NAMES = {
   280: "violet",
   320: "magenta",
 } as const satisfies Record<AvatarHue, string>;
-const AVATAR_HUE_CHOICES = `${AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAMES[hue]}`).join(", ")}, or null for automatic`;
+export const AVATAR_HUE_CHOICES = AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAMES[hue]}`).join(", ");
 
 const profileFields = {
   name: z.string().trim().min(1).max(INPUT_LIMITS.agentName),
@@ -51,7 +51,7 @@ const profileFields = {
   avatarHue: z
     .number()
     .int()
-    .refine(isAvatarHue, `Invalid avatar hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
+    .refine(isAvatarHue, `Invalid avatar hue. Use the nearest of ${AVATAR_HUE_CHOICES}, or null for automatic.`)
     .nullable()
     .describe(`${AVATAR_HUES.join("/")} or null.`),
 };
@@ -181,6 +181,72 @@ export const readAgentToolSchema = z
       .optional(),
   })
   .strict();
+
+const advertisedAvatarHue = z
+  .number()
+  .int()
+  .nullable()
+  .optional()
+  .describe(`${AVATAR_HUES.join("/")} or null.`);
+const advertisedBackupModels = z
+  .object({
+    automatic: z.boolean(),
+    order: z.array(z.object({ provider: z.string(), model: z.string() }).catchall(z.unknown())),
+    switchAtPercentLeft: z.number().int().optional(),
+  })
+  .nullable()
+  .describe(
+    "Replaces list ({automatic,order:[{provider,model,providerAccountId?,reasoningEffort?}],switchAtPercentLeft?}); null removes.",
+  );
+
+export const advertisedCreateAgentToolSchema = z.strictObject({
+  name: z.string(),
+  title: z.string().optional(),
+  description: z.string(),
+  avatarSeed: z.string().optional(),
+  avatarHue: advertisedAvatarHue,
+  initialMessage: z.string(),
+  provider: z.string().optional().describe("From list_models; omit for yours."),
+  model: z.string().optional().describe("From list_models."),
+  reasoningEffort: z.string().optional().describe("From list_models."),
+  providerAccountId: z.string().optional().describe("Account id from list_models."),
+  folders: z.array(z.string()).optional().describe("Extra writable host folders (owner approves)."),
+});
+
+export const advertisedListModelsToolSchema = z.strictObject({
+  provider: z.string().optional(),
+  query: z.string().optional().describe("Filter all models by id/name."),
+});
+
+export const advertisedUpdateProfileToolSchema = z.strictObject({
+  agentId: z.string(),
+  name: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  avatarSeed: z.string().optional(),
+  avatarHue: advertisedAvatarHue,
+  avatarPath: z.string().optional().describe("Local PNG/JPEG/WebP <=512 KB; not with avatarSeed."),
+  provider: z.string().optional().describe("From list_models."),
+  model: z.string().optional().describe("From list_models."),
+  reasoningEffort: z.string().optional().describe("From list_models."),
+  providerAccountId: z.string().nullable().optional().describe("Account id, 'default', or null."),
+  providerAccountEmail: z.string().optional(),
+  backupModels: advertisedBackupModels.optional(),
+  access: z.enum(AGENT_ACCESS_MODES).optional().describe("workspace only; user sets full."),
+  computerUse: z.boolean().optional().describe("false disables; user enables."),
+  notifications: z.boolean().optional(),
+});
+
+export const advertisedUpdateAgentsToolSchema = z.strictObject({
+  agentIds: z.array(z.string()).describe("Ids from list_agents."),
+  provider: z.string().optional().describe("From list_models."),
+  model: z.string().optional().describe("From list_models."),
+  reasoningEffort: z.string().optional().describe("From list_models."),
+  backupModels: advertisedBackupModels.optional(),
+  access: z.enum(AGENT_ACCESS_MODES).optional(),
+  computerUse: z.boolean().optional(),
+  notifications: z.boolean().optional(),
+});
 
 export const PROFILE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_models",

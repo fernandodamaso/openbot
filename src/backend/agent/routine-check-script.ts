@@ -1,9 +1,9 @@
-import { execFile } from "node:child_process";
+import { type ExecFileException, execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { extname, join, win32 } from "node:path";
 import { type AgentSummary, isRoutineCheckScriptName, workspaceAccessEnforced } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger } from "@openbot/logging";
+import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { createOpenBotLogger, redactSecrets } from "@openbot/logging";
 import { Effect } from "effect";
 import { cliSpawnTarget } from "../cli";
 import { isPathInside } from "../path-containment";
@@ -17,8 +17,12 @@ import { windowsPowerShellFolder, windowsPowerShellPathEnv } from "../windows-po
 import { workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const ROUTINE_CHECK_SCRIPT_FOLDER = "scripts";
+export const ROUTINE_CHECK_SCRIPT_PROMPT_CHARS = 8_000;
+const ROUTINE_CHECK_SCRIPT_FAILURE_CHARS = 2_000;
 const ROUTINE_CHECK_SCRIPT_TIMEOUT_MS = 60_000;
 const OUTPUT_LIMIT_BYTES = 64 * 1024;
+const TRUNCATION_SNAP_WINDOW = 200;
+const FAILURE_REASON_LIMIT = 200;
 const PASSED_ENVIRONMENT = [
   "PATH",
   "HOME",
@@ -63,24 +67,145 @@ export interface RoutineCheckScriptRun {
   checkScript: string;
   routineId: string;
   scheduledFor: string;
+  redact?: (text: string) => string;
 }
 
-function routineCheckScriptSaysSkip(stdout: string): boolean {
-  const lastLine = stdout
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .at(-1);
-  if (!lastLine) return false;
+export type RoutineCheckScriptResult =
+  | { kind: "skip" }
+  | { kind: "wake"; scriptName: string; output?: string; truncated?: boolean }
+  | { kind: "failed"; scriptName: string; reason: string; output?: string; truncated?: boolean };
+
+export type StoredRoutineCheckScriptResult = Exclude<RoutineCheckScriptResult, { kind: "skip" }>;
+
+export function isStoredRoutineCheckScriptResult(value: unknown): value is StoredRoutineCheckScriptResult {
+  if (!isDynamicRecord(value) || !isString(value.scriptName)) return false;
+  if (value.output !== undefined && !isString(value.output)) return false;
+  if (value.truncated !== undefined && !isBoolean(value.truncated)) return false;
+  if (value.kind === "wake") return true;
+  return value.kind === "failed" && isString(value.reason);
+}
+
+export function shouldStoreRoutineCheckScriptResult(
+  result: RoutineCheckScriptResult,
+): result is StoredRoutineCheckScriptResult {
+  return result.kind === "failed" || (result.kind === "wake" && result.output !== undefined);
+}
+
+interface LineSlice {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function lastNonEmptyLineSlice(text: string): LineSlice | null {
+  let end = text.length;
+  while (end > 0) {
+    const prevNewline = text.lastIndexOf("\n", end - 1);
+    const start = prevNewline === -1 ? 0 : prevNewline + 1;
+    const line = text.slice(start, end).trim();
+    if (line.length > 0) return { start, end, text: line };
+    if (prevNewline === -1) return null;
+    end = prevNewline;
+  }
+  return null;
+}
+
+type WakeControl = "skip" | "bare-wake" | null;
+
+function wakeControlFromValue(value: unknown): WakeControl {
+  if (!isDynamicRecord(value)) return null;
+  if (value.wakeAgent === false) return "skip";
+  if (value.wakeAgent === true && Object.keys(value).length === 1) return "bare-wake";
+  return null;
+}
+
+function parseWakeControl(line: string): WakeControl {
+  if (line.length < 2 || line.charCodeAt(0) !== 123 || line.charCodeAt(line.length - 1) !== 125) return null;
   try {
-    return wakeAgentIsFalse(JSON.parse(lastLine));
+    return wakeControlFromValue(JSON.parse(line));
   } catch {
-    return false;
+    return null;
   }
 }
 
-function wakeAgentIsFalse(value: unknown): boolean {
-  return isDynamicRecord(value) && value.wakeAgent === false;
+function snapHeadEnd(text: string, max: number): number {
+  const limit = Math.min(text.length, max);
+  const floor = Math.max(0, limit - TRUNCATION_SNAP_WINDOW);
+  const breakAt = text.lastIndexOf("\n", limit);
+  return breakAt > floor ? breakAt : limit;
+}
+
+function snapTailStart(text: string, max: number): number {
+  const min = Math.max(0, text.length - max);
+  const ceiling = Math.min(text.length, min + TRUNCATION_SNAP_WINDOW);
+  const breakAt = text.indexOf("\n", min);
+  return breakAt !== -1 && breakAt < ceiling ? breakAt + 1 : min;
+}
+
+export function boundCheckScriptOutput(
+  raw: string,
+  limit: number,
+  redact: (text: string) => string = redactSecrets,
+): { output: string; truncated: boolean } | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+  const safe = redact(trimmed).trim();
+  if (safe.length === 0) return null;
+  if (safe.length <= limit) return { output: safe, truncated: false };
+  const headMax = Math.floor(limit * 0.6);
+  const tailMax = limit - headMax;
+  const headEnd = snapHeadEnd(safe, headMax);
+  const tailStart = snapTailStart(safe, tailMax);
+  const omitted = Math.max(0, tailStart - headEnd);
+  return {
+    output: `${safe.slice(0, headEnd)}\n[... ${omitted} chars omitted ...]\n${safe.slice(tailStart)}`,
+    truncated: true,
+  };
+}
+
+export function parseCheckScriptStdout(
+  scriptName: string,
+  stdout: string,
+  redact: (text: string) => string = redactSecrets,
+  limit = ROUTINE_CHECK_SCRIPT_PROMPT_CHARS,
+): RoutineCheckScriptResult {
+  const last = lastNonEmptyLineSlice(stdout);
+  if (last === null) return { kind: "wake", scriptName };
+  const control = parseWakeControl(last.text);
+  if (control === "skip") return { kind: "skip" };
+  const body = control === "bare-wake" ? stdout.slice(0, last.start) : stdout;
+  const bounded = boundCheckScriptOutput(body, limit, redact);
+  if (!bounded) return { kind: "wake", scriptName };
+  return {
+    kind: "wake",
+    scriptName,
+    output: bounded.output,
+    ...(bounded.truncated ? { truncated: true } : {}),
+  };
+}
+
+interface ExecFailure {
+  error: ExecFileException | Error;
+  stdout: string;
+  stderr: string;
+}
+
+export function describeCheckScriptFailure(
+  error: ExecFailure["error"],
+  redact: (text: string) => string = redactSecrets,
+): string {
+  const code = "code" in error ? error.code : undefined;
+  const killed = "killed" in error ? error.killed : false;
+  const signal = "signal" in error ? error.signal : null;
+  if (code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return `output exceeded ${OUTPUT_LIMIT_BYTES / 1024} KB`;
+  if ((killed && signal === "SIGTERM") || code === "ETIMEDOUT")
+    return `timed out after ${ROUTINE_CHECK_SCRIPT_TIMEOUT_MS / 1000}s`;
+  if (code === "EACCES") return "permission denied (make the script executable)";
+  if (code === "ENOENT") return "command or interpreter not found";
+  if (typeof code === "number") return `exited with code ${code}`;
+  if (typeof signal === "string" && signal.length > 0) return `stopped by signal ${signal}`;
+  const summary = redact(error.message).replace(/\s+/gu, " ").trim();
+  return summary.length > FAILURE_REASON_LIMIT ? `${summary.slice(0, FAILURE_REASON_LIMIT - 3)}...` : summary;
 }
 
 const resolveScript = Effect.fn("routineCheckScript.resolve")(function* (workspacePath: string, checkScript: string) {
@@ -140,7 +265,7 @@ function scriptEnvironment(run: RoutineCheckScriptRun): NodeJS.ProcessEnv {
 }
 
 function runTarget(target: SpawnTarget, cwd: string, env: NodeJS.ProcessEnv) {
-  return Effect.callback<string, Error>((resume, signal) => {
+  return Effect.callback<string, ExecFailure>((resume, signal) => {
     try {
       execFile(
         target.command,
@@ -155,24 +280,44 @@ function runTarget(target: SpawnTarget, cwd: string, env: NodeJS.ProcessEnv) {
           windowsVerbatimArguments: target.windowsVerbatimArguments,
           encoding: "utf8",
         },
-        (error, stdout) => {
-          resume(error ? Effect.fail(error) : Effect.succeed(stdout));
+        (error, stdout, stderr) => {
+          resume(
+            error
+              ? Effect.fail({
+                  error,
+                  stdout: typeof stdout === "string" ? stdout : "",
+                  stderr: typeof stderr === "string" ? stderr : "",
+                })
+              : Effect.succeed(stdout),
+          );
         },
       );
     } catch (error) {
-      resume(Effect.fail(error instanceof Error ? error : new Error(String(error))));
+      resume(
+        Effect.fail({
+          error: error instanceof Error ? error : new Error(String(error)),
+          stdout: "",
+          stderr: "",
+        }),
+      );
     }
   });
 }
 
 export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(function* (run: RoutineCheckScriptRun) {
+  const redact = run.redact ?? redactSecrets;
   const script = yield* resolveScript(run.agent.workspacePath, run.checkScript);
   if (script === null) {
     logger.warn("The routine check script was not found in the scripts folder. The agent wakes.", {
       agentId: run.agent.id,
       routineId: run.routineId,
     });
-    return "wake";
+    const failed: RoutineCheckScriptResult = {
+      kind: "failed",
+      scriptName: run.checkScript,
+      reason: `not found in ${ROUTINE_CHECK_SCRIPT_FOLDER}/`,
+    };
+    return failed;
   }
   const target = spawnTarget(run, script);
   if (target === null) {
@@ -180,20 +325,32 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       agentId: run.agent.id,
       routineId: run.routineId,
     });
-    return "wake";
+    const failed: RoutineCheckScriptResult = {
+      kind: "failed",
+      scriptName: run.checkScript,
+      reason: "cannot run with the agent's workspace access on this platform",
+    };
+    return failed;
   }
-  const stdout = yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
-    Effect.catch((error) =>
-      Effect.sync(() => {
+  return yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
+    Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redact)),
+    Effect.catch((failure) =>
+      Effect.sync((): RoutineCheckScriptResult => {
+        const reason = describeCheckScriptFailure(failure.error, redact);
         logger.warn("The routine check script failed. The agent wakes.", {
           agentId: run.agent.id,
           routineId: run.routineId,
-          error,
+          reason,
         });
-        return null;
+        const rawDetail = failure.stderr.trim().length > 0 ? failure.stderr : failure.stdout;
+        const bounded = boundCheckScriptOutput(rawDetail, ROUTINE_CHECK_SCRIPT_FAILURE_CHARS, redact);
+        return {
+          kind: "failed",
+          scriptName: run.checkScript,
+          reason,
+          ...(bounded ? { output: bounded.output, ...(bounded.truncated ? { truncated: true } : {}) } : {}),
+        };
       }),
     ),
   );
-  if (stdout === null) return "wake";
-  return routineCheckScriptSaysSkip(stdout) ? "skip" : "wake";
 });

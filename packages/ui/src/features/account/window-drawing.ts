@@ -113,7 +113,7 @@ export const GENERIC_WINDOW: WindowDrawing = {
       height: 110,
       corner: "12px",
       marks: [
-        ...Array.from({ length: 8 }, (_, index) => icon(17, 52 + index * 40)),
+        ...Array.from({ length: 6 }, (_, index) => icon(17, 52 + index * 40)),
         icon(17, 772),
         icon(17, 812),
         icon(14, 852, 24),

@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "에이전트의 연결된 앱 사용",
+  "server.mcp.appsShort": "앱",
   "server.mcp.place": "앱이 실행되는 위치",
   "server.mcp.placeLocal": "이 서버의 컴퓨터",
   "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",
@@ -111,7 +113,7 @@ export const messages = {
   "server.add.use.personal": "개인",
   "server.add.use.work": "업무",
   "server.add.license.people": "업무 사용 인원",
-  "server.add.license.minimum": { other: "현재 {count}명이 서버를 사용하고 있어 이보다 적게 선택할 수 없습니다." },
+  "server.add.license.minimum": { other: "현재 라이선스 {count}개가 할당되어 있어 이보다 적게 선택할 수 없어요." },
   "server.add.license.bundle": "묶음 −{percent}%",
   "server.add.license.included": "{license} 포함",
   "server.add.license.includedTrial": "{license} 포함, {date}까지 무료",
@@ -137,6 +139,8 @@ export const messages = {
   "server.local.deleteConfirmDescription": "OpenBot이 서버를 중지하고 에이전트, 채팅, 파일을 휴지통으로 옮겨요.",
   "server.local.deleteDefaultDescription":
     "OpenBot이 다시 시작됩니다. 데이터베이스, 채팅, 에이전트 폴더를 30일간 보관한 후 시스템 휴지통으로 옮깁니다. 공유 파일, 다운로드 및 다른 서버는 그대로 유지됩니다.",
+  "server.local.deleteSharedDescription":
+    "OpenBot이 다시 시작되고 내 계정에서 이 서버를 제거합니다. 이 컴퓨터의 다른 계정이 아직 사용 중이므로 에이전트, 채팅, 파일은 이 컴퓨터에 그대로 유지됩니다.",
   "server.local.pairingHost": "Mobile Connect는 {name} 서버를 사용합니다.",
   "server.local.pairingUnavailable": "소유한 서버를 선택하여 휴대폰을 페어링하거나 휴대폰에서 로그인하세요.",
   "server.local.deletedDefault": "삭제된 로컬 서버",
@@ -144,6 +148,10 @@ export const messages = {
   "server.local.restore": "서버 복원",
   "server.local.restoreDescription":
     "OpenBot이 로컬 파일을 복원하고 다시 시작됩니다. 멤버를 다시 초대해야 할 수 있습니다.",
+  "server.local.leftDescription":
+    "이 컴퓨터의 다른 계정이 이 서버의 에이전트, 채팅, 파일을 아직 사용하고 있습니다. 서버를 내 계정에 다시 추가할 수 있습니다.",
+  "server.local.rejoinDescription":
+    "OpenBot이 이 서버를 내 계정에 다시 표시하고 다시 시작됩니다. 멤버를 다시 초대해야 할 수 있습니다.",
   "server.local.discard": "휴지통으로 이동",
   "server.local.discardDescription":
     "파일을 지금 시스템 휴지통으로 옮깁니다. 이후에는 OpenBot에서 이 서버를 복원할 수 없습니다.",
@@ -662,6 +670,20 @@ export const messages = {
   "server.invite.description":
     "일회용 초대는 24시간 후에 만료돼요. 영구 링크는 만료되지 않으며 링크가 있는 누구나 사용할 수 있어요.",
   "server.invite.method": "초대 방법",
+  "server.organization.owner": "이 서버는 {name}에 속해 있습니다",
+  "server.organization.access": "라이선스가 있는 사람만 참여할 수 있습니다.",
+  "server.organization.inviteDescription": "일회용 초대는 24시간 후 만료됩니다. 영구 링크는 만료되지 않습니다.",
+  "server.organization.emailHint":
+    "조직 소유자 또는 관리자만 라이선스가 없는 사람을 초대할 수 있습니다. 사용하지 않는 라이선스가 부여됩니다.",
+  "server.organization.linkHint":
+    "이미 라이선스가 있는 사람만 링크로 참여할 수 있습니다. 라이선스를 주려면 이메일로 초대하세요.",
+  "server.organization.guest": "게스트",
+  "server.organization.guestLicense": "다른 조직의 라이선스",
+  "server.organization.noLicense": "라이선스 없음",
+  "server.organization.unlicensed":
+    "라이선스가 없는 사람도 계속 접근할 수 있습니다. 설정의 결제에서 라이선스를 할당하세요.",
+  "server.organization.unlicensedAdmin":
+    "라이선스가 없는 사람도 계속 접근할 수 있습니다. 조직 관리자가 라이선스를 할당할 수 있습니다.",
   "server.invite.email": "이메일",
   "server.invite.link": "초대 링크",
   "server.invite.permaLink": "영구 링크",
@@ -687,12 +709,14 @@ export const messages = {
     other:
       "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 결제에서 요금제를 변경하세요.",
   },
+  "server.invite.fullLicense": {
+    other:
+      "이 서버의 멤버는 최대 {count}명이에요. 더 많은 사람을 초대하려면 설정 > 결제에서 라이선스를 추가하세요. 그러면 라이선스 1개당 한 명이 서버에 참여할 수 있어요.",
+  },
   "server.invite.planFullAskOwner": {
     other:
       "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 소유자에게 요금제 변경을 요청하세요.",
   },
-  "server.invite.planFullLicense":
-    "라이선스에 남은 사용자가 없어서 새 사람을 초대하면 라이선스에도 사용자 1명이 추가돼요.",
   "server.invite.qrLabel": "초대 QR 코드",
   "server.invite.qrDescription": "OpenBot 모바일에서 이 코드를 스캔하면 이 서버에 참여할 수 있어요.",
   "server.invite.accepted": "초대를 수락했어요",

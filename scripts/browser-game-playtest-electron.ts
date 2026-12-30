@@ -298,6 +298,22 @@ void launchFixture(fixtureRoot, async () => {
     for (const frame of together.frames)
       assert.deepEqual(nativeImage.createFromDataURL(frame).getSize(), { width: 800, height: 300 });
     recordCases("Two players meet in one room, act on their own screens, and each error names its player.");
+    phase("size");
+    await writeFile(
+      index,
+      `<!doctype html><style>body{margin:0}button{position:fixed;right:0;bottom:0;width:80px;height:40px}</style>
+      <output></output><button></button><script>
+      const size=innerWidth+"x"+innerHeight, output=document.querySelector("output");
+      output.textContent=size;
+      document.querySelector("button").onclick=()=>{output.textContent=size+" clicked"};
+    </script>`,
+    );
+    const corner = { action: "click", x: 1240, y: 880 };
+    const large = decode(await run({ players: 2, width: 1280, height: 900, steps: [corner, { ...corner, player: 2 }] }))
+      .data.states;
+    assert.deepEqual([large[0]?.text, large[0]?.player2?.text], ["1280x900", "1280x900"]);
+    assert.deepEqual([large.at(-1)?.text, large.at(-1)?.player2?.text], ["1280x900 clicked", "1280x900 clicked"]);
+    recordCases("A test that is larger than the display has the requested size, and clicks reach its last corner.");
     phase("isolation");
     registerSecretValue(secret);
     const url = `http://127.0.0.1:${port}/private`;
@@ -360,7 +376,9 @@ void launchFixture(fixtureRoot, async () => {
     await writeFile(index, game(false));
     const loaded = new Promise<BrowserWindow>((resolve) => {
       app.once("browser-window-created", (_event, window) =>
-        window.webContents.once("did-finish-load", () => resolve(window)),
+        window.webContents.on("did-finish-load", () => {
+          if (window.webContents.getURL().startsWith("openbot-visual:")) resolve(window);
+        }),
       );
     });
     const running = Effect.runFork(test({ steps: [{ action: "wait", ms: 3000 }] }));

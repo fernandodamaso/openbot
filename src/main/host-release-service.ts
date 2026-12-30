@@ -9,7 +9,15 @@ class ReleaseCheckFailed extends Schema.TaggedError<ReleaseCheckFailed>()("Relea
 const ReleaseManifest = Schema.Struct({
   version: Schema.String.check(Schema.isMaxLength(64), Schema.isPattern(/^\d+\.\d+\.\d+$/u)),
   files: Schema.Array(Schema.Struct({ url: Schema.String })),
+  stagingPercentage: Schema.optional(Schema.Number),
+  releaseDate: Schema.optional(Schema.String),
 });
+
+export interface LatestReleaseInfo {
+  readonly version: string;
+  readonly stagingPercentage?: number;
+  readonly releaseDate?: string;
+}
 
 type ReleaseTarget = { feed: string; asset: (version: string) => string };
 
@@ -96,12 +104,14 @@ export class HostReleaseService {
     this.#latestVersion = null;
     const target = this.#target;
     return yield* Effect.gen({ self: this }, function* () {
-      const version = yield* Effect.tryPromise({
+      const release = yield* Effect.tryPromise({
         try: (signal) => fetchLatestRelease(target, fetch, signal),
         catch: () => new ReleaseCheckFailed(),
       });
-      this.#latestVersion = version;
-      this.#phase = isNewerRelease(version, this.#options.currentVersion) ? "available" : "up-to-date";
+      const paused = release.stagingPercentage === 0;
+      this.#latestVersion = paused ? null : release.version;
+      this.#phase =
+        !paused && isNewerRelease(release.version, this.#options.currentVersion) ? "available" : "up-to-date";
     }).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
@@ -120,7 +130,13 @@ export class HostReleaseService {
   }).bind(this);
 }
 
-async function fetchLatestRelease(target: ReleaseTarget, request: typeof fetch, signal: AbortSignal): Promise<string> {
+type FetchRequest = (input: string, init?: RequestInit) => Promise<Response>;
+
+async function fetchLatestRelease(
+  target: ReleaseTarget,
+  request: FetchRequest,
+  signal: AbortSignal,
+): Promise<LatestReleaseInfo> {
   const response = await request(`https://github.com/openbot-hub/openbot/releases/latest/download/${target.feed}`, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
@@ -146,10 +162,18 @@ async function fetchLatestRelease(target: ReleaseTarget, request: typeof fetch, 
   const manifest = Schema.decodeUnknownSync(ReleaseManifest)(parse(Buffer.concat(chunks).toString("utf8")));
   if (!isValidSemver(manifest.version) || !manifest.files.some((file) => file.url === target.asset(manifest.version)))
     throw new Error("No compatible release");
-  return manifest.version;
+  return {
+    version: manifest.version,
+    ...(manifest.stagingPercentage === undefined ? {} : { stagingPercentage: manifest.stagingPercentage }),
+    ...(manifest.releaseDate === undefined ? {} : { releaseDate: manifest.releaseDate }),
+  };
 }
 
-export function fetchLatestLinuxRelease(arch: string, request: typeof fetch, signal: AbortSignal): Promise<string> {
+export function fetchLatestLinuxRelease(
+  arch: string,
+  request: FetchRequest,
+  signal: AbortSignal,
+): Promise<LatestReleaseInfo> {
   const target = releaseTarget("linux", arch);
   if (!target) return Promise.reject(new Error("No release for this machine"));
   return fetchLatestRelease(target, request, signal);

@@ -215,6 +215,7 @@ function start(id: SubscriptionId) {
     removeHost: () => Effect.void,
     planChanged: () => Effect.void,
     licenseChanged: () => Effect.void,
+    seatChanged: () => Effect.void,
     schedule: (effect) => work.push(Effect.runPromise(effect)),
     now: () => clock.now,
     fetch: stripe,

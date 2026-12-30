@@ -16,10 +16,17 @@ export const messages = {
   "error.billing.planPaymentFailed":
     "新しいプランの支払いに失敗しました。支払い方法を更新して、もう一度お試しください。",
   "error.billing.planQuoteExpired": "料金が変わりました。新しい料金を確認して、もう一度お試しください。",
-  "error.billing.licenseExists": "このアカウントにはすでにライセンスがあります。代わりにユーザー数を変更してください。",
+  "error.billing.licenseExists":
+    "このアカウントにはすでにライセンスがあります。代わりにライセンス数を変更してください。",
   "error.billing.licenseCurrency": "ライセンスは他のプランと同じ通貨を使う必要があります。",
   "error.billing.planCurrency": "新しいプランは他のプランと同じ通貨を使う必要があります。",
-  "error.billing.licenseUsersInUse": "ライセンスのユーザー数を、現在使っている人数より少なくすることはできません。",
+  "error.billing.licenseUsersInUse":
+    "ライセンス数を、割り当て済みの人数より少なくすることはできません。先に割り当てた人を外してください。",
+  "error.billing.licenseSeatsFull":
+    "すべてのライセンスが使用中です。ライセンスを追加するか、割り当てた人を外してください。",
+  "error.billing.licenseRemovalIncomplete": "この人を一部のサーバーから削除できませんでした。もう一度お試しください。",
+  "error.billing.organizationManagersOnly": "この操作ができるのは、この組織の管理者だけです。",
+  "error.billing.organizationOwnerOnly": "この操作ができるのは、この組織のオーナーだけです。",
   "error.billing.licensePaymentFailed":
     "追加ユーザーの支払いに失敗しました。支払い方法を更新して、もう一度お試しください。",
   "error.billing.licenseUnavailable": "現在ライセンスは利用できません。",
@@ -32,7 +39,7 @@ export const messages = {
     "モデルの安全チェックがプロンプトまたは画像を拒否しました。実在の人物、有名なキャラクター、ブランド、暴力、成人向けの内容はよく拒否されます。内容を変更して、もう一度お試しください。クレジットは使用されていません。",
   "error.billing.mediaResultInvalid":
     "モデルが返したファイルは画像でも動画でもありません。別のモデルをお試しください。",
-  "error.billing.licenseOneUser": "このライセンスは 1 ユーザー分です。ユーザーを追加するには Team に変更してください。",
+  "error.billing.licenseOneUser": "ライセンスは 1 件です。ライセンスを追加するには Team に変更してください。",
   "error.billing.licensePlanChange":
     "このライセンスはそのプランに変更できません。解約してから新しいプランを購入してください。",
   "error.billing.noLicense": "このアカウントにはライセンスがありません。",

@@ -15,12 +15,15 @@ import {
   parseCreditTransferRequest,
 } from "@openbot/contracts/credits";
 import { parseHostedServerLifecycleInput } from "@openbot/contracts/hosted-servers";
+import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import {
   LICENSE_UNAVAILABLE_STATE,
   parseLicenseCheckoutRequest,
   parseLicensePlanRequest,
   parseLicenseRenewalRequest,
+  parseLicenseSeatRequest,
   parseLicenseUsersRequest,
+  parseOrganizationRequest,
 } from "@openbot/contracts/license";
 import { parsePromotionCode } from "@openbot/contracts/promotion-code";
 import { isReferralCode } from "@openbot/contracts/referral";
@@ -48,6 +51,8 @@ import { randomToken, sha256 } from "./crypto";
 import type { CustomServerOffers } from "./custom-server-offers";
 import { runApiResponse } from "./effect-runtime";
 import { ExtensionSignInError, type ExtensionSignInService, extensionSignInSnooze } from "./extension-sign-in";
+import { type CopiedHostList, copiedListResponse, type HostListCopyFailed, requestBookmarks } from "./host-list-copy";
+import type { HostListClientBookmarks } from "./host-list-reads";
 import type { readHostLogo } from "./host-logo";
 import type { HostedServerService } from "./hosted-server-service";
 import { HostedSiteInputError, requireIdempotencyKey } from "./hosted-site-contract";
@@ -58,6 +63,7 @@ import { NO_PAYMENT_DUE } from "./payment-reminders";
 import { type Referrals, referralPageQuery, referralState } from "./referrals";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
 import { startSessionWithTicket } from "./session-start-ticket";
+import { StudioExploreError, type StudioExploreService } from "./studio-explore";
 import { sendTeamInviteEmail } from "./team-invite-email";
 import type { AuthUser, OwnerTransferEmailDelivery, SessionReads, TeamInviteEmailDelivery } from "./types";
 
@@ -113,6 +119,10 @@ export interface BrowserApiServices {
     | "declineOwnerTransfer"
   >;
   sessionStartTicket: () => boolean;
+  copiedHostList?: (
+    user: AuthUser,
+    bookmarks: HostListClientBookmarks,
+  ) => Effect.Effect<CopiedHostList | null, RemoteControlPlaneError | HostListCopyFailed>;
   companySignIn: () => CompanySignInService;
   extensionSignIn: () => ExtensionSignInService;
   hostLogo: (hostId: string, version: string) => ReturnType<typeof readHostLogo>;
@@ -144,6 +154,8 @@ export interface BrowserApiServices {
   accountDeletion: () => AccountDeletion;
   avatarBucket: () => R2Bucket;
   hostedSites: () => Pick<HostedSiteService, "list" | "delete">;
+  studioExplore: () => Pick<StudioExploreService, "recordRemix" | "removeCoverOfDeletedSite">;
+  enforceRemixRateLimit: (userId: string) => Effect.Effect<void, unknown>;
   sourceIp: (request: Request) => string;
   errorResponse: (error: unknown) => Response;
 }
@@ -401,8 +413,11 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
       .unsnooze(user.id)
       .pipe(Effect.as(new Response(null, { status: 204 })), refuseWith(ExtensionSignInError));
   }
-  if (path === "v2/remote/hosts" && request.method === "GET")
+  if (path === "v2/remote/hosts" && request.method === "GET") {
+    const copied = services.copiedHostList ? yield* services.copiedHostList(user, requestBookmarks(request)) : null;
+    if (copied !== null) return copiedListResponse(copied);
     return json(yield* services.remote.listHostsWithTransfers(user));
+  }
   const [, removedHostId] = /^v2\/remote\/hosts\/([^/]+)$/u.exec(path) ?? [];
   if (removedHostId !== undefined && request.method === "DELETE") {
     yield* services.remote.removeOwnedHost(user.id, decodeURIComponent(removedHostId));
@@ -446,6 +461,8 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   if (hosting) return hosting;
   const hostedSites = yield* handleHostedSites(request, path, user, services);
   if (hostedSites) return hostedSites;
+  const studioExplore = yield* handleStudioExplore(request, path, user, services);
+  if (studioExplore) return studioExplore;
   const ownerTransfer = yield* handleOwnerTransfer(request, path, user, services);
   if (ownerTransfer) return ownerTransfer;
   const administration = yield* handleAdministration(request, path, user, services);
@@ -625,6 +642,16 @@ const handleBilling = Effect.fn("BrowserApi.handleBilling")(function* (
     if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
     return json(yield* billing.license.setUsers(user.id, input.users));
   }
+  if (path === "v1/me/license/seats") {
+    const input = parseLicenseSeatRequest(body);
+    if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
+    return json(yield* billing.license.changeSeat(user, input));
+  }
+  if (path === "v1/me/license/organization") {
+    const input = parseOrganizationRequest(body);
+    if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
+    return json(yield* billing.license.renameOrganization(user.id, input));
+  }
   if (path === "v1/me/license/plan") {
     const input = parseLicensePlanRequest(body);
     if (!input) return failure(400, "invalid_billing_request", "The billing request is invalid.");
@@ -742,9 +769,25 @@ const handleHostedSites = Effect.fn("BrowserApi.handleHostedSites")(function* (
   const [, encodedSiteId] = /^v1\/sites\/([^/]+)$/u.exec(path) ?? [];
   if (encodedSiteId === undefined || request.method !== "DELETE") return null;
   const key = requireIdempotencyKey(request);
-  yield* services.hostedSites().delete({ kind: "account", userId: user.id }, decodeURIComponent(encodedSiteId), key);
+  const siteId = decodeURIComponent(encodedSiteId);
+  yield* services.hostedSites().delete({ kind: "account", userId: user.id }, siteId, key);
+  yield* services.studioExplore().removeCoverOfDeletedSite(siteId).pipe(Effect.ignore);
   return json({ deleted: true });
 }, refuseWith(HostedSiteInputError));
+
+const handleStudioExplore = Effect.fn("BrowserApi.handleStudioExplore")(function* (
+  request: Request,
+  path: string,
+  user: AuthUser,
+  services: BrowserApiServices,
+) {
+  const [, encodedAppId] = /^v1\/studio\/explore\/apps\/([^/]+)\/remix$/u.exec(path) ?? [];
+  if (encodedAppId === undefined || request.method !== "POST") return null;
+  yield* services.enforceRemixRateLimit(user.id);
+  const { receiptId } = yield* readJsonObject(request);
+  if (!isIdentifier(receiptId)) return failure(400, "invalid_receipt", "A remix receipt is required.");
+  return json(yield* services.studioExplore().recordRemix(user.id, decodeURIComponent(encodedAppId), receiptId));
+}, refuseWith(StudioExploreError));
 
 const handleOwnerTransfer = Effect.fn("BrowserApi.handleOwnerTransfer")(function* (
   request: Request,

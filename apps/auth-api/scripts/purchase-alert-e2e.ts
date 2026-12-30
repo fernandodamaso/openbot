@@ -129,6 +129,7 @@ async function run(alertUrl: string | undefined, analytics = false) {
       removeHost: () => Effect.void,
       planChanged: () => Effect.void,
       licenseChanged: () => Effect.void,
+      seatChanged: () => Effect.void,
       schedule: (effect) => work.push(Effect.runPromise(effect)),
       now: () => clock.now,
       fetch: async (input, init) => {
@@ -308,10 +309,10 @@ async function purchasesAlertTheOperator() {
     .all(LICENSE_BUYER.id);
   const licenseGrant = licenseGrants[0];
   check(
-    "a paid yearly Team license with 7 users gives its owner 400 free credits for the current month at once, one time",
+    "a paid yearly Team license with 7 users gives its owner's own seat 50 free credits for the current month at once, one time",
     licenseGrants.length === 1 &&
-      licenseGrant?.credits === 400 &&
-      licenseGrant.remaining === 400 &&
+      licenseGrant?.credits === 50 &&
+      licenseGrant.remaining === 50 &&
       Number(licenseGrant.expires_at) - Number(licenseGrant.starts_at) <= 31 * 24 * 3600 * 1000,
     licenseGrants,
   );

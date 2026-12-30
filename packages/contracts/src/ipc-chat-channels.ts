@@ -539,6 +539,13 @@ export function earlierChannelMessages(current: ChannelPage, page: ChannelPage):
   return earlier;
 }
 
+export function cancelEndsOtherChannelWork(tasks: readonly ChannelTask[], taskId: string): boolean {
+  const selected = tasks.find((task) => task.id === taskId);
+  return tasks.some(
+    (task) => task.id !== taskId && task.rootTaskId === selected?.rootTaskId && !finishedChannelTask(task),
+  );
+}
+
 export function mergeChannelTasks(
   newer: readonly ChannelTask[],
   older: readonly ChannelTask[],

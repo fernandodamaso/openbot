@@ -33,6 +33,8 @@ export const messages = {
   "status.messaging.requestInactive": "此请求已不再有效。",
   "status.messaging.onlyRequester": "只有 {user} 可以执行此操作。OpenBot 主机也可以回答。",
   "status.messaging.hostOnly": "只有 OpenBot 主机可以回答此请求。",
+  "status.messaging.approvalTooLong":
+    "此请求过长，无法在此完整显示。请在 OpenBot 主机上的 OpenBot 中阅读全文后再允许。",
   "status.messaging.filesSkipped": "有些文件未发送：{names}。",
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "在 Slack 中回答并询问团队",
@@ -63,6 +65,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent":
     "这里还没有助手能回答。请在 OpenBot 中打开 市场 > 应用 > WhatsApp，然后添加 WhatsApp 调度助手。",
   "status.messaging.whatsappApprovalMenu": "回复 1 批准，回复 2 拒绝。",
+  "status.messaging.whatsappDenyMenu": "回复 2 拒绝。",
   "status.messaging.whatsappStopMenu": "回复“stop”即可停止。",
   "status.messaging.whatsappQuotedMedia": "附件",
   "status.messaging.whatsappPairingCode": "该号码只回答其所有者允许的人。请把这个代码交给所有者：{code}",

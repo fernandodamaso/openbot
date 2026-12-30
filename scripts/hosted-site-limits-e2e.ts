@@ -13,6 +13,7 @@ import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
   HOSTED_SITE_HOST_TOKEN_HEADER,
+  HOSTED_SITE_OPEN_END_HEADER,
   HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
   HOSTED_SITE_SHARED_FREE_LIMIT,
   HOSTED_SITE_UNLINKED_LIMIT,
@@ -143,6 +144,7 @@ class Account {
         `DELETE FROM server_site_limits WHERE owner_user_id = ${id}`,
         `DELETE FROM billing_subscriptions WHERE user_id = ${id}`,
         `DELETE FROM licenses WHERE user_id = ${id}`,
+        `DELETE FROM license_seats WHERE owner_user_id = ${id}`,
         `DELETE FROM remote_memberships WHERE user_id = ${id}`,
         `DELETE FROM remote_hosts WHERE owner_user_id = ${id}`,
         `DELETE FROM auth_sessions WHERE user_id = ${id}`,
@@ -163,14 +165,28 @@ class Account {
     return server;
   }
 
-  setLicense(users: number, status: "active" | "past_due" | "canceled", periodEnd: number) {
+  setLicense(
+    users: number,
+    status: "active" | "past_due" | "canceled",
+    periodEnd: number,
+    benefits: "per seat" | "old" = "per seat",
+  ) {
     const now = Date.now();
+    this.assignSeat(`${this.id}@example.com`);
     d1(
       `DELETE FROM licenses WHERE user_id = ${quote(this.id)};
        INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status,
-         current_period_end, updated_at, tier, billing_interval)
+         current_period_end, updated_at, tier, billing_interval, seats_assigned_at, legacy_benefits_until)
        VALUES (${quote(`sub_${this.id}`)}, ${quote(this.id)}, ${quote(`cus_${this.id}`)}, ${users}, 'eur',
-         ${quote(status)}, ${periodEnd}, ${now}, 'team', 'month')`,
+         ${quote(status)}, ${periodEnd}, ${now}, 'team', 'month', ${now}, ${benefits === "old" ? periodEnd : "NULL"})`,
+      z.unknown(),
+    );
+  }
+
+  assignSeat(email: string) {
+    d1(
+      `INSERT OR REPLACE INTO license_seats(owner_user_id, seat, email, created_at)
+       VALUES (${quote(this.id)}, 1, ${quote(email)}, ${Date.now()})`,
       z.unknown(),
     );
   }
@@ -373,6 +389,21 @@ class Account {
     return this.activate(upload);
   }
 
+  async activatedExpiry(upload: z.infer<typeof uploadSchema>, body: string, openEnd: boolean) {
+    const put = await this.put(upload, body);
+    if (!put.ok) throw new Error(`The file upload failed: ${put.status} ${await put.text()}`);
+    const response = await fetch(`${this.api}/v1/sites/uploads/${upload.uploadId}/activate`, {
+      method: "POST",
+      headers: this.headers(null, {
+        "Idempotency-Key": `e2e-${crypto.randomUUID()}`,
+        ...(openEnd ? { [HOSTED_SITE_OPEN_END_HEADER]: "1" } : {}),
+      }),
+    });
+    if (!response.ok) throw new Error(`The activation failed: ${response.status} ${await response.text()}`);
+    const { expiresAt } = z.object({ expiresAt: z.string().nullable() }).parse(await response.json());
+    return expiresAt === null ? null : Date.parse(expiresAt);
+  }
+
   async activate(upload: z.infer<typeof uploadSchema>, releaseKey?: string): Promise<Publish> {
     const activate = await fetch(`${this.api}/v1/sites/uploads/${upload.uploadId}/activate`, {
       method: "POST",
@@ -494,10 +525,10 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async "license-pool"(account) {
     const first = account.addServer("first");
     const second = account.addServer("second");
-    account.setLicense(2, "active", Date.now() + 30 * DAY);
+    account.setLicense(2, "active", Date.now() + 30 * DAY, "old");
     await account.publishMany(first, 4);
     await account.publishMany(second, 2);
-    record("license-pool", "2 users give 6 sites on two servers", true, "4 + 2 published");
+    record("license-pool", "a license from before the seat change keeps 6 sites for 2 users", true, "4 + 2 published");
     expectRefused("license-pool", "the 7th site is refused", await account.publish(first), "share 6 active sites");
     await expectList("license-pool", "the list shows the effective limit", account, first, {
       limit: 4,
@@ -505,7 +536,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       reason: "shared",
       sites: 4,
     });
-    account.setLicense(3, "active", Date.now() + 30 * DAY);
+    account.setLicense(3, "active", Date.now() + 30 * DAY, "old");
     expectPublished("license-pool", "a third user gives a 7th site", await account.publish(second));
     await expectList("license-pool", "the second server gets the free slots", account, second, {
       limit: 5,
@@ -513,6 +544,13 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       reason: "shared",
       sites: 3,
     });
+    account.setLicense(3, "active", Date.now() + 30 * DAY);
+    expectRefused(
+      "license-pool",
+      "after that period a licensed account has 3 sites, not 3 for each seat",
+      await account.publish(second),
+      "share 3 active sites",
+    );
     account.setLicense(3, "past_due", Date.now() - DAY);
     expectRefused("license-pool", "a lapsed license gives the free pool", await account.publish(first), FREE_POOL_FULL);
     await expectList("license-pool", "a lapsed license deletes no site", account, first, {
@@ -536,7 +574,12 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     account.setLicense(1, "active", Date.now() + 30 * DAY);
     account.setPlan(paid, "starter");
     await account.publishMany(pool, 3);
-    expectRefused("server-plan", "the pool of 1 user holds 3 sites", await account.publish(pool), "share 3");
+    expectRefused(
+      "server-plan",
+      "the pool of a licensed account holds 3 sites",
+      await account.publish(pool),
+      "share 3",
+    );
     await account.publishMany(paid, STARTER);
     record("server-plan", "the Starter server has its own sites", true, `${STARTER} published with a full pool`);
     expectRefused(
@@ -588,7 +631,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async "account-cap"(account) {
     const pool = account.addServer("pool");
     const custom = account.addServer("custom");
-    account.setLicense(200, "active", Date.now() + 30 * DAY);
+    account.setLicense(200, "active", Date.now() + 30 * DAY, "old");
     account.setCustomLimit(custom, 1);
     account.insertActiveSites(pool, 300);
     await nextTurn();
@@ -610,20 +653,31 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     const free = account.addServer("free");
     const paid = account.addServer("paid");
     account.setPlan(paid, "starter");
-    const expectDays = async (step: string, server: Server | null, description: string | undefined, days: number) => {
+    const expectNoEnd = async (step: string, server: Server | null, description: string | undefined) => {
       const published = await account.publish(server, description);
       if (!published.ok) throw new Error(`${step}: ${published.code} ${published.message}`);
       const { sites } = await account.list(server);
       const site = sites.find(({ id }) => id === published.siteId);
-      const left = (Date.parse(site?.expiresAt ?? "") - Date.now()) / DAY;
-      record("shared-app-lifetime", step, Math.abs(left - days) < 0.1, `${left.toFixed(2)} days`);
+      record("shared-app-lifetime", step, site?.expiresAt === null, String(site?.expiresAt));
     };
-    await expectDays("a free app link stays for 30 days", null, SHARED_GAME_DESCRIPTION, 30);
-    await expectDays("a free server keeps an app link for 30 days", free, SHARED_GAME_DESCRIPTION, 30);
-    await expectDays("a paid server keeps an app link for a year", paid, SHARED_GAME_DESCRIPTION, 365);
-    await expectDays("a paid server keeps another site for 30 days", paid, undefined, 30);
-    account.setLicense(1, "active", Date.now() + 30 * DAY);
-    await expectDays("a license keeps an app link for a year", null, SHARED_GAME_DESCRIPTION, 365);
+    await expectNoEnd("a free app link has no end date", null, SHARED_GAME_DESCRIPTION);
+    await expectNoEnd("an app link of a free server has no end date", free, SHARED_GAME_DESCRIPTION);
+    await expectNoEnd("an app link of a paid server has no end date", paid, SHARED_GAME_DESCRIPTION);
+    await expectNoEnd("another site has no end date", paid, undefined);
+    const expiryFor = async (openEnd: boolean) => {
+      const started = await account.start(paid);
+      if (!started.ok) throw new Error(`The site was refused: ${started.code} ${started.message}`);
+      return account.activatedExpiry(started.upload, started.body, openEnd);
+    };
+    const current = await expiryFor(true);
+    record("shared-app-lifetime", "a current app gets no end date", current === null, String(current));
+    const earlier = await expiryFor(false);
+    record(
+      "shared-app-lifetime",
+      "an earlier app version gets a far end date",
+      earlier !== null && earlier > Date.now() + 300 * DAY,
+      String(earlier),
+    );
   },
 
   async "replace-retry"(account) {
@@ -679,6 +733,13 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       "a replace of a deleted site says that the site was deleted",
       !deleted.ok && deleted.code === "site_deleted",
       deleted.ok ? "a session started" : deleted.code,
+    );
+    const missing = await account.start(null, "site-without-a-row");
+    record(
+      "replace-retry",
+      "a replace of a site with no row says that the site was deleted",
+      !missing.ok && missing.code === "site_deleted",
+      missing.ok ? "a session started" : missing.code,
     );
   },
 
@@ -800,7 +861,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     writeFileSync(join(sourcePath, "index.html"), "<!doctype html><title>e2e</title>");
     let fault: Fault | null = null;
     const desktop = account.desktop(server, () => fault);
-    const limitText = sourceText("error.site.sharedLimit");
+    const limitText = sourceText("error.site.sharedLimitLicensed");
     async function publish(title: string, next: Fault | null = null) {
       fault = next;
       const input = { sourcePath, title, description: "A site that checks the recovery" };
@@ -1192,6 +1253,10 @@ async function publishFromExtraServer(account: Account) {
     (line) => child.output.write(line),
     (path) => path,
   );
+  let signIns = 0;
+  bridge.onSignedIn(() => {
+    signIns += 1;
+  });
   bridge.setSignedIn(true);
   createInterface({ input: child.input }).on("line", (line) => {
     const command = JSON.parse(line);
@@ -1259,7 +1324,13 @@ async function publishFromExtraServer(account: Account) {
     published = false;
     const signedOut = await failure(service.publish(input));
     check("a signed-out desktop app asks for a sign-in", signedOut === sourceText("error.auth.signInFirst"), signedOut);
+    const signInsBefore = signIns;
     bridge.setSignedIn(true);
+    check(
+      "a sign-in starts the site work that waited for it, and a sign-out does not",
+      signInsBefore === 1 && signIns === 2,
+      `${signIns} sign-ins`,
+    );
     published = true;
 
     await runCauseEffect(service.delete(site.id));

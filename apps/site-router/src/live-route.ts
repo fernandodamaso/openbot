@@ -12,10 +12,18 @@ export const LIVE_HEADERS = {
   owner: "X-OpenBot-Live-Owner",
   visitor: "X-OpenBot-Live-Visitor",
   site: "X-OpenBot-Live-Site",
+  siteId: "X-OpenBot-Live-Site-Id",
   account: "X-OpenBot-Live-Account",
+  creditCap: "X-OpenBot-Live-Credit-Cap",
   closed: "X-OpenBot-Live-Closed",
   opens: "X-OpenBot-Live-Opens",
 } as const;
+
+export interface LiveRouteMeta {
+  account?: string | undefined;
+  siteId?: string | undefined;
+  liveCreditCap?: number | undefined;
+}
 
 export interface LivePause {
   askAgainAt: number;
@@ -61,7 +69,7 @@ const KNOWN_CONFIGS = 500;
 const KNOWN_CLOSED = 5_000;
 const KNOWN_WITHOUT_DATA_MS = 60_000;
 const configs = new Map<string, LiveAppConfig>();
-const closedApps = new Map<string, LivePause>();
+const closedApps = new Map<string, LivePause & { cap: number }>();
 const withoutData = new Map<string, number>();
 
 export function isLivePath(pathname: string): boolean {
@@ -121,18 +129,18 @@ export async function isWithinRate(limiter: RateLimiter | undefined, key: string
   }
 }
 
-function knownPause(hostname: string): LivePause | undefined {
+function knownPause(hostname: string, creditCap: number): LivePause | undefined {
   const pause = closedApps.get(hostname);
-  if (pause && pause.askAgainAt > Date.now()) return pause;
+  if (pause && pause.askAgainAt > Date.now() && creditCap <= pause.cap) return pause;
   closedApps.delete(hostname);
   return undefined;
 }
 
-function rememberClosed(hostname: string, response: Response): void {
+function rememberClosed(hostname: string, response: Response, creditCap: number): void {
   const askAgainAt = Number(response.headers.get(LIVE_HEADERS.closed));
   if (!askAgainAt) return;
   if (closedApps.size >= KNOWN_CLOSED) closedApps.clear();
-  closedApps.set(hostname, { askAgainAt, opensAt: Number(response.headers.get(LIVE_HEADERS.opens)) });
+  closedApps.set(hostname, { askAgainAt, opensAt: Number(response.headers.get(LIVE_HEADERS.opens)), cap: creditCap });
 }
 
 function isWithoutData(hostname: string): boolean {
@@ -189,7 +197,7 @@ export async function liveResponse(
   env: LiveBindings,
   url: URL,
   config: LiveAppConfig | null,
-  account?: string,
+  meta?: LiveRouteMeta,
 ): Promise<Response> {
   const { LIVE_SITES: sites, LIVE_ROOMS: rooms } = env;
   const path = url.pathname.slice(LIVE_APP_PATH.length);
@@ -209,7 +217,8 @@ export async function liveResponse(
   if (owner && config && !(await hasOwnerKey(request, config.ownerKeyHash))) return liveRefusal(401, "failed");
   const hostname = url.hostname.toLowerCase();
   const address = visitorAddress(request);
-  const pause = owner || path === LIVE_PAUSE_FILE ? undefined : knownPause(hostname);
+  const creditCap = meta?.liveCreditCap ?? 0;
+  const pause = owner || path === LIVE_PAUSE_FILE ? undefined : knownPause(hostname, creditCap);
   const allowed =
     !pause &&
     (await isWithinRate(env.LIVE_VISITOR_RATE, `${owner ? "owner" : "visitor"}:${hostname}:${address}`)) &&
@@ -223,7 +232,9 @@ export async function liveResponse(
   if (owner) headers.set("Authorization", request.headers.get("Authorization") ?? "");
   else headers.set(LIVE_HEADERS.visitor, await visitorId(address, hostname));
   if (config && !owner) headers.set(LIVE_HEADERS.owner, config.ownerKeyHash);
-  if (account) headers.set(LIVE_HEADERS.account, account);
+  if (meta?.account) headers.set(LIVE_HEADERS.account, meta.account);
+  if (meta?.siteId) headers.set(LIVE_HEADERS.siteId, meta.siteId);
+  headers.set(LIVE_HEADERS.creditCap, String(creditCap));
   let body: string | undefined;
   if (request.method === "POST") {
     const text = await limitedText(request);
@@ -235,7 +246,7 @@ export async function liveResponse(
     path === "room"
       ? await openRoom(url, headers, sites.get(sites.idFromName(hostname)), rooms)
       : await sites.get(sites.idFromName(hostname)).fetch(forwarded);
-  rememberClosed(hostname, response);
+  rememberClosed(hostname, response, creditCap);
   if (owner && !config && response.status === 404) rememberWithoutData(hostname);
   return socket ? socketAnswer(response) : response;
 }

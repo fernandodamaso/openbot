@@ -32,6 +32,7 @@ import {
   type ImportAttachmentsInput,
   type InterruptTurnInput,
   isAgentAccess,
+  isAgentAutomationLevel,
   isAgentBackupModelChoice,
   isAgentBackupModels,
   isAgentCompactionSize,
@@ -897,6 +898,11 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (value.allowAutomation !== null && !isBoolean(value.allowAutomation))
       throw new Error("Invalid automation value.");
     result.allowAutomation = value.allowAutomation;
+  }
+  if (value.automationLevel !== undefined) {
+    if (value.automationLevel !== null && !isAgentAutomationLevel(value.automationLevel))
+      throw new Error("Invalid automation value.");
+    result.automationLevel = value.automationLevel;
   }
   if (value.allowNewChat !== undefined) {
     if (value.allowNewChat !== null && !isBoolean(value.allowNewChat)) throw new Error("Invalid new chat value.");

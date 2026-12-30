@@ -27,7 +27,7 @@ import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
-import { automaticWithoutPreferredLanguages } from "../conversation/voice-languages";
+import { automaticWithoutPreferredLanguages, tinyAsrInstalled } from "../conversation/voice-languages";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
@@ -42,6 +42,7 @@ interface SettingsVoiceState {
 }
 
 const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
+  tinyasr: null,
   "parakeet-tdt-0.6b-v3": null,
   "parakeet-unified-en-0.6b": null,
   "bark-3.0-plus": null,
@@ -213,6 +214,11 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
     if (!current) return;
+    const keepTinyAsrReady = tinyAsrInstalled(
+      current,
+      state.statuses.tinyasr?.phase,
+      state.server?.routes.dictation === true,
+    );
     const merged = { ...current, ...patch };
     const next: VoiceSettings = {
       modelId: merged.modelId,
@@ -231,6 +237,20 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
         setState((draft) => {
           draft.settings = saved;
         });
+        if (
+          keepTinyAsrReady &&
+          saved.modelId === "tinyasr" &&
+          (patch.preferredLanguages !== undefined || patch.language !== undefined)
+        ) {
+          void voicePort()
+            .voice.getModelStatus()
+            .then((status) => {
+              setStatus(status);
+              if (generation === saveGeneration && status.modelId === "tinyasr" && status.phase === "missing")
+                download("tinyasr");
+            })
+            .catch(() => undefined);
+        }
       })
       .catch((error: unknown) => {
         if (generation === saveGeneration)
@@ -457,6 +477,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setGeminiLive,
     saveGeminiLiveKey: (key: string) => setGeminiLiveKey(key),
     removeGeminiLiveKey: () => setGeminiLiveKey(null),
+    setSmartTurn: (smartTurn: boolean) => void saveSpeech({ smartTurn }),
     setTurnPause,
     setSpeechVoice: (voice: SpeechVoice) =>
       void saveSpeech({ voice }).then((saved) =>

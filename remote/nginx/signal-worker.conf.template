@@ -1,3 +1,9 @@
+upstream openbot_signal_worker_${SIGNAL_WORKER_PORT} {
+  server 127.0.0.1:${SIGNAL_WORKER_PORT};
+  keepalive 64;
+  keepalive_requests 100000;
+}
+
 server {
   listen 127.0.0.1:8444 ssl proxy_protocol;
   set_real_ip_from 127.0.0.0/8;
@@ -8,18 +14,53 @@ server {
   ssl_certificate_key /var/lib/docker/volumes/openbot-remote_acme-data/_data/certificates/${SIGNAL_DOMAIN}.key;
   ssl_protocols TLSv1.2 TLSv1.3;
   ssl_prefer_server_ciphers off;
+  gzip off;
+  reset_timedout_connection on;
+  ssl_session_cache shared:SSL:50m;
+  ssl_session_timeout 1d;
+  ssl_buffer_size 4k;
+  access_log /var/log/nginx/access.log combined buffer=64k flush=5s;
   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-  proxy_bind $openbot_signal_source;
 
   location = /metrics {
     return 404;
+  }
+
+  location = /health/ready {
+    access_log off;
+    proxy_cache openbot_health;
+    proxy_cache_valid 200 1s;
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 2s;
+    proxy_pass http://openbot_signal_worker_${SIGNAL_WORKER_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 5s;
+    proxy_send_timeout 5s;
+  }
+
+  location = /health/live {
+    access_log off;
+    proxy_cache openbot_health;
+    proxy_cache_valid 200 1s;
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 2s;
+    proxy_pass http://openbot_signal_worker_${SIGNAL_WORKER_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 5s;
+    proxy_send_timeout 5s;
   }
 
   location /v1/mcp/ {
     access_log off;
     error_log /dev/null;
     client_max_body_size 512k;
-    proxy_pass http://127.0.0.1:${SIGNAL_WORKER_PORT};
+    proxy_pass http://openbot_signal_worker_${SIGNAL_WORKER_PORT};
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header Connection "";
@@ -37,7 +78,7 @@ server {
     access_log off;
     error_log /dev/null;
     client_max_body_size 512k;
-    proxy_pass http://127.0.0.1:${SIGNAL_WORKER_PORT};
+    proxy_pass http://openbot_signal_worker_${SIGNAL_WORKER_PORT};
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header Connection "";
@@ -49,7 +90,23 @@ server {
     proxy_send_timeout 12s;
   }
 
+  location /internal/ {
+    access_log off;
+    client_max_body_size 512k;
+    proxy_pass http://openbot_signal_worker_${SIGNAL_WORKER_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Connection "";
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_request_buffering on;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 10s;
+    proxy_send_timeout 10s;
+  }
+
   location / {
+    proxy_bind $openbot_signal_source;
     proxy_pass http://127.0.0.1:${SIGNAL_WORKER_PORT};
     proxy_http_version 1.1;
     proxy_set_header Host $host;

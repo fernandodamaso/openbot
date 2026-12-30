@@ -139,6 +139,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Há streams do computador anfitrião demais abertos.",
   "error.remote.streamSocketFailed": "O socket de stream do computador anfitrião falhou.",
   "error.remote.signalRecoveryFailed": "A recuperação do Signal remoto falhou.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este computador não conseguiu se conectar a tempo ao serviço de conexão do OpenBot. Verifique a conexão com a internet, a VPN ou o proxy e tente novamente.",
   "error.remote.signalTimeout": "A conexão com o Signal remoto excedeu o tempo limite.",
   "error.remote.serverConnectionReplaced": "A conexão com o servidor foi trocada.",
   "error.remote.selectedServerOffline": "O servidor selecionado está offline.",
@@ -230,10 +232,14 @@ export const messages = {
   "error.remote.directoryTimeout": "O serviço do OpenBot não respondeu a tempo. Tente novamente.",
   "error.remote.inviteAlreadyUsed": "Este convite já foi usado. Peça um novo convite.",
   "error.remote.inviteNotFound": "Este convite não existe ou expirou. Peça um novo convite.",
-  "error.remote.licenseUsersFull":
-    "A licença do proprietário do servidor não tem usuários livres. Peça ao proprietário para adicionar um usuário à licença.",
   "error.remote.memberLimitReached":
     "Este computador anfitrião atingiu o limite de membros. Peça ao proprietário para liberar espaço.",
+  "error.remote.organizationLicenseNeeded":
+    "Este servidor pertence a uma organização. Peça a um admin da organização para convidar esta pessoa.",
+  "error.remote.organizationLicensesFull":
+    "Todas as licenças da organização estão em uso. Peça ao proprietário para adicionar uma licença.",
+  "error.remote.organizationMembersOnly":
+    "Este servidor pertence a uma organização. Para entrar, peça uma licença ao proprietário ou a um admin.",
   "error.remote.hostNotRegistered": "Este computador anfitrião não está mais registrado no serviço do OpenBot.",
   "error.remote.membershipEnded":
     "Você não é mais membro deste computador anfitrião. Peça um novo convite ao proprietário.",

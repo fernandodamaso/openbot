@@ -1,10 +1,11 @@
-import MaskedView from "@react-native-masked-view/masked-view";
+import { useThemeColor } from "heroui-native/hooks";
+import { useId } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { useCSSVariable } from "uniwind";
 
 import { ProgressiveSheetBlur } from "@/shared/components/progressive-sheet-blur";
-import { useEdgeMaskWidth } from "@/shared/lib/edge-mask-width";
 import { isIOS } from "@/shared/lib/platform";
 
 const FADE_STOPS = [
@@ -45,38 +46,42 @@ interface SheetScrollEdgeEffectProps {
   androidBarCover?: AndroidBarCover;
 }
 
+function AndroidScrollEdgeEffect({
+  style,
+  surface,
+  androidBarCover,
+}: {
+  style: StyleProp<ViewStyle>;
+  surface: "canvas" | "sheet";
+  androidBarCover?: AndroidBarCover;
+}) {
+  const background = useThemeColor("background");
+  const sheet = useCSSVariable("--openbot-bg-sheet");
+  const gradientId = `sheet-scroll-edge-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const color = androidBarCover?.color ?? String(surface === "sheet" ? (sheet ?? background) : background);
+  const stops = androidBarCover ? barCoverStops(androidBarCover) : FADE_STOPS;
+  return (
+    <View pointerEvents="none" style={style}>
+      <Svg height="100%" width="100%">
+        <Defs>
+          <LinearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+            {stops.map(({ offset, opacity }) => (
+              <Stop key={`${offset}-${opacity}`} offset={offset} stopColor={color} stopOpacity={opacity} />
+            ))}
+          </LinearGradient>
+        </Defs>
+        <Rect fill={`url(#${gradientId})`} height="100%" width="100%" />
+      </Svg>
+    </View>
+  );
+}
+
 export function SheetScrollEdgeEffect({
   style,
   surface = "canvas",
   fadeStart = 0,
   androidBarCover,
 }: SheetScrollEdgeEffectProps) {
-  const maskWidth = useEdgeMaskWidth();
   if (isIOS) return <ProgressiveSheetBlur style={style} surface={surface} fadeStart={fadeStart} />;
-
-  const stops = androidBarCover ? barCoverStops(androidBarCover) : FADE_STOPS;
-  return (
-    <View pointerEvents="none" style={style}>
-      <MaskedView
-        style={{ flex: 1 }}
-        maskElement={
-          <Svg height="100%" width={maskWidth}>
-            <Defs>
-              <LinearGradient id="sheet-scroll-edge-mask" x1="0" x2="0" y1="0" y2="1">
-                {stops.map(({ offset, opacity }) => (
-                  <Stop key={offset} offset={offset} stopColor="#000000" stopOpacity={opacity} />
-                ))}
-              </LinearGradient>
-            </Defs>
-            <Rect fill="url(#sheet-scroll-edge-mask)" height="100%" width={maskWidth} />
-          </Svg>
-        }
-      >
-        <View
-          className={surface === "sheet" ? "flex-1 bg-sheet" : "flex-1 bg-background"}
-          style={androidBarCover?.color ? { backgroundColor: androidBarCover.color } : undefined}
-        />
-      </MaskedView>
-    </View>
-  );
+  return <AndroidScrollEdgeEffect style={style} surface={surface} androidBarCover={androidBarCover} />;
 }

@@ -44,6 +44,7 @@ export interface OpenCodeHarness {
   script: ModelScript;
   writeGlobalConfig(config: { readonly [key: string]: Json }): Promise<void>;
   createClient(options?: Pick<Partial<ProviderClientContext>, "mcpServers" | "openCodeHost">): AgentClient;
+  createProfileClient(): AgentClient;
   stop(): Promise<void>;
 }
 
@@ -186,6 +187,12 @@ export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarnes
   const endpoint = sparkEndpoint(modelUrl);
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   await run(cli.executable, ["service", "set", "port", String(await freePort())], { env: process.env });
+  const context: ProviderClientContext = {
+    apiKey: () => null,
+    customProviders: () => [endpoint],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  };
 
   return {
     root,
@@ -204,13 +211,14 @@ export async function startOpenCodeHarness(name: string): Promise<OpenCodeHarnes
       await writeFile(join(root, "config", "opencode", "opencode.json"), `${JSON.stringify(value)}${NL}`);
     },
     createClient(options = {}) {
-      const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
-        apiKey: () => null,
-        customProviders: () => [endpoint],
-        mcpServers: () => [],
-        providerStateDirectory: join(root, "provider-state"),
-        ...options,
-      });
+      const client = requireProviderDriver("opencode").createClient(cli, 60_000, { ...context, ...options });
+      clients.push(client);
+      return client;
+    },
+    createProfileClient() {
+      const { createProfileClient } = requireProviderDriver("opencode");
+      if (!createProfileClient) throw new Error("OpenCode has no client for turns without tools.");
+      const client = createProfileClient(cli, 60_000, context);
       clients.push(client);
       return client;
     },

@@ -39,6 +39,8 @@ export const messages = {
   "mobile.channel.task.resume": "Continuar",
   "mobile.channel.task.reassign": "Reasignar",
   "mobile.channel.task.cancel": "Cancelar tarea",
+  "mobile.channel.task.confirmRequest":
+    "Esto cancela toda la solicitud, no solo esta tarea. Los agentes que aún trabajan en ella se detienen y no podrás continuarla. Para conservar el resto del trabajo, continúa o reasigna esta tarea.",
   "mobile.channel.task.assignmentLoop":
     "{names} se pasaron esta tarea demasiadas veces. Se detuvo para evitar un bucle.",
   "mobile.channel.task.assignmentLoopMembers":

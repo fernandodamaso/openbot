@@ -31,6 +31,10 @@ export const AlarmClock: readonly IconShape[] = [
   ["path", { d: "M2 5l3-3m10 0 3 3M5 16l-1.5 2M15 16l1.5 2" }],
   ["path", { "data-icon-motion": "clock", d: "M10 7.5V11l2.25 1.5" }],
 ];
+export const AppTile: readonly IconShape[] = [
+  ["rect", { x: "2.25", y: "2.25", width: "15.5", height: "15.5", rx: "4.5" }],
+  ["path", { "data-icon-motion": "spark", d: "M10 5.5q.8 3.7 4.5 4.5-3.7.8-4.5 4.5-.8-3.7-4.5-4.5 3.7-.8 4.5-4.5Z" }],
+];
 export const AppWindow: readonly IconShape[] = [
   ["rect", { x: "2", y: "3", width: "16", height: "14", rx: "3" }],
   ["path", { d: "M2 7.75h16" }],
@@ -160,6 +164,10 @@ export const Building: readonly IconShape[] = [
   ["path", { d: "M7.75 6h.25m4 0h.25m-4.5 4H8m4 0h.25" }],
   ["path", { "data-icon-motion": "page-right", d: "M8 18v-4h4v4" }],
 ];
+export const Calculator: readonly IconShape[] = [
+  ["rect", { x: "3.5", y: "2", width: "13", height: "16", rx: "3" }],
+  ["path", { d: "M7 6h6M7 10.25h.1m2.9 0h.1m2.9 0h.1M7 14h.1m2.9 0h.1m2.9 0h.1" }],
+];
 export const CalendarClock: readonly IconShape[] = [
   ["path", { d: "M8 17.5H5.5a3 3 0 0 1-3-3v-7A3.5 3.5 0 0 1 6 4h8a3.5 3.5 0 0 1 3.5 3.5M6.5 2v4m7-4v4m-11 2.5h8" }],
   ["circle", { cx: "14.25", cy: "14.25", r: "4" }],
@@ -181,6 +189,11 @@ export const Camera: readonly IconShape[] = [
     },
   ],
   ["circle", { "data-icon-motion": "zoom", cx: "10", cy: "11", r: "3.25" }],
+];
+export const Car: readonly IconShape[] = [
+  ["path", { d: "M3.5 9.5 5.2 5.6A2.75 2.75 0 0 1 7.7 4h4.6a2.75 2.75 0 0 1 2.5 1.6l1.7 3.9" }],
+  ["rect", { x: "2", y: "9.5", width: "16", height: "5.75", rx: "2.25" }],
+  ["path", { d: "M4.5 15.25V17m11-1.75V17M5.5 12.4h.1m8.8 0h.1" }],
 ];
 export const ChartArea: readonly IconShape[] = [
   ["path", { d: "M2.5 2.5V15a2.5 2.5 0 0 0 2.5 2.5h12.5" }],
@@ -479,11 +492,10 @@ export const Gamepad: readonly IconShape[] = [
   [
     "path",
     {
-      d: "M6.5 4.25h7c2.35 0 3.6 1.65 4.15 4l1.05 5.4c.46 2.45-2.22 3.77-3.95 2.05l-2.2-2.2h-5.1l-2.2 2.2c-1.73 1.72-4.41.4-3.95-2.05l1.05-5.4c.55-2.35 1.8-4 4.15-4Z",
+      d: "M6.25 5h7.5a4 4 0 0 1 3.9 3.1l.95 4.3a2.35 2.35 0 0 1-4.1 2L12.75 12.5h-5.5L5.5 14.4a2.35 2.35 0 0 1-4.1-2l.95-4.3A4 4 0 0 1 6.25 5Z",
     },
   ],
-  ["path", { d: "M4.6 9h3.8M6.5 7.1v3.8" }],
-  ["path", { d: "M12.5 10.1h.01M14.75 7.85h.01", "stroke-width": "2" }],
+  ["path", { d: "M7 7.25v3M5.5 8.75h3m4 .75h.1m1.9-1.5h.1" }],
 ];
 export const Gauge: readonly IconShape[] = [
   ["path", { d: "M4 16a8 8 0 1 1 12 0Z" }],
@@ -642,6 +654,10 @@ export const LayoutGrid: readonly IconShape[] = [
   ["rect", { "data-icon-motion": "tile", x: "11.5", y: "2.5", width: "6", height: "6", rx: "1.8" }],
   ["rect", { "data-icon-motion": "tile", x: "2.5", y: "11.5", width: "6", height: "6", rx: "1.8" }],
   ["rect", { "data-icon-motion": "tile", x: "11.5", y: "11.5", width: "6", height: "6", rx: "1.8" }],
+];
+export const Leaf: readonly IconShape[] = [
+  ["path", { d: "M17 3c.75 8.5-2.5 13-7.5 13A5.25 5.25 0 0 1 4.25 10.75C4.25 6 9 3.25 17 3Z" }],
+  ["path", { d: "M2.5 18c1.75-4.25 4.5-7 8.5-8.75" }],
 ];
 export const LetterText: readonly IconShape[] = [
   ["path", { d: "M1.5 16 7 3l5.5 13M3.5 12h7" }],
@@ -867,6 +883,15 @@ export const Pause: readonly IconShape[] = [
   ["rect", { "data-icon-motion": "right", x: "4", y: "3", width: "4", height: "14", rx: "1.25" }],
   ["rect", { "data-icon-motion": "left", x: "12", y: "3", width: "4", height: "14", rx: "1.25" }],
 ];
+export const PawPrint: readonly IconShape[] = [
+  [
+    "path",
+    {
+      d: "M10 10c2.6 0 4.75 2.5 4.75 4.75 0 1.6-1.15 2.5-2.5 2.5-.9 0-1.4-.4-2.25-.4s-1.35.4-2.25.4c-1.35 0-2.5-.9-2.5-2.5C5.25 12.5 7.4 10 10 10Z",
+    },
+  ],
+  ["path", { "stroke-width": "3", d: "M3.25 9.25v.35M7.25 4.75v.5m5.5-.5v.5m4 4v.35" }],
+];
 export const Pencil: readonly IconShape[] = [
   [
     "path",
@@ -947,6 +972,11 @@ export const Reply: readonly IconShape[] = [
 export const ReplyAll: readonly IconShape[] = [
   ["path", { d: "M6 4l-5 6 5 6" }],
   ["path", { "data-icon-motion": "left", d: "M11 5l-5 5 5 5v-3c3.5 0 5.75 1.5 7.5 4Q18 8.5 11 8Z" }],
+];
+export const Rocket: readonly IconShape[] = [
+  ["path", { d: "M7 13.5C6 8.5 8 4.25 10 2c2 2.25 4 6.5 3 11.5Z" }],
+  ["path", { d: "M6.75 9.5 4 12.25V16l3-2.5m6.25-4L16 12.25V16l-3-2.5M10 16v2" }],
+  ["circle", { cx: "10", cy: "8", r: "1.25" }],
 ];
 export const RotateCcw: readonly IconShape[] = [
   ["path", { "data-icon-motion": "rewind", d: "M2 8a7.75 7.75 0 1 1 .5 5M2 3.5V8h4.5" }],
@@ -1163,6 +1193,15 @@ export const TriangleAlert: readonly IconShape[] = [
   [
     "path",
     { d: "M8.1 3.5a2.2 2.2 0 0 1 3.8 0l6.3 11A2.2 2.2 0 0 1 16.3 18H3.7a2.2 2.2 0 0 1-1.9-3.5ZM10 8v3.5m0 3v.1" },
+  ],
+];
+export const Trophy: readonly IconShape[] = [
+  ["path", { d: "M5.5 2.5h9v5a4.5 4.5 0 0 1-9 0v-5Z" }],
+  [
+    "path",
+    {
+      d: "M5.5 4H2.75c0 3 .9 4.75 3.25 5m8.5-5h2.75c0 3-.9 4.75-3.25 5M10 12v3m-3.5 2.5h7c0-1.6-1-2.5-2.25-2.5h-2.5C7.5 15 6.5 15.9 6.5 17.5Z",
+    },
   ],
 ];
 export const Type: readonly IconShape[] = [

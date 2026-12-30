@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Ajanların bağlı uygulamalarını kullan",
+  "server.mcp.appsShort": "Uygulamalar",
   "server.mcp.place": "Uygulamanın çalıştığı yer",
   "server.mcp.placeLocal": "Bu sunucunun bilgisayarında",
   "server.mcp.placeLocalHint": "Yerel bir adres kullanır. Diğer bilgisayarlar bağlanamaz.",
@@ -116,8 +118,8 @@ export const messages = {
   "server.add.use.work": "İş",
   "server.add.license.people": "İşteki kişiler",
   "server.add.license.minimum": {
-    one: "Sunucularınızı şu anda {count} kişi kullanıyor, bu yüzden daha azını seçemezsiniz.",
-    other: "Sunucularınızı şu anda {count} kişi kullanıyor, bu yüzden daha azını seçemezsiniz.",
+    one: "Şu anda {count} lisans atanmış durumda, bu yüzden daha azını seçemezsiniz.",
+    other: "Şu anda {count} lisans atanmış durumda, bu yüzden daha azını seçemezsiniz.",
   },
   "server.add.license.bundle": "Paket −%{percent}",
   "server.add.license.included": "Dahil: {license}",
@@ -149,6 +151,8 @@ export const messages = {
     "OpenBot sunucuyu durdurur ve ajanlarını, sohbetlerini ve dosyalarını çöp kutusuna taşır.",
   "server.local.deleteDefaultDescription":
     "OpenBot yeniden başlar. Veritabanını, sohbetleri ve ajan klasörlerini 30 gün saklar, ardından sistemin çöp kutusuna taşır. Paylaşılan dosyalar, indirilenler ve diğer sunucular yerinde kalır.",
+  "server.local.deleteSharedDescription":
+    "OpenBot yeniden başlar ve bu sunucuyu hesabınızdan kaldırır. Bu bilgisayardaki başka bir hesap sunucuyu hâlâ kullanıyor, bu yüzden ajanlar, sohbetler ve dosyalar bu bilgisayarda kalır.",
   "server.local.pairingHost": "Mobile Connect, {name} sunucusunu kullanır.",
   "server.local.pairingUnavailable":
     "Telefon eşlemek için sahibi olduğunuz bir sunucuyu seçin veya telefonunuzdan oturum açın.",
@@ -157,6 +161,10 @@ export const messages = {
   "server.local.restore": "Geri yükle",
   "server.local.restoreDescription":
     "OpenBot yerel dosyaları geri yükler ve yeniden başlar. Üyeleri tekrar davet etmeniz gerekebilir.",
+  "server.local.leftDescription":
+    "Bu bilgisayardaki başka bir hesap bu sunucunun ajanlarını, sohbetlerini ve dosyalarını hâlâ kullanıyor. Sunucuyu hesabınıza yeniden ekleyebilirsiniz.",
+  "server.local.rejoinDescription":
+    "OpenBot bu sunucuyu hesabınızda yeniden gösterir ve yeniden başlar. Üyeleri tekrar davet etmeniz gerekebilir.",
   "server.local.discard": "Çöpe taşı",
   "server.local.discardDescription":
     "OpenBot dosyaları şimdi sistemin çöp kutusuna taşıyacak. Bu sunucuyu artık OpenBot üzerinden geri yükleyemezsiniz.",
@@ -379,7 +387,7 @@ export const messages = {
   "server.settings.unavailableTitle": "Sunucu ayarlarına ulaşılamıyor",
   "server.settings.reset": "Baştan al",
   "server.settings.unsavedChanges": "Kaydedilmeyen değişiklikler var",
-  "server.settings.changesNotSaved": "Değişiklikler kaydedilemedi",
+  "server.settings.changesNotSaved": "Değişiklikler kaydedilmedi",
   "server.settings.group.agents": "Ajanlar",
   "server.settings.group.people": "Kişiler",
   "server.settings.group.server": "Sunucu",
@@ -650,6 +658,21 @@ export const messages = {
   "server.invite.description":
     "Tek kullanımlık davetler 24 saat sonra sona erer. Kalıcı bağlantı hiç sona ermez ve bağlantıya sahip herkes için çalışır.",
   "server.invite.method": "Davetin yolu",
+  "server.organization.owner": "Bu sunucu {name} kuruluşuna ait",
+  "server.organization.access": "Yalnızca lisansı olan kişiler katılabilir.",
+  "server.organization.inviteDescription":
+    "Tek kullanımlık davetlerin süresi 24 saat sonra dolar. Kalıcı bir bağlantının süresi dolmaz.",
+  "server.organization.emailHint":
+    "Lisansı olmayan bir kişiyi yalnızca kuruluşun sahibi veya bir admini davet edebilir. Boş bir lisans alır.",
+  "server.organization.linkHint":
+    "Bağlantıyla yalnızca zaten lisansı olan kişiler katılabilir. Birine lisans vermek için onu e-posta ile davet edin.",
+  "server.organization.guest": "Konuk",
+  "server.organization.guestLicense": "Başka bir kuruluşun lisansı",
+  "server.organization.noLicense": "Lisans yok",
+  "server.organization.unlicensed":
+    "Lisansı olmayan kişiler erişimini korur. Ayarların faturalandırma bölümünden onlara lisans verin.",
+  "server.organization.unlicensedAdmin":
+    "Lisansı olmayan kişiler erişimini korur. Kuruluşun bir admini onlara lisans verebilir.",
   "server.invite.email": "E-posta adresi",
   "server.invite.link": "Davet linki",
   "server.invite.permaLink": "Süresiz link",
@@ -677,13 +700,16 @@ export const messages = {
     other:
       "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için Faturalama bölümünde planı değiştirin.",
   },
+  "server.invite.fullLicense": {
+    one: "Bu sunucu {count} üye sınırına ulaştı. Daha fazla kişi davet etmek için Ayarlar > Faturalama bölümünden daha fazla lisans alın. Sunucunuzda o zaman her lisans için bir kişi olabilir.",
+    other:
+      "Bu sunucu {count} üye sınırına ulaştı. Daha fazla kişi davet etmek için Ayarlar > Faturalama bölümünden daha fazla lisans alın. Sunucunuzda o zaman her lisans için bir kişi olabilir.",
+  },
   "server.invite.planFullAskOwner": {
     one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
     other:
       "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
   },
-  "server.invite.planFullLicense":
-    "Lisansınızda boş kullanıcı yok, bu yüzden yeni bir kişi lisansınıza da 1 kullanıcı ekler.",
   "server.invite.qrLabel": "Davetin QR kodu",
   "server.invite.qrDescription": "Bu sunucuya katılmak için bu kodu OpenBot Mobile'da tarayın.",
   "server.invite.accepted": "Davet onaylandı",

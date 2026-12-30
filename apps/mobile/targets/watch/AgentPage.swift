@@ -250,6 +250,7 @@ struct WorkingPageContent: View {
       }
       VStack(spacing: 6) {
         MessageButton(agent: agent, path: $path)
+        TalkButton(route: .talk(agent.key), color: agent.color, path: $path)
         if agent.turnId != nil {
           Button(role: .destructive) {
             path.append(.stop(agent.key))
@@ -284,6 +285,8 @@ struct IdlePageContent: View {
       }
       VStack(spacing: 6) {
         MessageButton(agent: agent, path: $path)
+          .disabled(!session.canAct)
+        TalkButton(route: .talk(agent.key), color: agent.color, path: $path)
           .disabled(!session.canAct)
         if agent.reply != nil {
           Button {
@@ -327,10 +330,10 @@ extension View {
     colorBackground(agent.color)
   }
 
-  func colorBackground(_ hex: String) -> some View {
+  func colorBackground(_ hex: String, opacity: Double = 0.55) -> some View {
     let color = Color(hex: hex) ?? .accentColor
     return containerBackground(
-      LinearGradient(colors: [color.opacity(0.55), .black], startPoint: .top, endPoint: .bottom),
+      LinearGradient(colors: [color.opacity(opacity), .black], startPoint: .top, endPoint: .bottom),
       for: .navigation)
   }
 }

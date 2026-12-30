@@ -19,6 +19,7 @@ import {
   RevealSection,
   SideLabel,
 } from "./CompareParts";
+import "./Compare.css";
 
 export interface RoundupPageProps {
   collection: ContentCollection<"compare">;

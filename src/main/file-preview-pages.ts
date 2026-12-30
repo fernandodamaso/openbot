@@ -12,7 +12,9 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { isPathInside } from "../backend/path-containment";
 import {
   attachmentDocumentHeaders,
+  backdropPauseHead,
   chatVisualResponse,
+  isBackdropBridgeUrl,
   isStandaloneChatVisual,
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
@@ -60,6 +62,7 @@ export interface RemotePageFiles {
 interface PageView {
   standalone: boolean;
   staticOptions: ChatVisualDocumentOptions | null;
+  pauseHead?: string;
 }
 
 interface FilePreviewPage {
@@ -92,11 +95,8 @@ function pdfResponse(bytes: Uint8Array, name = ""): Response {
 }
 
 function pageResponse(bytes: Uint8Array, view: PageView, base?: string): Response {
-  return chatVisualResponse(
-    bytes,
-    { standalone: view.standalone, ...(base ? { head: base } : {}) },
-    view.staticOptions,
-  );
+  const head = `${base ?? ""}${view.pauseHead ?? ""}`;
+  return chatVisualResponse(bytes, { standalone: view.standalone, ...(head ? { head } : {}) }, view.staticOptions);
 }
 
 function shownOnlyByOpenBot(response: Response): Response {
@@ -110,7 +110,7 @@ function pageAssetType(path: string): string | undefined {
 }
 
 function knowsPreviewQuery(url: URL): boolean {
-  return staticChatVisualOptions(url) !== null || url.search === STANDALONE_QUERY;
+  return staticChatVisualOptions(url) !== null || url.search === STANDALONE_QUERY || isBackdropBridgeUrl(url);
 }
 
 function rendererPages(generation: number) {
@@ -177,7 +177,13 @@ export class FilePreviewPages {
         page.folder && !/<base\b[^>]*\bhref\s*=/iu.test(new TextDecoder().decode(page.bytes))
           ? `<base href="${url.protocol}//${url.host}${url.pathname}/">`
           : undefined;
-      const view = { standalone: isStandaloneChatVisual(url), staticOptions: staticChatVisualOptions(url) };
+      const staticOptions = staticChatVisualOptions(url);
+      const pauseHead = backdropPauseHead(url, staticOptions !== null);
+      const view: PageView = {
+        standalone: isStandaloneChatVisual(url),
+        staticOptions,
+        ...(pauseHead ? { pauseHead } : {}),
+      };
       page.shownAs = view;
       return pageResponse(page.bytes, view, base);
     }

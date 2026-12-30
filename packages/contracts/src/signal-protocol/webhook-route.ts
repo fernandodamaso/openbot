@@ -15,8 +15,17 @@ export const WEBHOOK_SIGNATURE_PATTERN = /^sha256=[A-Fa-f0-9]{64}$/u;
 
 export const STANDARD_WEBHOOKS_FORMAT = "standard-webhooks";
 export const URL_TOKEN_WEBHOOK_FORMAT = "url-token";
-export const WEBHOOK_SIGNATURE_FORMATS = [STANDARD_WEBHOOKS_FORMAT, URL_TOKEN_WEBHOOK_FORMAT] as const;
+export const NOTION_WEBHOOK_FORMAT = "notion";
+export const WEBHOOK_SIGNATURE_FORMATS = [
+  STANDARD_WEBHOOKS_FORMAT,
+  URL_TOKEN_WEBHOOK_FORMAT,
+  NOTION_WEBHOOK_FORMAT,
+] as const;
 export type WebhookSignatureFormat = (typeof WEBHOOK_SIGNATURE_FORMATS)[number];
+export const NOTION_SIGNATURE_HEADER = "x-notion-signature";
+export const NOTION_VERIFY_SIGNATURE = "notion-verify";
+export const NOTION_VERIFY_BODY_BYTES_LIMIT = 2_048;
+export const NOTION_VERIFY_TOKEN_PATTERN = /^[\x21-\x7e]{16,1024}$/u;
 export const WEBHOOK_FORM_BODY = "form";
 export type WebhookBodyType = typeof WEBHOOK_FORM_BODY;
 export const WEBHOOK_URL_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/u;

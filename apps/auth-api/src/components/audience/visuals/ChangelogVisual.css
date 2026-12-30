@@ -1,0 +1,125 @@
+.audience-visual-changelog {
+  align-self: end;
+  width: calc(100% - 32px);
+  max-width: 580px;
+  margin-top: 28px;
+  border-radius: 18px 18px 0 0;
+  background: var(--audience-visual-surface);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 28%);
+}
+
+.audience-visual-changelog-agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.audience-visual-changelog-agent .audience-visual-status {
+  height: auto;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.audience-visual-changelog-agent .audience-visual-schedule .audience-visual-icon {
+  display: none;
+}
+
+.audience-visual-changelog-paper {
+  margin-inline: 6px;
+  padding: 22px 20px 12px;
+  border-radius: 13px 13px 0 0;
+  background: var(--openbot-paper);
+  color: var(--audience-visual-ink);
+}
+
+.audience-visual-changelog-title {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.audience-visual-changelog-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience-visual-changelog-entry {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  padding: 13px 0;
+}
+
+.audience-visual-changelog-entry + .audience-visual-changelog-entry {
+  border-top: 1px solid var(--openbot-paper-border);
+}
+
+.audience-visual-changelog-tag {
+  color: var(--audience-visual-ink-muted);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.audience-visual-changelog-copy {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.audience-visual-changelog-text {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.audience-visual-changelog-detail {
+  color: var(--audience-visual-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+@container audience-visual (max-width: 359px) {
+  .audience-visual-changelog-agent {
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+
+  .audience-visual-changelog-agent .audience-face {
+    --audience-face-size: 32px;
+  }
+}
+
+@container audience-visual (min-width: 480px) {
+  .audience-visual-changelog {
+    width: calc(100% - 64px);
+    margin-top: 40px;
+  }
+
+  .audience-visual-changelog-paper {
+    padding: 28px 30px 18px;
+  }
+
+  .audience-visual-changelog-title {
+    margin-bottom: 12px;
+    font-size: 26px;
+  }
+
+  .audience-visual-changelog-entry {
+    grid-template-columns: 84px minmax(0, 1fr);
+    padding: 15px 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="true"] .audience-visual-changelog {
+    animation: audience-visual-sheet 700ms var(--audience-visual-ease) 80ms backwards;
+  }
+}

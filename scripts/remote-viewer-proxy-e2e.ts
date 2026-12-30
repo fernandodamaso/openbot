@@ -140,6 +140,21 @@ try {
     tunnel === 404 && crossedTunnel === 404,
     { tunnel, crossedTunnel },
   );
+
+  const stalledSocket = connect(Number(urlA.port), urlA.hostname);
+  await new Promise<void>((resolve, reject) => {
+    stalledSocket.once("connect", resolve);
+    stalledSocket.once("error", reject);
+  });
+  stalledSocket.write(
+    `POST ${urlA.pathname} HTTP/1.1\r\nHost: ${urlA.host}\r\nContent-Length: 100\r\nConnection: keep-alive\r\n\r\npartial`,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  const stopStarted = performance.now();
+  await Effect.runPromise(proxy.stop());
+  const stopMs = Math.round((performance.now() - stopStarted) * 10) / 10;
+  stalledSocket.destroy();
+  check("stopping the proxy with an open keep-alive request finishes promptly", stopMs < 500, { stopMs });
 } finally {
   await Effect.runPromise(proxy.stop());
   mkdirSync(OUT, { recursive: true });

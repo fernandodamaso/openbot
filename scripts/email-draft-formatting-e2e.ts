@@ -12,7 +12,8 @@ import { editableDraft as editableOnDesktop } from "../packages/ui/src/features/
 import { BoundedCache } from "../src/main/email/email-cache";
 import { writeDraft } from "../src/main/email/email-drafts";
 import { closeImap, connectImap, failureContext, imapSession } from "../src/main/email/email-imap";
-import { readThread } from "../src/main/email/email-read";
+import { isTextTruncated, readThread } from "../src/main/email/email-read";
+import { attachmentsOf, hasAttachments, inlinePartsOf } from "../src/main/email/email-structure";
 import { mailHtml } from "../src/main/email/email-text";
 import { fittedThread } from "../src/main/team-api/route-email";
 import { type E2eStep, makeStep } from "./e2e-report";
@@ -244,7 +245,7 @@ function editable(fields: Partial<EmailMessage>): { desktop: boolean; phone: boo
   return isEditable(draftMessage(fields));
 }
 
-async function readDrafts(): Promise<EmailMessage[]> {
+async function readMail(drafts: string | null) {
   return Effect.runPromise(
     Effect.gen(function* () {
       const client = yield* connectImap({ account, password: "draft-password" }, false);
@@ -253,14 +254,18 @@ async function readDrafts(): Promise<EmailMessage[]> {
         (_folderPath, use) => use(session),
         account,
         [{ folderPath: DRAFTS, uid: ORIGINAL_UID }],
-        { sent: null, drafts: DRAFTS, readsDrafts: true },
+        { sent: null, drafts, readsDrafts: drafts !== null },
         new BoundedCache(10),
         { listedIds: null, empty: () => false, confirmNoReply: false, optionalReplies: null },
       );
       yield* closeImap(client);
-      return thread.reads.map((read) => read.message);
+      return thread.reads;
     }),
   );
+}
+
+async function readDrafts(): Promise<EmailMessage[]> {
+  return (await readMail(DRAFTS)).map((read) => read.message);
 }
 
 function isEditable(message: EmailMessage | undefined): { desktop: boolean; phone: boolean } {
@@ -324,6 +329,45 @@ try {
     assert.equal(message?.html, undefined);
     assert.equal(message?.text, PLAIN_TEXT);
     assert.deepEqual(isEditable(message), { desktop: false, phone: false });
+  });
+  await step("a received email says when its formatting is too large, and its text stays complete", async () => {
+    mail.reset(`<div>${"a".repeat(EMAIL_LIMITS.html)}</div>`);
+    const [large] = await readMail(null);
+    assert.ok(large);
+    assert.equal(large.message.html, undefined);
+    assert.equal(large.message.text, PLAIN_TEXT);
+    assert.equal(large.message.truncated, true);
+    assert.equal(isTextTruncated(large), false);
+    for (const html of [FORMATTED.table, `<!--${"a".repeat(EMAIL_LIMITS.html)}-->`, null]) {
+      mail.reset(html);
+      assert.equal((await readMail(null))[0]?.message.truncated, false);
+    }
+  });
+  await step("an embedded picture is shown in the text or listed as a file", async () => {
+    const kept = (type: string, size = 1_000) => {
+      const picture = { type, id: "<logo@example.test>", part: "2", disposition: "inline", size };
+      const structure = {
+        type: "multipart/related",
+        childNodes: [{ type: "text/html", part: "1", size: 10 }, picture],
+      };
+      assert.equal(hasAttachments(structure), false);
+      return {
+        shown: inlinePartsOf(structure, new Set(["logo@example.test"])).length,
+        files: attachmentsOf(structure).length,
+      };
+    };
+    for (const type of ["image/png", "image/jpg", "application/octet-stream"])
+      assert.deepEqual(kept(type), { shown: 1, files: 0 }, type);
+    for (const type of ["image/svg+xml", "image/tiff"]) assert.deepEqual(kept(type), { shown: 0, files: 1 }, type);
+    assert.deepEqual(kept("image/png", EMAIL_LIMITS.inlinePictureBytes + 1), { shown: 0, files: 1 });
+    const parts = [
+      { type: "image/svg+xml", part: "1", disposition: "inline", size: 1 },
+      { type: "application/pdf", part: "2", disposition: "attachment", size: 1 },
+    ];
+    assert.deepEqual(
+      attachmentsOf({ type: "multipart/mixed", childNodes: parts }).map(({ part }) => part),
+      ["2", "1"],
+    );
   });
   await step("a draft that the host reads in full keeps its rule", async () => {
     mail.reset(FORMATTED.table);

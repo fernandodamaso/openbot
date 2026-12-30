@@ -155,6 +155,14 @@ const endTurn = (turn) => {
   if (turn.empty) {
     const item = { type: "reasoning", id: "reasoning-" + turnId, summary: ["Reading the results."], content: [] };
     write({ method: "item/completed", params: { threadId, turnId, item } });
+    if (turn.emptyAnswer) write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "", phase: "final_answer" } } });
+  } else if (turn.stream) {
+    const item = { type: "agentMessage", id: "message-" + turnId, text: "", phase: "final_answer" };
+    const parts = turn.stream;
+    turn.stream = null;
+    write({ method: "item/started", params: { threadId, turnId, item } });
+    parts.forEach((delta, index) => setTimeout(() => write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: item.id, delta } }), index * 150));
+    return setTimeout(() => endTurn(turn), parts.length * 150);
   } else if (turn.reply !== null) {
     const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply, phase: "final_answer" };
     write({ method: "item/completed", params: { threadId, turnId, item } });
@@ -320,6 +328,14 @@ const decide = (text, model) => {
   if (text.includes("STEP-THEN-FAIL")) return { kind: "step-fail", calls: [], empty: false, step: true, fail: true, reply: "" };
   if (text.includes("COMPACT-THEN-EMPTY") || text.includes("/compact")) return { kind: "compact-empty", calls: [], empty: true, compact: true, reply: "" };
   if (text.includes("STEP-THEN-EMPTY")) return { kind: "step-empty", calls: [], empty: true, step: true, reply: "" };
+  const askAgain = /ASK-AGAIN mode:([a-z-]+)/.exec(text);
+  if (askAgain) {
+    const mode = askAgain[1];
+    const noted = text.includes(EMPTY_NOTE);
+    const marker = mode.startsWith("marker");
+    const empty = mode === "always" || (mode === "backup" ? model === PRIMARY : !noted && mode !== "marker-first");
+    return { kind: "ask-again", mode, calls: [], empty, emptyAnswer: empty, stream: marker ? ["[[no", "-update", "]]"] : null, reply: marker ? "[[no-update]]" : "The answer." };
+  }
   if (text.includes("EMPTY-TURN")) return { kind: "empty", calls: [], empty: true, reply: "" };
   return { kind: "chat", calls: [], empty: false, reply: "All good." };
 };`,
@@ -330,7 +346,7 @@ const decide = (text, model) => {
       const text = inputText(message);
       if (text.includes("mode:channel-start-refused")) return write({ id: message.id, error: { code: -32600, message: "The start was refused." } });
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
-      if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
+      if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("for an already-handled message"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
       startTurn(message, turnId);
       if (turn.plan) write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Start the tasks", status: "completed" }, { step: "Wait for the results", status: "inProgress" }] } });
       if (turn.crash) {
@@ -379,6 +395,7 @@ interface FakeTurn {
     | "calls"
     | "question"
     | "empty"
+    | "ask-again"
     | "step-empty"
     | "step-fail"
     | "limited"
@@ -1414,14 +1431,170 @@ try {
     return { ...outcome, turns };
   });
 
-  await check("a person's message that gets an empty turn shows the error and does not run again", async () => {
+  async function askAgain(agentId: string, text: string) {
     const since = events.length;
-    const before = fakeTurns().filter((turn) => turn.kind === "empty").length;
-    const delivery = await sendAndWait(lead.id, "EMPTY-TURN");
-    assert.equal(delivery.status, "failed");
-    assert.equal(fakeTurns().filter((turn) => turn.kind === "empty").length, before + 1);
-    assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER]);
-    return { status: delivery.status, error: delivery.error };
+    const before = fakeTurns().length;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId);
+    const delivery = await waitFor(`"${text}" to end`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return ended(found?.status) ? found : null;
+    });
+    const turns = fakeTurns()
+      .slice(before)
+      .map((turn) => ({ model: turn.model, empty: turn.empty, note: turn.emptyNote === true }));
+    const snapshot = await runCauseEffect(agents.readConversation(agentId));
+    const sent = snapshot.messages.findLastIndex((message) => message.author === "user");
+    const rows = snapshot.messages.slice(sent + 1).map((message) => message.text);
+    const seen = JSON.stringify(events.slice(since));
+    const quiet = events.slice(since).findLast((event) => event.type === "turn-completed")?.quiet === true;
+    return {
+      status: delivery.status,
+      turns,
+      rows,
+      quiet,
+      showedMarker: seen.includes("[[no"),
+      errors: errorsFor(agentId, since),
+    };
+  }
+  const askedTwice = [
+    { model: PRIMARY, empty: true, note: false },
+    { model: PRIMARY, empty: false, note: true },
+  ];
+
+  await check("a person's message that needs no reply ends quietly after one more run", async () => {
+    const outcome = await askAgain(lead.id, "ASK-AGAIN mode:marker");
+    assert.deepEqual(outcome, {
+      status: "completed",
+      turns: askedTwice,
+      rows: [],
+      quiet: true,
+      showedMarker: false,
+      errors: [],
+    });
+    return outcome;
+  });
+
+  await check("a person's message that gets only the quiet marker never shows it", async () => {
+    const outcome = await askAgain(lead.id, "ASK-AGAIN mode:marker-first");
+    assert.deepEqual(outcome, {
+      status: "completed",
+      turns: [{ model: PRIMARY, empty: false, note: false }],
+      rows: [],
+      quiet: true,
+      showedMarker: false,
+      errors: [],
+    });
+    return outcome;
+  });
+
+  await check("a person's message that needs an answer gets it from one more run", async () => {
+    const outcome = await askAgain(lead.id, "ASK-AGAIN mode:answer");
+    assert.equal(outcome.status, "completed");
+    assert.deepEqual(outcome.turns, askedTwice);
+    assert.deepEqual(outcome.rows, ["The answer."]);
+    assert.deepEqual(outcome.errors, []);
+    return outcome;
+  });
+
+  await check("a person's message that gets two empty turns shows the error once", async () => {
+    const outcome = await askAgain(lead.id, "ASK-AGAIN mode:always");
+    assert.equal(outcome.status, "failed");
+    assert.deepEqual(outcome.turns, [
+      { model: PRIMARY, empty: true, note: false },
+      { model: PRIMARY, empty: true, note: true },
+    ]);
+    assert.deepEqual(outcome.errors, [NO_ANSWER]);
+    return outcome;
+  });
+
+  await check("a slash command that gets an empty turn does not run again", async () => {
+    const outcome = await askAgain(lead.id, "/deploy ASK-AGAIN mode:always");
+    assert.equal(outcome.status, "failed");
+    assert.deepEqual(outcome.turns, [{ model: PRIMARY, empty: true, note: false }]);
+    assert.deepEqual(outcome.errors, [NO_ANSWER]);
+    return outcome;
+  });
+
+  await check("an external chat message that gets an empty turn does not run again", async () => {
+    const outside = await createAgent("Outside");
+    const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+    agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+    const ends: Record<string, string[]> = {};
+    const stopListening = agents.messaging.onActivity((activity) => {
+      if (activity.type !== "finished") return;
+      const { threadKey } = activity.link;
+      ends[threadKey] = [...(ends[threadKey] ?? []), activity.status];
+    });
+    const outcomes: Record<string, { turns: boolean[]; ends: string[] | undefined }> = {};
+    try {
+      for (const [lane, ownLane] of [
+        ["messaging-lane", true],
+        ["agent-lane", false],
+      ] as const) {
+        mailbox.useMessagingLane(() => ownLane);
+        const before = fakeTurns().length;
+        await runCauseEffect(
+          agents.messaging.receive({
+            connectionId: connection.connectionId,
+            agentId: outside.id,
+            platformChannelId: `${lane}@s.whatsapp.net`,
+            threadKey: lane,
+            isDirect: true,
+            title: "Client",
+            text: "ASK-AGAIN mode:marker",
+            sourcePaths: [],
+            origin: { authorId: "48200000000", authorName: "Client", platformMessageId: `${lane}-message` },
+            idempotencyKey: `whatsapp:${lane}`,
+          }),
+        );
+        await waitFor(`the ${lane} message to end`, () => ends[lane]?.some((status) => status !== "interrupted"));
+        outcomes[lane] = {
+          turns: fakeTurns()
+            .slice(before)
+            .map((turn) => turn.empty),
+          ends: ends[lane],
+        };
+      }
+    } finally {
+      stopListening();
+      mailbox.useMessagingLane(() => true);
+    }
+    assert.deepEqual(outcomes, {
+      "messaging-lane": { turns: [true], ends: ["failed"] },
+      "agent-lane": { turns: [true], ends: ["failed"] },
+    });
+    return outcomes;
+  });
+
+  await check("a person's message moves to the backup model only after a second empty turn", async () => {
+    const backed = await createAgent("Backed up");
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: backed.id,
+        backupModels: {
+          automatic: true,
+          order: [PRIMARY, BACKUP].map((model) => ({ provider: "codex" as const, model })),
+        },
+      }),
+    );
+    const quiet = await askAgain(backed.id, "ASK-AGAIN mode:marker");
+    assert.deepEqual(quiet.turns, askedTwice, "An intentional silence does not use the backup model.");
+    assert.deepEqual([quiet.status, quiet.errors], ["completed", []]);
+    const outcome = await askAgain(backed.id, "ASK-AGAIN mode:backup");
+    assert.equal(outcome.status, "completed");
+    assert.deepEqual(outcome.turns, [
+      { model: PRIMARY, empty: true, note: false },
+      { model: PRIMARY, empty: true, note: true },
+      { model: BACKUP, empty: false, note: false },
+    ]);
+    assert.deepEqual(outcome.rows, [
+      sourceText("status.agent.modelSwitchedForNoAnswer", { previous: "Primary", model: "Backup" }),
+      "The answer.",
+    ]);
+    assert.deepEqual(outcome.errors, []);
+    return { quiet, outcome };
   });
 
   await check("a person's message that gets a step and no answer completes and shows a notice", async () => {

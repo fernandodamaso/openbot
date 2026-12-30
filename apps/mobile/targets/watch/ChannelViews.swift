@@ -204,6 +204,8 @@ struct ChannelPage: View {
           }
           .tint(Color(hex: channel.color) ?? .blue)
           .disabled(!session.canAct)
+          TalkButton(route: .channelTalk(channel.key), color: channel.color, path: $path)
+            .disabled(!session.canAct)
           if channel.message != nil {
             Button {
               path.append(.channelListen(channel.key))

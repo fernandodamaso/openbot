@@ -40,6 +40,7 @@ export const messages = {
   "sidebar.tabs.label": "Вкладки чатов",
   "sidebar.tabs.all": "Все",
   "sidebar.tabs.edit": "Изменить вкладки",
+  "sidebar.tabs.show": "Показать вкладки",
   "sidebar.order.title": "Сортировка чатов",
   "sidebar.order.manual": "Вручную",
   "sidebar.order.recent": "Недавняя активность",

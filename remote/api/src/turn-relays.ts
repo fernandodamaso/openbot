@@ -46,8 +46,10 @@ export class TurnRelays {
   }
 
   pick(hostId: string): string {
+    if (this.#hosts.length <= 1) return this.#hosts[0] ?? "";
     const available = this.#hosts.filter((host) => this.#available.get(host) !== false);
     const candidates = available.length > 0 ? available : this.#hosts;
+    if (candidates.length <= 1) return candidates[0] ?? "";
     let picked = candidates[0] ?? "";
     let highest = -1n;
     for (const host of candidates) {

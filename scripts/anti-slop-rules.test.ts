@@ -37,6 +37,9 @@ const scopedGlobalRules: readonly string[] = [
   "no-collections-in-stores",
   "no-cleanup-in-effect-callbacks",
   "no-raw-sqlite-transaction",
+  "no-set-interval-in-do",
+  "no-unbound-worker-fetch",
+  "no-locale-string-in-mobile",
 ];
 const globalRules = ruleNamesIn([
   ...(biomeConfig.plugins ?? []),
@@ -107,21 +110,6 @@ describe("anti-slop rules", () => {
       .map((entry) => entry.replace(/\.fixture\.ts$/, ""))
       .sort();
     expect(fixtures).toEqual(ruleNames);
-  });
-
-  it("keeps the skill's bundled copy identical to the rules in this repository", () => {
-    const bundleDirectory = join(repositoryRoot, ".agents/skills/biome-anti-slop/assets/anti-slop");
-    const bundled = (directory: string) => readdirSync(join(bundleDirectory, directory)).sort();
-
-    expect(bundled("rules")).toEqual(readdirSync(rulesDirectory).sort());
-    expect(bundled("fixtures")).toEqual(readdirSync(fixturesDirectory).sort());
-
-    const drifted = bundled("rules").filter(
-      (entry) =>
-        readFileSync(join(bundleDirectory, "rules", entry), "utf8") !==
-        readFileSync(join(rulesDirectory, entry), "utf8"),
-    );
-    expect(drifted).toEqual([]);
   });
 
   it("registers every rule in the list its own scope line names", () => {

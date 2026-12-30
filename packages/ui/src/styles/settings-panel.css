@@ -430,8 +430,12 @@
   background: var(--openbot-bg-surface);
 }
 
-.settings-link-group-inset > * + * {
+.settings-link-group-inset > * {
   border-top: 1px solid var(--openbot-border);
+}
+
+.settings-link-group-inset > :first-child {
+  border-top: 0;
 }
 
 .settings-link-group-inset > :first-child,

@@ -1,0 +1,159 @@
+.audience-phone {
+  width: min(100%, 440px);
+  margin-inline: auto;
+  padding: 24px 20px 20px;
+  border-radius: 28px;
+  background: var(--openbot-bg-surface-raised);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
+  text-align: start;
+}
+
+.audience-phone h2 {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.audience-phone h2:focus {
+  outline: 0;
+}
+
+.audience-phone-text {
+  margin: 10px 0 0;
+  color: var(--openbot-text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.audience-phone-text strong {
+  color: var(--openbot-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.audience-phone-form {
+  display: grid;
+  margin-top: 20px;
+}
+
+.audience-phone-form label {
+  margin-bottom: 8px;
+  color: var(--openbot-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.audience-phone-form input {
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  border: 1px solid color-mix(in srgb, var(--openbot-text-primary) 42%, transparent);
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-canvas);
+  padding: 0 16px;
+  color: var(--openbot-text-primary);
+  font: inherit;
+  font-size: 16px;
+  transition:
+    border-color var(--openbot-duration-normal) ease,
+    box-shadow var(--openbot-duration-normal) ease;
+}
+
+.audience-phone-form input::placeholder {
+  color: var(--openbot-text-muted);
+  opacity: 1;
+}
+
+.audience-phone-form input:focus-visible {
+  outline: 0;
+  border-color: var(--openbot-accent-text);
+  box-shadow: 0 0 0 3px var(--openbot-accent-strong);
+}
+
+.audience-phone-form input[aria-invalid="true"] {
+  border-color: var(--openbot-danger-text);
+}
+
+.audience-phone-form input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px var(--openbot-danger-focus);
+}
+
+.audience-phone-error {
+  min-height: 20px;
+  margin: 6px 0;
+  color: var(--openbot-danger-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.audience-phone-form .landing-button {
+  width: 100%;
+  height: 52px;
+  font-size: 16px;
+}
+
+.audience-phone-form .landing-button[aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.audience-phone-sent {
+  display: grid;
+  justify-items: start;
+}
+
+.audience-phone-mark {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-success-soft);
+  color: var(--openbot-success-text);
+}
+
+.audience-phone-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.audience-phone-again {
+  min-height: 44px;
+  margin-top: 8px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--openbot-text-primary);
+  font: inherit;
+  font-size: 15px;
+  text-decoration: underline;
+  text-decoration-color: var(--openbot-text-dim);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.audience-phone-again:focus-visible {
+  outline: 2px solid var(--openbot-accent-text);
+  outline-offset: 2px;
+  border-radius: var(--openbot-radius-xs);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .audience-phone-sent {
+    animation: audience-phone-in 320ms var(--openbot-ease-out) both;
+  }
+}
+
+@keyframes audience-phone-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

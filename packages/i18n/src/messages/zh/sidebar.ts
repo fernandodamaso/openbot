@@ -30,6 +30,7 @@ export const messages = {
   "sidebar.tabs.label": "聊天标签页",
   "sidebar.tabs.all": "全部",
   "sidebar.tabs.edit": "编辑标签页",
+  "sidebar.tabs.show": "显示标签页",
   "sidebar.order.title": "排序聊天",
   "sidebar.order.manual": "手动",
   "sidebar.order.recent": "最近活动",

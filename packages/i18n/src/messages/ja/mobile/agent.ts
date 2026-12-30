@@ -262,6 +262,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "渡す",
   "mobile.agent.webhook.giveFailed": "署名シークレットをエージェントに渡せませんでした。もう一度お試しください。",
   "mobile.agent.webhook.given": "{name} が新しい署名シークレットを受け取りました。",
+  "mobile.agent.webhook.verifyNotion": "Notion Webhook を検証",
+  "mobile.agent.webhook.notionWaiting":
+    "Notion を待機中… 上記のエンドポイントを使って Notion で Webhook サブスクリプションを作成してください。",
+  "mobile.agent.webhook.notionReady":
+    "このトークンを Notion に貼り付けて検証してください。OpenBot が署名シークレットとして保存しました。",
+  "mobile.agent.webhook.notionToken": "Notion 検証トークン",
+  "mobile.agent.webhook.copyNotionToken": "検証トークンをコピー",
+  "mobile.agent.webhook.notionFailed": "Notion の検証を開始できませんでした。",
+  "mobile.agent.webhook.notionExpired": "検証がタイムアウトしました。もう一度開始して Notion を待機してください。",
+  "mobile.agent.webhook.notionCancel": "検証をキャンセル",
   "mobile.agent.webhook.activity": "アクティビティ",
   "mobile.agent.webhook.activityFailed": "アクティビティを読み込めませんでした。もう一度お試しください。",
   "mobile.agent.webhook.activity.ignored": "無視",
@@ -426,6 +436,12 @@ export const messages = {
   "mobile.agent.host.automation": "ローカルスクリプト",
   "mobile.agent.host.automationFooter":
     "ホスト上のスクリプトによるメッセージの送信、ルーティンの実行、質問への回答、承認リクエストの許可または拒否を許可します",
+  "mobile.agent.host.automationOff": "オフ",
+  "mobile.agent.host.automationView": "表示のみ",
+  "mobile.agent.host.automationFull": "フル",
+  "mobile.agent.host.automationFooterOff": "ローカルスクリプトはこのエージェントを表示も操作もできません。",
+  "mobile.agent.host.automationFooterView":
+    "ローカルスクリプトはこのエージェントの名前、アバター、状態だけを読み取れます。メッセージ送信、ルーティン実行、承認はできません。",
   "mobile.agent.host.failed": "この設定を変更できませんでした。",
   "mobile.agent.host.unsupported": "このホストでは、リモートデバイスからこれらの設定を変更できません。",
   "mobile.agent.backupModels.title": "バックアップモデル",

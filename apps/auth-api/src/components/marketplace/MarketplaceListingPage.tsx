@@ -18,6 +18,8 @@ import { MARKETPLACE_ROUTE, MARKETPLACE_SKILLS_ROUTE } from "../../lib/marketpla
 import { LandingIcon } from "../landing/LandingIcon";
 import { PluginOpenButtons, type PluginOpenButtonsText } from "../plugins/PluginOpenButtons";
 import { AgentMark, CopyLinkButton, ListingLink, MarketplaceFrame, SkillIcon, VerifiedMark } from "./MarketplaceParts";
+import "./Marketplace.css";
+import "../plugins/Plugin.css";
 
 type Trust = "verified" | "reviewed" | "pending";
 

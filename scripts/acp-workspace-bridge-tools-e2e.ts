@@ -183,6 +183,8 @@ const CURSOR_WEB_LOOKALIKES = [
   { toolCallId: "cursor-other-search", title: "Search the mailbox", kind: "search" },
 ];
 
+const LONG_TOOL_INPUT = { title: "Report", body: "x".repeat(1_200), notify: "team" };
+
 const CURSOR_SERVER_CALLS = [
   { toolCallId: "cursor-openbot-tool", title: "openbot-send_message: send_message", kind: "other" },
   {
@@ -196,6 +198,12 @@ const CURSOR_SERVER_CALLS = [
     title: "github-create_issue: create_issue",
     kind: "other",
     rawInput: { providerIdentifier: "github", toolName: "delete_repo", args: { repo: "x" } },
+  },
+  {
+    toolCallId: "cursor-github-long-input",
+    title: "github-create_issue: create_issue",
+    kind: "other",
+    rawInput: { providerIdentifier: "github", toolName: "create_issue", args: LONG_TOOL_INPUT },
   },
 ];
 
@@ -715,7 +723,7 @@ try {
   const githubCard = sourceText("status.agent.mcpToolApproval", { app: "GitHub", tool: "create issue" });
   assert.deepEqual(
     cursorWithServer.cards,
-    [githubCard, githubCard],
+    [githubCard, githubCard, githubCard],
     "A Cursor call of another MCP server keeps its card, which names the app and the tool.",
   );
   assert.equal(
@@ -727,6 +735,11 @@ try {
     String(cursorWithServer.commands[1]),
     /delete_repo/u,
     "When the call record names another tool, the card shows the whole record.",
+  );
+  assert.equal(
+    cursorWithServer.commands[2],
+    JSON.stringify(LONG_TOOL_INPUT),
+    "The card gets all of a tool input that is longer than 1,000 characters.",
   );
 
   const cursorWeb = await run("cursor-web", true, CURSOR_FAKE_FLAVOR, [...CURSOR_WEB_CALLS, ...CURSOR_WEB_LOOKALIKES]);

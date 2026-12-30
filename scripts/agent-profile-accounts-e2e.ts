@@ -200,6 +200,7 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    turnedOffInUse?: { models: string[]; reason: string };
     accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
@@ -871,9 +872,27 @@ try {
   pass(
     "list_models lists a model that an agent uses as a backup model",
     codexModels(listedInUse)?.models?.some((model) => model.id === OTHER_MODEL) === true &&
-      codexModels(listedInUse)?.omittedModels === 4,
+      codexModels(listedInUse)?.omittedModels === 4 &&
+      codexModels(listedInUse)?.turnedOffInUse === undefined,
     listedInUse.text,
   );
+  turnedOff = new Set([OTHER_MODEL, "gpt-6-extra-9"]);
+  for (const query of [undefined, "gpt-6"]) {
+    const call = await callTool("list a turned-off model in use", coordinator.id, "list_models", {
+      provider: "codex",
+      ...(query ? { query } : {}),
+    });
+    const row = codexModels(call);
+    pass(
+      `list_models ${query ? "with a query " : ""}says that a model in use is turned off and where an admin turns it on`,
+      row?.models?.some((model) => model.id === OTHER_MODEL) === true &&
+        row.turnedOffInUse?.models.join(",") === OTHER_MODEL &&
+        row.turnedOffInUse.reason.includes("Server settings > Providers > ChatGPT > Models.") &&
+        row.turnedOffModels?.models.join(",") === "gpt-6-extra-9",
+      call.text,
+    );
+  }
+  turnedOff = new Set();
   const searched = await callTool("search models", coordinator.id, "list_models", { query: "extra 9" });
   pass(
     "A list_models query searches all models",

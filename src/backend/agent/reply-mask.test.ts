@@ -276,3 +276,191 @@ describe("ReplyMask with a saved number that has a label after it", () => {
     expect(shown.startsWith("It costs $1299 today, ")).toBe(true);
   });
 });
+
+describe("ReplyMask long streaming and boundary regressions", () => {
+  it("streams a long plain turn with secrets across settle boundaries with exact parity", () => {
+    const secrets = [...Array.from({ length: 20 }, (_, index) => `long_turn_secret_${index}_9f8e7d6c`), "1299"];
+    replaceSecretValueGroup("reply-mask-long-plain", [{ values: secrets, allowShort: true }]);
+    try {
+      const m = modelTextMask([appKey]);
+      const replies = new ReplyMask(() => m);
+      const paragraph = "The service processes status updates from https://docs.example.com/guide?page=1 cleanly. ";
+      const reply = [
+        paragraph.repeat(120),
+        `Token ${secrets[0]} and Bearer abcdefgh12345678 `,
+        paragraph.repeat(120),
+        `Cookie: sid=topsecretvalue123; theme=dark\n`,
+        `Authorization: Basic YWxhZGRpbjpvcGVuc2VzYW1l `,
+        `PIN: 1299 and 1299 is your passcode `,
+        paragraph.repeat(120),
+        `App ${appKey} end `,
+      ].join("");
+      const { steps } = stream(replies, chunks(reply, 3));
+      const finalText = replies.finish("message-1")?.text ?? "";
+      expect(finalText).toBe(m.mask(reply));
+      expect(steps.some((step) => step.includes(secrets[0] ?? "") || step.includes("topsecretvalue123"))).toBe(false);
+      expect(steps.some((step) => step.includes("YWxhZGRpbjpvcGVuc2VzYW1l") || step.includes("1299"))).toBe(false);
+    } finally {
+      replaceSecretValueGroup("reply-mask-long-plain", []);
+    }
+  });
+
+  it("handles unclosed fake and real PEM headers without losing later redaction parity", () => {
+    const m = modelTextMask([appKey]);
+    const prose = "ordinary words in a paragraph that keep streaming smoothly ";
+    const fakePem = `Intro -----BEGIN FAKE HEADER in prose ${prose.repeat(400)}key ${appKey} done `;
+    const fakeReplies = new ReplyMask(() => m);
+    stream(fakeReplies, chunks(fakePem, 5));
+    expect(fakeReplies.finish("message-1")?.text).toBe(m.mask(fakePem));
+
+    const delayedClose = `Before -----BEGIN PRIVATE KEY----- prose ${prose.repeat(60)}-----END PRIVATE KEY----- after ${appKey} `;
+    const delayedReplies = new ReplyMask(() => m);
+    stream(delayedReplies, chunks(delayedClose, 7));
+    expect(delayedReplies.finish("message-1")?.text).toBe(m.mask(delayedClose));
+
+    const unclosedLong = `Start -----BEGIN PRIVATE KEY----- prose ${prose.repeat(450)}secret ${appKey} end `;
+    const unclosedReplies = new ReplyMask(() => m);
+    stream(unclosedReplies, chunks(unclosedLong, 11));
+    expect(unclosedReplies.finish("message-1")?.text).toBe(m.mask(unclosedLong));
+
+    const realKey = `${prose.repeat(5)}\n${pemKey(50)}\nAfter key ${appKey} done `;
+    const realReplies = new ReplyMask(() => m);
+    const { steps } = stream(realReplies, chunks(realKey, 5));
+    expect(steps.some((step) => step.includes("MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC"))).toBe(false);
+    expect(realReplies.finish("message-1")?.text).toBe(m.mask(realKey));
+  });
+
+  it("streams a long CJK no-whitespace run and masks embedded secrets", () => {
+    const cjkSecret = `cjk_token_${"z".repeat(48)}`;
+    replaceSecretValueGroup("reply-mask-cjk-long", [{ values: [cjkSecret] }]);
+    try {
+      const m = modelTextMask([appKey]);
+      const replies = new ReplyMask(() => m);
+      const block = "这是一个没有空格的中文长流式输出测试段落".repeat(450);
+      const reply = `${block}。${cjkSecret}。${block}。${appKey} `;
+      const { steps } = stream(replies, chunks(reply, 3));
+      expect(steps.some((step) => step.includes(cjkSecret.slice(0, 16)))).toBe(false);
+      expect(replies.finish("message-1")?.text).toBe(m.mask(reply));
+    } finally {
+      replaceSecretValueGroup("reply-mask-cjk-long", []);
+    }
+  });
+
+  it("holds back and masks a multi-line secret longer than the default settle distance", () => {
+    const bigMultiLine = Array.from(
+      { length: 36 },
+      (_, index) => `multi-line-secret-row-${String(index).padStart(2, "0")}-alpha-beta-gamma-delta-epsilon-zeta`,
+    ).join("\n");
+    expect(bigMultiLine.length).toBeGreaterThan(2_000);
+    replaceSecretValueGroup("reply-mask-large-multiline", [{ values: [bigMultiLine], allowShort: true }]);
+    try {
+      const m = modelTextMask([appKey]);
+      expect(m.holdBack).toBeGreaterThan(2_000);
+      const replies = new ReplyMask(() => m);
+      const filler = "ordinary prose words streaming steadily across the reply ";
+      const reply = `${filler.repeat(40)}\n${bigMultiLine}\n${filler.repeat(80)}`;
+      const { steps } = stream(replies, chunks(reply, 5));
+      expect(steps.some((step) => step.includes("multi-line-secret-row-00"))).toBe(false);
+      expect(steps.some((step) => step.includes("multi-line-secret-row-29"))).toBe(false);
+      const finalText = replies.finish("message-1")?.text ?? "";
+      expect(finalText).toBe(m.mask(reply));
+      expect(finalText).not.toContain("multi-line-secret-row-00");
+    } finally {
+      replaceSecretValueGroup("reply-mask-large-multiline", []);
+    }
+  });
+
+  it("never leaks short or medium spaced secrets across incremental or settle splits", () => {
+    const shortSpaced = "alpha beta gamma delta epsilon";
+    const mediumSpaced = Array.from({ length: 24 }, (_, index) => `word${String(index).padStart(2, "0")}tok`).join(" ");
+    expect(mediumSpaced.length).toBeGreaterThan(150);
+    expect(mediumSpaced.length).toBeLessThan(400);
+    for (const secret of [shortSpaced, mediumSpaced]) {
+      replaceSecretValueGroup("reply-mask-spaced-regression", [{ values: [secret], allowShort: true }]);
+      try {
+        const m = modelTextMask([appKey]);
+        const replies = new ReplyMask(() => m);
+        const reply = `${"word ".repeat(30)}${secret} ${"word ".repeat(300)}`;
+        const { steps } = stream(replies, chunks(reply, 5));
+        const finalText = replies.finish("message-1")?.text ?? "";
+        expect(steps.some((step) => step.includes(secret.slice(0, 12)))).toBe(false);
+        expect(finalText).toBe(m.mask(reply));
+        expect(finalText).not.toContain(secret.slice(0, 12));
+      } finally {
+        replaceSecretValueGroup("reply-mask-spaced-regression", []);
+      }
+    }
+  });
+
+  it("never leaks a PEM private key with long whitespace or escaped newlines before its base64 body", () => {
+    const m = modelTextMask([appKey]);
+    const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC000011112222";
+    for (const gap of ["\n".repeat(160), "\\n".repeat(90)]) {
+      const reply = `${"padding ".repeat(30)}-----BEGIN PRIVATE KEY-----${gap}${body}\n-----END PRIVATE KEY-----\nDone `;
+      const replies = new ReplyMask(() => m);
+      const { steps } = stream(replies, chunks(reply, 5));
+      const finalText = replies.finish("message-1")?.text ?? "";
+      expect(steps.some((step) => step.includes(body.slice(0, 16)))).toBe(false);
+      expect(finalText).toBe(m.mask(reply));
+      expect(finalText).not.toContain(body.slice(0, 16));
+    }
+  });
+
+  it("never leaks multiline Cookie headers or Authorization headers with authorization scheme", () => {
+    const m = modelTextMask([appKey]);
+    for (const payload of [
+      "Cookie:\nsid=topsecretvalue123",
+      "Cookie\n: sid=topsecretvalue123",
+      "Authorization: authorization secret12345678",
+    ]) {
+      const reply = `${"padding ".repeat(20)}${payload} ${"tail ".repeat(260)}`;
+      const replies = new ReplyMask(() => m);
+      const { steps } = stream(replies, chunks(reply, 5));
+      const finalText = replies.finish("message-1")?.text ?? "";
+      expect(steps.some((step) => step.includes("topsecretvalue123") || step.includes("secret12345678"))).toBe(false);
+      expect(finalText).toBe(m.mask(reply));
+      expect(finalText).not.toContain("topsecretvalue123");
+      expect(finalText).not.toContain("secret12345678");
+    }
+  });
+
+  it("never leaks labeled numbers across newlines, punctuation, or chained labels", () => {
+    replaceSecretValueGroup("reply-mask-labeled-regression", [{ values: ["1299"], allowShort: true }]);
+    try {
+      const m = modelTextMask([appKey]);
+      for (const payload of ["PIN:\n1299", "PIN: ... 1299", "PIN is 1299. Password is not here yet"]) {
+        const reply = `${"padding ".repeat(20)}${payload} ${"tail ".repeat(260)}`;
+        const replies = new ReplyMask(() => m);
+        const { steps } = stream(replies, chunks(reply, 5));
+        const finalText = replies.finish("message-1")?.text ?? "";
+        expect(steps.some((step) => step.includes("1299"))).toBe(false);
+        expect(finalText).toBe(m.mask(reply));
+        expect(finalText).not.toContain("1299");
+      }
+    } finally {
+      replaceSecretValueGroup("reply-mask-labeled-regression", []);
+    }
+  });
+
+  it("keeps unsettled visible text intact when settle parity fails while a PEM key streams in the tail", () => {
+    const straddlingSecret = "redacted secret phrase crossing settle boundary";
+    replaceSecretValueGroup("reply-mask-settle-pem-parity", [{ values: [straddlingSecret], allowShort: true }]);
+    try {
+      const m = modelTextMask([appKey]);
+      const replies = new ReplyMask(() => m);
+      const lead = `Visible intro ${"word ".repeat(96)}`;
+      const middle = "between ".repeat(115);
+      const key = pemKey(8);
+      const reply = `${lead}${straddlingSecret} ${middle}\n${key}\nAfter key `;
+      const { steps } = stream(replies, chunks(reply, 5));
+      const introVisibleAt = steps.findIndex((step) => step.startsWith("Visible intro "));
+      expect(introVisibleAt).toBeGreaterThan(0);
+      expect(steps.slice(introVisibleAt).every((step) => step.startsWith("Visible intro "))).toBe(true);
+      expect(steps.some((step) => step.includes("MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC"))).toBe(false);
+      expect(steps.some((step) => step.includes(straddlingSecret.slice(0, 15)))).toBe(false);
+      expect(replies.finish("message-1")?.text).toBe(m.mask(reply));
+    } finally {
+      replaceSecretValueGroup("reply-mask-settle-pem-parity", []);
+    }
+  });
+});

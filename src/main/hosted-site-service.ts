@@ -9,6 +9,7 @@ import {
   HOSTED_SITE_HOST_ID_HEADER,
   HOSTED_SITE_HOST_TOKEN_HEADER,
   HOSTED_SITE_MIME_TYPES,
+  HOSTED_SITE_OPEN_END_HEADER,
   HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
   HOSTED_SITE_UNLINKED_LIMIT,
   HOSTED_SITE_UPLOAD_LIMITS,
@@ -16,11 +17,14 @@ import {
   type HostedSitePathProblem,
   parseHostedSiteLimitReason,
   parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
   parseHostedSiteSummary,
 } from "@openbot/contracts/hosted-sites";
 import type {
+  BuyHostedSiteSlotsInput,
   HostedSiteFramework,
   HostedSiteList,
+  HostedSiteSlotPurchaseResult,
   HostedSiteSummary,
   PublishHostedSiteInput,
   ReplaceHostedSiteInput,
@@ -188,6 +192,66 @@ export class HostedSiteDesktopService {
     });
   }
 
+  setLiveCreditCap(siteId: string, liveCreditCap: number): Effect.Effect<HostedSiteSummary, HostedSiteFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const body = JSON.stringify({ liveCreditCap });
+      const credential = yield* siteSync(() => this.requestCredential());
+      if (credential) {
+        const result = yield* Effect.result(
+          this.auth
+            .requestAuthorized(
+              `/v1/sites/${encodeURIComponent(siteId)}/live-budget`,
+              { method: "PATCH", headers: { "Content-Type": "application/json", ...serverHeaders(credential) }, body },
+              decodeSiteSummary,
+            )
+            .pipe(toHostedSiteFailure),
+        );
+        if (Result.isSuccess(result)) return result.success;
+        if (this.desktopAccount || authErrorCode(result.failure.cause) !== "site_other_server")
+          return yield* result.failure;
+      }
+      return yield* this.auth
+        .requestAuthorized(
+          `/v1/sites/${encodeURIComponent(siteId)}/live-budget${UNLINKED_SCOPE}`,
+          { method: "PATCH", headers: { "Content-Type": "application/json" }, body },
+          decodeSiteSummary,
+        )
+        .pipe(toHostedSiteFailure);
+    });
+  }
+
+  buySiteSlots({
+    slots,
+    requestId,
+  }: BuyHostedSiteSlotsInput): Effect.Effect<HostedSiteSlotPurchaseResult, HostedSiteFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const credential = yield* siteSync(() => this.requestCredential());
+      return yield* this.auth
+        .requestAuthorized(
+          "/v1/sites/slots",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(credential ? serverHeaders(credential) : {}) },
+            body: JSON.stringify({ slots, requestId }),
+          },
+          decodeBuySiteSlots,
+        )
+        .pipe(toHostedSiteFailure);
+    });
+  }
+
+  setServerLiveCreditCap(siteId: string, liveCreditCap: number): Effect.Effect<HostedSiteSummary, HostedSiteFailure> {
+    return this.requireServerSite(siteId).pipe(Effect.andThen(this.setLiveCreditCap(siteId, liveCreditCap)));
+  }
+
+  private requireServerSite(siteId: string): Effect.Effect<void, HostedSiteFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const { sites } = yield* this.listServerSites();
+      if (!sites.some((site) => site.id === siteId))
+        return yield* new HostedSiteFailure({ cause: new Error(sourceText("error.team.hostedSiteNotFound")) });
+    });
+  }
+
   listServerSites(): Effect.Effect<HostedSiteList, HostedSiteFailure> {
     return Effect.gen({ self: this }, function* () {
       const credential = yield* siteSync(() => this.requireServerCredential());
@@ -202,9 +266,7 @@ export class HostedSiteDesktopService {
 
   deleteServerSite(siteId: string): Effect.Effect<void, HostedSiteFailure> {
     return Effect.gen({ self: this }, function* () {
-      const { sites } = yield* this.listServerSites();
-      if (!sites.some((site) => site.id === siteId))
-        return yield* new HostedSiteFailure({ cause: new Error(sourceText("error.team.hostedSiteNotFound")) });
+      yield* this.requireServerSite(siteId);
       const credential = yield* siteSync(() => this.requireServerCredential());
       return yield* this.deleteSite(siteId, operationKey("delete"), serverHeaders(credential));
     });
@@ -390,7 +452,14 @@ export class HostedSiteDesktopService {
       return yield* retryTransport(() =>
         this.auth.requestAuthorized(
           `/v1/sites/uploads/${encodeURIComponent(session.uploadId)}/activate`,
-          { method: "POST", headers: { "Idempotency-Key": pending.activationKey, ...releaseHeaders } },
+          {
+            method: "POST",
+            headers: {
+              "Idempotency-Key": pending.activationKey,
+              [HOSTED_SITE_OPEN_END_HEADER]: "1",
+              ...releaseHeaders,
+            },
+          },
           decodeSite,
           HOSTED_SITE_ACTIVATE_TIMEOUT_MS,
         ),
@@ -635,7 +704,7 @@ function decodeSiteSlots(value: unknown): SiteSlots {
 
 function siteLimitText(slots: SiteSlots, server: boolean): string {
   if (slots.reason === "account") return sourceText("error.site.accountLimit", { count: HOSTED_SITE_ACCOUNT_LIMIT });
-  if (slots.reason === "shared") return sourceText("error.site.sharedLimit");
+  if (slots.reason === "shared") return sourceText("error.site.sharedLimitLicensed");
   return sourceText(server ? "error.site.serverLimit" : "error.site.unlinkedLimit", { count: slots.limit });
 }
 
@@ -707,6 +776,18 @@ function uploadUnconfirmedFailure(pending: PendingUpload, failure: HostedSiteFai
   return new HostedSiteFailure({
     cause: new Error(sourceText("error.site.uploadUnconfirmed", { minutes, reason })),
   });
+}
+
+function decodeSiteSummary(value: unknown): HostedSiteSummary {
+  const site = parseHostedSiteSummary(value);
+  if (!site) throw new Error("The hosted site response is invalid.");
+  return site;
+}
+
+function decodeBuySiteSlots(value: unknown): HostedSiteSlotPurchaseResult {
+  const result = parseHostedSiteSlotPurchaseResult(value);
+  if (!result) throw new Error("The site slot purchase response is invalid.");
+  return result;
 }
 
 function authErrorCode(error: unknown): string | null {

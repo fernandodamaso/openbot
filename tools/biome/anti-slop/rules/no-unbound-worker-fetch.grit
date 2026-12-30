@@ -1,0 +1,25 @@
+language js(typescript)
+
+// scope: global
+
+or {
+  `fetch: fetch`,
+  `fetch: globalThis.fetch`,
+  JsShorthandPropertyObjectMember(name = `fetch`),
+  `$_ ?? fetch`,
+  `$_ ?? globalThis.fetch`,
+  `$callee($_, fetch)`,
+  `$callee(fetch)`,
+  `$callee($_, globalThis.fetch)`,
+  `$callee(globalThis.fetch)`,
+  `new $ctor($_, fetch)`,
+  `new $ctor(fetch)`,
+  `new $ctor($_, globalThis.fetch)`,
+  `new $ctor(globalThis.fetch)`
+} as $entry where {
+  register_diagnostic(
+    span=$entry,
+    message="Do not pass global fetch unbound in a Cloudflare Worker. Wrap it as (input, init) => fetch(input, init) to avoid Illegal invocation.",
+    severity="error"
+  )
+}

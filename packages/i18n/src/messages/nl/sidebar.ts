@@ -33,6 +33,7 @@ export const messages = {
   "sidebar.tabs.label": "Chattabbladen",
   "sidebar.tabs.all": "Alle",
   "sidebar.tabs.edit": "Tabbladen bewerken",
+  "sidebar.tabs.show": "Tabbladen tonen",
   "sidebar.order.title": "Chats sorteren",
   "sidebar.order.manual": "Handmatig",
   "sidebar.order.recent": "Recente activiteit",

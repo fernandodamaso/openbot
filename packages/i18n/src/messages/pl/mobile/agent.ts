@@ -278,6 +278,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Przekaż",
   "mobile.agent.webhook.giveFailed": "Nie udało się przekazać sekretu podpisu agentowi. Spróbuj ponownie.",
   "mobile.agent.webhook.given": "Agent {name} ma nowy sekret podpisu.",
+  "mobile.agent.webhook.verifyNotion": "Zweryfikuj webhook Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "Oczekiwanie na Notion… Utwórz subskrypcję webhooka w Notion z adresem powyżej.",
+  "mobile.agent.webhook.notionReady":
+    "Wklej ten token w Notion, aby zweryfikować. OpenBot zapisał go jako sekret podpisu.",
+  "mobile.agent.webhook.notionToken": "Token weryfikacyjny Notion",
+  "mobile.agent.webhook.copyNotionToken": "Kopiuj token weryfikacyjny",
+  "mobile.agent.webhook.notionFailed": "Nie udało się rozpocząć weryfikacji Notion.",
+  "mobile.agent.webhook.notionExpired": "Upłynął limit czasu weryfikacji. Rozpocznij ponownie, aby poczekać na Notion.",
+  "mobile.agent.webhook.notionCancel": "Anuluj weryfikację",
   "mobile.agent.webhook.activity": "Aktywność",
   "mobile.agent.webhook.activityFailed": "Nie udało się wczytać aktywności. Spróbuj ponownie.",
   "mobile.agent.webhook.activity.ignored": "Zignorowano",
@@ -448,6 +458,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokalne skrypty",
   "mobile.agent.host.automationFooter":
     "Pozwól skryptom na hoście wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać prośby o zatwierdzenie",
+  "mobile.agent.host.automationOff": "Wyłączone",
+  "mobile.agent.host.automationView": "Tylko podgląd",
+  "mobile.agent.host.automationFull": "Pełny",
+  "mobile.agent.host.automationFooterOff": "Lokalne skrypty nie widzą tego agenta ani nim nie sterują.",
+  "mobile.agent.host.automationFooterView":
+    "Lokalne skrypty mogą odczytywać nazwę, awatar i stan tego agenta. Nie mogą wysyłać wiadomości, uruchamiać rutyn ani zatwierdzać akcji.",
   "mobile.agent.host.failed": "Nie udało się zmienić tego ustawienia.",
   "mobile.agent.host.unsupported": "Ten host nie może zmieniać tych ustawień ze zdalnego urządzenia.",
   "mobile.agent.backupModels.title": "Modele zapasowe",

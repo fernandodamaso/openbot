@@ -537,8 +537,8 @@ const statePayload = (): SignalStatePayload => {
     lastAuthEventAt,
     ticketCutoff: cutoffs.ticket,
     routeCutoff: cutoffs.route,
-    trusted: tokens.exportTrustedResumeTokens(),
-    refusals: signal.exportRefusals(),
+    trusted: tokens.exportTrustedResumeTokenIterable(),
+    refusals: signal.exportRefusalIterables(),
   };
 };
 const writeSnapshotNow = (directory: string) =>

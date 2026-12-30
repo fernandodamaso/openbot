@@ -3,7 +3,7 @@ import type { ShjToken } from "@speed-highlight/core";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type ColorValue, Text, View, type ViewStyle } from "react-native";
+import { AppState, type ColorValue, Text, View, type ViewStyle } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { isAndroid } from "@/shared/lib/platform";
@@ -11,7 +11,13 @@ import { useText } from "@/shared/lib/text";
 import { CODE_LAYOUT_STYLE, CODE_TEXT_STYLE } from "@/shared/lib/text-direction";
 import { Check, Copy } from "@/shared/ui/icons";
 import type { BubbleTone } from "../model/bubble-tone";
-import { type CodeToken, cachedHighlight, codeLanguageLabel, highlightCode } from "../model/code-highlight";
+import {
+  type CodeToken,
+  cachedHighlight,
+  clearCodeHighlightCache,
+  codeLanguageLabel,
+  highlightCode,
+} from "../model/code-highlight";
 import { SCROLLING_CODE_LINES } from "../model/markdown-preview-parts";
 import { copyToClipboard } from "./use-copy-message";
 import { useListSettled } from "./use-list-settled";
@@ -69,6 +75,8 @@ export const ChatCodeBlock = memo(function ChatCodeBlock(props: ChatCodeBlockPro
   return <CodeBlockBody {...props} highlight={settled} />;
 });
 
+const CODE_BODY_PANEL_STYLE: ViewStyle = { padding: 12 };
+
 const CodeBlockBody = memo(function CodeBlockBody({
   text,
   language,
@@ -79,7 +87,7 @@ const CodeBlockBody = memo(function CodeBlockBody({
 }: ChatCodeBlockProps & { highlight: boolean }) {
   const { runs, foreground } = useCodeRuns(text, language, finished, highlight, tone);
   return (
-    <CodeBlockFrame language={language} copyText={text} tone={tone} panelStyle={{ padding: 12 }}>
+    <CodeBlockFrame language={language} copyText={text} tone={tone} panelStyle={CODE_BODY_PANEL_STYLE}>
       <CodeText runs={runs} foreground={foreground} selectable={selectable} />
     </CodeBlockFrame>
   );
@@ -191,6 +199,18 @@ function CodeBlockFrame({
   );
 }
 
+AppState.addEventListener("memoryWarning", clearCodeHighlightCache);
+
+function appendStreamingCodeTail(baseRuns: CodeRun[], tail: string, offset: number): CodeRun[] {
+  if (!tail) return baseRuns;
+  if (baseRuns.length === 0) return [{ offset, text: tail, color: undefined }];
+  const last = baseRuns[baseRuns.length - 1];
+  if (last && last.color === undefined) {
+    return [...baseRuns.slice(0, -1), { offset: last.offset, text: last.text + tail, color: undefined }];
+  }
+  return [...baseRuns, { offset, text: tail, color: undefined }];
+}
+
 function useCodeRuns(
   text: string,
   language: string | undefined,
@@ -200,7 +220,11 @@ function useCodeRuns(
 ) {
   const theme = useCodeTokenColors();
   const foreground = tone?.foreground ?? theme.foreground;
-  const colors: Partial<Record<ShjToken, ColorValue>> = tone ? { cmnt: tone.muted } : theme.colors;
+  const toneMuted = tone?.muted;
+  const colors = useMemo<Partial<Record<ShjToken, ColorValue>>>(
+    () => (toneMuted !== undefined ? { cmnt: toneMuted } : theme.colors),
+    [toneMuted, theme.colors],
+  );
   const [highlight, setHighlight] = useState<{ text: string; language?: string; tokens: CodeToken[] } | null>(() => {
     const tokens = cachedHighlight(text, language);
     return tokens ? { text, language, tokens } : null;
@@ -236,13 +260,18 @@ function useCodeRuns(
       if (timer !== null) clearTimeout(timer);
     };
   }, [text, language, finished, highlightAllowed]);
-  const tokens =
-    !highlight || highlight.language !== language || !text.startsWith(highlight.text)
-      ? [{ text, offset: 0 }]
-      : highlight.text === text
-        ? highlight.tokens
-        : [...highlight.tokens, { text: text.slice(highlight.text.length), offset: highlight.text.length }];
-  const runs = useMemo(() => codeRuns(tokens, colors, foreground), [tokens, colors, foreground]);
+  const matchedHighlight =
+    highlight && highlight.language === language && text.startsWith(highlight.text) ? highlight : null;
+  const baseTokens = matchedHighlight?.tokens ?? null;
+  const baseRuns = useMemo(
+    () => (baseTokens ? codeRuns(baseTokens, colors, foreground) : null),
+    [baseTokens, colors, foreground],
+  );
+  const runs = useMemo(() => {
+    if (!matchedHighlight || !baseRuns) return [{ offset: 0, text, color: undefined }];
+    if (matchedHighlight.text === text) return baseRuns;
+    return appendStreamingCodeTail(baseRuns, text.slice(matchedHighlight.text.length), matchedHighlight.text.length);
+  }, [matchedHighlight, baseRuns, text]);
   return { runs, foreground };
 }
 
@@ -289,8 +318,9 @@ interface CodeTextProps {
 }
 
 function CodeText({ runs, foreground, selectable }: CodeTextProps) {
-  if (selectable || isAndroid) return <CodeChunk runs={runs} foreground={foreground} selectable={selectable} />;
-  return codeChunks(runs).map((chunk) => (
+  const chunks = useMemo(() => (selectable || isAndroid ? null : codeChunks(runs)), [runs, selectable]);
+  if (chunks === null) return <CodeChunk runs={runs} foreground={foreground} selectable={selectable} />;
+  return chunks.map((chunk) => (
     <CodeChunk key={chunk[0]?.offset ?? 0} runs={chunk} foreground={foreground} selectable={false} />
   ));
 }
@@ -324,24 +354,29 @@ const CodeChunk = memo(
 
 export function useCodeTokenColors() {
   const [foreground, muted, keyword] = useThemeColor(["foreground", "muted", "link"]);
-  const [string, number, error] = useCSSVariable([
+  const [stringRaw, numberRaw, errorRaw] = useCSSVariable([
     "--openbot-success-text",
     "--openbot-warning-text",
     "--openbot-danger-text",
-  ]).map(String);
-  const colors: Partial<Record<ShjToken, ColorValue>> = {
-    kwd: keyword,
-    type: keyword,
-    class: keyword,
-    func: keyword,
-    str: string,
-    insert: string,
-    num: number,
-    bool: number,
-    esc: number,
-    cmnt: muted,
-    deleted: error,
-    err: error,
-  };
-  return { foreground, muted, colors };
+  ]);
+  const string = String(stringRaw);
+  const number = String(numberRaw);
+  const error = String(errorRaw);
+  return useMemo(() => {
+    const colors: Partial<Record<ShjToken, ColorValue>> = {
+      kwd: keyword,
+      type: keyword,
+      class: keyword,
+      func: keyword,
+      str: string,
+      insert: string,
+      num: number,
+      bool: number,
+      esc: number,
+      cmnt: muted,
+      deleted: error,
+      err: error,
+    };
+    return { foreground, muted, colors };
+  }, [foreground, muted, keyword, string, number, error]);
 }

@@ -1,0 +1,63 @@
+:where(.audience-face) {
+  --audience-face-size: 64px;
+}
+
+.audience-face {
+  width: var(--audience-face-size);
+  height: var(--audience-face-size);
+  display: inline-grid;
+  flex: 0 0 auto;
+}
+
+.audience-face[data-size] {
+  display: grid;
+}
+
+:where(.audience-face[data-size="small"]) {
+  --audience-face-size: 24px;
+}
+
+:where(.audience-face[data-size="medium"]) {
+  --audience-face-size: 32px;
+}
+
+:where(.audience-face[data-size="large"]) {
+  --audience-face-size: 44px;
+}
+
+:where(.audience-face[data-size="hero"]) {
+  --audience-face-size: 96px;
+}
+
+.audience-face-art {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  animation: audience-face-in 520ms var(--openbot-ease-out) backwards;
+}
+
+.audience-face-art > svg {
+  width: 128%;
+  height: 128%;
+  display: block;
+  overflow: visible;
+  translate: 0 calc(var(--audience-face-size) * -0.14);
+}
+
+@keyframes audience-face-in {
+  from {
+    opacity: 0;
+    transform: translateY(24%);
+  }
+}
+
+.audience-face[data-size] .audience-face-art {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audience-face-art {
+    animation: none;
+  }
+}

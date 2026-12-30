@@ -10,7 +10,7 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
-import { currentText, useText } from "@/shared/lib/text";
+import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { Trash2 } from "@/shared/ui/icons";
 import { checkGroqKey, GroqError } from "../model/groq";
 import { removeGroqKey, saveGroqKey, useVoiceSettings } from "../model/voice-settings";
@@ -24,8 +24,15 @@ const FAILURES = {
   failed: "mobile.settings.voice.groq.failed",
 } as const;
 
+function saveFailureText({ t, errorMessage }: MobileText, error: unknown): string {
+  if (!(error instanceof GroqError)) return t("mobile.settings.saveFailed");
+  if (error.code === "refused") return errorMessage(error, t(FAILURES.failed));
+  return t(FAILURES[error.code]);
+}
+
 export function GroqSetupScreen() {
-  const { t } = useText();
+  const text = useText();
+  const { t } = text;
   const hasKey = useVoiceSettings((state) => state.hasGroqKey);
   const [key, setKey] = useState("");
   const [state, setState] = useState<{
@@ -52,7 +59,7 @@ export function GroqSetupScreen() {
       setState({
         phase: "idle",
         error: {
-          text: t(error instanceof GroqError ? FAILURES[error.code] : "mobile.settings.saveFailed"),
+          text: saveFailureText(text, error),
           cause: error,
         },
       });

@@ -2,6 +2,8 @@ import {
   type AgentPromptResolution,
   answeredPromptResolution,
   type RespondToPromptInput,
+  takesMoreChoices,
+  takesTypedAnswer,
 } from "@openbot/contracts/ipc";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { showWarningAlert } from "@/features/analytics/failure-reports";
@@ -111,6 +113,8 @@ export function useQuestionPrompt(
           .map((option) => option.label)
           .filter((label) => state.picks[question.id]?.includes(label))
       : [];
+    const choicesFull = Boolean(question && !takesMoreChoices(question, picked.length, state.replyInChat));
+    const replyInactive = Boolean(question && !state.replyInChat && !takesTypedAnswer(question, picked.length));
     const apiKeyScope = apiKeyForm && {
       question: apiKeyForm.scope,
       chosen: state.answers[apiKeyForm.scope.id]?.[0] ?? apiKeyForm.defaultScope,
@@ -210,8 +214,9 @@ export function useQuestionPrompt(
 
     function togglePick(label: string): void {
       if (disabled || !question?.multiSelect) return;
-      void haptics.selection();
       const current = state.picks[question.id] ?? [];
+      if (choicesFull && !current.includes(label)) return;
+      void haptics.selection();
       const picks = current.includes(label) ? current.filter((item) => item !== label) : [...current, label];
       update({ picks: { ...state.picks, [question.id]: picks }, failedAnswers: null, refusal: null });
     }
@@ -245,7 +250,7 @@ export function useQuestionPrompt(
       replyInChat: state.replyInChat,
       replyRestored: state.replyRestored,
       setReplyInChat: (replyInChat: boolean) => {
-        if (disabled) return;
+        if (disabled || replyInactive) return;
         void haptics.selection();
         update({ replyInChat, replyRestored: false });
       },
@@ -257,6 +262,8 @@ export function useQuestionPrompt(
       apiKeyScope,
       chooseApiKeyScope,
       picked,
+      choicesFull,
+      replyInactive,
       togglePick,
       answer,
       answerText,

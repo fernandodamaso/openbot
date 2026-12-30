@@ -25,8 +25,9 @@ import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
 import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
-import { setX11InputShape } from "./linux-x11-input-shape";
+import { invalidateX11InputShape, setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
+import { OverlayWindowBoundsGuard } from "./overlay-window-bounds";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
@@ -72,7 +73,12 @@ interface DockWindow {
   reportedExtent?: AgentDockExtent | null;
   interactive?: boolean;
   keyboard?: boolean;
+  appliedHasShape?: boolean;
+  shapeTimer?: ReturnType<typeof setTimeout> | undefined;
+  pendingShape?: { rects: Rectangle[]; scaleFactor: number | undefined } | undefined;
   inputShapeTimer?: ReturnType<typeof setTimeout> | undefined;
+  boundsGuard: OverlayWindowBoundsGuard;
+  lastMovePosition: { x: number; y: number } | null;
 }
 
 type DisplayChoice = Extract<AgentDockDisplay, { kind: "display" }>;
@@ -274,13 +280,19 @@ export class AgentDockWindowController {
 
   #fit(entry: DockWindow, extent: AgentDockExtent | null): void {
     entry.extent = extent;
+    if (this.#options.desktopIgnoresWindowShape) this.#scheduleInputShape(entry);
     const display = this.#displayOf(entry);
     if (!display) return;
     const bounds = this.#placedBounds(entry, display);
     const current = entry.window.getBounds();
-    if (isDeepStrictEqual(current, bounds)) return;
-    entry.window.setBounds(bounds, false);
+    if (!this.#setWindowBounds(entry, bounds)) return;
     this.#keepShapeOnScreen(entry, current, bounds);
+  }
+
+  #setWindowBounds(entry: DockWindow, bounds: Rectangle): boolean {
+    return entry.boundsGuard.place(entry.window, bounds, () => {
+      if (this.#options.windowKind === "x11") invalidateX11InputShape(entry.window);
+    });
   }
 
   #keepShapeOnScreen(entry: DockWindow, from: Rectangle, to: Rectangle): void {
@@ -293,40 +305,106 @@ export class AgentDockWindowController {
     this.#applyShape(entry);
   }
 
-  #setShape(window: BrowserWindow, rects: Rectangle[], scaleFactor: number | undefined): void {
+  #setShape(window: BrowserWindow, rects: Rectangle[], scaleFactor: number | undefined): boolean {
     const key = `${scaleFactor ?? ""}:${shapeKey(rects)}`;
-    if (this.#appliedShapes.get(window) === key) return;
+    if (this.#appliedShapes.get(window) === key) return false;
     window.setShape(rects);
     this.#appliedShapes.set(window, key);
+    if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+    return true;
   }
 
   #applyShape(entry: DockWindow): void {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
     const scaleFactor = this.#displayOf(entry)?.scaleFactor;
+    if (this.#options.windowKind !== "x11" && this.#options.windowKind !== "tool") return;
+    entry.pendingShape = { rects, scaleFactor };
+    if (entry.shapeTimer !== undefined) return;
+    entry.shapeTimer = setTimeout(() => {
+      entry.shapeTimer = undefined;
+      this.#flushShape(entry);
+    }, 0);
+  }
+
+  #clearShapeTimers(entry: DockWindow): void {
+    entry.boundsGuard.clearRetry();
+    if (entry.shapeTimer !== undefined) clearTimeout(entry.shapeTimer);
+    entry.shapeTimer = undefined;
+    entry.pendingShape = undefined;
+    if (entry.inputShapeTimer !== undefined) clearTimeout(entry.inputShapeTimer);
+    entry.inputShapeTimer = undefined;
+  }
+
+  #flushShapeNow(entry: DockWindow): void {
+    if (entry.shapeTimer !== undefined) {
+      clearTimeout(entry.shapeTimer);
+      entry.shapeTimer = undefined;
+    }
+    if (!this.#windows.includes(entry) || entry.window.isDestroyed()) {
+      entry.pendingShape = undefined;
+      return;
+    }
+    if (entry.pendingShape) {
+      this.#flushShape(entry);
+      return;
+    }
+    if (entry.shape && (this.#options.windowKind === "x11" || this.#options.windowKind === "tool")) {
+      const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
+      const scaleFactor = this.#displayOf(entry)?.scaleFactor;
+      entry.pendingShape = { rects, scaleFactor };
+      this.#flushShape(entry);
+      return;
+    }
+    if (this.#options.windowKind === "x11") {
+      if (!this.#options.desktopIgnoresWindowShape) {
+        this.#setShape(entry.window, [], this.#displayOf(entry)?.scaleFactor);
+      }
+      this.#scheduleInputShape(entry);
+    }
+  }
+
+  #flushShape(entry: DockWindow): void {
+    const pending = entry.pendingShape;
+    entry.pendingShape = undefined;
+    if (!pending || !this.#windows.includes(entry) || entry.window.isDestroyed()) return;
+    const { rects, scaleFactor } = pending;
     if (this.#options.windowKind === "x11") {
       if (!this.#options.desktopIgnoresWindowShape) this.#setShape(entry.window, rects, scaleFactor);
       this.#scheduleInputShape(entry);
+      return;
     }
     if (this.#options.windowKind !== "tool") return;
-    if (rects.length > 0) this.#setShape(entry.window, rects, scaleFactor);
-    this.#letPointerThrough(entry);
-    if (rects.length === 0) this.#setShape(entry.window, [], scaleFactor);
+    if (rects.length > 0) {
+      this.#setShape(entry.window, rects, scaleFactor);
+      entry.appliedHasShape = true;
+      this.#letPointerThrough(entry);
+    } else {
+      entry.appliedHasShape = false;
+      this.#letPointerThrough(entry);
+      this.#setShape(entry.window, [], scaleFactor);
+    }
   }
 
   #scheduleInputShape(entry: DockWindow): void {
     if (entry.inputShapeTimer !== undefined) return;
     entry.inputShapeTimer = setTimeout(() => {
       entry.inputShapeTimer = undefined;
-      if (!this.#windows.includes(entry)) return;
-      const rects = (entry.shape ?? []).map((rect) => zoomedRect(rect, this.#zoom()));
+      if (!this.#windows.includes(entry) || entry.window.isDestroyed()) return;
       const display = this.#displayOf(entry) ?? this.#options.screen.getDisplayMatching(entry.window.getBounds());
+      const rects = this.#takesEveryClick(entry)
+        ? [{ ...this.#boundsFor(display), x: 0, y: 0 }]
+        : (entry.shape ?? []).map((rect) => zoomedRect(rect, this.#zoom()));
       setX11InputShape(entry.window, rects, display.scaleFactor);
     }, 0);
   }
 
+  #takesEveryClick(entry: DockWindow): boolean {
+    return this.#options.desktopIgnoresWindowShape === true && this.#options.fitWindow && entry.extent === null;
+  }
+
   #letPointerThrough(entry: DockWindow): void {
-    const fixedRegion = this.#options.windowKind === "tool" && (entry.shape?.length ?? 0) > 0;
+    const fixedRegion = this.#options.windowKind === "tool" && entry.appliedHasShape === true;
     letPointerThrough(this.#options.pointerForwarding, entry.window, !fixedRegion && entry.interactive !== true);
   }
 
@@ -350,7 +428,7 @@ export class AgentDockWindowController {
       const offset = room > 0 ? Math.min(1, Math.max(0, (y - area.y) / room)) : 0.5;
       this.#offsets.set(entry.displayId, offset);
       const bounds = this.#placedBounds(entry, display);
-      if (!isDeepStrictEqual(entry.window.getBounds(), bounds)) entry.window.setBounds(bounds, false);
+      this.#setWindowBounds(entry, bounds);
     }
     if (phase !== "end") return;
     this.#drag = null;
@@ -379,7 +457,10 @@ export class AgentDockWindowController {
   }
 
   #boundsFor(display: Display): Rectangle {
-    return agentDockWindowBounds(display, this.#presentation?.edge ?? "right", this.#offsetFor(display), this.#zoom());
+    const zoom = this.#zoom();
+    const widthZoom = this.#options.desktopIgnoresWindowShape ? zoom : AGENT_DOCK_SIZE_LIMITS.max / 100;
+    const edge = this.#presentation?.edge ?? "right";
+    return agentDockWindowBounds(display, edge, this.#offsetFor(display), zoom, widthZoom);
   }
 
   #placedBounds(entry: DockWindow, display: Display): Rectangle {
@@ -482,7 +563,12 @@ export class AgentDockWindowController {
           }
           this.#windows = this.#liveWindows();
           if (this.#presentation === null) {
-            for (const { window } of this.#windows) window.hide();
+            for (const entry of this.#windows) {
+              this.#clearShapeTimers(entry);
+              this.#appliedShapes.delete(entry.window);
+              if (this.#options.windowKind === "x11") invalidateX11InputShape(entry.window);
+              entry.window.hide();
+            }
             return Effect.void;
           }
           const targets = this.#targetDisplays();
@@ -498,8 +584,11 @@ export class AgentDockWindowController {
             current.displayId = display.id;
             this.#applyZoom(current);
             const bounds = this.#placedBounds(current, display);
-            if (!isDeepStrictEqual(current.window.getBounds(), bounds)) current.window.setBounds(bounds, false);
-            if (!current.window.isVisible()) this.#show(current.window);
+            this.#setWindowBounds(current, bounds);
+            if (!current.window.isVisible()) {
+              this.#flushShapeNow(current);
+              this.#show(current.window);
+            }
           }
           for (const entry of spare) this.#closeWindow(entry.window);
           return Effect.forEach(opens, (display) =>
@@ -517,8 +606,15 @@ export class AgentDockWindowController {
   #openWindow(display: Display): Effect.Effect<void, AgentDockFailed> {
     return Effect.try({
       try: () => {
-        const window = this.#options.createWindow(this.#boundsFor(display));
-        const entry: DockWindow = { window, rendererId: window.webContents.id, displayId: display.id };
+        const initialBounds = this.#boundsFor(display);
+        const window = this.#options.createWindow(initialBounds);
+        const entry: DockWindow = {
+          window,
+          rendererId: window.webContents.id,
+          displayId: display.id,
+          boundsGuard: new OverlayWindowBoundsGuard(initialBounds),
+          lastMovePosition: null,
+        };
         this.#windows.push(entry);
         const owned = () => this.#windows.includes(entry) && !window.isDestroyed();
         window.setHasShadow(false);
@@ -534,9 +630,17 @@ export class AgentDockWindowController {
         if (this.#options.windowKind === "x11") {
           if (!this.#options.desktopIgnoresWindowShape) this.#setShape(window, [], display.scaleFactor);
           const restoreInputShape = () => {
-            if (owned()) this.#scheduleInputShape(entry);
+            if (!owned()) return;
+            invalidateX11InputShape(window);
+            this.#scheduleInputShape(entry);
           };
-          window.on("move", restoreInputShape);
+          window.on("move", () => {
+            if (!owned()) return;
+            const { x, y } = window.getBounds();
+            if (entry.lastMovePosition?.x === x && entry.lastMovePosition.y === y) return;
+            entry.lastMovePosition = { x, y };
+            restoreInputShape();
+          });
           window.on("resize", restoreInputShape);
           window.on("show", restoreInputShape);
           this.#scheduleInputShape(entry);
@@ -559,17 +663,29 @@ export class AgentDockWindowController {
           this.#closeWindow(window);
           if (this.#mayReopen()) void Effect.runPromise(this.reconcileWindow());
         });
+        window.on("hide", () => {
+          if (!owned()) return;
+          this.#clearShapeTimers(entry);
+          this.#appliedShapes.delete(window);
+          if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+        });
         window.once("ready-to-show", () => {
           if (!owned() || this.#presentation === null) return;
+          this.#flushShapeNow(entry);
           this.#show(window);
         });
         window.on("move", () => {
           if (!owned()) return;
-          const display = this.#displayOf(entry);
-          if (!display) return;
-          const expected = this.#placedBounds(entry, display);
-          const { x, y } = window.getBounds();
-          if (x !== expected.x || y !== expected.y) window.setBounds(expected, false);
+          const expectedBounds = () => {
+            if (!owned()) return null;
+            const currentDisplay = this.#displayOf(entry);
+            return currentDisplay ? this.#placedBounds(entry, currentDisplay) : null;
+          };
+          const expected = expectedBounds();
+          if (!expected) return;
+          entry.boundsGuard.correctMove(window, expected, expectedBounds, () => {
+            if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+          });
         });
         window.on("closed", () => {
           this.#forget(window);
@@ -619,6 +735,7 @@ export class AgentDockWindowController {
   #forget(window: BrowserWindow): void {
     const entry = this.#windows.find((item) => item.window === window);
     if (!entry) return;
+    this.#clearShapeTimers(entry);
     this.#windows = this.#windows.filter((item) => item !== entry);
     this.#release(entry);
   }
@@ -645,9 +762,10 @@ function agentDockWindowBounds(
   edge: AgentDockEdge,
   offset: number,
   zoom: number,
+  widthZoom: number,
 ): Rectangle {
   const area = display.workArea;
-  const width = Math.round((AGENT_DOCK_WINDOW_SIZE.width * AGENT_DOCK_SIZE_LIMITS.max) / 100);
+  const width = Math.round(AGENT_DOCK_WINDOW_SIZE.width * widthZoom);
   const height = agentDockWindowHeight(display, zoom);
   return {
     x: edge === "left" ? area.x : area.x + area.width - width,

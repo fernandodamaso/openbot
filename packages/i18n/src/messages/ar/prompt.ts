@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "رفض",
   "prompt.approval.cut":
     "تعرض هذه البطاقة بداية الطلب فقط، لذلك تقدّم الرفض فقط. إذا لم يظهر زر السماح قريبًا، فحدّث OpenBot على الخادم.",
+  "prompt.approval.loadingWhole": "جارٍ تحميل الطلب كاملًا…",
+  "prompt.approval.wholeFailed":
+    "تعذّر على OpenBot تحميل الطلب كاملًا. قد يكون أطول من أن يُعرض. حاول مرة أخرى، أو ارفضه واطلب من الوكيل طلبًا أقصر.",
+  "prompt.approval.wholeInChat":
+    "تعرض هذه البطاقة بداية الطلب فقط، لذلك لا يمكنك إلا رفضه. افتح محادثة الوكيل لتحميل الطلب كاملًا.",
   "prompt.approval.skill.replaceTitle": "هل تريد استبدال المهارة {skill} بالإصدار v{version}؟",
   "prompt.approval.skill.removeTitle": "هل تريد إزالة المهارة {skill}؟",
   "prompt.approval.skill.editsLost": "ستفقد تعديلاتك في {files}.",
@@ -118,6 +123,8 @@ export const messages = {
     other: "تكلفة هذه الفيديوهات ({count}) هي {cost}. لديك {balance}.",
   },
   "prompt.creditsHold.mixedCost": "تكلفة هذه الصور ومقاطع الفيديو {cost}. لديك {balance}.",
+  "prompt.creditsHold.freeNotForModel": "الأرصدة المجانية ({free}) لا تغطي تكلفة {model}.",
+  "prompt.creditsHold.freeNotForModels": "الأرصدة المجانية ({free}) لا تغطي تكلفة هذه النماذج.",
   "prompt.creditsHold.agentsOffAdmin": "لا يمكن للوكلاء على هذا الخادم استخدام الأرصدة. شغّل ذلك للمتابعة.",
   "prompt.creditsHold.agentsOffMember":
     "لا يمكن للوكلاء على هذا الخادم استخدام الأرصدة. اطلب من مالك الخادم أو مسؤوله تشغيل ذلك.",

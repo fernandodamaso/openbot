@@ -11,6 +11,9 @@ import {
 const EDITOR_TOKEN = "\uFFFC";
 
 export function serializeEditor(editor: HTMLDivElement): string {
+  const childCount = editor.childNodes.length;
+  if (childCount === 0) return "";
+  if (childCount === 1 && editor.firstChild?.nodeType === Node.TEXT_NODE) return editor.firstChild.textContent ?? "";
   return Array.from(editor.childNodes).map(serializeNode).join("");
 }
 
@@ -116,6 +119,42 @@ function insertTextThroughBrowser(editor: HTMLDivElement, text: string): boolean
   return runEditCommand("insertHTML", escaped.innerHTML + trailingLine);
 }
 
+function isAtomicOrTrailingBr(node: Node | null): boolean {
+  if (!(node instanceof HTMLElement)) return false;
+  return node.contentEditable === "false" || isTrailingPlaceholder(node);
+}
+
+export function canUseNativePlainInsert(editor: HTMLDivElement, data: string): boolean {
+  if (data.includes("\n") || data.includes("\r")) return false;
+  const selection = editor.ownerDocument.getSelection();
+  if (!selection?.rangeCount || !selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0);
+  const container = range.startContainer;
+  if (!editor.contains(container)) return false;
+  if (container === editor) {
+    const childCount = editor.childNodes.length;
+    if (childCount === 0) return true;
+    const prev = editor.childNodes[range.startOffset - 1] ?? null;
+    const next = editor.childNodes[range.startOffset] ?? null;
+    if (isAtomicOrTrailingBr(prev) || isAtomicOrTrailingBr(next)) return false;
+    if (
+      editor.lastChild instanceof HTMLElement &&
+      isTrailingPlaceholder(editor.lastChild) &&
+      range.startOffset >= childCount - 1
+    ) {
+      return false;
+    }
+    return true;
+  }
+  if (container.nodeType === Node.TEXT_NODE && container.parentNode === editor) {
+    const length = container.textContent?.length ?? 0;
+    if (range.startOffset === 0 && isAtomicOrTrailingBr(container.previousSibling)) return false;
+    if (range.startOffset === length && isAtomicOrTrailingBr(container.nextSibling)) return false;
+    return true;
+  }
+  return false;
+}
+
 export function insertPlainText(editor: HTMLDivElement, text: string): void {
   const selection = window.getSelection();
   const selectedRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
@@ -130,12 +169,23 @@ export function insertPlainText(editor: HTMLDivElement, text: string): void {
     selection?.addRange(range);
   }
   const caretOffset = editorTextOffset(editor, range.startContainer, range.startOffset) + text.length;
-  if (!insertTextThroughBrowser(editor, text)) {
+  const insertedByBrowser = insertTextThroughBrowser(editor, text);
+  if (!insertedByBrowser) {
     if (!editor.textContent) editor.querySelector(":scope > br:last-child")?.remove();
     range.deleteContents();
     range.insertNode(document.createTextNode(text));
     if (editor.textContent?.endsWith("\n") && !(editor.lastChild instanceof HTMLBRElement)) {
       editor.append(document.createElement("br"));
+    }
+  }
+  if (insertedByBrowser && !text.includes("\n") && selection?.rangeCount) {
+    const currentRange = selection.getRangeAt(0);
+    if (
+      currentRange.collapsed &&
+      editor.contains(currentRange.startContainer) &&
+      editorTextOffset(editor, currentRange.startContainer, currentRange.startOffset) === caretOffset
+    ) {
+      return;
     }
   }
   const caretRange = rangeFromTextOffsets(editor, caretOffset, caretOffset);
@@ -381,6 +431,9 @@ function editorSegments(root: Node): Node[] {
 }
 
 export function editorText(root: Node): string {
+  const childCount = root.childNodes.length;
+  if (childCount === 0) return "";
+  if (childCount === 1 && root.firstChild?.nodeType === Node.TEXT_NODE) return root.firstChild.textContent ?? "";
   return editorSegments(root)
     .map((node) =>
       node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "") : node.nodeName === "BR" ? "\n" : EDITOR_TOKEN,
@@ -399,6 +452,13 @@ export function editorLineRange(editor: HTMLDivElement, caret: CaretPosition): R
 }
 
 export function editorTextOffset(editor: HTMLElement, node: Node, offset: number): number {
+  const childCount = editor.childNodes.length;
+  if (childCount === 0 && node === editor) return 0;
+  if (childCount === 1 && editor.firstChild?.nodeType === Node.TEXT_NODE) {
+    const length = editor.firstChild.textContent?.length ?? 0;
+    if (node === editor.firstChild) return Math.max(0, Math.min(offset, length));
+    if (node === editor) return offset > 0 ? length : 0;
+  }
   const prefix = document.createRange();
   prefix.selectNodeContents(editor);
   prefix.setEnd(node, offset);
@@ -453,6 +513,13 @@ export function moveRangeOutOfText(range: Range): void {
 
 export function rangeFromTextOffsets(root: HTMLElement, start: number, end: number): Range {
   const range = document.createRange();
+  if (root.childNodes.length === 1 && root.firstChild?.nodeType === Node.TEXT_NODE) {
+    const text = root.firstChild;
+    const length = text.textContent?.length ?? 0;
+    range.setStart(text, Math.max(0, Math.min(start, length)));
+    range.setEnd(text, Math.max(0, Math.min(end, length)));
+    return range;
+  }
   const segments = editorSegments(root);
   function pointAt(position: number): { node: Node; offset: number } {
     let remaining = Math.max(0, position);

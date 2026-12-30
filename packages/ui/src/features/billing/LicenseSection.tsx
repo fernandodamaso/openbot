@@ -1,4 +1,5 @@
 import { type BillingCurrency, type BillingInterval, isOpenBillingStatus } from "@openbot/contracts/billing";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   LICENSE_INCLUDED_USERS,
   LICENSE_MAX_USERS,
@@ -6,20 +7,23 @@ import {
   LICENSE_YEAR_DISCOUNT_PERCENT,
   type License,
   type LicenseCheckoutRequest,
+  type LicenseCoverage,
   type LicensePlan,
   type LicenseState,
   type LicenseTier,
   type LicenseUser,
   licenseIncludedUsers,
   licenseListMonthly,
-  licenseMonthlyCredits,
   licenseOrderFor,
   licenseOrderMonthly,
   licensePeriodAmount,
   licensePlanOf,
   licensePlanPrice,
+  normalizeOrganizationName,
+  ORGANIZATION_NAME_MAX_LENGTH,
   type PricingOrder,
 } from "@openbot/contracts/license";
+import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -31,10 +35,15 @@ import {
   BriefcaseBusiness,
   Button,
   buttonVariants,
+  Check,
   ConfirmDialog,
   CreditCard,
+  Dialog,
   DropdownMenu,
   Ellipsis,
+  Field,
+  IconButton,
+  Input,
   Item,
   ItemActions,
   ItemContent,
@@ -42,7 +51,9 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  LicensedStar,
   OctagonX,
+  Pencil,
   RotateCcw,
   SettingsSection,
   ShieldCheck,
@@ -51,7 +62,9 @@ import {
   Spinner,
   Text,
   TriangleAlert,
+  UserAvatar,
   UsersRound,
+  X,
   Zap,
 } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
@@ -61,11 +74,13 @@ import { useText } from "../../text";
 import { toast } from "../../toast";
 import { HostedBillingSwitch } from "../servers/HostedServerPricing";
 import { type BillingDetailsCalls, BillingDetailsFields, createBillingDetailsForm } from "./BillingDetailsFields";
-import { paymentFailed, STATUS_BADGE } from "./billing-labels";
+import { licenseCreditsText, paymentFailed, STATUS_BADGE } from "./billing-labels";
 import { CancelFeedbackDialog } from "./CancelFeedbackDialog";
 import { licenseCurrency } from "./license-currency";
 import type { LicenseStore } from "./license-store";
 import { formatMinorMoney } from "./money";
+
+const EMAIL_PLACEHOLDER = "person@company.com";
 
 export interface LicenseSectionProps {
   store: LicenseStore;
@@ -93,13 +108,53 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
   const { t } = useText();
   const [changing, setChanging] = createSignal(false);
   const [planning, setPlanning] = createSignal(false);
-  const [listing, setListing] = createSignal(false);
+  const [renaming, setRenaming] = createSignal(false);
+  const [listing, setListing] = createSignal<PeopleTarget | null>(null);
+  const [removing, setRemoving] = createSignal<LicenseUser | null>(null);
+  const [peopleNotice, setPeopleNotice] = createSignal<string | null>(null);
   const [cancelling, setCancelling] = createSignal(false);
   const state = () => props.store.state.license;
   const open = () => {
     const license = state()?.license;
     return license && isOpenBillingStatus(license.status) ? license : null;
   };
+  const people = (): LicensePeople | null => {
+    const target = listing();
+    const current = state();
+    if (!target || !current) return null;
+    if (target.ownerEmail === null) {
+      const license = open();
+      return (
+        license && {
+          users: current.users,
+          licenses: license.users,
+          organization: current.organization,
+          ownLicense: license,
+        }
+      );
+    }
+    const coverage = current.coveredBy.find((item) => item.ownerEmail === target.ownerEmail);
+    return coverage?.managed
+      ? {
+          users: coverage.managed.users,
+          licenses: coverage.managed.licenses,
+          organization: coverage.organization,
+          ownerEmail: coverage.ownerEmail,
+        }
+      : null;
+  };
+  const showPeople = (ownerEmail: string | null) => {
+    props.store.clearActionError();
+    setPeopleNotice(null);
+    setRemoving(null);
+    setListing({ ownerEmail });
+  };
+  const openUsersChange = (license: License) => {
+    props.store.clearActionError();
+    if (isOneUser(license)) setPlanning(true);
+    else setChanging(true);
+  };
+  const dialogShowsError = () => cancelling() || renaming() || changing() || planning() || people() !== null;
 
   return (
     <Show
@@ -114,7 +169,7 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
         <>
           <SettingsSection title={t("billing.license.title")} description={t("billing.license.description")}>
             <div class="billing-license">
-              <Show when={cancelling() && open() ? null : props.store.state.actionError}>
+              <Show when={dialogShowsError() ? null : props.store.state.actionError}>
                 {(message) => (
                   <Alert tone="danger" role="alert">
                     <AlertIcon>
@@ -130,9 +185,9 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
                 {(license) => (
                   <LicenseAlerts
                     license={license()}
-                    used={current().used}
+                    used={current().users.length}
                     store={props.store}
-                    onChangeUsers={() => (isOneUser(license()) ? setPlanning(true) : setChanging(true))}
+                    onChangeUsers={() => openUsersChange(license())}
                     onManagePayment={props.onManagePayment}
                   />
                 )}
@@ -147,17 +202,29 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
                     startOrder={props.startOrder}
                     billingDetails={props.billingDetails}
                     onContactUs={props.onContactUs}
+                    onShowPeople={showPeople}
                   />
                 }
               >
                 {(license) => (
                   <ActiveLicenseRow
                     license={license()}
-                    used={current().used}
+                    organization={current().organization}
+                    used={current().users.length}
                     pending={props.store.state.pending}
-                    onShowUsers={() => setListing(true)}
-                    onChangeUsers={() => setChanging(true)}
-                    onChangePlan={() => setPlanning(true)}
+                    onShowUsers={() => showPeople(null)}
+                    onRename={() => {
+                      props.store.clearActionError();
+                      setRenaming(true);
+                    }}
+                    onChangeUsers={() => {
+                      props.store.clearActionError();
+                      setChanging(true);
+                    }}
+                    onChangePlan={() => {
+                      props.store.clearActionError();
+                      setPlanning(true);
+                    }}
                     onManagePayment={props.onManagePayment}
                     onCancel={() => {
                       props.store.clearActionError();
@@ -166,6 +233,11 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
                     onRenew={() => void props.store.setRenewal(false)}
                   />
                 )}
+              </Show>
+              <Show when={open() && current().coveredBy.length > 0}>
+                <ItemGroup class="billing-license-row">
+                  <LicenseCoverageItems coveredBy={current().coveredBy} onShowPeople={showPeople} />
+                </ItemGroup>
               </Show>
             </div>
           </SettingsSection>
@@ -192,9 +264,40 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
               />
             )}
           </Show>
-          <Show when={listing() ? open() : null}>
-            {(license) => (
-              <LicenseUsersDialog users={current().users} license={license()} onClose={() => setListing(false)} />
+          <Show when={renaming() ? current().organization : null}>
+            {(name) => (
+              <RenameOrganizationDialog name={name()} store={props.store} onClose={() => setRenaming(false)} />
+            )}
+          </Show>
+          <Show when={removing() ? null : people()}>
+            {(shown) => (
+              <LicensePeopleDialog
+                notice={peopleNotice()}
+                onNotice={setPeopleNotice}
+                people={shown()}
+                store={props.store}
+                onAddSeats={(license) => {
+                  setListing(null);
+                  openUsersChange(license);
+                }}
+                onRemove={(user) => {
+                  props.store.clearActionError();
+                  setRemoving(user);
+                }}
+                onClose={() => setListing(null)}
+              />
+            )}
+          </Show>
+          <Show when={people() ? removing() : null}>
+            {(user) => (
+              <RemoveLicenseDialog
+                user={user()}
+                organization={people()?.organization}
+                ownerEmail={people()?.ownerEmail}
+                store={props.store}
+                onRemoved={(email) => setPeopleNotice(t("billing.license.remove.done", { email }))}
+                onClose={() => setRemoving(null)}
+              />
             )}
           </Show>
           <Show when={cancelling() ? open() : null}>
@@ -223,6 +326,18 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
       )}
     </Show>
   );
+}
+
+interface PeopleTarget {
+  ownerEmail: string | null;
+}
+
+interface LicensePeople {
+  users: LicenseUser[];
+  licenses: number;
+  organization?: string | undefined;
+  ownerEmail?: string | undefined;
+  ownLicense?: License | undefined;
 }
 
 function LicenseLoadError(props: { message: string; store: LicenseStore }): JSX.Element {
@@ -313,12 +428,11 @@ function LicenseAlerts(props: {
   );
 }
 
-function LicenseCreditsLine(props: { tier: LicenseTier; users: number }): JSX.Element {
+function LicenseCreditsLine(props: { users: number }): JSX.Element {
   const { t, format } = useText();
-  const credits = () => licenseMonthlyCredits(props.tier, props.users);
   return (
     <div>
-      <dt>{t("billing.license.credits.month", { count: credits(), amount: format.number(credits()) })}</dt>
+      <dt>{licenseCreditsText({ t, format }, props.users)}</dt>
       <dd>{t("billing.license.credits.included")}</dd>
     </div>
   );
@@ -338,9 +452,11 @@ function LicenseIcon(props: { offer?: boolean }): JSX.Element {
 
 function ActiveLicenseRow(props: {
   license: License;
+  organization: string | undefined;
   used: number;
   pending: string | null;
   onShowUsers: () => void;
+  onRename: () => void;
   onChangeUsers: () => void;
   onChangePlan: () => void;
   onManagePayment: (() => void) | undefined;
@@ -350,7 +466,6 @@ function ActiveLicenseRow(props: {
   const { t, format } = useText();
   const badge = () => STATUS_BADGE[props.license.status];
   const plan = () => licensePlanOf(props.license);
-  const credits = () => licenseMonthlyCredits(plan().tier, props.license.users);
   const price = () => {
     if (plan().interval === "month") {
       return t("billing.server.price.month", {
@@ -377,6 +492,9 @@ function ActiveLicenseRow(props: {
             <ItemTitle>{t(TIER_TITLE[plan().tier])}</ItemTitle>
             <Show when={badge()}>{(item) => <Badge variant={item().variant}>{t(item().text)}</Badge>}</Show>
           </div>
+          <Show when={props.organization}>
+            {(name) => <ItemDescription>{t("billing.organization.line", { name: name() })}</ItemDescription>}
+          </Show>
           <ItemDescription>
             {t("billing.license.work.used", {
               used: format.number(props.used),
@@ -384,9 +502,7 @@ function ActiveLicenseRow(props: {
             })}
           </ItemDescription>
           <Show when={props.license.status === "active"}>
-            <ItemDescription>
-              {t("billing.license.credits.month", { count: credits(), amount: format.number(credits()) })}
-            </ItemDescription>
+            <ItemDescription>{licenseCreditsText({ t, format }, props.license.users)}</ItemDescription>
           </Show>
           <Show when={periodEnd()}>{(line) => <ItemDescription>{line()}</ItemDescription>}</Show>
         </ItemContent>
@@ -396,6 +512,11 @@ function ActiveLicenseRow(props: {
           </Text>
           <Show when={props.pending}>
             <Spinner size="sm" label={t("billing.license.saving")} />
+          </Show>
+          <Show when={props.used < props.license.users}>
+            <Button type="button" size="sm" disabled={props.pending !== null} onClick={() => props.onShowUsers()}>
+              {t("billing.license.action.users")}
+            </Button>
           </Show>
           <DropdownMenu.Root placement="bottom-end" gutter={4}>
             <DropdownMenu.Trigger
@@ -411,6 +532,12 @@ function ActiveLicenseRow(props: {
                   <UsersRound aria-hidden="true" />
                   {t("billing.license.action.users")}
                 </DropdownMenu.Item>
+                <Show when={props.organization}>
+                  <DropdownMenu.Item onSelect={() => props.onRename()}>
+                    <Pencil aria-hidden="true" />
+                    {t("billing.organization.rename")}
+                  </DropdownMenu.Item>
+                </Show>
                 <Show when={plan().tier === "team"}>
                   <DropdownMenu.Item onSelect={() => props.onChangeUsers()}>
                     <SlidersHorizontal aria-hidden="true" />
@@ -457,6 +584,54 @@ function ActiveLicenseRow(props: {
   );
 }
 
+function LicenseCoverageItems(props: {
+  coveredBy: LicenseCoverage[];
+  onShowPeople: (ownerEmail: string) => void;
+}): JSX.Element {
+  const { t, format } = useText();
+  return (
+    <For each={props.coveredBy}>
+      {(coverage) => (
+        <Item>
+          <LicenseIcon />
+          <ItemContent>
+            <div class="billing-server-title">
+              <ItemTitle>
+                {coverage.organization
+                  ? t("billing.organization.licenseFrom", { name: coverage.organization })
+                  : t("billing.license.covered.title")}
+              </ItemTitle>
+              <Badge variant="outline">
+                {coverage.organization
+                  ? t(coverage.role === "admin" ? "server.role.admin" : "server.role.member")
+                  : t("billing.license.current")}
+              </Badge>
+            </div>
+            <ItemDescription>
+              {coverage.organization
+                ? t(
+                    coverage.managed
+                      ? "billing.organization.adminDescription"
+                      : "billing.organization.memberDescription",
+                  )
+                : t("billing.license.covered.description", {
+                    owners: format.list([coverage.ownerName ?? coverage.ownerEmail]),
+                  })}
+            </ItemDescription>
+          </ItemContent>
+          <Show when={coverage.managed}>
+            <ItemActions>
+              <Button type="button" size="sm" variant="outline" onClick={() => props.onShowPeople(coverage.ownerEmail)}>
+                {t("billing.license.action.users")}
+              </Button>
+            </ItemActions>
+          </Show>
+        </Item>
+      )}
+    </For>
+  );
+}
+
 function LicenseOffer(props: {
   state: LicenseState;
   store: LicenseStore;
@@ -464,6 +639,7 @@ function LicenseOffer(props: {
   startOrder: PricingOrder | undefined;
   billingDetails: BillingDetailsCalls | undefined;
   onContactUs: (() => void) | undefined;
+  onShowPeople: (ownerEmail: string) => void;
 }): JSX.Element {
   const { t, format } = useText();
   const [buying, setBuying] = createSignal(untrack(() => props.startBuying));
@@ -471,25 +647,26 @@ function LicenseOffer(props: {
     const license = props.state.license;
     return license?.currentPeriodEnd ? { license, end: license.currentPeriodEnd } : null;
   };
-  const owners = () => props.state.coveredBy.map((coverage) => coverage.ownerName ?? coverage.ownerEmail);
+  const covered = () => props.state.coveredBy.length > 0;
   if (untrack(() => props.startBuying)) props.store.track("buy_opened");
   return (
     <ItemGroup class="billing-license-row">
-      <Item>
-        <LicenseIcon />
-        <Switch>
-          <Match when={owners().length > 0}>
-            <ItemContent>
-              <div class="billing-server-title">
-                <ItemTitle>{t("billing.license.covered.title")}</ItemTitle>
-                <Badge variant="outline">{t("billing.license.current")}</Badge>
-              </div>
-              <ItemDescription>
-                {t("billing.license.covered.description", { owners: format.list(owners()) })}
-              </ItemDescription>
-            </ItemContent>
-          </Match>
-          <Match when={endedLicense()}>
+      <LicenseCoverageItems coveredBy={props.state.coveredBy} onShowPeople={props.onShowPeople} />
+      <Show when={!covered()}>
+        <Item>
+          <LicenseIcon />
+          <Show
+            when={endedLicense()}
+            fallback={
+              <ItemContent>
+                <div class="billing-server-title">
+                  <ItemTitle>{t("billing.license.personal.title")}</ItemTitle>
+                  <Badge variant="outline">{t("billing.license.current")}</Badge>
+                </div>
+                <ItemDescription>{t("billing.license.personal.description")}</ItemDescription>
+              </ItemContent>
+            }
+          >
             {(ended) => (
               <ItemContent>
                 <div class="billing-server-title">
@@ -501,18 +678,9 @@ function LicenseOffer(props: {
                 </ItemDescription>
               </ItemContent>
             )}
-          </Match>
-          <Match when>
-            <ItemContent>
-              <div class="billing-server-title">
-                <ItemTitle>{t("billing.license.personal.title")}</ItemTitle>
-                <Badge variant="outline">{t("billing.license.current")}</Badge>
-              </div>
-              <ItemDescription>{t("billing.license.personal.description")}</ItemDescription>
-            </ItemContent>
-          </Match>
-        </Switch>
-      </Item>
+          </Show>
+        </Item>
+      </Show>
       <Item>
         <LicenseIcon offer />
         <ItemContent>
@@ -534,7 +702,7 @@ function LicenseOffer(props: {
           <Button
             type="button"
             size="sm"
-            variant={owners().length > 0 ? "outline" : "default"}
+            variant={covered() ? "outline" : "default"}
             aria-haspopup="dialog"
             onClick={() => {
               setBuying(true);
@@ -602,9 +770,13 @@ export function BuyLicenseDialog(props: {
     const license = start?.license;
     if (!license || start.currency !== currency || license.users < minimum) return;
     if (untrack(() => props.state.coveredBy.length) !== 0) return;
+    let active = true;
     void details.loaded.then((country) => {
-      if (country) void confirm();
+      if (active && country) void confirm();
     });
+    return () => {
+      active = false;
+    };
   });
   const confirmLabel = () => {
     if (contact()) return t("billing.license.contact.action");
@@ -673,7 +845,7 @@ export function BuyLicenseDialog(props: {
                 </dd>
               </div>
               <Show when={!trialEnd()}>
-                <LicenseCreditsLine tier={order().tier} users={order().users} />
+                <LicenseCreditsLine users={order().users} />
               </Show>
               <Show when={trialEnd()}>
                 {(end) => (
@@ -739,7 +911,7 @@ function Quote(props: {
           </div>
         </Show>
         <Show when={props.withCredits}>
-          <LicenseCreditsLine tier={props.plan.tier} users={props.users} />
+          <LicenseCreditsLine users={props.users} />
         </Show>
       </dl>
       <p class="billing-license-total">
@@ -919,45 +1091,354 @@ function ChangePlanDialog(props: {
   );
 }
 
-function LicenseUsersDialog(props: { users: LicenseUser[]; license: License; onClose: () => void }): JSX.Element {
-  const { t, format } = useText();
+function RenameOrganizationDialog(props: { name: string; store: LicenseStore; onClose: () => void }): JSX.Element {
+  const { t } = useText();
+  const [name, setName] = createSignal(untrack(() => props.name));
+  const next = () => normalizeOrganizationName(name());
+  const save = async () => {
+    const saved = next();
+    if (!saved || saved === props.name || props.store.state.pending !== null) return;
+    if (await props.store.renameOrganization({ name: saved })) props.onClose();
+  };
   return (
     <ConfirmDialog
       open
       tone="default"
-      hideCancel
-      icon={<UsersRound />}
-      title={t("billing.license.users.title")}
-      description={t("billing.license.users.description", {
-        used: format.number(props.users.length),
-        users: format.number(props.license.users),
-      })}
-      confirmLabel={t("common.close")}
-      onCancel={() => props.onClose()}
-      onConfirm={() => props.onClose()}
+      icon={<BriefcaseBusiness />}
+      title={t("billing.organization.rename")}
+      description={t("billing.organization.renameDescription")}
+      confirmLabel={t("common.save")}
+      cancelLabel={t("common.cancel")}
+      pendingLabel={t("billing.license.saving")}
+      pending={props.store.state.pending === "organization"}
+      confirmDisabled={next() === null || next() === props.name}
+      error={props.store.state.actionError ?? undefined}
+      initialFocus="field"
+      onCancel={() => {
+        props.store.clearActionError();
+        props.onClose();
+      }}
+      onConfirm={save}
     >
-      <ItemGroup class="billing-license-users" role="list">
-        <For each={props.users}>
-          {(user) => (
-            <Item role="listitem" size="compact">
-              <ItemContent>
-                <div class="billing-server-title">
-                  <ItemTitle>{user.name ?? user.email}</ItemTitle>
-                  <Show when={user.owner}>
-                    <Badge variant="secondary">{t("billing.license.users.owner")}</Badge>
-                  </Show>
-                </div>
-                <Show when={user.name}>
-                  <ItemDescription>{user.email}</ItemDescription>
-                </Show>
-                <Show when={user.servers.length > 0}>
-                  <ItemDescription>{format.list(user.servers)}</ItemDescription>
-                </Show>
-              </ItemContent>
-            </Item>
-          )}
-        </For>
-      </ItemGroup>
+      <Field label={t("billing.organization.name")}>
+        <Input
+          value={name()}
+          maxlength={ORGANIZATION_NAME_MAX_LENGTH}
+          autocomplete="organization"
+          onValueChange={setName}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            void save();
+          }}
+        />
+      </Field>
     </ConfirmDialog>
+  );
+}
+
+function RemoveLicenseDialog(props: {
+  user: LicenseUser;
+  organization: string | undefined;
+  ownerEmail: string | undefined;
+  store: LicenseStore;
+  onRemoved: (email: string) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const { t } = useText();
+  const description = () => {
+    if (props.user.owner) return t("billing.license.remove.descriptionSelf");
+    return props.organization
+      ? t("billing.organization.removeDescription", { name: props.organization })
+      : t("billing.license.remove.description");
+  };
+  return (
+    <ConfirmDialog
+      open
+      icon={<UsersRound />}
+      title={
+        props.user.owner
+          ? t("billing.license.remove.titleSelf")
+          : t("billing.license.remove.title", { email: props.user.email })
+      }
+      description={description()}
+      confirmLabel={t("billing.license.remove.confirm")}
+      confirmIcon={false}
+      cancelLabel={t("common.cancel")}
+      pendingLabel={t("billing.license.saving")}
+      pending={props.store.state.pending === "seat"}
+      error={props.store.state.actionError ?? undefined}
+      initialFocus="cancel"
+      onCancel={() => {
+        props.store.clearActionError();
+        props.onClose();
+      }}
+      onConfirm={async () => {
+        const { email } = props.user;
+        if (!(await props.store.changeSeat({ action: "remove", email, ...ownerOf(props) }))) return;
+        props.onRemoved(email);
+        props.onClose();
+      }}
+    >
+      <Text variant="caption" tone="muted">
+        {t("billing.license.remove.next")}
+      </Text>
+    </ConfirmDialog>
+  );
+}
+
+function ownerOf(target: { ownerEmail?: string | undefined }): { ownerEmail?: string } {
+  return target.ownerEmail === undefined ? {} : { ownerEmail: target.ownerEmail };
+}
+
+function LicensePeopleDialog(props: {
+  people: LicensePeople;
+  store: LicenseStore;
+  notice: string | null;
+  onNotice: (notice: string | null) => void;
+  onAddSeats: (license: License) => void;
+  onRemove: (user: LicenseUser) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const { t, format } = useText();
+  const [email, setEmail] = createSignal("");
+  const [emailError, setEmailError] = createSignal<string>();
+  const pending = () => props.store.state.pending !== null;
+  const unassigned = () => Math.max(0, props.people.licenses - props.people.users.length);
+  const managed = () => props.people.ownerEmail !== undefined;
+  const setsRoles = () => !managed() && props.people.organization !== undefined;
+  const canRemove = (user: LicenseUser) => !managed() || !(user.owner || user.role === "admin");
+  const roleText = (user: LicenseUser) => {
+    if (user.owner) return t(managed() ? "server.role.owner" : "billing.license.users.owner");
+    return user.role === "admin" && props.people.organization !== undefined ? t("server.role.admin") : null;
+  };
+  let emailInput: HTMLInputElement | undefined;
+  let content: HTMLElement | undefined;
+  const close = () => {
+    props.store.clearActionError();
+    props.onClose();
+  };
+  async function assign(): Promise<void> {
+    if (pending() || unassigned() === 0) return;
+    const assigned = normalizeEmailAddress(email());
+    if (!assigned) {
+      props.store.clearActionError();
+      setEmailError(t("account.login.emailInvalid"));
+      return;
+    }
+    props.onNotice(null);
+    if (!(await props.store.changeSeat({ action: "assign", email: assigned, ...ownerOf(props.people) }))) return;
+    setEmail("");
+    props.onNotice(t("billing.license.users.assigned", { email: assigned }));
+  }
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="ui-confirm-dialog-overlay">
+          <Dialog.Content
+            as="section"
+            ref={(element: HTMLElement) => {
+              content = element;
+            }}
+            tabindex={-1}
+            class="billing-license-people"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (emailInput?.readOnly ? content : emailInput)?.focus({ preventScroll: true });
+            }}
+          >
+            <header class="billing-license-people-header">
+              <div class="billing-license-people-heading">
+                <Dialog.Title as="h2" class="billing-license-people-title">
+                  {props.people.organization ?? t("billing.license.users.title")}
+                </Dialog.Title>
+                <Dialog.Description class="billing-license-people-count">
+                  {t("billing.license.work.used", {
+                    used: format.number(props.people.users.length),
+                    users: format.number(props.people.licenses),
+                  })}
+                </Dialog.Description>
+              </div>
+              <IconButton label={t("common.close")} variant="ghost" onClick={close}>
+                <X />
+              </IconButton>
+            </header>
+            <form
+              class="billing-license-people-form"
+              novalidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void assign();
+              }}
+            >
+              <Field label={<span class="sr-only">{t("billing.license.users.email")}</span>} error={emailError()}>
+                <div class="billing-license-assign">
+                  <Input
+                    ref={(element) => {
+                      emailInput = element;
+                    }}
+                    type="email"
+                    maxlength={INPUT_LIMITS.email}
+                    autocomplete="off"
+                    placeholder={EMAIL_PLACEHOLDER}
+                    value={email()}
+                    readonly={unassigned() === 0}
+                    onValueChange={(value) => {
+                      setEmail(value);
+                      setEmailError(undefined);
+                      props.store.clearActionError();
+                      if (value) props.onNotice(null);
+                    }}
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    loading={pending()}
+                    disabled={pending() || unassigned() === 0 || email().trim() === ""}
+                  >
+                    {t("billing.license.users.assign")}
+                  </Button>
+                </div>
+              </Field>
+              <Show when={!emailError()}>
+                <p class="billing-license-people-hint" role="status" data-done={props.notice ? "" : undefined}>
+                  <Show when={props.notice}>
+                    <Check aria-hidden="true" />
+                  </Show>
+                  {props.notice ?? t("billing.license.users.description")}
+                </p>
+              </Show>
+            </form>
+            <Show when={props.store.state.actionError}>
+              {(message) => (
+                <Alert tone="danger" role="alert">
+                  <AlertIcon>
+                    <TriangleAlert aria-hidden="true" />
+                  </AlertIcon>
+                  <AlertContent>
+                    <AlertDescription>{message()}</AlertDescription>
+                  </AlertContent>
+                </Alert>
+              )}
+            </Show>
+            <Show when={props.people.users.length > 0}>
+              <ul class="billing-license-people-list">
+                <For each={props.people.users}>
+                  {(user) => (
+                    <li class="billing-license-person">
+                      <span class="billing-license-person-media" aria-hidden="true">
+                        <UserAvatar
+                          user={{ name: user.name, email: user.email, avatarUrl: null }}
+                          class="billing-license-person-avatar"
+                        />
+                        <LicensedStar class="billing-license-person-star" />
+                      </span>
+                      <span class="billing-license-person-text">
+                        <span class="billing-license-person-name">
+                          <bdi>{user.name ?? user.email}</bdi>
+                          <Show when={roleText(user)}>{(role) => <Badge variant="secondary">{role()}</Badge>}</Show>
+                        </span>
+                        <Show when={user.name}>
+                          <span class="billing-license-person-email">{user.email}</span>
+                        </Show>
+                      </span>
+                      <Show
+                        when={setsRoles() && !user.owner}
+                        fallback={
+                          <Show when={canRemove(user)}>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              class="billing-license-person-remove"
+                              aria-label={t("billing.license.users.remove", { email: user.email })}
+                              disabled={pending()}
+                              onClick={() => props.onRemove(user)}
+                            >
+                              {t("common.remove")}
+                            </Button>
+                          </Show>
+                        }
+                      >
+                        <LicensePersonMenu
+                          user={user}
+                          disabled={pending()}
+                          onChangeRole={(action) => {
+                            props.onNotice(null);
+                            void props.store.changeSeat({ action, email: user.email });
+                          }}
+                          onRemove={() => props.onRemove(user)}
+                        />
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <footer class="billing-license-people-footer">
+              <Show when={unassigned() > 0}>
+                <span class="billing-license-person-media" data-unassigned="" aria-hidden="true">
+                  <LicensedStar />
+                </span>
+              </Show>
+              <span class="billing-license-people-unassigned">
+                {unassigned() > 0
+                  ? t("billing.license.users.unassigned", { count: unassigned() })
+                  : t("billing.license.users.full")}
+              </span>
+              <Show when={props.people.ownLicense}>
+                {(license) => (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pending()}
+                    onClick={() => props.onAddSeats(license())}
+                  >
+                    {isOneUser(license())
+                      ? t("billing.license.action.changeToTeam")
+                      : t("billing.license.action.changeUsers")}
+                  </Button>
+                )}
+              </Show>
+            </footer>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function LicensePersonMenu(props: {
+  user: LicenseUser;
+  disabled: boolean;
+  onChangeRole: (action: "make_admin" | "make_member") => void;
+  onRemove: () => void;
+}): JSX.Element {
+  const { t } = useText();
+  const admin = () => props.user.role === "admin";
+  return (
+    <DropdownMenu.Root placement="bottom-end" gutter={4}>
+      <DropdownMenu.Trigger
+        class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+        aria-label={t("billing.organization.personActions", { email: props.user.email })}
+        disabled={props.disabled}
+      >
+        <Ellipsis aria-hidden="true" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content class="billing-license-menu billing-license-person-menu">
+          <DropdownMenu.Item onSelect={() => props.onChangeRole(admin() ? "make_member" : "make_admin")}>
+            <ShieldCheck aria-hidden="true" />
+            {t(admin() ? "server.members.makeMember" : "server.members.makeAdmin")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item class="ui-action-menu-danger" onSelect={() => props.onRemove()}>
+            <X aria-hidden="true" />
+            {t("billing.license.remove.confirm")}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }

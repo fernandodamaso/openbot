@@ -128,13 +128,14 @@
   border: 1px solid var(--ui-menu-edge);
   border-radius: var(--openbot-radius-lg);
   background: var(--ui-popover-frost-bg);
-  -webkit-backdrop-filter: var(--ui-popover-frost-filter);
-  backdrop-filter: var(--ui-popover-frost-filter);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   font-size: var(--openbot-text-md);
   line-height: 18px;
   pointer-events: none;
+  visibility: hidden;
   opacity: 0;
-  filter: blur(var(--openbot-space-1));
+  filter: none;
   transform: translateY(-50%) translateX(var(--openbot-space-1));
   transition:
     opacity var(--chat-scroll-rail-quick) ease,
@@ -148,10 +149,32 @@
   transform: translateY(-50%) translateX(calc(-1 * var(--openbot-space-1)));
 }
 
+.chat-scroll-rail-card:is([data-open], [data-closing]) {
+  -webkit-backdrop-filter: var(--ui-popover-frost-filter);
+  backdrop-filter: var(--ui-popover-frost-filter);
+  visibility: visible;
+}
+
+.chat-scroll-rail-card[data-closing] {
+  filter: blur(var(--openbot-space-1));
+}
+
 .chat-scroll-rail-card[data-open] {
   opacity: 1;
   filter: blur(0);
   transform: translateY(-50%);
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(var(--openbot-space-1));
+    transform: translateY(-50%) translateX(var(--openbot-space-1));
+  }
+}
+
+:dir(rtl) .chat-scroll-rail-card[data-open] {
+  @starting-style {
+    transform: translateY(-50%) translateX(calc(-1 * var(--openbot-space-1)));
+  }
 }
 
 .chat-scroll-rail-card-title {

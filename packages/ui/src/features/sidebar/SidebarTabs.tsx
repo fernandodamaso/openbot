@@ -1,11 +1,9 @@
-import { Badge, DropdownMenu, Folder, Inbox, SlidersHorizontal, SlidingTabs } from "@openbot/ui";
+import { Badge, SlidingTabs } from "@openbot/ui";
 import { createEffect, createSignal, For, type ParentProps, Show } from "solid-js";
-import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
-import { SIDEBAR_NO_LIST_FILTER, sidebarFolderTreeIds } from "./sidebar-list-filter";
 import { useSidebarScope } from "./sidebar-scope";
-import { SIDEBAR_ALL_TAB_ID, SIDEBAR_UNREAD_TAB_ID, type SidebarTab, sidebarFolderTabId } from "./sidebar-tabs";
+import { SIDEBAR_ALL_TAB_ID, SIDEBAR_UNREAD_TAB_ID, type SidebarTab } from "./sidebar-tabs";
 
 const TAB_SCROLL_MARGIN = 16;
 
@@ -27,56 +25,6 @@ function scrollTabsWithWheel(event: WheelEvent) {
   if (scroller.scrollWidth <= scroller.clientWidth) return;
   event.preventDefault();
   scroller.scrollLeft += scroller.matches(":dir(rtl)") ? -event.deltaY : event.deltaY;
-}
-
-function SidebarEditTabsMenu() {
-  const { filterFolders, listFilterCount, props, sidebarTabs } = useSidebarScope();
-  const { t } = useText();
-  const chosen = (id: string) => sidebarTabs.chosenTabIds().includes(id);
-  return (
-    <DropdownMenu.Root placement="bottom-end" gutter={4}>
-      <DropdownMenu.Trigger
-        class="sidebar-icon-button sidebar-tabs-edit no-drag"
-        aria-label={t("sidebar.tabs.edit")}
-        aria-hidden={props.compact ? "true" : undefined}
-        tabindex={props.compact ? -1 : 0}
-      >
-        <SlidersHorizontal aria-hidden="true" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content class="sidebar-filter-menu-content" aria-label={t("sidebar.tabs.edit")}>
-          <DropdownMenu.CheckboxItem
-            checked={chosen(SIDEBAR_UNREAD_TAB_ID)}
-            closeOnSelect={false}
-            onChange={() => sidebarTabs.toggleTab(SIDEBAR_UNREAD_TAB_ID)}
-          >
-            <MenuMark on={chosen(SIDEBAR_UNREAD_TAB_ID)} />
-            <Inbox class="agent-context-icon size-4" aria-hidden="true" />
-            <span>{t("sidebar.filter.unread")}</span>
-          </DropdownMenu.CheckboxItem>
-          <Show when={filterFolders().length > 0}>
-            <DropdownMenu.Separator />
-            <For each={filterFolders()}>
-              {(folder) => (
-                <DropdownMenu.CheckboxItem
-                  checked={chosen(sidebarFolderTabId(folder.id))}
-                  closeOnSelect={false}
-                  onChange={() => sidebarTabs.toggleTab(sidebarFolderTabId(folder.id))}
-                >
-                  <MenuMark on={chosen(sidebarFolderTabId(folder.id))} />
-                  <Folder class="agent-context-icon size-4" aria-hidden="true" />
-                  <span>{folder.name ?? t("sidebar.section.unassigned")}</span>
-                  <span class="ui-menu-trailing">
-                    {listFilterCount({ ...SIDEBAR_NO_LIST_FILTER, folders: sidebarFolderTreeIds(folder) })}
-                  </span>
-                </DropdownMenu.CheckboxItem>
-              )}
-            </For>
-          </Show>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
 }
 
 function SidebarTabTrigger(props: { tab: SidebarTab }) {
@@ -152,23 +100,21 @@ function SidebarTabStrip() {
           <For each={sidebarTabs.tabs()}>{(tab) => <SidebarTabTrigger tab={tab} />}</For>
         </SlidingTabs.List>
       </div>
-      <SidebarEditTabsMenu />
     </div>
   );
 }
 
 export function SidebarTabs(props: ParentProps) {
   const { sidebarTabs } = useSidebarScope();
+  const activeTabId = () => sidebarTabs.activeTab()?.id ?? SIDEBAR_ALL_TAB_ID;
   return (
-    <Show when={sidebarTabs.activeTab()} fallback={props.children}>
-      {(active) => (
-        <SlidingTabs.Root class="sidebar-tabs-root" value={active().id} onChange={sidebarTabs.selectTab}>
-          <SidebarTabStrip />
-          <SlidingTabs.Panel value={active().id} class="sidebar-tab-panel">
-            {props.children}
-          </SlidingTabs.Panel>
-        </SlidingTabs.Root>
-      )}
+    <Show when={sidebarTabs.tabsShown()} fallback={props.children}>
+      <SlidingTabs.Root class="sidebar-tabs-root" value={activeTabId()} onChange={sidebarTabs.selectTab}>
+        <SidebarTabStrip />
+        <SlidingTabs.Panel value={activeTabId()} class="sidebar-tab-panel">
+          {props.children}
+        </SlidingTabs.Panel>
+      </SlidingTabs.Root>
     </Show>
   );
 }

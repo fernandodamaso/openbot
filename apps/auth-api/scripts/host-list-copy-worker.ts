@@ -2,9 +2,36 @@ import { withEnv } from "cloudflare:workers";
 import { type HostKeyHandover, hostKeyHandoverStatement } from "@openbot/contracts/host-key-handover";
 import { Effect, Exit } from "effect";
 import { AccountLive } from "../src/server/account-live-object";
+import { handleBrowserApi } from "../src/server/browser-api";
+import { ServerWalletCopy } from "../src/server/credit-server-wallets";
 import { HostListCopy } from "../src/server/host-list-copy";
+import { HostListReads } from "../src/server/host-list-reads";
 import { hostListResponse } from "../src/server/host-list-route";
+import { replicaD1, replicaShowsClientWrites } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import {
+  enforceMarketplaceMutationRateLimit,
+  hostedServerErrorResponse,
+  requestAccountAttribution,
+  requestAccountDeletion,
+  requestAuthService,
+  requestAvatarBucket,
+  requestBillingService,
+  requestCompanySignIn,
+  requestCopiedHostList,
+  requestCustomServerOffers,
+  requestExtensionSignIn,
+  requestHostedServerService,
+  requestHostedSiteService,
+  requestOwnerTransferEmailDelivery,
+  requestReferrals,
+  requestRemoteControlPlane,
+  requestSessionStartTicketOn,
+  requestStudioExplore,
+  requestTeamInviteEmailDelivery,
+  schedule,
+} from "../src/server/request-auth";
+import { requestSourceIp } from "../src/server/source-ip";
 import type { AuthUser, WorkerBindings } from "../src/server/types";
 import { createWorkerHandler } from "../src/server/worker-handler";
 import { CountedStatement } from "./counted-bindings";
@@ -129,6 +156,7 @@ export type ProbeRequest =
   | { op: "set-clock-offset"; userId: string; offsetMs: number }
   | { op: "object-host-list"; user: AuthUser }
   | { op: "ordered-reads"; user: AuthUser; hostId: string }
+  | { op: "server-wallet-bookmarks"; user: AuthUser }
   | {
       op: "handover-statement";
       handover: Pick<HostKeyHandover, "hostId" | "issuedAt" | "previousPublicKey" | "publicKey">;
@@ -156,7 +184,39 @@ export interface ProbeResult {
   error?: string;
 }
 
-const hostList = createWorkerHandler(hostListResponse);
+const hostList = createWorkerHandler((request) => {
+  if (new URL(request.url).pathname.startsWith("/api/browser/")) {
+    return handleBrowserApi(request, {
+      get auth() {
+        return requestAuthService();
+      },
+      get remote() {
+        return requestRemoteControlPlane();
+      },
+      sessionStartTicket: requestSessionStartTicketOn,
+      copiedHostList: requestCopiedHostList,
+      companySignIn: requestCompanySignIn,
+      extensionSignIn: requestExtensionSignIn,
+      hostLogo: () => Effect.succeed(null),
+      hosting: requestHostedServerService,
+      customServerOffers: requestCustomServerOffers,
+      inviteEmailDelivery: requestTeamInviteEmailDelivery,
+      ownerTransferEmailDelivery: requestOwnerTransferEmailDelivery,
+      schedule,
+      attribution: requestAccountAttribution,
+      billing: requestBillingService,
+      referrals: requestReferrals,
+      accountDeletion: requestAccountDeletion,
+      avatarBucket: requestAvatarBucket,
+      hostedSites: requestHostedSiteService,
+      studioExplore: requestStudioExplore,
+      enforceRemixRateLimit: (userId) => enforceMarketplaceMutationRateLimit("mutation", userId),
+      sourceIp: requestSourceIp,
+      errorResponse: hostedServerErrorResponse,
+    });
+  }
+  return hostListResponse(request);
+});
 
 async function planeResult(work: Effect.Effect<unknown, unknown>): Promise<ProbeResult> {
   const exit = await Effect.runPromiseExit(work);
@@ -192,6 +252,83 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
       .bind(Date.now(), request.membershipId)
       .run();
     return { ok: true };
+  }
+  if (request.op === "server-wallet-bookmarks") {
+    const emptyCopy = new HostListCopy({
+      read: async (_user, client) => ({
+        body: { hosts: [], pendingIncomingTransfers: [] },
+        bookmark: client.main ?? "00000000-00000001",
+        hostBookmark: client.host ?? "00000000-00000001",
+      }),
+    });
+    const now = Date.now();
+    await emptyCopy.list(request.user, { main: null, host: null }, now);
+    const emptyCovered = emptyCopy.emptyHostBookmark(
+      request.user.id,
+      { main: "00000000-00000001", host: "00000000-00000001" },
+      now,
+    );
+    const emptyNewerMain = emptyCopy.emptyHostBookmark(request.user.id, { main: "00000000-00000002", host: null }, now);
+    const emptyNewerHost = emptyCopy.emptyHostBookmark(request.user.id, { main: null, host: "00000000-00000002" }, now);
+
+    let walletReads = 0;
+    const walletCopy = new ServerWalletCopy({
+      read: async (_userId, client) => {
+        walletReads += 1;
+        return {
+          rows: walletReads === 1 ? [] : [{ server_id: "h-new", name: "New", role: "owner", personal_credits: 1 }],
+          bookmark: client.main ?? "00000000-00000001",
+          hostBookmark: client.host,
+        };
+      },
+    });
+    const mainFirst = await walletCopy.list(request.user.id, { main: null, host: null }, false, now);
+    const mainCached = await walletCopy.list(request.user.id, { main: "00000000-00000001", host: null }, false, now);
+    const mainNewer = await walletCopy.list(request.user.id, { main: "00000000-00000002", host: null }, false, now);
+
+    const hostSessions: string[] = [];
+    const fakeHostDb: D1Database = {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: (statements) => env.DB.batch(statements),
+      exec: (query) => env.DB.exec(query),
+      withSession: (constraint) => {
+        hostSessions.push(String(constraint));
+        const session = env.DB.withSession(constraint);
+        return {
+          prepare: (sql) => session.prepare(sql),
+          batch: (statements) => session.batch(statements),
+          getBookmark: () => "00000000-00000005",
+        };
+      },
+      dump: () => env.DB.dump(),
+    };
+    const coldReads = new HostListReads({ exec: () => ({ toArray: () => [] }) }, () => now);
+    let legacyShowsWrites = false;
+    await coldReads.read(
+      env.DB,
+      "00000000-00000002",
+      fakeHostDb,
+      { main: "00000000-00000002", host: null },
+      async () => {
+        await replicaD1(fakeHostDb).prepare("SELECT 1").first();
+        legacyShowsWrites = replicaShowsClientWrites(fakeHostDb);
+        return [];
+      },
+    );
+    return {
+      ok: true,
+      value: {
+        emptyCovered: emptyCovered === "00000000-00000001",
+        emptyNewerMain: emptyNewerMain === undefined,
+        emptyNewerHost: emptyNewerHost === undefined,
+        walletReads,
+        mainFirstEmpty: mainFirst.kind === "rows" && mainFirst.rows.length === 0,
+        mainCachedEmpty: mainCached.kind === "rows" && mainCached.rows.length === 0,
+        mainNewerRefreshed: mainNewer.kind === "rows" && mainNewer.rows[0]?.server_id === "h-new",
+        legacyHostSession: hostSessions.join(","),
+        legacyShowsWrites,
+      },
+    };
   }
   const plane = new RemoteControlPlane(env);
   if (request.op === "ordered-reads") {

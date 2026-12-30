@@ -4,6 +4,7 @@ import {
   type LicenseEmailInput,
   type PaymentFailedEmailInput,
   type RenderedEmail,
+  renderAudienceLinkEmail,
   renderComputerLinkEmail,
   renderLicenseEmail,
   renderPaymentFailedEmail,
@@ -78,6 +79,9 @@ const ENDED_CANCELED: LicenseEmailInput = {
   users: 1,
   reason: "canceled",
 };
+
+const LICENSED_ASSIGNED: LicenseEmailInput = { kind: "assigned", buyerEmail: "ana@example.com" };
+const LICENSE_REMOVED: LicenseEmailInput = { kind: "removed", buyerEmail: "ana@example.com" };
 
 interface EmailPreviewProps {
   email: RenderedEmail;
@@ -203,6 +207,15 @@ export const ComputerLink: Story = {
   args: { email: renderComputerLinkEmail() },
 };
 
+export const AudienceLink: Story = {
+  args: {
+    email: renderAudienceLinkEmail({
+      audience: "agencies",
+      campaign: { utmSource: "facebook", utmMedium: "paid", utmCampaign: "agencies-test" },
+    }),
+  },
+};
+
 export const ServerReady: Story = {
   args: { email: renderServerReadyEmail("Cloud server 2") },
 };
@@ -275,4 +288,16 @@ export const PlainTextBodies: Story = {
       <PlainTextPreview email={renderLicenseEmail(ENDED_UNPAID)} />
     </div>
   ),
+};
+
+export const LicensedAssigned: Story = {
+  args: { email: renderLicenseEmail(LICENSED_ASSIGNED) },
+};
+
+export const LicensedAssignedDark: Story = {
+  args: { scheme: "dark", email: renderLicenseEmail(LICENSED_ASSIGNED) },
+};
+
+export const LicenseRemoved: Story = {
+  args: { email: renderLicenseEmail(LICENSE_REMOVED) },
 };

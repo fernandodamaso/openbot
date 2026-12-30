@@ -33,6 +33,7 @@ export const messages = {
   "sidebar.tabs.label": "Onglets de discussion",
   "sidebar.tabs.all": "Tous",
   "sidebar.tabs.edit": "Modifier les onglets",
+  "sidebar.tabs.show": "Afficher les onglets",
   "sidebar.order.title": "Trier les discussions",
   "sidebar.order.manual": "Manuel",
   "sidebar.order.recent": "Activité récente",

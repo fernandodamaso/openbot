@@ -210,6 +210,42 @@ describe("IPC channel coverage", () => {
 
     expect(aliasedTwins([...mainSources, ...preloadSources])).toEqual([]);
   });
+
+  it("allows untypedRequest only for browserInput.sendLiveViewInput", () => {
+    const endpointsSource = withoutCommentsAndLiterals(
+      readFileSync(join(repositoryRoot, "packages/contracts/src/ipc-endpoints.ts"), "utf8"),
+    );
+    const untypedCallers = [...endpointsSource.matchAll(/(\w+)\s*:\s*untypedRequest\s*\(/g)]
+      .map((match) => match[1])
+      .sort();
+
+    expect(untypedCallers).toEqual(["sendLiveViewInput"]);
+  });
+
+  it("subscribes to ipcRenderer events in preload/index.ts only inside listen", () => {
+    const preloadIndex = readSource("src/preload/index.ts");
+    const directCalls = [...preloadIndex.matchAll(/\bipcRenderer\.(?:on|once)\s*\(/g)];
+
+    expect(directCalls).toHaveLength(1);
+    expect(preloadIndex.slice(directCalls[0]?.index ?? 0, (directCalls[0]?.index ?? 0) + 40)).toContain(
+      "ipcRenderer.on(endpoint.channel",
+    );
+  });
+
+  it("declares HttpError only in src/main/team-api/http-error.ts", () => {
+    const declarers = mainSources.filter((file) => /\bclass\s+HttpError\b/.test(readSource(file))).sort();
+
+    expect(declarers).toEqual(["src/main/team-api/http-error.ts"]);
+  });
+
+  it("keeps src/main/start.ts limited to electron, @openbot/i18n, and local modules", () => {
+    const raw = readFileSync(join(repositoryRoot, "src/main/start.ts"), "utf8");
+    const specifiers = [...raw.matchAll(/^\s*import\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["']([^"']+)["']/gm)]
+      .map((match) => match[1] ?? "")
+      .filter((specifier) => specifier !== "electron" && specifier !== "@openbot/i18n" && !specifier.startsWith("./"));
+
+    expect(specifiers).toEqual([]);
+  });
 });
 
 interface ChannelCall {

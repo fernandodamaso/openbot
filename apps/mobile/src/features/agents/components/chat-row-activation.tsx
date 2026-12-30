@@ -1,4 +1,4 @@
-import { createContext, use, useSyncExternalStore } from "react";
+import { createContext, use, useState, useSyncExternalStore } from "react";
 import type { GestureResponderEvent } from "react-native";
 
 interface VisibleRow {
@@ -6,19 +6,23 @@ interface VisibleRow {
 }
 
 const NEAR_ROWS = 6;
+const WAKE_ROWS = 2;
+const WAKE_STEP_MS = 32;
 
 export interface ChatRowActivation {
   subscribe: (listener: () => void) => () => void;
   isActive: (key: string) => boolean;
+  isAsleep: () => boolean;
+  wake: () => void;
   setKeys: (keys: readonly string[]) => void;
-  reset: () => void;
   showVisible: (info: { viewableItems: readonly VisibleRow[] }) => void;
   onTouchStart: () => void;
   onTouchEnd: (event: GestureResponderEvent) => void;
 }
 
-export function createChatRowActivation(): ChatRowActivation {
-  let known = false;
+export function createChatRowActivation({ asleep = false } = {}): ChatRowActivation {
+  let known = asleep;
+  let awakeRows = asleep ? 0 : Number.POSITIVE_INFINITY;
   let active = new Set<string>();
   let keys: readonly string[] = [];
   let first = -1;
@@ -33,12 +37,30 @@ export function createChatRowActivation(): ChatRowActivation {
     for (const listener of [...listeners]) listener();
   };
   const update = () => {
-    if (first < 0) return;
-    const next = new Set(keys.slice(Math.max(0, first - NEAR_ROWS), last + NEAR_ROWS + 1));
+    if (first < 0 || awakeRows === 0) return;
+    const near = [...keys.slice(first, last + NEAR_ROWS + 1), ...keys.slice(Math.max(0, first - NEAR_ROWS), first)];
+    const next = new Set(near.slice(0, awakeRows));
+    if (awakeRows >= near.length) awakeRows = Number.POSITIVE_INFINITY;
     if (touching) pending = next;
     else apply(next);
   };
+  const wakeMore = () => {
+    awakeRows += WAKE_ROWS;
+    update();
+    if (Number.isFinite(awakeRows)) setTimeout(wakeMore, WAKE_STEP_MS);
+  };
   return {
+    isAsleep: () => awakeRows === 0,
+    wake() {
+      if (awakeRows > 0) return;
+      if (first >= 0) {
+        wakeMore();
+        return;
+      }
+      awakeRows = Number.POSITIVE_INFINITY;
+      known = false;
+      for (const listener of [...listeners]) listener();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -46,14 +68,6 @@ export function createChatRowActivation(): ChatRowActivation {
       };
     },
     isActive: (key) => !known || active.has(key),
-    reset() {
-      first = -1;
-      last = -1;
-      pending = null;
-      if (!known) return;
-      known = false;
-      for (const listener of [...listeners]) listener();
-    },
     setKeys(next) {
       keys = next;
       update();
@@ -88,4 +102,16 @@ export function useChatRowDormant(key: string | null): boolean {
     activation?.subscribe ?? subscribeNever,
     () => activation !== null && key !== null && !activation.isActive(key),
   );
+}
+
+export function useChatRowLight(dormant: boolean): boolean {
+  const activation = use(ChatRowActivationContext);
+  const [light, setLight] = useState(() => dormant && activation?.isAsleep() === true);
+  if (light && !dormant) setLight(false);
+  return light && dormant;
+}
+
+export function useChatRowsAsleep(): boolean {
+  const activation = use(ChatRowActivationContext);
+  return useSyncExternalStore(activation?.subscribe ?? subscribeNever, () => activation?.isAsleep() === true);
 }

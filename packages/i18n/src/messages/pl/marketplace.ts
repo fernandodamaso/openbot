@@ -1826,7 +1826,7 @@ export const messages = {
   "marketplace.plugin.mercury.prompt.receipts": "Którym transakcjom z tego miesiąca brakuje paragonu lub notatki?",
   "marketplace.plugin.metaAds.tagline": "Kampanie reklamowe na Facebooku i Instagramie",
   "marketplace.plugin.metaAds.description":
-    "Jeśli Facebook pokazuje „App inactive”, Twoje konto nie może się połączyć przez tę aplikację logowania. Zapytaj administratora serwera, czy Twoja organizacja ma zatwierdzoną aplikację Meta. Mając dostęp, agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
+    "Agenci mogą czytać wyniki kampanii, zestawów reklam i reklam oraz pisać szkice zmian kampanii na kontach reklamowych, którymi zarządzasz.",
   "marketplace.plugin.metaAds.app":
     "Raporty kampanii i zarządzanie kampaniami przez serwer MCP Meta z logowaniem w przeglądarce.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2793,7 +2793,7 @@ export const messages = {
     "Usuwa tę umiejętność z biblioteki umiejętności. Agenci, którzy ją mają, też ją tracą.",
   "marketplace.skills.library.confirmTitle": "Usunąć „{name}”?",
   "marketplace.skills.library.confirmDescription":
-    "Umiejętność zostanie usunięta z biblioteki umiejętności. Tego nie można cofnąć.",
+    "Umiejętność zostanie usunięta z biblioteki umiejętności. Jeśli czat przepływu ją ma, też ją straci. Tego nie można cofnąć.",
   "marketplace.skills.library.confirm": "Usuń umiejętność",
   "marketplace.skills.library.removedFrom": {
     one: "Usunięta z {count} agenta",
@@ -2818,7 +2818,7 @@ export const messages = {
     other: "Usunąć {count} umiejętności?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Żaden agent nie ma tych umiejętności. Zostaną usunięte z biblioteki umiejętności. Tego nie można cofnąć.",
+    "Te umiejętności zostaną usunięte z biblioteki umiejętności. Jeśli czat przepływu ma którąś z nich, też ją straci. Tego nie można cofnąć.",
   "marketplace.skills.library.confirmMany": {
     one: "Usuń {count} umiejętność",
     few: "Usuń {count} umiejętności",
@@ -2880,4 +2880,85 @@ export const messages = {
     "Zaplanuj w moim kalendarzu Outlook 30-minutowe spotkanie projektowe na jutro po południu.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Pokaż zaproszenia w kalendarzu, na które jeszcze nie odpowiedziałem.",
+  "marketplace.notion.sectionTitle": "Używaj OpenBot w Notion",
+  "marketplace.notion.sectionDescription":
+    "Docieraj do agentów OpenBot z Notion AI, komentarzy na stronach i baz zadań.",
+  "marketplace.notion.ai.title": "Notion AI i Custom Agents",
+  "marketplace.notion.ai.description":
+    "Rozmawiaj z Notion AI, wspominaj przez @ w komentarzach i przypisuj zadania przez Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} agent",
+    few: "{name} · {count} agentów",
+    many: "{name} · {count} agentów",
+    other: "{name} · {count} agenta",
+  },
+  "marketplace.notion.ai.connect": "Połącz",
+  "marketplace.notion.ai.creating": "Tworzenie…",
+  "marketplace.notion.ai.stepsLabel": "Kroki Notion AI",
+  "marketplace.notion.ai.stepAgents": "Wybierz agentów",
+  "marketplace.notion.ai.stepAdd": "Dodaj w Notion",
+  "marketplace.notion.ai.chooseTitle": "Wybierz agentów dla Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Wybierz agentów dostępnych w Notion. OpenBot utworzy połączenie MCP w chmurze z ich aplikacjami.",
+  "marketplace.notion.ai.agentsLabel": "Agenci dla Notion",
+  "marketplace.notion.ai.permissionsNote":
+    "Włącza odpowiedzi na zadania, narzędzia agentów i połączone aplikacje. Computer Use i linki serwerów pozostają wyłączone.",
+  "marketplace.notion.ai.publishTitle": "Najpierw opublikuj serwer",
+  "marketplace.notion.ai.publishDescription":
+    "Notion działa w chmurze. Włącz Opublikuj ten serwer w Ustawienia serwera › Członkowie.",
+  "marketplace.notion.ai.pickAgent": "Wybierz co najmniej jednego agenta.",
+  "marketplace.notion.ai.createFailed": "Nie udało się utworzyć połączenia z Notion.",
+  "marketplace.notion.ai.addTitle": "Dodaj OpenBot w Notion",
+  "marketplace.notion.ai.addDescription": "Wklej URL serwera i klucz API w Notion Custom Agent.",
+  "marketplace.notion.ai.serverUrl": "URL serwera",
+  "marketplace.notion.ai.copyUrl": "Kopiuj URL",
+  "marketplace.notion.ai.apiKey": "Klucz API",
+  "marketplace.notion.ai.copyKey": "Kopiuj klucz",
+  "marketplace.notion.ai.apiKeyNote": "Skopiuj teraz. Użyj jako token Bearer w Notion.",
+  "marketplace.notion.ai.step1": "W Notion otwórz Agents › New Agent (lub istniejącego Custom Agenta).",
+  "marketplace.notion.ai.step2": "Otwórz Tools & Access › Add Custom MCP server, wklej URL i dodaj klucz jako Bearer.",
+  "marketplace.notion.ai.step3": "Rozmawiaj w Notion AI, wspominaj w komentarzach lub przypisuj zadania.",
+  "marketplace.notion.ai.openNotion": "Otwórz Notion",
+  "marketplace.notion.ai.disconnectTitle": "Rozłączyć Notion AI?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Natychmiast unieważni ten klucz MCP. Custom Agents stracą dostęp do OpenBot.",
+  "marketplace.notion.ai.disconnectFailed": "Nie udało się rozłączyć Notion AI.",
+  "marketplace.notion.webhook.title": "Komentarze i zadania (Webhooki)",
+  "marketplace.notion.webhook.description":
+    "Odpowiadaj na komentarze i przypisane zadania w każdym planie Notion, bez Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Skonfiguruj",
+  "marketplace.notion.webhook.verifyAgain": "Zweryfikuj ponownie",
+  "marketplace.notion.webhook.stepsLabel": "Kroki webhooka Notion",
+  "marketplace.notion.webhook.stepEvents": "Agent i zdarzenia",
+  "marketplace.notion.webhook.stepVerify": "Zweryfikuj w Notion",
+  "marketplace.notion.webhook.chooseTitle": "Połącz webhooki Notion",
+  "marketplace.notion.webhook.chooseDescription":
+    "Wybierz agenta i zdarzenia Notion. OpenBot filtruje odpowiedzi botów, aby zapobiec pętlom.",
+  "marketplace.notion.webhook.agentLabel": "Agent",
+  "marketplace.notion.webhook.eventsLabel": "Zdarzenia",
+  "marketplace.notion.webhook.commentsLabel": "Komentarze",
+  "marketplace.notion.webhook.commentsHint": "comment.created · automatycznie pomija odpowiedzi botów",
+  "marketplace.notion.webhook.tasksLabel": "Zmiany zadań i stron",
+  "marketplace.notion.webhook.tasksHint":
+    "page.properties_updated · uruchamia się przy zmianie właściwości lub przypisanych osób",
+  "marketplace.notion.webhook.pickAgent": "Wybierz agenta.",
+  "marketplace.notion.webhook.createFailed": "Nie udało się utworzyć rutyny webhooka Notion.",
+  "marketplace.notion.webhook.verifyTitle": "Zweryfikuj w Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Wklej URL webhooka w Notion. OpenBot automatycznie przechwyci token weryfikacyjny.",
+  "marketplace.notion.webhook.urlLabel": "URL webhooka",
+  "marketplace.notion.webhook.step1": "Otwórz Notion Integrations i zakładkę Webhooks swojej integracji.",
+  "marketplace.notion.webhook.step2": "Utwórz subskrypcję z powyższym URL-em webhooka i wybierz zdarzenia.",
+  "marketplace.notion.webhook.step3": "Poczekaj na token poniżej i wklej go w Notion.",
+  "marketplace.notion.webhook.waiting": "Oczekiwanie na token weryfikacyjny z Notion…",
+  "marketplace.notion.webhook.readyTitle": "Token odebrany i zapisany",
+  "marketplace.notion.webhook.openIntegrations": "Otwórz Notion Integrations",
+  "marketplace.notion.webhook.removeTitle": "Usunąć webhook Notion?",
+  "marketplace.notion.webhook.removeDescription": "Usuwa tę rutynę webhooka i zatrzymuje zdarzenia z Notion.",
+  "marketplace.notion.webhook.removeFailed": "Nie udało się usunąć webhooka Notion.",
+  "marketplace.notion.webhook.routineCommentsName": "Komentarze Notion",
+  "marketplace.notion.webhook.routineTasksName": "Zadania Notion",
+  "marketplace.notion.webhook.routineInstruction":
+    "Nadeszło zdarzenie webhook z Notion. Użyj narzędzi Notion, aby pobrać wskazaną stronę lub wątek komentarzy, sprawdź czy poproszono Cię o pomoc lub przypisano zadanie, i odpowiedz lub zaktualizuj stronę. Jeśli nic nie trzeba robić, odpowiedz [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

@@ -75,6 +75,7 @@ const SIGN_IN_LIMIT_MS = MINUTE;
 const FAR_FUTURE = 4_102_444_800_000;
 const MODES = ["off", "write", "read"] as const satisfies readonly Mode[];
 const MEMBERS = Array.from({ length: 10 }, (_, index) => `m${index}`);
+const CUSTOM_LIMIT_HOSTS = 3;
 const LIST_HOSTS = Array.from({ length: 5 }, (_, index) => `h-list-${index}`);
 const TICKET_HOSTS = { off: "h-ticket-off", read: "h-ticket-read" } as const;
 const OWNER = { id: "owner", email: "owner@example.test", name: "Owner" };
@@ -132,8 +133,11 @@ function seedSql(start: number, periodEnd: number): string {
     }
   }
   LIST_HOSTS.forEach((hostId, index) => {
+    if (index < CUSTOM_LIMIT_HOSTS)
+      rows.push(
+        `INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at) VALUES (${quote(hostId)}, 'owner', ${4 + index}, 1, 1);`,
+      );
     rows.push(
-      `INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at) VALUES (${quote(hostId)}, 'owner', ${4 + index}, 1, 1);`,
       `INSERT INTO billing_subscriptions(stripe_subscription_id, user_id, stripe_customer_id, server_id, plan, interval, currency, amount, status, current_period_end, cancel_at_period_end, updated_at) VALUES (${quote(`sub-plan-${hostId}`)}, 'owner', 'cus-owner', ${quote(hostId)}, 'pro', 'month', 'eur', 900, 'active', ${FAR_FUTURE}, 0, 1);`,
       `INSERT INTO remote_host_key_handovers(handover_id, host_id, issued_at, previous_public_key, public_key, previous_signature, signature, created_at) VALUES (${quote(`handover-${hostId}`)}, ${quote(hostId)}, ${start - MINUTE}, ${quote(`old-key-${hostId}`)}, ${quote(`key-${hostId}`)}, 'old-signature', 'new-signature', 1);`,
     );

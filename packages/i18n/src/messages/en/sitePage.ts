@@ -173,9 +173,12 @@ export const messages = defineMessages("sitePage", {
     "Look for the gift icon. Your welcome credits must cover the full request. You cannot combine them with paid credits or move them to a server.",
   "sitePage.credits.license": "Packs and licenses",
   "sitePage.credits.licenseBody":
-    "Open Credits in the app to buy a pack for yourself or a server. Each month, Starter includes {starter} credits. Team includes {team} for {people} people, plus {extra} per extra person. Unused license credits expire each month.",
+    "Open Credits in the app to buy a pack for yourself or a server. Each month, each person with a license gets {amount} credits. Unused license credits expire each month.",
   "sitePage.credits.googleAppsBody":
     "With OpenBot’s Google sign-in, Gmail, Google Calendar and Google Drive share {free} free calls per server each month. After that, 1 credit pays for {perCredit} calls. In Gmail, each thread search or request to list drafts counts as {search} calls.",
+  "sitePage.credits.hosting": "App hosting and live data",
+  "sitePage.credits.hostingBody":
+    "Published websites and apps stay online with no expiry and use no credits for static pages. Live features (multiplayer, surveys, leaderboards and shared state) include a small monthly starter allowance per account. After that, turn on credits per app with a monthly cap: 1 credit pays for about 50 minutes of multiplayer or 2,000 saves and answers. Extra site slots cost {slotCredits} credits each.",
   "sitePage.credits.unavailable": "Model prices are temporarily unavailable.",
   "sitePage.credits.search": "Search models or makers",
   "sitePage.credits.categories": "Model types",
@@ -593,4 +596,26 @@ export const messages = defineMessages("sitePage", {
   "sitePage.site.footer.available": "Available for macOS, Windows, Linux, iOS and Android",
   "sitePage.site.footer.made": "Made with {love} in Poland",
   "sitePage.site.footer.love": "love",
+  "sitePage.site.footer.cookies": "Cookie settings",
+  "sitePage.site.cookies.region": "Cookie consent",
+  "sitePage.site.cookies.description": "We use optional cookies to measure visits and ads.",
+  "sitePage.site.cookies.privacyPolicy": "Privacy policy",
+  "sitePage.site.cookies.customize": "Settings",
+  "sitePage.site.cookies.decline": "Decline",
+  "sitePage.site.cookies.accept": "Accept",
+  "sitePage.site.cookies.acceptAll": "Accept all",
+  "sitePage.site.cookies.dialogTitle": "Cookie settings",
+  "sitePage.site.cookies.dialogDescription":
+    "Choose which optional cookies OpenBot may use on openbot.run. You can change or withdraw your choice at any time.",
+  "sitePage.site.cookies.close": "Close cookie settings",
+  "sitePage.site.cookies.necessaryTitle": "Necessary",
+  "sitePage.site.cookies.necessaryDescription":
+    "Keeps sign-in sessions, your language choice, and your cookie decision.",
+  "sitePage.site.cookies.alwaysOn": "Always on",
+  "sitePage.site.cookies.analyticsTitle": "Analytics (Google)",
+  "sitePage.site.cookies.analyticsDescription": "Loads Google Tag to measure website visits and performance.",
+  "sitePage.site.cookies.marketingTitle": "Marketing (Meta)",
+  "sitePage.site.cookies.marketingDescription": "Loads Meta Pixel to measure ads and desktop app downloads.",
+  "sitePage.site.cookies.declineAll": "Decline all",
+  "sitePage.site.cookies.save": "Save preferences",
 });

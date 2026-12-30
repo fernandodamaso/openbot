@@ -11,7 +11,8 @@ export type TruthAnswerKey =
   | `host:${string}`
   | `credential:${string}`
   | `hostsession:${string}`
-  | `ticketaccount:${string}`;
+  | `ticketaccount:${string}`
+  | `openauth:${string}`;
 
 export interface TruthLocalCacheBindings {
   readonly TRUTH_LOCAL_CACHE?: string | undefined;

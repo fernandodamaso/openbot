@@ -43,6 +43,8 @@ export const messages = {
   "mobile.settings.credits.viewAll": "查看所有余额",
   "mobile.settings.credits.onServers": { other: "{amount} 台服务器有积分" },
   "mobile.settings.credits.yours": "个人账户",
+  "mobile.settings.credits.activity.license": "许可证积分",
+  "mobile.settings.credits.activity.licenseExpired": "许可证积分已到期",
   "mobile.settings.credits.move.serverHas": { other: "{name} 有 {amount} 积分" },
   "mobile.settings.credits.move.from": "转出方",
   "mobile.settings.credits.move.to": "接收方",
@@ -481,6 +483,8 @@ export const messages = {
   "mobile.settings.voice.models.noSuggested": "这里没有能很好支持你所有语言的模型。",
   "mobile.settings.voice.models.gradeHelp":
     "等级是 OpenBot 对模型掌握你每种语言程度的估计，从 A（最好）到 C。有 3 种或更多语言时，该行显示最低的等级。短横线表示模型不支持该语言。",
+  "mobile.settings.voice.models.gptLiveOn":
+    "GPT Live Voice 已开启。在服务器支持时，与助手的语音对话会使用 GPT Live Voice，而不是此回复语音。要在对话中使用回复语音，请在“设置 > 语音”中关闭 GPT Live Voice。",
   "mobile.settings.voice.models.gradeUnknown": "取决于服务器",
   "mobile.settings.voice.models.notSupported": "不支持",
   "mobile.settings.voice.models.allLanguages": "全部",
@@ -522,10 +526,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "在同样的 25 种欧洲语言中，错误比 Parakeet v3 更少。",
   "mobile.settings.voice.models.description.zipformerThai": "仅泰语。小而快。",
   "mobile.settings.voice.models.description.lomasubOpen": "仅泰语。错误比 Zipformer Thai 少。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "支持 65 种语言，每种语言下载体积小。可识别所说语言，也可以手动指定。",
   "mobile.settings.voice.models.description.senseVoice": "中文、粤语、日语、韩语和英语。快。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 多种语言。会把你的语音发送到 ElevenLabs。",
   "mobile.settings.voice.models.description.serverListen": "在你自己的语音服务器上运行，例如 Whisper。",
@@ -555,6 +562,12 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.offline": "离线",
   "mobile.settings.voice.gptLive.status.update": "其电脑上需要更新版本的 OpenBot",
   "mobile.settings.voice.gptLive.status.signIn": "使用 ChatGPT 登录 Codex",
+  "mobile.settings.voice.geminiLive.title": "Gemini Live Voice",
+  "mobile.settings.voice.geminiLive.footer":
+    "在与智能体的语音对话中，Gemini Live Voice 代替这部手机聆听和说话。它使用服务器的 Gemini API 密钥，Google 向密钥的所有者收费。你的声音在这部手机和 Google 之间传输，由 Google 说出智能体的回复。其他服务器使用这部手机的语音。",
+  "mobile.settings.voice.geminiLive.serversFooter":
+    "所有者或管理员在电脑上的 OpenBot 服务器设置中保存 Gemini API 密钥。",
+  "mobile.settings.voice.geminiLive.status.key": "需要 Gemini API 密钥",
   "mobile.settings.voice.server.title": "语音服务器",
   "mobile.settings.voice.server.footer":
     "与桌面端一样，这是你自己的、带有 OpenAI /v1/audio 路由的服务器，例如 Speaches 或 Kokoro-FastAPI。OpenBot 只会把你的录音和回复文本发送到它的地址，手机必须能访问该地址，例如在同一网络中。",
@@ -584,6 +597,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "默认值",
   "mobile.settings.agents.on": "开",
   "mobile.settings.agents.off": "关",
+  "mobile.settings.agents.viewOnly": "仅查看",
+  "mobile.settings.agents.full": "完全",
   "mobile.settings.agents.count": "{total} 个中有 {on} 个已开启",
   "mobile.settings.agents.followDefault": "默认（{value}）",
   "mobile.settings.agents.default": "默认",
@@ -761,6 +776,7 @@ export const messages = {
     "{car} 中的语音对话需要此设置。OpenBot 只听取车载麦克风中你的声音，因此扬声器中智能体的声音和车内其他人的声音不会进入你的消息。",
   "mobile.settings.voice.carPlay.needsProfile":
     "在你用车载麦克风录制声音之前，{car} 中的语音对话保持关闭。车载麦克风听到的声音与手机不同，所以 OpenBot 会为车辆单独保存一份录音。",
-  "mobile.settings.voice.carPlay.connect": "将这部手机连接到 {car}，即可用车载麦克风录制。请在停车时进行。",
+  "mobile.settings.voice.carPlay.connect":
+    "将这部手机连接到 {car}，并在车载屏幕上打开 OpenBot。然后在停车时，在此处用车载麦克风录制。",
   "mobile.settings.voice.carPlay.deleteBody": "在你重新在车内录制声音之前，{car} 中的语音对话保持关闭。",
 } as const satisfies PartialTranslation<typeof source>;

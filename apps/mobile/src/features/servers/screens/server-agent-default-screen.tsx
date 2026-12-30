@@ -1,4 +1,11 @@
-import type { AgentDefaultChoice, AgentDefaultSetting, AgentDefaultsOverview } from "@openbot/contracts/ipc";
+import {
+  type AgentAutomationLevel,
+  type AgentDefaultChoice,
+  type AgentDefaultSetting,
+  type AgentDefaultsOverview,
+  automationLevelFields,
+  defaultAgentAutomationLevel,
+} from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useUniwind } from "uniwind";
@@ -6,15 +13,18 @@ import {
   AgentDefaultsAvatar,
   AgentDefaultsError,
   AgentDefaultsStatus,
+  agentAutomationLevelLabel,
   agentDefaultChoiceLabel,
 } from "@/features/servers/components/agent-defaults-parts";
 import {
-  AGENT_DEFAULT_CHOICE_ORDER,
+  AGENT_AUTOMATION_LEVEL_ORDER,
   type AgentDefaultsRow,
   agentDefaultChoice,
+  agentDefaultChoices,
   agentDefaultInput,
   agentDefaultOn,
   agentDefaultSettingInfo,
+  hasAutomationLevelSupport,
   useAgentDefaults,
 } from "@/features/servers/model/agent-defaults";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -77,6 +87,7 @@ export function ServerAgentDefaultScreen() {
     agentDefaultChoiceLabel(t, current, key, choice);
 
   const setAll = (current: AgentDefaultsOverview) => {
+    const choices = agentDefaultChoices(current, key);
     const common = commonChoice(agents, key);
     const label = t("mobile.settings.agents.setAllLabel", { setting: title });
     const row = (
@@ -89,13 +100,13 @@ export function ServerAgentDefaultScreen() {
       <CoveringMenuView
         accessibilityLabel={label}
         title={label}
-        actions={AGENT_DEFAULT_CHOICE_ORDER.map<MenuAction>((choice) => ({
+        actions={choices.map<MenuAction>((choice) => ({
           id: choice,
           title: choiceLabel(current, choice),
           state: common === choice ? "on" : "off",
         }))}
         onPressAction={({ nativeEvent }) => {
-          const choice = AGENT_DEFAULT_CHOICE_ORDER.find((candidate) => candidate === nativeEvent.event);
+          const choice = choices.find((candidate) => candidate === nativeEvent.event);
           if (!choice) return;
           const changed = agents
             .filter((row) => agentDefaultChoice(row.values, key) !== choice)
@@ -183,16 +194,50 @@ export function ServerAgentDefaultScreen() {
       <AgentDefaultsError error={state.error} />
       {overview ? (
         <>
-          <SettingsSection title={t("mobile.settings.agents.default")} footer={t(info.description)}>
-            <SettingsRow>
-              <SettingsSwitch
-                value={agentDefaultOn(overview, key)}
-                disabled={!enabled}
-                label={title}
-                dark={dark}
-                onValueChange={(on) => void state.updateDefaults(agentDefaultInput(key, on))}
-              />
-            </SettingsRow>
+          <SettingsSection
+            title={t("mobile.settings.agents.default")}
+            footer={t(
+              key === "allowAutomation" && hasAutomationLevelSupport(overview)
+                ? defaultAgentAutomationLevel(overview.defaults) === "off"
+                  ? "mobile.agent.host.automationFooterOff"
+                  : defaultAgentAutomationLevel(overview.defaults) === "view"
+                    ? "mobile.agent.host.automationFooterView"
+                    : "mobile.agent.host.automationFooter"
+                : info.description,
+            )}
+          >
+            {key === "allowAutomation" && hasAutomationLevelSupport(overview) ? (
+              <SettingsRow
+                trailing={
+                  <SettingsPicker<AgentAutomationLevel>
+                    value={defaultAgentAutomationLevel(overview.defaults)}
+                    options={AGENT_AUTOMATION_LEVEL_ORDER.map((level) => ({
+                      value: level,
+                      label: agentAutomationLevelLabel(t, level),
+                    }))}
+                    enabled={enabled}
+                    dark={dark}
+                    label={title}
+                    onChange={(next) => {
+                      if (next !== defaultAgentAutomationLevel(overview.defaults))
+                        void state.updateDefaults(automationLevelFields(next));
+                    }}
+                  />
+                }
+              >
+                <Typography.Paragraph>{title}</Typography.Paragraph>
+              </SettingsRow>
+            ) : (
+              <SettingsRow>
+                <SettingsSwitch
+                  value={agentDefaultOn(overview, key)}
+                  disabled={!enabled}
+                  label={title}
+                  dark={dark}
+                  onValueChange={(on) => void state.updateDefaults(agentDefaultInput(key, on))}
+                />
+              </SettingsRow>
+            )}
           </SettingsSection>
           {key === "quickAcknowledgement" ? planStart(overview) : null}
           {agents.length > 0 ? (
@@ -203,6 +248,7 @@ export function ServerAgentDefaultScreen() {
               {setAll(overview)}
               {agents.map(({ agent, values }) => {
                 const choice = agentDefaultChoice(values, key);
+                const choices = agentDefaultChoices(overview, key);
                 return (
                   <SettingsRow
                     key={agent.id}
@@ -210,7 +256,7 @@ export function ServerAgentDefaultScreen() {
                     trailing={
                       <SettingsPicker<AgentDefaultChoice>
                         value={choice}
-                        options={AGENT_DEFAULT_CHOICE_ORDER.map((option) => ({
+                        options={choices.map((option) => ({
                           value: option,
                           label: choiceLabel(overview, option),
                         }))}

@@ -6,7 +6,9 @@ import { AgentMarketplaceError } from "../src/server/agent-marketplace";
 import { AgentTemplates } from "../src/server/agent-templates";
 import { AuthService } from "../src/server/auth-service";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
+import { HostedSiteService } from "../src/server/hosted-site-service";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { StudioExploreService } from "../src/server/studio-explore";
 import {
   type AccountCall,
   type Answer,
@@ -31,9 +33,13 @@ const remote = new RemoteControlPlane(
   { schedule: () => undefined },
 );
 const storage = new Miniflare(
-  convertV4MiniflareOptions({ modules: true, script: "", r2Buckets: { SKILLS: "account-deletion-skills" } }),
+  convertV4MiniflareOptions({
+    modules: true,
+    script: "",
+    r2Buckets: { SKILLS: "account-deletion-skills", SITES: "account-deletion-sites" },
+  }),
 );
-const { SKILLS: images } = await storage.getBindings<{ SKILLS: R2Bucket }>();
+const { SKILLS: images, SITES: siteFiles } = await storage.getBindings<{ SKILLS: R2Bucket; SITES: R2Bucket }>();
 let imageDeletesLeft = Number.POSITIVE_INFINITY;
 const failingImages: R2Bucket = Object.create(images, {
   delete: {
@@ -52,6 +58,8 @@ const deletion = createAccountDeletion({
   remote: () => remote,
   avatars: null,
   templates,
+  sites: new HostedSiteService(d1, siteFiles),
+  explore: new StudioExploreService({ DB: d1, SKILLS: failingImages }),
   profileChanged: () => Effect.void,
 });
 
@@ -90,6 +98,20 @@ function route({ request, url, key, token, body }: AccountCall) {
       const imageKey = body.key;
       if (!isString(imageKey)) return failure(400, "invalid_key", "Pass the image key.");
       yield* Effect.tryPromise(() => images.put(imageKey, "image"));
+      return { status: 200, body: {} };
+    }
+    if (key === "GET /test/site-files") {
+      const listed = yield* Effect.tryPromise(() => siteFiles.list());
+      return { status: 200, body: { keys: listed.objects.map((object) => object.key) } };
+    }
+    if (key === "GET /test/site-file") {
+      const file = yield* Effect.tryPromise(() => siteFiles.get(url.searchParams.get("key") ?? ""));
+      return { status: 200, body: { text: file ? yield* Effect.tryPromise(() => file.text()) : "" } };
+    }
+    if (key === "POST /test/site-files") {
+      const { key: fileKey, text } = body;
+      if (!isString(fileKey) || !isString(text)) return failure(400, "invalid_key", "Pass the file.");
+      yield* Effect.tryPromise(() => siteFiles.put(fileKey, text));
       return { status: 200, body: {} };
     }
     if (key === "POST /test/image-deletes") {

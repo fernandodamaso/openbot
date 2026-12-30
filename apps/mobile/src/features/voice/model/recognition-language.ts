@@ -1,4 +1,4 @@
-import { WHISPER_LANGUAGES } from "@openbot/contracts/ipc";
+import { TINYASR_LANGUAGES, WHISPER_LANGUAGES } from "@openbot/contracts/ipc";
 import { dictationLanguageCode } from "@/features/chat/model/voice-dictation";
 import { speechNative } from "./speech-native";
 
@@ -36,6 +36,7 @@ const QWEN3_ASR_LANGUAGE_NAMES: Readonly<Record<string, string>> = {
 };
 
 const MODEL_LANGUAGES = {
+  tinyasr: TINYASR_LANGUAGES,
   "whisper-turbo": WHISPER_LANGUAGES,
   "qwen3-asr": Object.keys(QWEN3_ASR_LANGUAGE_NAMES),
 } as const satisfies Record<string, readonly string[]>;

@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { DEFAULT_MEET_MODEL_ID } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
@@ -153,6 +154,7 @@ async function transcribe(raw: unknown) {
     speechDetector: join(runtime, "silero_vad_v5.onnx"),
     sessionConfig: "no-arena.cfg",
     leadingSilenceSamples: 0,
+    trailingSilenceSamples: 0,
     language: "",
     numThreads: 2,
     pcm: new Uint8Array(raw),
@@ -289,7 +291,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
         yield* sendChat(initial, "You", "@Chief skip this", "self");
         yield* sendChat(initial, "Sam", "That was for @Chief", "ordinary");
         yield* sendChat(initial, "Sam", "@Chiefly skip this", "other");
-        yield* sendChat(initial, "Sam", "@Chief tell us about the launch", "first");
+        yield* sendChat(initial, "Sam", "Hey Chief, tell us about the launch", "first");
         yield* Deferred.await(started);
         yield* sendChat(initial, "Sam", "@OpenBot where is the retreat?", "second");
         assert.equal(discussion.pending.length, 1);
@@ -337,6 +339,23 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
       }),
     ).pipe(Effect.timeout(5000)),
   );
+  phase("stop two agents that answer each other");
+  const loop: string[] = [];
+  const settled = Deferred.makeUnsafe<void>();
+  const limited: MeetChatReplies = new MeetChatReplies({
+    ...port,
+    generate: () => Effect.succeed({ reply: "OpenBot, do you agree?" }),
+    post: (text) => Effect.sync(() => void loop.push(text)),
+    thinking: (active) => (active ? Effect.void : Deferred.succeed(settled, undefined)).pipe(Effect.asVoid),
+  });
+  for (let index = 0; index < 8; index++) limited.queueChat("Scout", `Chief, what is next? ${index}`);
+  limited.queueChat("Scout", "@Chief what is next?");
+  await Effect.runPromise(
+    Effect.scoped(limited.start().pipe(Effect.andThen(Deferred.await(settled)))).pipe(Effect.timeout(5000)),
+  );
+  const notice = sourceText("status.agent.meetMentionNeeded", { name: chat.name });
+  assert.equal(loop.length, 7);
+  assert.equal(loop.indexOf(notice), 5);
   report.typedRepliesVerified = true;
   report.workRecoveryVerified = true;
 }
@@ -1127,9 +1146,9 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   const beforeFallback = chat.messages.length;
   await playFixture(second, "The build is ready for review.");
   await waitFor(async () => chat.messages.length > beforeFallback);
-  assert.deepEqual(chat.transcribedBy.slice(-2), ["elevenlabs-scribe-v2-realtime", "parakeet-tdt-0.6b-v3"]);
+  assert.deepEqual(chat.transcribedBy.slice(-2), ["elevenlabs-scribe-v2-realtime", DEFAULT_MEET_MODEL_ID]);
   assert(call()?.modelFallback);
-  assert.equal((await chat.models({ callId: next })).modelId, "parakeet-tdt-0.6b-v3");
+  assert.equal((await chat.models({ callId: next })).modelId, DEFAULT_MEET_MODEL_ID);
   report.meetFallbackVerified = true;
   phase("archive the corrected work thread after leaving the call");
   await chat.control("leave", next);
@@ -1197,11 +1216,11 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   const choice = await chat.models({ callId: live });
   assert.equal(choice.defaultModelId, provider);
   assert(!choice.available.includes(provider));
-  assert.equal(choice.modelId, "parakeet-tdt-0.6b-v3");
+  assert.equal(choice.modelId, DEFAULT_MEET_MODEL_ID);
   const start = chat.transcribedBy.length;
   await playFixture(last, "This is the last item.");
   await waitFor(async () => (call()?.lines.length ?? 0) > 0);
-  assert.deepEqual(chat.transcribedBy.slice(start), ["parakeet-tdt-0.6b-v3"]);
+  assert.deepEqual(chat.transcribedBy.slice(start), [DEFAULT_MEET_MODEL_ID]);
   await chat.models({ callId: live, modelId: "whisper-turbo" });
   assert.equal(call()?.modelFallback, false);
   report.missingProviderVerified = true;

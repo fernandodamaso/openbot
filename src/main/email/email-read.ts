@@ -4,7 +4,7 @@ import { canSendFromEmailAddress, EMAIL_LIMITS, ownsEmailAddress } from "@openbo
 import { Effect } from "effect";
 import type { FetchMessageObject, FetchQueryObject, MessageStructureObject, SearchObject } from "imapflow";
 import type { Address, Attachment, Email } from "postal-mime";
-import { collapseBlankLines, htmlToText } from "../../backend/mail-text";
+import { collapseBlankLines, htmlOfPlainPage, htmlToText, startsAsHtmlPage } from "../../backend/mail-text";
 import { type BoundedCache, type MessageCacheScope, mailboxKey, messageKey } from "./email-cache";
 import { emailError } from "./email-errors";
 import { type ImapSession, isGmail } from "./email-imap";
@@ -12,14 +12,17 @@ import { messageParents, messageTime, person } from "./email-list";
 import type { EmailError } from "./email-operations";
 import {
   attachmentsOf,
+  type BodySection,
   bodyParts,
   contentIdOf,
   inlinePartsOf,
+  parsedSections,
   partHtml,
   partText,
+  readSections,
   type TextPart,
 } from "./email-structure";
-import { clip, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
+import { clip, isMailHtmlTooLong, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
 
 const FULL_SOURCE_LIMIT = 5 * 1024 * 1024;
 const INLINE_SOURCE_BYTES = 256 * 1024;
@@ -40,6 +43,11 @@ export interface ReadMessage {
   message: EmailMessage;
   messageId: string | null;
   at: number;
+  onlyFormattingLost?: boolean;
+}
+
+export function isTextTruncated(read: ReadMessage): boolean {
+  return read.message.truncated && !read.onlyFormattingLost;
 }
 
 function people(addresses: readonly Address[] | undefined): EmailPerson[] {
@@ -64,9 +72,13 @@ function parsedAttachments(email: Email): EmailAttachment[] {
     }));
 }
 
-function bodyText(email: Email): string {
-  if (email.text?.trim()) return collapseBlankLines(email.text);
-  return email.html ? htmlToText(email.html) : "";
+interface MessageBody {
+  text: string;
+  html: string;
+}
+
+function bodyText({ text, html }: MessageBody): string {
+  return text.trim() ? collapseBlankLines(text) : htmlToText(html);
 }
 
 function templateOf(email: Email): Pick<EmailMessage, "template"> {
@@ -102,6 +114,10 @@ function richOf(
 
 type ReadOwner = EmailOwner & { sentFolder: string | null; draftsFolder: string | null };
 
+function isDraftMessage(own: ReadOwner, folderPath: string, fetched: FetchMessageObject): boolean {
+  return folderPath === own.draftsFolder || (fetched.flags?.has("\\Draft") ?? false);
+}
+
 function isOutgoing(own: ReadOwner, folderPath: string, address: string): boolean {
   if (ownsEmailAddress(own, address)) return true;
   return folderPath === own.sentFolder && canSendFromEmailAddress(own, address);
@@ -131,7 +147,28 @@ function baseMessage(folderPath: string, fetched: FetchMessageObject, own: ReadO
   };
 }
 
+const readableBody = Effect.fn("EmailRead.readableBody")(function* (
+  sent: MessageBody,
+  sections: readonly BodySection[],
+  readParts: (parts: readonly TextPart[]) => Effect.Effect<FetchMessageObject | null, EmailError>,
+) {
+  if (!startsAsHtmlPage(sent.text)) return sent;
+  const [first] = sections;
+  if (first?.plain.length === 0) return sent;
+  if (first && first.html.length > 0 && sent.html.trim()) {
+    const alternatives = sections.filter(({ plain, html }) => plain.length > 0 && html.length > 0);
+    const fetched = yield* readParts(alternatives.flatMap(({ html }) => html));
+    const saysAll = alternatives.every(({ html }) => html.some((part) => fetched && partText(fetched, part)));
+    if (saysAll) return { text: "", html: sent.html };
+  }
+  const page = htmlOfPlainPage(sent.text);
+  if (page === null) return sent;
+  const hasOtherHtml = sections.slice(1).some(({ html }) => html.length > 0);
+  return hasOtherHtml ? { text: htmlToText(page), html: sent.html } : { text: "", html: page };
+});
+
 const parseFull = Effect.fn("EmailRead.full")(function* (
+  session: ImapSession,
   folderPath: string,
   fetched: FetchMessageObject,
   raw: Buffer,
@@ -144,11 +181,21 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
   const email = yield* Effect.tryPromise({ try: () => PostalMime.parse(raw), catch: () => emailError("server") });
   const base = baseMessage(folderPath, fetched, own);
   const fromParsed = email.from && !email.from.group ? person(email.from) : base.from;
-  const body = clip(bodyText(email), EMAIL_LIMITS.text);
+  const sent = { text: email.text ?? "", html: email.html ?? "" };
+  const content = isDraftMessage(own, folderPath, fetched)
+    ? sent
+    : yield* readableBody(sent, parsedSections(fetched.bodyStructure), (parts) =>
+        fetchParts(session, fetched.uid, [...wantedParts([], parts).values()]),
+      );
+  const body = clip(bodyText(content), EMAIL_LIMITS.text);
   const outgoing = isOutgoing(own, folderPath, fromParsed.address);
   const template = outgoing ? templateOf(email) : {};
-  const html = mailHtml(email.html);
-  const omitsDraftHtml = folderPath === own.draftsFolder && Boolean(email.html?.trim()) && html === null;
+  const html = mailHtml(content.html);
+  const source = content.html.trim();
+  const omitsHtml =
+    html === null &&
+    source !== "" &&
+    (folderPath === own.draftsFolder || (!template.template && isMailHtmlTooLong(source)));
   const { replyTo: envelopeReplyTo, ...rest } = base;
   const message: EmailMessage = {
     ...rest,
@@ -160,11 +207,11 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
     subject: (email.subject ?? base.subject).slice(0, EMAIL_LIMITS.subject),
     outgoing,
     text: body.text,
-    truncated: body.truncated || omitsDraftHtml,
+    truncated: body.truncated || omitsHtml,
     attachments: fetched.bodyStructure ? attachmentsOf(fetched.bodyStructure) : parsedAttachments(email),
     ...(template.template ? template : richOf(html, fetched.bodyStructure)),
   };
-  return message;
+  return readOf(fetched, message, omitsHtml && !body.truncated);
 });
 
 interface WantedPart {
@@ -217,11 +264,18 @@ const readTextOnly = Effect.fn("EmailRead.textOnly")(function* (
   const htmlParts = htmlSize <= ENCODED_HTML_LIMIT ? parts.html : [];
   const wanted = wantedParts(parts.text, htmlParts);
   const partFetch = yield* fetchParts(session, fetched.uid, [...wanted.values()]);
-  const text = joinParts(parts.text.map((part) => partFetch && partText(partFetch, part)));
-  const html = mailHtml(joinParts(htmlParts.map((part) => partFetch && partHtml(partFetch, part))));
-  const body = clip(text.trim() ? collapseBlankLines(text) : htmlToText(html ?? ""), EMAIL_LIMITS.text);
+  const sent = {
+    text: joinParts(parts.text.map((part) => partFetch && partText(partFetch, part))),
+    html: joinParts(htmlParts.map((part) => partFetch && partHtml(partFetch, part))),
+  };
+  const content = isDraftMessage(own, folderPath, fetched)
+    ? sent
+    : yield* readableBody(sent, readSections(fetched.bodyStructure), () => Effect.succeed(partFetch));
+  const html = mailHtml(content.html);
+  const body = clip(bodyText(content), EMAIL_LIMITS.text);
   const whole =
     parts.complete &&
+    htmlParts.length === parts.html.length &&
     (parts.html.length === 0 || html !== null) &&
     [...parts.text, ...htmlParts].every((part) => isWhole(partFetch, part, wanted.get(part.key)));
   const message: EmailMessage = {
@@ -292,15 +346,19 @@ const readSources = Effect.fn("EmailRead.sources")(function* (
     for (const source of sources) {
       const fetched = meta.get(source.uid);
       if (!fetched || !source.source) continue;
-      const message = yield* parseFull(folderPath, fetched, source.source, own);
-      read.push({ message, messageId: messageIds(fetched.envelope?.messageId)[0] ?? null, at: messageTime(fetched) });
+      read.push(yield* parseFull(session, folderPath, fetched, source.source, own));
     }
   }
   return read;
 });
 
-function readOf(fetched: FetchMessageObject, message: EmailMessage): ReadMessage {
-  return { message, messageId: messageIds(fetched.envelope?.messageId)[0] ?? null, at: messageTime(fetched) };
+function readOf(fetched: FetchMessageObject, message: EmailMessage, onlyFormattingLost = false): ReadMessage {
+  return {
+    message,
+    messageId: messageIds(fetched.envelope?.messageId)[0] ?? null,
+    at: messageTime(fetched),
+    onlyFormattingLost,
+  };
 }
 
 function wholeSource(source: Buffer): boolean {
@@ -323,7 +381,7 @@ const readUnknown = Effect.fn("EmailRead.unknown")(function* (
   const rest: FetchMessageObject[] = [];
   for (const item of fetched) {
     if (item.source && wholeSource(item.source))
-      read.push(readOf(item, yield* parseFull(folderPath, item, item.source, own)));
+      read.push(yield* parseFull(session, folderPath, item, item.source, own));
     else if ((item.size ?? 0) <= FULL_SOURCE_LIMIT) rest.push(item);
     else read.push(readOf(item, yield* readTextOnly(session, folderPath, item, own)));
   }
@@ -344,7 +402,7 @@ const readOneMessage = Effect.fn("EmailRead.one")(function* (
     draftsFolder: null,
   };
   const read = yield* session.withMailbox(ref.folderPath, () => readUnknown(session, ref.folderPath, [ref.uid], own));
-  return read[0]?.message ?? null;
+  return read[0] ?? null;
 });
 
 const findMessageUid = Effect.fn("EmailRead.findUid")(function* (
@@ -373,8 +431,8 @@ export const readArrivalMessage = Effect.fn("EmailRead.arrival")(function* (
     arrival.uid ?? (arrival.messageId ? yield* findMessageUid(session, arrival.folderPath, arrival.messageId) : null);
   if (uid === null) return null;
   const ref = { folderPath: arrival.folderPath, uid };
-  const message = yield* readOneMessage(session, ref, owner);
-  return message ? { ref, text: message.text, truncated: message.truncated } : null;
+  const read = yield* readOneMessage(session, ref, owner);
+  return read ? { ref, text: read.message.text, truncated: isTextTruncated(read) } : null;
 });
 
 const readFolder = Effect.fn("EmailRead.folder")(function* (

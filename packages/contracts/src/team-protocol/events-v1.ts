@@ -111,8 +111,8 @@ const jsonPointer = (value: unknown): TeamProtocolV2Json => {
   }
   return pointer;
 };
-const unreadableFlag = (value: unknown): TeamProtocolV2Json => {
-  if (value !== true) throw new Error("Invalid webhook secret state.");
+const trueFlag = (value: unknown): TeamProtocolV2Json => {
+  if (value !== true) throw new Error("Invalid event flag.");
   return value;
 };
 const filter = fields({ pointer: jsonPointer, value: eventScalar });
@@ -126,7 +126,7 @@ export const routineTrigger = variant({
   schedule: scheduleTrigger,
   webhook: fields(
     { kind: oneOf("webhook"), url: nullable(string(2_048)), eventType: nullable(eventType), filters },
-    { secretUnreadable: unreadableFlag },
+    { secretUnreadable: trueFlag },
   ),
 });
 const owner = variant({
@@ -165,7 +165,10 @@ export const webhookUrlToken: AdminDecoder = (value) => {
 const secret = fields({ secret: string(1_024) }, { urlToken: webhookUrlToken });
 
 export const EVENTS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
-  [EVENTS_ROUTES.status, adminRoute(empty, fields({ supported: boolean, connected: boolean }))],
+  [
+    EVENTS_ROUTES.status,
+    adminRoute(empty, fields({ supported: boolean, connected: boolean }, { notionVerify: trueFlag })),
+  ],
   [EVENTS_ROUTES.listRoutines, adminRoute(fields({ owner }), list(routine, 10_000))],
   [
     EVENTS_ROUTES.saveRoutine,

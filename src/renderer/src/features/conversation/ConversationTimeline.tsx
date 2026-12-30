@@ -89,6 +89,11 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import {
+  type ChannelWaitIndexContextValue,
+  ChannelWaitIndexProvider,
+  createOptionalChannelWaitIndex,
+} from "../channels/ChannelConversationParts";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { speechModelMissing, speechModelReady } from "../speech/speech-model";
@@ -123,7 +128,7 @@ import {
 import { useConversationController } from "./conversation-controller-context";
 import { promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
-import { isIncomingAgentMessage } from "./conversation-read-state";
+import { isIncomingAgentMessage, onlyUnreadReplyIsInProgress } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { ConversationDashboardPageCard, dashboardPageMarker } from "./DashboardPageChatCard";
@@ -144,7 +149,7 @@ import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
 import { PENDING_SEND_ID_PREFIX, pendingSendRestorable, pendingSendRetrySafe } from "./stores/pending-send-store";
-import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
+import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds, sameMap } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 import { usageReadingMarker } from "./UsageReadingChatCard";
 
@@ -187,6 +192,16 @@ function routineMarkerAvailable(
 const REPLY_KINDS: ReadonlySet<MessageKind> = new Set(["text", "question"]);
 
 export function ConversationTimeline() {
+  const { channel } = useConversationViewScope();
+  const channelWaitIndex = channel?.MessageStatus ? createOptionalChannelWaitIndex(() => channel.id) : null;
+  return (
+    <ChannelWaitIndexProvider value={channelWaitIndex}>
+      <ConversationTimelineContent channelWaitIndex={channelWaitIndex} />
+    </ChannelWaitIndexProvider>
+  );
+}
+
+function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelWaitIndexContextValue | null }) {
   const {
     activeChatSearchIndex,
     agentActivitySpaceReserved,
@@ -280,7 +295,6 @@ export function ConversationTimeline() {
     showScrollToLatest,
     unreadDividerVisible,
     updateScrollFade,
-    updateUnreadDividerVisibility,
     setAgentActivitySlotElement,
     setLiveAreaElement,
     setChatSearchInputElement,
@@ -299,6 +313,12 @@ export function ConversationTimeline() {
     typedPromptAnswersOf,
   } = useConversationViewScope();
   const ChannelMessageStatus = channel?.MessageStatus;
+  const channelMessageStatusId = (messageId: string | undefined): string | undefined => {
+    if (!ChannelMessageStatus || !messageId) return undefined;
+    const waitIndex = timelineProps.channelWaitIndex;
+    if (!waitIndex) return messageId;
+    return waitIndex.statusMessageIds().has(messageId) ? messageId : undefined;
+  };
   function promptHistory(
     message: () => AgentMessage | undefined,
     question: NonNullable<AgentMessage["questionPrompt"]>,
@@ -385,6 +405,11 @@ export function ConversationTimeline() {
         toggleReadAloud({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
     };
   };
+  const unreadReplyInProgress = createMemo(
+    () => !channel && onlyUnreadReplyIsInProgress(props.unreadCount, props.firstUnreadMessageId, props.messages),
+  );
+  const unreadBannerVisible = () =>
+    props.unreadCount > 0 && !unreadReplyInProgress() && unreadDividerVisible() === false && !sideThreadOpen();
   const markUnreadAction = (message: AgentMessage) => {
     const onMarkUnread = props.onMarkUnread;
     if (channel || !onMarkUnread || !isIncomingAgentMessage(message) || message.streaming) return;
@@ -415,28 +440,32 @@ export function ConversationTimeline() {
       return;
     return { channels: target.channels, onSend: (channelId: string) => target.onSend(channelId, messageText(message)) };
   };
-  const branchPoints = createMemo(() =>
-    channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId),
+  const branchPoints = createMemo(
+    () => (channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId)),
+    { equals: sameIds },
   );
   const branchAction = (message: AgentMessage) => {
     if (channel || !props.threads?.onBranch || !branchPoints().has(message.id)) return;
     return () => void branchThread(null, message.id);
   };
-  const replacedPlans = createMemo(() => replacedPlanIds(timelineMessages()));
-  const spokenReplyIds = createMemo(() => {
-    const ids = new Set<string>();
-    let spoken = false;
-    let reply: string | undefined;
-    for (const message of timelineMessages()) {
-      if (message.author === "you") {
-        if (reply) ids.add(reply);
-        spoken = message.voiceRecording !== undefined;
-        reply = undefined;
-      } else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) reply = message.id;
-    }
-    if (reply) ids.add(reply);
-    return ids;
-  });
+  const replacedPlans = createMemo(() => replacedPlanIds(timelineMessages()), { equals: sameIds });
+  const spokenReplyIds = createMemo(
+    () => {
+      const ids = new Set<string>();
+      let spoken = false;
+      let reply: string | undefined;
+      for (const message of timelineMessages()) {
+        if (message.author === "you") {
+          if (reply) ids.add(reply);
+          spoken = message.voiceRecording !== undefined;
+          reply = undefined;
+        } else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) reply = message.id;
+      }
+      if (reply) ids.add(reply);
+      return ids;
+    },
+    { equals: sameIds },
+  );
   const voicePlayer = (message: AgentMessage | undefined) => {
     if (!message) return;
     const reading = speechReading();
@@ -568,6 +597,7 @@ export function ConversationTimeline() {
       onAlwaysAllow={props.onAlwaysAllowApproval}
       onAllowForRequest={props.onAllowForRequestApproval}
       media={props.mediaApproval}
+      wholeApproval={props.wholeApproval}
       mediaProgress={approval === props.approval ? approvalProgress() : undefined}
       onHold={holdAnswered(approval)}
     />
@@ -593,8 +623,8 @@ export function ConversationTimeline() {
       chatColor: member?.chatColor,
     };
   };
-  const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
-  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)));
+  const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameIds });
+  const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)), { equals: sameIds });
   const shownTeammateAnswer = (message: AgentMessage | undefined) => {
     if (!message) return undefined;
     return loadedMessageIds().has(message.id)
@@ -606,6 +636,7 @@ export function ConversationTimeline() {
       new Map(
         props.messages.flatMap((message) => (message.exchange ? [[message.exchange.messageId, message] as const] : [])),
       ),
+    { equals: sameMap },
   );
   const namedAgents = () => props.namedAgents ?? props.agents;
   const exchangeAuthor = (message: AgentMessage): ChatMessageAuthor => {
@@ -741,6 +772,7 @@ export function ConversationTimeline() {
   };
   const continuedAnswerIds = createMemo(
     () => new Set(channel ? [] : (props.threads?.tasks ?? []).flatMap((task) => task.continuedAnswerId ?? [])),
+    { equals: sameIds },
   );
   const threadTitle = (taskId: string) => props.threads?.tasks.find((task) => task.id === taskId)?.title;
   const openRoutineThread = (routineId: string) => {
@@ -880,7 +912,7 @@ export function ConversationTimeline() {
     return { chat, kept };
   });
   const compactActions = useCompactMessageActions();
-  const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(timelineMessages()));
+  const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(timelineMessages()), { equals: sameMap });
   const timedRow = (row: AgentMessage) => answersAboveFiles().get(row.id) ?? row;
   const rowDayMarker = (current: AgentMessage, previous: AgentMessage | undefined) =>
     answersAboveFiles().has(current.id)
@@ -1023,7 +1055,7 @@ export function ConversationTimeline() {
         />
       </Show>
 
-      <Show when={props.unreadCount > 0 && unreadDividerVisible() === false && !sideThreadOpen()}>
+      <Show when={unreadBannerVisible()}>
         <UnreadMessagesBanner
           count={props.unreadCount}
           busy={markingRead()}
@@ -1052,7 +1084,7 @@ export function ConversationTimeline() {
           const element = event.currentTarget;
           followReaderScroll(element);
           updateScrollFade(element);
-          updateUnreadDividerVisibility();
+          scheduleUnreadDividerVisibilityUpdate();
           replyJump.updateReturnVisibility();
           runDock.update();
         }}
@@ -1129,10 +1161,14 @@ export function ConversationTimeline() {
                   const row = current === undefined ? undefined : timelineMessages()[current];
                   return row ? withPendingReaction(row) : undefined;
                 });
-                const previousMessage = () => {
+                const previousMessage = createMemo(() => {
                   const current = index();
                   return current === undefined ? undefined : timelineMessages()[current - 1];
-                };
+                });
+                const nextMessage = createMemo(() => {
+                  const current = index();
+                  return current === undefined ? undefined : timelineMessages()[current + 1];
+                });
                 const initialMessage = untrack(message);
                 if (!initialMessage) return null;
                 const { arrives, initialActionMarker, animateEntrance } = untrack(() => {
@@ -1154,9 +1190,8 @@ export function ConversationTimeline() {
                 });
                 const nextGroupedEntry = createMemo(() => {
                   const current = message();
-                  const currentIndex = index();
-                  if (!current || currentIndex === undefined) return undefined;
-                  const next = timelineMessages()[currentIndex + 1];
+                  if (!current) return undefined;
+                  const next = nextMessage();
                   if (next) return nextRowGroupedEntry(current, next);
                   return liveCardContinuesRun() ? "agent" : undefined;
                 });
@@ -1876,7 +1911,7 @@ export function ConversationTimeline() {
                 const stepsInMenu = () => !message()?.questionPrompt && !hostless() && !turnStep();
                 const cardJoinsBelow = () => {
                   if (nextGroupedEntry() !== "agent") return false;
-                  const next = timelineMessages()[(index() ?? 0) + 1];
+                  const next = nextMessage();
                   return !next || next.questionPrompt !== undefined;
                 };
                 const actionsBeside = () =>
@@ -2083,7 +2118,7 @@ export function ConversationTimeline() {
                             }
                             actions={
                               <>
-                                <Show when={ChannelMessageStatus ? message()?.id : undefined} keyed>
+                                <Show when={channelMessageStatusId(message()?.id)} keyed>
                                   {(messageId) =>
                                     ChannelMessageStatus && <ChannelMessageStatus messageId={messageId} />
                                   }

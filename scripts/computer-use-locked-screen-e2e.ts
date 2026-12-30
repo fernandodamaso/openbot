@@ -177,6 +177,31 @@ function interruptedInput(reason: string): DynamicRecord {
   };
 }
 
+const FOCUS_LEFT =
+  "foreground_unavailable: focus left the guarded window. It may have taken effect: read the target again before you repeat it.";
+const NOT_ACTIVE =
+  "foreground_unavailable: window 0x400002 did not become the active, focused window within 799.85ms; no input was sent.";
+const RAISE_ONCE = "Call bring_to_front with the same pid and window_id, then send only the first missing action again";
+const DESKTOP_INPUT = "Then use desktop input for it, with each action in its own call and not in run_steps";
+
+function refusedFront(tool: string, message: string): DynamicRecord {
+  const code = { code: "foreground_unavailable", reason: "foreground_changed" };
+  if (tool === "run_steps") {
+    const step = { index: 1, tool: "click", ok: false, phase: "action", message, ...code };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${message}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  const refusal = { code: "foreground_unavailable", message };
+  return {
+    content: [text(message)],
+    structuredContent: { ...code, effect: "unknown", refusal, status: "failed" },
+    isError: true,
+  };
+}
+
 const NO_BACKGROUND_INPUT =
   "Background delivery is not available: the requested target has no focus-free input backend; the remaining input route can only deliver to the globally focused widget.";
 const NO_POINTER_FALLBACK =
@@ -569,6 +594,7 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
   if (typeof args.interrupted === "string") return interruptedInput(args.interrupted);
+  if (typeof tool === "string" && typeof args.refused_front === "string") return refusedFront(tool, args.refused_front);
   if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "get_desktop_state")
@@ -867,6 +893,34 @@ async function checkStoppedInput(client: LineClient): Promise<DynamicRecord[]> {
     }
     assert.ok(first.includes(reason), `${name}: keeps the driver text`);
     assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkRefusedFront(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, boolean]> = [
+    ["a click refused for lost focus says how to continue", "click", FOCUS_LEFT, true],
+    ["typing refused for lost focus says it too", "type_text", FOCUS_LEFT, true],
+    ["a step refused for lost focus says it too", "run_steps", FOCUS_LEFT, true],
+    ["a click on a window that did not come to the front keeps the driver answer", "click", NOT_ACTIVE, false],
+    ["a step on a window that did not come to the front keeps the driver answer", "run_steps", NOT_ACTIVE, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, reason, advised] of cases) {
+    const answer = read(await client.call(tool, { refused_front: reason, text: "a" }));
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    for (const advice of [RAISE_ONCE, DESKTOP_INPUT]) {
+      assert.equal(first.includes(advice), advised, `${name}: advice`);
+      assert.equal(String(answer.structured.message).includes(advice), advised, `${name}: structured message`);
+    }
+    assert.ok(first.includes(reason), `${name}: keeps the driver text`);
+    assert.ok(answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error, `${name}: fits a shared computer answer`);
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
+    }
     results.push({ name, text: first });
   }
   return results;
@@ -1186,6 +1240,7 @@ async function main(): Promise<void> {
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
     results.push(...(await checkStoppedInput(plainClient)));
+    results.push(...(await checkRefusedFront(plainClient)));
     results.push(...(await checkUnfinishedLaunches(windowsClient)));
     results.push(...(await checkRepeatedLaunches(windowsClient, launches)));
     results.push(...(await checkRefusedWaylandInput(plainClient)));

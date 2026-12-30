@@ -181,9 +181,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Apertar para falar",
   "conversation.voice.holdToTalk": "Segure para falar",
   "conversation.voice.downloading": "Preparando {progress}%",
-  "conversation.voice.liveCodexMissing.title": "A voz ao vivo do Codex não pode começar",
+  "conversation.voice.liveCodexMissing.title": "A voz ao vivo do GPT não pode começar",
   "conversation.voice.liveCodexMissing.description":
     "O ChatGPT não foi baixado no computador que executa este agente. Esta conversa usa a voz do OpenBot.",
+  "conversation.voice.geminiFallback.title": "Esta conversa usa a voz do OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Este servidor não oferece suporte à voz ao vivo do Gemini em tópicos. Atualize o OpenBot no computador que o executa.",
+  "conversation.voice.geminiFallback.unchecked":
+    "O OpenBot não conseguiu verificar se este agente pode usar a voz ao vivo do Gemini. Tente novamente mais tarde.",
   "conversation.voice.spaceKey": "Espaço",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -203,6 +208,8 @@ export const messages = {
     "O agente não recebeu suas últimas palavras. Elas estão na caixa de mensagem do chat dele.",
   "conversation.voice.notSent": "A mensagem não foi enviada. Fale de novo.",
   "conversation.voice.openSettings": "Configurações de voz",
+  "conversation.voice.chooseAccountLink": "Escolha outra",
+  "conversation.voice.signInAgainLink": "entre novamente",
   "conversation.voice.replyFailed": "O agente não conseguiu responder. O chat mostra o motivo.",
   "conversation.voice.offline": "O servidor não está conectado. A conversa continua quando ele se conectar de novo.",
   "conversation.speech.label": "{name} lê a resposta em voz alta",

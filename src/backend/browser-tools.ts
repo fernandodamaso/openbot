@@ -100,6 +100,19 @@ const compactBrowserTargetSchema = z.object({
   nth: z.number().int().optional(),
 });
 
+const compactTargetSummarySchema = z
+  .object({ kind: z.enum(["ref", "role", "text", "css", "point"]) })
+  .catchall(z.unknown())
+  .describe(
+    "Target: {kind:'ref',ref,revision} | {kind:'role',role,name?,exact?,nth?} | {kind:'text',text,exact?,nth?} | {kind:'css',selector,nth?} | {kind:'point',x,y}.",
+  );
+
+const sameTargetSchema = (description: string) =>
+  z
+    .object({ kind: z.enum(["ref", "role", "text", "css", "point"]).optional() })
+    .catchall(z.unknown())
+    .describe(description);
+
 const vaultText = z.string().max(VAULT_TEXT_LIMIT).optional();
 
 const vaultContactShape = {
@@ -327,7 +340,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
       submission: z
         .enum(["click", "enter", "on_input"])
         .describe("click+submitTarget if any submit button exists; on_input only if auto-submits."),
-      submitTarget: compactBrowserTargetSchema.optional().describe("Submit button target for click."),
+      submitTarget: sameTargetSchema("Submit button target (same shape as targets[0]).").optional(),
       loginId: z.string().optional().describe("Saved login id from list_logins."),
       username: z.string().optional().describe("Typed username/email for password without loginId."),
     }),
@@ -361,6 +374,17 @@ export const BROWSER_TOOL_DEFINITIONS = [
       expYear: z.number().int().min(2000).max(2099).optional().describe("4 digits."),
       billingContactId: identifier.nullable().optional().describe("Billing contact id or null."),
     },
+    advertisedSchema: z
+      .object({
+        kind: z.enum(["contact", "login", "card"]),
+        id: z.string().optional().describe("Update id; omit to add."),
+        expMonth: z.number().int().optional(),
+        expYear: z.number().int().optional(),
+      })
+      .catchall(z.unknown())
+      .describe(
+        "Fields: contact(label,fullName,address,address2,city,region,postalCode,country ISO-2,phone,email), login(website,username,password,twoStepKey), card(label,nameOnCard,expMonth,expYear 4-digit,billingContactId|null).",
+      ),
   }),
   browserTool({
     name: "request_vault_item",
@@ -377,6 +401,17 @@ export const BROWSER_TOOL_DEFINITIONS = [
       expMonth: z.number().int().min(1).max(12).optional(),
       expYear: z.number().int().min(2000).max(2099).optional().describe("4 digits."),
     },
+    advertisedSchema: z
+      .object({
+        kind: z.enum(UI_VAULT_REQUEST_KINDS),
+        title: z.string().describe("Purpose in user's language."),
+        expMonth: z.number().int().optional(),
+        expYear: z.number().int().optional(),
+      })
+      .catchall(z.unknown())
+      .describe(
+        "Optional prefills: contact(label,fullName,address,address2,city,region,postalCode,country ISO-2,phone,email), login(website,username), card(label,nameOnCard,expMonth,expYear 4-digit).",
+      ),
   }),
   browserTool({
     name: "delete_vault_item",
@@ -424,11 +459,11 @@ export const BROWSER_TOOL_DEFINITIONS = [
       targets: z
         .strictObject({
           number: compactBrowserTargetSchema,
-          securityCode: compactBrowserTargetSchema.optional(),
-          expiry: compactBrowserTargetSchema.optional(),
-          expMonth: compactBrowserTargetSchema.optional(),
-          expYear: compactBrowserTargetSchema.optional(),
-          nameOnCard: compactBrowserTargetSchema.optional(),
+          securityCode: sameTargetSchema("Same target shape as number.").optional(),
+          expiry: sameTargetSchema("Same target shape as number.").optional(),
+          expMonth: sameTargetSchema("Same target shape as number.").optional(),
+          expYear: sameTargetSchema("Same target shape as number.").optional(),
+          nameOnCard: sameTargetSchema("Same target shape as number.").optional(),
         })
         .describe("Card targets (same shape as number; use expiry or expMonth+expYear)."),
       payment: z
@@ -505,37 +540,90 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "click",
     description: `Click a target (ref, role, text, css, or point). ${ACTION_RESULT}`,
     shape: { tabId, ...clickFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactBrowserTargetSchema,
+      timeoutMs: timeout,
+      button: clickFields.button,
+      clickCount: clickFields.clickCount,
+      modifiers,
+      snapshot: actionSnapshot,
+    }),
   }),
   browserTool({
     name: "type",
     description: `Type into a target (or current focus if omitted). ${ACTION_RESULT} Mode requires a target.`,
     shape: { tabId, ...typeFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema.optional(),
+      timeoutMs: timeout,
+      text: typeFields.text,
+      mode: typeFields.mode,
+      submit: typeFields.submit,
+      snapshot: actionSnapshot,
+    }),
   }),
   fillFieldsTool,
   browserTool({
     name: "press",
     description: `Press a key or shortcut such as Enter, Control+A, or Meta+Shift+P. ${ACTION_RESULT}`,
     shape: { tabId, ...pressFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      key: pressFields.key,
+      target: compactTargetSummarySchema.optional(),
+      timeoutMs: timeout,
+      snapshot: actionSnapshot,
+    }),
   }),
   browserTool({
     name: "hover",
     description: `Hover a unique target with trusted CDP pointer input. ${ACTION_RESULT}`,
     shape: { tabId, ...hoverFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema,
+      timeoutMs: timeout,
+      snapshot: actionSnapshot,
+    }),
   }),
   browserTool({
     name: "scroll",
     description: `Scroll the page or a target container by X/Y pixels. ${ACTION_RESULT}`,
     shape: { tabId, ...scrollFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema.optional(),
+      deltaX: scrollFields.deltaX,
+      deltaY: scrollFields.deltaY,
+      timeoutMs: timeout,
+      snapshot: actionSnapshot,
+    }),
   }),
   browserTool({
     name: "select_option",
     description: `Select options on native or ARIA selects by value or label. ${ACTION_RESULT}`,
     shape: { tabId, ...selectOptionFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema,
+      timeoutMs: timeout,
+      values: selectOptionFields.values,
+      snapshot: actionSnapshot,
+    }),
   }),
   browserTool({
     name: "set_checked",
     description: `Set a checkbox or radio target to the requested checked state. ${ACTION_RESULT}`,
     shape: { tabId, ...setCheckedFields, snapshot: actionSnapshot },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema,
+      timeoutMs: timeout,
+      checked: setCheckedFields.checked,
+      snapshot: actionSnapshot,
+    }),
   }),
   browserTool({
     name: "drag",
@@ -550,7 +638,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     advertisedSchema: z.strictObject({
       tabId,
       source: compactBrowserTargetSchema,
-      target: compactBrowserTargetSchema.describe("Same target shape as source."),
+      target: sameTargetSchema("Same target shape as source."),
       timeoutMs: timeout,
       snapshot: actionSnapshot,
     }),
@@ -562,12 +650,27 @@ export const BROWSER_TOOL_DEFINITIONS = [
       ...targetAction,
       paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
     },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema,
+      timeoutMs: timeout,
+      snapshot: actionSnapshot,
+      paths: z.array(z.string()),
+    }),
   }),
   browserTool({
     name: "wait_for",
     description:
       "Wait for a URL, text, semantic target, load state, or DOM quiet condition, then return a fresh snapshot.",
     shape: { tabId, ...waitForFields },
+    advertisedSchema: z.strictObject({
+      tabId,
+      target: compactTargetSummarySchema.optional(),
+      text: waitForFields.text,
+      url: waitForFields.url,
+      state: waitForFields.state,
+      timeoutMs: timeout,
+    }),
   }),
   browserTool({
     name: "evaluate",
@@ -617,7 +720,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "run_script",
     description:
-      "Run sandboxed JS on one tab (<=200 steps, default 60s; no network/files/require/process) and return final snapshot. Await: navigate(url), click(target, opts?), type(target, text, opts?), press(key, target?), hover(target), scroll(deltaY, target?), selectOption(target, values), fillDate(target, isoDate, format?, opts?), setChecked(target, checked), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn) (page JSON), snapshot(), declareCommits(names, settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({ save, read, wanted, freeText? }), step({ action, ...fields }). Target: CSS, role(role, name?), text(s), or object (.nth(i)). Failed helpers throw; earlier steps stay done. On possibleCommit, read back before retry. log(...); return JSON.",
+      "Run sandboxed JS on one tab (<=200 steps, 60s default; no net/fs) + final snapshot. Await: navigate(url), click(t,opts?), type(t,text,opts?), press(key,t?), hover(t), scroll(dy,t?), selectOption(t,vals), fillDate(t,isoDate,format?,opts?), setChecked(t,bool), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn), snapshot(), declareCommits(names,settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({save,read,wanted,freeText?}), step({action,...fields}). Targets: CSS, role(r,n?), text(s), or object (.nth(i)). On possibleCommit, read back before retry. log(...); return JSON.",
     shape: {
       tabId,
       script: requiredString(BROWSER_SCRIPT_MAX_CHARS).describe(
@@ -645,7 +748,7 @@ export const BROWSER_DYNAMIC_TOOLS = [
     type: "namespace" as const,
     name: OPENBOT_BROWSER_NAMESPACE,
     description: "Operate OpenBot's private, persistent native Electron/CDP browser.",
-    tools: BROWSER_TOOL_DEFINITIONS.map((definition) => ({
+    tools: BROWSER_TOOL_DEFINITIONS.filter((definition) => definition.name !== "act").map((definition) => ({
       type: "function" as const,
       name: definition.name,
       description: definition.description,

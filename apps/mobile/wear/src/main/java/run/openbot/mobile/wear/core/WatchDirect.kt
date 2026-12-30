@@ -23,8 +23,11 @@ sealed class WatchDirectFailure : Exception() {
 
   data object Invalid : WatchDirectFailure()
 
+  val isUnavailable: Boolean
+    get() = this is Status && (code == 503 || code == 504)
+
   val fallsBackToPhone: Boolean
-    get() = this is Network || (this is Status && (code == 503 || code == 504))
+    get() = this is Network || isUnavailable
 }
 
 class WatchDirect(

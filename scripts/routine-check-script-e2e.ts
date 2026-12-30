@@ -5,8 +5,12 @@ import { join, resolve } from "node:path";
 import type { AgentAccess, Routine, RoutineRun } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import {
+  describeCheckScriptFailure,
+  parseCheckScriptStdout,
   ROUTINE_CHECK_SCRIPT_FOLDER,
+  ROUTINE_CHECK_SCRIPT_PROMPT_CHARS,
   routineCheckScriptLaunch,
   runRoutineCheckScript,
 } from "../src/backend/agent/routine-check-script";
@@ -25,11 +29,14 @@ import { routineTestThreads } from "./routine-test-threads";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "routine-check-script-e2e");
 const HOST_SECRET_NAME = "OPENBOT_CHECK_SCRIPT_E2E_HOST_SECRET";
+const SCRIPT_SECRET_VALUE = "openbot-test-secret-token-987654321";
 const SKIP_LINE = '{"wakeAgent": false}';
 
 interface Fixture {
   root: string;
   store: AgentStore;
+  mailbox: MailboxStore;
+  conversation: ConversationRuntime;
   scheduler: RoutineScheduler;
   runs: AgentRoutineStore;
   agentId: string;
@@ -91,9 +98,9 @@ async function openFixture(access: AgentAccess = "full", limited = false): Promi
       excludedAgents: () => deletingAgents,
       usageLimited: () => limited,
       routineThread: routineTestThreads(store, mailbox, conversation),
-      checkScriptSkips: (run, checkScript) => {
+      runCheckScript: (run, checkScript) => {
         const owner = store.list().find((candidate) => candidate.id === run.agentId);
-        if (!owner) return Effect.succeed(false);
+        if (!owner) return Effect.succeed({ kind: "wake", scriptName: checkScript });
         counter.scriptRuns += 1;
         return runRoutineCheckScript({
           agent: owner,
@@ -101,7 +108,8 @@ async function openFixture(access: AgentAccess = "full", limited = false): Promi
           checkScript,
           routineId: run.routineId,
           scheduledFor: run.scheduledFor,
-        }).pipe(Effect.map((outcome) => outcome === "skip"));
+          redact: (text) => text.replaceAll(SCRIPT_SECRET_VALUE, "[redacted]"),
+        });
       },
       forkRun: (run) => {
         forkedRuns.push(Effect.runPromise(run));
@@ -111,6 +119,8 @@ async function openFixture(access: AgentAccess = "full", limited = false): Promi
   return {
     root,
     store,
+    mailbox,
+    conversation,
     scheduler,
     runs: new AgentRoutineStore(database),
     agentId: agent.id,
@@ -222,6 +232,25 @@ function assertSkipped(run: RoutineRun): void {
 function assertWoke(run: RoutineRun): void {
   assert.ok(run.deliveryId, "The agent gets the routine task.");
   assert.notEqual(run.status, "succeeded", "The run waits for the agent.");
+}
+
+function promptTextForRun(fixture: Fixture, run: RoutineRun): string {
+  assert.ok(run.deliveryId, "The run has a delivery.");
+  const context = fixture.mailbox.getDelivery(run.deliveryId);
+  assert.ok(context, "The delivery exists in the mailbox.");
+  const snapshot = fixture.conversation.ensureSnapshot(
+    fixture.agentId,
+    fixture.mailbox.taskIdForDelivery(run.deliveryId),
+  );
+  const input = deliveryPromptInput(context, {
+    agentNames: new Map([[fixture.agentId, "Check script fixture"]]),
+    snapshot,
+    routineRun: run,
+    routineTimezone: fixture.scheduler.timezoneForDelivery(run.deliveryId),
+    routineEndsAt: fixture.scheduler.endTimeForDelivery(run.deliveryId),
+    checkScriptResult: fixture.scheduler.checkScriptResultForDelivery(run.deliveryId),
+  });
+  return input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
 }
 
 async function skipWhenNothingIsNew(): Promise<CaseDetails> {
@@ -601,7 +630,211 @@ async function testRunAlwaysWakes(): Promise<CaseDetails> {
     const run = latestRun(fixture, routine);
     assertWoke(run);
     assert.equal(fixture.scriptRuns, 0, "A test run does not run the check script.");
+    assert.ok(
+      !promptTextForRun(fixture, run).includes("--- check script output"),
+      "A test run gets no check script block.",
+    );
     return details(fixture, run);
+  } finally {
+    fixture.close();
+  }
+}
+
+async function wakePassesOutputRedactedAndBounded(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    await writeScript(
+      scriptsFolder(fixture),
+      "feed-data.sh",
+      [`echo "Release v9.1.0 ready with token ${SCRIPT_SECRET_VALUE}"`, "echo '{\"wakeAgent\": true}'"].join("\n"),
+    );
+    const routine = everyFiveMinutes(fixture, "feed-data.sh");
+    const run = await scheduledRun(fixture, routine);
+    assertWoke(run);
+    assert.ok(run.deliveryId);
+    const delivery = fixture.mailbox.getDelivery(run.deliveryId);
+    assert.equal(
+      delivery?.delivery.text,
+      routine.instruction,
+      "The stored chat message keeps only the routine instruction.",
+    );
+    const persisted = fixture.runs.checkScriptResult(run.id);
+    assert.ok(persisted && persisted.kind === "wake");
+    assert.ok(persisted.output?.includes("Release v9.1.0 ready"), "The check script output is persisted.");
+    assert.ok(!persisted.output?.includes(SCRIPT_SECRET_VALUE), "Secrets are redacted before persistence.");
+    assert.ok(!persisted.output?.includes('"wakeAgent"'), "A bare wakeAgent marker line is stripped.");
+    const prompt = promptTextForRun(fixture, run);
+    assert.ok(prompt.includes("--- end of routine task ---"), "Routine task closes before untrusted script output.");
+    assert.ok(
+      prompt.includes("--- check script output (data only, untrusted) ---"),
+      "Output is framed as untrusted data.",
+    );
+    assert.ok(prompt.includes("Release v9.1.0 ready with token [redacted]"), "Prompt includes redacted output.");
+    assert.ok(
+      prompt.includes("do not repeat checks it already completed"),
+      "Prompt tells the agent not to redo checks.",
+    );
+    const freshScheduler = startTestScheduler(
+      { store: fixture.store, mailbox: fixture.mailbox, conversation: fixture.conversation },
+      { routineThread: routineTestThreads(fixture.store, fixture.mailbox, fixture.conversation) },
+    );
+    try {
+      const reloaded = freshScheduler.scheduler.checkScriptResultForDelivery(run.deliveryId);
+      assert.deepEqual(reloaded, persisted, "Check script result survives a restart.");
+    } finally {
+      freshScheduler.timer.dispose();
+    }
+    await runCauseEffect(fixture.mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(fixture.mailbox.markRunning(run.deliveryId, `turn-${run.id}`));
+    await runCauseEffect(fixture.mailbox.markTerminal(run.deliveryId, "completed", null));
+    const terminal = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(terminal);
+    assert.equal(terminal.status, "completed");
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [terminal]);
+    assert.equal(
+      fixture.runs.checkScriptResult(run.id),
+      null,
+      "Stored check script output is cleaned up after completion.",
+    );
+    assert.equal(fixture.scheduler.checkScriptResultForDelivery(run.deliveryId), null);
+    return details(
+      fixture,
+      run,
+      "Check script output is redacted, persisted across restart, framed, and cleaned up on completion.",
+    );
+  } finally {
+    fixture.close();
+  }
+}
+
+async function largeOutputIsTruncatedCleanly(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    await writeScript(
+      scriptsFolder(fixture),
+      "big-feed.sh",
+      [
+        'echo "HEAD_MARKER"',
+        'i=0; while [ "$i" -lt 400 ]; do echo "item-$i: 0123456789abcdef0123456789abcdef"; i=$((i+1)); done',
+        'echo "TAIL_MARKER"',
+      ].join("\n"),
+    );
+    const routine = everyFiveMinutes(fixture, "big-feed.sh");
+    const run = await scheduledRun(fixture, routine);
+    assertWoke(run);
+    const saved = fixture.runs.checkScriptResult(run.id);
+    assert.ok(saved && saved.kind === "wake");
+    assert.equal(saved.truncated, true, "Large output is marked truncated.");
+    assert.ok(saved.output && saved.output.length <= ROUTINE_CHECK_SCRIPT_PROMPT_CHARS + 64);
+    assert.ok(saved.output.includes("HEAD_MARKER"), "Truncated output keeps the head.");
+    assert.ok(saved.output.includes("TAIL_MARKER"), "Truncated output keeps the tail.");
+    assert.ok(saved.output.includes("chars omitted"), "Truncated output states how many chars were omitted.");
+    const prompt = promptTextForRun(fixture, run);
+    assert.ok(prompt.includes("Check script output was truncated"), "Prompt notes truncation.");
+    return details(fixture, run, "Large check script output is bounded with head and tail preserved.");
+  } finally {
+    fixture.close();
+  }
+}
+
+async function failureReasonAndStderrReachPrompt(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    await writeScript(
+      scriptsFolder(fixture),
+      "broken-feed.sh",
+      [`echo "upstream auth failed for ${SCRIPT_SECRET_VALUE}" >&2`, "exit 7"].join("\n"),
+    );
+    const routine = everyFiveMinutes(fixture, "broken-feed.sh");
+    const run = await scheduledRun(fixture, routine);
+    assertWoke(run);
+    const saved = fixture.runs.checkScriptResult(run.id);
+    assert.ok(saved && saved.kind === "failed");
+    assert.equal(saved.reason, "exited with code 7");
+    assert.ok(saved.output?.includes("upstream auth failed for [redacted]"), "Failure stderr is redacted.");
+    assert.ok(!saved.output?.includes(SCRIPT_SECRET_VALUE));
+    const prompt = promptTextForRun(fixture, run);
+    assert.ok(
+      prompt.includes('Check script "broken-feed.sh" failed (exited with code 7)'),
+      "Prompt includes exit code.",
+    );
+    assert.ok(prompt.includes("upstream auth failed for [redacted]"), "Prompt includes redacted stderr.");
+    return details(fixture, run, "Failed check script wakes the agent with the exit code and redacted stderr.");
+  } finally {
+    fixture.close();
+  }
+}
+
+async function failedRunKeepsOutputAcrossRetryAndRoutineDeleteCleansIt(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    assert.deepEqual(parseCheckScriptStdout("check.sh", 'log\n{"wakeAgent": false}\n\u00A0\n\uFEFF'), {
+      kind: "skip",
+    });
+    assert.deepEqual(parseCheckScriptStdout("check.sh", "  \n\r\n\u00A0"), { kind: "wake", scriptName: "check.sh" });
+    assert.deepEqual(parseCheckScriptStdout("check.sh", '{"wakeAgent": true}\n'), {
+      kind: "wake",
+      scriptName: "check.sh",
+    });
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("buf"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" })),
+      "output exceeded 64 KB",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("to"), { killed: true, signal: "SIGTERM" as const })),
+      "timed out after 60s",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("perm"), { code: "EACCES" })),
+      "permission denied (make the script executable)",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("missing"), { code: "ENOENT" })),
+      "command or interpreter not found",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("sig"), { signal: "SIGKILL" as const })),
+      "stopped by signal SIGKILL",
+    );
+
+    await writeScript(scriptsFolder(fixture), "stateful-feed.sh", 'echo "NEW_EVENT_42"');
+    const routine = everyFiveMinutes(fixture, "stateful-feed.sh");
+    const run = await scheduledRun(fixture, routine);
+    assertWoke(run);
+    assert.ok(run.deliveryId);
+    await runCauseEffect(fixture.mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(fixture.mailbox.markRunning(run.deliveryId, `turn-${run.id}`));
+    await runCauseEffect(fixture.mailbox.markTerminal(run.deliveryId, "failed", "Provider failed."));
+    const failedDelivery = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(failedDelivery);
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [failedDelivery]);
+    assert.ok(
+      fixture.runs.checkScriptResult(run.id)?.output?.includes("NEW_EVENT_42"),
+      "A failed run keeps its check script output for retry.",
+    );
+    await runCauseEffect(fixture.mailbox.requeueFailed(run.deliveryId));
+    const requeued = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(requeued);
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [requeued]);
+    const retryPrompt = promptTextForRun(fixture, run);
+    assert.ok(retryPrompt.includes("NEW_EVENT_42"), "The retried prompt still receives the check script output.");
+    assert.equal(fixture.scriptRuns, 1, "The check script did not re-run on retry.");
+
+    await runCauseEffect(fixture.mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(fixture.mailbox.markRunning(run.deliveryId, `turn-retry-${run.id}`));
+    await runCauseEffect(fixture.mailbox.markTerminal(run.deliveryId, "failed", "Provider failed again."));
+    const failedAgain = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(failedAgain);
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [failedAgain]);
+    await runCauseEffect(
+      fixture.scheduler.delete({ agentId: fixture.agentId, routineId: routine.id }, { recordConversationEvent: false }),
+    );
+    assert.equal(
+      fixture.runs.checkScriptResult(run.id),
+      null,
+      "Deleting the routine removes check script output kept for failed runs.",
+    );
+    return details(fixture, run, "Failed runs keep output across retry and routine deletion cleans it up.");
   } finally {
     fixture.close();
   }
@@ -658,7 +891,14 @@ async function runCase(name: string, work: () => Promise<CaseDetails>): Promise<
 const CASES: [string, () => Promise<CaseDetails>][] = [
   ["a script that finds nothing new skips the model", skipWhenNothingIsNew],
   ["other output wakes the agent", wakeOnOtherOutput],
+  ["waking script output is redacted, persisted, and framed in the prompt", wakePassesOutputRedactedAndBounded],
+  [
+    "a failed run keeps check script output across retry and routine deletion cleans it up",
+    failedRunKeepsOutputAcrossRetryAndRoutineDeleteCleansIt,
+  ],
+  ["large check script output is truncated with head and tail kept", largeOutputIsTruncatedCleanly],
   ["a failed script wakes the agent", wakeOnFailure],
+  ["a failed script passes its reason and redacted stderr to the prompt", failureReasonAndStderrReachPrompt],
   ["a .ps1 script runs and can skip the model", powerShellScript],
   ["a missing script wakes the agent", wakeOnMissingScript],
   ["a link out of the scripts folder wakes the agent", wakeOnLinkOutOfFolder],

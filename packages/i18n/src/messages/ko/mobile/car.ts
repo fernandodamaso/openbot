@@ -41,12 +41,13 @@ export const messages = {
     "OpenBot이 아직 음성 설정을 읽을 수 없어요. 휴대폰 잠금을 해제한 다음 다시 시도하세요.",
   "mobile.car.voice.needsUnlockShort": "휴대폰 잠금을 해제한 다음 다시 시도하세요",
   "mobile.car.voice.needsVoiceMatch":
-    "차에서 대화하려면 휴대폰에서 OpenBot을 열고 설정 > {section} > {page}에서 {setting}을(를) 켜세요.",
-  "mobile.car.voice.needsVoiceMatchShort": "휴대폰의 OpenBot에서 {setting}을(를) 켜세요",
+    "차에서 대화하려면 휴대폰의 OpenBot에서 {setting}을(를) 켜세요. 사이드바 하단의 내 이름을 탭한 다음 {section} > {page}(으)로 이동하세요.",
+  "mobile.car.voice.needsVoiceMatchShort": "휴대폰의 OpenBot에서 {setting}을(를) 켜세요: 사이드바에서 내 이름 탭",
   "mobile.car.voice.needsReplyVoice": "휴대폰의 OpenBot에서 답변 음성을 선택하세요: 설정 > {section} > {setting}.",
   "mobile.car.voice.needsReplyVoiceShort": "휴대폰의 OpenBot에서 답변 음성을 선택하세요",
-  "mobile.car.voice.needsVoiceModel": "휴대폰의 OpenBot에서 음성 모델을 다운로드하세요: 설정 > {section} > {setting}.",
-  "mobile.car.voice.needsVoiceModelShort": "휴대폰의 OpenBot에서 음성 모델을 다운로드하세요",
+  "mobile.car.voice.needsVoiceModel":
+    "휴대폰의 OpenBot에서 Supertonic 3를 다운로드하세요: 설정 > {section} > {setting}.",
+  "mobile.car.voice.needsVoiceModelShort": "휴대폰의 OpenBot에서 Supertonic 3를 다운로드하세요",
   "mobile.car.voice.ok": "확인",
   "mobile.car.action.mute": "음소거",
   "mobile.car.action.unmute": "음소거 해제",

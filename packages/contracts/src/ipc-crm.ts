@@ -195,6 +195,7 @@ export interface CrmOverview {
   tags: CrmTag[];
   privateFields: CrmPrivateField[];
   agentIds: string[];
+  trustedAgentIds?: string[];
   proposals: CrmProposal[];
   sources: CrmSource[];
 }
@@ -308,6 +309,10 @@ export const CRM_PROPOSED_KINDS = [
   "payment-split",
 ] as const satisfies readonly CrmProposedChange["kind"][];
 
+export const CRM_AGENT_LEVELS = ["none", "suggest", "edit"] as const;
+
+export type CrmAgentLevel = (typeof CRM_AGENT_LEVELS)[number];
+
 export type CrmChange =
   | Exclude<CrmProposedChange, { kind: "customer-update" }>
   | { kind: "customer-update"; customerId: string; patch: CrmCustomerPatch; baseRevision: number }
@@ -321,6 +326,7 @@ export type CrmChange =
   | { kind: "payment-delete"; paymentId: string }
   | { kind: "private-fields"; fields: CrmPrivateField[] }
   | { kind: "agent-access"; agentIds: string[] }
+  | { kind: "agent-level"; agentId: string; level: CrmAgentLevel }
   | { kind: "proposal-decide"; proposalId: string; approve: boolean };
 
 export type CrmApplyResult = { ok: true; id: string | null } | { ok: false; conflict: "revision" };
@@ -562,6 +568,12 @@ export function isCrmChange(value: unknown): value is CrmChange {
       );
     case "agent-access":
       return hasOnly(value, ["kind", "agentIds"]) && isIdList(value.agentIds, CRM_LIMITS.agents);
+    case "agent-level":
+      return (
+        hasOnly(value, ["kind", "agentId", "level"]) &&
+        isIdentifier(value.agentId) &&
+        isOneOf(CRM_AGENT_LEVELS, value.level)
+      );
     case "proposal-decide":
       return (
         hasOnly(value, ["kind", "proposalId", "approve"]) && isIdentifier(value.proposalId) && isBoolean(value.approve)
@@ -712,6 +724,7 @@ export function isCrmOverview(value: unknown): value is CrmOverview {
     Array.isArray(value.privateFields) &&
     value.privateFields.every((field) => isOneOf(CRM_PRIVATE_FIELDS, field)) &&
     isIdList(value.agentIds, CRM_LIMITS.agents) &&
+    (value.trustedAgentIds === undefined || isIdList(value.trustedAgentIds, CRM_LIMITS.agents)) &&
     Array.isArray(value.proposals) &&
     value.proposals.length <= CRM_LIMITS.pendingProposals &&
     value.proposals.every(isCrmProposal) &&

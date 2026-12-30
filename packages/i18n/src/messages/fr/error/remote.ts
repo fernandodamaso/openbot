@@ -136,6 +136,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Trop de flux de l’hôte sont ouverts.",
   "error.remote.streamSocketFailed": "Le socket de flux de l’hôte a échoué.",
   "error.remote.signalRecoveryFailed": "La récupération de Remote Signal a échoué.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Cet ordinateur n’a pas pu se connecter à temps au service de connexion d’OpenBot. Vérifiez sa connexion Internet, le VPN ou le proxy, puis réessayez.",
   "error.remote.signalTimeout": "La connexion à Remote Signal a expiré.",
   "error.remote.serverConnectionReplaced": "La connexion au serveur a été remplacée.",
   "error.remote.selectedServerOffline": "Le serveur sélectionné est hors ligne.",
@@ -224,10 +226,14 @@ export const messages = {
   "error.remote.directoryTimeout": "Le service OpenBot n’a pas répondu à temps. Réessayez.",
   "error.remote.inviteAlreadyUsed": "Cette invitation a déjà été utilisée. Demandez une nouvelle invitation.",
   "error.remote.inviteNotFound": "Cette invitation n’existe pas ou a expiré. Demandez une nouvelle invitation.",
-  "error.remote.licenseUsersFull":
-    "La licence du propriétaire du serveur n'a plus d'utilisateur libre. Demandez au propriétaire d'ajouter un utilisateur à la licence.",
   "error.remote.memberLimitReached":
     "Cet hôte a atteint sa limite de membres. Demandez au propriétaire de libérer de la place.",
+  "error.remote.organizationLicenseNeeded":
+    "Ce serveur appartient à une organisation. Demandez à un admin de l’organisation d’inviter cette personne.",
+  "error.remote.organizationLicensesFull":
+    "Toutes les licences de l’organisation sont utilisées. Demandez au propriétaire d’ajouter une licence.",
+  "error.remote.organizationMembersOnly":
+    "Ce serveur appartient à une organisation. Demandez une licence au propriétaire ou à un admin pour le rejoindre.",
   "error.remote.hostNotRegistered": "Cet hôte n’est plus enregistré auprès du service OpenBot.",
   "error.remote.membershipEnded":
     "Vous n’êtes plus membre de cet hôte. Demandez une nouvelle invitation au propriétaire.",

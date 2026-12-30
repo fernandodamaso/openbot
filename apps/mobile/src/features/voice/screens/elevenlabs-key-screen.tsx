@@ -22,6 +22,7 @@ const FAILURES = {
   "missing-speech-permission": "mobile.settings.voice.elevenLabs.missingSpeechPermission",
   "missing-transcription-permission": "mobile.chat.dictation.elevenLabsPermission",
   network: "mobile.chat.liveVoice.networkNeeded",
+  timeout: "mobile.chat.liveVoice.elevenLabsTimeout",
   failed: "mobile.settings.voice.elevenLabs.testFailed",
 } as const;
 

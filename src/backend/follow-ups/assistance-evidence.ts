@@ -494,6 +494,7 @@ export function supportedOffer(
     verifyAt: signal.mail ? iso(now + HOUR) : null,
     unavailable: false,
     answered: false,
+    ...(kind === "nextStep" ? { readThrough: entry.agentAnswer?.id ?? signal.messageId } : {}),
   };
 }
 
@@ -567,7 +568,8 @@ export function reviewBatch(inputs: readonly Input[]) {
       const ids = references(text);
       return ids.size === 1 && ids.has(id);
     });
-  const bytes = (entry: Input) => Buffer.byteLength(JSON.stringify([entry.text, entry.agentMessage]));
+  const bytes = (entry: Input) =>
+    Buffer.byteLength(JSON.stringify([entry.text, entry.agentMessage, entry.agentAnswer?.text]));
   if (onePlan) {
     const updates = new Map<string, Input>();
     for (const entry of inputs) {

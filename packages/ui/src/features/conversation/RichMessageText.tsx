@@ -17,7 +17,7 @@ import {
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
+import { createContext, createMemo, createSignal, createUniqueId, For, Show, untrack, useContext } from "solid-js";
 import type { ComposerAgent, ComposerSkill, MessageCitation } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
@@ -61,24 +61,88 @@ const UNAVAILABLE_TAG_LABELS = {
 type UnavailableTagKind = Exclude<ChatTagKind, "quote" | "tab" | "thread">;
 
 const EMPTY_TAIL_OFFSETS: (number | undefined)[] = [];
+const EMPTY_PARTS: RichMessagePart[] = [];
+const EMPTY_ATTACHMENTS: readonly AttachmentSummary[] = [];
+const EMPTY_CITATIONS: MessageCitation[] = [];
+const EMPTY_AGENTS_BY_ID: ReadonlyMap<string, ComposerAgent> = new Map();
+const EMPTY_ATTACHMENTS_BY_ID: ReadonlyMap<string, AttachmentSummary> = new Map();
+const EMPTY_CITATIONS_BY_NUMBER: ReadonlyMap<number, MessageCitation> = new Map();
+
+export interface RichMessageLookups {
+  readonly taggedAgents: () => ComposerAgent[];
+  readonly agentsById: () => ReadonlyMap<string, ComposerAgent>;
+  readonly attachmentsById: () => ReadonlyMap<string, AttachmentSummary>;
+  readonly citationsByNumber: () => ReadonlyMap<number, MessageCitation>;
+}
+
+export const RichMessageLookupsContext = createContext<RichMessageLookups | null>(null);
+
+export function createRichMessageLookups(
+  props: Pick<RichMessageTextProps, "agents" | "attachments" | "citations">,
+): RichMessageLookups {
+  const taggedAgents = createMemo(() => props.agents, { equals: sameAgentNames, lazy: true });
+  const agentsById = createMemo(
+    (): ReadonlyMap<string, ComposerAgent> =>
+      props.agents.length === 0 ? EMPTY_AGENTS_BY_ID : new Map(props.agents.map((agent) => [agent.id, agent])),
+    { lazy: true },
+  );
+  const attachmentsById = createMemo(
+    (): ReadonlyMap<string, AttachmentSummary> => {
+      const list = props.attachments;
+      return !list || list.length === 0
+        ? EMPTY_ATTACHMENTS_BY_ID
+        : new Map(list.map((attachment) => [attachment.id, attachment]));
+    },
+    { lazy: true },
+  );
+  const citationsByNumber = createMemo(
+    (): ReadonlyMap<number, MessageCitation> => {
+      const list = props.citations;
+      return !list || list.length === 0
+        ? EMPTY_CITATIONS_BY_NUMBER
+        : new Map(list.map((citation) => [citation.number, citation]));
+    },
+    { lazy: true },
+  );
+  return { taggedAgents, agentsById, attachmentsById, citationsByNumber };
+}
+
+export function isPlainRichText(
+  body: string,
+  agents: readonly ComposerAgent[],
+  attachments: readonly AttachmentSummary[] | undefined,
+  citations: readonly MessageCitation[] | undefined,
+): boolean {
+  if (body.length === 0) return true;
+  if (body.includes("@") && (agents.length > 0 || body.includes("@["))) return false;
+  if (body.includes("://")) return false;
+  if (body.includes("Shared") && (body.includes("Shared/") || body.includes("Shared\\") || body.includes("OpenBot")))
+    return false;
+  if (citations && citations.length > 0 && body.includes("[")) return false;
+  if (attachments && attachments.length > 0) {
+    for (const attachment of attachments) {
+      if (body.includes(attachment.name)) return false;
+    }
+  }
+  return true;
+}
 
 export function RichMessageText(props: RichMessageTextProps) {
   const { t } = useText();
-  const citationList = createMemo(() => props.citations);
-  const attachmentList = createMemo(() => props.attachments);
+  const lookups = useContext(RichMessageLookupsContext) ?? createRichMessageLookups(props);
   const skillList = createMemo(() => props.skills);
-  const citationsByNumber = createMemo(
-    () => new Map((citationList() ?? []).map((citation) => [citation.number, citation])),
-  );
-  const attachmentsById = createMemo(
-    () => new Map((attachmentList() ?? []).map((attachment) => [attachment.id, attachment])),
-  );
-  const taggedAgents = createMemo(() => props.agents, { equals: sameAgentNames });
-  const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
-  const liveAgent = (agent: ComposerAgent) => agentsById().get(agent.id) ?? agent;
-  const parts = createMemo(() =>
-    richMessageParts(props.body, taggedAgents(), skillList() ?? [], citationsByNumber(), attachmentsById()),
-  );
+  const liveAgent = (agent: ComposerAgent) => lookups.agentsById().get(agent.id) ?? agent;
+  const parts = createMemo(() => {
+    if (props.body.length === 0) return EMPTY_PARTS;
+    return richMessageParts(
+      props.body,
+      lookups.taggedAgents(),
+      skillList() ?? [],
+      lookups.citationsByNumber(),
+      props.attachments ?? EMPTY_ATTACHMENTS,
+      lookups.attachmentsById(),
+    );
+  });
   const partEntries = createMemo<RichMessagePartEntry[]>((previous) => reuseRichMessagePartEntries(previous, parts()), {
     equals: samePartEntries,
   });
@@ -95,7 +159,11 @@ export function RichMessageText(props: RichMessageTextProps) {
     },
     { equals: sameStreamingTailOffsets },
   );
-  const citations = createMemo(() => (props.citations ?? []).filter((citation) => safeBrowserUrl(citation.url)));
+  const citations = createMemo(() =>
+    props.showCitationFooter === false
+      ? EMPTY_CITATIONS
+      : (props.citations ?? []).filter((citation) => safeBrowserUrl(citation.url)),
+  );
   const tooltipId = `rich-message-tooltip-${createUniqueId()}`;
   const [tooltip, setTooltip] = createSignal<{
     anchor: HTMLElement;
@@ -314,7 +382,7 @@ export function RichMessageText(props: RichMessageTextProps) {
   );
 }
 
-function StreamingTailText(props: { body: string; after: number }) {
+export function StreamingTailText(props: { body: string; after: number }) {
   const trail = useStreamingReveal();
   const parts = createMemo<{ prefix: string; chunks: { text: string; revealedAt: number }[] }>((previous) => {
     const next = splitStreamingTrail(props.body, trail?.() ?? [], props.after);
@@ -461,8 +529,9 @@ function richMessageParts(
   body: string,
   agents: ComposerAgent[],
   skills: ComposerSkill[],
-  citationsByNumber: Map<number, MessageCitation>,
-  attachmentsById: Map<string, AttachmentSummary>,
+  citationsByNumber: ReadonlyMap<number, MessageCitation>,
+  attachments: readonly AttachmentSummary[],
+  attachmentsById: ReadonlyMap<string, AttachmentSummary>,
 ): RichMessagePart[] {
   const parts: RichMessagePart[] = [];
   for (const taggedReference of semanticTagParts(body, agents, skills)) {
@@ -477,7 +546,7 @@ function richMessageParts(
       parts.push(taggedReference);
       continue;
     }
-    for (const referencedPart of referencedMessageParts(taggedReference.text, attachmentsById)) {
+    for (const referencedPart of referencedMessageParts(taggedReference.text, attachments, attachmentsById)) {
       if (referencedPart.attachment || referencedPart.sharedPath) {
         parts.push(referencedPart);
         continue;
@@ -528,8 +597,12 @@ function semanticTagParts(body: string, agents: ComposerAgent[], skills: Compose
   return parts;
 }
 
-function referencedMessageParts(body: string, attachmentsById: Map<string, AttachmentSummary>): RichMessagePart[] {
-  const references = messageFileReferences(body, [...attachmentsById.values()]);
+function referencedMessageParts(
+  body: string,
+  attachments: readonly AttachmentSummary[],
+  attachmentsById: ReadonlyMap<string, AttachmentSummary>,
+): RichMessagePart[] {
+  const references = messageFileReferences(body, attachments, attachmentsById);
   if (references.length === 0) return [{ text: body }];
   const parts: RichMessagePart[] = [];
   let cursor = 0;
@@ -546,8 +619,8 @@ function referencedMessageParts(body: string, attachmentsById: Map<string, Attac
   return parts;
 }
 
-function citedMessageParts(body: string, citationsByNumber: Map<number, MessageCitation>) {
-  if (citationsByNumber.size === 0) return [{ text: body }];
+function citedMessageParts(body: string, citationsByNumber: ReadonlyMap<number, MessageCitation>) {
+  if (citationsByNumber.size === 0 || !body.includes("[")) return [{ text: body }];
   const parts: RichMessagePart[] = [];
   const expression = /\[(\d+)\]/gu;
   let cursor = 0;
@@ -565,6 +638,7 @@ function citedMessageParts(body: string, citationsByNumber: Map<number, MessageC
 }
 
 function linkedMessageParts(body: string): RichMessagePart[] {
+  if (!body.includes("://")) return [{ text: body }];
   const expression = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()]+)/giu;
   const parts: RichMessagePart[] = [];
   let cursor = 0;

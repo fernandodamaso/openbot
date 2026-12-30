@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
 
-type MigrationFolder = "migrations" | "migrations-hosts" | "migrations-billing";
+type MigrationFolder = "migrations" | "migrations-apps" | "migrations-hosts" | "migrations-billing";
 
 export function migrate(database: DatabaseSync, folder: MigrationFolder, last?: string): void {
   const directory = new URL(`../${folder}/`, import.meta.url);

@@ -19,6 +19,8 @@ const recordSchema = Schema.Struct({
 export type BitwardenConnectorRecord = typeof recordSchema.Type;
 
 const envelopeSchema = Schema.Struct({ version: Schema.Literal(1), record: Schema.String });
+const decodeEnvelope = Schema.decodeUnknownSync(envelopeSchema);
+const decodeRecord = Schema.decodeUnknownSync(recordSchema);
 
 const MAX_ENVELOPE_BYTES = 64 * 1024;
 
@@ -99,10 +101,8 @@ export class BitwardenConnectorStore {
     if (source.length > MAX_ENVELOPE_BYTES)
       return yield* new PasswordVaultError({ cause: new Error(sourceText("error.connector.bitwardenFileUnreadable")) });
     return yield* vaultDecode(() => {
-      const envelope = Schema.decodeUnknownSync(envelopeSchema)(JSON.parse(source));
-      return Schema.decodeUnknownSync(recordSchema)(
-        JSON.parse(this.#cipher.decrypt(Buffer.from(envelope.record, "base64"))),
-      );
+      const envelope = decodeEnvelope(JSON.parse(source));
+      return decodeRecord(JSON.parse(this.#cipher.decrypt(Buffer.from(envelope.record, "base64"))));
     }).pipe(
       Effect.mapError(
         () => new PasswordVaultError({ cause: new Error(sourceText("error.connector.bitwardenFileUnreadable")) }),

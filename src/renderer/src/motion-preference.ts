@@ -50,15 +50,16 @@ function readChoices(): MotionChoices {
   };
 }
 
-function readLastDrawsOnCpu(): boolean {
+export function knownDrawsOnCpu(): boolean | undefined {
   try {
-    return window.localStorage.getItem(DRAWS_ON_CPU_STORAGE_KEY) === "on";
+    const value = window.localStorage.getItem(DRAWS_ON_CPU_STORAGE_KEY);
+    return value === "on" ? true : value === "off" ? false : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-let drawsOnCpu = readLastDrawsOnCpu();
+let drawsOnCpu = knownDrawsOnCpu() === true;
 let choices = readChoices();
 
 function effectOn(effect: MotionEffect): boolean {
@@ -83,7 +84,13 @@ function apply(): void {
 }
 
 function readStorageIntoChoices(event: StorageEvent): void {
+  if (event.key === DRAWS_ON_CPU_STORAGE_KEY) {
+    drawsOnCpu = knownDrawsOnCpu() === true;
+    apply();
+    return;
+  }
   if (event.key !== null && !Object.values<string>(STORAGE_KEYS).includes(event.key)) return;
+  if (event.key === null) drawsOnCpu = knownDrawsOnCpu() === true;
   choices = readChoices();
   apply();
 }
@@ -103,8 +110,7 @@ export function setDrawsOnCpu(value: boolean): void {
 
 export function rememberDrawsOnCpu(value: boolean): void {
   try {
-    if (value) window.localStorage.setItem(DRAWS_ON_CPU_STORAGE_KEY, "on");
-    else window.localStorage.removeItem(DRAWS_ON_CPU_STORAGE_KEY);
+    window.localStorage.setItem(DRAWS_ON_CPU_STORAGE_KEY, value ? "on" : "off");
   } catch {}
 }
 

@@ -39,8 +39,8 @@ export const messages = {
     other:
       "Deze server heeft de limiet van {count} actieve sites bereikt. Verwijder een site of gebruik een cloudserver met een abonnement met meer sites om nog een site te publiceren.",
   },
-  "error.site.sharedLimit":
-    "De servers van je account zonder abonnement delen hun actieve sites, en ze zijn allemaal in gebruik. Om hier een site te publiceren, verwijder je een site op een van deze servers, voeg je gebruikers toe aan je licentie of gebruik je een cloudserver met een abonnement met meer sites.",
+  "error.site.sharedLimitLicensed":
+    "De servers van je account zonder abonnement delen hun actieve sites, en ze zijn allemaal in gebruik. Om hier een site te publiceren, verwijder je een site op een van deze servers of gebruik je een cloudserver met een abonnement met meer sites.",
   "error.site.accountLimit":
     "Je account heeft het maximale aantal actieve sites op al zijn servers: {count}. Om nog een site te publiceren, verwijder je een site.",
   "error.site.unlinkedLimit": {

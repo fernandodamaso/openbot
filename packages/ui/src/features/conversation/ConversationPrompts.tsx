@@ -11,10 +11,12 @@ import type {
   MediaApprovalRead,
 } from "@openbot/contracts/ipc";
 import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import type { AppTextKey } from "@openbot/i18n";
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
+import type { WholeApprovalControls, WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Bug,
@@ -59,6 +61,7 @@ export function ApprovalCard(props: {
   sending?: boolean | undefined;
   media?: MediaApprovalControls | undefined;
   mediaProgress?: MediaApprovalProgress | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onHold?: HoldAnswer;
 }) {
   const { t, format, errorMessage, sourceText } = useText();
@@ -68,6 +71,10 @@ export function ApprovalCard(props: {
   let alwaysAllowButton: HTMLButtonElement | undefined;
   const report = createMemo(() => feedbackApproval(props.approval));
   const cut = () => approvalIsCut(props.approval);
+  const wholeRead = createMemo(() => (cut() ? props.wholeApproval?.state(props.approval) : undefined));
+  const retryWhole = () => {
+    props.wholeApproval?.retry(props.approval);
+  };
   const appTool = createMemo(() => appToolCall(props.approval));
   const appToolFields = createMemo(() => (appTool() ? appToolInputFields(props.approval.command) : null));
   const skillEdits = createMemo(() => skillEditsApproval(props.approval));
@@ -265,6 +272,9 @@ export function ApprovalCard(props: {
                       {t("prompt.approval.allowForRequest")}
                     </Button>
                   </Show>
+                  <Show when={wholeRead() === "failed"}>
+                    <RetryWholeButton disabled={submitting()} onRetry={retryWhole} />
+                  </Show>
                   <Show when={!cut()}>
                     <Button
                       variant="default"
@@ -306,7 +316,7 @@ export function ApprovalCard(props: {
                 <PermissionDetails permissions={props.approval.permissions} />
               </Show>
               <Show when={cut()}>
-                <p class="approval-cut-note">{t("prompt.approval.cut")}</p>
+                <CutApprovalNote read={wholeRead()} />
               </Show>
             </UiBlockCard>
             <StandingApprovalConfirmation
@@ -324,6 +334,8 @@ export function ApprovalCard(props: {
         <FeedbackOffer
           report={offer()}
           cut={cut()}
+          wholeRead={wholeRead()}
+          onRetryWhole={retryWhole}
           submitting={submitting()}
           sending={(submitting() && accepting()) || props.sending === true}
           onSend={() => void submit("accept")}
@@ -334,9 +346,35 @@ export function ApprovalCard(props: {
   );
 }
 
+const CUT_NOTE = {
+  loading: "prompt.approval.loadingWhole",
+  failed: "prompt.approval.wholeFailed",
+  unsupported: "prompt.approval.cut",
+} as const satisfies Record<WholeApprovalRead, AppTextKey>;
+
+function CutApprovalNote(props: { read: WholeApprovalRead | undefined }) {
+  const { t } = useText();
+  return (
+    <p class="approval-cut-note" role="status">
+      {t(props.read ? CUT_NOTE[props.read] : "prompt.approval.wholeInChat")}
+    </p>
+  );
+}
+
+function RetryWholeButton(props: { disabled: boolean; onRetry: () => void }) {
+  const { t } = useText();
+  return (
+    <Button variant="outline" size="sm" type="button" disabled={props.disabled} onClick={() => props.onRetry()}>
+      {t("common.tryAgain")}
+    </Button>
+  );
+}
+
 function FeedbackOffer(props: {
   report: FeedbackApproval;
   cut: boolean;
+  wholeRead: WholeApprovalRead | undefined;
+  onRetryWhole: () => void;
   submitting: boolean;
   sending: boolean;
   onSend: () => void;
@@ -375,6 +413,9 @@ function FeedbackOffer(props: {
           >
             {t("prompt.approval.report.dontSend")}
           </Button>
+          <Show when={props.wholeRead === "failed"}>
+            <RetryWholeButton disabled={busy()} onRetry={props.onRetryWhole} />
+          </Show>
           <Show when={!props.cut && !props.report.phone}>
             <Button variant="default" size="sm" type="button" disabled={busy()} onClick={() => props.onSend()}>
               {t("prompt.approval.report.send")}
@@ -388,7 +429,7 @@ function FeedbackOffer(props: {
         <Show when={text()}>{(body) => <p>{body()}</p>}</Show>
       </blockquote>
       <Show when={props.cut}>
-        <p class="approval-cut-note">{t("prompt.approval.cut")}</p>
+        <CutApprovalNote read={props.wholeRead} />
       </Show>
       <Show when={props.report.phone}>
         <p class="approval-cut-note">{t("prompt.approval.report.phoneOnly")}</p>

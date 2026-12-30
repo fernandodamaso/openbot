@@ -47,7 +47,7 @@ import { verifyHostKeySignature } from "../remote-server-host-directory";
 import type { LocalServerAttachInput, RemoteServerManager } from "../remote-server-manager";
 import type { TokenCipher } from "../remote-server-store";
 import { isLocalDevelopmentApi } from "../remote-server-urls";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import { type RemoteWorkflowError, remoteDecode } from "../remote-service-effects";
 import { fingerprint, validateServerName } from "../team-store";
 import { copyTelemetryPreference } from "../telemetry-preference";
 import type { DefaultServer, DefaultServerOwner } from "./default-server";
@@ -417,16 +417,16 @@ export class LocalServers {
     this.#spawn = options.spawn ?? spawnProcess;
   }
 
-  get defaultServerDeleted(): boolean {
-    return this.#options.defaultServer?.state.deleted ?? false;
-  }
-
   get cleanupPending(): boolean {
     return this.#options.defaultServer?.state.cleanupPending ?? false;
   }
 
   recoveryAvailable(): boolean {
     return this.#options.defaultServer?.state.recoveryAvailable(this.#options.account.accountId()) ?? false;
+  }
+
+  leftDefault(): boolean {
+    return Boolean(this.#options.defaultServer?.owner.team.leftHost(this.#options.account.accountId()));
   }
 
   readonly recoverDefault = Effect.fn("LocalServers.recoverDefault")(function* (
@@ -436,6 +436,15 @@ export class LocalServers {
     const primary = this.#options.defaultServer;
     if (!primary)
       return yield* new LocalServerFailure({ cause: new Error(sourceText("error.remote.localServerNotFound")) });
+    if (operation === "restore" && this.leftDefault()) {
+      yield* this.#assertDefaultIdle(primary.owner);
+      const { id } = yield* remoteDecode(primary.owner.user).pipe(toLocalServerFailure);
+      const serverId = primary.owner.team.leftServerId(id);
+      if (serverId) yield* primary.state.registerAgain(id, serverId).pipe(toLocalServerFailure);
+      yield* primary.owner.team.rejoinSharedHost(id).pipe(toLocalServerFailure);
+      primary.restartApp();
+      return;
+    }
     yield* primary.state
       .recover(primary.owner, () => this.workingAgents().length > 0, operation)
       .pipe(toLocalServerFailure);
@@ -496,6 +505,7 @@ export class LocalServers {
               Effect.sync(() => this.#options.log.warn("Could not remove the default server from the account.", cause)),
             ),
           );
+      if (primary) yield* this.#removeLeftHost(primary.owner.team, accountId);
       yield* this.#removeDeletedHosts();
       for (const entry of this.#registry.servers) {
         const running = this.#running.get(entry.id);
@@ -592,7 +602,11 @@ export class LocalServers {
       const primary = this.#options.defaultServer;
       if (from !== "desktop" || !primary)
         return yield* new LocalServerFailure({ cause: new Error(sourceText("error.remote.localServerNotFound")) });
-      yield* primary.state.request(primary.owner, () => this.workingAgents().length > 0).pipe(toLocalServerFailure);
+      const { owner, state } = primary;
+      if (!state.deleted && owner.team.sharedWithAnotherAccount) {
+        yield* this.#assertDefaultIdle(owner);
+        yield* remoteDecode(owner.user).pipe(Effect.flatMap(owner.team.leaveSharedHost), toLocalServerFailure);
+      } else yield* state.request(owner, () => this.workingAgents().length > 0).pipe(toLocalServerFailure);
       primary.restartApp();
       return;
     }
@@ -605,6 +619,29 @@ export class LocalServers {
       return yield* new LocalServerFailure({
         cause: new Error(sourceText("error.remote.localServerAccountRemovalFailed")),
       });
+  });
+
+  #assertDefaultIdle(owner: DefaultServerOwner): Effect.Effect<void, LocalServerFailure> {
+    return Effect.suspend(() =>
+      owner.busy() || this.workingAgents().length > 0
+        ? new LocalServerFailure({ cause: new Error(sourceText("error.remote.localServerBusy")) })
+        : Effect.void,
+    );
+  }
+
+  readonly #removeLeftHost = Effect.fn("LocalServers.removeLeftHost")(function* (
+    this: LocalServers,
+    team: DefaultServerOwner["team"],
+    accountId: string,
+  ) {
+    const serverId = team.leftHost(accountId)?.serverId;
+    if (!serverId) return;
+    yield* this.#options.account.remove(serverId).pipe(
+      Effect.andThen(team.leftHostRemoved(accountId)),
+      Effect.catch(({ cause }) =>
+        Effect.sync(() => this.#options.log.warn("Could not remove the server that this account left.", cause)),
+      ),
+    );
   });
 
   readonly stop = Effect.fn("LocalServers.stop")(function* (this: LocalServers) {

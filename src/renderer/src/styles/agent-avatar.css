@@ -1,0 +1,89 @@
+.agent-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: var(--openbot-radius-pill);
+  color: currentColor;
+  overflow: visible;
+}
+
+.agent-avatar > svg,
+.agent-avatar > .agent-avatar-dots {
+  display: block;
+  grid-area: 1 / 1;
+  width: 128%;
+  height: 128%;
+  overflow: visible;
+  translate: 0 var(--agent-avatar-optical-offset, 0);
+  pointer-events: none;
+}
+
+.agent-avatar > .agent-avatar-dots {
+  position: relative;
+}
+
+.agent-avatar > .agent-avatar-dots:empty {
+  display: none;
+}
+
+.bloub-avatar-svg > g:nth-of-type(2) > path:first-child {
+  stroke: var(--agent-avatar-outline, transparent);
+  stroke-width: calc(var(--agent-avatar-outline-width, 1.5px) * 2);
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  vector-effect: non-scaling-stroke;
+}
+
+:where(.agent-avatar + .agent-avatar, .agent-avatar:has(+ .agent-avatar)) > .bloub-avatar-svg:has(image),
+:where(.agent-avatar + .agent-avatar, .agent-avatar:has(+ .agent-avatar)) > .agent-avatar-dots:has(img) {
+  --agent-avatar-ring-color: var(--agent-avatar-outline);
+  --agent-avatar-ring-width: var(--agent-avatar-outline-width, 1.5px);
+
+  filter: drop-shadow(var(--agent-avatar-ring-width) 0 0 var(--agent-avatar-ring-color))
+    drop-shadow(calc(-1 * var(--agent-avatar-ring-width)) 0 0 var(--agent-avatar-ring-color))
+    drop-shadow(0 var(--agent-avatar-ring-width) 0 var(--agent-avatar-ring-color))
+    drop-shadow(0 calc(-1 * var(--agent-avatar-ring-width)) 0 var(--agent-avatar-ring-color));
+}
+
+.agent-avatar-custom {
+  overflow: hidden;
+}
+
+.agent-avatar-custom > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.agent-avatar[data-breathe] {
+  animation: agent-avatar-breathe 2.6s ease-in-out infinite;
+}
+
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-faces]) .agent-avatar[data-breathe] {
+  animation-play-state: paused;
+}
+
+@keyframes agent-avatar-breathe {
+  0%,
+  100% {
+    scale: calc(1 - var(--agent-avatar-breathe, 0));
+  }
+
+  50% {
+    scale: calc(1 + var(--agent-avatar-breathe, 0));
+  }
+}
+
+.agent-avatar[data-avatar="image"][data-mood="asleep"] {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-avatar[data-breathe] {
+    animation: none;
+  }
+}

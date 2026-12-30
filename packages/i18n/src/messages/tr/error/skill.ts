@@ -43,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "Yüklü beceri kaydı geçersiz. Değiştirilmeden bırakıldı.",
   "error.skill.recordDamaged": "Bu becerinin kurulum kaydı bozuk. Beceriyi onarın veya kaldırın.",
   "error.skill.installPathSymlink": "Beceri kurulum yolları sembolik bağlantılar içeremez.",
+  "error.skill.installPathLinked":
+    "OpenBot bu beceriyi değiştiremiyor, çünkü ajanın klasöründeki {path} bir bağlantı. Bağlantıya ihtiyacınız yoksa onu, gösterdiği dosyaların bir kopyasıyla değiştirin ve yeniden deneyin.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot bu beceriyi değiştiremiyor, çünkü ajanın klasörü hiçbir klasörü açmayan bir bağlantı. Gösterdiği klasörü geri yükleyin ve yeniden deneyin.",
   "error.skill.duplicateSlug": 'İki beceri "{slug}" olarak adlandırılmış. Yayımlamadan önce birini yeniden adlandırın.',
   "error.skill.publishNeedsRepair": "{name} yerel değişikliklere sahip veya yayımlanmadan önce onarılması gerekiyor.",
   "error.skill.publishUntracked":

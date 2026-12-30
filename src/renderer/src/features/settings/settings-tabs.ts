@@ -1,6 +1,7 @@
 import type { AppInfo, ServerSummary } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
+  AudioLines,
   Bell,
   CircleArrowDown,
   CreditCard,
@@ -20,7 +21,8 @@ import {
   Volume2,
 } from "@openbot/ui";
 import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
-import { screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
+import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
+import { isWisperAvailable } from "../wisper/WisperHost";
 
 export type SettingsTab =
   | "general"
@@ -34,6 +36,8 @@ export type SettingsTab =
   | "agent-dock"
   | "read-aloud"
   | "computer-use"
+  | "glide"
+  | "wisper"
   | "profile"
   | "billing"
   | "referral"
@@ -57,6 +61,7 @@ export function settingsRowShown(
 ): boolean {
   if (row.titleKey === "chat.meet.modelSection" && !meetEnabled) return false;
   if (row.titleKey === SHORTCUT_TITLES.askScreen && !screenShortcut.available()) return false;
+  if (row.titleKey === SHORTCUT_TITLES.screenMode && !modeShortcut.available()) return false;
   if (row.linux === false && platform === "linux") return false;
   if (row.windows !== undefined && row.windows !== (platform === "win32")) return false;
   return row.macOS === undefined || row.macOS === (platform === "darwin");
@@ -190,6 +195,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "chat.meet.modelSection", descriptionKey: "chat.meet.model" },
       { titleKey: "settings.voice.languages.title", descriptionKey: "settings.voice.languages.description" },
       { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
+      { titleKey: "settings.voice.smartTurn.title", descriptionKey: "settings.voice.smartTurn.description" },
       { titleKey: "settings.voice.pause.title", descriptionKey: "settings.voice.pause.description" },
       {
         titleKey: "settings.voice.speech.readReplies.title",
@@ -201,6 +207,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       {
         titleKey: "settings.voice.speech.codexLive.title",
         descriptionKey: "settings.voice.speech.codexLive.description",
+        searchKeys: ["settings.voice.live.signIn"],
       },
       { titleKey: "settings.voice.geminiLive.title", descriptionKey: "settings.voice.geminiLive.description" },
     ],
@@ -350,6 +357,60 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     ],
   },
   {
+    value: "glide",
+    titleKey: "agent.screenAsk.live.title",
+    descriptionKey: "settings.tab.glide.description",
+    icon: AudioLines,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: SHORTCUT_TITLES.screenMode, descriptionKey: "agent.screenAsk.live.shortcut" },
+      { titleKey: "settings.glide.talkKey.title", descriptionKey: "settings.glide.talkKey.description" },
+      {
+        titleKey: "settings.glide.permissions.title",
+        descriptionKey: "settings.glide.permissions.description",
+        macOS: true,
+      },
+      {
+        titleKey: "settings.glide.start.input.title",
+        descriptionKey: "settings.glide.start.input.description",
+      },
+      { titleKey: "settings.glide.start.screen.title", descriptionKey: "settings.glide.start.screen.description" },
+      { titleKey: "settings.glide.voice.title", descriptionKey: "settings.glide.voice.description" },
+      { titleKey: "settings.glide.replySize.title", descriptionKey: "settings.glide.replySize.description" },
+      { titleKey: "settings.glide.replyColor.title", descriptionKey: "settings.glide.replyColor.description" },
+      { titleKey: "settings.glide.model.title", descriptionKey: "settings.glide.model.description" },
+      { titleKey: "settings.glide.fastMode.title", descriptionKey: "settings.glide.fastMode.description" },
+      { titleKey: "settings.glide.speakReplies.title", descriptionKey: "settings.glide.speakReplies.description" },
+    ],
+  },
+  {
+    value: "wisper",
+    titleKey: "settings.tab.wisper.title",
+    descriptionKey: "settings.tab.wisper.description",
+    icon: Mic,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: "settings.wisper.enable.title", descriptionKey: "settings.wisper.enable.description" },
+      { titleKey: "settings.wisper.talkKey.title", descriptionKey: "settings.wisper.talkKey.description" },
+      { titleKey: "settings.wisper.mode.title", descriptionKey: "settings.wisper.mode.description" },
+      { titleKey: "settings.wisper.keepMicWarm.title", descriptionKey: "settings.wisper.keepMicWarm.description" },
+      {
+        titleKey: "settings.wisper.permissions.title",
+        descriptionKey: "settings.wisper.permissions.description",
+        macOS: true,
+      },
+      { titleKey: "settings.wisper.model.title", descriptionKey: "settings.wisper.model.description" },
+      { titleKey: "settings.wisper.overlayStyle.title", descriptionKey: "settings.wisper.overlayStyle.description" },
+      { titleKey: "settings.wisper.idleBehavior.title", descriptionKey: "settings.wisper.idleBehavior.description" },
+      { titleKey: "settings.wisper.doneHold.title", descriptionKey: "settings.wisper.doneHold.description" },
+      { titleKey: "settings.wisper.pressEnter.title", descriptionKey: "settings.wisper.pressEnter.description" },
+      {
+        titleKey: "settings.wisper.keepInClipboard.title",
+        descriptionKey: "settings.wisper.keepInClipboard.description",
+      },
+    ],
+  },
+  {
     value: "updates",
     titleKey: "settings.tab.updates.title",
     descriptionKey: "settings.tab.updates.description",
@@ -387,6 +448,8 @@ export function settingsTabShown(
   if (tab === "proactivity") return window.proactivity === true;
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
+  if (tab === "glide") return !window.chatWindow && modeShortcut.available();
+  if (tab === "wisper") return window.platform !== undefined && !window.chatWindow && isWisperAvailable();
   if (tab === "read-aloud") return selectionShortcut.available();
   return true;
 }

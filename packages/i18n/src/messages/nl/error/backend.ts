@@ -100,6 +100,8 @@ export const messages = {
     "{provider} heeft geweigerd deze chat te comprimeren. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} heeft geweigerd deze chat te comprimeren. Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
+  "error.backend.contextCompactionCancelled":
+    "Een Pi-extensie heeft deze compressie geannuleerd, dus de chat is niet veranderd. De extensie kan de chat zelf kleiner maken. Wijzig de instellingen van de extensie of schakel die uit om OpenBot de chat te laten comprimeren.",
   "error.backend.contextCompactionTimedOut":
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":
@@ -128,6 +130,8 @@ export const messages = {
   "error.backend.channelUnconfirmedStart":
     "Het kanaal heeft een start van een opdracht die niet is bevestigd. Controleer het resultaat voordat je het verwijdert.",
   "error.backend.channelNotFound": "Kanaal niet gevonden.",
+  "error.backend.channelIdNear":
+    "Geen kanaal heeft de id {id}. Het kanaal {name} heeft de id {nearId}, die bijna gelijk is. Bedoel je dat kanaal, probeer het dan opnieuw met die id.",
   "error.backend.channelMemberUnavailable": "Een lid van het kanaal is niet beschikbaar.",
   "error.backend.channelInstructionsTooLong":
     "Kort de instructies in tot 2.000 tekens. Langere instructies worden niet opgeslagen.",
@@ -227,6 +231,8 @@ export const messages = {
   "error.backend.routineRunFailedNoReason":
     "De run is gestopt met een fout, maar zonder reden. Open de run om te zien wat de agent deed.",
   "error.backend.routineRunNotStarted": "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart.",
+  "error.backend.scheduledRunFolderUnavailable":
+    "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart. Open de routine en selecteer Testrun als de map weer beschikbaar is.",
   "error.backend.turnNotStarted": "De aanbieder heeft deze beurt niet gestart.",
   "error.backend.turnStartUnconfirmed":
     "{provider} heeft niet op tijd bevestigd dat dit bericht is gestart. OpenBot stuurt het niet opnieuw, zodat het werk niet twee keer wordt uitgevoerd. OpenBot wacht tot 5 minuten tot de agent begint.",
@@ -469,6 +475,8 @@ export const messages = {
     "De server is gestopt met afsluitcode {code} voordat hij antwoordde en schreef geen fouttekst. OpenBot start hem met minder omgevingsvariabelen dan een terminal, en niet in de map van de terminal. Als hij een variabele nodig heeft, zoals een API-sleutel, voeg de naam dan toe onder Omgevingsvariabelen doorgeven: de server krijgt de waarde dan van de computer waarop OpenBot draait. Als hij bestanden uit een map leest, stel Werkmap dan in op die map: dan krijgen alleen Claude- en Codex-agents deze server.",
   "error.backend.mcpServerDownloadFailed":
     "De server is niet gestart, omdat de download is mislukt. Controleer de internetverbinding en probeer het opnieuw.",
+  "error.backend.mcpServerDownloadUnfinished":
+    "De server is niet gestart, omdat de download niet binnen {seconds} seconden klaar was. Er is nog geen sleutel gecontroleerd. Probeer het opnieuw: de delen die al zijn gedownload, blijven bewaard.",
   "error.backend.mcpServerCaFileUnusable":
     "De server is niet gestart, omdat het certificaatbestand {path} ontbreekt of ongeldig is. Corrigeer of verwijder de regel cafile in het bestand .npmrc of .bunfig.toml in de thuismap van de computer waarop OpenBot draait, en probeer het opnieuw.",
   "error.backend.mcpServerFailedToStart": "De server is niet gestart: {reason}",
@@ -507,6 +515,12 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Toen {provider} de MCP-server {name} de laatste keer startte, accepteerde het een antwoord van de server niet. Agents met andere providers kunnen hem mogelijk wel gebruiken.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat het de indeling van de tool {tool} niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -523,6 +537,10 @@ export const messages = {
     "{provider} kon de GitHub-tools niet ophalen, omdat GitHub niet antwoordde. Open GitHub in Marktplaats, Apps, en verbind het opnieuw als daarom wordt gevraagd. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.computerUseNotStarted":
     "{provider} kon PC-besturing niet starten, dus agents kunnen nu geen andere apps gebruiken. Begin een nieuwe chat om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer de instelling in Instellingen, PC-besturing.",
+  "error.backend.computerUseNotStartedInMainChat":
+    "PC-besturing is niet gestart voor {agent} in de hoofdchat, dus deze agent kan daar geen andere apps gebruiken. Begin een nieuwe chat met deze agent om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer Instellingen, PC-besturing.",
+  "error.backend.computerUseNotStartedInThread":
+    "PC-besturing is niet gestart voor {agent} in ‘{thread}’, dus deze agent kan daar geen andere apps gebruiken. Begin een nieuwe chat of thread om het opnieuw te proberen. Als het weer mislukt, start OpenBot opnieuw en controleer Instellingen, PC-besturing.",
   "error.backend.codexAutoReviewRequired":
     "Het Codex-beleid van je organisatie vereist automatische beoordeling. Codex keurt de acties van deze agent goed of af, dus OpenBot vraagt het je niet eerst.",
   "error.backend.mcpOAuthProxyUnavailable":
@@ -532,7 +550,7 @@ export const messages = {
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot kon de aanmelding bij deze MCP-server nu niet vernieuwen. De aanmelding blijft bewaard en de volgende aanvraag probeert het opnieuw. Blijft deze fout, dan kan de gebruiker zich in OpenBot afmelden bij de server en opnieuw aanmelden.",
   "error.backend.mcpOAuthScopeUnavailable":
-    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de Google-inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
+    "De MCP-server heeft voor dit verzoek meer toegang nodig dan de inlog van OpenBot kan geven. De inlog blijft behouden voor de andere tools, en een nieuwe inlog kan deze toegang niet geven. De gebruiker kan deze actie in de app zelf doen, bijvoorbeeld op de webpagina, of in OpenBot een eigen inlog-app voor deze server opslaan.",
   "error.backend.mcpServerUnreachable": "OpenBot kan de server niet bereiken. Controleer de URL en je netwerk.",
   "error.backend.mcpServerUnreachableAt":
     "De computer waarop OpenBot draait, kon geen verbinding maken met {host}. Controleer of een firewall, een VPN, een proxy of een DNS-filter op die computer dit adres niet blokkeert.",
@@ -629,6 +647,10 @@ export const messages = {
   "error.backend.promptInactive": "Deze prompt is niet meer actief.",
   "error.backend.promptAnswerMismatch": "Een antwoord op de prompt past niet bij een actieve vraag.",
   "error.backend.promptChoiceOnly": "Deze vraag accepteert alleen de vermelde keuzes. Antwoord met een daarvan.",
+  "error.backend.promptTooManyChoices": {
+    one: "Deze vraag accepteert maar {count} keuze. Verwijder de andere en verstuur je antwoord opnieuw.",
+    other: "Deze vraag accepteert maximaal {count} keuzes. Verwijder er een paar en verstuur je antwoord opnieuw.",
+  },
   "error.backend.uiBlockAnswerInvalid": "Dit antwoord past niet bij het blok van de agent.",
   "error.backend.uiBlockActionNotAllowed": "Alleen de eigenaar van de server of een beheerder kan deze actie kiezen.",
   "error.backend.approvalInactive": "Deze goedkeuring is niet meer actief.",
@@ -720,6 +742,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Browserinvoer is beveiligd tijdens de verificatie.",
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot tekent zijn vensters niet meer, dus de browser kan geen schermafbeelding maken. OpenBot probeert dit te herstellen wanneer de computer ontgrendeld en in gebruik is. Probeer het over een minuut opnieuw. Is het venster van OpenBot nog steeds bevroren, stop OpenBot dan en open het opnieuw.",
   "error.backend.browserTypingValueRefused":
     "Het veld accepteerde de tekst niet en behield zijn waarde. Gebruik de notatie {format}.",
   "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen en behield zijn waarde.",

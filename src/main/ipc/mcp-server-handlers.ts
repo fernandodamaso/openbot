@@ -331,6 +331,10 @@ export function mcpServerIpcHandlers({
           );
         },
       }),
+      mcpSignInLinkReady: scopedHandler(parseCancelMcpSignIn, {
+        local: (parsed) => service.mcpSignInLink(parsed) !== null,
+        remote: () => signInOnHost(),
+      }),
       copyMcpSignInLink: scopedHandler(parseCancelMcpSignIn, {
         local: (parsed) => {
           const link = service.mcpSignInLink(parsed);

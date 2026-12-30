@@ -13,6 +13,7 @@ import { type CancelFeedback, parseCancelFeedback } from "./cancel-feedback";
 import { parseConfiguredServer } from "./configured-server";
 import { isCount } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { normalizeEmailAddress } from "./validation";
 
 export type LicenseTier = "starter" | "team";
 export const LICENSE_TIERS: readonly LicenseTier[] = ["starter", "team"];
@@ -144,15 +145,7 @@ export function licenseIncludedUsers(tier: LicenseTier) {
   return tier === "team" ? LICENSE_INCLUDED_USERS : 1;
 }
 
-export const LICENSE_MONTHLY_CREDITS: Readonly<Record<LicenseTier, { base: number; extraUser: number }>> = {
-  starter: { base: 50, extraUser: 0 },
-  team: { base: 100, extraUser: 50 },
-};
-
-export function licenseMonthlyCredits(tier: LicenseTier, users: number): number {
-  const credits = LICENSE_MONTHLY_CREDITS[tier];
-  return credits.base + Math.max(0, users - 1) * credits.extraUser;
-}
+export const LICENSE_SEAT_MONTHLY_CREDITS = 50;
 
 export function licensePlanPrice(plan: LicensePlan, currency: BillingCurrency): LicensePrice {
   return LICENSE_PLAN_PRICES[licensePlanKey(plan)][currency];
@@ -243,16 +236,28 @@ export interface License {
   cancelAtPeriodEnd: boolean;
 }
 
+export const LICENSE_SEAT_ROLES = ["admin", "member"] as const;
+export type LicenseSeatRole = (typeof LICENSE_SEAT_ROLES)[number];
+
 export interface LicenseUser {
   name: string | null;
   email: string;
   servers: string[];
   owner: boolean;
+  role?: LicenseSeatRole;
+}
+
+export interface ManagedLicenses {
+  licenses: number;
+  users: LicenseUser[];
 }
 
 export interface LicenseCoverage {
   ownerName: string | null;
   ownerEmail: string;
+  organization?: string;
+  role?: LicenseSeatRole;
+  managed?: ManagedLicenses;
 }
 
 export interface LicenseState {
@@ -262,9 +267,15 @@ export interface LicenseState {
   used: number;
   users: LicenseUser[];
   coveredBy: LicenseCoverage[];
+  licensed?: boolean;
+  organization?: string;
   bundle?: boolean;
   trialEnd?: number;
   defaultInterval?: BillingInterval;
+}
+
+export function licenseOrganizations(state: LicenseState | null | undefined): string[] {
+  return [...new Set((state?.coveredBy ?? []).flatMap((coverage) => coverage.organization ?? []))];
 }
 
 export interface LicenseCheckoutRequest {
@@ -281,6 +292,45 @@ export interface LicensePlanRequest {
 
 export interface LicenseUsersRequest {
   users: number;
+}
+
+export const LICENSE_SEAT_ACTIONS = ["assign", "remove", "make_admin", "make_member"] as const;
+
+export interface LicenseSeatRequest {
+  action: (typeof LICENSE_SEAT_ACTIONS)[number];
+  email: string;
+  ownerEmail?: string;
+}
+
+export const ORGANIZATION_NAME_MAX_LENGTH = 60;
+
+export interface OrganizationRequest {
+  name: string;
+}
+
+const HIDDEN_CHARACTERS = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+function visibleOrganizationName(value: string): string {
+  return value.replace(HIDDEN_CHARACTERS, " ").replace(/\s+/gu, " ").trim();
+}
+
+export function readOrganizationName(value: unknown): string | null {
+  const name = isString(value) ? visibleOrganizationName(value) : "";
+  const characters = [...name];
+  if (characters.length <= ORGANIZATION_NAME_MAX_LENGTH) return name || null;
+  return `${characters.slice(0, ORGANIZATION_NAME_MAX_LENGTH - 1).join("")}…`;
+}
+
+export function normalizeOrganizationName(value: string): string | null {
+  const name = visibleOrganizationName(value);
+  const length = [...name].length;
+  return length > 0 && length <= ORGANIZATION_NAME_MAX_LENGTH ? name : null;
+}
+
+export function parseOrganizationRequest(value: unknown): OrganizationRequest | null {
+  if (!isDynamicRecord(value) || !isString(value.name)) return null;
+  const name = normalizeOrganizationName(value.name);
+  return name ? { name } : null;
 }
 
 export interface LicenseRenewalRequest {
@@ -340,7 +390,22 @@ function parseLicenseUser(value: unknown): LicenseUser | null {
   ) {
     return null;
   }
-  return { name: value.name, email: value.email, servers: [...value.servers], owner: value.owner };
+  return {
+    name: value.name,
+    email: value.email,
+    servers: [...value.servers],
+    owner: value.owner,
+    ...(isOneOf(LICENSE_SEAT_ROLES, value.role) ? { role: value.role } : {}),
+  };
+}
+
+function parseLicenseUsers(values: readonly unknown[]): LicenseUser[] {
+  return values.flatMap((value) => parseLicenseUser(value) ?? []);
+}
+
+function parseManagedLicenses(value: unknown): ManagedLicenses | null {
+  if (!isDynamicRecord(value) || !isCount(value.licenses) || !Array.isArray(value.users)) return null;
+  return { licenses: value.licenses, users: parseLicenseUsers(value.users) };
 }
 
 function parseLicenseCoverage(value: unknown): LicenseCoverage | null {
@@ -350,7 +415,15 @@ function parseLicenseCoverage(value: unknown): LicenseCoverage | null {
     !isString(value.ownerEmail)
   )
     return null;
-  return { ownerName: value.ownerName, ownerEmail: value.ownerEmail };
+  const managed = parseManagedLicenses(value.managed);
+  const organization = readOrganizationName(value.organization);
+  return {
+    ownerName: value.ownerName,
+    ownerEmail: value.ownerEmail,
+    ...(organization === null ? {} : { organization }),
+    ...(isOneOf(LICENSE_SEAT_ROLES, value.role) ? { role: value.role } : {}),
+    ...(managed ? { managed } : {}),
+  };
 }
 
 export function parseLicenseReminderClaim(value: unknown): boolean | null {
@@ -370,11 +443,7 @@ export function parseLicenseState(value: unknown): LicenseState | null {
   }
   const license = value.license === null ? null : parseLicense(value.license);
   if (value.license !== null && !license) return null;
-  const users: LicenseUser[] = [];
-  for (const item of value.users) {
-    const user = parseLicenseUser(item);
-    if (user) users.push(user);
-  }
+  const organization = readOrganizationName(value.organization);
   const coveredBy: LicenseCoverage[] = [];
   for (const item of value.coveredBy) {
     const coverage = parseLicenseCoverage(item);
@@ -385,8 +454,10 @@ export function parseLicenseState(value: unknown): LicenseState | null {
     currency: value.currency,
     license,
     used: value.used,
-    users,
+    users: parseLicenseUsers(value.users),
     coveredBy,
+    ...(isBoolean(value.licensed) ? { licensed: value.licensed } : {}),
+    ...(organization === null ? {} : { organization }),
     ...(isBoolean(value.bundle) ? { bundle: value.bundle } : {}),
     ...(isNumber(value.trialEnd) && Number.isSafeInteger(value.trialEnd) ? { trialEnd: value.trialEnd } : {}),
     ...(isOneOf(BILLING_INTERVALS, value.defaultInterval) ? { defaultInterval: value.defaultInterval } : {}),
@@ -411,6 +482,14 @@ export function parseLicensePlanRequest(value: unknown): LicensePlanRequest | nu
 export function parseLicenseUsersRequest(value: unknown): LicenseUsersRequest | null {
   if (!isDynamicRecord(value) || !isLicenseUserCount(value.users)) return null;
   return { users: value.users };
+}
+
+export function parseLicenseSeatRequest(value: unknown): LicenseSeatRequest | null {
+  if (!isDynamicRecord(value) || !isOneOf(LICENSE_SEAT_ACTIONS, value.action) || !isString(value.email)) return null;
+  const email = normalizeEmailAddress(value.email);
+  const ownerEmail = isString(value.ownerEmail) ? normalizeEmailAddress(value.ownerEmail) : undefined;
+  if (!email || ownerEmail === null || (value.ownerEmail !== undefined && ownerEmail === undefined)) return null;
+  return { action: value.action, email, ...(ownerEmail ? { ownerEmail } : {}) };
 }
 
 export function parseLicenseRenewalRequest(value: unknown): LicenseRenewalRequest | null {

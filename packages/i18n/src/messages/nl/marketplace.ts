@@ -1824,7 +1824,7 @@ export const messages = {
     "Bij welke transacties van deze maand ontbreekt een bonnetje of een notitie?",
   "marketplace.plugin.metaAds.tagline": "Advertentiecampagnes op Facebook en Instagram",
   "marketplace.plugin.metaAds.description":
-    "Als Facebook “App inactive” toont, kan je account niet verbinden via deze login-app. Vraag je serverbeheerder of je organisatie een goedgekeurde Meta-app heeft. Met toegang kunnen agents de resultaten van campagnes, advertentiesets en advertenties lezen en conceptwijzigingen voor campagnes schrijven in de advertentieaccounts die je beheert.",
+    "Agents kunnen de resultaten van campagnes, advertentiesets en advertenties lezen en conceptwijzigingen voor campagnes schrijven in de advertentieaccounts die je beheert.",
   "marketplace.plugin.metaAds.app":
     "Campagnerapportage en campagnebeheer, via de MCP-server van Meta met browserlogin.",
   "marketplace.plugin.metaAds.prompt.performance":
@@ -2777,7 +2777,7 @@ export const messages = {
     "Verwijdert deze vaardigheid uit de vaardighedenbibliotheek. Agents die haar hebben, verliezen haar ook.",
   "marketplace.skills.library.confirmTitle": '"{name}" verwijderen?',
   "marketplace.skills.library.confirmDescription":
-    "De vaardigheid wordt uit de vaardighedenbibliotheek verwijderd. Dit kun je niet ongedaan maken.",
+    "De vaardigheid wordt uit de vaardighedenbibliotheek verwijderd. Als de workflowchat haar heeft, raakt die haar ook kwijt. Dit kun je niet ongedaan maken.",
   "marketplace.skills.library.confirm": "Vaardigheid verwijderen",
   "marketplace.skills.library.removedFrom": {
     one: "Verwijderd bij {count} agent",
@@ -2793,7 +2793,7 @@ export const messages = {
     other: "{count} vaardigheden verwijderen?",
   },
   "marketplace.skills.library.confirmManyDescription":
-    "Geen agent heeft deze vaardigheden. Ze worden uit de vaardighedenbibliotheek verwijderd. Dit kun je niet ongedaan maken.",
+    "Deze vaardigheden worden uit de vaardighedenbibliotheek verwijderd. Als de workflowchat er een heeft, raakt die hem ook kwijt. Dit kun je niet ongedaan maken.",
   "marketplace.skills.library.confirmMany": {
     one: "{count} vaardigheid verwijderen",
     other: "{count} vaardigheden verwijderen",
@@ -2848,4 +2848,83 @@ export const messages = {
     "Plan morgenmiddag een projectoverleg van 30 minuten in mijn Outlook-agenda.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Toon de agenda-uitnodigingen waarop ik nog niet heb gereageerd.",
+  "marketplace.notion.sectionTitle": "OpenBot gebruiken in Notion",
+  "marketplace.notion.sectionDescription": "Bereik je OpenBot-agenten vanuit Notion AI, opmerkingen en takendatabases.",
+  "marketplace.notion.ai.title": "Notion AI en Custom Agents",
+  "marketplace.notion.ai.description":
+    "Chat vanuit Notion AI, vermeld met @ in opmerkingen en wijs taken toe via een Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} agent",
+    other: "{name} · {count} agenten",
+  },
+  "marketplace.notion.ai.connect": "Verbinden",
+  "marketplace.notion.ai.creating": "Maken…",
+  "marketplace.notion.ai.stepsLabel": "Notion AI-stappen",
+  "marketplace.notion.ai.stepAgents": "Agenten kiezen",
+  "marketplace.notion.ai.stepAdd": "Toevoegen in Notion",
+  "marketplace.notion.ai.chooseTitle": "Agenten kiezen voor Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Kies welke agenten Notion mag bereiken. OpenBot maakt een cloud-MCP-verbinding met hun gekoppelde apps.",
+  "marketplace.notion.ai.agentsLabel": "Agenten voor Notion",
+  "marketplace.notion.ai.permissionsNote":
+    "Schakelt taakantwoorden, benoemde tools en gekoppelde apps in. Computer Use en serverlinks blijven uit.",
+  "marketplace.notion.ai.publishTitle": "Publiceer deze server eerst",
+  "marketplace.notion.ai.publishDescription":
+    "Notion draait in de cloud. Zet Publiceer deze server aan in Serverinstellingen › Leden.",
+  "marketplace.notion.ai.pickAgent": "Selecteer minimaal één agent.",
+  "marketplace.notion.ai.createFailed": "Kon de Notion-verbinding niet maken.",
+  "marketplace.notion.ai.addTitle": "OpenBot toevoegen in Notion",
+  "marketplace.notion.ai.addDescription": "Plak de server-URL en API-sleutel in een Notion Custom Agent.",
+  "marketplace.notion.ai.serverUrl": "Server-URL",
+  "marketplace.notion.ai.copyUrl": "URL kopiëren",
+  "marketplace.notion.ai.apiKey": "API-sleutel",
+  "marketplace.notion.ai.copyKey": "Sleutel kopiëren",
+  "marketplace.notion.ai.apiKeyNote": "Kopieer nu. Gebruik als Bearer-token in Notion.",
+  "marketplace.notion.ai.step1": "Open in Notion Agents › New Agent (of een bestaande Custom Agent).",
+  "marketplace.notion.ai.step2":
+    "Open Tools & Access › Add Custom MCP server, plak de URL en voeg de sleutel toe als Bearer.",
+  "marketplace.notion.ai.step3": "Chat in Notion AI, vermeld in opmerkingen of wijs taken toe.",
+  "marketplace.notion.ai.openNotion": "Notion openen",
+  "marketplace.notion.ai.disconnectTitle": "Notion AI ontkoppelen?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Trekt deze MCP-sleutel direct in. Notion Custom Agents verliezen toegang.",
+  "marketplace.notion.ai.disconnectFailed": "Kon Notion AI niet ontkoppelen.",
+  "marketplace.notion.webhook.title": "Opmerkingen en taken (Webhooks)",
+  "marketplace.notion.webhook.description":
+    "Reageer op opmerkingen en toegewezen taken op elk Notion-abonnement, zonder Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Instellen",
+  "marketplace.notion.webhook.verifyAgain": "Opnieuw verifiëren",
+  "marketplace.notion.webhook.stepsLabel": "Notion-webhookstappen",
+  "marketplace.notion.webhook.stepEvents": "Agent en events",
+  "marketplace.notion.webhook.stepVerify": "Verifiëren in Notion",
+  "marketplace.notion.webhook.chooseTitle": "Notion-webhooks verbinden",
+  "marketplace.notion.webhook.chooseDescription":
+    "Kies een agent en Notion-events. OpenBot filtert botreacties om lussen te voorkomen.",
+  "marketplace.notion.webhook.agentLabel": "Agent",
+  "marketplace.notion.webhook.eventsLabel": "Events",
+  "marketplace.notion.webhook.commentsLabel": "Opmerkingen",
+  "marketplace.notion.webhook.commentsHint": "comment.created · slaat botreacties automatisch over",
+  "marketplace.notion.webhook.tasksLabel": "Taak- en pagina-updates",
+  "marketplace.notion.webhook.tasksHint":
+    "page.properties_updated · start bij wijziging van eigenschappen of toegewezenen",
+  "marketplace.notion.webhook.pickAgent": "Selecteer een agent.",
+  "marketplace.notion.webhook.createFailed": "Kon de Notion-webhookroutine niet maken.",
+  "marketplace.notion.webhook.verifyTitle": "Verifiëren in Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Plak de webhook-URL in Notion. OpenBot vangt het verificatietoken automatisch op.",
+  "marketplace.notion.webhook.urlLabel": "Webhook-URL",
+  "marketplace.notion.webhook.step1": "Open Notion Integrations en het tabblad Webhooks van je integratie.",
+  "marketplace.notion.webhook.step2": "Maak een abonnement met de webhook-URL hierboven en kies je events.",
+  "marketplace.notion.webhook.step3": "Wacht tot het token hieronder verschijnt en plak het in Notion.",
+  "marketplace.notion.webhook.waiting": "Wachten op verificatietoken van Notion…",
+  "marketplace.notion.webhook.readyTitle": "Token ontvangen en opgeslagen",
+  "marketplace.notion.webhook.openIntegrations": "Notion Integrations openen",
+  "marketplace.notion.webhook.removeTitle": "Notion-webhook verwijderen?",
+  "marketplace.notion.webhook.removeDescription": "Verwijdert deze webhookroutine en stopt Notion-events.",
+  "marketplace.notion.webhook.removeFailed": "Kon de Notion-webhook niet verwijderen.",
+  "marketplace.notion.webhook.routineCommentsName": "Notion-opmerkingen",
+  "marketplace.notion.webhook.routineTasksName": "Notion-taken",
+  "marketplace.notion.webhook.routineInstruction":
+    "Er is een Notion-webhookevent binnengekomen. Gebruik je Notion-tools om de pagina of opmerkingen op te halen, controleer of je om hulp of een taak bent gevraagd en reageer of werk de pagina bij. Als er niets nodig is, antwoord [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

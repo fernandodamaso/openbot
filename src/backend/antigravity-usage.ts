@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 import { usageGroupForModel } from "@openbot/contracts/agent-providers";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Semaphore } from "effect";
 import { UsageReadFailed } from "./agent/account-usage";
 import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
@@ -118,7 +118,30 @@ const keptReadings = new Map<
   string,
   { readonly token: string; readonly at: number; readonly groups: readonly QuotaGroup[] }
 >();
+const tokenLocks = new Map<string, Semaphore.Semaphore>();
 const executablesThatPrompt = new Set<string>();
+
+function lockForToken(tokenFile: string): Semaphore.Semaphore {
+  let lock = tokenLocks.get(tokenFile);
+  if (!lock) {
+    if (tokenLocks.size >= 64) {
+      for (const key of tokenLocks.keys()) {
+        if (!keptReadings.has(key)) tokenLocks.delete(key);
+        if (tokenLocks.size < 64) break;
+      }
+    }
+    lock = Semaphore.makeUnsafe(1);
+    tokenLocks.set(tokenFile, lock);
+  }
+  return lock;
+}
+
+function freshKeptReading(tokenFile: string, tokenVersion: string): readonly QuotaGroup[] | null {
+  const kept = keptReadings.get(tokenFile);
+  if (kept?.token === tokenVersion && Date.now() - kept.at < KEPT_READING_MS && !windowResetSince(kept.groups, kept.at))
+    return kept.groups;
+  return null;
+}
 
 export const readAntigravityUsage = Effect.fn("AntigravityUsage.read")(function* (options: {
   readonly executable: string;
@@ -133,28 +156,36 @@ export const readAntigravityUsage = Effect.fn("AntigravityUsage.read")(function*
   const { tokenFile } = signIn;
   const token = yield* Effect.tryPromise(() => stat(tokenFile)).pipe(Effect.option);
   if (Option.isNone(token) || !token.value.isFile()) return NO_USAGE;
-  const tokenVersion = `${token.value.ino}:${token.value.mtimeMs}`;
-  const kept = keptReadings.get(tokenFile);
-  if (kept?.token === tokenVersion && Date.now() - kept.at < KEPT_READING_MS && !windowResetSince(kept.groups, kept.at))
-    return antigravityRateLimits(kept.groups, options.model);
-  const requestedAt = Date.now();
-  const run = yield* runUsageCommand(
-    options.executable,
-    options.version,
-    signIn,
-    options.providerVariables,
-    options.launchProcess,
+  const tokenVersion = `${token.value.ino}:${token.value.size}:${token.value.mtimeMs}`;
+  const fastKept = freshKeptReading(tokenFile, tokenVersion);
+  if (fastKept) return antigravityRateLimits(fastKept, options.model);
+  return yield* lockForToken(tokenFile).withPermit(
+    Effect.gen(function* () {
+      if (executablesThatPrompt.has(options.executable)) return NO_USAGE;
+      const rechecked = freshKeptReading(tokenFile, tokenVersion);
+      if (rechecked) return antigravityRateLimits(rechecked, options.model);
+      const requestedAt = Date.now();
+      const run = yield* runUsageCommand(
+        options.executable,
+        options.version,
+        signIn,
+        options.providerVariables,
+        options.launchProcess,
+      );
+      const output = run.stdout;
+      if (answerRanPrompt(output)) {
+        executablesThatPrompt.add(options.executable);
+        logger.warn(
+          "The Antigravity CLI ran /usage as a prompt, so OpenBot stops reading the Gemini plan usage with it.",
+        );
+        return NO_USAGE;
+      }
+      const groups = usageGroups(output, requestedAt);
+      if (!groups) return yield* usageFailure(run);
+      keptReadings.set(tokenFile, { token: tokenVersion, at: requestedAt, groups });
+      return antigravityRateLimits(groups, options.model);
+    }),
   );
-  const output = run.stdout;
-  if (answerRanPrompt(output)) {
-    executablesThatPrompt.add(options.executable);
-    logger.warn("The Antigravity CLI ran /usage as a prompt, so OpenBot stops reading the Gemini plan usage with it.");
-    return NO_USAGE;
-  }
-  const groups = usageGroups(output, requestedAt);
-  if (!groups) return yield* usageFailure(run);
-  keptReadings.set(tokenFile, { token: tokenVersion, at: requestedAt, groups });
-  return antigravityRateLimits(groups, options.model);
 });
 
 function windowResetSince(groups: readonly QuotaGroup[], sinceMs: number): boolean {

@@ -167,7 +167,9 @@ export function MobileChatView({
     !reachesUnread(
       storedConversation?.messages ?? [],
       liveState.get().lastReadMessageIds[agent.id],
-      conversationStore.isUpToDate(agent.id) ? null : agent.updatedAt,
+      conversationStore.isUpToDate(agent.id)
+        ? null
+        : (workspace().agentRecords.get(agent.serverId, agent.id)?.updatedAt ?? agent.updatedAt),
     );
   const [beforeUnread, setBeforeUnread] = useState(rowsApartFromUnread ? undefined : storedConversation);
   if (!waitsForUnread && beforeUnread !== storedConversation) setBeforeUnread(storedConversation);

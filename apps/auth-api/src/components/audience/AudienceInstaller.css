@@ -1,0 +1,233 @@
+.audience-installer-window {
+  --audience-installer-paper: #ece5f5;
+  --audience-installer-ink: var(--openbot-text-on-light);
+  width: min(100%, 264px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--audience-installer-paper);
+  box-shadow: 0 18px 40px -18px var(--openbot-mask-solid);
+  color: var(--audience-installer-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.audience-installer-lights {
+  display: flex;
+  gap: 6px;
+  padding: 11px 12px 0;
+}
+
+.audience-installer-lights i {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--openbot-radius-pill);
+  background: #ff5f57;
+}
+
+.audience-installer-lights i:nth-child(2) {
+  background: #febc2e;
+}
+
+.audience-installer-lights i:nth-child(3) {
+  background: #28c840;
+}
+
+.audience-installer-drag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 4px;
+  padding: 16px 12px 20px;
+}
+
+.audience-installer-app {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.audience-installer-app > svg {
+  width: 56px;
+  height: 56px;
+}
+
+.audience-installer-app > .app-logo {
+  border-radius: 13px;
+}
+
+.audience-installer-arrow {
+  width: 100%;
+  margin-top: 18px;
+  stroke: #6d5bf0;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.audience-installer-folder-back {
+  fill: #3f9be8;
+}
+
+.audience-installer-folder-front {
+  fill: #74bdf7;
+}
+
+.audience-installer-folder-mark {
+  stroke: #2a7fc9;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+
+.audience-installer-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+
+.audience-installer-titlebar > svg {
+  width: 11px;
+  height: 11px;
+}
+
+.audience-installer-titlebar > svg:first-child {
+  color: #0078d4;
+}
+
+.audience-installer-titlebar > svg:last-child {
+  width: 9px;
+  margin-inline-start: auto;
+  stroke: currentColor;
+}
+
+.audience-installer-setup {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 24px 16px 26px;
+}
+
+.audience-installer-setup > .app-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 11px;
+}
+
+.audience-installer-setup > div {
+  display: grid;
+  gap: 8px;
+}
+
+.audience-installer-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-pill);
+  background: color-mix(in srgb, var(--audience-installer-ink) 14%, transparent);
+}
+
+.audience-installer-progress::after {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #0078d4;
+  content: "";
+  transform: scaleX(0.72);
+  transform-origin: left;
+}
+
+.audience-installer-file,
+.audience-installer-permission {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+}
+
+.audience-installer-file > .app-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+
+.audience-installer-permission {
+  justify-content: space-between;
+  border-top: 1px solid color-mix(in srgb, var(--audience-installer-ink) 10%, transparent);
+  background: #ffffff;
+}
+
+.audience-installer-switch {
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+  background: #1f9d57;
+  padding: 2px;
+}
+
+.audience-installer-switch::after {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: inherit;
+  background: #ffffff;
+  content: "";
+  transform: translateX(14px);
+}
+
+.audience-installer-app > .audience-installer-dragged {
+  position: absolute;
+  top: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .audience-next .audience-installer-dragged {
+    animation: audience-installer-drag 1300ms 600ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  }
+
+  .audience-next .audience-installer-progress::after {
+    animation: audience-installer-progress 1600ms 500ms var(--openbot-ease-out) both;
+  }
+
+  .audience-next .audience-installer-switch::after {
+    animation: audience-installer-switch 320ms 900ms var(--openbot-ease-out) both;
+  }
+}
+
+@keyframes audience-installer-drag {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+
+  15% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.06);
+  }
+
+  80% {
+    opacity: 1;
+    transform: translateX(142px) scale(0.9);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(142px) scale(0.4);
+  }
+}
+
+@keyframes audience-installer-progress {
+  from {
+    transform: scaleX(0.04);
+  }
+}
+
+@keyframes audience-installer-switch {
+  from {
+    transform: translateX(0);
+  }
+}

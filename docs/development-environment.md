@@ -96,7 +96,8 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   seconds after its supervisor dies, also after `SIGKILL`. A dev profile does not use the Chromium
   HTTP disk cache, because the renderer loads thousands of Vite modules and each cache write
   causes file events that `fseventsd` and Spotlight must process. Storybook stops after 30 minutes
-  with no open page. A dev app stack stops after 1 hour without use; `OPENBOT_DEV_IDLE_MINUTES`
+  with no open page. A dev app stack stops after 1 hour without use, or after 20 minutes on a
+  computer with 16 GB of memory or less; `OPENBOT_DEV_IDLE_MINUTES`
   changes the time (5 or more), and `0` keeps it running. Each of these is a use: an agent that
   works, a client that was used in the last 5 minutes, input in a focused window, a
   `dev:automation` command, an open debugging connection, or an edit of a file that the renderer

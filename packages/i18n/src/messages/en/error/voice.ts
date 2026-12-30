@@ -47,13 +47,14 @@ export const messages = defineMessages("error.voice", {
   "error.voice.live.connectionLost": "Live voice lost its connection. Unmute the microphone to start it again.",
   "error.voice.live.startFailed":
     "Live voice could not start. Try again later, or turn off live voice in Settings to talk by voice. Reason: {reason}",
+  "error.voice.live.startFailedNoReason":
+    "Live voice could not start. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.hostFailed":
     "The server could not start live voice. If it runs an older OpenBot version, ask its owner to update OpenBot on that computer, then try again. Or turn off live voice in Settings to talk by voice.",
   "error.voice.live.signIn": "Sign in to Codex with your ChatGPT account to use live voice.",
-  "error.voice.live.chooseAccount":
-    "This ChatGPT account cannot use live voice. In Settings → Voice, choose an account whose plan includes voice.",
+  "error.voice.live.chooseAccount": "OpenAI refused this ChatGPT account. Choose another or sign in again.",
   "error.voice.live.unavailable":
-    "OpenAI could not start live voice. The problem is on OpenAI's side. Try again later.",
+    "OpenAI could not start live voice. The cause can be the ChatGPT account or a problem at OpenAI. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.refused":
     "OpenAI refused to start live voice. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.signInRefused":

@@ -263,6 +263,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Geven",
   "mobile.agent.webhook.giveFailed": "Kan het ondertekeningsgeheim niet aan de agent geven. Probeer het opnieuw.",
   "mobile.agent.webhook.given": "{name} heeft het nieuwe ondertekeningsgeheim.",
+  "mobile.agent.webhook.verifyNotion": "Notion-webhook verifiëren",
+  "mobile.agent.webhook.notionWaiting":
+    "Wachten op Notion… Maak het webhook-abonnement in Notion aan met het eindpunt hierboven.",
+  "mobile.agent.webhook.notionReady":
+    "Plak dit token in Notion om te verifiëren. OpenBot heeft het opgeslagen als ondertekeningsgeheim.",
+  "mobile.agent.webhook.notionToken": "Notion-verificatietoken",
+  "mobile.agent.webhook.copyNotionToken": "Verificatietoken kopiëren",
+  "mobile.agent.webhook.notionFailed": "De Notion-verificatie kon niet worden gestart.",
+  "mobile.agent.webhook.notionExpired": "De verificatie is verlopen. Start opnieuw om op Notion te wachten.",
+  "mobile.agent.webhook.notionCancel": "Verificatie annuleren",
   "mobile.agent.webhook.activity": "Activiteit",
   "mobile.agent.webhook.activityFailed": "Kan de activiteit niet laden. Probeer het opnieuw.",
   "mobile.agent.webhook.activity.ignored": "Genegeerd",
@@ -428,6 +438,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokale scripts",
   "mobile.agent.host.automationFooter":
     "Laat scripts op de host berichten sturen, routines uitvoeren, vragen beantwoorden en goedkeuringen accepteren of weigeren",
+  "mobile.agent.host.automationOff": "Uit",
+  "mobile.agent.host.automationView": "Alleen lezen",
+  "mobile.agent.host.automationFull": "Volledig",
+  "mobile.agent.host.automationFooterOff": "Lokale scripts kunnen deze agent niet zien of bedienen.",
+  "mobile.agent.host.automationFooterView":
+    "Lokale scripts kunnen de naam, avatar en status van deze agent lezen. Ze kunnen geen berichten sturen, routines starten of goedkeuringen accepteren.",
   "mobile.agent.host.failed": "Kan deze instelling niet wijzigen.",
   "mobile.agent.host.unsupported": "Deze host kan deze instellingen niet wijzigen vanaf een extern apparaat.",
   "mobile.agent.backupModels.title": "Reservemodellen",

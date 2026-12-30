@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Aby korzystać z nowych funkcji i poprawek serwera, zaktualizuj dołączony serwer do wersji 0.98.0.",
+      "Jeśli udostępniasz aplikację z pokojami, wspólną listą, tabelą wyników lub ankietą, otwórz jej okno udostępniania w App Studio i sprawdź rozmiar zużycia. W planie Darmowy te części zostają wstrzymane, gdy skończy się niewielki darmowy limit na dany miesiąc.",
+      "Jeśli masz licencję Team, sprawdź w Ustawienia › Rozliczenia, czy właściwe osoby mają licencję. OpenBot przydziela licencje najpierw tobie, a potem członkom twoich serwerów.",
+      "Jeśli używasz Control+Space do innej czynności, na przykład do zmiany języka klawiatury, zmień skrót Glide w Ustawienia › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Otwórz Glide nad dowolną aplikacją za pomocą Control+Space na Mac lub Ctrl+Space na Windows i Linux. Mów lub pisz, aby dostać odpowiedzi, rysunki na ekranie i pomoc przy klikaniu i pisaniu.",
+          "Znajdź aplikacje, które inni stworzyli w App Studio. Otwórz Odkrywaj, uruchom aplikację i zrób własną wersję, jeśli jej twórca na to pozwala.",
+          "Zarządzaj udostępnioną aplikacją w jednym oknie. Skopiuj link, opublikuj nowe zmiany, wybierz miesięczny rozmiar zużycia lub przestań udostępniać.",
+          "Przydzielaj licencje Team osobom przez e-mail w Ustawienia › Rozliczenia. Możesz przenieść licencję do innej osoby i pozwolić innym członkom zarządzać licencjami.",
+          "Dyktuj za pomocą TinyASR, małego modelu mowy dla 65 języków, który działa na twoim komputerze. Nowe instalacje używają go domyślnie, a wybrać go możesz w Ustawienia › Głos.",
+          "Dyktuj w dowolnej aplikacji na tym komputerze za pomocą Wisper. Włącz go w Ustawienia › Wisper. Znajdziesz tam też klawisz mówienia.",
+          "Połącz Notion w Marketplace › Aplikacje. Agenci mogą pracować z Notion AI i odpowiadać na komentarze i zadania w Notion.",
+          "Pozwól zaufanemu agentowi zmieniać klientów CRM bez zatwierdzenia. Wybierz „Edycja klientów” dla agenta w Sugestiach na stronie CRM."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Udostępnione aplikacje App Studio już nie wygasają. Pozostają online, dopóki nie przestaniesz ich udostępniać, nie usuniesz aplikacji lub konta.",
+          "App Studio znów ma zakładki, a każda aplikacja ma własną ikonę. Udostępnione aplikacje są w sekcji Online, a prawa strona otwiera się tylko wtedy, gdy twoja aplikacja działa.",
+          "Pasek stron zaczyna się od mniejszej liczby przycisków. Wybierz Więcej, aby otworzyć wszystkie pozostałe strony, a przypięcie strony doda ją do paska.",
+          "Przepływ pracy nie wysyła już e-maila zawierającego hasło lub klucz zapisany w OpenBot. Zapisuje e-mail w Wersjach roboczych i informuje, dlaczego.",
+          "OpenBot uruchamia się szybciej, płynniej przewija długie czaty i szybciej łączy się z dołączonymi serwerami. Zużywa też mniej CPU i pamięci."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Długi wątek ponownie pokazuje odpowiedzi agenta po zamknięciu OpenBot podczas pracy agenta. Żadna wiadomość nie zginęła.",
+          "Wysłany e-mail jest teraz zapisywany w Wysłanych, gdy pierwsza próba się nie uda. OpenBot próbuje ponownie i nigdy nie wysyła e-maila drugi raz.",
+          "Czat ChatGPT nie wysyła już ponownie obrazów zatrzymanej wiadomości. Wcześniej następna odpowiedź mogła trwać bardzo długo albo w ogóle nie przyjść.",
+          "Gdy mikrofon przestanie działać podczas połączenia głosowego, OpenBot włącza go ponownie i połączenie trwa dalej.",
+          "Dołączony serwer łączy się ponownie sam po krótkiej awarii sieci. Wcześniej trzeba było wybrać Ponów.",
+          "Agenci znów otwierają strony internetowe w przeglądarce OpenBot. Od wersji 0.97.0 agent ze Sterowaniem komputerem mógł twierdzić, że żadna przeglądarka nie jest dostępna.",
+          "W rozmowie głosowej pisanie, kliknięcia lub inne dźwięki nie sprawiają już, że OpenBot słucha dalej, gdy przestaniesz mówić. Twoja wiadomość szybciej trafia do agenta."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-29",
     "notices": [

@@ -8,6 +8,8 @@ import type { VaultCardSecret } from "./vault-items";
 
 export type BrowserToolTurn = Pick<DynamicToolCallParams, "threadId" | "turnId">;
 
+export type BrowserUserControlWait = "released" | "held" | { waitLeftMs: number };
+
 export interface BrowserDynamicToolHooks {
   onUploadTargetResolved?: (inputId: string, documentId: string) => void;
   onUploadAssigned?: (inputId: string, documentId: string) => void;

@@ -294,7 +294,6 @@ export function createD1MailGuard(
     admitComputerLink: (email, now) =>
       Effect.gen(function* () {
         const hash = yield* addressHash(email);
-        if (yield* suppressed(hash, now)) return { kind: "suppressed" } satisfies ComputerLinkAdmission;
         const day = Math.floor(now / DAY_MS);
         const counted = yield* query(() =>
           database
@@ -302,11 +301,13 @@ export function createD1MailGuard(
             .bind(computerLinkKey(hash), day, COMPUTER_LINK_DAILY_LIMIT)
             .first<{ sends: number }>(),
         );
-        if (counted !== null) return { kind: "allowed" } satisfies ComputerLinkAdmission;
-        return {
-          kind: "daily_limit",
-          retryAfterSeconds: Math.max(1, Math.ceil(((day + 1) * DAY_MS - now) / 1_000)),
-        } satisfies ComputerLinkAdmission;
+        if (counted === null) {
+          return {
+            kind: "daily_limit",
+            retryAfterSeconds: Math.max(1, Math.ceil(((day + 1) * DAY_MS - now) / 1_000)),
+          } satisfies ComputerLinkAdmission;
+        }
+        return { kind: (yield* suppressed(hash, now)) ? "suppressed" : "allowed" } satisfies ComputerLinkAdmission;
       }).pipe(failOpen<ComputerLinkAdmission>({ kind: "allowed" }, "computer link admission")),
     releaseComputerLink: (email, now) =>
       addressHash(email).pipe(

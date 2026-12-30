@@ -7,12 +7,18 @@ function openReplyVoices(): void {
   router.push({ pathname: "/settings/voice-models", params: { kind: "speak" } });
 }
 
+export function replyVoiceMissingText(): string {
+  const modelMissing = useVoiceSettings.getState().engine === "supertonic";
+  return currentText().t(
+    modelMissing ? "mobile.chat.liveVoice.voiceModelMissing" : "mobile.chat.liveVoice.voiceNotReady",
+  );
+}
+
 export function showReplyVoiceMissing(): void {
   const { t } = currentText();
-  const modelMissing = useVoiceSettings.getState().engine === "supertonic";
   Alert.alert(
     t("mobile.chat.liveVoice.voiceMissingTitle"),
-    t(modelMissing ? "mobile.chat.liveVoice.voiceModelMissing" : "mobile.chat.liveVoice.voiceNotReady"),
+    replyVoiceMissingText(),
     [
       { text: t("common.cancel"), style: "cancel" },
       { text: t("mobile.chat.composer.voiceSettings"), onPress: openReplyVoices },

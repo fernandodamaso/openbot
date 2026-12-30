@@ -55,7 +55,8 @@ import {
   whatsAppThreadKey,
 } from "./whatsapp-events";
 import { downloadWhatsAppMedia, playsAsVoiceMessage } from "./whatsapp-media";
-import { whatsAppChunks, whatsAppText } from "./whatsapp-render";
+import { whatsAppApprovalMenu } from "./whatsapp-menu";
+import { WHATSAPP_TEXT_LIMIT, whatsAppChunks, whatsAppText } from "./whatsapp-render";
 import type { WhatsAppConnectionHandle, WhatsAppRuntime } from "./whatsapp-runtime";
 import { allowsContact, isReadOnlyChat, lacksCountryCode, whatsAppNumberForms } from "./whatsapp-senders";
 import type { WhatsAppSocket } from "./whatsapp-session";
@@ -702,12 +703,16 @@ class WhatsAppAdapter implements MessagingAdapter {
     return { remoteJid: target.platformChannelId, id: messageId, fromMe: true };
   }
 
+  fits(body: MessageBody): boolean {
+    return this.#statusText(body).length <= WHATSAPP_TEXT_LIMIT;
+  }
+
   #statusText(body: MessageBody): string {
-    const actions = new Set(body.buttons?.map((button) => button.action));
     const t = this.#translate();
+    const approvalMenu = whatsAppApprovalMenu(body);
     const menu = [
-      actions.has("accept") && actions.has("decline") ? t("status.messaging.whatsappApprovalMenu") : "",
-      actions.has("stop") ? t("status.messaging.whatsappStopMenu") : "",
+      approvalMenu ? t(approvalMenu) : "",
+      body.buttons?.some((button) => button.action === "stop") ? t("status.messaging.whatsappStopMenu") : "",
     ].filter(Boolean);
     return [whatsAppText(body.text), ...menu].join("\n\n");
   }

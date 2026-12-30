@@ -2629,9 +2629,9 @@ try {
 
   const switchedForNoAnswer = () =>
     sourceText("status.agent.modelSwitchedForNoAnswer", { previous: modelName(PRIMARY), model: modelName(BACKUP) });
-  for (const [kind, name, text, note] of [
-    ["a provider error", "Overload", "work", switchedForError],
-    ["an empty answer", "Silence", "no-answer-at-all", switchedForNoAnswer],
+  for (const [kind, name, text, note, models] of [
+    ["a provider error", "Overload", "work", switchedForError, [PRIMARY, BACKUP]],
+    ["an empty answer", "Silence", "no-answer-at-all", switchedForNoAnswer, [PRIMARY, PRIMARY, BACKUP]],
   ] as const) {
     await check(`${kind} of one agent does not move another agent`, async () => {
       const failer = await withBackup(`${name}Alone`);
@@ -2644,7 +2644,7 @@ try {
         return modelsSince(before);
       };
       failing(text === "work" ? [PRIMARY] : []);
-      assert.deepEqual(await runs(failer.id, text), [PRIMARY, BACKUP], "The message moves to the backup.");
+      assert.deepEqual(await runs(failer.id, text), models, "The message moves to the backup.");
       failing([]);
       const notes = await markers(failer.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]);
       assert.deepEqual(notes, [note()], "The chat says why the agent switched.");
@@ -5137,6 +5137,24 @@ try {
       outcomes.push(await refusedByGrok(marker, { automatic: false, order: [] }));
     const waits = { status: "queued", held: true, provider: "grok", errors: 0 };
     assert.deepEqual(outcomes, [waits, waits, { status: "failed", held: false, provider: "grok", errors: 1 }]);
+    return outcomes;
+  });
+
+  await check("a Grok agent continues in a new session after Grok refuses its history (#44467)", async () => {
+    const run = async (marker: string) => {
+      const before = readJsonLines<{ event: string }>(grokLog).length;
+      const outcome = await refusedByGrok(marker, { automatic: false, order: [] });
+      const prompts = readJsonLines<{ event: string; sessionId?: string }>(grokLog)
+        .slice(before)
+        .filter((entry) => entry.event === "prompt");
+      return { ...outcome, sessions: new Set(prompts.map((entry) => entry.sessionId)).size };
+    };
+    const outcomes = [await run("case:grok-refused-history"), await run("case:grok-refused-key")];
+    const settled = { held: false, provider: "grok" };
+    assert.deepEqual(outcomes, [
+      { ...settled, status: "completed", errors: 0, sessions: 2 },
+      { ...settled, status: "failed", errors: 1, sessions: 1 },
+    ]);
     return outcomes;
   });
 

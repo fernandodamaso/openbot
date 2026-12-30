@@ -4,6 +4,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 const ALLOWED_DIRECTORIES = [
   "build/",
   "src/renderer/src/assets/",
+  "src/renderer/src/preview/studio-templates/",
   "src/renderer/stories/assets/",
   "packages/ui/src/assets/",
   "apps/mobile/assets/",

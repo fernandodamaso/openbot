@@ -27,7 +27,9 @@ import {
   TriangleAlert,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import { Dynamic } from "@solidjs/web";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import "./computer-use.css";
 import { desktopAnalytics } from "../../analytics";
 import { computerUsePort } from "./computer-use-port";
 
@@ -374,55 +376,104 @@ function PermissionGroup(props: {
   stillMissing: ReadonlySet<MacPermissionId>;
   onOpen: (permission: MacPermissionId) => Promise<void>;
 }) {
-  const { t } = useText();
   return (
     <ItemGroup class="settings-modal-card computer-use-card computer-use-permission-list">
       <For each={props.permissions}>
-        {(permission) => {
-          const details = PERMISSION_DETAILS[permission.id];
-          const PermissionIcon = details.icon;
-          return (
-            <Item class="settings-modal-row computer-use-row">
-              <ItemMedia class="computer-use-permission-icon">
-                <PermissionIcon aria-hidden="true" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{t(details.title)}</ItemTitle>
-                <ItemDescription>{t(details.description)}</ItemDescription>
-                <Show when={!permission.granted && props.stillMissing.has(permission.id)}>
-                  <ItemDescription class="computer-use-still-missing">{t(details.stillMissing)}</ItemDescription>
-                  <Show when={permission.id === "accessibility"}>
-                    <ItemDescription>{t("computerUse.permission.accessibility.newName")}</ItemDescription>
-                  </Show>
-                </Show>
-              </ItemContent>
-              <ItemActions>
-                <Show when={permission.granted}>
-                  <Badge variant="success-light">
-                    <CircleCheck aria-hidden="true" />
-                    {t("computerUse.granted")}
-                  </Badge>
-                </Show>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class={permission.granted ? undefined : "computer-use-grant"}
-                  loading={props.busy === permission.id}
-                  loadingLabel={t("computerUse.opening")}
-                  disabled={props.busy !== null}
-                  aria-label={t(permission.granted ? "computerUse.manageLabel" : "computerUse.grantLabel", {
-                    permission: t(details.title),
-                  })}
-                  onClick={() => void props.onOpen(permission.id)}
-                >
-                  {permission.granted ? t("computerUse.manage") : t("computerUse.grant")}
-                </Button>
-              </ItemActions>
-            </Item>
-          );
-        }}
+        {(permission) => (
+          <MacPermissionRow
+            permission={permission}
+            busy={props.busy === permission.id}
+            disabled={props.busy !== null}
+            stillMissing={props.stillMissing.has(permission.id)}
+            onOpen={(id) => void props.onOpen(id)}
+          />
+        )}
       </For>
     </ItemGroup>
+  );
+}
+
+export function MacPermissionRow(props: {
+  permission: ComputerUseState["permissions"][number];
+  busy: boolean;
+  disabled: boolean;
+  stillMissing: boolean;
+  onOpen: (permission: MacPermissionId) => void;
+}) {
+  const { t } = useText();
+  const details = () => PERMISSION_DETAILS[props.permission.id];
+  const stillMissing = () => (props.stillMissing ? t(details().stillMissing) : undefined);
+  const newName = () =>
+    props.permission.id === "accessibility" ? t("computerUse.permission.accessibility.newName") : undefined;
+  return (
+    <PermissionRow
+      icon={details().icon}
+      title={t(details().title)}
+      description={t(details().description)}
+      stillMissing={stillMissing()}
+      stillMissingDetail={newName()}
+      granted={props.permission.granted}
+      busy={props.busy}
+      disabled={props.disabled}
+      onOpen={() => props.onOpen(props.permission.id)}
+    />
+  );
+}
+
+export function PermissionRow(props: {
+  icon: typeof Monitor;
+  title: string;
+  description: string;
+  stillMissing?: string | undefined;
+  stillMissingDetail?: string | undefined;
+  granted: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useText();
+  const grantClass = () => (props.granted ? undefined : "computer-use-grant");
+  const actionLabel = () =>
+    t(props.granted ? "computerUse.manageLabel" : "computerUse.grantLabel", { permission: props.title });
+  const action = () => (props.granted ? t("computerUse.manage") : t("computerUse.grant"));
+  return (
+    <Item class="settings-modal-row computer-use-row">
+      <ItemMedia class="computer-use-permission-icon">
+        <Dynamic component={props.icon} aria-hidden="true" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{props.title}</ItemTitle>
+        <ItemDescription>{props.description}</ItemDescription>
+        <Show when={!props.granted && props.stillMissing}>
+          {(message) => (
+            <>
+              <ItemDescription class="computer-use-still-missing">{message()}</ItemDescription>
+              <Show when={props.stillMissingDetail}>{(detail) => <ItemDescription>{detail()}</ItemDescription>}</Show>
+            </>
+          )}
+        </Show>
+      </ItemContent>
+      <ItemActions>
+        <Show when={props.granted}>
+          <Badge variant="success-light">
+            <CircleCheck aria-hidden="true" />
+            {t("computerUse.granted")}
+          </Badge>
+        </Show>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class={grantClass()}
+          loading={props.busy}
+          loadingLabel={t("computerUse.opening")}
+          disabled={props.disabled}
+          aria-label={actionLabel()}
+          onClick={() => props.onOpen()}
+        >
+          {action()}
+        </Button>
+      </ItemActions>
+    </Item>
   );
 }

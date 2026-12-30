@@ -24,6 +24,7 @@ export const messages = {
   "mcp.local.docs": "설정 가이드",
   "mcp.signIn.description":
     "{name} 계정에 로그인하세요. OpenBot은 해당 계정이 접근할 수 있는 도구를 사용하며, 비밀번호는 받지 않아요.",
+  "mcp.signIn.preparing": "로그인 준비 중…",
   "mcp.signIn.waiting": "브라우저를 기다리는 중…",
   "mcp.signIn.continue": "{name}(으)로 계속",
   "mcp.signIn.connectAgain": "다시 연결",

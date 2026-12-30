@@ -1,11 +1,11 @@
 import { CREDIT_WELCOME, type CreditExpiring, creditsFromTenths, creditTenths } from "@openbot/contracts/credits";
-import { LICENSE_TIERS, licenseMonthlyCredits } from "@openbot/contracts/license";
-import { isOneOf } from "@openbot/contracts/runtime-values";
+import { LICENSE_SEAT_MONTHLY_CREDITS } from "@openbot/contracts/license";
 import { Effect } from "effect";
 import { type AccountAnalytics, NO_ACCOUNT_ANALYTICS } from "./account-analytics";
 import { billingWalletChanged } from "./billing-copy-notice";
 import { type BillingError, BillingOperationError, billingCall } from "./billing-errors";
 import { ledgerTenthsSql } from "./credit-balance-snapshots";
+import type { SeatGrant } from "./license-seats";
 import { d1Wrote } from "./observed-d1";
 import { replicaFirstRow } from "./token-owner-reads";
 
@@ -33,6 +33,7 @@ export type WalletColumn = "user_id" | "server_id";
 
 const ISSUE_BATCH = 100;
 const LICENSE_PAGE = 2_000;
+const VALUES_PAGE = 1_500;
 const EXPIRE_BATCH = 50;
 const WELCOME_TENTHS = creditTenths(CREDIT_WELCOME);
 const WELCOME_SOURCE = "welcome";
@@ -73,6 +74,7 @@ export interface CreditGrantsOptions {
   now: () => number;
   analytics?: AccountAnalytics;
   replicaOwnerReads?: boolean;
+  hostOwner?: ((serverId: string, now: number) => Effect.Effect<string | null>) | undefined;
 }
 
 interface ExpiredGrantRow {
@@ -98,10 +100,20 @@ interface LicenseRow {
   tier: string | null;
   billing_interval: string | null;
   current_period_end: number;
+  legacy_benefits_until: number | null;
 }
 
-interface DueLicense {
-  license: LicenseRow;
+interface SeatRow {
+  owner_user_id: string;
+  seat: number;
+  user_id: string;
+}
+
+interface DueGrant {
+  subscriptionId: string;
+  userId: string;
+  source: string;
+  tenths: number;
   slot: CreditGrantSlot;
 }
 
@@ -140,9 +152,30 @@ export function licenseCreditSlot(periodEnd: number, interval: string | null, no
   return null;
 }
 
-function licenseGrantTenths(row: LicenseRow): number {
+const LEGACY_STARTER_CREDITS = 50;
+const LEGACY_TEAM_CREDITS = 100;
+const LEGACY_TEAM_EXTRA_USER_CREDITS = 50;
+
+function legacyGrantTenths(row: LicenseRow): number {
   return creditTenths(
-    licenseMonthlyCredits(isOneOf(LICENSE_TIERS, row.tier) ? row.tier : "team", Math.max(1, row.users)),
+    row.tier === "starter"
+      ? LEGACY_STARTER_CREDITS
+      : LEGACY_TEAM_CREDITS + Math.max(0, row.users - 1) * LEGACY_TEAM_EXTRA_USER_CREDITS,
+  );
+}
+
+const FULL_SEAT_GRANT_MS = 3 * 24 * 60 * 60 * 1_000;
+
+export function seatGrantTenths(slot: CreditGrantSlot, now: number): number {
+  const full = creditTenths(LICENSE_SEAT_MONTHLY_CREDITS);
+  if (now - slot.startsAt <= FULL_SEAT_GRANT_MS) return full;
+  return Math.max(1, Math.ceil((full * (slot.expiresAt - now)) / (slot.expiresAt - slot.startsAt)));
+}
+
+function valuePages(values: readonly string[]): string[] {
+  const unique = [...new Set(values)];
+  return Array.from({ length: Math.ceil(unique.length / VALUES_PAGE) }, (_, index) =>
+    JSON.stringify(unique.slice(index * VALUES_PAGE, (index + 1) * VALUES_PAGE)),
   );
 }
 
@@ -150,6 +183,10 @@ export const LICENSE_GRANT_PREFIX = "license:";
 
 function licenseSource(subscriptionId: string): string {
   return `${LICENSE_GRANT_PREFIX}${subscriptionId}`;
+}
+
+function seatSource(subscriptionId: string, seat: number): string {
+  return `${licenseSource(subscriptionId)}:seat:${seat}`;
 }
 
 function orderedGrantsSql(spent: string): string {
@@ -218,6 +255,7 @@ export class CreditGrants {
   readonly #now: () => number;
   readonly #analytics: AccountAnalytics;
   readonly #replicaOwnerReads: boolean;
+  readonly #hostOwner: ((serverId: string, now: number) => Effect.Effect<string | null>) | null;
 
   constructor(options: CreditGrantsOptions) {
     this.#database = options.database;
@@ -226,17 +264,36 @@ export class CreditGrants {
     this.#now = options.now;
     this.#analytics = options.analytics ?? NO_ACCOUNT_ANALYTICS;
     this.#replicaOwnerReads = options.replicaOwnerReads === true;
+    this.#hostOwner = options.hostOwner ?? null;
   }
+
+  readonly liveSeats = Effect.fn("CreditGrants.liveSeats")(function* (
+    this: CreditGrants,
+    subscriptionId: string,
+  ): Effect.fn.Return<SeatGrant[], Failure> {
+    const prefix = `${licenseSource(subscriptionId)}:seat:`;
+    const grants = yield* billingCall(() =>
+      this.#billing
+        .prepare(
+          `SELECT user_id, source FROM credit_grants
+            WHERE source > ?1 AND source < ?2 AND expires_at > ?3 AND user_id IS NOT NULL
+              AND grant_id = source || ':' || starts_at`,
+        )
+        .bind(prefix, `${licenseSource(subscriptionId)}:seat;`, this.#now())
+        .all<{ user_id: string; source: string }>(),
+    );
+    return grants.results.map((row) => ({ seat: Number(row.source.slice(prefix.length)), userId: row.user_id }));
+  });
 
   readonly issue = Effect.fn("CreditGrants.issue")(function* (
     this: CreditGrants,
     subscriptionId: string | null,
   ): Effect.fn.Return<number, Failure> {
     const now = this.#now();
-    const due = yield* this.#dueLicenses(subscriptionId, now);
+    const due = yield* this.#dueGrants(subscriptionId, now);
     let issued = 0;
-    for (const { license, slot } of due) {
-      const source = licenseSource(license.stripe_subscription_id);
+    for (const { subscriptionId: licenseId, userId, source, tenths, slot } of due) {
+      const license = licenseSource(licenseId);
       const grantId = `${source}:${slot.startsAt}`;
       const [inserted] = yield* billingCall(() =>
         this.#billing.batch([
@@ -247,10 +304,15 @@ export class CreditGrants {
                  created_at
                )
                SELECT ?1, ?2, NULL, ?3, ?3, ?4, ?5, ?6, ?7
-                WHERE NOT EXISTS (SELECT 1 FROM credit_grants WHERE source = ?4 AND expires_at > ?7)
+                WHERE NOT EXISTS (SELECT 1 FROM credit_grants WHERE source IN (?4, ?8) AND expires_at > ?7)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM credit_grants
+                     WHERE user_id = ?2 AND status = 'active' AND expires_at > ?7
+                       AND source > ?8 || ':seat:' AND source < ?8 || ':seat;' AND grant_id = source || ':' || starts_at
+                  )
                ON CONFLICT(grant_id) DO NOTHING`,
             )
-            .bind(grantId, license.user_id, licenseGrantTenths(license), source, slot.startsAt, slot.expiresAt, now),
+            .bind(grantId, userId, tenths, source, slot.startsAt, slot.expiresAt, now, license),
           this.#billing
             .prepare(
               `INSERT INTO credit_ledger(
@@ -265,29 +327,30 @@ export class CreditGrants {
       );
       if (!d1Wrote(inserted)) continue;
       issued += 1;
-      billingWalletChanged(license.user_id);
-      this.#analytics.track(license.user_id, {
+      billingWalletChanged(userId);
+      this.#analytics.track(userId, {
         name: "credit_action",
         action: "granted",
         wallet: "personal",
-        credits: creditsFromTenths(licenseGrantTenths(license)),
+        credits: creditsFromTenths(tenths),
       });
     }
     return issued;
   }).bind(this);
 
-  readonly #dueLicenses = Effect.fn("CreditGrants.dueLicenses")(function* (
+  readonly #dueGrants = Effect.fn("CreditGrants.dueGrants")(function* (
     this: CreditGrants,
     subscriptionId: string | null,
     now: number,
-  ): Effect.fn.Return<DueLicense[], Failure> {
-    const due: DueLicense[] = [];
+  ): Effect.fn.Return<DueGrant[], Failure> {
+    const due: DueGrant[] = [];
     let after = "";
     while (due.length < ISSUE_BATCH) {
       const { results: page } = yield* billingCall(() =>
         this.#database
           .prepare(
-            `SELECT l.stripe_subscription_id, l.user_id, l.users, l.tier, l.billing_interval, l.current_period_end
+            `SELECT l.stripe_subscription_id, l.user_id, l.users, l.tier, l.billing_interval, l.current_period_end,
+                    l.legacy_benefits_until
                FROM licenses l
               WHERE l.stripe_subscription_id ${subscriptionId === null ? ">" : "="} ?2
                 AND l.status = 'active' AND l.current_period_end > ?1
@@ -298,35 +361,104 @@ export class CreditGrants {
       );
       const last = page.at(-1);
       if (!last) break;
-      const granted = yield* billingCall(() =>
-        this.#billing
-          .prepare(
-            `SELECT DISTINCT source FROM credit_grants
-              WHERE source IN (SELECT 'license:' || value FROM json_each(?1)) AND expires_at > ?2`,
-          )
-          .bind(JSON.stringify(page.map((license) => license.stripe_subscription_id)), now)
-          .all<{ source: string }>(),
-      );
-      const grantedSources = new Set(granted.results.map((row) => row.source));
-      const ungranted = page.flatMap((license) => {
-        if (grantedSources.has(licenseSource(license.stripe_subscription_id))) return [];
-        const slot = licenseCreditSlot(license.current_period_end, license.billing_interval, now);
-        return slot ? [{ license, slot }] : [];
-      });
-      if (ungranted.length > 0) {
-        const users = yield* billingCall(() =>
-          this.#database
-            .prepare("SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?1))")
-            .bind(JSON.stringify(ungranted.map(({ license }) => license.user_id)))
-            .all<{ id: string }>(),
-        );
-        const userIds = new Set(users.results.map((row) => row.id));
-        due.push(...ungranted.filter(({ license }) => userIds.has(license.user_id)));
-      }
+      due.push(...(yield* this.#ungranted(yield* this.#licenseGrants(page, now), now)));
       if (subscriptionId !== null || page.length < LICENSE_PAGE) break;
       after = last.stripe_subscription_id;
     }
     return due.slice(0, ISSUE_BATCH);
+  }).bind(this);
+
+  readonly #licenseGrants = Effect.fn("CreditGrants.licenseGrants")(function* (
+    this: CreditGrants,
+    licenses: readonly LicenseRow[],
+    now: number,
+  ): Effect.fn.Return<DueGrant[], Failure> {
+    const seats = yield* billingCall(() =>
+      this.#database
+        .prepare(
+          `SELECT s.owner_user_id, s.seat, u.id AS user_id
+             FROM license_seats s JOIN users u ON u.email = s.email
+            WHERE s.owner_user_id IN (SELECT value FROM json_each(?1)) AND u.deleted_at IS NULL
+            ORDER BY s.owner_user_id, s.seat`,
+        )
+        .bind(JSON.stringify([...new Set(licenses.map((license) => license.user_id))]))
+        .all<SeatRow>(),
+    );
+    const seatsByOwner = Map.groupBy(seats.results, (seat) => seat.owner_user_id);
+    return licenses.flatMap((license): DueGrant[] => {
+      const slot = licenseCreditSlot(license.current_period_end, license.billing_interval, now);
+      if (!slot) return [];
+      const subscriptionId = license.stripe_subscription_id;
+      if ((license.legacy_benefits_until ?? 0) > slot.startsAt) {
+        const source = licenseSource(subscriptionId);
+        return [{ subscriptionId, userId: license.user_id, source, tenths: legacyGrantTenths(license), slot }];
+      }
+      return (seatsByOwner.get(license.user_id) ?? [])
+        .filter((seat) => seat.seat <= license.users)
+        .map((seat) => ({
+          subscriptionId,
+          userId: seat.user_id,
+          source: seatSource(subscriptionId, seat.seat),
+          tenths: seatGrantTenths(slot, now),
+          slot,
+        }));
+    });
+  }).bind(this);
+
+  readonly #ungranted = Effect.fn("CreditGrants.ungranted")(function* (
+    this: CreditGrants,
+    grants: readonly DueGrant[],
+    now: number,
+  ): Effect.fn.Return<DueGrant[], Failure> {
+    if (grants.length === 0) return [];
+    const sources = grants.flatMap((grant) => [grant.source, licenseSource(grant.subscriptionId)]);
+    const live = yield* Effect.forEach(valuePages(sources), (page) =>
+      billingCall(() =>
+        this.#billing
+          .prepare(
+            `SELECT DISTINCT source FROM credit_grants
+              WHERE source IN (SELECT value FROM json_each(?1)) AND expires_at > ?2`,
+          )
+          .bind(page, now)
+          .all<{ source: string }>(),
+      ),
+    );
+    const liveSources = new Set(live.flatMap(({ results }) => results.map((row) => row.source)));
+    const ungranted = grants.filter(
+      (grant) => !liveSources.has(grant.source) && !liveSources.has(licenseSource(grant.subscriptionId)),
+    );
+    if (ungranted.length === 0) return [];
+    const userPages = valuePages(ungranted.map((grant) => grant.userId));
+    const users = yield* Effect.forEach(userPages, (page) =>
+      billingCall(() =>
+        this.#database
+          .prepare("SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?1))")
+          .bind(page)
+          .all<{ id: string }>(),
+      ),
+    );
+    const seated = yield* Effect.forEach(userPages, (page) =>
+      billingCall(() =>
+        this.#billing
+          .prepare(
+            `SELECT user_id, source FROM credit_grants
+              WHERE user_id IN (SELECT value FROM json_each(?1)) AND status = 'active' AND expires_at > ?2
+                AND source GLOB 'license:*:seat:*' AND grant_id = source || ':' || starts_at`,
+          )
+          .bind(page, now)
+          .all<{ user_id: string; source: string }>(),
+      ),
+    );
+    const userIds = new Set(users.flatMap(({ results }) => results.map((row) => row.id)));
+    const seatedPeople = new Set(
+      seated.flatMap(({ results }) =>
+        results.map((row) => `${row.user_id} ${row.source.slice(0, row.source.lastIndexOf(":seat:"))}`),
+      ),
+    );
+    return ungranted.filter(
+      (grant) =>
+        userIds.has(grant.userId) && !seatedPeople.has(`${grant.userId} ${licenseSource(grant.subscriptionId)}`),
+    );
   }).bind(this);
 
   readonly welcome = Effect.fn("CreditGrants.welcome")(function* (
@@ -500,13 +632,20 @@ export class CreditGrants {
     const serverId = entry.server_id;
     if (entry.account_id !== null || serverId === null || this.#analytics === NO_ACCOUNT_ANALYTICS)
       return Effect.succeed(entry);
-    const owner = this.#replicaOwnerReads
-      ? replicaFirstRow<{ owner_user_id: string }>(this.#hosts, (database) =>
-          serverOwnerStatement(database, serverId),
-        ).pipe(Effect.mapError(() => new BillingOperationError({})))
-      : billingCall(() => serverOwnerStatement(this.#hosts, serverId).first<{ owner_user_id: string }>());
+    const readFromD1 = () =>
+      (this.#replicaOwnerReads
+        ? replicaFirstRow<{ owner_user_id: string }>(this.#hosts, (database) =>
+            serverOwnerStatement(database, serverId),
+          ).pipe(Effect.mapError(() => new BillingOperationError({})))
+        : billingCall(() => serverOwnerStatement(this.#hosts, serverId).first<{ owner_user_id: string }>())
+      ).pipe(Effect.map((row) => row?.owner_user_id ?? null));
+    const owner = this.#hostOwner
+      ? this.#hostOwner(serverId, this.#now()).pipe(
+          Effect.flatMap((ownerId) => (ownerId !== null ? Effect.succeed<string | null>(ownerId) : readFromD1())),
+        )
+      : readFromD1();
     return owner.pipe(
-      Effect.map((row) => ({ ...entry, account_id: row?.owner_user_id ?? null })),
+      Effect.map((accountId) => ({ ...entry, account_id: accountId })),
       Effect.orElseSucceed(() => entry),
     );
   }

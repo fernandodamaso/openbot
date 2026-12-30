@@ -3,6 +3,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import { type HotkeyChord, matchesKeyboardEvent, normalizeHotkey, PUNCTUATION_CODE_MAP } from "@tanstack/hotkeys";
 import {
   isTalkKeyCode,
+  type KeyLayout,
   sameTalkKey,
   type TalkKey,
   type TalkKeyPlatform,
@@ -29,13 +30,13 @@ export const SHORTCUT_COMMANDS = [
   "showShortcuts",
 ] as const;
 
-const GLOBAL_SHORTCUT_COMMANDS = ["askScreen", "readSelection"] as const;
+const GLOBAL_SHORTCUT_COMMANDS = ["screenMode", "askScreen", "readSelection"] as const;
 export type GlobalShortcutCommand = (typeof GLOBAL_SHORTCUT_COMMANDS)[number];
 export const ALL_SHORTCUT_COMMANDS = [...GLOBAL_SHORTCUT_COMMANDS, ...SHORTCUT_COMMANDS] as const;
 export type ShortcutCommand = (typeof ALL_SHORTCUT_COMMANDS)[number];
 
 export function globalShortcutCommand(command: ShortcutCommand): command is GlobalShortcutCommand {
-  return command === "askScreen" || command === "readSelection";
+  return command === "screenMode" || command === "askScreen" || command === "readSelection";
 }
 
 export interface ShortcutChord extends TalkKey {
@@ -72,6 +73,7 @@ function both(code: string, modifiers: ShortcutModifiers): { mac: ShortcutChord;
 }
 
 const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
+  screenMode: both("Space", { ctrl: true }),
   askScreen: {
     mac: chord("Space", { alt: true }, true),
     other: chord("KeyQ", { alt: true }, false),
@@ -95,6 +97,7 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
 };
 
 export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
+  screenMode: "agent.screenAsk.live.title",
   askScreen: "agent.screenAsk.title",
   readSelection: "settings.shortcuts.command.readSelection",
   newThread: "settings.shortcuts.command.newThread",
@@ -181,7 +184,10 @@ export function numberedShortcutIndex(
 export function defaultShortcut(command: ShortcutCommand, environment: ShortcutEnvironment): ShortcutChord {
   const defaults = DEFAULTS[command];
   const shortcut = environment.platform === "darwin" ? defaults.mac : defaults.other;
-  if (command === "askScreen" && environment.development && !environment.browser) return { ...shortcut, shift: true };
+  if (environment.development && !environment.browser) {
+    if (command === "askScreen") return { ...shortcut, shift: true };
+    if (command === "screenMode") return { ...shortcut, alt: true };
+  }
   return shortcut;
 }
 
@@ -373,11 +379,12 @@ export function serializeShortcutOverrides(overrides: ShortcutOverrides): string
 const SYMBOL_TEXT: Record<TalkKeySymbol, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", meta: "⌘", enter: "↩" };
 
 export function shortcutText(
-  key: ShortcutChord,
+  key: TalkKey,
   platform: TalkKeyPlatform,
   translate: (key: AppTextKey) => string,
+  layout?: KeyLayout,
 ): string {
-  const parts = talkKeyParts({ key, platform }).map((part) => {
+  const parts = talkKeyParts({ key, platform, layout }).map((part) => {
     if ("symbol" in part) return SYMBOL_TEXT[part.symbol];
     if ("text" in part) return translate(part.text);
     return part.cap;

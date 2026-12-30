@@ -1,12 +1,20 @@
 import { isSkillCategory, type MarketplaceSkillQuery } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import {
+  isStudioExploreCategory,
+  isStudioExploreSort,
+  parseStudioExploreRecordRemixInput,
+  type StudioExploreListInput,
+  studioExploreListPath,
+} from "@openbot/contracts/studio-explore";
+import {
   STORY_MARKETPLACE_AGENTS,
   STORY_MARKETPLACE_SKILLS,
 } from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
 import { STORY_AGENT_TEMPLATE_DETAIL } from "./agent-template-fixtures";
 import { STORY_MARKETPLACE_AGENT_DETAILS, STORY_MARKETPLACE_SKILL_DETAILS } from "./fixtures";
 import { mockSkillPage } from "./mock-skills";
+import { createMockStudioExplore } from "./mock-studio-explore";
 import { matchesQuery } from "./mock-support";
 
 function page<
@@ -75,9 +83,46 @@ function linkedListing(path: string) {
   return null;
 }
 
+const EXPLORE_PATH = studioExploreListPath({});
+const EXPLORE_REMIX_PATH = /^\/api\/browser\/v1\/studio\/explore\/apps\/([^/]+)\/remix$/u;
+
+function exploreQuery(params: URLSearchParams): StudioExploreListInput {
+  const category = params.get("category");
+  const sort = params.get("sort");
+  const limit = Number(params.get("limit"));
+  return {
+    query: params.get("query") ?? undefined,
+    ...(isStudioExploreCategory(category) ? { category } : {}),
+    ...(isStudioExploreSort(sort) ? { sort } : {}),
+    cursor: params.get("cursor") ?? undefined,
+    ...(limit > 0 ? { limit } : {}),
+  };
+}
+
 export function mockAccountCatalogFetch(): typeof fetch {
+  const explore = createMockStudioExplore({
+    getAgentName: () => "Studio App",
+    sites: new Map(),
+    siteLimit: 5,
+    usedSites: () => 0,
+  });
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
+    if (url.pathname === EXPLORE_PATH) {
+      const list = explore.list(exploreQuery(url.searchParams));
+      const items = list.items.map((app) => ({
+        ...app,
+        coverUrl: app.coverUrl && new URL(app.coverUrl, window.location.origin).href,
+      }));
+      return Response.json({ ...list, items });
+    }
+    const appId = EXPLORE_REMIX_PATH.exec(url.pathname)?.[1];
+    if (appId) {
+      const { receiptId } = await new Request(url, init).json();
+      return Response.json(
+        explore.recordRemix(parseStudioExploreRecordRemixInput({ appId: decodeURIComponent(appId), receiptId })),
+      );
+    }
     if (!url.pathname.startsWith("/v1/")) return fetch(input, init);
     return catalogResponse(url.pathname, url.searchParams);
   };

@@ -71,7 +71,7 @@ The 120 s bound of the session cache comes from its change list (`session-cache.
 reads the list again after 30 s, and reads it from the D1 primary when its last primary read is
 120 s old or older (110 s with `SESSION_FEED_SHARED` `on`). A replica read uses the bookmark of the last primary read, so it is never older
 than that read. With `SESSION_FEED_SHARED` `on`, one isolate in a location reads the list for all
-of them, with the same bound. See [Shared session change feed](session-feed-shared.md).
+of them, keeping the same 120-second revocation bound.
 
 ## Deployment and rollback
 

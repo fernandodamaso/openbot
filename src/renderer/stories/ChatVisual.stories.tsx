@@ -9,6 +9,7 @@ import {
   INLINE_SVG_CHART,
   INTERACTIVE_CHOICE,
   LINK_OUT,
+  OPTIONS_POPOVER,
   publishChatVisualPage,
   TALL_PAGE,
 } from "./chat-visual-fixtures";
@@ -98,6 +99,10 @@ export const ImageCollage: Story = {
 
 export const InteractiveChoice: Story = {
   args: { html: INTERACTIVE_CHOICE, title: "Pick a plan" },
+};
+
+export const OptionsPopover: Story = {
+  args: { html: OPTIONS_POPOVER, title: "Items to choose" },
 };
 
 export const Loading: Story = {

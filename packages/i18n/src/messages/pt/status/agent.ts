@@ -6,6 +6,11 @@ export const messages = {
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
   "status.agent.followUpsMeetingReason": "Com {people}",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
+  "status.agent.choiceLimit": {
+    one: "Escolha apenas {count}.",
+    many: "Escolha até {count}.",
+    other: "Escolha até {count}.",
+  },
   "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
   "status.agent.mcpConsentAllowAlways": "Sempre permitir",
@@ -110,6 +115,8 @@ export const messages = {
   "status.agent.creditMediaChannel":
     "O resultado aparece no canal {channel}, e cada membro deste servidor que lê o canal pode vê-lo.",
   "status.agent.creditsHoldBalance": "Isso usa {credits} créditos, e o saldo é de {balance} créditos.",
+  "status.agent.creditsHoldPaidOnly":
+    "Isso usa {credits} créditos, e o saldo é de {balance} créditos. Os créditos grátis ({free}) não valem para {model}.",
   "status.agent.creditsHoldAgentsOff": "Os agentes deste servidor não podem usar créditos.",
   "status.agent.screenCapturePermissionNext":
     "Depois, o macOS pode pedir que você permita a Gravação de Tela para o OpenBot.",
@@ -200,6 +207,8 @@ export const messages = {
   "status.agent.meetStepOpen": "Abrindo a reunião.",
   "status.agent.meetStepName": "Inserindo o nome de convidado {guest}.",
   "status.agent.meetStepRequest": "Solicitando acesso ao Google Meet como {guest}.",
+  "status.agent.meetRefused":
+    "O Google Meet recusou o convidado sem informar o motivo. Selecione “Reconnect” para tentar novamente.",
   "status.agent.meetNotStarted": "A chamada do Google Meet não começou. Tente novamente em alguns minutos.",
   "status.agent.meetStoppedAt": "O Google Meet parou nesta etapa: {detail}",
   "status.agent.meetStoppedWaiting": "O Google Meet parou enquanto {guest} aguardava para participar.",
@@ -329,6 +338,12 @@ export const messages = {
   "status.agent.gmailSend.cancel": "Não enviar",
   "status.agent.gmailSend.sendAlways": "Enviar e não perguntar de novo",
   "status.agent.gmailSend.automaticTitle": "Enviando este e-mail",
+  "status.agent.emailSend.signature": "Assinatura",
+  "status.agent.emailSend.noSignature": "Nenhuma. Esta caixa de correio não tem uma assinatura padrão.",
+  "status.agent.emailSend.signatureUnread": "Nenhuma. O OpenBot não conseguiu ler as assinaturas.",
+  "status.agent.emailSend.original": "Mensagem original",
+  "status.agent.emailSend.originalNewPeople": "Não incluída. Um destinatário não está no e-mail original.",
+  "status.agent.emailSend.originalTooLong": "Não incluída. Não há espaço suficiente.",
   "status.agent.questionLateSkipped": "Ignorei esta pergunta.",
   "status.agent.channelAssignedTo": "Atribuído a {name}.",
   "status.agent.channelContinuedWith": "{name} continua o trabalho existente.",

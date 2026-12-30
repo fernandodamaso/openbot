@@ -228,6 +228,12 @@ export const messages = {
   "email.compose.senderReplaced": "已從 {address} 傳送",
   "email.compose.senderReplacedHint":
     "Gmail 沒有使用 {alias}。請在 Gmail 的「設定 > 帳號 > 用這個地址傳送郵件」中檢查它是否已新增並通過驗證。",
+  "email.compose.notInSent": "未儲存到已傳送",
+  "email.compose.notInSentHint": "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。",
+  "email.compose.notInSentCopyHint":
+    "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。歸檔中有一份副本。",
+  "email.compose.notInSentDraftHint":
+    "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。最後儲存的草稿在歸檔中。",
   "email.compose.failed": "無法傳送郵件。",
   "email.compose.tooManyRecipients": "收件人、抄送和密送中最多使用 {limit} 個地址。",
   "email.compose.invalidRecipients": "請更正標為紅色的地址。",

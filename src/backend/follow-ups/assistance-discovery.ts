@@ -1,11 +1,6 @@
 import type { FollowUpItem } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import {
-  type AssistanceChoice,
-  type AssistanceIssue,
-  reserveBlocksReview,
-} from "@openbot/contracts/team-protocol/proactive-assistance-v1";
+import type { AssistanceChoice, AssistanceIssue } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { Effect, Result } from "effect";
-import { isUnusableAnswer } from "../agent/profile-generation";
 import type { Assistance } from "./assistance";
 import { confirmedPlans, conflictSource } from "./assistance-events";
 import {
@@ -31,7 +26,6 @@ import {
   assistancePrompt,
   conflictReview,
   decodeAssistanceReview,
-  estimateMicros,
 } from "./assistance-review";
 import { type AssistanceState, fingerprint, remember, resetAt } from "./assistance-store";
 import { HOUR, iso, MINUTE } from "./policy";
@@ -173,13 +167,9 @@ const runReview = Effect.fn("Assistance.review")(function* (
   key: string,
   detail?: string,
 ) {
-  const { options, store, host } = assistance;
+  const { options } = assistance;
   const { memberId, input } = task;
-  const model = options.assistance;
   const investigation = !!detail;
-  if (!model?.available(input.agent, choice.model)) return "provider" as const;
-  if (!options.spare(input.agent.id)) return "capacity" as const;
-  if (reserveBlocksReview(choice.remainingPercent, saved.settings.reservePercent)) return "reserve" as const;
   const stopped = saved.stopped.includes(opportunity.kind);
   const pair = stopped ? null : conflictReview(input, opportunity, options.redact);
   const body = stopped
@@ -190,51 +180,18 @@ const runReview = Effect.fn("Assistance.review")(function* (
         ...(detail ? { detail } : {}),
         allowInvestigation: !investigation && !!input.open.length && opportunity.kind !== "nextStep",
       }));
-  if (Buffer.byteLength(body) > 32000) return "failed" as const;
-  if (!input.current()) return null;
-  const estimate = estimateMicros(choice, body, investigation);
-  if (saved.processed.some((entry) => entry.hash === key)) return null;
-  if (!saved.providerKey) return null;
-  const issue = store.budgetIssue(saved, store.account(saved.providerKey, host.now()), estimate);
-  if (issue) return issue;
-  let reservation: ReturnType<typeof store.reserve> | "reserve" | undefined;
-  const start = () => {
-    if (reservation !== undefined || !input.current()) return null;
-    const latest = model.describe(input.agent);
-    if (!latest || latest.model !== choice.model) return null;
-    reservation = reserveBlocksReview(latest.remainingPercent, saved.settings.reservePercent)
-      ? "reserve"
-      : store.reserve(memberId, host.now(), choice.selection, key, estimate, investigation);
-    return reservation && typeof reservation !== "string" ? reservation.id : null;
-  };
-  const response = yield* Effect.result(
-    assistance
-      .generate(memberId, task.initial.revision, choice.selection, model, {
-        agent: input.agent,
-        model: choice.model,
-        start,
-        investigation,
-        prompt: body,
-        current: input.current,
-      })
-      .pipe(
-        Effect.mapError((error) => (isUnusableAnswer(error) ? ("failed" as const) : ("unfinished" as const))),
-        Effect.flatMap((answer) =>
-          decodeAssistanceReview(answer, pair?.quotes ?? null).pipe(Effect.mapError(() => "failed" as const)),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (reservation && typeof reservation !== "string") assistance.settle(reservation, model);
-          }),
-        ),
-      ),
-  );
-  if (reservation === undefined) {
-    if (!input.current()) return null;
-    return options.spare(input.agent.id) ? ("provider" as const) : ("capacity" as const);
-  }
-  if (!reservation || typeof reservation === "string") return reservation;
-  return Result.isSuccess(response) ? response.success : response.failure;
+  return yield* assistance.ask({
+    memberId,
+    revision: task.initial.revision,
+    agent: input.agent,
+    saved,
+    choice,
+    key,
+    body,
+    investigation,
+    current: input.current,
+    decode: (answer) => decodeAssistanceReview(answer, pair?.quotes ?? null),
+  });
 });
 
 export const discoverAssistance = Effect.fn("Assistance.discover")(function* (assistance: Assistance, task: Discovery) {

@@ -1,6 +1,6 @@
 import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
-import { type AccessibilityState, Pressable, View } from "react-native";
+import { type AccessibilityState, type ColorValue, Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { DisclosureChevron } from "@/shared/components/disclosure-icon";
@@ -48,6 +48,7 @@ export function ChatActivityLine({
   accessibilityHint,
   accessibilityState,
   trailing,
+  color,
   onPress,
 }: {
   icon: ReactNode;
@@ -59,6 +60,7 @@ export function ChatActivityLine({
   accessibilityHint?: string;
   accessibilityState?: AccessibilityState;
   trailing?: ReactNode;
+  color?: ColorValue | undefined;
   onPress?: () => void;
 }) {
   const colors = useActivityColors();
@@ -72,7 +74,7 @@ export function ChatActivityLine({
           type="body-xs"
           numberOfLines={1}
           className="shrink"
-          style={{ color: colors.muted, fontVariant: ["tabular-nums"] }}
+          style={{ color: color ?? colors.muted, fontVariant: ["tabular-nums"] }}
         >
           {label}
         </Typography.Paragraph>
@@ -98,7 +100,8 @@ export function ChatActivityLine({
           {`· ${meta}`}
         </Typography.Paragraph>
       ) : null}
-      {trailing ?? (onPress ? <ChevronRight size={CHEVRON_SIZE} color={colors.dim} style={MIRROR_IN_RTL} /> : null)}
+      {trailing ??
+        (onPress ? <ChevronRight size={CHEVRON_SIZE} color={color ?? colors.dim} style={MIRROR_IN_RTL} /> : null)}
     </>
   );
   if (!onPress)

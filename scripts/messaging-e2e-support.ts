@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { AgentEvent } from "@openbot/contracts/ipc";
 import type { DiscordApiErrorCode, DiscordApiRequest } from "@openbot/contracts/signal-protocol/discord-api";
 import { Effect } from "effect";
 import { decodeDiscordApiRequest, type makeDiscordApi } from "../remote/api/src/discord-api";
@@ -40,7 +41,8 @@ export async function withMessaging<T>(
   options: (
     threads: MessagingThreads,
     agents: AgentService,
-  ) => Pick<MessagingOptions, "credentials" | "drivers"> & Partial<MessagingOptions>,
+  ) => Pick<MessagingOptions, "credentials" | "drivers"> &
+    Partial<MessagingOptions> & { onAgentEvents?: (listener: (event: AgentEvent) => void) => void },
   use: (services: {
     messaging: MessagingService;
     threads: MessagingThreads;
@@ -69,13 +71,17 @@ export async function withMessaging<T>(
     contextSession: () => null,
     progressUpdates: () => null,
   });
+  const { onAgentEvents, ...overrides } = options(threads, agents);
   const messaging = new MessagingService({
     threads,
     agents: {
       listAgents: () => agents.listAgents(),
       respondToApproval: (input) => agents.respondToApproval(input),
       approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
+      onEvent: (listener) => {
+        onAgentEvents?.(listener);
+        return () => {};
+      },
       createAgentProfile: (input) => agents.createAgentProfile(input),
       createMemory: (input) => agents.createMemory(input),
       ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
@@ -84,7 +90,7 @@ export async function withMessaging<T>(
     },
     downloadsRoot: join(userData, "messaging-downloads"),
     sidebar,
-    ...options(threads, agents),
+    ...overrides,
   });
   await runCauseEffect(messaging.start());
   try {

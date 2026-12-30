@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Utiliser les apps connectées des agents",
+  "server.mcp.appsShort": "Apps",
   "server.mcp.place": "Où l’application s’exécute",
   "server.mcp.placeLocal": "Sur l’ordinateur de ce serveur",
   "server.mcp.placeLocalHint": "Utilise une adresse locale. Les autres ordinateurs ne peuvent pas se connecter.",
@@ -117,8 +119,9 @@ export const messages = {
   "server.add.use.work": "Professionnel",
   "server.add.license.people": "Personnes au travail",
   "server.add.license.minimum": {
-    one: "{count} personne utilise déjà vos serveurs, vous ne pouvez donc pas en choisir moins.",
-    other: "{count} personnes utilisent déjà vos serveurs, vous ne pouvez donc pas en choisir moins.",
+    one: "{count} licence est déjà attribuée, vous ne pouvez donc pas en choisir moins.",
+    many: "{count} licences sont déjà attribuées, vous ne pouvez donc pas en choisir moins.",
+    other: "{count} licences sont déjà attribuées, vous ne pouvez donc pas en choisir moins.",
   },
   "server.add.license.bundle": "Pack −{percent} %",
   "server.add.license.included": "Inclut : {license}",
@@ -149,6 +152,8 @@ export const messages = {
     "OpenBot arrête le serveur et place ses agents, discussions et fichiers dans la corbeille.",
   "server.local.deleteDefaultDescription":
     "OpenBot redémarre. Il conserve la base de données, les discussions et les dossiers des agents pendant 30 jours, puis les place dans la corbeille du système. Les fichiers partagés, les téléchargements et les autres serveurs restent en place.",
+  "server.local.deleteSharedDescription":
+    "OpenBot redémarre et retire ce serveur de votre compte. Un autre compte sur cet ordinateur l’utilise encore : les agents, les discussions et les fichiers restent donc sur cet ordinateur.",
   "server.local.pairingHost": "Mobile Connect utilise {name}.",
   "server.local.pairingUnavailable":
     "Choisissez un serveur qui vous appartient pour associer un téléphone ou connectez-vous sur votre téléphone.",
@@ -157,6 +162,10 @@ export const messages = {
   "server.local.restore": "Restaurer le serveur",
   "server.local.restoreDescription":
     "OpenBot restaure les fichiers locaux et redémarre. Vous devrez peut-être réinviter les membres.",
+  "server.local.leftDescription":
+    "Un autre compte sur cet ordinateur utilise encore les agents, les discussions et les fichiers de ce serveur. Vous pouvez rajouter le serveur à votre compte.",
+  "server.local.rejoinDescription":
+    "OpenBot affiche de nouveau ce serveur dans votre compte et redémarre. Vous devrez peut-être réinviter les membres.",
   "server.local.discard": "Mettre à la corbeille",
   "server.local.discardDescription":
     "OpenBot va placer les fichiers dans la corbeille du système. Vous ne pourrez plus restaurer ce serveur dans OpenBot.",
@@ -652,6 +661,21 @@ export const messages = {
   "server.invite.description":
     "Les invitations à usage unique expirent après 24 heures. Un lien permanent n’expire jamais et fonctionne pour toute personne qui le possède.",
   "server.invite.method": "Méthode d’invitation",
+  "server.organization.owner": "Ce serveur appartient à {name}",
+  "server.organization.access": "Seules les personnes qui ont une licence peuvent le rejoindre.",
+  "server.organization.inviteDescription":
+    "Les invitations à usage unique expirent après 24 heures. Un lien permanent n’expire jamais.",
+  "server.organization.emailHint":
+    "Seul le propriétaire ou un admin de l’organisation peut inviter une personne sans licence. Elle reçoit une licence libre.",
+  "server.organization.linkHint":
+    "Avec un lien, seules les personnes qui ont déjà une licence peuvent rejoindre le serveur. Pour donner une licence à une personne, invitez-la par e-mail.",
+  "server.organization.guest": "Invité",
+  "server.organization.guestLicense": "Licence d’une autre organisation",
+  "server.organization.noLicense": "Sans licence",
+  "server.organization.unlicensed":
+    "Les personnes sans licence gardent leur accès. Donnez-leur une licence dans la facturation des réglages.",
+  "server.organization.unlicensedAdmin":
+    "Les personnes sans licence gardent leur accès. Un admin de l’organisation peut leur donner une licence.",
   "server.invite.email": "E-mail",
   "server.invite.link": "Lien d’invitation",
   "server.invite.permaLink": "Lien permanent",
@@ -679,13 +703,17 @@ export const messages = {
     other:
       "L’offre de ce serveur permet {count} membres, propriétaire compris. Pour inviter plus de personnes, changez d’offre dans Facturation.",
   },
+  "server.invite.fullLicense": {
+    one: "Ce serveur a atteint la limite de {count} membre. Pour inviter plus de personnes, obtenez d’autres licences dans Réglages > Facturation. Votre serveur pourra alors avoir une personne par licence.",
+    many: "Ce serveur a atteint la limite de {count} de membres. Pour inviter plus de personnes, obtenez d’autres licences dans Réglages > Facturation. Votre serveur pourra alors avoir une personne par licence.",
+    other:
+      "Ce serveur a atteint la limite de {count} membres. Pour inviter plus de personnes, obtenez d’autres licences dans Réglages > Facturation. Votre serveur pourra alors avoir une personne par licence.",
+  },
   "server.invite.planFullAskOwner": {
     one: "L’offre de ce serveur permet {count} membre, propriétaire compris. Pour inviter plus de personnes, demandez au propriétaire de changer d’offre.",
     other:
       "L’offre de ce serveur permet {count} membres, propriétaire compris. Pour inviter plus de personnes, demandez au propriétaire de changer d’offre.",
   },
-  "server.invite.planFullLicense":
-    "Votre licence n’a plus d’utilisateur disponible : une nouvelle personne ajoute donc aussi 1 utilisateur à votre licence.",
   "server.invite.qrLabel": "Code QR de l’invitation",
   "server.invite.qrDescription": "Scannez ce code dans OpenBot Mobile pour rejoindre ce serveur.",
   "server.invite.accepted": "Invitation acceptée",

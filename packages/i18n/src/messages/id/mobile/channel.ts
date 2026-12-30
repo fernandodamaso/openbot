@@ -38,6 +38,8 @@ export const messages = {
   "mobile.channel.task.resume": "Lanjutkan",
   "mobile.channel.task.reassign": "Alihkan",
   "mobile.channel.task.cancel": "Batalkan tugas",
+  "mobile.channel.task.confirmRequest":
+    "Ini membatalkan seluruh permintaan, bukan hanya tugas ini. Agen yang masih mengerjakannya akan berhenti, dan Anda tidak dapat melanjutkannya. Untuk mempertahankan pekerjaan lain, lanjutkan atau alihkan tugas ini.",
   "mobile.channel.task.assignmentLoop":
     "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
   "mobile.channel.task.assignmentLoopMembers":

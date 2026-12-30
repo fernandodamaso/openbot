@@ -8,6 +8,7 @@ import {
   signatureCardLogoSize,
   signatureCardParagraphs,
 } from "@openbot/brand/email-designs";
+import { splitEmailQuote } from "@openbot/contracts/email-quote";
 import type { EmailSignatureCard, EmailTemplatePicture, EmailTemplateStyle } from "@openbot/contracts/ipc";
 import { Image } from "expo-image";
 import { Typography } from "heroui-native";
@@ -116,6 +117,7 @@ export function EmailCardPreview({ text, card, label }: CardPreviewProps) {
 }
 
 const MAX_BODY_LINES = Math.ceil(MAX_HEIGHT / bodyStyle.lineHeight);
+const MAX_QUOTE_LINES = Math.ceil(MAX_HEIGHT / titleStyle.lineHeight);
 
 const SignaturePreview = memo(function SignaturePreview({ text, card, label }: CardPreviewProps) {
   const body = signatureCardParagraphs(text)
@@ -124,6 +126,7 @@ const SignaturePreview = memo(function SignaturePreview({ text, card, label }: C
     .split("\n", MAX_BODY_LINES)
     .map((line) => line.trimStart().replace(/[ \t]+/gu, " "))
     .join("\n");
+  const quote = splitEmailQuote(text).quote.trim().split("\n", MAX_QUOTE_LINES).join("\n");
   const { fullName, jobTitle, lines, links, color } = card.card;
   const details = lines.filter((line) => line.trim() !== "").join("\n");
   const logo = designPicture(card.card.logo, card.logoUri);
@@ -184,6 +187,11 @@ const SignaturePreview = memo(function SignaturePreview({ text, card, label }: C
           </View>
         </View>
       </View>
+      {quote ? (
+        <View style={{ borderLeftColor: cardStyle.rule, borderLeftWidth: 2, paddingLeft: 12 }}>
+          <Typography.Paragraph style={titleStyle}>{quote}</Typography.Paragraph>
+        </View>
+      ) : null}
     </View>
   );
 });

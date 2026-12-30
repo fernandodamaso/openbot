@@ -283,6 +283,14 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.automation.title": "Local scripts",
   "agentSettings.automation.description":
     "Let scripts on the host send messages, run routines, answer questions, and accept or decline approvals",
+  "agentSettings.automation.levelOff": "Off",
+  "agentSettings.automation.levelView": "View only",
+  "agentSettings.automation.levelFull": "Full",
+  "agentSettings.automation.noteOff": "Local scripts cannot see or control this agent.",
+  "agentSettings.automation.noteView":
+    "Local scripts can read this agent's name, avatar, and status. They cannot send messages, run routines, or accept approvals.",
+  "agentSettings.automation.noteFull":
+    "Local scripts can read status and avatar, send messages, run routines, answer questions, and accept or decline approvals.",
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first. Other agents can also start one for it.",

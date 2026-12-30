@@ -4,13 +4,14 @@ import { join, resolve } from "node:path";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { type SpokenReplyEvent, spokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { createOpenBotLogger } from "@openbot/logging";
-import { createSpeechFeed } from "../apps/mobile/src/features/chat/model/live-conversation";
+import { createSpeechFeed, type SpeechFeed } from "../apps/mobile/src/features/chat/model/live-conversation";
 import {
   type SpokenTurn,
   spokenMarkdown,
   withSpokenReply,
   withWholeAnswer,
 } from "../apps/mobile/src/features/chat/model/spoken-reply";
+import { createSpeechPace, nextSpeechStep } from "../apps/mobile/src/features/voice/model/speech-pace";
 import { SpokenReplies } from "../src/backend/agent/spoken-replies";
 import { modelTextMask } from "../src/backend/mcp-redaction";
 
@@ -103,15 +104,30 @@ const ANSWERS = [
 ];
 const compact = (text: string) => text.replace(/\s+/gu, "");
 let readings = 0;
+function taken(feed: SpeechFeed, length: number, hurried: boolean): string[] {
+  const parts: string[] = [];
+  for (let part = feed.next(length, hurried); part !== null; part = feed.next(length, hurried)) parts.push(part);
+  return parts;
+}
 for (const answer of ANSWERS)
   for (let step = 1; step <= 120; step += 1)
-    for (const opensEarly of [true, false]) {
-      const feed = createSpeechFeed(600, opensEarly);
-      for (let at = step; at < answer.length; at += step) feed.update(answer.slice(0, at), false);
-      feed.update(answer, true);
-      assert.equal(compact(feed.parts.join("")), compact(speechTextFromMarkdown(answer)), `Steps of ${step}`);
-      readings += 1;
-    }
+    for (const opensEarly of [true, false])
+      for (const [length, hurried] of [
+        [40, true],
+        [180, false],
+      ] as const) {
+        const feed = createSpeechFeed(600, opensEarly);
+        const parts: string[] = [];
+        for (let at = step; at < answer.length; at += step) {
+          feed.update(answer.slice(0, at), false);
+          parts.push(...taken(feed, length, hurried));
+        }
+        feed.update(answer, true);
+        parts.push(...taken(feed, length, hurried));
+        assert.equal(compact(parts.join("")), compact(speechTextFromMarkdown(answer)), `Steps of ${step}`);
+        assert.ok(parts.every((part) => part.length <= 240));
+        readings += 1;
+      }
 checks.push({ name: "each word of an answer is read once, in every chunk size", detail: `${readings} readings` });
 
 const [first = "", second = ""] = ANSWERS;
@@ -119,23 +135,76 @@ for (const cut of [0, 1, 40, 200, second.length]) {
   const heardSoFar = second.slice(0, cut);
   const feed = createSpeechFeed(600, true);
   feed.update(first, true);
+  const parts = taken(feed, 40, true);
   const all = heardSoFar ? `${first}\n\n${heardSoFar}` : first;
   feed.update(all, false);
+  parts.push(...taken(feed, 40, true));
   feed.update(withWholeAnswer(all, heardSoFar || first, second), true);
-  assert.equal(compact(feed.parts.join("")), compact(`${first}${second}`), `Cut at ${cut}`);
+  parts.push(...taken(feed, 40, true));
+  assert.equal(compact(parts.join("")), compact(`${first}${second}`), `Cut at ${cut}`);
 }
 const note = "I will look at the calendar.";
 for (let step = 1; step <= 60; step += 1) {
   const feed = createSpeechFeed(600, true);
+  const parts: string[] = [];
   for (let at = step; at < second.length; at += step) {
     feed.update(note, true);
     feed.update(`${note}\n\n${second.slice(0, at)}`, false);
+    parts.push(...taken(feed, 40, true));
   }
   feed.update(`${note}\n\n${second}`, true);
-  assert.equal(compact(feed.parts.join("")), compact(`${note}${second}`), `Note, steps of ${step}`);
+  parts.push(...taken(feed, 40, true));
+  assert.equal(compact(parts.join("")), compact(`${note}${second}`), `Note, steps of ${step}`);
 }
 checks.push({ name: "an answer after a progress note is read once", detail: "ok" });
 checks.push({ name: "an answer that stops before its end is completed from the chat", detail: "ok" });
+
+const MOON =
+  "The Moon is about 3,474 kilometers across, roughly a quarter of Earth's width, and its gravity is about one sixth of Earth's, which is why astronauts could bounce across its surface. Because the Moon has almost no atmosphere, its surface temperature swings from about 127 degrees Celsius in daylight to about minus 173 degrees Celsius at night. Its gravity also pulls on Earth's oceans and creates the tides, while the Moon itself slowly drifts away from us by about 3.8 centimeters each year.";
+
+function listen(answer: string, charactersPerSecond: number, slowness: number, onWatch: boolean) {
+  let now = 0;
+  const pace = createSpeechPace("supertonic", onWatch, () => now);
+  const feed = createSpeechFeed(600, true);
+  let silent = 0;
+  let playedUntil = 0;
+  let firstSound = 0;
+  const parts: string[] = [];
+  while (now < 300) {
+    const written = Math.min(answer.length, Math.floor(now * charactersPerSecond));
+    feed.update(answer.slice(0, written), written === answer.length);
+    const step = nextSpeechStep(feed, pace, written === answer.length);
+    if (step === "end") break;
+    if (!("part" in step)) {
+      now += 0.02;
+      continue;
+    }
+    const opening = parts.length === 0;
+    const fast = opening || pace.isTight(step.part.length);
+    pace.ask(step.part.length, fast);
+    now += slowness * (0.32 + 0.0091 * step.part.length) * (fast ? 0.6 : 1);
+    pace.made();
+    if (opening) firstSound = now;
+    else silent += Math.max(0, now - playedUntil);
+    const seconds = step.part.length / 15;
+    playedUntil = Math.max(now, playedUntil) + seconds;
+    pace.queue(seconds);
+    parts.push(step.part);
+  }
+  return { parts, silent, firstSound };
+}
+
+const heardGaps: string[] = [];
+for (const onWatch of [false, true])
+  for (const slowness of [1, 2, 3, 4])
+    for (const charactersPerSecond of [80, 200, 600])
+      for (const answer of [MOON, ANSWERS[0] ?? "", ANSWERS[1] ?? ""]) {
+        const { silent, parts, firstSound } = listen(answer, charactersPerSecond, slowness, onWatch);
+        const detail = `${onWatch ? "watch" : "phone"} ${slowness}x, ${charactersPerSecond} characters/s: ${silent.toFixed(2)} s silent, first sound ${firstSound.toFixed(2)} s, ${parts.map((part) => part.length).join("+")}`;
+        heardGaps.push(detail);
+        assert.ok(silent < 0.05, detail);
+      }
+checks.push({ name: "the voice does not stop between the parts of a reply", detail: heardGaps.join("; ") });
 
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "report.json"), `${JSON.stringify({ name: NAME, checks }, null, 2)}\n`);

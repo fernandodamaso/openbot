@@ -22,7 +22,7 @@ import {
   Switch,
   Text,
 } from "@openbot/ui";
-import { skillExamplePrompt, skillInstructions } from "@openbot/ui/components/SkillPreview";
+import { skillExamplePrompt, skillInstructions } from "@openbot/ui/components/skill-preview-text";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { useText } from "@openbot/ui/text";

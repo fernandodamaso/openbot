@@ -8,6 +8,7 @@ import type {
   TeamPresenceSnapshot,
   UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
+import { withMemberLicensed } from "@openbot/contracts/team-protocol/member-licensed-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   rotateHostKey as rotateHostKeyRequest,
@@ -59,7 +60,15 @@ export function createWebServerSettings(options: {
     (presence) => {
       if (!presence) return;
       const signature = untrack(() =>
-        JSON.stringify(presence.members.map((member) => [member.id, member.role, member.disabled, member.online])),
+        JSON.stringify(
+          presence.members.map((member) => [
+            member.id,
+            member.role,
+            member.disabled,
+            member.online,
+            member.licensed === true,
+          ]),
+        ),
       );
       if (signature === previousPresence) return;
       previousPresence = signature;
@@ -76,6 +85,12 @@ export function createWebServerSettings(options: {
       if (reconnected) void untrack(refresh);
     },
   );
+
+  function liveLicensedIds(): Set<string> | null {
+    const current = options.presence();
+    if (!current) return null;
+    return new Set(current.members.filter((member) => member.licensed === true).map((member) => member.id));
+  }
 
   async function refresh(): Promise<void> {
     const current = ++request;
@@ -99,10 +114,12 @@ export function createWebServerSettings(options: {
         canManage ? admin.team.listInvites().catch(showLoadError) : [],
       ]);
       if (current !== request) return;
+      const licensedIds = untrack(liveLicensedIds);
+      const livePresence = licensedIds ? withMemberLicensed(presence.members, licensedIds) : presence.members;
       const presenceById = new Map(presence.members.map((member) => [member.id, member]));
       setState((draft) => {
         const keepShownMembers = members === undefined && draft.members.length > 0;
-        draft.members = (keepShownMembers ? draft.members : (members ?? presence.members)).map((member) => ({
+        draft.members = (keepShownMembers ? draft.members : (members ?? livePresence)).map((member) => ({
           ...member,
           online: presenceById.get(member.id)?.online ?? false,
           typingAgentId: presenceById.get(member.id)?.typingAgentId ?? null,
@@ -138,7 +155,7 @@ export function createWebServerSettings(options: {
     });
   }
 
-  async function saveIdentity(input: { serverName: string; logo?: AvatarImageInput | null }): Promise<void> {
+  async function saveIdentity(input: { serverName?: string; logo?: AvatarImageInput | null }): Promise<void> {
     const { server, admin } = requireAdmin();
     if (!serverCanAdminister(server, "host-admin-v1"))
       throw new Error(currentText().t("server.settings.identityLocalOnly"));

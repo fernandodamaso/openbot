@@ -49,6 +49,12 @@ export interface MarkdownPreviewSeries {
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 
+export function fenceAfterLine(line: string, fence: string | null): string | null {
+  const marker = FENCE.exec(line)?.[1];
+  if (!marker || !fence) return fence ?? marker ?? null;
+  return marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker ? null : fence;
+}
+
 function partEnd(source: string, start: number): number {
   const limit = start + PREVIEW_PART_CHARACTERS;
   if (source.length <= limit) return source.length;
@@ -59,11 +65,9 @@ function partEnd(source: string, start: number): number {
     const newline = source.indexOf("\n", index);
     const end = newline === -1 ? source.length : newline + 1;
     const line = source.slice(index, end);
-    const marker = FENCE.exec(line)?.[1];
-    if (fence) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
-    } else if (marker) fence = marker;
-    else if (!line.trim() && index > start) {
+    const inFence = fence !== null;
+    fence = fenceAfterLine(line, fence);
+    if (!inFence && !fence && !line.trim() && index > start) {
       if (end <= limit || cut === -1) cut = end;
       if (end > limit) break;
     }

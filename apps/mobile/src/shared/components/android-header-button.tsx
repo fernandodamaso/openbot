@@ -123,7 +123,7 @@ export function androidBackOptions(
   return { headerLeft: () => <AndroidStackBackButton glass={glass} onPress={() => navigation.goBack()} /> };
 }
 
-function GlassCircle({ glass, children }: { glass?: ViewStyle; children: ReactNode }) {
+export function GlassCircle({ glass, children }: { glass?: ViewStyle; children: ReactNode }) {
   return (
     <View className="size-10 items-center justify-center overflow-hidden rounded-full" style={glass}>
       {children}

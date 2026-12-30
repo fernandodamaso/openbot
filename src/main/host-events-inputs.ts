@@ -10,6 +10,7 @@ import {
   type ListEventRoutinesInput,
   type SaveEventRoutineInput,
   type SetWebhookSecretInput,
+  type VerifyNotionWebhookInput,
   type WebhookDomainSettings,
 } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -45,6 +46,13 @@ export function parseEventRoutineRef(value: unknown): EventRoutineRef {
 export function parseSetWebhookSecret(value: unknown): SetWebhookSecretInput {
   const input = record(value);
   return { id: requiredString(input.id, 128), owner: owner(input.owner), secret: requiredString(input.secret, 1024) };
+}
+
+export function parseVerifyNotionWebhook(value: unknown): VerifyNotionWebhookInput {
+  const input = record(value);
+  const { action } = input;
+  if (action !== "start" && action !== "poll" && action !== "cancel") throw invalidEventInput();
+  return { id: requiredString(input.id, 128), owner: owner(input.owner), action };
 }
 
 export function parseWebhookDomainSettings(value: unknown): WebhookDomainSettings {

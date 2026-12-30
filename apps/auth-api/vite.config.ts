@@ -184,7 +184,7 @@ function accountFiles(): Plugin {
   };
 }
 
-const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex"]);
+const BROWSER_ONLY_PACKAGES = new Set(["mermaid", "katex", "katex/contrib/copy-tex"]);
 
 const BROWSER_ONLY_STUB = "\0openbot-browser-only-stub";
 

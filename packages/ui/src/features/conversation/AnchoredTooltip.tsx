@@ -57,7 +57,7 @@ export function AnchoredTooltip(props: { id: string; anchor: HTMLElement; conten
     );
   };
   const schedulePosition = () => {
-    if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+    if (animationFrame !== undefined) return;
     animationFrame = requestAnimationFrame(() => {
       animationFrame = undefined;
       updatePosition();
@@ -68,12 +68,15 @@ export function AnchoredTooltip(props: { id: string; anchor: HTMLElement; conten
     const observer = new ResizeObserver(schedulePosition);
     observer.observe(props.anchor);
     if (tooltip) observer.observe(tooltip);
-    window.addEventListener("resize", schedulePosition);
-    window.addEventListener("scroll", schedulePosition, true);
+    window.addEventListener("resize", schedulePosition, { passive: true });
+    window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     schedulePosition();
     return () => {
       observer.disconnect();
-      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+      if (animationFrame !== undefined) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = undefined;
+      }
       window.removeEventListener("resize", schedulePosition);
       window.removeEventListener("scroll", schedulePosition, true);
     };

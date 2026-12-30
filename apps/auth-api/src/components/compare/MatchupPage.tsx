@@ -24,6 +24,8 @@ import {
   type SideProps,
   UnbrokenName,
 } from "./CompareParts";
+import "./Compare.css";
+import "../providers/Provider.css";
 
 export interface MatchupPageProps {
   collection: ContentCollection<"compare">;

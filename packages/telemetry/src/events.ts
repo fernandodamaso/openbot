@@ -86,10 +86,13 @@ export const Report = Schema.Struct({
 export type Report = typeof Report.Type;
 export type ReportContext = Pick<Report, "surface" | "app_version" | "platform" | "event_schema_version">;
 
+const decodeFailureProperties = Schema.decodeUnknownOption(FailureProperties);
+const decodeReport = Schema.decodeUnknownOption(Report);
+
 export const ANALYTICS_GENERATIONS = {
-  desktop_host: 34,
-  desktop: 19,
-  web: 7,
+  desktop_host: 35,
+  desktop: 20,
+  web: 8,
   mobile: 10,
 } as const satisfies Record<Report["surface"], number>;
 
@@ -118,15 +121,13 @@ const FAILURE_CODES = new Set([
   ),
 ]);
 
-export function safeProperties(input: unknown): FailureProperties | null {
-  const decoded = Schema.decodeUnknownOption(FailureProperties)(input);
-  if (Option.isNone(decoded)) return null;
-  const value = decoded.value;
+const KNOWN_MODEL_PATTERN =
+  /^(?:(?:openai|anthropic|google|opencode|codex|claude)\/)?(?:gpt-\d+(?:\.\d+)*(?:-(?:mini|nano|pro|codex|max|sol|astra|luna|terra|chat|latest|preview))*|o[134](?:-(?:mini|pro|preview))*|claude-(?:opus|sonnet|haiku|fable)(?:-\d+)*(?:\[1m\])?|gemini-\d+(?:\.\d+)*(?:-(?:pro|flash|lite|preview))*|big-pickle|auto)$/u;
+
+function sanitizeProperties(value: FailureProperties): FailureProperties {
   const model =
     value.provider !== "acp" && value.model
-      ? /^(?:(?:openai|anthropic|google|opencode|codex|claude)\/)?(?:gpt-\d+(?:\.\d+)*(?:-(?:mini|nano|pro|codex|max|sol|astra|luna|terra|chat|latest|preview))*|o[134](?:-(?:mini|pro|preview))*|claude-(?:opus|sonnet|haiku|fable)(?:-\d+)*(?:\[1m\])?|gemini-\d+(?:\.\d+)*(?:-(?:pro|flash|lite|preview))*|big-pickle|auto)$/u.test(
-          value.model,
-        )
+      ? KNOWN_MODEL_PATTERN.test(value.model)
         ? value.model
         : "custom"
       : undefined;
@@ -147,17 +148,21 @@ export function safeProperties(input: unknown): FailureProperties | null {
   };
 }
 
+export function safeProperties(input: unknown): FailureProperties | null {
+  const decoded = decodeFailureProperties(input);
+  if (Option.isNone(decoded)) return null;
+  return sanitizeProperties(decoded.value);
+}
+
 export function isReportProfileId(value: string | null): boolean {
   return value === null || /^[a-zA-Z0-9_-]{1,100}$/u.test(value);
 }
 
 export function safeReport(input: unknown): Report | null {
-  const decoded = Schema.decodeUnknownOption(Report)(input);
+  const decoded = decodeReport(input);
   if (Option.isNone(decoded)) return null;
   const value = decoded.value;
-  const properties = safeProperties(value.properties);
   if (
-    !properties ||
     !/^[0-9a-f-]{36}$/u.test(value.id) ||
     !Number.isFinite(Date.parse(value.timestamp)) ||
     !/^(?:\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?|web|unknown)$/u.test(value.app_version) ||
@@ -176,7 +181,7 @@ export function safeReport(input: unknown): Report | null {
     app_version: value.app_version,
     platform: value.platform,
     event_schema_version: value.event_schema_version,
-    properties,
+    properties: sanitizeProperties(value.properties),
   };
 }
 

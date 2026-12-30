@@ -23,6 +23,7 @@ import {
   type StatusReaction,
   type TransportSink,
 } from "../messaging-types";
+import { whatsAppAnswerButton, whatsAppApprovalMenu } from "../whatsapp/whatsapp-menu";
 import { whatsAppChunks, whatsAppText } from "../whatsapp/whatsapp-render";
 import {
   WHATSAPP_AGENT_LIMITS,
@@ -415,15 +416,26 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     this.#state.remember({ id, authorName: "OpenBot", text, sentAt: new Date().toISOString() });
   }
 
-  #statusText(body: MessageBody): string {
-    const actions = new Set(body.buttons?.map((button) => button.action));
+  fits(body: MessageBody): boolean {
+    return whatsAppText(body.text).length <= this.#textRoom(this.#menuLines(body));
+  }
+
+  #menuLines(body: MessageBody): string[] {
     const t = sourceTranslateFor(this.#locale());
-    const menu = [
-      actions.has("accept") && actions.has("decline") ? t("status.messaging.whatsappApprovalMenu") : "",
-      actions.has("stop") ? t("status.messaging.whatsappStopMenu") : "",
+    const approvalMenu = whatsAppApprovalMenu(body);
+    return [
+      approvalMenu ? t(approvalMenu) : "",
+      body.buttons?.some((button) => button.action === "stop") ? t("status.messaging.whatsappStopMenu") : "",
     ].filter(Boolean);
-    const room = WHATSAPP_AGENT_LIMITS.text - menu.reduce((total, line) => total + line.length + 2, 0);
-    return [whatsAppText(body.text).slice(0, Math.max(0, room)), ...menu].join("\n\n");
+  }
+
+  #textRoom(menu: readonly string[]): number {
+    return Math.max(0, WHATSAPP_AGENT_LIMITS.text - menu.reduce((total, line) => total + line.length + 2, 0));
+  }
+
+  #statusText(body: MessageBody): string {
+    const menu = this.#menuLines(body);
+    return [whatsAppText(body.text).slice(0, this.#textRoom(menu)), ...menu].join("\n\n");
   }
 }
 
@@ -583,7 +595,7 @@ class WhatsAppAgentTransport implements MessagingTransport {
     const approve = APPROVE_TEXT.test(text.trim());
     if (files.length === 0 && (approve || DECLINE_TEXT.test(text.trim()))) {
       const menu = this.#state.latestMenu(message.from);
-      const button = menu?.menu.buttons.find((candidate) => candidate.action === (approve ? "accept" : "decline"));
+      const button = whatsAppAnswerButton(menu?.menu.buttons, approve);
       if (menu && button)
         return {
           type: "action",

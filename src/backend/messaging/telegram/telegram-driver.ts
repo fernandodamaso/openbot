@@ -47,6 +47,7 @@ import {
 const logger = createOpenBotLogger("telegram");
 
 const RATE_LIMIT_RETRIES = 3;
+const TELEGRAM_MESSAGE_CHARACTERS = 4_096;
 const RATE_LIMIT_WAIT_LIMIT_S = 60;
 const RATE_LIMIT_NOTICE_S = 5;
 const TOO_LARGE: MessagingUploadSkip = { reason: "too_large", limitBytes: TELEGRAM_FILE_BYTES_LIMIT };
@@ -365,6 +366,10 @@ class TelegramAdapter implements MessagingAdapter {
         return `<a href="tg://user?id=${userId}">${escapeHtml(name)}</a>`;
       },
     );
+  }
+
+  fits(body: MessageBody): boolean {
+    return body.text.length <= TELEGRAM_MESSAGE_CHARACTERS;
   }
 
   #content(body: MessageBody): {

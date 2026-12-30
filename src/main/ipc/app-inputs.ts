@@ -57,6 +57,7 @@ import type {
   SetAppLogoColorPreferenceInput,
   SetDynamicIslandInteractiveInput,
   SetEnabledSkillInput,
+  SetHostedSiteLiveBudgetInput,
   SetupHistoryProvider,
   TelemetryPreference,
   UninstallSkillInput,
@@ -67,6 +68,7 @@ import type {
 import {
   AGENT_PICTURE_PIXELS,
   decodeExternalLinkTarget,
+  defaultAgentAutomationLevel,
   EXTERNAL_DESTINATION_IDS,
   GITHUB_SKILL_ID_MAX_LENGTH,
   IDLE_RESTART_TARGETS,
@@ -112,6 +114,7 @@ import {
   SETUP_HISTORY_PROVIDERS,
   UNSAVED_WORK_KINDS,
 } from "@openbot/contracts/ipc";
+import { isLiveCreditCap } from "@openbot/contracts/live-apps";
 import { isReferralCode } from "@openbot/contracts/referral";
 import {
   type DynamicRecord,
@@ -184,8 +187,10 @@ export function parseBusyMessageModePreference(input: unknown): BusyMessageModeP
 
 export function parseAgentDefaults(input: unknown): AgentDefaults {
   if (!isAgentDefaults(input)) throw new Error("Agent defaults are required.");
+  const level = defaultAgentAutomationLevel(input);
   return {
-    allowAutomation: input.allowAutomation,
+    allowAutomation: level === "full",
+    ...(level === "view" ? { automationLevel: "view" } : {}),
     allowNewChat: input.allowNewChat,
     quickAcknowledgement: input.quickAcknowledgement,
     planStartAfterMs: input.planStartAfterMs,
@@ -616,6 +621,16 @@ export function parseSetEnabledSkill(input: unknown): SetEnabledSkillInput {
 export function parseDeleteHostedSite(input: unknown): DeleteHostedSiteInput {
   if (!isObject(input)) throw new Error("Invalid site deletion.");
   return { siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier) };
+}
+
+export function parseSetHostedSiteLiveBudget(input: unknown): SetHostedSiteLiveBudgetInput {
+  if (!isObject(input)) throw new Error("Invalid live credit cap.");
+  const liveCreditCap = input.liveCreditCap;
+  if (!isLiveCreditCap(liveCreditCap)) throw new Error("Invalid live credit cap.");
+  return {
+    siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier),
+    liveCreditCap,
+  };
 }
 
 export function parseInstallMarketplaceAgent(input: unknown): InstallMarketplaceAgentInput {

@@ -75,7 +75,7 @@ export function VoiceRecordingMorph(props: {
   const { t } = useText();
   const filterId = `voice-morph-goo-${createUniqueId()}`;
   const limit = voiceLimit(() => props.elapsedSeconds);
-  const [gooActive, setGooActive] = createSignal(props.recording);
+  const [gooActive, setGooActive] = createSignal(untrack(() => props.recording));
   createEffect(
     () => props.recording,
     (recording) => {

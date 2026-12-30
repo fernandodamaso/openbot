@@ -255,6 +255,14 @@ export const messages = {
   "agentSettings.automation.title": "로컬 스크립트",
   "agentSettings.automation.description":
     "호스트의 스크립트가 메시지를 보내고, 루틴을 실행하고, 질문에 답하고, 승인을 수락하거나 거절하도록 허용",
+  "agentSettings.automation.levelOff": "꺼짐",
+  "agentSettings.automation.levelView": "보기 전용",
+  "agentSettings.automation.levelFull": "전체",
+  "agentSettings.automation.noteOff": "로컬 스크립트가 이 에이전트를 보거나 제어할 수 없어요.",
+  "agentSettings.automation.noteView":
+    "로컬 스크립트가 이 에이전트의 이름, 아바타, 상태만 읽을 수 있어요. 메시지 전송, 루틴 실행, 승인은 할 수 없어요.",
+  "agentSettings.automation.noteFull":
+    "로컬 스크립트가 상태와 아바타를 읽고, 메시지를 보내고, 루틴을 실행하고, 질문에 답하며, 승인을 수락하거나 거절할 수 있어요.",
   "agentSettings.agentNewChat.title": "에이전트가 새 채팅 시작",
   "agentSettings.agentNewChat.description":
     "채팅이 길어지면 에이전트가 새 채팅을 시작하도록 허용해요. 먼저 메모를 저장해요. 다른 에이전트도 이 에이전트의 새 채팅을 시작할 수 있어요.",

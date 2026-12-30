@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -153,6 +153,7 @@ let atLimit = false;
 
 const options: AutomationServerOptions = {
   root,
+  serverName: () => null,
   listAgents: () => agents,
   renderAvatar: async (agent, { size, state, frames }) => {
     avatarRenders.push({ agentId: agent.id, size, state, frames });
@@ -234,11 +235,17 @@ const options: AutomationServerOptions = {
     };
     return Effect.succeed(agent);
   },
-  runRoutine: () =>
+  runRoutine: ({ waitId }) =>
     Effect.succeed(
       atLimit
         ? { id: "run-skipped", deliveryId: null, status: "cancelled", error: SKIPPED_AT_LIMIT }
-        : { id: "run-queued", deliveryId: "delivery-of-run", status: "queued", error: null },
+        : {
+            id: "run-queued",
+            deliveryId: "delivery-of-run",
+            status: "queued",
+            error: null,
+            ...(waitId ? { waitMatched: false, ...(waitId === "near" ? { wokenWaitId: "wait-1" } : {}) } : {}),
+          },
     ),
   sendMessage: ({ agentId, text }) => {
     const failure = sendFailures.get(text);
@@ -356,7 +363,11 @@ function cliBinary(args: string[], directory = root): Promise<{ code: number; st
 }
 
 function cli(args: string[], input = "", directory = root): Promise<Execution> {
-  const env = { ...process.env, OPENBOT_AUTOMATION_DIR: directory };
+  return cliIn({ OPENBOT_AUTOMATION_DIR: directory }, args, input);
+}
+
+function cliIn(environment: Record<string, string>, args: string[], input = ""): Promise<Execution> {
+  const env = { ...process.env, ...environment };
   return new Promise((resolve, reject) => {
     const child = execFile(
       "node",
@@ -408,6 +419,104 @@ async function interruptedReply(): Promise<void> {
   }
 }
 
+async function serversOnThisComputer(): Promise<void> {
+  const home = mkdtempSync(join(root, "home-"));
+  const settings = process.platform === "darwin" ? join(home, "Library", "Application Support") : home;
+  const data = join(settings, "OpenBot");
+  const folder = (id: string) => join(data, "local-servers", id, "automation");
+  const environment = { OPENBOT_AUTOMATION_DIR: "", HOME: home, XDG_CONFIG_HOME: home, APPDATA: home };
+  const run = (...args: string[]) => cliIn(environment, args);
+  const ada = "agent-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const sent: string[] = [];
+  let reads = 0;
+  let restartedAdded: Promise<void> | null = null;
+  const studioOptions: AutomationServerOptions = {
+    ...options,
+    root: folder("11111111-1111-4111-8111-111111111111"),
+    serverName: () => "Studio ż",
+    listAgents: () => [
+      { ...agents[0], id: "agent-dee", name: "Dee" },
+      { ...agents[0], id: ada, name: "Ada" },
+    ],
+    sendMessage: (input) => {
+      sent.push(input.agentId);
+      return options.sendMessage(input);
+    },
+    delivery: (id) => {
+      reads++;
+      if (reads === 2) {
+        const old = studio;
+        studio = new AutomationServer(studioOptions);
+        restartedAdded = Effect.runPromise(Effect.andThen(old.stop(), studio.sync()));
+      }
+      return options.delivery(id);
+    },
+  };
+  let studio = new AutomationServer(studioOptions);
+  const first = new AutomationServer({ ...options, root: join(data, "automation"), serverName: () => "First" });
+  const add = (name: string, passed: boolean, result: Execution) =>
+    checks.push({ name, passed, detail: { code: result.code } });
+  try {
+    const none = await run("list");
+    add("With no server, the error names both folders", none.code === 5 && none.stderr.includes("local-servers"), none);
+    await Effect.runPromise(studio.sync());
+    const only = await run("list");
+    add(
+      "Find the agents of an added server with no variable set",
+      only.code === 0 && only.stdout === `agent-dee\tDee\tStudio ż\n${ada}\tAda\tStudio ż\n`,
+      only,
+    );
+    await Effect.runPromise(first.sync());
+    const dead = folder("22222222-2222-4222-8222-222222222222");
+    mkdirSync(dead, { recursive: true });
+    writeFileSync(join(dead, "url"), "http://127.0.0.1:9");
+    writeFileSync(join(dead, "token"), "old");
+    const both = await run("list", "--json");
+    const listed = parsed(both).agents.map((agent: { id: string; server?: string }) => [agent.id, agent.server]);
+    add(
+      "List all servers, and warn about one that does not answer",
+      both.code === 0 &&
+        both.stderr.includes("Some agents can be missing. OpenBot does not answer") &&
+        isDeepStrictEqual(listed, [
+          ["agent-ada", undefined],
+          ["agent-cy", undefined],
+          ["agent-dee", "Studio ż"],
+          [ada, "Studio ż"],
+        ]),
+      both,
+    );
+    const byName = await run("run", "Ada", "hello");
+    add("A name of the first server stays on the first server", byName.code === 0 && sent.length === 0, byName);
+    const byId = await run("run", ada, "hello");
+    add("An ID reaches the added server", byId.code === 0 && isDeepStrictEqual(sent, [ada]), byId);
+    const unsure = await run("run", "Dee", "hello");
+    add(
+      "A name on an added server needs the ID while another server does not answer",
+      unsure.code === 5 && sent.length === 1 && unsure.stderr.includes("Use the agent ID."),
+      unsure,
+    );
+    rmSync(dead, { recursive: true });
+    const waited = await run("run", "Dee", "hello", "--json", "--wait");
+    await restartedAdded;
+    add(
+      "A wait continues on the same added server after it restarts",
+      waited.code === 0 && restartedAdded !== null && parsed(waited).status === "completed" && sent[1] === "agent-dee",
+      waited,
+    );
+    await Effect.runPromise(first.stop());
+    writeFileSync(join(data, "automation", "url"), "http://127.0.0.1:9");
+    writeFileSync(join(data, "automation", "token"), "old");
+    const silent = await run("run", "Ada", "hello");
+    add(
+      "A name does not move to an added server when the first server does not answer",
+      silent.code === 5 && sent.length === 2 && silent.stderr.includes("does not answer"),
+      silent,
+    );
+  } finally {
+    await Effect.runPromise(Effect.andThen(first.stop(), studio.stop()));
+  }
+}
+
 async function check(
   name: string,
   command: string[],
@@ -452,6 +561,7 @@ async function postSettings(
   return post(`/v1/agents/${agentId}/settings`, body);
 }
 interface RawRequest {
+  waitId?: string;
   answers?: Record<string, string[]>;
   name?: string;
   description?: string;
@@ -543,6 +653,7 @@ try {
       const { agent, status } = parsed(run);
       return (
         agent.id === "agent-ada" &&
+        !("access" in agent) &&
         !("status" in agent) &&
         !("turnStartedAt" in agent) &&
         !("avatarVersion" in agent) &&
@@ -1322,6 +1433,18 @@ try {
       queuedRun.text === JSON.stringify({ runId: "run-queued", deliveryId: "delivery-of-run" }),
     detail: queuedRun,
   });
+  const nearRun = await postForText(runPath, { waitId: "near" });
+  const unknownRun = await postForText(runPath, { waitId: "unknown" });
+  const queued = { runId: "run-queued", deliveryId: "delivery-of-run", waitMatched: false };
+  checks.push({
+    name: "a routine run that names a wrong wait says so (#45304)",
+    passed:
+      nearRun.status === 202 &&
+      nearRun.text === JSON.stringify({ ...queued, wokenWaitId: "wait-1" }) &&
+      unknownRun.status === 202 &&
+      unknownRun.text === JSON.stringify(queued),
+    detail: { nearRun, unknownRun },
+  });
   await check(
     "routine delete removes the routine",
     ["routine", "delete", "Ada", "routine-1"],
@@ -1411,6 +1534,180 @@ try {
   busy = false;
   await Effect.runPromise(server.stop());
   await cliError("Report a stopped server", ["list"], 5, "OpenBot is not running");
+  {
+    const viewRoot = join(root, "view-only");
+    let viewLevel: "view" | "off" = "view";
+    const viewAgents = () => [
+      {
+        id: "agent-view",
+        name: "Vera",
+        allowAutomation: false,
+        automationLevel: viewLevel,
+        provider: "claude" as const,
+        model: "claude-sonnet-5-5",
+        reasoningEffort: "high" as const,
+        avatarSeed: "agent-view",
+        avatarHue: 100 as const,
+        avatarUrl: null,
+      },
+      {
+        id: "agent-off",
+        name: "Otto",
+        allowAutomation: false,
+        automationLevel: "off" as const,
+        provider: "claude" as const,
+        model: "claude-sonnet-5-5",
+        reasoningEffort: "high" as const,
+        avatarSeed: "agent-off",
+        avatarHue: null,
+        avatarUrl: null,
+      },
+    ];
+    const viewServer = new AutomationServer({
+      ...options,
+      root: viewRoot,
+      listAgents: viewAgents,
+      listRoutines: (agentId) =>
+        agentId === "agent-view"
+          ? [
+              {
+                id: "routine-view",
+                agentId,
+                name: "Secret routine",
+                instruction: "Private",
+                active: true,
+                timezone: "UTC",
+                trigger: {
+                  id: "trigger-view",
+                  routineId: "routine-view",
+                  schedule: { kind: "daily", time: "09:00" },
+                  nextRunAt: "2026-12-16T09:00:00.000Z",
+                  createdAt: "2026-12-15T09:00:00.000Z",
+                  updatedAt: "2026-12-15T09:00:00.000Z",
+                },
+                createdAt: "2026-12-15T09:00:00.000Z",
+                updatedAt: "2026-12-15T09:00:00.000Z",
+              },
+            ]
+          : [],
+      agentActivity: () =>
+        new Map([["agent-view", { working: true, turnStartedAt: Date.UTC(2026, 11, 30, 12, 0), queuedMessages: 2 }]]),
+    });
+    try {
+      await Effect.runPromise(viewServer.sync());
+      const viewUrl = readFileSync(join(viewRoot, "url"), "utf8").trim();
+      const viewToken = readFileSync(join(viewRoot, "token"), "utf8").trim();
+      const viewHeaders = { authorization: `Bearer ${viewToken}` };
+      const viewJsonHeaders = { ...viewHeaders, "content-type": "application/json" };
+      const listRes = await fetch(`${viewUrl}/v1/agents`, { headers: viewHeaders });
+      const listedJson = await listRes.json();
+      const firstAgent =
+        Array.isArray(listedJson) && listedJson.length === 1 && typeof listedJson[0] === "object" && listedJson[0]
+          ? listedJson[0]
+          : null;
+      checks.push({
+        name: "View-only agent starts the automation server, shows name/avatar/status with access=view, and hides routines",
+        passed:
+          listRes.status === 200 &&
+          firstAgent !== null &&
+          "id" in firstAgent &&
+          firstAgent.id === "agent-view" &&
+          "name" in firstAgent &&
+          firstAgent.name === "Vera" &&
+          "access" in firstAgent &&
+          firstAgent.access === "view" &&
+          "status" in firstAgent &&
+          firstAgent.status === "working" &&
+          "queuedMessages" in firstAgent &&
+          firstAgent.queuedMessages === 2 &&
+          "avatarVersion" in firstAgent &&
+          typeof firstAgent.avatarVersion === "string" &&
+          "routines" in firstAgent &&
+          Array.isArray(firstAgent.routines) &&
+          firstAgent.routines.length === 0,
+        detail: { listed: listedJson },
+      });
+      const avatarRes = await fetch(`${viewUrl}/v1/agents/agent-view/avatar?size=96&state=working`, {
+        headers: viewHeaders,
+      });
+      const avatarBytes = Buffer.from(await avatarRes.arrayBuffer());
+      checks.push({
+        name: "View-only agent allows GET /v1/agents/:agentId/avatar",
+        passed:
+          avatarRes.status === 200 &&
+          avatarRes.headers.get("content-type") === "image/png" &&
+          avatarBytes.equals(fakeAvatarPng("agent-view", 96, "working", 1)),
+        detail: { status: avatarRes.status, bytes: avatarBytes.length },
+      });
+      const blockedCases: Array<[string, string, string | undefined]> = [
+        ["GET", "/v1/agents/agent-view/pending", undefined],
+        ["GET", "/v1/agents/agent-view/deliveries/delivery-1", undefined],
+        ["GET", "/v1/agents/agent-view/instructions", undefined],
+        ["GET", "/v1/agents/agent-view/routines", undefined],
+        ["POST", "/v1/agents/agent-view/messages", JSON.stringify({ text: "hi", clientMessageId: "v1" })],
+        ["POST", "/v1/agents/agent-view/prompts/p1/answer", JSON.stringify({ answers: { "question-0": ["a"] } })],
+        ["POST", "/v1/agents/agent-view/approvals/a1/respond", JSON.stringify({ decision: "allow" })],
+        ["POST", "/v1/agents/agent-view/settings", JSON.stringify({ model: "claude-opus-5-5" })],
+        ["POST", "/v1/agents/agent-view/profile", JSON.stringify({ title: "Lead" })],
+        ["POST", "/v1/agents/agent-view/instructions", JSON.stringify({ text: "changed" })],
+        ["POST", "/v1/agents/agent-view/context/clear", JSON.stringify({})],
+        [
+          "POST",
+          "/v1/agents/agent-view/agents",
+          JSON.stringify({ name: "Sub", description: "Helper", initialMessage: "hi" }),
+        ],
+        [
+          "POST",
+          "/v1/agents/agent-view/routines",
+          JSON.stringify({ name: "R", instruction: "x", schedule: { kind: "daily", time: "09:00" } }),
+        ],
+        ["POST", "/v1/agents/agent-view/routines/routine-view/run", JSON.stringify({ payload: "" })],
+      ];
+      const blockedResults = await Promise.all(
+        blockedCases.map(async ([method, path, body]) => {
+          const res = await fetch(`${viewUrl}${path}`, {
+            method,
+            headers: body === undefined ? viewHeaders : viewJsonHeaders,
+            ...(body === undefined ? {} : { body }),
+          });
+          const data = await res.json();
+          const error = typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
+          return { path, status: res.status, error };
+        }),
+      );
+      checks.push({
+        name: "View-only agent refuses every write, pending, prompt, approval, instruction and routine route with 403",
+        passed: blockedResults.every(
+          (entry) =>
+            entry.status === 403 &&
+            entry.error === "This agent only allows local scripts to view its name, avatar, and status.",
+        ),
+        detail: blockedResults,
+      });
+      const cliAvatar = await cli(["agent", "avatar", "Vera", "--size", "64", "--json"], "", viewRoot);
+      const cliRun = await cli(["run", "Vera", "hello", "--json"], "", viewRoot);
+      checks.push({
+        name: "openbot-cli allows agent avatar and refuses run on a view-only agent",
+        passed:
+          cliAvatar.code === 0 &&
+          parsed(cliAvatar).ok === true &&
+          cliRun.code === 5 &&
+          parsed(cliRun).ok === false &&
+          String(parsed(cliRun).error).includes("only allows local scripts to view"),
+        detail: { avatarCode: cliAvatar.code, runCode: cliRun.code, runOut: cliRun.stdout },
+      });
+      viewLevel = "off";
+      await Effect.runPromise(viewServer.sync());
+      checks.push({
+        name: "Turning the last view-only agent off stops the automation server and deletes its files",
+        passed: !existsSync(join(viewRoot, "url")) && !existsSync(join(viewRoot, "token")),
+        detail: { urlExists: existsSync(join(viewRoot, "url")) },
+      });
+    } finally {
+      await Effect.runPromise(viewServer.stop());
+    }
+  }
+  await serversOnThisComputer();
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
   );

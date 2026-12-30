@@ -1,4 +1,12 @@
-import type { HostedSiteList, HostedSiteStatus, HostedSiteSummary } from "./ipc-hosted-sites";
+import { isGoogleAppsRequestId } from "./google-apps-usage";
+import { integerInRange, isCount } from "./ipc-bounded-values";
+import type {
+  BuyHostedSiteSlotsInput,
+  HostedSiteList,
+  HostedSiteSlotPurchaseResult,
+  HostedSiteStatus,
+  HostedSiteSummary,
+} from "./ipc-hosted-sites";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export const HOSTED_SITE_UPLOAD_LIMITS = {
@@ -14,6 +22,14 @@ export const HOSTED_SITE_UNLINKED_LIMIT = 3;
 export const HOSTED_SITE_SHARED_FREE_LIMIT = 3;
 
 export const HOSTED_SITE_ACCOUNT_LIMIT = 300;
+export const HOSTED_SITE_EXTRA_SLOT_CREDITS = 5;
+export const HOSTED_SITE_EXTRA_SLOT_MODEL_ID = "hosted-site-slots";
+
+export function parseBuyHostedSiteSlots(input: unknown): BuyHostedSiteSlotsInput {
+  if (!isDynamicRecord(input) || !integerInRange(input.slots, 1, 50)) throw new Error("Invalid site slot count.");
+  if (!isGoogleAppsRequestId(input.requestId)) throw new Error("Invalid site slot request.");
+  return { slots: input.slots, requestId: input.requestId };
+}
 
 const HOSTED_SITE_LIMIT_REASONS = ["shared", "account"] as const;
 export type HostedSiteLimitReason = (typeof HOSTED_SITE_LIMIT_REASONS)[number];
@@ -27,6 +43,13 @@ export function parseHostedSiteLimitReason(value: unknown): HostedSiteLimitReaso
 export const HOSTED_SITE_HOST_ID_HEADER = "OpenBot-Host-Id";
 export const HOSTED_SITE_HOST_TOKEN_HEADER = "OpenBot-Host-Token";
 export const HOSTED_SITE_RELEASE_ON_FAILURE_HEADER = "OpenBot-Release-On-Failure";
+export const HOSTED_SITE_OPEN_END_HEADER = "OpenBot-Open-End";
+
+const HOSTED_SITE_LEGACY_LIFETIME_MS = 365 * 24 * 60 * 60_000;
+
+export function legacyHostedSiteExpiry(now: number): number {
+  return now + HOSTED_SITE_LEGACY_LIFETIME_MS;
+}
 
 export const HOSTED_SITE_MIME_TYPES: Readonly<Record<string, readonly [string, ...string[]]>> = {
   html: ["text/html"],
@@ -106,6 +129,25 @@ export function parseHostedSiteSummary(value: unknown): HostedSiteSummary | null
     expiresAt: value.expiresAt,
     updatedAt: value.updatedAt,
     serverId: isString(value.serverId) ? value.serverId : null,
+    ...(isCount(value.liveCreditCap) ? { liveCreditCap: value.liveCreditCap } : {}),
+    ...(isCount(value.liveCreditsUsed) ? { liveCreditsUsed: value.liveCreditsUsed } : {}),
+    ...(isBoolean(value.inExplore) ? { inExplore: value.inExplore } : {}),
+  };
+}
+
+export function parseHostedSiteSlotPurchaseResult(value: unknown): HostedSiteSlotPurchaseResult | null {
+  if (
+    !isDynamicRecord(value) ||
+    !integerInRange(value.addedSlots, 1, Number.MAX_SAFE_INTEGER) ||
+    !integerInRange(value.extraSlots, 1, Number.MAX_SAFE_INTEGER) ||
+    !integerInRange(value.creditsCharged, 1, Number.MAX_SAFE_INTEGER)
+  ) {
+    return null;
+  }
+  return {
+    addedSlots: value.addedSlots,
+    extraSlots: value.extraSlots,
+    creditsCharged: value.creditsCharged,
   };
 }
 
@@ -136,6 +178,7 @@ export interface HostedSiteRouteManifest {
   spaFallback: boolean;
   files: Record<string, HostedSiteRouteFile>;
   accountKey?: string;
+  liveCreditCap?: number;
 }
 
 export function hostedSiteDeploymentPrefix(siteId: string, deploymentId: string | null): string {
@@ -186,5 +229,6 @@ export function decodeHostedSiteRouteManifest(value: unknown): HostedSiteRouteMa
     spaFallback: value.spaFallback,
     files,
     ...(isString(value.accountKey) ? { accountKey: value.accountKey } : {}),
+    ...(isCount(value.liveCreditCap) ? { liveCreditCap: value.liveCreditCap } : {}),
   };
 }

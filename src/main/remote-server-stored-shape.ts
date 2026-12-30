@@ -1,6 +1,7 @@
 import { type CustomServerPlan, optionalCustomServerPayment } from "@openbot/contracts/custom-server-plans";
 import type { ServerNotificationLevel, TeamRole } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID, SERVER_NOTIFICATION_LEVELS } from "@openbot/contracts/ipc";
+import { readOrganizationName } from "@openbot/contracts/license";
 import {
   type DynamicRecord,
   isBoolean,
@@ -35,6 +36,7 @@ export interface StoredRemoteServer {
   memberId?: string;
   transport?: "webrtc-v2";
   memberLimit?: number;
+  organization?: string;
   licenseRaisesMemberLimit?: boolean;
   planRaisesMemberLimit?: boolean;
   hosted?: boolean;
@@ -267,6 +269,7 @@ function readStoredRemoteServer(value: unknown): StoredRemoteServer | null {
   ) {
     return null;
   }
+  const organization = readOrganizationName(value.organization);
   return {
     id: value.id,
     name: value.name,
@@ -281,6 +284,7 @@ function readStoredRemoteServer(value: unknown): StoredRemoteServer | null {
     ...(value.memberId === undefined ? {} : { memberId: value.memberId }),
     ...(value.transport === undefined ? {} : { transport: value.transport }),
     ...(isPositiveInteger(value.memberLimit) ? { memberLimit: value.memberLimit } : {}),
+    ...(organization === null ? {} : { organization }),
     ...(isBoolean(value.licenseRaisesMemberLimit) ? { licenseRaisesMemberLimit: value.licenseRaisesMemberLimit } : {}),
     ...(isBoolean(value.planRaisesMemberLimit) ? { planRaisesMemberLimit: value.planRaisesMemberLimit } : {}),
     ...(isBoolean(value.hosted) ? { hosted: value.hosted } : {}),

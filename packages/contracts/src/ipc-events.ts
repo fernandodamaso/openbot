@@ -37,6 +37,7 @@ export interface EventStatus {
   supported: boolean;
   connected: boolean;
   removed?: boolean;
+  notionVerify?: true;
 }
 
 export interface EventFilter {
@@ -120,6 +121,17 @@ export interface SetWebhookSecretInput extends EventRoutineRef {
   secret: string;
 }
 
+export type VerifyNotionWebhookAction = "start" | "poll" | "cancel";
+
+export interface VerifyNotionWebhookInput extends EventRoutineRef {
+  action: VerifyNotionWebhookAction;
+}
+
+export type NotionWebhookVerificationState =
+  | { state: "idle" }
+  | { state: "waiting"; expiresAt: string }
+  | { state: "ready"; token: string };
+
 export interface ListEventRoutinesInput {
   owner: EventRoutineOwner;
 }
@@ -181,7 +193,8 @@ function isEventStatus(value: unknown): value is EventStatus {
     isDynamicRecord(value) &&
     typeof value.supported === "boolean" &&
     typeof value.connected === "boolean" &&
-    (value.removed === undefined || typeof value.removed === "boolean")
+    (value.removed === undefined || typeof value.removed === "boolean") &&
+    (value.notionVerify === undefined || value.notionVerify === true)
   );
 }
 
@@ -307,6 +320,14 @@ function isWebhookDomainSettings(value: unknown): value is WebhookDomainSettings
   return isDynamicRecord(value) && isNullableString(value.domain);
 }
 
+function isNotionWebhookVerificationState(value: unknown): value is NotionWebhookVerificationState {
+  if (!isDynamicRecord(value)) return false;
+  if (value.state === "idle") return true;
+  if (value.state === "waiting") return isTimestamp(value.expiresAt);
+  if (value.state === "ready") return isString(value.token) && value.token.length > 0 && value.token.length <= 1024;
+  return false;
+}
+
 function isDeliveryId(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= EVENT_DELIVERY_ID_MAX_LENGTH;
 }
@@ -347,6 +368,10 @@ export const decodeWebhookSecret = guardedDecoder(isWebhookSecret, "webhook secr
 export const decodeAgentWebhookSecret = guardedDecoder(isAgentWebhookSecret, "webhook secret response");
 export const decodeWebhookTestResult = guardedDecoder(isWebhookTestResult, "webhook test response");
 export const decodeWebhookDomainSettings = guardedDecoder(isWebhookDomainSettings, "webhook domain response");
+export const decodeNotionWebhookVerificationState = guardedDecoder(
+  isNotionWebhookVerificationState,
+  "Notion webhook verification response",
+);
 function isEventRoutineRun(value: unknown): value is EventRoutineRun {
   return (
     isRoutineRunFields(value) &&

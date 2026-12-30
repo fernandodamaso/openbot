@@ -11,8 +11,7 @@ E2E: `bun run test:wallet-token-reads` (report in `.openbot-build/wallet-token-r
 
 `on` puts a cache of the Workers Cache API (`server-wallets`) in front of the server wallet list
 (server ID, name, role and personal credit eligibility for display) of `GET /v1/me/credits`. The cache uses the
-same helper as the [local answer cache](host-truth-shadow.md#local-answer-cache)
-(`truth-local-cache.ts`). An entry lives 30 s. The key is `server-wallets:<userId>`, as a SHA-256
+same helper as the local answer cache (`truth-local-cache.ts`). An entry lives 30 s. The key is `server-wallets:<userId>`, as a SHA-256
 hash.
 
 | Read | `off` | `on` |
@@ -74,8 +73,9 @@ the replica does not have the row (the rule of #18217):
 
 - the email of the welcome grant check (`CreditGrants.welcome`). When the grant is still open, the
   grant reads the email again on the primary before it writes.
-- the server owner for the welcome grant of a server wallet balance, and the account of an expired
-  grant event in the grant cron.
+- the server owner and the private server check of a server wallet balance, and the account of an
+  expired grant event in the grant cron. The balance shows paid personal credits of the owner only
+  after a check on the primary.
 
 The owner for a server credit hold (`CreditSpending.holdForServer`) stays on the primary.
 Before the service shows or uses paid personal credits for a server, it checks the owner

@@ -1,0 +1,112 @@
+.audience-visual-triage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 20px 12px;
+  width: 100%;
+  max-width: 640px;
+  padding: 24px var(--audience-example-inset) var(--audience-example-inset);
+}
+
+.audience-visual-triage-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.audience-visual-triage-column {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.audience-visual-triage-title {
+  padding-inline-start: 2px;
+  color: var(--openbot-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.audience-visual-triage-column[data-lane="today"] .audience-visual-triage-title {
+  color: var(--openbot-text-primary);
+}
+
+.audience-visual-triage-items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience-visual-triage-item {
+  padding: 10px 12px;
+  border: 1px solid var(--audience-visual-line);
+  border-radius: 12px;
+  color: var(--openbot-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+.audience-visual-triage-column[data-lane="today"] .audience-visual-triage-item {
+  display: grid;
+  gap: 4px;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--openbot-paper);
+  box-shadow: 0 14px 32px rgb(0 0 0 / 26%);
+  color: var(--audience-visual-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.audience-visual-triage-note {
+  color: var(--audience-visual-ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+@container audience-visual (min-width: 480px) {
+  .audience-visual-triage {
+    gap: 18px 20px;
+  }
+
+  .audience-visual-triage-column[data-lane="today"] .audience-visual-triage-item {
+    padding: 16px 18px;
+    font-size: 15px;
+  }
+
+  .audience-visual-triage-item {
+    padding: 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="false"] .audience-visual-triage-item {
+    opacity: 0;
+  }
+
+  [data-revealed="true"] .audience-visual-triage-item {
+    --audience-visual-from: -34%;
+    animation: audience-visual-sort 620ms var(--audience-visual-ease) calc(var(--audience-visual-step) * 110ms + 140ms)
+      backwards;
+  }
+
+  [data-revealed="true"] .audience-visual-triage-column[data-lane="today"] .audience-visual-triage-item {
+    --audience-visual-from: 34%;
+  }
+}
+
+@keyframes audience-visual-sort {
+  from {
+    opacity: 0;
+    transform: translate(var(--audience-visual-from), -40px);
+  }
+}

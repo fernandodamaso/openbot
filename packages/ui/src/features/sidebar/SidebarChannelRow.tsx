@@ -42,6 +42,11 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
       : "";
   const draggable = () => !rowProps.channel.archived && chatsDraggable() && !props.compact && !rowProps.waiting;
   const [menuOpen, setMenuOpen] = createSignal(false);
+  const [menuMounted, setMenuMounted] = createSignal(false);
+  const handleMenuOpenChange = (open: boolean) => {
+    if (open && !menuMounted()) setMenuMounted(true);
+    setMenuOpen(open);
+  };
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const [threadCardOpen, setThreadCardOpen] = createSignal(false);
   const coverOpen = () => menuOpen() || threadCardOpen();
@@ -69,7 +74,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
   const unreadLabel = () =>
     rowProps.channel.unreadCount > 0 ? `. ${t("sidebar.channel.unread", { count: rowProps.channel.unreadCount })}` : "";
   const row = (): JSX.Element => (
-    <ContextMenu.Root modal={false} onOpenChange={setMenuOpen}>
+    <ContextMenu.Root modal={false} onOpenChange={handleMenuOpenChange}>
       <ContextMenu.Trigger
         as="button"
         type="button"
@@ -125,15 +130,17 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
           </span>
         </span>
       </ContextMenu.Trigger>
-      <Show
-        when={!rowProps.channel.archived}
-        fallback={
-          <Show when={props.onRestoreChannel}>
-            <SidebarDeletedChannelContextMenu channel={rowProps.channel} />
-          </Show>
-        }
-      >
-        <SidebarChannelContextMenu channel={rowProps.channel} pinned={false} />
+      <Show when={menuMounted()}>
+        <Show
+          when={!rowProps.channel.archived}
+          fallback={
+            <Show when={props.onRestoreChannel}>
+              <SidebarDeletedChannelContextMenu channel={rowProps.channel} />
+            </Show>
+          }
+        >
+          <SidebarChannelContextMenu channel={rowProps.channel} pinned={false} />
+        </Show>
       </Show>
     </ContextMenu.Root>
   );

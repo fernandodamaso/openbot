@@ -358,6 +358,16 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "傳送方金鑰",
   "routine.webhook.senderSecretConfirm": "使用金鑰",
   "routine.webhook.senderSecretFailed": "無法儲存傳送方的金鑰。",
+  "routine.webhook.verifyNotion": "驗證 Notion Webhook",
+  "routine.webhook.notionTitle": "驗證 Notion Webhook",
+  "routine.webhook.notionWaiting":
+    "使用此例程的端點在 Notion 中建立 Webhook 訂閱。OpenBot 會在此等待 Notion 的驗證令牌。",
+  "routine.webhook.notionReady": "將此令牌貼上到 Notion 中以完成驗證。OpenBot 已將其儲存為簽名金鑰。",
+  "routine.webhook.notionToken": "驗證令牌",
+  "routine.webhook.notionCopyToken": "複製驗證令牌",
+  "routine.webhook.notionFailed": "無法開始 Notion Webhook 驗證。",
+  "routine.webhook.notionExpired": "驗證已超時。請重新開始以等待 Notion。",
+  "routine.webhook.notionRetry": "重試",
   "routine.webhook.giveSecret": "將簽名金鑰轉交給 {name}",
   "routine.webhook.giveSecretTitle": "將新的簽名金鑰轉交給 {name}？",
   "routine.webhook.giveSecretDescription":

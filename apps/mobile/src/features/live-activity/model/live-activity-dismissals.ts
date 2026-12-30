@@ -23,16 +23,22 @@ export interface LiveActivityDismissals {
 }
 
 const FILE_NAME = "live-activity-dismissals.json";
+const WRITE_DELAY_MS = 500;
+
+let pendingSave: LiveActivityDismissals | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let writeGeneration = 0;
+let saveChain: Promise<void> = Promise.resolve();
 
 export function emptyLiveActivityDismissals(): LiveActivityDismissals {
   return { shown: null, dismissed: [], shownUnread: null, dismissedUnread: [], notifiedUnread: [] };
 }
 
-export function loadLiveActivityDismissals(): LiveActivityDismissals {
+export async function loadLiveActivityDismissals(): Promise<LiveActivityDismissals> {
   try {
     const file = new File(Paths.document, FILE_NAME);
     if (!file.exists) return emptyLiveActivityDismissals();
-    const saved = JSON.parse(file.textSync());
+    const saved = JSON.parse(await file.text());
     if (!isDynamicRecord(saved)) return emptyLiveActivityDismissals();
     const shown = isDynamicRecord(saved.shown) ? saved.shown : null;
     const shownUnread = isDynamicRecord(saved.shownUnread) ? saved.shownUnread : null;
@@ -54,21 +60,66 @@ export function loadLiveActivityDismissals(): LiveActivityDismissals {
   }
 }
 
+function writeDismissalsNow(dismissals: LiveActivityDismissals): Promise<void> {
+  const empty =
+    !dismissals.shown &&
+    dismissals.dismissed.length === 0 &&
+    !dismissals.shownUnread &&
+    dismissals.dismissedUnread.length === 0 &&
+    dismissals.notifiedUnread.length === 0;
+  const serialized = empty ? null : JSON.stringify(dismissals);
+  const generation = writeGeneration;
+  const write = saveChain.then(async () => {
+    if (generation !== writeGeneration) return;
+    try {
+      const file = new File(Paths.document, FILE_NAME);
+      if (serialized === null) {
+        if (file.exists) file.delete();
+        return;
+      }
+      await file.write(serialized);
+    } catch {}
+  });
+  saveChain = write;
+  return write;
+}
+
+export function flushLiveActivityDismissals(): void {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const next = pendingSave;
+  if (!next) return;
+  pendingSave = null;
+  void writeDismissalsNow(next);
+}
+
 export function saveLiveActivityDismissals(dismissals: LiveActivityDismissals): void {
+  pendingSave = dismissals;
+  if (saveTimer !== null) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushLiveActivityDismissals, WRITE_DELAY_MS);
+}
+
+export function resetLiveActivityDismissals(): void {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  pendingSave = null;
+  writeGeneration += 1;
+  const resetGeneration = writeGeneration;
   try {
     const file = new File(Paths.document, FILE_NAME);
-    const empty =
-      !dismissals.shown &&
-      dismissals.dismissed.length === 0 &&
-      !dismissals.shownUnread &&
-      dismissals.dismissedUnread.length === 0 &&
-      dismissals.notifiedUnread.length === 0;
-    if (empty) {
-      if (file.exists) file.delete();
-      return;
-    }
-    file.writeSync(JSON.stringify(dismissals));
+    if (file.exists) file.delete();
   } catch {}
+  saveChain = saveChain.then(() => {
+    if (resetGeneration !== writeGeneration) return;
+    try {
+      const file = new File(Paths.document, FILE_NAME);
+      if (file.exists) file.delete();
+    } catch {}
+  });
 }
 
 export function sameLiveActivityFailure(left: LiveActivityFailure, right: LiveActivityFailure): boolean {

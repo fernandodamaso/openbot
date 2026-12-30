@@ -17,6 +17,10 @@ const ACCOUNT = "opencode";
 const FILE = fileURLToPath(new URL(${JSON.stringify(`./${OPENCODE_ACCOUNT_MODELS_FILE}`)}, import.meta.url));
 const DEFAULT_SERVER = "https://opencode.ai/console";
 const ANSWER_LIMIT_MS = 60_000;
+const RENEWAL_LIMIT_MS = 5_000;
+const RENEWAL_CHECK_MS = 15_000;
+const RENEWAL_CHECKS = 20;
+const RENEWAL_FAILED = Symbol("renewal failed");
 const SECRET_NAME = /authorization|cookie|api[-_]?key|secret|password|token$/iu;
 const OWN_GO_ENTRY = JSON.stringify(GO) + ":";
 const SENT_VALUES = new Set(["settings", "headers", "options", "body"]);
@@ -75,11 +79,33 @@ const writeSaved = (saved) => {
   }
 };
 
+const readConnection = async (context) => {
+  const connection = (await context.integration.get({ integrationID: ACCOUNT })).data.connections[0];
+  return connection?.type === "credential" && !connection.status ? connection : null;
+};
+
+const renewed = (context, connection) => {
+  let limit;
+  const late = new Promise((done) => {
+    limit = setTimeout(done, RENEWAL_LIMIT_MS, RENEWAL_FAILED);
+  });
+  const credential = context.integration.connection.resolve(connection).catch(() => RENEWAL_FAILED);
+  return Promise.race([credential, late]).finally(() => clearTimeout(limit));
+};
+
+const savedSignIn = async (context, connection) => {
+  const active = await readConnection(context);
+  const account = readSaved()?.account;
+  if (active?.id !== connection.id || !account || JSON.parse(account)[0] !== connection.id) return null;
+  return { account, connection, unconfirmed: true };
+};
+
 const readSignIn = async (context) => {
   try {
-    const connection = (await context.integration.get({ integrationID: ACCOUNT })).data.connections[0];
-    if (connection?.type !== "credential" || connection.status) return null;
-    const credential = await context.integration.connection.resolve(connection);
+    const connection = await readConnection(context);
+    if (!connection) return null;
+    const credential = await renewed(context, connection);
+    if (credential === RENEWAL_FAILED) return await savedSignIn(context, connection);
     const secret = credential?.type === "oauth" ? credential.access : credential?.key;
     if (!secret) return null;
     const { server = DEFAULT_SERVER, orgID } = credential.metadata ?? {};
@@ -126,6 +152,7 @@ export default {
     let signIn = await readSignIn(context);
     let refusedAccount = null;
     let checking = false;
+    let confirming = false;
 
     const forget = (account) => {
       refusedAccount = account;
@@ -133,7 +160,7 @@ export default {
     };
     const save = async (info, models, sourceConnection) => {
       const current = await readSignIn(context);
-      if (current?.connection.id !== sourceConnection.id) return;
+      if (current?.connection.id !== sourceConnection.id || current.unconfirmed) return;
       const shown = (await context.model.list()).data.some((model) => model.providerID === GO);
       if (!shown) {
         const given = await accountGivesGo(current);
@@ -145,7 +172,8 @@ export default {
     };
     const check = async (account) => {
       const current = await readSignIn(context);
-      if (current?.account !== account || (await accountGivesGo(current)) !== false) return;
+      if (current?.account !== account || current.unconfirmed) return;
+      if ((await accountGivesGo(current)) !== false) return;
       forget(account);
       await context.provider.reload();
     };
@@ -158,9 +186,21 @@ export default {
     };
     const followSignIn = async () => {
       const current = await readSignIn(context);
-      if (current?.account === signIn?.account) return;
+      if (current?.unconfirmed && current.connection.id === signIn?.connection.id) return;
+      const sameAccount = current?.account === signIn?.account;
+      const wasUnconfirmed = signIn?.unconfirmed;
       signIn = current;
-      await context.provider.reload();
+      if (!sameAccount) await context.provider.reload();
+      else if (wasUnconfirmed) await checkSavedList(current.account);
+    };
+    const confirmSignIn = async () => {
+      if (confirming) return;
+      confirming = true;
+      for (let checks = 0; signIn?.unconfirmed && checks < RENEWAL_CHECKS; checks += 1) {
+        await new Promise((done) => setTimeout(done, RENEWAL_CHECK_MS));
+        await followSignIn().catch(() => {});
+      }
+      confirming = false;
     };
     const later = (work) => void setTimeout(() => void work().catch(() => {}), 0);
 
@@ -182,7 +222,7 @@ export default {
       const saved = readSaved();
       if (saved?.account !== signIn.account || settings.some((text) => text.includes(OWN_GO_ENTRY))) return;
       providers.add({ info: saved.info, models: saved.models, sourceConnection: signIn.connection });
-      later(() => checkSavedList(saved.account));
+      later(() => (signIn?.unconfirmed ? confirmSignIn() : checkSavedList(saved.account)));
     });
   },
 };

@@ -60,17 +60,35 @@ function readRequest(value: unknown): { databasePath: string; report: WorkerRepo
   };
 }
 
-const request = readRequest(workerData);
-const connection = new DatabaseSync(request.databasePath, { readOnly: true });
-try {
-  connection.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  parentPort?.postMessage(
-    request.report.kind === "messages"
+function runReport(request: { databasePath: string; report: WorkerReport }) {
+  const connection = new DatabaseSync(request.databasePath, { readOnly: true });
+  try {
+    connection.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    return request.report.kind === "messages"
       ? readMemberMessageStats(connection)
       : request.report.kind === "usage"
         ? readUsageReport(connection, request.report.input)
-        : readServerRecaps(connection, request.report.query),
-  );
-} finally {
-  connection.close();
+        : readServerRecaps(connection, request.report.query);
+  } finally {
+    connection.close();
+  }
+}
+
+if (isDynamicRecord(workerData) && workerData.persistent === true) {
+  parentPort?.on("message", (message: unknown) => {
+    if (isDynamicRecord(message) && message.kind === "close") {
+      parentPort?.close();
+      return;
+    }
+    const id = isDynamicRecord(message) && typeof message.id === "number" ? message.id : null;
+    if (id === null) return;
+    try {
+      const report = runReport(readRequest(message));
+      parentPort?.postMessage({ id, ok: true, report });
+    } catch (error) {
+      parentPort?.postMessage({ id, ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+} else {
+  parentPort?.postMessage(runReport(readRequest(workerData)));
 }

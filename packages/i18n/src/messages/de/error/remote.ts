@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Es sind zu viele Host-Streams geöffnet.",
   "error.remote.streamSocketFailed": "Der Socket des Host-Streams ist fehlgeschlagen.",
   "error.remote.signalRecoveryFailed": "Die Wiederherstellung von Remote Signal ist fehlgeschlagen.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Dieser Computer konnte sich nicht rechtzeitig mit dem Verbindungsdienst von OpenBot verbinden. Prüfe seine Internetverbindung, das VPN oder den Proxy und versuche es dann erneut.",
   "error.remote.signalTimeout": "Die Zeit für die Remote-Signal-Verbindung ist abgelaufen.",
   "error.remote.serverConnectionReplaced": "Die Serververbindung wurde ersetzt.",
   "error.remote.selectedServerOffline": "Der gewählte Server ist offline.",
@@ -226,10 +228,14 @@ export const messages = {
   "error.remote.directoryTimeout": "Der OpenBot-Dienst hat nicht rechtzeitig geantwortet. Versuche es erneut.",
   "error.remote.inviteAlreadyUsed": "Diese Einladung wurde bereits verwendet. Bitte um eine neue Einladung.",
   "error.remote.inviteNotFound": "Diese Einladung existiert nicht oder ist abgelaufen. Bitte um eine neue Einladung.",
-  "error.remote.licenseUsersFull":
-    "Die Lizenz des Serverbesitzers hat keinen freien Benutzer. Bitte den Besitzer, der Lizenz einen Benutzer hinzuzufügen.",
   "error.remote.memberLimitReached":
     "Dieser Host hat sein Mitgliederlimit erreicht. Bitte den Eigentümer, Platz zu schaffen.",
+  "error.remote.organizationLicenseNeeded":
+    "Dieser Server gehört zu einer Organisation. Bitte einen Administrator der Organisation, diese Person einzuladen.",
+  "error.remote.organizationLicensesFull":
+    "Alle Lizenzen der Organisation sind vergeben. Bitte den Inhaber, eine Lizenz hinzuzufügen.",
+  "error.remote.organizationMembersOnly":
+    "Dieser Server gehört zu einer Organisation. Bitte den Inhaber oder einen Administrator um eine Lizenz, um beizutreten.",
   "error.remote.hostNotRegistered": "Dieser Host ist nicht mehr beim OpenBot-Dienst registriert.",
   "error.remote.membershipEnded":
     "Du bist kein Mitglied dieses Hosts mehr. Bitte den Eigentümer um eine neue Einladung.",

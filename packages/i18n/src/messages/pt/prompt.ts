@@ -28,6 +28,11 @@ export const messages = {
   "prompt.approval.deny": "Recusar",
   "prompt.approval.cut":
     "Este cartão mostra só o início da solicitação, então oferece apenas Negar. Se Permitir não aparecer logo, atualize o OpenBot no servidor.",
+  "prompt.approval.loadingWhole": "Carregando a solicitação completa…",
+  "prompt.approval.wholeFailed":
+    "O OpenBot não conseguiu carregar a solicitação completa. Ela pode ser longa demais para mostrar. Tente de novo, ou negue e peça ao agente uma solicitação mais curta.",
+  "prompt.approval.wholeInChat":
+    "Este cartão mostra só o começo da solicitação, por isso só é possível negar. Abra o chat do agente para carregar a solicitação completa.",
   "prompt.approval.skill.replaceTitle": "Substituir a habilidade {skill} pela v{version}?",
   "prompt.approval.skill.removeTitle": "Remover a habilidade {skill}?",
   "prompt.approval.skill.editsLost": "Suas edições em {files} serão perdidas.",
@@ -111,6 +116,8 @@ export const messages = {
     other: "Estes {count} vídeos custam {cost}. Você tem {balance}.",
   },
   "prompt.creditsHold.mixedCost": "Estas imagens e vídeos custam {cost}. Você tem {balance}.",
+  "prompt.creditsHold.freeNotForModel": "Os créditos grátis ({free}) não valem para {model}.",
+  "prompt.creditsHold.freeNotForModels": "Os créditos grátis ({free}) não valem para estes modelos.",
   "prompt.creditsHold.agentsOffAdmin": "Os agentes deste servidor não podem usar créditos. Ative para continuar.",
   "prompt.creditsHold.agentsOffMember":
     "Os agentes deste servidor não podem usar créditos. Peça a um proprietário ou administrador do servidor para ativar.",

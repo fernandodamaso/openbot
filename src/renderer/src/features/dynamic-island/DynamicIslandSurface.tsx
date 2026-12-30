@@ -30,6 +30,10 @@ const MOTION_ROOM = 2;
 
 type ShapeBox = { x: number; y: number; width: number; height: number };
 
+function shapeKey(boxes: readonly ShapeBox[]): string {
+  return boxes.map((box) => `${box.x},${box.y},${box.width},${box.height}`).join(";");
+}
+
 function boxAround(boxes: readonly ShapeBox[]): ShapeBox {
   const left = Math.min(...boxes.map((box) => box.x));
   const top = Math.min(...boxes.map((box) => box.y));
@@ -69,7 +73,8 @@ export function DynamicIslandSurface() {
   let motionBox: ShapeBox | undefined;
   const followedMotions = new WeakSet<Animation>();
   let shapeStopped = false;
-  const shapeObserver = SHAPED_WINDOW ? new MutationObserver(() => followShape()) : undefined;
+  let shapeFrame: number | undefined;
+  const shapeObserver = SHAPED_WINDOW ? new MutationObserver(() => scheduleFollowShape()) : undefined;
   const visible = () => presentation().mode !== "idle" || preference().idleVisible;
   const displayMode = () => (layout().detached ? "island" : baseDisplayMode);
   const activeNotchSize = () => (displayMode() === "notch" ? notchSize() : undefined);
@@ -79,12 +84,20 @@ export function DynamicIslandSurface() {
 
   function sendShape(parts: readonly ShapeBox[]): void {
     const shape = windowShape(parts);
-    const key = JSON.stringify(shape);
+    const key = shapeKey(shape);
     if (key === sentShape) return;
     sentShape = key;
     void dynamicIslandPort()
       .dynamicIsland.setInputRegion(shape)
       .catch(() => undefined);
+  }
+
+  function scheduleFollowShape(): void {
+    if (!shapeObserver || shapeStopped || shapeFrame !== undefined) return;
+    shapeFrame = requestAnimationFrame(() => {
+      shapeFrame = undefined;
+      followShape();
+    });
   }
 
   function followShape(): void {
@@ -98,7 +111,7 @@ export function DynamicIslandSurface() {
       for (const motion of motions) {
         if (followedMotions.has(motion)) continue;
         followedMotions.add(motion);
-        motion.finished.then(followShape, followShape);
+        motion.finished.then(scheduleFollowShape, scheduleFollowShape);
       }
     }
     if (moving.length === 0) {
@@ -124,13 +137,13 @@ export function DynamicIslandSurface() {
     if (!shapeObserver) return;
     shapeObserver.disconnect();
     shapeObserver.observe(element, { attributes: true, childList: true, subtree: true });
-    queueMicrotask(followShape);
+    scheduleFollowShape();
   }
   createEffect(visible, () => {
-    queueMicrotask(followShape);
+    scheduleFollowShape();
   });
   createEffect(layout, () => {
-    queueMicrotask(followShape);
+    scheduleFollowShape();
   });
 
   function applyPresentation(next: DynamicIslandPresentation): void {
@@ -321,15 +334,17 @@ export function DynamicIslandSurface() {
       void dynamicIslandPort().dynamicIsland.setInteractive({ interactive: false });
     };
     window.addEventListener("blur", close);
-    window.addEventListener("resize", followShape);
+    window.addEventListener("resize", scheduleFollowShape);
     return () => {
       stopPreference();
       stopPresentation();
       stopGeometry();
       stopLayout();
       window.removeEventListener("blur", close);
-      window.removeEventListener("resize", followShape);
+      window.removeEventListener("resize", scheduleFollowShape);
       shapeStopped = true;
+      if (shapeFrame !== undefined) cancelAnimationFrame(shapeFrame);
+      shapeFrame = undefined;
       shapeObserver?.disconnect();
     };
   });

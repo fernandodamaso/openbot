@@ -50,6 +50,7 @@ export const messages = {
   "error.team.signInRequired": "ต้องลงชื่อเข้าใช้ OpenBot",
   "error.team.authenticationRequired": "ต้องยืนยันตัวตน",
   "error.team.agentNotFound": "ไม่พบเอเจนต์",
+  "error.team.avatarStateLocalOnly": "รองรับรูปอวาตาร์ตามสถานะเฉพาะในคอมพิวเตอร์เครื่องนี้เท่านั้น",
   "error.team.routeNotFound": "ไม่พบเส้นทาง",
   "error.team.requestFailed": "คำขอล้มเหลว",
   "error.team.browserPageNotOpened": "เบราว์เซอร์บนเซิร์ฟเวอร์เปิดหน้านี้ไม่ได้ ตรวจสอบว่าที่อยู่นี้ใช้งานได้บนเซิร์ฟเวอร์",

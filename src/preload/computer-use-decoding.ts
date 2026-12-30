@@ -40,13 +40,36 @@ function decodeComputerUseCursorPoint(value: unknown): ComputerUseCursorPoint | 
     !isDynamicRecord(value) ||
     typeof value.x !== "number" ||
     typeof value.y !== "number" ||
-    (value.pressedAt !== undefined && !Number.isFinite(value.pressedAt))
+    !Number.isFinite(value.x) ||
+    !Number.isFinite(value.y) ||
+    (value.pressedAt !== undefined && !Number.isFinite(value.pressedAt)) ||
+    (value.rapid !== undefined &&
+      (value.rapid !== true || value.pressedAt === undefined || value.dragFrom !== undefined))
   ) {
     throw new Error("Invalid Computer Use highlight placement.");
   }
-  return typeof value.pressedAt === "number"
-    ? { x: value.x, y: value.y, pressedAt: value.pressedAt }
-    : { x: value.x, y: value.y };
+  const { x, y, pressedAt, dragFrom } = value;
+  const cursor: ComputerUseCursorPoint = {
+    x,
+    y,
+    ...(typeof pressedAt === "number" ? { pressedAt } : {}),
+    ...(value.rapid ? { rapid: true } : {}),
+  };
+  if (dragFrom === undefined) return cursor;
+  if (
+    !isDynamicRecord(dragFrom) ||
+    typeof pressedAt !== "number" ||
+    typeof dragFrom.x !== "number" ||
+    !Number.isFinite(dragFrom.x) ||
+    typeof dragFrom.y !== "number" ||
+    !Number.isFinite(dragFrom.y) ||
+    typeof dragFrom.durationMs !== "number" ||
+    !Number.isInteger(dragFrom.durationMs) ||
+    dragFrom.durationMs < 0 ||
+    dragFrom.durationMs > 10000
+  )
+    throw new Error("Invalid Computer Use highlight placement.");
+  return { ...cursor, dragFrom: { x: dragFrom.x, y: dragFrom.y, durationMs: dragFrom.durationMs } };
 }
 
 export function decodeComputerUseHighlightPlacements(value: unknown): readonly ComputerUseHighlightPlacement[] {
@@ -58,6 +81,7 @@ function decodeComputerUseHighlightPlacement(value: unknown): ComputerUseHighlig
   if (
     !isDynamicRecord(value) ||
     typeof value.id !== "string" ||
+    (value.cursorOnly !== undefined && value.cursorOnly !== true) ||
     typeof value.x !== "number" ||
     typeof value.y !== "number" ||
     typeof value.width !== "number" ||
@@ -70,6 +94,7 @@ function decodeComputerUseHighlightPlacement(value: unknown): ComputerUseHighlig
   }
   return {
     id: value.id,
+    ...(value.cursorOnly ? { cursorOnly: true } : {}),
     x: value.x,
     y: value.y,
     width: value.width,

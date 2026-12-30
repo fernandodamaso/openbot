@@ -260,6 +260,14 @@ export const messages = {
   "agentSettings.computerUse.description": "允许此助手控制这台电脑上的应用",
   "agentSettings.automation.title": "本地脚本",
   "agentSettings.automation.description": "允许主机上的脚本发送消息、运行自动化任务、回答问题，以及接受或拒绝批准请求",
+  "agentSettings.automation.levelOff": "关闭",
+  "agentSettings.automation.levelView": "仅查看",
+  "agentSettings.automation.levelFull": "完全",
+  "agentSettings.automation.noteOff": "本地脚本无法查看或控制该助手。",
+  "agentSettings.automation.noteView":
+    "本地脚本只能读取该助手的名称、头像和状态，不能发送消息、运行自动化任务或同意审批。",
+  "agentSettings.automation.noteFull":
+    "本地脚本可以读取状态和头像、发送消息、运行自动化任务、回答问题，以及同意或拒绝审批。",
   "agentSettings.agentNewChat.title": "助手自行开启新对话",
   "agentSettings.agentNewChat.description":
     "当对话变长时，允许助手开启新对话。它会先保存笔记。其他助手也可以为它开启新对话。",

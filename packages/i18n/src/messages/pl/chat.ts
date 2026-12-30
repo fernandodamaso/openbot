@@ -58,6 +58,8 @@ export const messages = {
     many: "{count} nieudanych",
     other: "{count} nieudanego",
   },
+  "chat.steps.appsFailed": "Błąd: {names}",
+  "chat.steps.chatGptApp": "Aplikacja ChatGPT",
   "chat.steps.memory": "Wspomnienia: {changes}",
   "chat.steps.memorySaved": {
     one: "{count} zapisane",

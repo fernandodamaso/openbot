@@ -1,7 +1,7 @@
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, toast } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { type ShjBuiltinLanguage, type ShjToken, tokenize } from "@speed-highlight/core";
+import type { ShjBuiltinLanguage, ShjToken } from "@speed-highlight/core";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { observeNearScreen, observeOnScreen } from "../../on-screen";
@@ -33,6 +33,18 @@ export type CodeLine = CodeToken[];
 
 const HIGHLIGHT_LIMIT = 200_000;
 const HIGHLIGHT_LINE_LIMIT = 5_000;
+const HIGHLIGHT_CACHE_LIMIT = 150;
+const HIGHLIGHT_CACHE_CHARACTERS = 2 * 1024 * 1024;
+const NEAR_VIEWPORT_MARGIN_PX = 1_000;
+const LANGUAGES_READ_WITHOUT_COLORS = new Set<ShjBuiltinLanguage>(["plain", "log", "csv"]);
+
+function isNearViewportSync(element: HTMLElement, marginPx: number): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
+  const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 0;
+  if (viewHeight <= 0) return false;
+  return rect.bottom >= -marginPx && rect.top <= viewHeight + marginPx;
+}
 
 interface HighlightedCode {
   code: string;
@@ -40,6 +52,74 @@ interface HighlightedCode {
   lines: CodeLine[];
   restarts: boolean[];
   settled?: SettledCode | undefined;
+  failed?: boolean | undefined;
+}
+
+class HighlightCache {
+  readonly #entries = new Map<string, CodeLine[]>();
+  #characters = 0;
+
+  get(key: string): CodeLine[] | undefined {
+    const value = this.#entries.get(key);
+    if (value === undefined) return undefined;
+    this.#entries.delete(key);
+    this.#entries.set(key, value);
+    return value;
+  }
+
+  set(key: string, lines: CodeLine[]): void {
+    if (key.length > HIGHLIGHT_CACHE_CHARACTERS) return;
+    const existing = this.#entries.get(key);
+    if (existing !== undefined) {
+      this.#entries.delete(key);
+      this.#entries.set(key, lines);
+      return;
+    }
+    this.#entries.set(key, lines);
+    this.#characters += key.length;
+    for (const oldest of this.#entries.keys()) {
+      if (this.#entries.size <= HIGHLIGHT_CACHE_LIMIT && this.#characters <= HIGHLIGHT_CACHE_CHARACTERS) break;
+      this.#entries.delete(oldest);
+      this.#characters -= oldest.length;
+    }
+  }
+}
+
+const highlightCache = new HighlightCache();
+
+function highlightCacheKey(language: ShjBuiltinLanguage, code: string): string {
+  return `${language}\0${code}`;
+}
+
+function cachedSettledLines(
+  code: string,
+  language: ShjBuiltinLanguage,
+  streaming: boolean,
+  file: boolean | undefined,
+): CodeLine[] | undefined {
+  if (streaming || language === "plain") return undefined;
+  if (file && !canHighlightFileCode(code, language)) return undefined;
+  return highlightCache.get(highlightCacheKey(language, code));
+}
+
+type SpeedHighlightTokenize = typeof import("@speed-highlight/core").tokenize;
+let speedHighlightTokenize: SpeedHighlightTokenize | undefined;
+let speedHighlightPromise: Promise<SpeedHighlightTokenize> | undefined;
+
+function loadSpeedHighlightTokenize(): Promise<SpeedHighlightTokenize> {
+  if (speedHighlightTokenize) return Promise.resolve(speedHighlightTokenize);
+  if (!speedHighlightPromise) {
+    speedHighlightPromise = import("@speed-highlight/core")
+      .then((module) => {
+        speedHighlightTokenize = module.tokenize;
+        return module.tokenize;
+      })
+      .catch((error: unknown) => {
+        speedHighlightPromise = undefined;
+        throw error;
+      });
+  }
+  return speedHighlightPromise;
 }
 
 const LANGUAGE_ALIASES = new Map<string, ShjBuiltinLanguage>(
@@ -161,10 +241,24 @@ export function CodeBlock(props: {
   canWrap?: boolean | undefined;
 }) {
   const { t } = useText();
-  const [lines, setLines] = createSignal<CodeLine[]>([]);
-  const [seen, setSeen] = createSignal(
-    untrack(() => props.streaming === true || typeof IntersectionObserver === "undefined"),
-  );
+  const initialState = untrack(() => {
+    const initialCode = props.block.code;
+    const initialLanguage = codeLanguage(props.block.language);
+    const initialStreaming = props.streaming === true;
+    const noObserver = typeof IntersectionObserver === "undefined";
+    const cached = cachedSettledLines(initialCode, initialLanguage, initialStreaming, props.document);
+    const initialSeen = initialStreaming || noObserver;
+    return {
+      code: initialCode,
+      language: initialLanguage,
+      streaming: initialStreaming,
+      hasCached: cached !== undefined,
+      initialLines: initialSeen && cached ? cached : [],
+      initialSeen,
+    };
+  });
+  const [lines, setLines] = createSignal<CodeLine[]>(initialState.initialLines);
+  const [seen, setSeen] = createSignal(initialState.initialSeen);
   const [copied, setCopied] = createSignal(false);
   const blockKey = () => codeBlockKey(props.block.code);
   const [expanded, setExpanded] = createSignal(untrack(() => isCodeBlockExpanded(blockKey())));
@@ -178,7 +272,15 @@ export function CodeBlock(props: {
   const collapsed = () => foldable() && !expanded();
   const visibleLines = () => (collapsed() ? lines().slice(0, CODE_FOLD_PREVIEW_LINES) : lines());
   let highlightRun = 0;
-  let highlighted: HighlightedCode | undefined;
+  let highlighted: HighlightedCode | undefined =
+    initialState.initialLines.length > 0
+      ? {
+          code: initialState.code,
+          language: initialState.language,
+          lines: initialState.initialLines,
+          restarts: [],
+        }
+      : undefined;
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   let section: HTMLElement | undefined;
   let codeElement: HTMLElement | undefined;
@@ -186,15 +288,37 @@ export function CodeBlock(props: {
   const language = () => codeLanguage(props.block.language);
   const languageLabel = () => codeLanguageLabel(props.block.language, t);
   const streaming = createMemo(() => props.streaming === true);
+  const [hidden, setHidden] = createSignal(typeof document !== "undefined" && document.hidden);
+
+  createEffect(
+    () => streaming() || hidden(),
+    (watching) => {
+      if (!watching || typeof document === "undefined") return;
+      const sync = () => setHidden(document.hidden);
+      sync();
+      document.addEventListener("visibilitychange", sync);
+      return () => {
+        document.removeEventListener("visibilitychange", sync);
+      };
+    },
+  );
 
   onSettled(() => {
     const block = section;
     if (!block) return;
-    if (untrack(() => !props.document))
+    if (untrack(() => !props.document)) {
+      if (initialState.hasCached && !untrack(seen) && isNearViewportSync(block, NEAR_VIEWPORT_MARGIN_PX)) {
+        setSeen(true);
+      }
       return observeNearScreen(block, (near) => {
         if (near || !selectionEndsIn(block)) setSeen(near);
       });
+    }
     if (seen()) return;
+    if (initialState.hasCached && isNearViewportSync(block, 0)) {
+      setSeen(true);
+      return;
+    }
     const stop = observeOnScreen(block, (visible) => {
       if (!visible) return;
       stop();
@@ -216,9 +340,11 @@ export function CodeBlock(props: {
       streaming: streaming(),
       ready: seen() || (streaming() && !props.document),
       file: props.document,
+      paused: hidden(),
     }),
-    ({ code, language: selectedLanguage, streaming: blockStreaming, ready, file }) => {
+    ({ code, language: selectedLanguage, streaming: blockStreaming, ready, file, paused }) => {
       const run = ++highlightRun;
+      if (paused) return;
       if (!ready || (file && !canHighlightFileCode(code, selectedLanguage))) {
         highlighted = undefined;
         drawLines(() => []);
@@ -226,6 +352,15 @@ export function CodeBlock(props: {
       }
       const languageChanged = highlighted !== undefined && highlighted.language !== selectedLanguage;
       if (languageChanged) highlighted = undefined;
+      const cached = cachedSettledLines(code, selectedLanguage, blockStreaming, file);
+      if (cached) {
+        highlighted = { code, language: selectedLanguage, lines: cached, restarts: [] };
+        if (untrack(lines) !== cached)
+          drawLines((current) =>
+            current.length === 0 ? cached : reusedCodeLines(code, cached, languageChanged ? [] : current),
+          );
+        return;
+      }
       const drawn = untrack(lines).length > 0;
       if (drawn || blockStreaming || selectedLanguage === "plain")
         drawLines((current) => reusedCodeLines(code, highlighted?.lines ?? [], languageChanged ? [] : current));
@@ -234,6 +369,8 @@ export function CodeBlock(props: {
       const source = blockStreaming ? code.slice(0, code.lastIndexOf("\n") + 1) : code;
       if (blockStreaming && highlighted?.code === source) return;
       void highlightedCode(source, selectedLanguage, blockStreaming ? highlighted : undefined).then((result) => {
+        if (!blockStreaming && !result.failed)
+          highlightCache.set(highlightCacheKey(selectedLanguage, code), result.lines);
         if (run !== highlightRun) return;
         highlighted = result;
         drawLines((current) => reusedCodeLines(code, result.lines, current));
@@ -334,7 +471,7 @@ export function CodeBlock(props: {
               aria-pressed={wrap() ? "true" : "false"}
               onClick={() => setWrap(!wrap())}
             >
-              {t("preview.panel.wrapLines")}
+              {t("chat.code.wrapLines")}
             </Button>
           </Show>
           <Button
@@ -375,15 +512,24 @@ export async function highlightedCodeLines(
   language: ShjBuiltinLanguage,
 ): Promise<CodeLine[] | undefined> {
   if (!canHighlightFileCode(code, language)) return undefined;
-  return (await tokenizedCode(code, language))?.lines;
+  const key = highlightCacheKey(language, code);
+  const cached = highlightCache.get(key);
+  if (cached) return cached;
+  const result = await tokenizedCode(code, language);
+  if (result) highlightCache.set(key, result.lines);
+  return result?.lines;
+}
+
+export function fileTooLongForColors(code: string, language: ShjBuiltinLanguage): boolean {
+  return !LANGUAGES_READ_WITHOUT_COLORS.has(language) && exceedsHighlightLimits(code);
 }
 
 function canHighlightFileCode(code: string, language: ShjBuiltinLanguage): boolean {
-  return (
-    language !== "plain" &&
-    code.length <= HIGHLIGHT_LIMIT &&
-    !code.split("\n").some((line) => line.length > HIGHLIGHT_LINE_LIMIT)
-  );
+  return language !== "plain" && !exceedsHighlightLimits(code);
+}
+
+function exceedsHighlightLimits(code: string): boolean {
+  return code.length > HIGHLIGHT_LIMIT || code.split("\n").some((line) => line.length > HIGHLIGHT_LINE_LIMIT);
 }
 
 function isSupportedLanguage(language: string): language is ShjBuiltinLanguage {
@@ -481,7 +627,7 @@ async function highlightedCode(
   const settled = settledCodeStart(language, earlier, code);
   const kept = earlier?.lines.slice(0, lineCount(code, settled.length)) ?? [];
   const rest = await tokenizedCode(code.slice(settled.length), language);
-  if (!rest) return { code, language, lines: plainCodeLines(code), restarts: [] };
+  if (!rest) return { code, language, lines: plainCodeLines(code), restarts: [], failed: true };
   return { code, language, lines: [...kept, ...rest.lines], restarts: rest.restarts, settled };
 }
 
@@ -492,6 +638,7 @@ async function tokenizedCode(
   const lines: CodeLine[] = [[]];
   const restarts = [true];
   try {
+    const tokenize = await loadSpeedHighlightTokenize();
     await tokenize(code, language, (text, type) => {
       const fragments = text.split("\n");
       for (const [index, fragment] of fragments.entries()) {

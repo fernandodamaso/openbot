@@ -314,9 +314,12 @@ function McpServerForm({
 
   function testMessage(state: TestState): string {
     if (state.status === "testing") return t("mobile.server.mcp.testing");
-    const { error, toolCount } = state.result;
+    const { error, toolCount, providerNote } = state.result;
     if (!error && toolCount === 0) return t("mobile.server.mcp.noTools");
-    if (!error) return t("mobile.server.mcp.connected", { count: toolCount });
+    if (!error) {
+      const connected = t("mobile.server.mcp.connected", { count: toolCount });
+      return providerNote ? `${connected}\n${sourceText(providerNote)}` : connected;
+    }
     if (isSignInAppError(error)) return signInAppMessage();
     if (!isSignInError(error)) return sourceText(error);
     if (showSignIn) return t("mobile.server.mcp.signInHere");

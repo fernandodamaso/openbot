@@ -144,10 +144,12 @@ export function Terms() {
       </p>
       <p>Credits that you buy do not expire.</p>
       <p>
-        A paid commercial license also includes free Credits each month: 50 Credits for a Starter license, and 100
-        Credits for a Team license plus 50 Credits for each user after the first. The free Credits go to the balance of
-        the license owner at the start of each paid month, also during a yearly license. A free trial does not include
-        them. OpenBot uses free Credits before bought Credits. Free Credits that are not used expire at the end of their
+        A paid commercial license also includes free Credits each month: 50 Credits for each assigned seat. The free
+        Credits go to the balance of the person who has the seat, at the start of each paid month, also during a yearly
+        license. A person who gets a seat during a month can get a part of the Credits for that month. A free trial does
+        not include them. For a license bought before 29 December 2026, the earlier amounts continue to go to the
+        license owner until the end of the paid period that is current on that date, and for at least 30 days after that
+        date. OpenBot uses free Credits before bought Credits. Free Credits that are not used expire at the end of their
         month. When the owner moves free Credits to a server, they keep the same end date. When a license changes during
         a month, the free Credits of that month do not change. Free Credits have no cash value and are not refunded.
       </p>

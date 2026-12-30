@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import {
   type AgentMemory,
@@ -94,6 +95,27 @@ function retrievedMemory(agentId: string, row: DynamicRecord | null): RetrievedA
 const SITE_MEMORY_LIMIT = 5;
 const USE_MARK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const LAST_USED_SQL = "max(m.updated_at, COALESCE(m.last_used_at, m.updated_at))";
+const SEARCH_ENVELOPE_BYTES = Buffer.byteLength(JSON.stringify({ memories: [], hasMore: false }), "utf8");
+const FTS_ACTIVE_MEMORIES_SQL = `SELECT m.memory_id FROM agent_memory_search
+  JOIN projection_agent_memories m ON m.rowid = agent_memory_search.rowid
+  WHERE agent_memory_search MATCH ? AND m.agent_id = ? AND m.archived_at IS NULL
+  ORDER BY bm25(agent_memory_search), m.updated_at DESC, m.memory_id LIMIT ?`;
+const FTS_ARCHIVED_MEMORIES_SQL = `SELECT m.memory_id FROM agent_memory_search
+  JOIN projection_agent_memories m ON m.rowid = agent_memory_search.rowid
+  WHERE agent_memory_search MATCH ? AND m.agent_id = ? AND m.archived_at IS NOT NULL
+  ORDER BY bm25(agent_memory_search), m.updated_at DESC, m.memory_id LIMIT ?`;
+
+interface UnspacedMemoryCache {
+  dataVersion: number;
+  readonly byAgent: Map<string, boolean>;
+}
+
+const unspacedMemoryByDb = new WeakMap<DatabaseSync, UnspacedMemoryCache>();
+
+function databaseDataVersion(db: DatabaseSync): number {
+  const row = databaseRow(cachedStatement(db, "SELECT data_version FROM pragma_data_version").get());
+  return row ? requiredNumberColumn(row, "data_version") : 0;
+}
 
 function agentMemoryTables(limit: () => number): MemoryTables {
   return {
@@ -134,7 +156,7 @@ export class AgentMemoryStore extends MemoryStore {
   }
 
   override duplicate(sourceAgentId: string, targetAgentId: string): AgentMemory[] {
-    return this.withMemoryTransaction(() => {
+    const result = this.withMemoryTransaction(() => {
       const source = this.listSelections(sourceAgentId);
       const originals = this.list(sourceAgentId);
       const copied = super.duplicate(sourceAgentId, targetAgentId);
@@ -163,6 +185,20 @@ export class AgentMemoryStore extends MemoryStore {
       }
       return copied.map((memory) => ({ ...memory, agentId: targetAgentId }));
     });
+    this.#invalidateUnspaced(targetAgentId);
+    return result;
+  }
+
+  override delete(agentId: string, memoryId: string, expectedUpdatedAt?: string | null): boolean {
+    const deleted = super.delete(agentId, memoryId, expectedUpdatedAt);
+    if (deleted) this.#invalidateUnspaced(agentId);
+    return deleted;
+  }
+
+  override clear(agentId: string): number {
+    const cleared = super.clear(agentId);
+    if (cleared > 0) this.#invalidateUnspaced(agentId);
+    return cleared;
   }
 
   listArchived(agentId: string): ArchivedAgentMemory[] {
@@ -178,12 +214,14 @@ export class AgentMemoryStore extends MemoryStore {
   }
 
   createArchived(agentId: string, text: string): MemoryEntry | null {
-    return this.withMemoryTransaction(() => {
+    const created = this.withMemoryTransaction(() => {
       if (this.findByNormalizedText(agentId, text.trim())) return null;
       const memory = super.save(agentId, { text, origin: "manual", sourceTurnId: null, uncapped: true });
       this.#setArchived(agentId, memory.id, new Date().toISOString());
       return memory;
     });
+    if (created) this.#noteSavedUnspaced(agentId, created.text);
+    return created;
   }
 
   isArchived(agentId: string, memoryId: string): boolean {
@@ -219,14 +257,15 @@ export class AgentMemoryStore extends MemoryStore {
 
   markUsed(agentId: string, memoryIds: readonly string[]): void {
     if (memoryIds.length === 0) return;
+    const uniqueIds = [...new Set(memoryIds)];
     const now = new Date();
-    const statement = cachedStatement(
+    const stale = new Date(now.getTime() - USE_MARK_INTERVAL_MS).toISOString();
+    cachedStatement(
       this.database.connection,
       `UPDATE projection_agent_memories SET last_used_at = ?
-         WHERE agent_id = ? AND memory_id = ? AND (last_used_at IS NULL OR last_used_at < ?)`,
-    );
-    const stale = new Date(now.getTime() - USE_MARK_INTERVAL_MS).toISOString();
-    for (const memoryId of new Set(memoryIds)) statement.run(now.toISOString(), agentId, memoryId, stale);
+         WHERE agent_id = ? AND memory_id IN (SELECT value FROM json_each(?))
+           AND (last_used_at IS NULL OR last_used_at < ?)`,
+    ).run(now.toISOString(), agentId, JSON.stringify(uniqueIds), stale);
   }
 
   #archiveCandidates(agentId: string): string[] {
@@ -327,19 +366,22 @@ export class AgentMemoryStore extends MemoryStore {
   forHost(agentId: string, hostname: string): AgentMemory[] {
     const sites = memorySitesForHost(hostname);
     if (sites.length === 0) return [];
-    const ids = databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT m.memory_id FROM projection_agent_memories m
-       LEFT JOIN agent_memory_selections s ON s.memory_id = m.memory_id
-       WHERE m.agent_id = ? AND m.site IN (${sites.map(() => "?").join(", ")})
-         AND m.archived_at IS NULL AND COALESCE(s.inclusion, 'searchable') <> 'essential'
-       ORDER BY m.updated_at DESC, m.memory_id LIMIT ?`,
-        )
-        .all(agentId, ...sites, SITE_MEMORY_LIMIT),
-    ).map((row) => requiredStringColumn(row, "memory_id"));
-    this.markUsed(agentId, ids);
-    return ids.flatMap((id) => this.get(agentId, id) ?? []);
+    const memories = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT m.memory_id, m.text, m.origin, m.source_turn_id, m.created_at, m.updated_at, m.site
+         FROM projection_agent_memories m
+         LEFT JOIN agent_memory_selections s ON s.memory_id = m.memory_id
+         WHERE m.agent_id = ? AND m.site IN (SELECT value FROM json_each(?))
+           AND m.archived_at IS NULL AND COALESCE(s.inclusion, 'searchable') <> 'essential'
+         ORDER BY m.updated_at DESC, m.memory_id LIMIT ?`,
+      ).all(agentId, JSON.stringify(sites), SITE_MEMORY_LIMIT),
+    ).map((row) => ({ ...memoryFromRow(row), agentId }));
+    this.markUsed(
+      agentId,
+      memories.map((memory) => memory.id),
+    );
+    return memories;
   }
 
   withMemoryTransaction<T>(operation: () => T): T {
@@ -505,61 +547,123 @@ export class AgentMemoryStore extends MemoryStore {
         }),
       ),
     ].join(" OR ");
-    const unindexed = [...new Set(terms)].map(unindexedTermMatcher);
+    const needsUnspacedScan = UNSPACED_SCRIPT.test(query) || this.#hasUnspacedMemory(agentId);
+    const unindexed = needsUnspacedScan ? [...new Set(terms)].map(unindexedTermMatcher) : null;
     const active = this.#matchingIds(agentId, expression, unindexed, false, limit + 1);
     const ids =
       active.length > limit
         ? active
         : [...active, ...this.#matchingIds(agentId, expression, unindexed, true, limit + 1 - active.length)];
+    const selectedIds = ids.slice(0, limit);
     const result: AgentMemorySearchResult = { memories: [], hasMore: ids.length > limit };
-    const read = cachedStatement(this.database.connection, `${RETRIEVED_MEMORY_SQL} AND m.memory_id = ?`);
-    for (const id of ids.slice(0, limit)) {
-      const row = databaseRow(read.get(agentId, id));
+    if (selectedIds.length === 0) return result;
+    const rowsById = new Map<string, DynamicRecord>();
+    for (const row of databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `${RETRIEVED_MEMORY_SQL} AND m.memory_id IN (SELECT value FROM json_each(?))`,
+      ).all(agentId, JSON.stringify(selectedIds)),
+    )) {
+      rowsById.set(requiredStringColumn(row, "memory_id"), row);
+    }
+    let itemsBytes = 0;
+    for (const id of selectedIds) {
+      const row = rowsById.get(id) ?? null;
       const memory = {
         ...retrievedMemory(agentId, row),
         ...(typeof row?.archived_at === "string" ? { archived: true as const } : {}),
       };
-      if (
-        Buffer.byteLength(JSON.stringify({ memories: [...result.memories, memory], hasMore: false }), "utf8") >
-        AGENT_MEMORY_CONTEXT_BUDGET_BYTES
-      ) {
+      const nextItemsBytes =
+        itemsBytes + Buffer.byteLength(JSON.stringify(memory), "utf8") + (result.memories.length > 0 ? 1 : 0);
+      if (SEARCH_ENVELOPE_BYTES + nextItemsBytes > AGENT_MEMORY_CONTEXT_BUDGET_BYTES) {
         result.hasMore = true;
         break;
       }
+      itemsBytes = nextItemsBytes;
       result.memories.push(memory);
     }
     return result;
   }
 
+  #unspacedCache(): Map<string, boolean> {
+    const db = this.database.connection;
+    const dataVersion = databaseDataVersion(db);
+    let entry = unspacedMemoryByDb.get(db);
+    if (!entry) {
+      entry = { dataVersion, byAgent: new Map() };
+      unspacedMemoryByDb.set(db, entry);
+    } else if (entry.dataVersion !== dataVersion) {
+      entry.dataVersion = dataVersion;
+      entry.byAgent.clear();
+    }
+    return entry.byAgent;
+  }
+
+  #invalidateUnspaced(agentId: string): void {
+    unspacedMemoryByDb.get(this.database.connection)?.byAgent.delete(agentId);
+  }
+
+  #noteSavedUnspaced(agentId: string, text: string): void {
+    const db = this.database.connection;
+    const entry = unspacedMemoryByDb.get(db);
+    if (!entry) return;
+    if (db.isTransaction) {
+      entry.byAgent.delete(agentId);
+      return;
+    }
+    if (UNSPACED_SCRIPT.test(text)) entry.byAgent.set(agentId, true);
+    else if (entry.byAgent.get(agentId) === true) entry.byAgent.delete(agentId);
+  }
+
+  #hasUnspacedMemory(agentId: string): boolean {
+    const db = this.database.connection;
+    const cache = db.isTransaction ? null : this.#unspacedCache();
+    const known = cache?.get(agentId);
+    if (known !== undefined) return known;
+    const statement = cachedStatement(db, "SELECT text FROM projection_agent_memories WHERE agent_id = ?");
+    let found = false;
+    const iterator = statement.iterate(agentId);
+    try {
+      for (const value of iterator) {
+        const row = databaseRow(value);
+        if (row && UNSPACED_SCRIPT.test(requiredStringColumn(row, "text"))) {
+          found = true;
+          break;
+        }
+      }
+    } finally {
+      iterator.return?.();
+    }
+    cache?.set(agentId, found);
+    return found;
+  }
+
   #matchingIds(
     agentId: string,
     expression: string,
-    unindexed: readonly { term: string; pattern: RegExp }[],
+    unindexed: readonly { term: string; pattern: RegExp }[] | null,
     archived: boolean,
     limit: number,
   ): string[] {
-    const state = archived ? "m.archived_at IS NOT NULL" : "m.archived_at IS NULL";
     const indexed = databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT m.memory_id FROM agent_memory_search JOIN projection_agent_memories m ON m.rowid = agent_memory_search.rowid
-       WHERE agent_memory_search MATCH ? AND m.agent_id = ? AND ${state}
-       ORDER BY bm25(agent_memory_search), m.updated_at DESC, m.memory_id LIMIT ?`,
-        )
-        .all(expression, agentId, limit),
+      cachedStatement(this.database.connection, archived ? FTS_ARCHIVED_MEMORIES_SQL : FTS_ACTIVE_MEMORIES_SQL).all(
+        expression,
+        agentId,
+        limit,
+      ),
     ).map((row) => requiredStringColumn(row, "memory_id"));
-    if (indexed.length >= limit) return indexed;
+    if (indexed.length >= limit || unindexed === null) return indexed;
+    const state = archived ? "m.archived_at IS NOT NULL" : "m.archived_at IS NULL";
     return [
       ...new Set([
         ...indexed,
         ...databaseRows(
-          this.database.connection
-            .prepare(
-              `SELECT m.memory_id, m.text FROM projection_agent_memories m
+          cachedStatement(
+            this.database.connection,
+            `SELECT m.memory_id, m.text FROM projection_agent_memories m
        WHERE m.agent_id = ? AND ${state} AND (${unindexed.map(() => "m.text LIKE ?").join(" OR ")})
        ORDER BY m.updated_at DESC, m.memory_id`,
-            )
-            .all(agentId, ...unindexed.map(({ term }) => `%${term}%`)),
+          ).all(agentId, ...unindexed.map(({ term }) => `%${term}%`)),
         )
           .filter((row) => unindexed.some(({ pattern }) => pattern.test(requiredStringColumn(row, "text"))))
           .map((row) => requiredStringColumn(row, "memory_id")),
@@ -593,7 +697,7 @@ export class AgentMemoryStore extends MemoryStore {
 
   protected override save(agentId: string, input: SaveMemoryInput): MemoryEntry {
     this.restoreMissingSelections(agentId);
-    return this.withMemoryTransaction(() => {
+    const saved = this.withMemoryTransaction(() => {
       const existing = input.memoryId ? this.findByNormalizedText(agentId, input.text.trim()) : null;
       const duplicate = existing && existing.id !== input.memoryId ? existing : null;
       const mergeSelection =
@@ -629,6 +733,8 @@ export class AgentMemoryStore extends MemoryStore {
       }
       return memory;
     });
+    this.#noteSavedUnspaced(agentId, saved.text);
+    return saved;
   }
 
   #prepareRoom(agentId: string, input: SaveMemoryInput): void {

@@ -38,6 +38,8 @@ const LAYOUTS: Record<string, string> = {
 };
 const NOT_LISTED: Record<string, string> = {
   notRendered: '<input aria-label="Field" style="display:none">',
+  hiddenAttribute: '<form hidden><input aria-label="Field"></form>',
+  hiddenUntilFound: '<form hidden="until-found" style="display:flex"><input aria-label="Field"></form>',
   invisible: '<input aria-label="Field" style="visibility:hidden">',
   disabled: '<input aria-label="Field" style="opacity:0" disabled>',
   readOnly: '<input aria-label="Field" style="opacity:0" readonly>',
@@ -143,9 +145,20 @@ async function runOtherPages(browser: BrowserHost, origin: string): Promise<Reco
       },
       () => true,
     );
+    checks.drawnHiddenFormListed = (await page.names(DRAWN_HIDDEN_FORM)).includes("Authenticator code");
+    if (checks.drawnHiddenFormListed) {
+      const drawn = await page.read();
+      const handoff = await page.prepare("authenticator", drawn.field, drawn.verify);
+      await runCauseEffect(handoff.submit(CODE, true));
+      checks.drawnHiddenFormFilled =
+        (await page.contents.executeJavaScript("sessionStorage.getItem('drawn')", true)) === CODE;
+    }
     return checks;
   });
 }
+
+const DRAWN_HIDDEN_FORM = `<form hidden style="display:block" onsubmit="return false">
+  <input aria-label="Authenticator code"><button type="button" onclick="sessionStorage.setItem('drawn', this.form.elements[0].value)">Verify</button></form>`;
 
 type Page = ReturnType<typeof pageDriver>;
 

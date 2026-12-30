@@ -17,6 +17,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import type { FetchMessageObject } from "imapflow";
 import type { createTransport } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
@@ -264,6 +265,7 @@ export const composeMessage = Effect.fn("EmailSend.compose")(function* (
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(input.automatic ? { headers: { "Auto-Submitted": input.automatic } } : {}),
     xMailer: false,
+    newline: "win",
     disableFileAccess: true,
     disableUrlAccess: true,
   });
@@ -461,6 +463,19 @@ export const sentFolder = Effect.fn("EmailSend.sentFolder")(function* (session: 
 interface SentCopy {
   messageId: string;
   from: string;
+  showsBcc: boolean;
+}
+
+function sentCopies(messages: readonly FetchMessageObject[]): SentCopy[] {
+  return messages.flatMap(({ envelope }): SentCopy[] =>
+    messageIds(envelope?.messageId)
+      .slice(0, 1)
+      .map((messageId) => ({
+        messageId,
+        from: person(envelope?.from?.[0]).address,
+        showsBcc: (envelope?.bcc?.length ?? 0) > 0,
+      })),
+  );
 }
 
 export const newestSentCopies = Effect.fn("EmailSend.newestSentCopies")(function* (session: ImapSession, path: string) {
@@ -471,11 +486,30 @@ export const newestSentCopies = Effect.fn("EmailSend.newestSentCopies")(function
       if (exists === 0) return [] satisfies SentCopy[];
       const newest = `${Math.max(1, exists - SENT_LOOKUP_MESSAGES + 1)}:*`;
       const messages = yield* session.call((client) => client.fetchAll(newest, { uid: true, envelope: true }));
-      return messages.flatMap(({ envelope }): SentCopy[] =>
-        messageIds(envelope?.messageId)
-          .slice(0, 1)
-          .map((messageId) => ({ messageId, from: person(envelope?.from?.[0]).address })),
+      return sentCopies(messages);
+    }),
+  );
+});
+
+export const hasSentCopy = Effect.fn("EmailSend.hasSentCopy")(function* (
+  session: ImapSession,
+  path: string,
+  { messageId, raw, ownCopy }: ComposedMessage,
+) {
+  const onlyOwnCopyShowsBcc = ownCopy !== raw;
+  const complete = (copy: SentCopy) => copy.messageId === messageId && (copy.showsBcc || !onlyOwnCopyShowsBcc);
+  if ((yield* newestSentCopies(session, path)).some(complete)) return true;
+  return yield* session.withMailbox(path, () =>
+    Effect.gen(function* () {
+      const found = yield* session.call((client) =>
+        client.search({ header: { "message-id": messageId } }, { uid: true }),
       );
+      if (!found) return yield* emailError("server");
+      if (found.length === 0) return false;
+      const messages = yield* session.call((client) =>
+        client.fetchAll(found.slice(-SENT_LOOKUP_MESSAGES), { uid: true, envelope: true }, { uid: true }),
+      );
+      return sentCopies(messages).some(complete);
     }),
   );
 });
@@ -485,5 +519,6 @@ export const appendSent = Effect.fn("EmailSend.appendSent")(function* (
   path: string,
   raw: Buffer,
 ) {
-  yield* session.call((client) => client.append(path, raw, ["\\Seen"], new Date()));
+  const saved = yield* session.call((client) => client.append(path, raw, ["\\Seen"], new Date()));
+  if (!saved) return yield* emailError("network");
 });

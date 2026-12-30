@@ -181,8 +181,7 @@ run only stores the cursor.
 
 In `read` mode, `authenticateSessionId` (the access-token bearer check) uses the object when the
 session cache has the change list. The session-token check and every other read stay on D1. The
-session ticket and the session start use the object only through `TICKET_TRUTH_MODE`; see
-[Ticket truth](host-truth-shadow.md#ticket-truth).
+session ticket and the session start use the object through `TICKET_TRUTH_MODE`.
 
 1. The Worker calls `sessionTruthRead(sessionId, now)` on the object of the user in the token.
 2. When no answer comes in `SESSION_TRUTH_READ_WAIT_MS`, the Worker also starts the D1 read and
@@ -201,9 +200,7 @@ object. So in read mode, D1 and the object each write the last use at most once 
 session cache) are skipped.
 
 With `TRUTH_LOCAL_CACHE` `on`, a valid object answer is kept in the Cache API of the location for
-at most 60 s. See [Local answer cache](host-truth-shadow.md#local-answer-cache).
-
-The result of the 10x load test of read mode is in [Session truth load test](session-truth-load-test.md).
+at most 60 s (`truth-local-cache.ts`).
 
 ## Object source
 
@@ -462,7 +459,7 @@ SELECT day, kind, count FROM session_truth_counters ORDER BY day DESC, kind;
 
 The isolate counts (`read.*`, `compare.*` and the other kinds that are not written at once) can go
 through one object, `TruthCounterSink`, before they go to D1. The host truth read counters use the
-same object (see [host truth counter sink](host-truth-shadow.md#counter-sink)).
+same object.
 
 | Part | Location |
 | --- | --- |
@@ -525,7 +522,7 @@ Rows written in the E2E (`.openbot-build/session-truth-shadow/report.json`):
 - The session ticket has no host ID in the request. With `TICKET_TRUTH_MODE` `read`, a session
   directory (session ID to host ID, user ID and sign-in hash) gives the host. The object method
   `sessionTruthTicket` answers for the caller and for the sign-in that owns the remote session. It
-  writes no row. See [Ticket truth](host-truth-shadow.md#ticket-truth).
+  writes no row.
 - With `AUTH_EVENT_PUSH` `on`, a sign-out, an account session revoke, a phone session revoke and a
   phone device revoke end the bound remote sessions in the same batch, before the revoke. The
   trigger of migration 0018 then inserts no `remote_auth_events` row, and the Worker sends the end

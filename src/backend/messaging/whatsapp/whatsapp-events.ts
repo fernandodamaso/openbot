@@ -24,6 +24,7 @@ import {
 import { PHONE_ONLY_TEXT, UNREADABLE_TEXT, WHATSAPP_HISTORY_KEEP_MS } from "./whatsapp-archive";
 import type { WhatsAppChatState } from "./whatsapp-chats";
 import { isFailureNoticeId, isGroupPostId, isOtherOpenBotPost, isWhatsAppGroupFailure } from "./whatsapp-loop-guard";
+import { whatsAppAnswerButton } from "./whatsapp-menu";
 import { whatsAppText } from "./whatsapp-render";
 import {
   answersEveryMessage,
@@ -233,7 +234,7 @@ export async function whatsAppInbound(
     const menu =
       (quotedId ? ((m) => (m ? { messageId: quotedId, menu: m } : null))(context.chats.menu(quotedId)) : null) ??
       (everyMessage ? null : context.chats.latestMenu(chatJid, threadKey));
-    const button = menu?.menu.buttons.find((candidate) => candidate.action === (approve ? "accept" : "decline"));
+    const button = whatsAppAnswerButton(menu?.menu.buttons, approve);
     if (menu && button)
       return {
         type: "action",

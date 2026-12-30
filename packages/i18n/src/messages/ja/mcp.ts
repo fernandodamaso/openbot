@@ -25,6 +25,7 @@ export const messages = {
   "mcp.local.docs": "セットアップガイド",
   "mcp.signIn.description":
     "{name} アカウントにサインインしてください。OpenBot はそのアカウントで使えるツールを取得し、パスワードは取得しません。",
+  "mcp.signIn.preparing": "サインインを準備中…",
   "mcp.signIn.waiting": "ブラウザーを待機中…",
   "mcp.signIn.continue": "{name} に進む",
   "mcp.signIn.connectAgain": "再接続",

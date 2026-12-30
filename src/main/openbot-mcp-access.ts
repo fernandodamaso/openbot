@@ -43,7 +43,7 @@ const linkSchema = z.strictObject({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const LINK_CHECK_TTL_MS = 30_000;
-const linkActions = mcpActions.filter((action) => action !== "delegate");
+const linkActions = mcpActions.filter((action) => action !== "delegate" && action !== "apps");
 
 const mcpLinkGrantName = (hostId: string) => `link-${digest(hostId).slice(0, 24)}`;
 

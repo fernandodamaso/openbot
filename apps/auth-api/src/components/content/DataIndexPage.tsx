@@ -9,6 +9,8 @@ import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
 import { ArticleGradient } from "./ArticleGradient";
 import { ContentCallToAction } from "./ContentCallToAction";
+import "../compare/Compare.css";
+import "./Article.css";
 
 interface DataIndexPageProps {
   collection: ContentCollection;
