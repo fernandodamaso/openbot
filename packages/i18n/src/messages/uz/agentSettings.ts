@@ -171,7 +171,7 @@ export const messages = {
   "agentSettings.avatar.stateWaiting": "Kutyapti",
   "agentSettings.avatar.stateFailed": "Xatolik yuz berdi",
   "agentSettings.avatar.stateReplied": "Javob berdi",
-  "agentSettings.avatar.stateHover": "Kursor ustida",
+  "agentSettings.avatar.stateHover": "Kursor olib borilganda",
   "agentSettings.avatar.removeState": "«{state}» holati rasmini olib tashlash",
   "agentSettings.avatar.resetToId": "ID boʻyicha tiklash",
   "agentSettings.avatar.shape": "Shakl",
